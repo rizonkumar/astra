@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## Astra - AI Web Code Editor
 
-## Getting Started
+Next.js app with **Clerk** authentication and **Convex** as the backend. It also includes an **Inngest** endpoint and optional integrations for **Google/Anthropic (AI SDK)**, **Firecrawl**, and **Sentry**.
 
-First, run the development server:
+## Prerequisites
+
+- **Node.js**: 20+ recommended
+- **npm**: this repo includes a `package-lock.json` (use `npm ci`)
+- Accounts/API keys (depending on what you use):
+  - **Convex** (required)
+  - **Clerk** (required)
+  - **Google Generative AI** (required for `/api/suggestion` and the Inngest demo)
+  - **Firecrawl** (optional, only needed if you run URL scraping in the Inngest demo)
+  - **Sentry** (optional, only needed for source map upload in CI/builds)
+
+## Setup
+
+Install dependencies:
+
+```bash
+npm ci
+```
+
+Create your env file:
+
+```bash
+cp .env.example .env.local
+```
+
+Then fill in `.env.local`.
+
+## Environment variables
+
+These are the env vars used by this repo:
+
+- **Required (app won’t run)**
+  - `NEXT_PUBLIC_CONVEX_URL`: Convex HTTP URL (the app throws on startup if missing)
+  - `CONVEX_DEPLOYMENT`: Convex deployment identifier (used by the Convex CLI)
+  - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`: Clerk publishable key
+  - `CLERK_SECRET_KEY`: Clerk secret key
+  - `CLERK_JWT_ISSUER_DOMAIN`: Clerk JWT issuer domain used by Convex auth config (`convex/auth.config.ts`)
+
+- **Required for AI features**
+  - `GOOGLE_GENERATIVE_AI_API_KEY`: required for `/api/suggestion` and the Inngest demo (uses `google("gemini-2.5-flash")`)
+  - `ANTHROPIC_API_KEY`: optional unless you wire features to Anthropic
+
+- **Optional**
+  - `FIRECRAWL_API_KEY`: only needed if you use the Inngest demo’s URL scraping
+  - `SENTRY_AUTH_TOKEN`: only needed for uploading sourcemaps (build/CI); runtime DSN is configured in `sentry.*.config.ts`
+
+## Running locally
+
+This project uses **Convex**, so you typically run two dev processes:
+
+Terminal A (Convex):
+
+```bash
+npx convex dev
+```
+
+Terminal B (Next.js):
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Inngest (optional)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The Inngest handler is exposed at `/api/inngest`. If you want to run Inngest locally, start the dev server and point it at your local endpoint:
 
-## Learn More
+```bash
+npx inngest-cli@latest dev -u http://localhost:3000/api/inngest
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run dev     # start Next.js dev server
+npm run build   # production build
+npm run start   # run production server
+npm run lint    # eslint
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Troubleshooting
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Missing `NEXT_PUBLIC_CONVEX_URL`**: the app throws at startup. Make sure `.env.local` exists and contains a valid Convex URL.
+- **Clerk + Convex auth issues**: confirm `CLERK_JWT_ISSUER_DOMAIN` matches your Clerk instance domain and that Clerk keys are set correctly.
+- **AI requests failing**: ensure `GOOGLE_GENERATIVE_AI_API_KEY` is set; the AI SDK provider will error if the key is missing/invalid.
