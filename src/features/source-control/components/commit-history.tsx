@@ -9,7 +9,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/error-state";
+import { ListSkeleton } from "@/components/skeletons";
 import { cn } from "@/lib/utils";
 
 import type { CommitSummary } from "../lib/types";
@@ -19,6 +20,8 @@ interface CommitHistoryProps {
   error: string | undefined;
   /** The commit the project is synced to; newer ones are marked as incoming. */
   headSha: string | undefined;
+  /** Fetches the list again after a failure. */
+  onRetry?: () => void;
 }
 
 /** Recent commits on the branch, newest first, linking to GitHub. */
@@ -26,6 +29,7 @@ export const CommitHistory = ({
   commits,
   error,
   headSha,
+  onRetry,
 }: CommitHistoryProps) => {
   const [open, setOpen] = useState(true);
   const headIndex = commits?.findIndex((commit) => commit.sha === headSha);
@@ -44,12 +48,21 @@ export const CommitHistory = ({
       </CollapsibleTrigger>
       <CollapsibleContent>
         {error ? (
-          <p className="text-muted-foreground px-3 pb-3 text-xs">{error}</p>
+          <ErrorState
+            size="inline"
+            title="Couldn't load commits"
+            onRetry={onRetry}
+            className="px-3 pb-3"
+          >
+            {error}
+          </ErrorState>
         ) : commits === undefined ? (
-          <div className="flex flex-col gap-2 px-3 pb-3" aria-hidden>
-            <Skeleton className="h-3 w-3/4" />
-            <Skeleton className="h-3 w-2/3" />
-          </div>
+          <ListSkeleton
+            rows={3}
+            meta
+            className="px-3 pb-2"
+            label="Loading commits"
+          />
         ) : commits.length === 0 ? (
           <p className="text-muted-foreground px-3 pb-3 text-xs">
             No commits on this branch yet.

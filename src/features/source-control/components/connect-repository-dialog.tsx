@@ -32,6 +32,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
+import { ListSkeleton } from "@/components/skeletons";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -217,13 +220,26 @@ export const ConnectRepositoryDialog = ({
                 />
                 <CommandList className="max-h-52">
                   {repos.loading ? (
-                    <div className="flex justify-center py-4">
-                      <Spinner className="text-muted-foreground" />
-                    </div>
+                    <ListSkeleton
+                      rows={5}
+                      icon
+                      className="px-3 py-1.5"
+                      label="Loading repositories"
+                    />
                   ) : repos.error ? (
-                    <p className="text-destructive px-3 py-3 text-xs">
+                    <ErrorState
+                      size="inline"
+                      title="Couldn't load your repositories"
+                      onRetry={repos.refresh}
+                      className="px-3 py-2.5"
+                    >
                       {repos.error}
-                    </p>
+                    </ErrorState>
+                  ) : repos.data?.repos.length === 0 ? (
+                    <EmptyState size="inline" className="px-3 py-2.5">
+                      No repositories on this GitHub account yet. Create one
+                      under New repository.
+                    </EmptyState>
                   ) : (
                     <>
                       <CommandEmpty>No repositories match.</CommandEmpty>
