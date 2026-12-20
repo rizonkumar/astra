@@ -98,7 +98,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
       {
         id: "shortcuts",
         label: "Keyboard shortcuts",
-        description: "Every key binding in the IDE.",
+        description: "Every key binding. Click one to record new keys.",
         icon: KeyboardIcon,
         keywords: "keybindings keys hotkeys",
         Component: ShortcutsSection,
