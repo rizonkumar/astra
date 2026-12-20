@@ -30,6 +30,7 @@ import { ChangedFilesCard, totalStats } from "./changed-files";
 import { ContextChip, snippetLabel } from "./context-chip";
 import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
+import { PlanProposalCard } from "./plan-proposal-card";
 import { useTimeline } from "./timeline-context";
 import {
   ErrorRow,
@@ -195,6 +196,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
     retryingId,
     onRetry,
     onReview,
+    running: timelineRunning,
   } = useTimeline();
   const [workOpen, setWorkOpen] = useState(false);
   const rating = useFeedbackStore((store) => store.ratings[message._id]);
@@ -314,6 +316,16 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
           >
             {content}
           </Markdown>
+        )}
+
+        {message.proposal && (
+          <div className={TURN_TEXT}>
+            <PlanProposalCard
+              message={message}
+              proposal={message.proposal}
+              disabled={running || timelineRunning}
+            />
+          </div>
         )}
 
         {running && (

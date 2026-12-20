@@ -28,6 +28,8 @@ export const useAgentActions = () => {
       mode: AgentMode;
       context?: MessageContext;
       attachments?: MessageAttachment[];
+      /** A Plan-mode reply whose plan this Agent run builds. */
+      buildsPlan?: Id<"messages">;
     }) => postJson<{ messageId: Id<"messages"> }>("/api/messages", input),
     [],
   );
