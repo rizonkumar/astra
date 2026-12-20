@@ -46,12 +46,26 @@ export const useAppearance = create<AppearanceStore>()(
               : { preferredLightTheme: id }),
           };
         }),
-      setPreviewTheme: (previewTheme) => set({ previewTheme }),
+      setPreviewTheme: (previewTheme) =>
+        set((state) =>
+          state.previewTheme === previewTheme ? state : { previewTheme },
+        ),
       reset: () => set({ ...DEFAULT_APPEARANCE, previewTheme: null }),
     }),
     {
       name: APPEARANCE_STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      // Nothing is written until the saved preferences have been read:
+      // otherwise any early change (a preview cleared on mount) would save
+      // the defaults over them.
+      storage: createJSONStorage(() => ({
+        getItem: (name) => localStorage.getItem(name),
+        setItem: (name, value) => {
+          if (useAppearance.persist.hasHydrated()) {
+            localStorage.setItem(name, value);
+          }
+        },
+        removeItem: (name) => localStorage.removeItem(name),
+      })),
       partialize: (state) =>
         Object.fromEntries(
           Object.keys(DEFAULT_APPEARANCE).map((key) => [
