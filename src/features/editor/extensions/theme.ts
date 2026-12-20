@@ -205,7 +205,7 @@ const highlightStyle = HighlightStyle.define([
   { tag: t.meta, color: "var(--muted-foreground)" },
 ]);
 
-export const velaTheme: Extension = [
+export const flintTheme: Extension = [
   editorTheme,
   syntaxHighlighting(highlightStyle),
 ];

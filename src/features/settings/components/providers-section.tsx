@@ -200,7 +200,7 @@ export const ProvidersSection = () => {
       </p>
       {!canStoreKeys && (
         <p className="border-warning/40 text-warning rounded-sm border px-3 py-2 text-[12px]">
-          This server has no VELA_ENCRYPTION_KEY, so personal keys can’t be
+          This server has no FLINT_ENCRYPTION_KEY, so personal keys can’t be
           saved.
         </p>
       )}

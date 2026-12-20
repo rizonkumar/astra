@@ -45,7 +45,7 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
             ))}
           </svg>
           <h1 style={{ fontSize: 24, margin: "20px 0 8px" }}>
-            Vela failed to load
+            Flint failed to load
           </h1>
           <p style={{ color: "#8e9398", lineHeight: 1.6, margin: "0 0 20px" }}>
             Something broke before the app could start. Reload to try again.

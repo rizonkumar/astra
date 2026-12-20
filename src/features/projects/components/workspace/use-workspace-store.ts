@@ -37,7 +37,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       setMobilePane: (mobilePane) => set({ mobilePane }),
     }),
     {
-      name: "vela-workspace",
+      name: "flint-workspace",
       storage: createJSONStorage(() => localStorage),
       partialize: ({ showAgent, showFiles, agentSize, filesSize }) => ({
         showAgent,

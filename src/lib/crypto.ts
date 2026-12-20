@@ -11,13 +11,13 @@ let cachedKey: Buffer | null = null;
 
 const getKey = () => {
   if (cachedKey) return cachedKey;
-  const raw = process.env.VELA_ENCRYPTION_KEY;
+  const raw = process.env.FLINT_ENCRYPTION_KEY;
   if (!raw) {
-    throw new Error("VELA_ENCRYPTION_KEY is not configured");
+    throw new Error("FLINT_ENCRYPTION_KEY is not configured");
   }
   const key = Buffer.from(raw, "base64");
   if (key.length !== 32) {
-    throw new Error("VELA_ENCRYPTION_KEY must be 32 bytes, base64-encoded");
+    throw new Error("FLINT_ENCRYPTION_KEY must be 32 bytes, base64-encoded");
   }
   cachedKey = key;
   return key;

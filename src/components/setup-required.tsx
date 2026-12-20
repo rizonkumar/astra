@@ -11,7 +11,7 @@ export const SetupRequired = ({ missing }: SetupRequiredProps) => (
       <Wordmark className="text-2xl" />
       <p className="label-micro mt-10">Setup required</p>
       <h1 className="font-display mt-3 text-3xl font-semibold tracking-[-0.02em]">
-        Vela needs a few environment variables
+        Flint needs a few environment variables
       </h1>
       <p className="text-muted-foreground mt-3 text-[15px] leading-relaxed">
         Copy <code className="text-foreground font-mono">.env.example</code> to{" "}

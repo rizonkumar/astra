@@ -147,7 +147,7 @@ export class PreviewRuntime implements TerminalSource {
     this.syncQueue = this.syncQueue
       .then(() => this.applyDiff(container, files))
       .catch((error) =>
-        this.writeOutput(`\n[vela] File sync failed: ${errorMessage(error)}\n`),
+        this.writeOutput(`\n[flint] File sync failed: ${errorMessage(error)}\n`),
       );
   };
 
@@ -158,7 +158,7 @@ export class PreviewRuntime implements TerminalSource {
 
   private fail(message: string) {
     this.setState({ status: "error", error: message, previewUrl: null });
-    this.writeOutput(`\n[vela] ${message}\n`);
+    this.writeOutput(`\n[flint] ${message}\n`);
   }
 
   private writeOutput(data: string) {

@@ -69,7 +69,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
       reset: () => set(DEFAULT_EDITOR_PREFERENCES),
     }),
     {
-      name: "vela-editor-preferences",
+      name: "flint-editor-preferences",
       storage: createJSONStorage(() => localStorage),
       partialize: ({
         fontSize,

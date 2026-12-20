@@ -88,7 +88,7 @@ export const ImportGithubDialog = ({
         <DialogHeader>
           <DialogTitle>Import from GitHub</DialogTitle>
           <DialogDescription>
-            Vela copies the repository into a new project. Private repos need
+            Flint copies the repository into a new project. Private repos need
             your GitHub account connected.
           </DialogDescription>
         </DialogHeader>

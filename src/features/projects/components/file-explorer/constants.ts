@@ -7,4 +7,4 @@ export const getRowPadding = (level: number, isFile: boolean) =>
   ROW_BASE_PADDING + level * ROW_LEVEL_PADDING + (isFile ? FILE_OFFSET : 0);
 
 /** dataTransfer type used when dragging rows inside the tree. */
-export const TREE_DRAG_TYPE = "application/x-vela-file";
+export const TREE_DRAG_TYPE = "application/x-flint-file";

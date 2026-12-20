@@ -41,25 +41,25 @@ const resolveSiteUrl = () => {
 };
 
 const description =
-  "Vela is an AI-native code editor in the browser. Bring your own model: Gemini, OpenAI, Claude, Grok, or local Ollama.";
+  "Flint is an AI-native code editor in the browser. Bring your own model: Gemini, OpenAI, Claude, Grok, or local Ollama.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolveSiteUrl()),
   title: {
-    default: "Vela — the AI code editor that runs on any model",
-    template: "%s · Vela",
+    default: "Flint — the AI code editor that runs on any model",
+    template: "%s · Flint",
   },
   description,
-  applicationName: "Vela",
+  applicationName: "Flint",
   openGraph: {
     type: "website",
-    siteName: "Vela",
-    title: "Vela — the AI code editor that runs on any model",
+    siteName: "Flint",
+    title: "Flint — the AI code editor that runs on any model",
     description,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Vela — the AI code editor that runs on any model",
+    title: "Flint — the AI code editor that runs on any model",
     description,
   },
 };

@@ -58,7 +58,7 @@ export const POST = handleRoute("settings/keys", async (request: Request) => {
   if (!isEncryptionConfigured()) {
     throw new HttpError(
       503,
-      "Saving keys is disabled: the server has no VELA_ENCRYPTION_KEY configured.",
+      "Saving keys is disabled: the server has no FLINT_ENCRYPTION_KEY configured.",
     );
   }
 

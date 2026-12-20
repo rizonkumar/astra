@@ -317,7 +317,7 @@ export interface AvailableModelsResponse {
   providers: ProviderAvailability[];
   models: AvailableModel[];
   ollama: { status: OllamaConnection; baseUrl: string };
-  /** False when the server can't store user keys (no VELA_ENCRYPTION_KEY). */
+  /** False when the server can't store user keys (no FLINT_ENCRYPTION_KEY). */
   canStoreKeys: boolean;
 }
 

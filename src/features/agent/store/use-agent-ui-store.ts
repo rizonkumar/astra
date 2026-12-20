@@ -39,7 +39,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
         })),
     }),
     {
-      name: "vela-agent-layout",
+      name: "flint-agent-layout",
       storage: createJSONStorage(() => localStorage),
       partialize: ({ sidebarOpen, changesOpen, expandedProjects }) => ({
         sidebarOpen,

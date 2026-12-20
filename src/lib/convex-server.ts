@@ -12,9 +12,9 @@ export const convex = new ConvexHttpClient(
 );
 
 export const getInternalKey = () => {
-  const key = process.env.VELA_CONVEX_INTERNAL_KEY;
+  const key = process.env.FLINT_CONVEX_INTERNAL_KEY;
   if (!key) {
-    throw new Error("VELA_CONVEX_INTERNAL_KEY is not configured");
+    throw new Error("FLINT_CONVEX_INTERNAL_KEY is not configured");
   }
   return key;
 };

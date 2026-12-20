@@ -51,7 +51,7 @@ export const exportToGithub = inngest.createFunction(
       try {
         const { data } = await octokit.rest.repos.createForAuthenticatedUser({
           name: repoName,
-          description: description || "Exported from Vela",
+          description: description || "Exported from Flint",
           private: visibility === "private",
           auto_init: true,
         });
@@ -159,7 +159,7 @@ export const exportToGithub = inngest.createFunction(
       const { data: commit } = await octokit.rest.git.createCommit({
         owner: repo.owner,
         repo: repo.name,
-        message: "Export from Vela",
+        message: "Export from Flint",
         tree: tree.sha,
         parents: head ? [head.commitSha] : [],
       });

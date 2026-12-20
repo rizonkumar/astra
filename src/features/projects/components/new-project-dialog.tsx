@@ -84,7 +84,7 @@ export const NewProjectDialog = ({
         <DialogHeader>
           <DialogTitle>Generate from a prompt</DialogTitle>
           <DialogDescription>
-            Describe what you want. Vela creates the project and the agent
+            Describe what you want. Flint creates the project and the agent
             writes the first version.
           </DialogDescription>
         </DialogHeader>

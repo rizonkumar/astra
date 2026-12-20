@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import { MARK_PATHS } from "@/components/brand/logo";
 import { PROVIDER_LIST } from "@/lib/ai/model-ref";
 
-export const alt = "Vela — the AI code editor that runs on any model";
+export const alt = "Flint — the AI code editor that runs on any model";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -38,7 +38,7 @@ const OpengraphImage = async () => {
     "  ·  ",
   );
   const [display, mono] = await Promise.all([
-    loadGoogleFont("Bricolage Grotesque", 700, `vela${HEADLINE}`),
+    loadGoogleFont("Bricolage Grotesque", 700, `flint${HEADLINE}`),
     loadGoogleFont("JetBrains Mono", 500, `RUNS ON${providers.toUpperCase()}`),
   ]);
 
@@ -70,7 +70,7 @@ const OpengraphImage = async () => {
         <span
           style={{ fontSize: 52, fontWeight: 700, letterSpacing: "-0.03em" }}
         >
-          vela
+          flint
         </span>
       </div>
 

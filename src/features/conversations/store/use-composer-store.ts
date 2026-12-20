@@ -16,7 +16,7 @@ export const useComposerStore = create<ComposerStore>()(
       setMode: (mode) => set({ mode }),
     }),
     {
-      name: "vela-composer",
+      name: "flint-composer",
       storage: createJSONStorage(() => localStorage),
       // Rehydrated by the composer after mount to keep SSR markup stable.
       skipHydration: true,

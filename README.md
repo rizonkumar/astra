@@ -1,8 +1,8 @@
 <p>
-  <img src="public/logo-wordmark.svg" alt="Vela" height="40" />
+  <img src="public/logo-wordmark.svg" alt="Flint" height="40" />
 </p>
 
-**Vela is an AI code editor that runs in the browser and works with any model.** Open a project, edit it in a real editor, run it in a live preview, and let an agent write and change files for you. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or point it at a local Ollama.
+**Flint is an AI code editor that runs in the browser and works with any model.** Open a project, edit it in a real editor, run it in a live preview, and let an agent write and change files for you. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or point it at a local Ollama.
 
 ## Features
 
@@ -32,7 +32,7 @@
 
 Server-wide keys in `.env.local` are optional fallbacks. Each user can add their own keys in **Settings → Models & keys** (<kbd>⌘,</kbd>), which take priority.
 
-**Ollama** works when the Next.js server can reach it, so run Vela locally next to `ollama serve` (default `http://localhost:11434`) and pull a model first, e.g. `ollama pull qwen2.5-coder`.
+**Ollama** works when the Next.js server can reach it, so run Flint locally next to `ollama serve` (default `http://localhost:11434`) and pull a model first, e.g. `ollama pull qwen2.5-coder`.
 
 ## Architecture
 
@@ -81,10 +81,10 @@ cp .env.example .env.local
 
 1. **Convex** — `npx convex dev` logs you in, creates a deployment and fills `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL`.
 2. **Clerk** — copy the publishable and secret keys. Create a JWT template named `convex` and set `CLERK_JWT_ISSUER_DOMAIN` (in `.env.local` **and** the Convex dashboard). Enable GitHub as a social connection with the `repo` scope if you want import/export.
-3. **Secrets** — generate both and set `VELA_CONVEX_INTERNAL_KEY` in the Convex dashboard too:
+3. **Secrets** — generate both and set `FLINT_CONVEX_INTERNAL_KEY` in the Convex dashboard too:
    ```bash
-   openssl rand -hex 32     # VELA_CONVEX_INTERNAL_KEY
-   openssl rand -base64 32  # VELA_ENCRYPTION_KEY
+   openssl rand -hex 32     # FLINT_CONVEX_INTERNAL_KEY
+   openssl rand -base64 32  # FLINT_ENCRYPTION_KEY
    ```
 4. **Models** — set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`. Everything else in `.env.example` is optional.
 5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.

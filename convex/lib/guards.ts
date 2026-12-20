@@ -42,9 +42,9 @@ const safeEqual = (a: string, b: string) => {
  * handlers, Inngest functions) that has no end-user Clerk session.
  */
 export const validateInternalKey = (key: string) => {
-  const internalKey = process.env.VELA_CONVEX_INTERNAL_KEY;
+  const internalKey = process.env.FLINT_CONVEX_INTERNAL_KEY;
   if (!internalKey) {
-    throw new Error("VELA_CONVEX_INTERNAL_KEY is not configured");
+    throw new Error("FLINT_CONVEX_INTERNAL_KEY is not configured");
   }
   if (!safeEqual(key, internalKey)) {
     throw new Error("Invalid internal key");

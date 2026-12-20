@@ -207,7 +207,7 @@ export const useEditorStore = create<EditorStore>()(
       };
     },
     {
-      name: "vela-editor-tabs",
+      name: "flint-editor-tabs",
       storage: createJSONStorage(() => localStorage),
       partialize: ({ tabs, recentFiles, closedTabs }) => ({
         tabs,

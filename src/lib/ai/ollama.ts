@@ -92,7 +92,7 @@ const serverBaseUrl = () =>
 /**
  * The Ollama URL to use for a user. In production a user-supplied URL whose
  * host is, or resolves to, a private or loopback address is refused, so a
- * hosted Vela can't be used to probe its own network (SSRF); requests to it
+ * hosted Flint can't be used to probe its own network (SSRF); requests to it
  * also never follow redirects. Call right before each use so the DNS check is
  * fresh. Outside production, local Ollama URLs are allowed.
  */

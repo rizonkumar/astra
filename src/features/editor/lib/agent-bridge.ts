@@ -4,7 +4,7 @@
  * mount after that reveal, requests are also queued here and consumed by the
  * composer on mount (`takePendingAgentRequest`).
  */
-export const ASK_AGENT_EVENT = "vela:ask-agent";
+export const ASK_AGENT_EVENT = "flint:ask-agent";
 
 export interface AskAgentDetail {
   fileName: string;

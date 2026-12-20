@@ -98,7 +98,7 @@ export const PROVIDERS: Record<ProviderId, ServerProvider> = {
     envKey: "OPENROUTER_API_KEY",
     verifyKey: bearer("https://openrouter.ai/api/v1/key"),
     createModel: (modelId, { apiKey }) =>
-      createOpenRouter({ apiKey, appName: "Vela" }).chat(modelId),
+      createOpenRouter({ apiKey, appName: "Flint" }).chat(modelId),
   },
   ollama: {
     ...PROVIDER_CATALOG.ollama,
@@ -118,8 +118,8 @@ export const getEnvKey = (provider: ProviderId) => {
 };
 
 const DEFAULT_MODEL_ENV: Record<ModelPurpose, string> = {
-  chat: "VELA_DEFAULT_CHAT_MODEL",
-  completion: "VELA_DEFAULT_COMPLETION_MODEL",
+  chat: "FLINT_DEFAULT_CHAT_MODEL",
+  completion: "FLINT_DEFAULT_COMPLETION_MODEL",
 };
 
 /** Default model ref for a purpose: env override when valid, else the built-in default. */

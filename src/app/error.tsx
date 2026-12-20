@@ -21,7 +21,7 @@ const ErrorPage = ({ error, reset }: ErrorPageProps) => {
     <StatusScreen
       code={error.digest ? `Error ${error.digest}` : "Error"}
       title="Something went wrong"
-      description="Vela hit an unexpected error. Your files are saved; try again or head back to your projects."
+      description="Flint hit an unexpected error. Your files are saved; try again or head back to your projects."
     >
       <Button onClick={reset}>Try again</Button>
       <Button variant="outline" asChild>

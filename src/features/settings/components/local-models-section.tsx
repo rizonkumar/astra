@@ -176,8 +176,8 @@ export const LocalModelsSection = () => {
         </p>
         <CopyCommand command="ollama pull qwen2.5-coder:7b" />
         <p className="text-muted-foreground text-[13px]">
-          Requests to Ollama come from the Vela server, so local models work
-          when Vela runs on the same machine. If you expose Ollama to another
+          Requests to Ollama come from the Flint server, so local models work
+          when Flint runs on the same machine. If you expose Ollama to another
           origin, allow it first:
         </p>
         <CopyCommand command='OLLAMA_ORIGINS="*" ollama serve' />

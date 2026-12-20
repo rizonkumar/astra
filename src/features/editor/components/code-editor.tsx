@@ -12,7 +12,7 @@ import { editorPreferences } from "../extensions/preferences";
 import { quickEdit } from "../extensions/quick-edit";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
-import { velaTheme } from "../extensions/theme";
+import { flintTheme } from "../extensions/theme";
 import { registerEditorView } from "../lib/editor-bridge";
 import {
   useEditorPreferences,
@@ -104,7 +104,7 @@ export const CodeEditor = ({
       state: EditorState.create({
         doc: value,
         extensions: [
-          velaTheme,
+          flintTheme,
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLanguage(fileName).extension()),
