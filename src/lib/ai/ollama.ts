@@ -131,22 +131,25 @@ interface TagsResponse {
 
 interface ShowResponse {
   capabilities?: string[];
+  details?: { parameter_size?: string };
+}
+
+interface ShowInfo {
+  capabilities?: string[];
+  parameterSize?: string;
 }
 
 /** `/api/show` answers keyed by base URL + model + digest; they never change for a digest. */
-const capabilityCache = new Map<string, Promise<string[] | undefined>>();
+const showCache = new Map<string, Promise<ShowInfo | undefined>>();
 
-/**
- * The model's capabilities as Ollama reports them, or undefined when the
- * server didn't say. Cached per model digest; never throws.
- */
-export const getOllamaCapabilities = (
+/** What `/api/show` says about a model, cached per digest; undefined on failure. Never throws. */
+const showModel = (
   baseUrl: string,
   modelId: string,
   digest = "",
-): Promise<string[] | undefined> => {
+): Promise<ShowInfo | undefined> => {
   const key = `${baseUrl}|${modelId}|${digest}`;
-  const cached = capabilityCache.get(key);
+  const cached = showCache.get(key);
   if (cached) return cached;
   const pending = ollamaFetch(`${baseUrl}/api/show`, {
     method: "POST",
@@ -155,19 +158,46 @@ export const getOllamaCapabilities = (
     signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
     cache: "no-store",
   })
-    .then(async (response) => {
+    .then(async (response): Promise<ShowInfo | undefined> => {
       if (!response.ok) return undefined;
       const body = (await response.json()) as ShowResponse;
-      return Array.isArray(body.capabilities) ? body.capabilities : undefined;
+      return {
+        capabilities: Array.isArray(body.capabilities)
+          ? body.capabilities
+          : undefined,
+        parameterSize: body.details?.parameter_size,
+      };
     })
     .catch(() => undefined);
-  capabilityCache.set(key, pending);
+  showCache.set(key, pending);
   // Forget failures so the next request asks again.
   void pending.then((value) => {
-    if (value === undefined) capabilityCache.delete(key);
+    if (value === undefined) showCache.delete(key);
   });
   return pending;
 };
+
+/**
+ * The model's capabilities as Ollama reports them, or undefined when the
+ * server didn't say. Cached per model digest; never throws.
+ */
+export const getOllamaCapabilities = async (
+  baseUrl: string,
+  modelId: string,
+  digest = "",
+): Promise<string[] | undefined> =>
+  (await showModel(baseUrl, modelId, digest))?.capabilities;
+
+/**
+ * The model's parameter count (e.g. 3.2e9 for llama3.2), from Ollama or, when
+ * it doesn't say, from a size in the tag ("gemma3:1b"); 0 when unknown.
+ */
+export const getOllamaParameterCount = async (
+  baseUrl: string,
+  modelId: string,
+) =>
+  parseParameterCount((await showModel(baseUrl, modelId))?.parameterSize) ||
+  parseParameterCount(/:(\d[\d.]*[mb])\b/i.exec(modelId)?.[1]);
 
 /**
  * Whether an Ollama model can call tools. Unknown (older Ollama, or the model

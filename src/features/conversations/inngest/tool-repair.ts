@@ -6,6 +6,7 @@ import {
   balancedObject,
   isToolCallShape,
   parseLooseJson,
+  unwrapFunctionCall,
 } from "../lib/reply-text";
 
 /**
@@ -47,6 +48,61 @@ export const resolveToolName = (name: string, toolNames: string[]) => {
     toolNames.find((tool) => tool.toLowerCase() === lower) ??
     TOOL_ALIASES[lower]?.find((tool) => toolNames.includes(tool))
   );
+};
+
+/** Names small models use for a field, e.g. "path" or "file" for "paths". */
+const KEY_ALIASES: Record<string, string[]> = {
+  paths: [
+    "path",
+    "file",
+    "files",
+    "filePath",
+    "file_path",
+    "filepath",
+    "filename",
+    "fileName",
+    "filenames",
+    "fileNames",
+    "file_paths",
+    "filePaths",
+  ],
+  path: [
+    "file",
+    "filePath",
+    "file_path",
+    "filepath",
+    "filename",
+    "fileName",
+    "paths",
+  ],
+  content: ["contents", "text", "code", "body", "data"],
+  query: ["q", "search", "term", "text", "pattern", "keyword"],
+  command: ["cmd", "commandLine", "shell", "script"],
+  urls: ["url", "link", "links"],
+  newName: ["new_name", "name", "to", "newPath", "new_path"],
+  edits: ["edit", "changes", "replacements"],
+  find: ["search", "old", "oldText", "old_text", "from"],
+  replace: ["replacement", "new", "newText", "new_text", "with"],
+  rule: ["text", "content", "memory"],
+};
+
+/**
+ * Renames fields a model sent under a near-miss name ("path" for "paths",
+ * "file_path" for "path") to the schema's name, when that field is missing.
+ */
+const renameKeys = (value: object, schema: JSONSchema7) => {
+  const properties = schema.properties ?? {};
+  const record = { ...(value as Record<string, unknown>) };
+  for (const [key, aliases] of Object.entries(KEY_ALIASES)) {
+    if (!(key in properties) || key in record) continue;
+    const alias = aliases.find(
+      (name) => name in record && !(name in properties),
+    );
+    if (alias === undefined) continue;
+    record[key] = record[alias];
+    delete record[alias];
+  }
+  return record;
 };
 
 /** Coerces `value` towards `schema`; returns it unchanged when nothing fits. */
@@ -129,7 +185,7 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
     const properties = schema.properties ?? {};
     const required = new Set(schema.required ?? []);
     const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
+    for (const [key, item] of Object.entries(renameKeys(value, schema))) {
       // Optional fields sent as null mean "not given".
       if (item === null && !required.has(key)) continue;
       result[key] = coerceToSchema(item, properties[key]);
@@ -138,6 +194,30 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
   }
 
   return value;
+};
+
+/**
+ * Fixes a tool's own rules that a JSON schema can't say. updateFile takes
+ * "edits" or "content", not both: with both, the edits are kept, since a
+ * small model's "content" next to them is a guess at the whole file.
+ */
+export const fixToolInput = (toolName: string, input: unknown): unknown => {
+  if (
+    toolName !== "updateFile" ||
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input)
+  ) {
+    return input;
+  }
+  const { edits, content, ...rest } = input as Record<string, unknown>;
+  if (Array.isArray(edits) && edits.length > 0 && content !== undefined) {
+    return { ...rest, edits };
+  }
+  if (Array.isArray(edits) && edits.length === 0 && content !== undefined) {
+    return { ...rest, content };
+  }
+  return input;
 };
 
 /**
@@ -156,7 +236,10 @@ export const repairToolCall: ToolCallRepairFunction<ToolSet> = async ({
   const raw = toolCall.input.trim() ? parseLooseJson(toolCall.input) : {};
   if (raw === undefined) return null;
   const input = JSON.stringify(
-    coerceToSchema(raw, await inputSchema({ toolName })),
+    fixToolInput(
+      toolName,
+      coerceToSchema(raw, await inputSchema({ toolName })),
+    ),
   );
   if (toolName === toolCall.toolName && input === toolCall.input) return null;
   return { ...toolCall, toolName, input };
@@ -188,7 +271,7 @@ export const findTextToolCalls = (
     if (start === -1) break;
     const candidate = balancedObject(text, start);
     if (!candidate) break;
-    const parsed = parseLooseJson(candidate) as
+    const parsed = unwrapFunctionCall(parseLooseJson(candidate)) as
       { name?: unknown; parameters?: unknown; arguments?: unknown } | undefined;
     const given =
       parsed && typeof parsed.name === "string" && parsed.name.trim()
@@ -222,3 +305,115 @@ export const stripTextToolCalls = (text: string, calls: TextToolCall[]) => {
   }
   return result.replace(/```(?:json)?\s*```/g, "").trim();
 };
+
+/** One valid call per core tool, shown when a model's input was wrong. */
+const INPUT_EXAMPLES: Record<string, string> = {
+  listFiles: "{}",
+  readFiles: '{"paths": ["src/app/page.tsx"]}',
+  searchFiles: '{"query": "Footer"}',
+  createFiles:
+    '{"files": [{"path": "src/components/footer.tsx", "content": "…"}]}',
+  updateFile:
+    '{"path": "src/app/page.tsx", "edits": [{"find": "exact old text", "replace": "new text"}]}',
+  deleteFiles: '{"paths": ["src/old.ts"]}',
+  renameFile: '{"path": "src/a.ts", "newName": "b.ts"}',
+  createFolder: '{"path": "src/components"}',
+  updateRules: '{"rule": "Use pnpm, never npm."}',
+  updatePlan:
+    '{"steps": [{"title": "Add the footer", "status": "in_progress"}]}',
+  runCommand: '{"command": "npm run build"}',
+};
+
+/** Said to the model with every tool error, so it doesn't relay it. */
+export const TOOL_ERROR_NOTE =
+  "This message is for you, not the user: fix the call and try again, and don't mention it in your reply.";
+
+/**
+ * A short, corrective error for a call the model got wrong: what was wrong
+ * in a line, a valid example, and a reminder not to pass it on to the user.
+ */
+export const correctiveToolError = (
+  toolName: string,
+  problem: string,
+  toolNames: string[] = [],
+) => {
+  const example = INPUT_EXAMPLES[toolName];
+  return [
+    `Error: invalid input for ${toolName}. ${problem.trim()}`,
+    example && `A valid call looks like: ${example}`,
+    toolNames.length > 0 && `Tools you can call: ${toolNames.join(", ")}.`,
+    TOOL_ERROR_NOTE,
+  ]
+    .filter(Boolean)
+    .join("\n");
+};
+
+/** The validation issues of an AI SDK error, without the input dump. */
+const summarizeSdkError = (raw: string) => {
+  const message = /Error message:\s*([^]*)$/.exec(raw)?.[1]?.trim() ?? raw;
+  const parsed = parseLooseJson(message);
+  if (Array.isArray(parsed)) {
+    const issues = parsed.flatMap((issue: unknown) => {
+      if (!issue || typeof issue !== "object") return [];
+      const { message: text, path } = issue as {
+        message?: unknown;
+        path?: unknown;
+      };
+      if (typeof text !== "string") return [];
+      const at = Array.isArray(path) ? path.map(String).join(".") : "";
+      return [at ? `${text} (at "${at}")` : text];
+    });
+    if (issues.length > 0) return `${issues.slice(0, 3).join("; ")}.`;
+  }
+  return message.split("\n")[0].slice(0, 200);
+};
+
+interface ToolErrorPart {
+  type: string;
+  toolName?: string;
+  output?: { type: string; value?: unknown };
+}
+
+/**
+ * The AI SDK answers calls it couldn't validate (unknown tool, bad input)
+ * with its own long error text, which small models copy into their reply
+ * ("the readFiles tool expects an array…"). Swaps that for a short
+ * corrective error meant for the model only.
+ */
+export const rewriteToolErrors = <T extends { role: string; content: unknown }>(
+  messages: T[],
+  toolNames: string[] = [],
+): T[] =>
+  messages.map((message) => {
+    if (message.role !== "tool" || !Array.isArray(message.content)) {
+      return message;
+    }
+    return {
+      ...message,
+      content: (message.content as ToolErrorPart[]).map((part) => {
+        if (
+          part.type !== "tool-result" ||
+          (part.output?.type !== "error-text" &&
+            part.output?.type !== "error-json")
+        ) {
+          return part;
+        }
+        const raw =
+          typeof part.output.value === "string"
+            ? part.output.value
+            : JSON.stringify(part.output.value ?? "");
+        const name = part.toolName ?? "the tool";
+        const value = /unavailable tool|no such tool/i.test(raw)
+          ? [
+              `Error: unknown tool "${name}".`,
+              toolNames.length > 0 &&
+                `Tools you can call: ${toolNames.join(", ")}.`,
+              TOOL_ERROR_NOTE,
+            ]
+              .filter(Boolean)
+              .join("\n")
+          : correctiveToolError(name, summarizeSdkError(raw));
+        return { ...part, output: { type: "error-text", value } };
+      }),
+    };
+  });

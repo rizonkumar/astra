@@ -19,6 +19,9 @@ export const runErrorCode = v.union(
   v.literal("no_tools"),
 );
 
+/** A hint under a completed reply ("small_model": try a larger model). */
+export const replyNotice = v.literal("small_model");
+
 export const exportStatus = v.union(
   v.literal("exporting"),
   v.literal("completed"),
@@ -317,6 +320,11 @@ export default defineSchema({
     error: v.optional(v.string()),
     /** Failed replies only: what kind of failure, for the error card's actions. */
     errorCode: v.optional(runErrorCode),
+    /**
+     * Completed replies only: a hint shown under the reply, e.g. that a small
+     * model didn't make the change it was asked for.
+     */
+    notice: v.optional(replyNotice),
     /** Identifies the agent run allowed to write to a processing reply; renewed on retry. */
     runId: v.optional(v.string()),
     /** "ask" = read-only tools, "agent" = may edit files. Defaults to agent. */

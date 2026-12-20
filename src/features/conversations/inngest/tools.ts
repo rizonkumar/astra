@@ -20,8 +20,14 @@ import {
   appendRememberedRule,
 } from "../../../../convex/lib/rules";
 import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
+import { describeBinaryFile } from "../lib/binary-files";
 import type { AgentMode } from "../types";
-import { coerceToSchema } from "./tool-repair";
+import {
+  coerceToSchema,
+  correctiveToolError,
+  fixToolInput,
+  TOOL_ERROR_NOTE,
+} from "./tool-repair";
 
 /** Everything a tool needs to act on the right project and message. */
 export interface AgentToolContext {
@@ -66,7 +72,11 @@ const jsonSchemas = new WeakMap<z.ZodType, JsonSchema>();
  * Parses tool input after coercing near-misses from small models (arrays
  * sent as strings, nulls for optional fields; see `tool-repair.ts`).
  */
-const parseToolInput = <S extends z.ZodType>(schema: S, input: unknown) => {
+const parseToolInput = <S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+  toolName = "",
+) => {
   const direct = schema.safeParse(input);
   if (direct.success) return direct;
   let json = jsonSchemas.get(schema);
@@ -78,7 +88,7 @@ const parseToolInput = <S extends z.ZodType>(schema: S, input: unknown) => {
     jsonSchemas.set(schema, json);
   }
   // The coerced input is the closer one, so its errors are the useful ones.
-  return schema.safeParse(coerceToSchema(input, json));
+  return schema.safeParse(fixToolInput(toolName, coerceToSchema(input, json)));
 };
 
 /**
@@ -101,7 +111,10 @@ const describeInputError = (toolName: string, error: z.ZodError) => {
         mistyped.has(key(issue.path))
       ),
   );
-  return `Error: invalid input for ${toolName}. ${z.prettifyError(new z.ZodError(issues))}`;
+  return correctiveToolError(
+    toolName,
+    z.prettifyError(new z.ZodError(issues)).replace(/\s*\n\s*/g, " "),
+  );
 };
 
 /** Types a tool's `run` against its own schema while storing it untyped. */
@@ -244,6 +257,48 @@ const listProjectFiles = async (ctx: AgentToolContext) => {
   return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
 };
 
+/**
+ * For a path that doesn't exist: project files with the same name
+ * (any case, any folder), e.g. "README.md" for "src/app/README.md" or
+ * "README". Empty when nothing is close.
+ */
+const similarPaths = async (ctx: AgentToolContext, missing: string) => {
+  const name = missing.split("/").pop()?.toLowerCase() ?? "";
+  if (!name) return [];
+  const files = (await listProjectFiles(ctx)).filter(
+    (file) => file.type === "file",
+  );
+  const base = (path: string) => path.split("/").pop()!.toLowerCase();
+  const stem = (path: string) => base(path).replace(/\.[^.]+$/, "");
+  const exact = files.filter((file) => base(file.path) === name);
+  const close = exact.length
+    ? exact
+    : files.filter((file) => stem(file.path) === name.replace(/\.[^.]+$/, ""));
+  return close.slice(0, 3).map((file) => file.path);
+};
+
+/** " Did you mean README.md?" for a missing path, or "". */
+const didYouMean = async (ctx: AgentToolContext, missing: string) => {
+  const paths = await similarPaths(ctx, missing).catch(() => []);
+  return paths.length
+    ? ` Did you mean ${paths.map((path) => `"${path}"`).join(" or ")}?`
+    : "";
+};
+
+/**
+ * The one file a missing path surely meant: the only file in the project
+ * with exactly that name ("src/app/README.md" → "README.md"). Small models
+ * often guess the folder; this saves a round of failed calls.
+ */
+const onlyFileNamed = async (ctx: AgentToolContext, missing: string) => {
+  const matches = await similarPaths(ctx, missing).catch(() => []);
+  const name = missing.split("/").pop()?.toLowerCase();
+  return matches.length === 1 &&
+    matches[0].split("/").pop()?.toLowerCase() === name
+    ? matches[0]
+    : undefined;
+};
+
 const readTools = {
   listFiles: defineTool({
     description:
@@ -272,15 +327,31 @@ const readTools = {
 
   readFiles: defineTool({
     description:
-      "Read the full contents of one or more text files. Read every file before editing it.",
+      'Read the full contents of one or more text files. "paths" is a list, e.g. ["src/app/page.tsx"]. Read every file before editing it. Images and other binary files come back as a short description.',
     inputSchema: z.object({ paths: z.array(pathSchema).min(1).max(20) }),
     failureSummary: ({ paths }) => summarize("Failed to read", paths),
     run: async ({ paths }, ctx) => {
-      const files = await convex.query(api.system.readFiles, {
+      const asked = await convex.query(api.system.readFiles, {
         ...readArgs(ctx),
         paths,
       });
-      const read = files.filter((f) => f.content !== undefined);
+      // A wrong folder with an unambiguous name reads the right file.
+      const files = await Promise.all(
+        asked.map(async (f) => {
+          if (!f.error?.includes("does not exist")) return f;
+          const meant = await onlyFileNamed(ctx, f.path);
+          if (!meant || paths.includes(meant)) return f;
+          const [found] = await convex.query(api.system.readFiles, {
+            ...readArgs(ctx),
+            paths: [meant],
+          });
+          return found ?? f;
+        }),
+      );
+      // A binary file is read as a note about it, never as a failure.
+      const read = files.filter(
+        (f) => f.content !== undefined || f.binary !== undefined,
+      );
       return {
         summary: read.length
           ? summarize(
@@ -288,11 +359,21 @@ const readTools = {
               read.map((f) => f.path),
             )
           : summarize("Failed to read", paths),
-        output: files
+        output: (
+          await Promise.all(
+            files.map(async (f) =>
+              f.error?.includes("does not exist")
+                ? { ...f, error: f.error + (await didYouMean(ctx, f.path)) }
+                : f,
+            ),
+          )
+        )
           .map((f) =>
             f.content !== undefined
               ? `=== ${f.path} ===\n${truncate(f.content, MAX_FILE_CHARS)}`
-              : `=== ${f.path} ===\nError: ${f.error}`,
+              : f.binary !== undefined
+                ? `=== ${f.path} ===\n${describeBinaryFile(f.path, f.binary)}`
+                : `=== ${f.path} ===\nError: ${f.error}`,
           )
           .join("\n\n"),
         failed: read.length < files.length,
@@ -383,12 +464,24 @@ const writeTools = {
       ),
     failureSummary: ({ path }) => `Failed to edit ${path}`,
     run: async ({ path, edits, content }, ctx) => {
-      const result = await convex.mutation(api.system.updateFile, {
-        ...writeArgs(ctx),
-        path,
-        edits,
-        content,
-      });
+      const update = (target: string) =>
+        convex.mutation(api.system.updateFile, {
+          ...writeArgs(ctx),
+          path: target,
+          edits,
+          content,
+        });
+      let result: Awaited<ReturnType<typeof update>>;
+      try {
+        result = await update(path);
+      } catch (error) {
+        // A wrong folder with an unambiguous name edits the right file.
+        const meant = describeError(error).includes("does not exist")
+          ? await onlyFileNamed(ctx, path)
+          : undefined;
+        if (!meant) throw error;
+        result = await update(meant);
+      }
       return {
         summary: `Edited ${result.path}`,
         output: `Updated ${result.path} (${result.lines} lines)`,
@@ -921,10 +1014,14 @@ export const executeToolCall = async (
     if (ctx.mode === "plan") {
       return `Error: "${call.toolName}" is not available in Plan mode, which is read-only. Put the change in your plan with ${PROPOSE_PLAN_TOOL}; the user builds it in Agent mode.`;
     }
-    return `Error: unknown tool "${call.toolName}"`;
+    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getAgentTools(ctx.mode)).join(", ")}.\n${TOOL_ERROR_NOTE}`;
   }
 
-  const parsed = parseToolInput(definition.inputSchema, call.input);
+  const parsed = parseToolInput(
+    definition.inputSchema,
+    call.input,
+    call.toolName,
+  );
   if (!parsed.success) {
     return describeInputError(call.toolName, parsed.error);
   }
@@ -933,9 +1030,15 @@ export const executeToolCall = async (
   try {
     outcome = await definition.run(parsed.data, ctx);
   } catch (error) {
+    const message = describeError(error);
+    const path = (parsed.data as { path?: unknown }).path;
     outcome = {
       summary: definition.failureSummary(parsed.data),
-      output: `Error: ${describeError(error)}`,
+      output: `Error: ${message}${
+        typeof path === "string" && message.includes("does not exist")
+          ? await didYouMean(ctx, path)
+          : ""
+      }`,
       failed: true,
     };
   }

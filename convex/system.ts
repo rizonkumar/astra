@@ -63,6 +63,7 @@ import {
   messageContext,
   messageStatus,
   planProposal,
+  replyNotice,
   runErrorCode,
   planStep,
   tokenUsage,
@@ -543,6 +544,7 @@ export const finishMessage = mutation({
     content: v.optional(v.string()),
     error: v.optional(v.string()),
     errorCode: v.optional(runErrorCode),
+    notice: v.optional(replyNotice),
     usage: v.optional(tokenUsage),
   },
   handler: async (ctx, args) => {
@@ -555,6 +557,7 @@ export const finishMessage = mutation({
       status: args.status,
       error: args.error,
       errorCode: args.status === "failed" ? args.errorCode : undefined,
+      notice: args.status === "completed" ? args.notice : undefined,
       completedAt: Date.now(),
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
@@ -998,7 +1001,10 @@ export const searchFiles = query({
     const changed = new Set(layer.map((row) => row.path));
     const branchResults = layer
       .filter((row) => row.kind === "file")
-      .map((row) => ({ path: row.path, matches: matchLines(row.content ?? "") }))
+      .map((row) => ({
+        path: row.path,
+        matches: matchLines(row.content ?? ""),
+      }))
       .filter((result) => result.matches.length > 0);
     return [
       ...branchResults,

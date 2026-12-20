@@ -23,6 +23,7 @@ import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { cleanReplyText } from "../lib/reply-text";
+import { smallModelNotice } from "../lib/run-profile";
 import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
 import { describeUsage, formatUsage } from "../lib/usage";
 import { useComposerStore } from "../store/use-composer-store";
@@ -39,6 +40,7 @@ import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
   ErrorRow,
+  NoticeRow,
   GutterRow,
   ReasoningRow,
   TURN_TEXT,
@@ -414,6 +416,15 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
                   }
                 : undefined
             }
+          />
+        )}
+
+        {!running && message.notice === "small_model" && message.modelId && (
+          <NoticeRow
+            text={smallModelNotice(
+              getModelLabel(message.modelId).replace(/:latest$/, ""),
+            )}
+            onPickModel={canRetry ? () => setModelPickerOpen(true) : undefined}
           />
         )}
       </div>

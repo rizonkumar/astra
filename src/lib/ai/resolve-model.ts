@@ -19,6 +19,7 @@ import {
 import {
   discoverOllama,
   localOllamaMemoryBudget,
+  getOllamaParameterCount,
   ollamaModelSupportsTools,
   pickOllamaDefaults,
   resolveOllamaBaseUrl,
@@ -127,6 +128,11 @@ export interface ResolvedModel {
    * Only checked when `checkTools` is passed.
    */
   supportsTools?: boolean;
+  /**
+   * Parameter count of a local (Ollama) model when known, 0 when not. Only
+   * set when `checkTools` is passed.
+   */
+  parameterCount?: number;
 }
 
 /**
@@ -184,6 +190,7 @@ export async function resolveModel(opts: {
       providerOptions,
       ...(opts.checkTools && {
         supportsTools: await ollamaModelSupportsTools(baseUrl, modelId),
+        parameterCount: await getOllamaParameterCount(baseUrl, modelId),
       }),
     };
   }

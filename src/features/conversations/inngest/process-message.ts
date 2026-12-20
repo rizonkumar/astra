@@ -48,6 +48,7 @@ import type { MessageContext } from "../types";
 import {
   loadMessageImages,
   prependUserText,
+  type MessageImage,
   toImageParts,
   toUserModelMessage,
 } from "../server/message-images";
@@ -56,13 +57,30 @@ import {
   formatApprovedPlan,
   formatRules,
   BRANCH_NOTE,
+  CHAT_ONLY_NOTE,
+  WRAP_UP_NOTE,
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
+import {
+  describeBinaryFile,
+  imageTypeOf,
+  type BinaryInfo,
+} from "../lib/binary-files";
 import { cleanReplyText } from "../lib/reply-text";
+import {
+  classifyMessage,
+  findRepetitionLoop,
+  isSmallModel,
+  pickSmallModelTools,
+  smallModelNotice,
+  wantsChange,
+} from "../lib/run-profile";
+import { WRITE_TOOLS } from "../lib/work-log";
 import {
   findTextToolCalls,
   repairToolCall,
+  rewriteToolErrors,
   stripTextToolCalls,
 } from "./tool-repair";
 import {
@@ -81,6 +99,20 @@ import {
 
 /** Room for plan → edit → run tests → fix cycles (3 attempts) on a mid-size task. */
 const MAX_AGENT_STEPS = 40;
+/**
+ * Small local models wander: given room they re-list files and edit ones
+ * nobody asked about. They get fewer steps, and a closing turn without
+ * tools once they changed a file or repeat the same call.
+ */
+const MAX_SMALL_MODEL_STEPS = 10;
+const MAX_REPEATED_CALLS = 3;
+/**
+ * Output cap per call for local models. Ollama has no limit of its own, and a
+ * small model stuck in a loop ("```" forever) otherwise runs until the
+ * context is full, holding the run open for many minutes.
+ */
+const LOCAL_MAX_OUTPUT_TOKENS = 8_192;
+const SMALL_MAX_OUTPUT_TOKENS = 4_096;
 const CONTEXT_MESSAGES = 12;
 const CONTENT_FLUSH_MS = 300;
 /**
@@ -170,15 +202,17 @@ const fence = (path: string, code: string, range?: string) =>
 /**
  * Reads the files and snippets attached to the user's message into a block
  * that is prepended to it, so the model starts with what the user pointed at.
+ * Binary files are never sent as text: an image goes to a vision model as an
+ * image (`images`), and anything else becomes a one-line note.
  */
 const buildContextBlock = async (
   internalKey: string,
   projectId: Id<"projects">,
   context: MessageContext | undefined,
-  branchId?: Id<"branches">,
-) => {
+  { branchId, vision }: { branchId?: Id<"branches">; vision: boolean },
+): Promise<{ text: string; images: MessageImage[] }> => {
   if (!context || (!context.paths.length && !context.snippets.length)) {
-    return "";
+    return { text: "", images: [] };
   }
 
   const files = context.paths.length
@@ -201,11 +235,26 @@ const buildContextBlock = async (
     return clipped;
   };
 
+  const images: MessageImage[] = [];
+  const describeBinary = (
+    path: string,
+    binary: BinaryInfo & { url?: string },
+  ) => {
+    const mimeType = imageTypeOf(path, binary);
+    if (vision && mimeType && binary.url) {
+      images.push({ url: binary.url, mimeType, name: path });
+      return `<file path="${path}">The user attached this image; it is included below as an image.</file>`;
+    }
+    return `<file path="${path}">${describeBinaryFile(path, binary)} If the request is about code, read the project's source files instead.</file>`;
+  };
+
   const blocks = [
     ...files.map((file) =>
       file.content !== undefined
         ? fence(file.path, take(file.content))
-        : `<file path="${file.path}">Error: ${file.error}</file>`,
+        : file.binary !== undefined
+          ? describeBinary(file.path, file.binary)
+          : `<file path="${file.path}">This file couldn't be read: ${file.error}</file>`,
     ),
     ...context.snippets.map((snippet) =>
       fence(
@@ -218,7 +267,26 @@ const buildContextBlock = async (
     ),
   ];
 
-  return `<attached_context>\nThe user attached these files and selections to their message.\n${blocks.join("\n")}\n</attached_context>\n\n`;
+  return {
+    text: `<attached_context>\nThe user attached these files and selections to their message.\n${blocks.join("\n")}\n</attached_context>\n\n`,
+    images,
+  };
+};
+
+/** The files a successful write call changed, for the fallback summary. */
+const writtenFiles = (toolName: string, input: unknown) => {
+  const record = (input ?? {}) as { path?: unknown; files?: unknown };
+  if (toolName === "updateFile" && typeof record.path === "string") {
+    return [{ verb: "Edited" as const, path: record.path }];
+  }
+  if (toolName === "createFiles" && Array.isArray(record.files)) {
+    return record.files.flatMap((file: { path?: unknown }) =>
+      typeof file?.path === "string"
+        ? [{ verb: "Created" as const, path: file.path }]
+        : [],
+    );
+  }
+  return [];
 };
 
 const joinText = (parts: string[]) =>
@@ -312,7 +380,19 @@ export const processMessage = inngest.createFunction(
           })
         : null;
       const vision = supportsVision(resolved.modelRef);
-      const [, contextBlock, rules, userRules, images, overview] =
+      const small = isSmallModel(resolved.modelRef, resolved.parameterCount);
+      const latestText = latestUser?.content ?? "";
+      // Plain conversation ("how are you?") is answered without tools.
+      const route =
+        latestUser?.buildsPlan || latestUser?.attachments?.length
+          ? ("task" as const)
+          : classifyMessage(latestText, {
+              hasContext: Boolean(
+                latestUser?.context?.paths.length ||
+                latestUser?.context?.snippets.length,
+              ),
+            });
+      const [, attached, rules, userRules, images, overview] =
         await Promise.all([
           convex.mutation(api.system.updateMessage, {
             internalKey,
@@ -321,12 +401,10 @@ export const processMessage = inngest.createFunction(
             modelId: resolved.modelRef,
             started: true,
           }),
-          buildContextBlock(
-            internalKey,
-            projectId,
-            latestUser?.context,
+          buildContextBlock(internalKey, projectId, latestUser?.context, {
             branchId,
-          ),
+            vision,
+          }),
           loadProjectRules(internalKey, projectId, branchId),
           loadUserRules(internalKey, userId),
           vision ? loadMessageImages(internalKey, history) : {},
@@ -351,15 +429,22 @@ export const processMessage = inngest.createFunction(
         modelRef: resolved.modelRef,
         history,
         contextBlock:
-          approvedPlan + (overview ? `${overview}\n\n` : "") + contextBlock,
+          approvedPlan + (overview ? `${overview}\n\n` : "") + attached.text,
+        contextImages: attached.images,
+        small,
+        route,
+        latestText,
         rules,
         userRules,
         images,
       };
     });
 
-    // One work-log row for the rules this run follows.
-    if (context.rules.length > 0 || context.userRules) {
+    // One work-log row for the rules this run follows. A conversational
+    // message gets only the user's own rules (e.g. a language), unlogged.
+    const chatOnly = context.route === "chat";
+    const projectRules = chatOnly ? [] : context.rules;
+    if (!chatOnly && (context.rules.length > 0 || context.userRules)) {
       await step.run("log-rules", () =>
         convex.mutation(api.system.appendToolActivity, {
           internalKey,
@@ -402,6 +487,17 @@ export const processMessage = inngest.createFunction(
       throw new NonRetriableError("There is no message to reply to.");
     }
     if (context.contextBlock) prependUserText(latest, context.contextBlock);
+    // Attached image files go to a vision model as images, after the text.
+    if (context.contextImages.length > 0) {
+      const { context: parts = [] } = await toImageParts(
+        { context: context.contextImages },
+        { inline: context.modelRef.startsWith("ollama:") },
+      );
+      if (typeof latest.content === "string") {
+        latest.content = [{ type: "text", text: latest.content }];
+      }
+      latest.content.push(...parts);
+    }
 
     /**
      * runCommand executes in the user's browser, so it can't run inside a
@@ -463,21 +559,33 @@ export const processMessage = inngest.createFunction(
       messageId,
       runId,
     };
-    const builtInTools = context.supportsTools
+    const allBuiltInTools = context.supportsTools
       ? getToolDefinitions(mode, { onBranch: Boolean(context.branchId) })
       : undefined;
+    // Small local models get the core file tools only (plus what the
+    // request clearly asks for) and no MCP tools: a big toolset confuses them.
+    const builtInTools =
+      allBuiltInTools && context.small
+        ? Object.fromEntries(
+            pickSmallModelTools(
+              Object.keys(allBuiltInTools),
+              context.latestText,
+            ).map((name) => [name, allBuiltInTools[name]]),
+          )
+        : allBuiltInTools;
     // The user's MCP servers add their tools; outside Agent mode only the
     // ones the server marks read-only.
-    const mcpTools = builtInTools
-      ? await step.run("load-mcp-tools", () =>
-          loadMcpTools(mcpContext, {
-            readOnlyOnly: mode !== "agent",
-            builtInNames: Object.keys(builtInTools),
-            // Small local models break with big toolsets; each server opts in.
-            localModel: context.modelRef.startsWith("ollama:"),
-          }),
-        )
-      : [];
+    const mcpTools =
+      builtInTools && !context.small
+        ? await step.run("load-mcp-tools", () =>
+            loadMcpTools(mcpContext, {
+              readOnlyOnly: mode !== "agent",
+              builtInNames: Object.keys(builtInTools),
+              // Small local models break with big toolsets; each server opts in.
+              localModel: context.modelRef.startsWith("ollama:"),
+            }),
+          )
+        : [];
     const mcpByName = new Map(mcpTools.map((tool) => [tool.name, tool]));
     const tools = builtInTools && {
       ...builtInTools,
@@ -520,11 +628,43 @@ export const processMessage = inngest.createFunction(
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
     };
     const instructions =
-      getSystemPrompt(mode) +
+      getSystemPrompt(mode, { small: context.small }) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
-      (context.branchId ? BRANCH_NOTE : "") +
-      formatRules(context.rules, context.userRules);
+      (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
+      formatRules(projectRules, context.userRules, {
+        reference: context.small || chatOnly,
+      }) +
+      (chatOnly ? CHAT_ONLY_NOTE : "");
+    /** A small model asked to change code: say so plainly if it doesn't. */
+    const changeRequested =
+      context.small && mode === "agent" && wantsChange(context.latestText);
+    let wroteFiles = false;
+    // A small model that can't manage the tools is told plainly, not blamed.
+    const toolCallFailure = context.small
+      ? smallModelNotice(modelName(context.modelRef))
+      : `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`;
     const textParts: string[] = [];
+    /** Files the run changed, for a small model's fallback summary. */
+    const written: { verb: "Edited" | "Created"; path: string }[] = [];
+    /**
+     * The reply to keep. A small model's text between tool calls is mostly
+     * narration of its own retries ("the find text was not found, let's try
+     * again"), so only its last turn counts; when that says nothing useful
+     * after it changed files, a plain summary of the changes stands in.
+     */
+    const replyText = () => {
+      if (!context.small) return cleanReplyText(joinText(textParts));
+      const last = cleanReplyText(textParts.at(-1) ?? "");
+      const words = last.split(/\s+/).filter((word) => /[a-z]{2}/i.test(word));
+      if (written.length === 0 || words.length >= 4) return last;
+      return written
+        .filter(
+          (item, index) =>
+            written.findIndex((other) => other.path === item.path) === index,
+        )
+        .map((item) => `${item.verb} \`${item.path}\`.`)
+        .join("\n");
+    };
     /** Reasoning streamed by earlier model calls, for the "Thought" row. */
     const reasoningParts: string[] = [];
     const tokens = { inputTokens: 0, outputTokens: 0 };
@@ -535,8 +675,12 @@ export const processMessage = inngest.createFunction(
         : undefined;
 
     let brokenTurns = 0;
+    const maxSteps = context.small ? MAX_SMALL_MODEL_STEPS : MAX_AGENT_STEPS;
+    /** The next model call gets no tools and only writes the reply. */
+    let wrapUp = false;
+    const callCounts = new Map<string, number>();
     try {
-      for (let turn = 0; turn < MAX_AGENT_STEPS; turn++) {
+      for (let turn = 0; turn < maxSteps; turn++) {
         // One durable step per model call: a retry or replay never repeats
         // earlier model calls or tool side effects.
         const result = await step.run(`model-turn-${turn}`, async () => {
@@ -544,9 +688,15 @@ export const processMessage = inngest.createFunction(
           const abort = new AbortController();
           const stream = streamText({
             model,
-            instructions,
+            instructions: wrapUp ? instructions + WRAP_UP_NOTE : instructions,
             messages,
-            tools,
+            // A conversational message gets one tool-free answer.
+            tools: chatOnly || wrapUp ? undefined : tools,
+            ...(context.modelRef.startsWith("ollama:") && {
+              maxOutputTokens: context.small
+                ? SMALL_MAX_OUTPUT_TOKENS
+                : LOCAL_MAX_OUTPUT_TOKENS,
+            }),
             providerOptions,
             repairToolCall,
             abortSignal: abort.signal,
@@ -598,12 +748,37 @@ export const processMessage = inngest.createFunction(
           }, RUN_HEARTBEAT_MS);
 
           try {
+            let looped = false;
             for await (const part of stream.stream) {
               if (part.type === "error") throw part.error;
               if (part.type === "reasoning-delta") reasoning += part.text;
               else if (part.type === "text-delta") text += part.text;
               else continue;
+              // A model repeating itself ("```" over and over) won't stop.
+              const loopAt = findRepetitionLoop(text);
+              if (loopAt !== -1) {
+                text = text.slice(0, loopAt);
+                looped = true;
+                break;
+              }
               if (Date.now() - lastFlush > CONTENT_FLUSH_MS) await flush();
+            }
+            if (looped) {
+              abort.abort();
+              if (!cancelled) await flush(false);
+              if (cancelled) return { cancelled: true as const };
+              return {
+                cancelled: false as const,
+                text,
+                reasoning,
+                usage: { inputTokens: 0, outputTokens: 0 },
+                responseMessages: text
+                  ? [{ role: "assistant" as const, content: text }]
+                  : [],
+                madeToolCalls: false,
+                brokenCalls: 0,
+                toolCalls: [],
+              };
             }
             if (!cancelled) await flush(false);
             if (cancelled) return { cancelled: true as const };
@@ -624,7 +799,7 @@ export const processMessage = inngest.createFunction(
             // instead of calling the tool; run those as real calls. Calls to
             // tools that don't exist run too, so the model hears back.
             const textCalls =
-              toolCalls.length === 0
+              toolCalls.length === 0 && !chatOnly && !wrapUp
                 ? findTextToolCalls(text, toolNames, true)
                 : [];
             if (textCalls.length > 0) {
@@ -664,7 +839,11 @@ export const processMessage = inngest.createFunction(
               text,
               reasoning,
               usage: usageTotals,
-              responseMessages: await stream.responseMessages,
+              // The SDK's validation errors become short corrective ones.
+              responseMessages: rewriteToolErrors(
+                await stream.responseMessages,
+                toolNames,
+              ),
               madeToolCalls: toolCalls.length > 0,
               brokenCalls: toolCalls.filter((call) => call.invalid).length,
               toolCalls: toolCalls
@@ -690,7 +869,7 @@ export const processMessage = inngest.createFunction(
         tokens.inputTokens += result.usage.inputTokens;
         tokens.outputTokens += result.usage.outputTokens;
         messages.push(...(result.responseMessages as ModelMessage[]));
-        if (!result.madeToolCalls) break;
+        if (!result.madeToolCalls || wrapUp) break;
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
         let broken = result.brokenCalls;
@@ -709,6 +888,20 @@ export const processMessage = inngest.createFunction(
                     executeToolCall(call, toolContext),
                   );
           if (isBrokenCallOutput(output)) broken += 1;
+          else if (
+            WRITE_TOOLS.has(call.toolName) &&
+            !output.startsWith("Error")
+          ) {
+            wroteFiles = true;
+            written.push(...writtenFiles(call.toolName, call.input));
+            // A small model stops after its change instead of wandering on.
+            if (context.small) wrapUp = true;
+          }
+          const key = `${call.toolName}:${JSON.stringify(call.input)}`;
+          callCounts.set(key, (callCounts.get(key) ?? 0) + 1);
+          if (context.small && callCounts.get(key)! >= MAX_REPEATED_CALLS) {
+            wrapUp = true;
+          }
           toolMessage.content.push({
             type: "tool-result",
             toolCallId: call.toolCallId,
@@ -723,22 +916,19 @@ export const processMessage = inngest.createFunction(
         const total = result.brokenCalls + result.toolCalls.length;
         brokenTurns = total > 0 && broken === total ? brokenTurns + 1 : 0;
         if (brokenTurns >= MAX_BROKEN_TURNS) {
-          throw new ToolCallError(
-            `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`,
-          );
+          throw new ToolCallError(toolCallFailure);
         }
 
-        if (turn === MAX_AGENT_STEPS - 1) {
+        if (context.small && turn === maxSteps - 2) wrapUp = true;
+        if (turn === maxSteps - 1) {
           textParts.push(
-            `_I paused after ${MAX_AGENT_STEPS} steps. Reply "continue" and I'll pick up where I left off._`,
+            `_I paused after ${maxSteps} steps. Reply "continue" and I'll pick up where I left off._`,
           );
         }
       }
       // Nothing readable came back after the model's calls went wrong.
-      if (brokenTurns > 0 && !cleanReplyText(joinText(textParts))) {
-        throw new ToolCallError(
-          `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`,
-        );
+      if (brokenTurns > 0 && !replyText()) {
+        throw new ToolCallError(toolCallFailure);
       }
     } catch (error) {
       await step.run("mark-failed", () =>
@@ -747,7 +937,7 @@ export const processMessage = inngest.createFunction(
           messageId,
           runId,
           status: "failed",
-          content: cleanReplyText(joinText(textParts)),
+          content: replyText(),
           error: errorMessage(error),
           errorCode: errorCodeOf(error),
           usage: runUsage(),
@@ -762,8 +952,15 @@ export const processMessage = inngest.createFunction(
         messageId,
         runId,
         status: "completed",
-        content: cleanReplyText(joinText(textParts)) || "Done.",
+        content:
+          replyText() ||
+          (changeRequested && !wroteFiles
+            ? "I couldn't make that change."
+            : "Done."),
         usage: runUsage(),
+        // Asked for a change that never happened: suggest a larger model.
+        ...(changeRequested &&
+          !wroteFiles && { notice: "small_model" as const }),
       }),
     );
     return { status: "completed" };

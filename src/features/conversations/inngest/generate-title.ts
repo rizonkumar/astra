@@ -8,6 +8,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
+import { classifyMessage, titleFromMessage } from "../lib/run-profile";
 import { messageSent } from "./events";
 import { TITLE_SYSTEM_PROMPT } from "./prompts";
 
@@ -17,6 +18,7 @@ const cleanTitle = (text: string) =>
   text
     .trim()
     .split("\n")[0]
+    .replace(/^(?:title:\s*)/i, "")
     .replace(/^["'`*#\s]+|["'`*.\s]+$/g, "");
 
 /**
@@ -49,6 +51,18 @@ export const generateTitle = inngest.createFunction(
         )?.content;
         if (!prompt) return;
 
+        if (classifyMessage(prompt) === "chat") {
+          const title = titleFromMessage(prompt);
+          if (title) {
+            await convex.mutation(api.system.renameConversation, {
+              internalKey,
+              conversationId,
+              title,
+            });
+          }
+          return;
+        }
+
         const { model } = await resolveModel({
           userId,
           purpose: "chat",
@@ -57,7 +71,8 @@ export const generateTitle = inngest.createFunction(
         const { text } = await generateText({
           model,
           instructions: TITLE_SYSTEM_PROMPT,
-          prompt: prompt.slice(0, 2_000),
+          // Framed as a message to title, so a model doesn't answer it.
+          prompt: `Write a title for the conversation that starts with this message. Don't answer it.\n\n<message>\n${prompt.slice(0, 2_000)}\n</message>\n\nTitle:`,
           maxOutputTokens: 24,
           temperature: 0,
         });

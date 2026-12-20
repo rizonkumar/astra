@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
@@ -38,7 +38,23 @@ export const useThreadActions = ({
     useAgentActions();
   const { chatModel, setChatModel } = useAiSettings();
 
-  const startConversation = async () => {
+  /**
+   * The thread a send is creating, or created, while `conversationId` was
+   * still null (the URL updates a moment later). A second send in that gap
+   * (a double Enter, the hero's quick start plus the composer) goes into the
+   * same thread instead of creating another one with the same message.
+   */
+  const pendingThread = useRef<{
+    for: Id<"conversations"> | null;
+    promise: Promise<Id<"conversations">>;
+  } | null>(null);
+  useEffect(() => {
+    if (pendingThread.current && pendingThread.current.for !== conversationId) {
+      pendingThread.current = null;
+    }
+  }, [conversationId]);
+
+  const createThread = async () => {
     const pending = usePendingMcpOff.getState();
     const mcpOff = pending.off[projectId] ?? [];
     const id = await createConversation({
@@ -51,8 +67,22 @@ export const useThreadActions = ({
     onConversationCreated(id);
     return id;
   };
+  const startConversation = () => {
+    const current = pendingThread.current;
+    if (current && current.for === conversationId) return current.promise;
+    const promise = createThread();
+    pendingThread.current = { for: conversationId, promise };
+    promise.catch(() => {
+      if (pendingThread.current?.promise === promise) {
+        pendingThread.current = null;
+      }
+    });
+    return promise;
+  };
 
   const newThread = async () => {
+    // "New thread" always starts a fresh one.
+    pendingThread.current = null;
     try {
       return await startConversation();
     } catch (error) {

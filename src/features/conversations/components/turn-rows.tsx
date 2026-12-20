@@ -7,6 +7,7 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   CirclePauseIcon,
+  InfoIcon,
   MessageCircleQuestionIcon,
   RotateCcwIcon,
 } from "lucide-react";
@@ -368,5 +369,34 @@ export const ErrorRow = ({
         </div>
       )}
     </div>
+  </div>
+);
+
+/**
+ * A quiet hint under a finished reply, e.g. that a small model didn't make
+ * the change it was asked for, with a way to pick another model.
+ */
+export const NoticeRow = ({
+  text,
+  onPickModel,
+}: {
+  text: string;
+  onPickModel?: () => void;
+}) => (
+  <div className="text-muted-foreground ml-6 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12.5px]">
+    <InfoIcon aria-hidden className="size-3.5 shrink-0 stroke-[1.5]" />
+    <span className="min-w-0">{text}</span>
+    {onPickModel && (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        onClick={onPickModel}
+        className="pointer-coarse:h-10"
+      >
+        <ArrowLeftRightIcon className="size-3.5" />
+        Try another model
+      </Button>
+    )}
   </div>
 );
