@@ -34,7 +34,7 @@ export const ThreadBranchChip = ({
           type="button"
           onClick={onOpen}
           className={cn(
-            "hover:bg-muted/70 focus-visible:outline-ring flex h-7 max-w-[14rem] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10 max-sm:max-w-[7.5rem]",
+            "hover:bg-muted/70 focus-visible:outline-ring flex h-7 max-w-[14rem] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] transition-colors duration-(--duration-fast) focus-visible:outline-2 max-sm:max-w-[7.5rem] pointer-coarse:h-10",
             open ? "text-muted-foreground" : "text-faint-foreground",
           )}
         >

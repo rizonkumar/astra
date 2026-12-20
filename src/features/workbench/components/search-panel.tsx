@@ -31,6 +31,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  branchFileKey,
+  useEditorBranch,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
+import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
@@ -45,7 +51,7 @@ import type {
   SearchResult,
 } from "../../../../convex/search";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
-import { openFileAt } from "../lib/workspace";
+import { openFileAt, showMainView } from "../lib/workspace";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -73,6 +79,9 @@ const hasLocalEdits = (fileId: Id<"files">) => {
   const state = useEditorStore.getState().saveStates[fileId];
   return state === "dirty" || state === "saving" || state === "error";
 };
+
+/** A result's key: its file id, or its path for a file only the branch has. */
+const fileKey = (file: FileMatches) => file.fileId ?? `path:${file.path}`;
 
 interface ShownResult {
   query: string;
@@ -253,9 +262,7 @@ export const SearchPanel = ({
     wholeWord: false,
     regex: false,
   });
-  const [collapsed, setCollapsed] = useState<ReadonlySet<Id<"files">>>(
-    new Set(),
-  );
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [replacing, setReplacing] = useState(false);
 
@@ -275,10 +282,24 @@ export const SearchPanel = ({
     inputRef.current?.select();
   }, [request]);
 
+  // Viewing a thread branch in the editor: search and replace its files.
+  const branchId = useEditorBranch(projectId);
+  const branch = useQuery(api.branches.get, branchId ? { branchId } : "skip");
+  const searchBranch = branch?.status === "open" ? branchId : null;
+  // Wait for the branch so main's results don't flash first.
+  const branchKnown = !branchId || branch !== undefined;
+
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const result = useQuery(
     api.search.searchContent,
-    debouncedQuery ? { projectId, query: debouncedQuery, options } : "skip",
+    debouncedQuery && branchKnown
+      ? {
+          projectId,
+          query: debouncedQuery,
+          options,
+          ...(searchBranch && { branchId: searchBranch }),
+        }
+      : "skip",
   );
 
   // Keep the previous results on screen while a new search loads.
@@ -296,18 +317,29 @@ export const SearchPanel = ({
   const toggleOption = (key: keyof SearchOptions) =>
     setOptions((current) => ({ ...current, [key]: !current[key] }));
 
-  const toggleCollapsed = (fileId: Id<"files">) =>
+  const toggleCollapsed = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
-      if (!next.delete(fileId)) next.add(fileId);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
 
-  const openMatch = (fileId: Id<"files">, match: LineMatch) =>
-    openFileAt(projectId, fileId, {
-      isDesktop,
-      target: { line: match.line, column: match.column, length: match.length },
-    });
+  const openMatch = (file: FileMatches, match: LineMatch) => {
+    const target = {
+      line: match.line,
+      column: match.column,
+      length: match.length,
+    };
+    if (file.fileId) {
+      openFileAt(projectId, file.fileId, { isDesktop, target });
+      return;
+    }
+    // A file only the branch has opens by path, in place of the active tab.
+    if (!searchBranch) return;
+    showMainView(isDesktop, "code");
+    useEditorBranchStore.getState().openPath(projectId, file.path);
+    revealInEditor(branchFileKey(searchBranch, file.path), target);
+  };
 
   const replaceAll = async () => {
     if (!visible || !found) return;
@@ -315,20 +347,27 @@ export const SearchPanel = ({
     try {
       // Persist pending edits first; files that still have local changes are skipped.
       await flushAll().catch(() => undefined);
-      const targets = found.files
-        .map((file) => file.fileId)
-        .filter((id) => !hasLocalEdits(id));
+      const targets = found.files.filter((file) =>
+        file.fileId
+          ? !hasLocalEdits(file.fileId)
+          : searchBranch &&
+            !hasLocalEdits(branchFileKey(searchBranch, file.path)),
+      );
       const skipped = found.files.length - targets.length;
 
       let replacements = 0;
       let filesChanged = 0;
-      for (const fileIds of chunk(targets, MAX_REPLACE_BATCH)) {
+      for (const batch of chunk(targets, MAX_REPLACE_BATCH)) {
         const outcome = await replaceInFiles({
           projectId,
-          fileIds,
+          fileIds: batch.flatMap((file) => (file.fileId ? [file.fileId] : [])),
           query: visible.query,
           replacement,
           options: visible.options,
+          ...(searchBranch && {
+            branchId: searchBranch,
+            paths: batch.flatMap((file) => (file.fileId ? [] : [file.path])),
+          }),
         });
         replacements += outcome.replacements;
         filesChanged += outcome.filesChanged;
@@ -449,8 +488,10 @@ export const SearchPanel = ({
       >
         {!query ? (
           <p className="text-muted-foreground p-3 text-[13px]">
-            Search every file in the project. Toggle case, whole word or regex
-            on the right.
+            {searchBranch && branch
+              ? `Search every file on ${branch.name}. `
+              : "Search every file in the project. "}
+            Toggle case, whole word or regex on the right.
           </p>
         ) : found ? (
           <>
@@ -463,15 +504,16 @@ export const SearchPanel = ({
                 : `${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
               {found.truncated &&
                 " · showing the first matches, refine to narrow"}
+              {searchBranch && branch && ` · on ${branch.name}`}
             </p>
             <ul aria-label="Search results" onKeyDown={moveFocus}>
               {found.files.map((file) => (
                 <FileGroup
-                  key={file.fileId}
+                  key={fileKey(file)}
                   file={file}
-                  collapsed={collapsed.has(file.fileId)}
-                  onToggle={() => toggleCollapsed(file.fileId)}
-                  onOpen={(match) => openMatch(file.fileId, match)}
+                  collapsed={collapsed.has(fileKey(file))}
+                  onToggle={() => toggleCollapsed(fileKey(file))}
+                  onOpen={(match) => openMatch(file, match)}
                   replacement={previewReplacement}
                 />
               ))}

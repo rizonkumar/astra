@@ -64,3 +64,10 @@ export const useEditorBranchPath = (projectId: Id<"projects">) =>
       ? (store.pathByProject[projectId] ?? null)
       : null,
   );
+
+/**
+ * The autosave key of a branch-only file. Main has no file id for it, so the
+ * editor's per-file machinery (pending saves, save state) runs on this key.
+ */
+export const branchFileKey = (branchId: Id<"branches">, path: string) =>
+  `branch:${branchId}:${path}` as Id<"files">;

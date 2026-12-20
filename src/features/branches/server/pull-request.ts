@@ -40,7 +40,11 @@ const requirePushable = async (userId: string, branchId: Id<"branches">) => {
 };
 
 const stateOf = (pull: { state: string; merged_at?: string | null }) =>
-  (pull.merged_at ? "merged" : pull.state === "open" ? "open" : "closed") as PullState;
+  (pull.merged_at
+    ? "merged"
+    : pull.state === "open"
+      ? "open"
+      : "closed") as PullState;
 
 const savePullRequest = (
   branchId: Id<"branches">,

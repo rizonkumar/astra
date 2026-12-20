@@ -43,10 +43,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import {
-  branchErrorText,
-  useBranchActions,
-} from "../hooks/use-branch-actions";
+import { branchErrorText, useBranchActions } from "../hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "../lib/constants";
 import { ConflictDialog } from "./conflict-dialog";
 import { PullRequestLink } from "./pull-request-link";
@@ -285,17 +282,14 @@ export const BranchPanel = ({
           </p>
           <p className="text-muted-foreground text-[13px]">
             Files the agent creates, edits or deletes in this thread land on{" "}
-            <span className="font-mono text-[12px]">{branch.name}</span>, not
-            on main. They show up here as a diff you can review and merge.
+            <span className="font-mono text-[12px]">{branch.name}</span>, not on
+            main. They show up here as a diff you can review and merge.
           </p>
         </div>
       ) : (
         <>
           {conflicts.length > 0 && (
-            <section
-              aria-label="Conflicts"
-              className="border-b px-3 py-2"
-            >
+            <section aria-label="Conflicts" className="border-b px-3 py-2">
               <h3 className="text-warning flex items-center gap-1.5 text-[12.5px] font-medium">
                 <TriangleAlertIcon aria-hidden className="size-3.5" />
                 {conflicts.length}{" "}

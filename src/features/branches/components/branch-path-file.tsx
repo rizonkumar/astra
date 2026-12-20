@@ -18,7 +18,10 @@ import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { useEditorBranchStore } from "../store/use-editor-branch";
+import {
+  branchFileKey,
+  useEditorBranchStore,
+} from "../store/use-editor-branch";
 
 const Loading = () => (
   <div
@@ -39,13 +42,6 @@ const CodeEditor = dynamic(
     ),
   { ssr: false, loading: Loading },
 );
-
-/**
- * The autosave key of a branch-only file. Main has no file id for it, so the
- * editor's per-file machinery (pending saves, save state) runs on this key.
- */
-const branchFileKey = (branchId: Id<"branches">, path: string) =>
-  `branch:${branchId}:${path}` as Id<"files">;
 
 /**
  * A file only the viewed branch has, open by path in place of the active

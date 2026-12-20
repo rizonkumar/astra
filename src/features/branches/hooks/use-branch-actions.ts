@@ -60,7 +60,10 @@ export const useBranchActions = (
   const discardBranch = useMutation(api.branches.discard);
   const [busy, setBusy] = useState<Busy>(null);
 
-  const run = async <T>(kind: Exclude<Busy, null>, action: () => Promise<T>) => {
+  const run = async <T>(
+    kind: Exclude<Busy, null>,
+    action: () => Promise<T>,
+  ) => {
     if (!branchId || busy) return null;
     setBusy(kind);
     try {

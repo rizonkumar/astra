@@ -755,3 +755,90 @@ describe("editor on a branch", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("search on a branch", () => {
+  it("finds and replaces the branch's text, leaving main alone", async () => {
+    const env = setup();
+    const { projectId, branchId, args, run } = await branchThread(env);
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      path: "src/app.ts",
+      edits: [{ find: "const b = 2;", replace: "const flag = 2;" }],
+    });
+    await env.t.mutation(api.system.createFiles, {
+      ...args,
+      files: [{ path: "notes/flag.md", content: "flag here\n" }],
+    });
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      path: "src/util.ts",
+      edits: [{ find: "util = true", replace: "util = flag" }],
+    });
+    await env.t.mutation(api.system.deleteFiles, {
+      ...args,
+      paths: ["src/util.ts"],
+    });
+    await finishRun(env, run);
+    const options = { matchCase: false, wholeWord: false, regex: false };
+
+    // Main has no "flag"; the branch has it in an edited and a new file.
+    const onMain = await env.asOwner.query(api.search.searchContent, {
+      projectId,
+      query: "flag",
+      options,
+    });
+    expect(onMain).toMatchObject({ ok: true, files: [] });
+    const onBranch = await env.asOwner.query(api.search.searchContent, {
+      projectId,
+      query: "flag",
+      options,
+      branchId,
+    });
+    if (!onBranch.ok) throw new Error(onBranch.error);
+    const byPath = new Map(onBranch.files.map((file) => [file.path, file]));
+    expect([...byPath.keys()].sort()).toEqual(["notes/flag.md", "src/app.ts"]);
+    expect(byPath.get("notes/flag.md")?.fileId).toBeNull();
+    expect(byPath.get("src/app.ts")?.fileId).not.toBeNull();
+    // A file deleted on the branch is not searched.
+    const util = await env.asOwner.query(api.search.searchContent, {
+      projectId,
+      query: "util",
+      options,
+      branchId,
+    });
+    expect(util).toMatchObject({ ok: true, files: [] });
+
+    const outcome = await env.asOwner.mutation(api.search.replaceInFiles, {
+      projectId,
+      fileIds: [byPath.get("src/app.ts")!.fileId!],
+      paths: ["notes/flag.md"],
+      query: "flag",
+      replacement: "toggle",
+      options,
+      branchId,
+    });
+    expect(outcome).toEqual({ replacements: 2, filesChanged: 2 });
+    expect(await readOnBranch(env, projectId, branchId, "src/app.ts")).toBe(
+      "const a = 1;\nconst toggle = 2;\nconst c = 3;\n",
+    );
+    expect(await readOnBranch(env, projectId, branchId, "notes/flag.md")).toBe(
+      "toggle here\n",
+    );
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      FILES["src/app.ts"],
+    );
+
+    // A stranger can't replace on someone else's branch.
+    await expect(
+      env.asStranger.mutation(api.search.replaceInFiles, {
+        projectId,
+        fileIds: [],
+        paths: ["notes/flag.md"],
+        query: "toggle",
+        replacement: "x",
+        options,
+        branchId,
+      }),
+    ).rejects.toThrow();
+  });
+});

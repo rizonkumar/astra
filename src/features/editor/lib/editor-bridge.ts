@@ -40,8 +40,13 @@ export const registerEditorView = (
   const entry = { fileId, view, commands };
   mounted.set(group, entry);
   if (pendingReveals.has(fileId)) {
-    commands.reveal(view, pendingReveals.get(fileId) ?? null);
-    pendingReveals.delete(fileId);
+    const target = pendingReveals.get(fileId) ?? null;
+    commands.reveal(view, target);
+    // Dropped after this commit, not now: React's development double mount
+    // destroys the first view at once and the second must reveal too.
+    setTimeout(() => {
+      if (pendingReveals.get(fileId) === target) pendingReveals.delete(fileId);
+    }, 0);
   }
   return () => {
     if (mounted.get(group) === entry) mounted.delete(group);
