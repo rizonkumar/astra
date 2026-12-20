@@ -51,7 +51,7 @@ export const StarterPrompts = ({
             className={cn(
               "group/prompt text-muted-foreground hover:text-foreground focus-visible:outline-ring flex w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-50",
               layout === "grid"
-                ? "bg-card hover:bg-muted min-h-11 py-2.5"
+                ? "bg-card edge-paper hover:bg-muted min-h-11 py-2.5"
                 : "hover:bg-muted min-h-8 py-1.5 pointer-coarse:min-h-10",
             )}
           >

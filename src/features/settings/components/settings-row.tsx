@@ -25,7 +25,7 @@ export const SettingsGroup = ({
         ) : null}
       </div>
     ) : null}
-    <div className="bg-card divide-border/70 flex flex-col divide-y rounded-lg">
+    <div className="bg-card edge-paper divide-border/70 flex flex-col divide-y rounded-lg">
       {children}
     </div>
   </section>
@@ -37,8 +37,11 @@ export const SettingsRow = ({
   description,
   htmlFor,
   children,
+  inline = false,
   className,
 }: {
+  /** Keep the control beside the label on narrow screens (switches). */
+  inline?: boolean;
   label: ReactNode;
   description?: ReactNode;
   htmlFor?: string;
@@ -48,6 +51,7 @@ export const SettingsRow = ({
   <div
     className={cn(
       "flex min-h-14 flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
+      inline && "flex-row items-center justify-between gap-4",
       className,
     )}
   >

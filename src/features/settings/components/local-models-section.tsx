@@ -233,7 +233,7 @@ export const LocalModelsSection = () => {
           </Button>
         </div>
         {localModels.length > 0 ? (
-          <ul className="bg-card divide-border/70 flex flex-col divide-y rounded-lg">
+          <ul className="bg-card edge-paper divide-border/70 flex flex-col divide-y rounded-lg">
             {localModels.map((model) => {
               const [name, size] = model.label.split(" · ");
               return (
@@ -252,7 +252,7 @@ export const LocalModelsSection = () => {
             })}
           </ul>
         ) : (
-          <div className="bg-card flex flex-col gap-1 rounded-lg px-4 py-3.5">
+          <div className="bg-card edge-paper flex flex-col gap-1 rounded-lg px-4 py-3.5">
             <p className="text-[13px] font-medium">
               {status === "running"
                 ? "Ollama is running, with no models yet"

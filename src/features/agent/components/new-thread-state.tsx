@@ -32,7 +32,10 @@ const Card = ({
 }) => (
   <section
     aria-label={title}
-    className={cn("bg-sidebar flex flex-col gap-1 rounded-lg p-1.5", className)}
+    className={cn(
+      "bg-sidebar edge-paper flex flex-col gap-1 rounded-lg p-1.5",
+      className,
+    )}
   >
     <h2 className="label-micro px-2 pt-1.5 pb-1">{title}</h2>
     {children}

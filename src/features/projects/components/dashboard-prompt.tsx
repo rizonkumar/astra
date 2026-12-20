@@ -64,7 +64,7 @@ export const DashboardPrompt = () => {
         void submit();
       }}
     >
-      <div className="bg-card focus-within:outline-ring/60 flex flex-col rounded-lg outline-1 outline-transparent transition-[outline-color] duration-(--duration-fast) focus-within:outline-1">
+      <div className="bg-card edge-paper focus-within:outline-ring/60 flex flex-col rounded-lg outline-1 outline-transparent transition-[outline-color] duration-(--duration-fast) focus-within:outline-1">
         <label htmlFor={fieldId} className="sr-only">
           Describe an app for the agent to build
         </label>

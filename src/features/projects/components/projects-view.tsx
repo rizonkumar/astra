@@ -36,7 +36,7 @@ import { ProjectsList } from "./projects-list";
 type DialogName = "command" | "new" | "generate" | "import";
 
 const Shortcut = ({ keys }: { keys: string[] }) => (
-  <KbdGroup className="ml-1 hidden pointer-fine:inline-flex">
+  <KbdGroup className="ml-1 hidden sm:pointer-fine:inline-flex">
     {keys.map((key) => (
       <Kbd
         key={key}

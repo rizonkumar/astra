@@ -45,6 +45,7 @@ export const ModelsSection = () => {
           label="Inline autocomplete"
           description="Suggest code as you type. Tab to accept."
           htmlFor="settings-autocomplete"
+          inline
         >
           <Switch
             id="settings-autocomplete"

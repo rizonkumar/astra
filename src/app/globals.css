@@ -267,6 +267,14 @@
     color: var(--muted-foreground);
   }
 
+  /* Raised surfaces: in dark the tonal step is enough; on paper they get a hairline. */
+  .edge-paper {
+    box-shadow: 0 0 0 1px var(--border);
+    &:is(.dark *) {
+      box-shadow: none;
+    }
+  }
+
   /* The keel: the 2px primary line that marks the one active thing. */
   .keel-top {
     box-shadow: inset 0 2px 0 0 var(--primary);

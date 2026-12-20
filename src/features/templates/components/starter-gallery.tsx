@@ -59,7 +59,7 @@ export const StarterGallery = ({ onPick, className }: StarterGalleryProps) => (
           <button
             type="button"
             onClick={() => onPick(template.id)}
-            className="group/card bg-card hover:bg-muted/70 focus-visible:outline-ring flex w-full flex-col overflow-hidden rounded-lg text-left transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="group/card bg-card edge-paper hover:bg-muted/70 focus-visible:outline-ring flex w-full flex-col overflow-hidden rounded-lg text-left transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <div
               aria-hidden
