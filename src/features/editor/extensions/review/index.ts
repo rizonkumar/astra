@@ -287,6 +287,17 @@ export const isReviewClosed = (state: EditorState) =>
 export const reviewHunkCount = (state: EditorState) =>
   state.field(reviewField, false)?.hunks.length ?? 0;
 
+/**
+ * Hunks still to review as line spans, for the minimap: the 1-based line
+ * the hunk starts at and how many lines it adds and removes.
+ */
+export const reviewLineMarks = (state: EditorState) =>
+  (state.field(reviewField, false)?.hunks ?? []).map((hunk) => ({
+    line: hunk.at + 1,
+    added: hunk.current.length,
+    removed: hunk.before.length,
+  }));
+
 /* ───────────────────────────── widgets ───────────────────────────── */
 
 class RemovedLines extends WidgetType {

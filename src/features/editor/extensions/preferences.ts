@@ -15,6 +15,9 @@ export const editorPreferences = ({
   tabSize,
   wordWrap,
   minimap,
+  minimapRender,
+  minimapSize,
+  minimapSlider,
   lineNumbers: showLineNumbers,
 }: EditorPreferences): Extension => [
   showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
@@ -22,5 +25,11 @@ export const editorPreferences = ({
   indentUnit.of(" ".repeat(tabSize)),
   EditorView.editorAttributes.of({ style: `font-size: ${fontSize}px` }),
   wordWrap ? EditorView.lineWrapping : [],
-  minimap ? miniMap() : [],
+  minimap
+    ? miniMap({
+        render: minimapRender,
+        size: minimapSize,
+        slider: minimapSlider,
+      })
+    : [],
 ];

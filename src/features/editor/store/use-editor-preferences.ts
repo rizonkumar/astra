@@ -2,11 +2,23 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import type {
+  MinimapRender,
+  MinimapSize,
+  MinimapSlider,
+} from "../extensions/minimap/layout";
+
 export interface EditorPreferences {
   fontSize: number;
   tabSize: number;
   wordWrap: boolean;
   minimap: boolean;
+  /** Show the minimap's viewport slider on hover only, or always. */
+  minimapSlider: MinimapSlider;
+  /** Draw characters as blocks or as tiny glyphs. */
+  minimapRender: MinimapRender;
+  /** Keep lines at full scale (scrolling with the editor) or shrink to fit. */
+  minimapSize: MinimapSize;
   lineNumbers: boolean;
   /** Pause after typing before AI autocomplete asks for a suggestion. */
   autocompleteDelay: number;
@@ -30,6 +42,9 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   tabSize: 2,
   wordWrap: false,
   minimap: true,
+  minimapSlider: "mouseover",
+  minimapRender: "blocks",
+  minimapSize: "proportional",
   lineNumbers: true,
   autocompleteDelay: 350,
   aiFeatures: true,
@@ -88,6 +103,9 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         tabSize,
         wordWrap,
         minimap,
+        minimapSlider,
+        minimapRender,
+        minimapSize,
         lineNumbers,
         autocompleteDelay,
         aiFeatures,
@@ -96,6 +114,9 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         tabSize,
         wordWrap,
         minimap,
+        minimapSlider,
+        minimapRender,
+        minimapSize,
         lineNumbers,
         autocompleteDelay,
         aiFeatures,

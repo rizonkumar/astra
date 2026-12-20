@@ -196,10 +196,6 @@ const editorTheme = EditorView.theme({
     fontFamily: "var(--font-mono)",
     fontSize: "inherit",
   },
-  ".cm-minimap-gutter": { borderLeft: "1px solid var(--border)" },
-  ".cm-minimap-gutter .cm-minimap-inner": {
-    backgroundColor: "var(--background)",
-  },
 });
 
 const highlightStyle = HighlightStyle.define([
@@ -255,9 +251,9 @@ const highlightStyle = HighlightStyle.define([
 ]);
 
 /**
- * Tags the editor root with the applied theme id. The minimap caches token
- * colours until the editor's classes change, so a theme switch has to show
- * up there.
+ * Tags the editor root with the applied theme id, so a theme switch (or live
+ * preview) reaches every view as an update. The minimap listens for the
+ * switch itself and repaints with the new colours.
  */
 const themeClass = new Compartment();
 const themeAttributes = (id: string) =>
