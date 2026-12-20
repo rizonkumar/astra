@@ -35,6 +35,7 @@ import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
 import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
+import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
   ErrorRow,
@@ -362,16 +363,18 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
         )}
 
         {content && (
-          <Markdown
-            streaming={running}
-            className={cn(
-              TURN_TEXT,
-              "pt-0.5",
-              density === "roomy" && "text-[14px]",
-            )}
-          >
-            {content}
-          </Markdown>
+          <ReplyCodeProvider message={message} content={content}>
+            <Markdown
+              streaming={running}
+              className={cn(
+                TURN_TEXT,
+                "pt-0.5",
+                density === "roomy" && "text-[14px]",
+              )}
+            >
+              {content}
+            </Markdown>
+          </ReplyCodeProvider>
         )}
 
         {message.proposal && (
