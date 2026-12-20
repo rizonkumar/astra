@@ -4,7 +4,6 @@ import { useQuery } from "convex/react";
 import {
   ArrowUpIcon,
   AtSignIcon,
-  BookTextIcon,
   BotIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -57,16 +56,13 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { MAX_ATTACHMENTS } from "../../../../convex/lib/attachments";
 import {
   MAX_CONTEXT_PATHS,
   MAX_CONTEXT_SNIPPETS,
   MAX_SNIPPET_CHARS,
 } from "../constants";
 import { useImageAttachments } from "../hooks/use-image-attachments";
-import {
-  useOpenProjectFile,
-  useProjectRules,
-} from "../hooks/use-project-rules";
 import { ACCEPT_IMAGES } from "../lib/attachments";
 import { useComposerStore } from "../store/use-composer-store";
 import {
@@ -84,6 +80,7 @@ import {
 } from "./composer-attachments";
 import { ContextChip, snippetLabel } from "./context-chip";
 import { QuestionsCard } from "./questions-card";
+import { RulesIndicator } from "./rules-indicator";
 
 export interface ComposerSubmission {
   text: string;
@@ -215,8 +212,6 @@ export const Composer = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const images = useImageAttachments(projectId);
-  const rules = useProjectRules(projectId);
-  const openProjectFile = useOpenProjectFile(projectId);
   const { data: availableModels } = useAvailableModels();
   const listId = useId();
   const inputId = useId();
@@ -466,7 +461,6 @@ export const Composer = ({
   };
 
   const roomy = density === "roomy";
-  const activeRule = rules?.[0];
   const hasChips =
     activeFile !== null || paths.length > 0 || snippets.length > 0;
 
@@ -736,9 +730,17 @@ export const Composer = ({
                 Files and folders
                 <DropdownMenuShortcut>@</DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+              <DropdownMenuItem
+                disabled={images.images.length >= MAX_ATTACHMENTS}
+                onSelect={() => fileInputRef.current?.click()}
+              >
                 <ImageIcon />
                 Images
+                <DropdownMenuShortcut className="tabular-nums">
+                  {images.images.length > 0
+                    ? `${images.images.length}/${MAX_ATTACHMENTS}`
+                    : "⌘V"}
+                </DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -807,19 +809,7 @@ export const Composer = ({
               plain
             />
           </div>
-          {activeRule && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Project rules active: ${rules.map((rule) => rule.path).join(", ")}. Open ${activeRule.path}`}
-              title={`Agent follows ${rules.map((rule) => rule.path).join(" and ")}`}
-              className="text-faint-foreground/70 hover:text-foreground size-7 rounded-full max-[22rem]:hidden pointer-coarse:size-10 [&_svg]:size-3.5!"
-              onClick={() => void openProjectFile(activeRule.fileId)}
-            >
-              <BookTextIcon />
-            </Button>
-          )}
+          <RulesIndicator projectId={projectId} />
           {running && text && (
             <Button
               type="submit"
