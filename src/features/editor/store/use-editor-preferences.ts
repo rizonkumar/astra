@@ -70,6 +70,36 @@ interface EditorPreferencesStore extends EditorPreferences {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
+const CHOICES = {
+  minimapSlider: ["mouseover", "always"],
+  minimapRender: ["blocks", "text"],
+  minimapSize: ["proportional", "fit"],
+} as const satisfies {
+  [
+    Key in "minimapSlider" | "minimapRender" | "minimapSize"
+  ]: readonly EditorPreferences[Key][];
+};
+
+/**
+ * Saved preferences over the current ones, with any choice that is no longer
+ * an option (an older build's value, a hand edit) put back to its default, so
+ * what the menus mark always matches what the editor draws.
+ */
+export const mergeSavedPreferences = <State extends EditorPreferences>(
+  saved: unknown,
+  current: State,
+): State => {
+  const merged = { ...current, ...(saved as Partial<EditorPreferences>) };
+  for (const key of Object.keys(CHOICES) as (keyof typeof CHOICES)[]) {
+    if (!(CHOICES[key] as readonly string[]).includes(merged[key])) {
+      (merged as EditorPreferences)[key] = DEFAULT_EDITOR_PREFERENCES[
+        key
+      ] as never;
+    }
+  }
+  return merged;
+};
+
 /** Editor look and behaviour, persisted per browser and applied live to CodeMirror. */
 export const useEditorPreferences = create<EditorPreferencesStore>()(
   persist(
@@ -98,6 +128,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
     {
       name: "flint-editor-preferences",
       storage: createJSONStorage(() => localStorage),
+      merge: mergeSavedPreferences,
       partialize: ({
         fontSize,
         tabSize,
