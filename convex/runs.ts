@@ -1,0 +1,96 @@
+/**
+ * Recovery for agent runs whose worker died (servers stopped mid-run, a crash,
+ * a lost Inngest event). Such replies would stay "processing" forever, so a
+ * cron marks every reply that went quiet as interrupted, which frees the
+ * thread: the composer sends again and the reply can be retried.
+ */
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { COMMAND_TIMEOUT_MS } from "./lib/commands";
+import {
+  ASK_USER_TIMEOUT_MS,
+  INTERRUPTED_MESSAGE,
+  STALE_RUN_MS,
+} from "./lib/runs";
+
+/** Replies checked per sweep; the cron runs every minute. */
+const SWEEP_LIMIT = 200;
+
+/** The run's last sign of life. */
+const lastActivity = (message: Doc<"messages">) =>
+  Math.max(
+    message.lastActivityAt ?? 0,
+    message.startedAt ?? 0,
+    message._creationTime,
+  );
+
+/**
+ * How long a run may stay quiet. Waiting on the user (askUser) or on a
+ * command in the browser is quiet by design, so those get their own timeout
+ * on top of the usual allowance.
+ */
+const allowedQuiet = async (ctx: MutationCtx, message: Doc<"messages">) => {
+  const questions = message.questions;
+  if (questions && questions.items.length > 0 && !questions.answers) {
+    return ASK_USER_TIMEOUT_MS + STALE_RUN_MS;
+  }
+  const command = await ctx.db
+    .query("commands")
+    .withIndex("by_message", (q) => q.eq("messageId", message._id))
+    .order("desc")
+    .first();
+  if (
+    command &&
+    (command.status === "queued" || command.status === "running")
+  ) {
+    return COMMAND_TIMEOUT_MS + STALE_RUN_MS;
+  }
+  return STALE_RUN_MS;
+};
+
+/** Marks one quiet reply interrupted, with its thread and any open command. */
+const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
+  const now = Date.now();
+  await ctx.db.patch(message._id, {
+    status: "failed",
+    errorCode: "interrupted",
+    error: INTERRUPTED_MESSAGE,
+    completedAt: now,
+  });
+  const conversation = await ctx.db.get(message.conversationId);
+  if (conversation?.status === "processing") {
+    await ctx.db.patch(conversation._id, { status: "failed" });
+  }
+  const commands = await ctx.db
+    .query("commands")
+    .withIndex("by_message", (q) => q.eq("messageId", message._id))
+    .collect();
+  await Promise.all(
+    commands
+      .filter((c) => c.status === "queued" || c.status === "running")
+      .map((c) => ctx.db.patch(c._id, { status: "timed_out", updatedAt: now })),
+  );
+};
+
+/** Cron: marks running replies that went quiet as interrupted. */
+export const recoverStaleRuns = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const running = await ctx.db
+      .query("messages")
+      .withIndex("by_status", (q) => q.eq("status", "processing"))
+      .take(SWEEP_LIMIT);
+
+    let interrupted = 0;
+    for (const message of running) {
+      if (now - lastActivity(message) < STALE_RUN_MS) continue;
+      if (now - lastActivity(message) < (await allowedQuiet(ctx, message))) {
+        continue;
+      }
+      await interrupt(ctx, message);
+      interrupted += 1;
+    }
+    return { checked: running.length, interrupted };
+  },
+});

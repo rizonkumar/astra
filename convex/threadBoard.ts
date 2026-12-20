@@ -84,6 +84,8 @@ const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
 /** Subtitle for a finished thread: what the last reply said or why it stopped. */
 const doneSummary = (reply: Doc<"messages"> | null) => {
   if (!reply) return "";
+  if (reply.status === "failed" && reply.errorCode === "interrupted")
+    return "Interrupted";
   if (reply.status === "failed")
     return reply.error ? firstLine(reply.error) : "Failed";
   if (reply.status === "cancelled") return "Stopped";
@@ -91,10 +93,12 @@ const doneSummary = (reply: Doc<"messages"> | null) => {
 };
 
 /**
- * True when the agent asked the user something that is still unanswered.
+ * True when a running agent asked the user something still unanswered; a
+ * stopped or failed run's open questions wait on nobody.
  * Read loosely: the questions field is newer than some deployments.
  */
 const awaitsAnswer = (reply: Doc<"messages"> | null) => {
+  if (reply?.status !== "processing") return false;
   const questions = (
     reply as { questions?: { items: unknown[]; answers?: unknown[] } } | null
   )?.questions;
@@ -103,10 +107,17 @@ const awaitsAnswer = (reply: Doc<"messages"> | null) => {
 
 /**
  * Where a thread stands, for the sidebar subtitle and the Board's columns:
- * working → needs_you → review (pending changes) → done / failed / stopped.
+ * working → needs_you → review (pending changes) → done / failed / stopped,
+ * or interrupted when the run died without settling (see `runs.ts`).
  */
 export type ThreadState =
-  "working" | "needs_you" | "review" | "done" | "failed" | "stopped";
+  | "working"
+  | "needs_you"
+  | "review"
+  | "done"
+  | "failed"
+  | "interrupted"
+  | "stopped";
 
 /**
  * The signed-in user's recent threads with their live state: running ones
@@ -148,7 +159,9 @@ export const board = query({
           : running
             ? "working"
             : thread.status === "failed"
-              ? "failed"
+              ? reply?.errorCode === "interrupted"
+                ? "interrupted"
+                : "failed"
               : thread.status === "cancelled"
                 ? "stopped"
                 : pending > 0

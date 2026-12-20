@@ -49,6 +49,7 @@ import {
   messageContext,
   messageStatus,
   planProposal,
+  runErrorCode,
   planStep,
   tokenUsage,
   toolActivity,
@@ -180,6 +181,20 @@ const cancelProcessing = async (
   await Promise.all(
     [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
   );
+  // Commands the stopped runs left waiting would otherwise spin forever.
+  for (const message of processing) {
+    const commands = await ctx.db
+      .query("commands")
+      .withIndex("by_message", (q) => q.eq("messageId", message._id))
+      .collect();
+    await Promise.all(
+      commands
+        .filter((c) => c.status === "queued" || c.status === "running")
+        .map((c) =>
+          ctx.db.patch(c._id, { status: "timed_out", updatedAt: now }),
+        ),
+    );
+  }
   return processing.map((m) => m._id);
 };
 
@@ -331,7 +346,12 @@ export const startExchange = mutation({
 
 /** Resets a failed or cancelled assistant reply so it can be generated again. */
 export const resetMessageForRetry = mutation({
-  args: { internalKey, messageId: v.id("messages") },
+  args: {
+    internalKey,
+    messageId: v.id("messages"),
+    /** Run the retry in another mode, e.g. Ask after a tool-call failure. */
+    mode: v.optional(agentMode),
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
@@ -353,6 +373,7 @@ export const resetMessageForRetry = mutation({
       content: "",
       status: "processing",
       error: undefined,
+      errorCode: undefined,
       toolActivity: undefined,
       plan: undefined,
       modelId: undefined,
@@ -362,6 +383,8 @@ export const resetMessageForRetry = mutation({
       proposal: undefined,
       startedAt: Date.now(),
       completedAt: undefined,
+      lastActivityAt: undefined,
+      ...(args.mode && { mode: args.mode }),
       runId,
     });
     await touchConversation(ctx, message.conversationId, "processing");
@@ -435,6 +458,8 @@ const getRunningMessage = async (
 /**
  * Updates a running reply. Returns `false` (and writes nothing) once the reply
  * is no longer processing for this run, e.g. after the user cancelled it.
+ * Every call counts as a heartbeat, so a call with no fields keeps a run that
+ * waits on a slow model from being marked interrupted.
  */
 export const updateMessage = mutation({
   args: {
@@ -458,6 +483,7 @@ export const updateMessage = mutation({
         reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS),
       }),
       ...(args.started && { startedAt: Date.now() }),
+      lastActivityAt: Date.now(),
     });
     return true;
   },
@@ -471,6 +497,7 @@ export const finishMessage = mutation({
     status: v.union(v.literal("completed"), v.literal("failed")),
     content: v.optional(v.string()),
     error: v.optional(v.string()),
+    errorCode: v.optional(runErrorCode),
     usage: v.optional(tokenUsage),
   },
   handler: async (ctx, args) => {
@@ -482,6 +509,7 @@ export const finishMessage = mutation({
     await ctx.db.patch(args.messageId, {
       status: args.status,
       error: args.error,
+      errorCode: args.status === "failed" ? args.errorCode : undefined,
       completedAt: Date.now(),
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
@@ -505,6 +533,7 @@ export const appendToolActivity = mutation({
 
     await ctx.db.patch(args.messageId, {
       toolActivity: [...(message.toolActivity ?? []), args.activity],
+      lastActivityAt: Date.now(),
     });
   },
 });
@@ -525,6 +554,7 @@ export const setPlan = mutation({
         title: step.title.trim().slice(0, 120),
         status: step.status,
       })),
+      lastActivityAt: Date.now(),
     });
     return true;
   },
@@ -540,7 +570,10 @@ export const setQuestions = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     if (!(await getRunningMessage(ctx, args))) return false;
-    await ctx.db.patch(args.messageId, { questions: { items: args.items } });
+    await ctx.db.patch(args.messageId, {
+      questions: { items: args.items },
+      lastActivityAt: Date.now(),
+    });
     return true;
   },
 });
@@ -551,7 +584,10 @@ export const setProposal = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     if (!(await getRunningMessage(ctx, args))) return false;
-    await ctx.db.patch(args.messageId, { proposal: args.proposal });
+    await ctx.db.patch(args.messageId, {
+      proposal: args.proposal,
+      lastActivityAt: Date.now(),
+    });
     return true;
   },
 });
@@ -581,7 +617,10 @@ export const answerQuestions = mutation({
     const answers = questions.items.map(
       (_, index) => args.answers[index]?.slice(0, 500) ?? null,
     );
-    await ctx.db.patch(message._id, { questions: { ...questions, answers } });
+    await ctx.db.patch(message._id, {
+      questions: { ...questions, answers },
+      lastActivityAt: Date.now(),
+    });
     return true;
   },
 });

@@ -7,6 +7,18 @@ export const importStatus = v.union(
   v.literal("failed"),
 );
 
+/**
+ * Why a reply failed, when the UI offers a specific way out: "interrupted"
+ * (the run stopped responding, see `convex/runs.ts`), "tool_call" (the model
+ * kept sending tool calls Flint couldn't read), "no_tools" (the model can't
+ * call tools at all).
+ */
+export const runErrorCode = v.union(
+  v.literal("interrupted"),
+  v.literal("tool_call"),
+  v.literal("no_tools"),
+);
+
 export const exportStatus = v.union(
   v.literal("exporting"),
   v.literal("completed"),
@@ -221,6 +233,8 @@ export default defineSchema({
     modelId: v.optional(v.string()),
     toolActivity: v.optional(v.array(toolActivity)),
     error: v.optional(v.string()),
+    /** Failed replies only: what kind of failure, for the error card's actions. */
+    errorCode: v.optional(runErrorCode),
     /** Identifies the agent run allowed to write to a processing reply; renewed on retry. */
     runId: v.optional(v.string()),
     /** "ask" = read-only tools, "agent" = may edit files. Defaults to agent. */
@@ -237,6 +251,11 @@ export default defineSchema({
     startedAt: v.optional(v.number()),
     /** Assistant messages only: when the run completed, failed or was stopped. */
     completedAt: v.optional(v.number()),
+    /**
+     * Assistant messages only: the run's last sign of life (a write or a
+     * heartbeat). A processing reply that goes quiet is marked interrupted.
+     */
+    lastActivityAt: v.optional(v.number()),
     /** Assistant messages only: the model's streamed reasoning, capped. */
     reasoning: v.optional(v.string()),
     /** Assistant messages only: the agent's pending or answered questions. */
@@ -247,7 +266,8 @@ export default defineSchema({
     buildsPlan: v.optional(v.id("messages")),
   })
     .index("by_conversation", ["conversationId"])
-    .index("by_project_status", ["projectId", "status"]),
+    .index("by_project_status", ["projectId", "status"])
+    .index("by_status", ["status"]),
 
   /**
    * File snapshots taken before an agent run changed a file, so the run's
