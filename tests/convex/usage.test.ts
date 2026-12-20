@@ -217,6 +217,22 @@ describe("monthly budget", () => {
       outputTokens: 1,
       costUsd: 17,
     });
+    // Only priced runs count: local runs are free (even if a cost is
+    // reported) and a run with an unknown price adds nothing.
+    await finishRun(env, projectId, "ollama:llama3.2", {
+      inputTokens: 90_000,
+      outputTokens: 9_000,
+      costUsd: 0,
+    });
+    await finishRun(env, projectId, "ollama:qwen3", {
+      inputTokens: 90_000,
+      outputTokens: 9_000,
+      costUsd: 4,
+    });
+    await finishRun(env, projectId, "groq:some-new-model", {
+      inputTokens: 90_000,
+      outputTokens: 9_000,
+    });
     expect(await env.asOwner.query(api.usage.budget, { monthStart })).toEqual({
       budgetUsd: 20,
       spentUsd: 17,
