@@ -33,7 +33,7 @@ const bodySchema = z.discriminatedUnion("mode", [
     projectId: projectIdSchema,
     owner: z.string().trim().min(1).max(100),
     repo: z.string().trim().regex(REPO_NAME, "Invalid repository name"),
-    branch: z.string().trim().min(1).max(255),
+    branch: branchNameSchema,
     /** Required when both the branch and the project already have files. */
     strategy: z.enum(["replace-local", "push-branch"]).optional(),
     newBranch: branchNameSchema.optional(),
@@ -67,7 +67,7 @@ export const POST = handleRoute("git/connect", async (request: Request) => {
     throw new HttpError(409, "This project is already connected.");
   }
   const octokit = await requireUserOctokit(userId);
-  const context = await convex.query(api.git.getSyncContext, {
+  const context = await convex.action(api.git.getSyncContext, {
     internalKey,
     projectId,
   });

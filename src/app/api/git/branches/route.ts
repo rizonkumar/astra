@@ -117,7 +117,7 @@ export const POST = handleRoute("git/branches", async (request: Request) => {
     return NextResponse.json({ ok: true });
   }
 
-  const context = await convex.query(api.git.getSyncContext, {
+  const context = await convex.action(api.git.getSyncContext, {
     internalKey,
     projectId,
   });

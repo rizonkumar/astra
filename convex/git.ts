@@ -10,18 +10,24 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+  action,
   internalMutation,
+  internalQuery,
   mutation,
   query,
+  type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
-import { touchProject } from "./lib/files";
+import { deleteTree, touchProject } from "./lib/files";
 import {
-  computeChanges,
+  baselinePage,
+  createPathResolver,
   deleteBaselineBatch,
   getBaselineRow,
   gitBlobSha,
   isLocallyChanged,
+  localChangesPage,
+  type GitChange,
 } from "./lib/git";
 import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
 import {
@@ -63,19 +69,17 @@ const setBaseline = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
   path: string,
-  blobSha: string,
-  fileUpdatedAt: number,
+  synced: {
+    blobSha: string;
+    fileUpdatedAt: number;
+    fileId?: Id<"files">;
+  },
 ) => {
   const row = await getBaselineRow(ctx, projectId, path);
   if (row) {
-    await ctx.db.patch(row._id, { blobSha, fileUpdatedAt });
+    await ctx.db.patch(row._id, synced);
   } else {
-    await ctx.db.insert("gitBaseline", {
-      projectId,
-      path,
-      blobSha,
-      fileUpdatedAt,
-    });
+    await ctx.db.insert("gitBaseline", { projectId, path, ...synced });
   }
 };
 
@@ -91,7 +95,7 @@ const removeBaseline = async (
 const asFile = (entry: Doc<"files"> | null) =>
   entry?.type === "file" ? entry : null;
 
-/** Writes text or a stored blob at `path`, creating folders; returns `updatedAt`. */
+/** Writes text or a stored blob at `path`, creating folders; returns its id and `updatedAt`. */
 const writeFile = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -117,10 +121,10 @@ const writeFile = async (
       storageId: data.storageId,
       updatedAt: now,
     });
-    return now;
+    return { fileId: existing._id, fileUpdatedAt: now };
   }
   const { parentPath, name } = splitPath(path);
-  await ctx.db.insert("files", {
+  const fileId = await ctx.db.insert("files", {
     projectId,
     parentId: await ensureFolder(ctx, projectId, parentPath),
     name,
@@ -129,24 +133,23 @@ const writeFile = async (
     storageId: data.storageId,
     updatedAt: now,
   });
-  return now;
-};
-
-const deleteFile = async (ctx: MutationCtx, file: Doc<"files"> | null) => {
-  if (!file) return;
-  if (file.storageId) await ctx.storage.delete(file.storageId);
-  await ctx.db.delete(file._id);
+  return { fileId, fileUpdatedAt: now };
 };
 
 // ── Panel (signed-in owner) ────────────────────────────────────────────────
 
-/** The repository link and every local change, for the Source Control panel. */
+/**
+ * The repository link for the Source Control panel. Reads only the project,
+ * so it stays cheap on every save; `revision` changes whenever local changes
+ * may have, telling the panel to refetch them with `changes`.
+ */
 export const status = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     const { project } = await verifyProjectAccess(ctx, args.projectId);
     if (!project.git) return { connected: false as const };
-    const { owner, repo, branch, headSha, lastSyncedAt, sync } = project.git;
+    const { owner, repo, branch, headSha, lastSyncedAt, sync, conflicts } =
+      project.git;
     return {
       connected: true as const,
       owner,
@@ -155,8 +158,103 @@ export const status = query({
       headSha,
       lastSyncedAt,
       sync,
-      changes: await computeChanges(ctx, project),
+      revision: [
+        project.updatedAt,
+        lastSyncedAt ?? 0,
+        headSha ?? "",
+        ...(conflicts ?? []),
+      ].join("\n"),
     };
+  },
+});
+
+type ChangesPage = Awaited<ReturnType<typeof localChangesPage>>;
+type BaselinePage = Awaited<ReturnType<typeof baselinePage>>;
+
+export const changesPage = internalQuery({
+  args: { projectId: v.id("projects"), cursor: v.union(v.string(), v.null()) },
+  handler: (ctx, args) => localChangesPage(ctx, args.projectId, args.cursor),
+});
+
+export const baselineRowsPage = internalQuery({
+  args: { projectId: v.id("projects"), cursor: v.union(v.string(), v.null()) },
+  handler: (ctx, args) => baselinePage(ctx, args.projectId, args.cursor),
+});
+
+/** Pages through `next` until `isDone`, calling `onPage` with each page. */
+const forEachPage = async <
+  Page extends { isDone: boolean; continueCursor: string },
+>(
+  next: (cursor: string | null) => Promise<Page>,
+  onPage: (page: Page) => void,
+) => {
+  let cursor: string | null = null;
+  for (;;) {
+    const page = await next(cursor);
+    onPage(page);
+    if (page.isDone) return;
+    cursor = page.continueCursor;
+  }
+};
+
+/**
+ * Every local change of a connected project, sorted by path. Reads files and
+ * baseline in bounded pages, so it works past one function's read limit.
+ */
+const collectChanges = async (
+  ctx: ActionCtx,
+  projectId: Id<"projects">,
+  conflicts: string[] | undefined,
+): Promise<GitChange[]> => {
+  const conflicted = new Set(conflicts);
+  const paths = new Set<string>();
+  const changes: GitChange[] = [];
+
+  await forEachPage(
+    (cursor): Promise<ChangesPage> =>
+      ctx.runQuery(internal.git.changesPage, { projectId, cursor }),
+    (page) => {
+      for (const path of page.paths) paths.add(path);
+      for (const change of page.changes) {
+        changes.push({ ...change, conflict: conflicted.has(change.path) });
+      }
+    },
+  );
+  await forEachPage(
+    (cursor): Promise<BaselinePage> =>
+      ctx.runQuery(internal.git.baselineRowsPage, { projectId, cursor }),
+    (page) => {
+      for (const row of page.rows) {
+        if (paths.has(row.path)) continue;
+        changes.push({
+          path: row.path,
+          kind: "deleted",
+          binary: false,
+          conflict: conflicted.has(row.path),
+          baseSha: row.blobSha,
+        });
+      }
+    },
+  );
+  return changes.sort((a, b) => a.path.localeCompare(b.path));
+};
+
+export const ownedGitLink = internalQuery({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    return project.git ?? null;
+  },
+});
+
+/** Every local change, for the Source Control panel (refetched on `status.revision`). */
+export const changes = action({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args): Promise<GitChange[]> => {
+    const git: GitLink | null = await ctx.runQuery(internal.git.ownedGitLink, {
+      projectId: args.projectId,
+    });
+    return git ? await collectChanges(ctx, args.projectId, git.conflicts) : [];
   },
 });
 
@@ -222,11 +320,9 @@ export const clearBaselineLater = internalMutation({
 
 // ── Sync engine (trusted server, internal key) ─────────────────────────────
 
-/** Owner, repository link, local changes and whether the project has any files. */
-export const getSyncContext = query({
-  args: { internalKey: v.string(), projectId: v.id("projects") },
+export const syncProject = internalQuery({
+  args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
     const project = await ctx.db.get(args.projectId);
     if (!project) return null;
     const anyFile = await ctx.db
@@ -238,7 +334,35 @@ export const getSyncContext = query({
       name: project.name,
       git: project.git ?? null,
       hasFiles: Boolean(anyFile),
-      changes: project.git ? await computeChanges(ctx, project) : [],
+    };
+  },
+});
+
+type SyncProject = {
+  ownerId: string;
+  name: string;
+  git: GitLink | null;
+  hasFiles: boolean;
+};
+
+/** Owner, repository link, local changes and whether the project has any files. */
+export const getSyncContext = action({
+  args: { internalKey: v.string(), projectId: v.id("projects") },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<(SyncProject & { changes: GitChange[] }) | null> => {
+    validateInternalKey(args.internalKey);
+    const project: SyncProject | null = await ctx.runQuery(
+      internal.git.syncProject,
+      { projectId: args.projectId },
+    );
+    if (!project) return null;
+    return {
+      ...project,
+      changes: project.git
+        ? await collectChanges(ctx, args.projectId, project.git.conflicts)
+        : [],
     };
   },
 });
@@ -263,6 +387,7 @@ export const readFiles = query({
             ? await ctx.storage.getUrl(file.storageId)
             : null,
           updatedAt: file.updatedAt,
+          fileId: file._id,
         };
       }),
     );
@@ -286,20 +411,7 @@ export const listFilesPage = query({
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .paginate(args.paginationOpts);
-
-    const folderPaths = new Map<Id<"files">, Promise<string>>();
-    const pathOf = async (file: Doc<"files"> | null): Promise<string> => {
-      if (!file) return "";
-      if (!file.parentId) return file.name;
-      let parentPath = folderPaths.get(file.parentId);
-      if (!parentPath) {
-        parentPath = ctx.db.get(file.parentId).then(pathOf);
-        folderPaths.set(file.parentId, parentPath);
-      }
-      const resolved = await parentPath;
-      return resolved ? `${resolved}/${file.name}` : file.name;
-    };
-
+    const pathOf = createPathResolver(ctx);
     const files = await Promise.all(
       page
         .filter((file) => file.type === "file")
@@ -310,6 +422,7 @@ export const listFilesPage = query({
             ? await ctx.storage.getUrl(file.storageId)
             : null,
           updatedAt: file.updatedAt,
+          fileId: file._id,
         })),
     );
     return { files, isDone, continueCursor };
@@ -495,13 +608,11 @@ export const applyRemote = mutation({
           await removeBaseline(ctx, args.projectId, path);
         } else {
           if (entry.storageId) await ctx.storage.delete(entry.storageId);
-          await setBaseline(
-            ctx,
-            args.projectId,
-            path,
-            entry.sha,
-            sameOnBothSides && local ? local.updatedAt : 0,
-          );
+          await setBaseline(ctx, args.projectId, path, {
+            blobSha: entry.sha,
+            fileUpdatedAt: sameOnBothSides && local ? local.updatedAt : 0,
+            fileId: local?._id,
+          });
         }
         if (sameOnBothSides) conflicts.delete(path);
         else conflicts.add(path);
@@ -509,17 +620,20 @@ export const applyRemote = mutation({
       }
 
       if (deleted) {
-        await deleteFile(ctx, local);
+        if (local) await deleteTree(ctx, local);
         await removeBaseline(ctx, args.projectId, path);
       } else {
-        const updatedAt = await writeFile(
+        const written = await writeFile(
           ctx,
           args.projectId,
           path,
           entry,
           args.force,
         );
-        await setBaseline(ctx, args.projectId, path, entry.sha, updatedAt);
+        await setBaseline(ctx, args.projectId, path, {
+          blobSha: entry.sha,
+          ...written,
+        });
       }
       conflicts.delete(path);
     }
@@ -540,6 +654,7 @@ export const recordPush = mutation({
           path: v.string(),
           blobSha: v.string(),
           fileUpdatedAt: v.number(),
+          fileId: v.optional(v.id("files")),
         }),
         v.object({ path: v.string(), deleted: v.literal(true) }),
       ),
@@ -553,13 +668,8 @@ export const recordPush = mutation({
       if ("deleted" in entry) {
         await removeBaseline(ctx, args.projectId, entry.path);
       } else {
-        await setBaseline(
-          ctx,
-          args.projectId,
-          entry.path,
-          entry.blobSha,
-          entry.fileUpdatedAt,
-        );
+        const { path, ...synced } = entry;
+        await setBaseline(ctx, args.projectId, path, synced);
       }
       conflicts.delete(entry.path);
     }

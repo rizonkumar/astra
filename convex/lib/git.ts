@@ -1,8 +1,10 @@
 /**
  * Git change detection against `gitBaseline` (the repository state at the
  * last pull/push). File write paths stay unaware of git: a file is "maybe
- * changed" when its `updatedAt` is newer than the baseline's, and changed
- * when its git blob SHA-1 no longer matches.
+ * changed" when its `updatedAt` is newer than the baseline's (or another file
+ * now sits at the path), and changed when its git blob SHA-1 no longer
+ * matches. Projects can exceed one function's read limit, so changes are
+ * computed page by page (`localChangesPage`, `baselinePage`) by an action.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -37,36 +39,29 @@ export const gitBlobSha = async (content: string) => {
   );
 };
 
-/** Every file (not folder) in a project, keyed by slash-separated path. */
-export const loadWorkingTree = async (ctx: Ctx, projectId: Id<"projects">) => {
-  const entries = await ctx.db
-    .query("files")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .collect();
-  const byId = new Map(entries.map((entry) => [entry._id, entry]));
-  const paths = new Map<Id<"files">, string>();
-  const pathOf = (entry: Doc<"files">): string => {
-    const known = paths.get(entry._id);
-    if (known !== undefined) return known;
-    const parent = entry.parentId ? byId.get(entry.parentId) : undefined;
-    const path = parent ? `${pathOf(parent)}/${entry.name}` : entry.name;
-    paths.set(entry._id, path);
-    return path;
+/** Per-page read budget: well under Convex's per-function read limit. */
+const PAGE_BYTES = 4 * 1024 * 1024;
+const FILES_PER_PAGE = 500;
+const BASELINE_PER_PAGE = 2000;
+
+/**
+ * Full slash-separated paths for files of one query, caching folder lookups
+ * so each ancestor is read once.
+ */
+export const createPathResolver = (ctx: Ctx) => {
+  const folderPaths = new Map<Id<"files">, Promise<string>>();
+  const pathOf = async (file: Doc<"files"> | null): Promise<string> => {
+    if (!file) return "";
+    if (!file.parentId) return file.name;
+    let parentPath = folderPaths.get(file.parentId);
+    if (!parentPath) {
+      parentPath = ctx.db.get(file.parentId).then(pathOf);
+      folderPaths.set(file.parentId, parentPath);
+    }
+    const resolved = await parentPath;
+    return resolved ? `${resolved}/${file.name}` : file.name;
   };
-
-  const files = new Map<string, Doc<"files">>();
-  for (const entry of entries) {
-    if (entry.type === "file") files.set(pathOf(entry), entry);
-  }
-  return files;
-};
-
-export const loadBaseline = async (ctx: Ctx, projectId: Id<"projects">) => {
-  const rows = await ctx.db
-    .query("gitBaseline")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .collect();
-  return new Map(rows.map((row) => [row.path, row]));
+  return pathOf;
 };
 
 export const getBaselineRow = (
@@ -81,52 +76,92 @@ export const getBaselineRow = (
     )
     .unique();
 
-/** Whether a path differs from its synced version (either side may be missing). */
+/**
+ * Whether a path differs from its synced version (either side may be missing).
+ * A newer `updatedAt` on the synced file id means "maybe changed"; another
+ * file at the path (e.g. after a folder rename or move) or a baseline row
+ * without a file id is always compared by content.
+ */
 export const isLocallyChanged = async (
   file: Doc<"files"> | null | undefined,
   base: Doc<"gitBaseline"> | null | undefined,
 ) => {
   if (!file || !base) return Boolean(file) !== Boolean(base);
-  if (file.updatedAt <= base.fileUpdatedAt) return false;
-  // Stored files have no inline content to hash; a newer write counts as a change.
-  if (file.storageId) return true;
+  if (base.fileId === file._id && file.updatedAt <= base.fileUpdatedAt) {
+    return false;
+  }
+  // Stored files have no inline content to hash: a different file or a newer
+  // write counts as a change.
+  if (file.storageId) {
+    return base.fileId !== undefined || file.updatedAt > base.fileUpdatedAt;
+  }
   return (await gitBlobSha(file.content ?? "")) !== base.blobSha;
 };
 
-/** Local changes of a connected project, sorted by path. */
-export const computeChanges = async (
-  ctx: Ctx,
-  project: Doc<"projects">,
-): Promise<GitChange[]> => {
-  const [files, baseline] = await Promise.all([
-    loadWorkingTree(ctx, project._id),
-    loadBaseline(ctx, project._id),
-  ]);
-  const conflicts = new Set(project.git?.conflicts);
-  const changes: GitChange[] = [];
+export type LocalChange = Omit<GitChange, "conflict">;
 
-  for (const [path, file] of files) {
-    const base = baseline.get(path);
-    if (!(await isLocallyChanged(file, base))) continue;
-    changes.push({
-      path,
-      kind: base ? "modified" : "added",
-      binary: Boolean(file.storageId),
-      conflict: conflicts.has(path),
-      baseSha: base?.blobSha,
+/**
+ * Added and modified files among one page of a project's files, plus every
+ * file path on the page (so a caller can find deleted paths afterwards).
+ */
+export const localChangesPage = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  cursor: string | null,
+) => {
+  const { page, isDone, continueCursor } = await ctx.db
+    .query("files")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .paginate({
+      cursor,
+      numItems: FILES_PER_PAGE,
+      maximumBytesRead: PAGE_BYTES,
     });
-  }
-  for (const [path, base] of baseline) {
-    if (files.has(path)) continue;
-    changes.push({
-      path,
-      kind: "deleted",
-      binary: false,
-      conflict: conflicts.has(path),
-      baseSha: base.blobSha,
+  const pathOf = createPathResolver(ctx);
+  const files = await Promise.all(
+    page
+      .filter((file) => file.type === "file")
+      .map(async (file) => {
+        const path = await pathOf(file);
+        const base = await getBaselineRow(ctx, projectId, path);
+        const change: LocalChange | null = (await isLocallyChanged(file, base))
+          ? {
+              path,
+              kind: base ? "modified" : "added",
+              binary: Boolean(file.storageId),
+              baseSha: base?.blobSha,
+            }
+          : null;
+        return { path, change };
+      }),
+  );
+  return {
+    paths: files.map((file) => file.path),
+    changes: files.flatMap((file) => (file.change ? [file.change] : [])),
+    isDone,
+    continueCursor,
+  };
+};
+
+/** One page of a project's baseline as path → blob SHA pairs. */
+export const baselinePage = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  cursor: string | null,
+) => {
+  const { page, isDone, continueCursor } = await ctx.db
+    .query("gitBaseline")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .paginate({
+      cursor,
+      numItems: BASELINE_PER_PAGE,
+      maximumBytesRead: PAGE_BYTES,
     });
-  }
-  return changes.sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    rows: page.map(({ path, blobSha }) => ({ path, blobSha })),
+    isDone,
+    continueCursor,
+  };
 };
 
 const BASELINE_BATCH = 1000;

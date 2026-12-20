@@ -264,9 +264,27 @@ export default defineSchema({
     blobSha: v.string(),
     /** The file's `updatedAt` at sync time; newer means "maybe changed". */
     fileUpdatedAt: v.number(),
+    /** The file synced at this path; another file there means "maybe changed". */
+    fileId: v.optional(v.id("files")),
   })
     .index("by_project", ["projectId"])
     .index("by_project_path", ["projectId", "path"]),
+
+  /**
+   * Image attachments uploaded from the composer, bound to the uploader and
+   * project so a message can only attach (and deletion only removes) blobs
+   * its owner uploaded there.
+   */
+  uploads: defineTable({
+    ownerId: v.string(),
+    projectId: v.id("projects"),
+    storageId: v.id("_storage"),
+    createdAt: v.number(),
+    /** Set once a message uses the upload, so it can't be attached twice. */
+    consumed: v.optional(v.boolean()),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_project", ["projectId"]),
 
   /** Saved versions of a file's text, for the history panel and restore. */
   fileVersions: defineTable({

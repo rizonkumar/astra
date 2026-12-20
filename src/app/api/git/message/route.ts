@@ -40,7 +40,7 @@ export const POST = handleRoute("git/message", async (request: Request) => {
   );
   if (!octokit) throw new HttpError(400, "Connect GitHub to read changes.");
 
-  const context = await convex.query(api.git.getSyncContext, {
+  const context = await convex.action(api.git.getSyncContext, {
     internalKey: getInternalKey(),
     projectId,
   });

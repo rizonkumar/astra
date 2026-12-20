@@ -1,8 +1,9 @@
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
+import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
 import { verifyProjectAccess } from "./lib/guards";
 import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
 import {
@@ -11,6 +12,7 @@ import {
   RULES_TEMPLATE,
   pickActiveRules,
 } from "./lib/rules";
+import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_MENTION_RESULTS = 12;
@@ -220,6 +222,33 @@ export const generateAttachmentUploadUrl = mutation({
   },
 });
 
+/** Step 2 of an image attachment: binds the uploaded blob to its uploader and project. */
+export const registerAttachment = mutation({
+  args: { projectId: v.id("projects"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const [stored, existing] = await Promise.all([
+      ctx.db.system.get(args.storageId),
+      getUpload(ctx, args.storageId),
+    ]);
+    if (
+      !stored ||
+      existing ||
+      Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS
+    ) {
+      throw new ConvexError(
+        "The image didn't upload correctly. Attach it again.",
+      );
+    }
+    await ctx.db.insert("uploads", {
+      ownerId,
+      projectId: args.projectId,
+      storageId: args.storageId,
+      createdAt: Date.now(),
+    });
+  },
+});
+
 /** Rule files the agent will read on its next run, in prompt order. */
 export const projectRules = query({
   args: { projectId: v.id("projects") },
@@ -283,7 +312,8 @@ export const rename = mutation({
 export const remove = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, args) => {
-    await getOwnedConversation(ctx, args.id);
+    const conversation = await getOwnedConversation(ctx, args.id);
+    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
 
     const [messages, checkpoints] = await Promise.all([
       ctx.db
@@ -298,10 +328,10 @@ export const remove = mutation({
 
     await Promise.all([
       ...messages.map((message) => ctx.db.delete(message._id)),
-      ...messages.flatMap((message) =>
-        (message.attachments ?? []).map((attachment) =>
-          ctx.storage.delete(attachment.storageId),
-        ),
+      deleteOwnedAttachments(
+        ctx,
+        ownerId,
+        messages.flatMap((message) => message.attachments ?? []),
       ),
       ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
     ]);

@@ -48,7 +48,7 @@ export const POST = handleRoute("git/discard", async (request: Request) => {
   );
   if (!octokit) throw new HttpError(400, "Connect GitHub to discard changes.");
 
-  const context = await convex.query(api.git.getSyncContext, {
+  const context = await convex.action(api.git.getSyncContext, {
     internalKey,
     projectId,
   });

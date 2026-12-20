@@ -197,6 +197,18 @@ export const removeContents = internalMutation({
             .withIndex("by_project", (q) => q.eq("projectId", projectId))
             .take(CONTENT_BATCH),
         ),
+      // Message images: every blob the owner uploaded in this project, sent
+      // or not. Blobs without an upload record aren't provably theirs.
+      async () => {
+        const uploads = await ctx.db
+          .query("uploads")
+          .withIndex("by_project", (q) => q.eq("projectId", projectId))
+          .take(CONTENT_BATCH);
+        await Promise.all(
+          uploads.map((upload) => ctx.storage.delete(upload.storageId)),
+        );
+        return deleteAll(uploads);
+      },
       async () =>
         deleteAll(
           await ctx.db

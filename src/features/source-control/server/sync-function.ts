@@ -19,7 +19,7 @@ import {
 import {
   createBlob,
   getBranchHead,
-  initEmptyBranch,
+  createMissingBranch,
   isIgnoredPath,
   MAX_SYNCED_FILES,
   readBlob,
@@ -46,6 +46,7 @@ interface PushedBlob {
   path: string;
   blobSha: string;
   fileUpdatedAt: number;
+  fileId: Id<"files">;
 }
 
 export const PULL_FIRST_MESSAGE =
@@ -312,7 +313,7 @@ const push = async (
 ) => {
   const { step, octokit, target, internalKey, projectId } = job;
   const plan = await step.run("plan-push", async () => {
-    const context = await convex.query(api.git.getSyncContext, {
+    const context = await convex.action(api.git.getSyncContext, {
       internalKey,
       projectId,
     });
@@ -359,6 +360,7 @@ const push = async (
             path: file.path,
             blobSha: await github(() => createBlob(octokit, target, file)),
             fileUpdatedAt: file.updatedAt,
+            fileId: file.fileId,
           })),
         );
       },
@@ -389,7 +391,7 @@ const publish = async (
     github(
       async () =>
         (await getBranchHead(octokit, target, job.branch)) ??
-        (await initEmptyBranch(octokit, target, job.branch)),
+        (await createMissingBranch(octokit, target, job.branch)),
     ),
   );
 
@@ -410,6 +412,7 @@ const publish = async (
           path: file.path,
           blobSha: await github(() => createBlob(octokit, target, file)),
           fileUpdatedAt: file.updatedAt,
+          fileId: file.fileId,
         })),
       );
       return { created, isDone, continueCursor };

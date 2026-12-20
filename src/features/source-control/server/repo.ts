@@ -74,26 +74,47 @@ export const getBranchHead = async (
 };
 
 /**
- * Gives an empty repository its first commit (a README) so the Git Data API
- * can build on it; GitHub rejects trees and commits in empty repositories.
+ * Creates a missing branch and returns the head it starts from: the default
+ * branch's head, or, in an empty repository, a first commit (a README) so the
+ * Git Data API can build on it (GitHub rejects trees and commits there).
  */
-export const initEmptyBranch = async (
+export const createMissingBranch = async (
   octokit: Octokit,
   target: RepoTarget,
   branch: string,
 ): Promise<BranchHead> => {
-  // No `branch`: GitHub creates the default branch in an empty repository.
-  await octokit.rest.repos.createOrUpdateFileContents({
-    ...target,
-    path: "README.md",
-    message: "Initial commit",
-    content: Buffer.from(`# ${target.repo}\n`).toString("base64"),
-  });
-  const head = await getBranchHead(octokit, target, branch);
-  if (!head) {
-    throw new Error("GitHub didn't create the first commit.");
+  const { data: repo } = await octokit.rest.repos.get({ ...target });
+  const defaultBranch = repo.default_branch;
+  let base = await getBranchHead(octokit, target, defaultBranch);
+  if (!base) {
+    // No `branch`: GitHub creates the default branch in an empty repository.
+    await octokit.rest.repos.createOrUpdateFileContents({
+      ...target,
+      path: "README.md",
+      message: "Initial commit",
+      content: Buffer.from(`# ${target.repo}\n`).toString("base64"),
+    });
+    base = await getBranchHead(octokit, target, defaultBranch);
+    if (!base) {
+      throw new Error("GitHub didn't create the first commit.");
+    }
   }
-  return head;
+  if (branch === defaultBranch) return base;
+  try {
+    await octokit.rest.git.createRef({
+      ...target,
+      ref: `refs/heads/${branch}`,
+      sha: base.sha,
+    });
+    return base;
+  } catch (error) {
+    // Created meanwhile: build on whatever it points at now.
+    const existing = isGithubStatus(error, 422)
+      ? await getBranchHead(octokit, target, branch)
+      : null;
+    if (existing) return existing;
+    throw error;
+  }
 };
 
 /** Every blob in a tree (recursive), with GitHub's truncation flag. */

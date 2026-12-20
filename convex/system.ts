@@ -32,6 +32,7 @@ import {
 } from "./lib/attachments";
 import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
+import { getUpload } from "./lib/uploads";
 import {
   ensureFolder,
   fail,
@@ -200,11 +201,14 @@ export const getMessage = query({
 });
 
 /**
- * Checks that every attachment is a fresh upload whose stored type and size
- * match the claim and the limits; returns them with the stored values.
+ * Checks that every attachment is a fresh upload the project's owner
+ * registered for this project and hasn't used yet, whose stored type and size
+ * match the claim and the limits. Marks the uploads used; returns the
+ * attachments with the stored values.
  */
 const verifyAttachments = async (
-  ctx: QueryCtx,
+  ctx: MutationCtx,
+  project: Doc<"projects">,
   attachments: Infer<typeof messageAttachment>[],
 ) => {
   if (attachments.length > MAX_ATTACHMENTS) {
@@ -215,9 +219,16 @@ const verifyAttachments = async (
   }
   return await Promise.all(
     attachments.map(async (attachment) => {
-      const stored = await ctx.db.system.get(attachment.storageId);
+      const [stored, upload] = await Promise.all([
+        ctx.db.system.get(attachment.storageId),
+        getUpload(ctx, attachment.storageId),
+      ]);
       if (
         !stored ||
+        !upload ||
+        upload.ownerId !== project.ownerId ||
+        upload.projectId !== project._id ||
+        upload.consumed ||
         Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
         stored.contentType !== attachment.mimeType ||
         stored.size > MAX_ATTACHMENT_BYTES
@@ -226,6 +237,7 @@ const verifyAttachments = async (
           `"${attachment.name}" didn't upload correctly. Attach it again.`,
         );
       }
+      await ctx.db.patch(upload._id, { consumed: true });
       return { ...attachment, size: stored.size };
     }),
   );
@@ -253,7 +265,15 @@ export const startExchange = mutation({
       throw new ConvexError("Conversation not found");
     }
     const { projectId } = conversation;
-    const attachments = await verifyAttachments(ctx, args.attachments ?? []);
+    const project = await ctx.db.get(projectId);
+    if (!project) {
+      throw new ConvexError("Project not found");
+    }
+    const attachments = await verifyAttachments(
+      ctx,
+      project,
+      args.attachments ?? [],
+    );
 
     const cancelledMessageIds = await cancelProcessing(
       ctx,
@@ -283,10 +303,7 @@ export const startExchange = mutation({
 
     // Backfill threads created before conversations carried their owner.
     if (!conversation.ownerId) {
-      const project = await ctx.db.get(projectId);
-      if (project) {
-        await ctx.db.patch(args.conversationId, { ownerId: project.ownerId });
-      }
+      await ctx.db.patch(args.conversationId, { ownerId: project.ownerId });
     }
 
     return { assistantMessageId, projectId, cancelledMessageIds, runId };

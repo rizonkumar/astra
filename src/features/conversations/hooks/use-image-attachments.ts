@@ -36,6 +36,7 @@ export const useImageAttachments = (projectId: Id<"projects">) => {
   const generateUploadUrl = useMutation(
     api.conversations.generateAttachmentUploadUrl,
   );
+  const registerAttachment = useMutation(api.conversations.registerAttachment);
   const imagesRef = useRef(images);
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export const useImageAttachments = (projectId: Id<"projects">) => {
         mimeType,
         (progress) => patch(key, { progress }),
       );
+      await registerAttachment({ projectId, storageId });
       patch(key, {
         progress: 1,
         attachment: { storageId, mimeType, name: file.name, size: blob.size },
