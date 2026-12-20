@@ -234,6 +234,30 @@ export const runStat = query({
     if (!conversation) return null;
     await verifyProjectAccess(ctx, conversation.projectId);
 
+    // A branch thread: its open branch against main, from the layer's rows.
+    const branch = conversation.branchId
+      ? await ctx.db.get(conversation.branchId)
+      : null;
+    if (branch) {
+      if (branch.status !== "open" || branch.changes === 0) return null;
+      const rows = await ctx.db
+        .query("branchFiles")
+        .withIndex("by_branch_path", (q) => q.eq("branchId", branch._id))
+        .take(MAX_STAT_FILES);
+      let added = 0;
+      let removed = 0;
+      for (const row of rows) {
+        if (row.kind === "folder") continue;
+        const delta = lineDelta(
+          row.baseExisted ? row.baseContent : undefined,
+          row.kind === "file" ? (row.content ?? "") : undefined,
+        );
+        added += delta.added;
+        removed += delta.removed;
+      }
+      return { added, removed, pending: branch.changes };
+    }
+
     const latest = await ctx.db
       .query("checkpoints")
       .withIndex("by_conversation", (q) =>

@@ -83,11 +83,7 @@ export const requireOpenBranch = async (
   return branch;
 };
 
-export const getEntry = (
-  ctx: Ctx,
-  branchId: Id<"branches">,
-  path: string,
-) =>
+export const getEntry = (ctx: Ctx, branchId: Id<"branches">, path: string) =>
   ctx.db
     .query("branchFiles")
     .withIndex("by_branch_path", (q) =>
@@ -135,7 +131,8 @@ export interface LayerNode {
 
 const fromMain = (file: Doc<"files">): LayerNode => ({
   type: file.type,
-  content: file.type === "file" && !file.storageId ? (file.content ?? "") : undefined,
+  content:
+    file.type === "file" && !file.storageId ? (file.content ?? "") : undefined,
   storageId: file.storageId,
   mainFile: file,
   entry: null,
@@ -186,14 +183,52 @@ const recount = async (ctx: MutationCtx, branch: BranchDoc) => {
   await ctx.db.patch(branch._id, { changes, updatedAt: Date.now() });
 };
 
+/** The run (agent reply) a write belongs to, for undoing it later. */
+export type BranchRun = Id<"messages"> | null | undefined;
+
+const rowState = (row: BranchFile) => ({
+  kind: row.kind,
+  content: row.content,
+  agentContent: row.agentContent,
+  baseExisted: row.baseExisted,
+  baseContent: row.baseContent,
+  keptIds: row.keptIds,
+});
+
+/** Remembers how `path` was before `run` first changed it. */
+const recordUndo = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  run: Id<"messages">,
+  path: string,
+  existing: BranchFile | null,
+) => {
+  const recorded = await ctx.db
+    .query("branchUndo")
+    .withIndex("by_message_path", (q) =>
+      q.eq("messageId", run).eq("path", path),
+    )
+    .first();
+  if (recorded) return;
+  await ctx.db.insert("branchUndo", {
+    branchId: branch._id,
+    projectId: branch.projectId,
+    messageId: run,
+    path,
+    prev: existing ? rowState(existing) : null,
+  });
+};
+
 /** The branch's row for `path`, created with main's state as its base. */
 const touch = async (
   ctx: MutationCtx,
   branch: BranchDoc,
   path: string,
   kind: BranchFile["kind"],
+  run?: BranchRun,
 ) => {
   const existing = await getEntry(ctx, branch._id, path);
+  if (run) await recordUndo(ctx, branch, run, path, existing);
   if (existing) return existing;
   if (branch.changes >= MAX_BRANCH_FILES) {
     fail(
@@ -250,12 +285,12 @@ export const writeBranchFile = async (
   branch: BranchDoc,
   path: string,
   content: string,
-  { agent }: { agent: boolean },
+  { agent, run }: { agent: boolean; run?: BranchRun },
 ) => {
   const node = await readNode(ctx, branch.projectId, branch._id, path);
   if (node?.type === "folder") fail(`"${path}" is a folder, not a file`);
   if (!node) await assertParentsAreFolders(ctx, branch, path);
-  const row = await touch(ctx, branch, path, "file");
+  const row = await touch(ctx, branch, path, "file", run);
   const next: BranchFile = {
     ...row,
     kind: "file",
@@ -287,6 +322,7 @@ export const createBranchFolder = async (
   ctx: MutationCtx,
   branch: BranchDoc,
   path: string,
+  run?: BranchRun,
 ) => {
   const segments = path.split("/");
   for (let i = 1; i <= segments.length; i++) {
@@ -294,7 +330,7 @@ export const createBranchFolder = async (
     const node = await readNode(ctx, branch.projectId, branch._id, folder);
     if (node?.type === "file") fail(`"${folder}" is a file, not a folder`);
     if (node) continue;
-    const row = await touch(ctx, branch, folder, "folder");
+    const row = await touch(ctx, branch, folder, "folder", run);
     await ctx.db.patch(row._id, { kind: "folder", updatedAt: Date.now() });
   }
   await recount(ctx, branch);
@@ -334,8 +370,13 @@ const visibleTree = async (
 };
 
 /** Marks one path deleted on the branch (or forgets it if the branch made it). */
-const deleteOne = async (ctx: MutationCtx, branch: BranchDoc, path: string) => {
-  const row = await touch(ctx, branch, path, "deleted");
+const deleteOne = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  path: string,
+  run?: BranchRun,
+) => {
+  const row = await touch(ctx, branch, path, "deleted", run);
   if (!row.baseExisted) {
     await ctx.db.delete(row._id);
     return;
@@ -354,6 +395,7 @@ export const deleteBranchPath = async (
   ctx: MutationCtx,
   branch: BranchDoc,
   path: string,
+  run?: BranchRun,
 ) => {
   const node = await readNode(ctx, branch.projectId, branch._id, path);
   if (!node) {
@@ -361,7 +403,9 @@ export const deleteBranchPath = async (
   }
   const tree = await visibleTree(ctx, branch, path, node);
   // Files first, then folders deepest first.
-  for (const item of [...tree].reverse()) await deleteOne(ctx, branch, item.path);
+  for (const item of [...tree].reverse()) {
+    await deleteOne(ctx, branch, item.path, run);
+  }
   await recount(ctx, branch);
 };
 
@@ -371,6 +415,7 @@ export const renameBranchPath = async (
   branch: BranchDoc,
   path: string,
   newPath: string,
+  run?: BranchRun,
 ) => {
   const node = await readNode(ctx, branch.projectId, branch._id, path);
   if (!node) {
@@ -383,15 +428,18 @@ export const renameBranchPath = async (
   for (const item of tree) {
     const target = newPath + item.path.slice(path.length);
     if (item.type === "folder") {
-      await createBranchFolder(ctx, branch, target);
+      await createBranchFolder(ctx, branch, target, run);
       continue;
     }
     const source = await readNode(ctx, branch.projectId, branch._id, item.path);
     await writeBranchFile(ctx, branch, target, source?.content ?? "", {
       agent: true,
+      run,
     });
   }
-  for (const item of [...tree].reverse()) await deleteOne(ctx, branch, item.path);
+  for (const item of [...tree].reverse()) {
+    await deleteOne(ctx, branch, item.path, run);
+  }
   await recount(ctx, branch);
 };
 
@@ -527,6 +575,90 @@ export const deleteEntriesBatch = async (
     .take(limit);
   await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
   return rows.length < limit;
+};
+
+/**
+ * Deletes undo records made before `before` (all of them by default) in
+ * pages; returns true once none are left.
+ */
+export const deleteUndoBatch = async (
+  ctx: MutationCtx,
+  branchId: Id<"branches">,
+  before = Number.POSITIVE_INFINITY,
+  limit = 200,
+) => {
+  const rows = await ctx.db
+    .query("branchUndo")
+    .withIndex("by_branch", (q) =>
+      q.eq("branchId", branchId).lt("_creationTime", before),
+    )
+    .take(limit);
+  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
+  return rows.length < limit;
+};
+
+/**
+ * Puts the branch back as it was before the runs `messageIds` changed it,
+ * newest run first (each record holds the path's state before its run).
+ * Records older than the branch's current start are ignored. Returns how
+ * many paths were restored.
+ */
+export const undoBranchRuns = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  messageIds: Id<"messages">[],
+) => {
+  let restored = 0;
+  for (const messageId of messageIds) {
+    const records = await ctx.db
+      .query("branchUndo")
+      .withIndex("by_message_path", (q) => q.eq("messageId", messageId))
+      .collect();
+    for (const record of records) {
+      if (record.branchId !== branch._id) continue;
+      if (record._creationTime >= branch.baseAt) {
+        const current = await getEntry(ctx, branch._id, record.path);
+        if (record.prev === null) {
+          if (current) await ctx.db.delete(current._id);
+        } else if (current) {
+          await ctx.db.replace(current._id, {
+            branchId: branch._id,
+            projectId: branch.projectId,
+            path: record.path,
+            ...record.prev,
+            updatedAt: Date.now(),
+          });
+        } else {
+          await ctx.db.insert("branchFiles", {
+            branchId: branch._id,
+            projectId: branch.projectId,
+            path: record.path,
+            ...record.prev,
+            updatedAt: Date.now(),
+          });
+        }
+        restored += 1;
+      }
+      await ctx.db.delete(record._id);
+    }
+  }
+  if (restored > 0) await recount(ctx, branch);
+  return restored;
+};
+
+/** Paths each run changed on the branch since it last started, by run. */
+export const runPaths = async (ctx: Ctx, branch: BranchDoc) => {
+  const records = await ctx.db
+    .query("branchUndo")
+    .withIndex("by_branch", (q) =>
+      q.eq("branchId", branch._id).gte("_creationTime", branch.baseAt),
+    )
+    .take(LIST_LIMIT);
+  const byRun: Record<string, string[]> = {};
+  for (const record of records) {
+    (byRun[record.messageId] ??= []).push(record.path);
+  }
+  return byRun;
 };
 
 /**

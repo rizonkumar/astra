@@ -810,12 +810,16 @@ const writeNewBranchFile = async (
   branch: BranchDoc,
   rawPath: string,
   content: string,
+  message: RunMessage,
 ) => {
   const path = normalizePath(rawPath);
   if (await readNode(ctx, branch.projectId, branch._id, path)) {
     fail(`"${path}" already exists. Use updateFile to change it.`);
   }
-  await writeBranchFile(ctx, branch, path, content, { agent: true });
+  await writeBranchFile(ctx, branch, path, content, {
+    agent: true,
+    run: message?._id,
+  });
   return path;
 };
 
@@ -881,6 +885,22 @@ export const listBranchLayer = query({
   },
 });
 
+/** Size and type of a binary file's stored bytes, for a note instead of its contents. */
+const binaryInfo = async (ctx: QueryCtx, storageId: Id<"_storage">) => {
+  const stored = await ctx.db.system.get(storageId);
+  const contentType = stored?.contentType ?? undefined;
+  return {
+    size: stored?.size ?? 0,
+    contentType,
+    // Images can go to a vision model as an image part.
+    url: (await ctx.storage.getUrl(storageId)) ?? undefined,
+  };
+};
+
+/**
+ * Text files come back with `content`; binary files with `binary` (size and
+ * type) instead, so callers can describe them rather than fail.
+ */
 export const readFiles = query({
   args: {
     internalKey,
@@ -911,13 +931,13 @@ export const readFiles = query({
               return fail(`"${path}" is a folder, not a file`);
             }
             if (node.storageId) {
-              return { path, error: "Binary file; contents cannot be read" };
+              return { path, binary: await binaryInfo(ctx, node.storageId) };
             }
             return { path, content: node.content ?? "" };
           }
           const file = await requirePath(ctx, args.projectId, path, "file");
           if (file.storageId) {
-            return { path, error: "Binary file; contents cannot be read" };
+            return { path, binary: await binaryInfo(ctx, file.storageId) };
           }
           return { path, content: file.content ?? "" };
         } catch (error) {
@@ -993,7 +1013,13 @@ export const createFile = mutation({
     const message = await startWrite(ctx, args);
     const branch = await writeBranch(ctx, args, message);
     if (branch) {
-      return await writeNewBranchFile(ctx, branch, args.path, args.content);
+      return await writeNewBranchFile(
+        ctx,
+        branch,
+        args.path,
+        args.content,
+        message,
+      );
     }
 
     const path = await writeNewFile(
@@ -1023,7 +1049,13 @@ export const createFiles = mutation({
     for (const file of args.files) {
       try {
         const path = branch
-          ? await writeNewBranchFile(ctx, branch, file.path, file.content)
+          ? await writeNewBranchFile(
+              ctx,
+              branch,
+              file.path,
+              file.content,
+              message,
+            )
           : await writeNewFile(
               ctx,
               args.projectId,
@@ -1096,6 +1128,7 @@ export const updateFile = mutation({
     if (branch) {
       await writeBranchFile(ctx, branch, path, content, {
         agent: message !== null,
+        run: message?._id,
       });
       return { path, lines: content.split("\n").length };
     }
@@ -1121,7 +1154,7 @@ export const createFolder = mutation({
       if (await readNode(ctx, args.projectId, branch._id, path)) {
         fail(`"${path}" already exists`);
       }
-      await createBranchFolder(ctx, branch, path);
+      await createBranchFolder(ctx, branch, path, message?._id);
       return path;
     }
     if (await resolvePath(ctx, args.projectId, path)) {
@@ -1163,7 +1196,7 @@ export const renameFile = mutation({
     const newPath = parentPath ? `${parentPath}/${newName}` : newName;
     if (branch) {
       if (newPath !== path) {
-        await renameBranchPath(ctx, branch, path, newPath);
+        await renameBranchPath(ctx, branch, path, newPath, message?._id);
       }
       return { from: path, to: newPath };
     }
@@ -1201,7 +1234,7 @@ export const deleteFiles = mutation({
           (done) => path === done || path.startsWith(`${done}/`),
         );
         if (!insideDeleted && branch) {
-          await deleteBranchPath(ctx, branch, path);
+          await deleteBranchPath(ctx, branch, path, message?._id);
           deleted.push(path);
         } else if (!insideDeleted) {
           const file = await requirePath(ctx, args.projectId, path);

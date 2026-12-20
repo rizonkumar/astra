@@ -4,7 +4,11 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { requireOpenBranch, uniqueBranchName } from "./branches";
+import {
+  deleteEntriesBatch,
+  requireOpenBranch,
+  uniqueBranchName,
+} from "./branches";
 import { fail } from "./paths";
 
 /**
@@ -23,7 +27,11 @@ export const ensureThreadBranch = async (
     const branch = await ctx.db.get(conversation.branchId);
     if (branch?.status === "open") return branch._id;
     if (branch) {
-      // Merged or discarded: start it again from main as it is now.
+      // Merged or discarded: start it again from main as it is now, without
+      // rows a discard's background purge hasn't reached yet.
+      while (!(await deleteEntriesBatch(ctx, branch._id))) {
+        // A layer holds at most a few hundred rows; this ends quickly.
+      }
       await ctx.db.patch(branch._id, {
         status: "open",
         baseAt: now,
@@ -66,7 +74,9 @@ export const resolveWriteBranch = async (
 ) => {
   if (message) {
     const conversation = await ctx.db.get(message.conversationId);
-    const threadBranch = conversation?.onBranch ? conversation.branchId : undefined;
+    const threadBranch = conversation?.onBranch
+      ? conversation.branchId
+      : undefined;
     if (threadBranch !== branchId) {
       fail(
         threadBranch

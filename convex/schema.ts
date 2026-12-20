@@ -432,6 +432,36 @@ export default defineSchema({
     .index("by_project", ["projectId"]),
 
   /**
+   * How a branch path was before a run first changed it (`prev` null: the
+   * branch had no row for it), so editing an earlier message can put the
+   * branch back like the checkpoints do for main.
+   */
+  branchUndo: defineTable({
+    branchId: v.id("branches"),
+    projectId: v.id("projects"),
+    messageId: v.id("messages"),
+    path: v.string(),
+    prev: v.union(
+      v.null(),
+      v.object({
+        kind: v.union(
+          v.literal("file"),
+          v.literal("folder"),
+          v.literal("deleted"),
+        ),
+        content: v.optional(v.string()),
+        agentContent: v.optional(v.string()),
+        baseExisted: v.boolean(),
+        baseContent: v.optional(v.string()),
+        keptIds: v.optional(v.array(v.number())),
+      }),
+    ),
+  })
+    .index("by_message_path", ["messageId", "path"])
+    .index("by_branch", ["branchId"])
+    .index("by_project", ["projectId"]),
+
+  /**
    * Shell commands the agent asks to run in the user's browser WebContainer.
    * The browser that has the preview booted claims, runs and completes them.
    */

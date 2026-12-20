@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { getDoc, readFile, seedConversation, seedProject, writeFile } from "./seed";
+import {
+  getDoc,
+  readFile,
+  seedConversation,
+  seedProject,
+  writeFile,
+} from "./seed";
 import { setup } from "./setup";
 
 const KEY = "test-internal-key";
@@ -41,7 +47,10 @@ const branchThread = async (env: Env, text = "Add a dark mode toggle") => {
 };
 
 /** Settles the thread's run so the branch can be merged or discarded. */
-const finishRun = (env: Env, run: { messageId: Id<"messages">; runId: string }) =>
+const finishRun = (
+  env: Env,
+  run: { messageId: Id<"messages">; runId: string },
+) =>
   env.t.mutation(api.system.finishMessage, {
     internalKey: KEY,
     ...run,
@@ -98,7 +107,9 @@ describe("branch layer", () => {
     });
     await env.t.mutation(api.system.createFiles, {
       ...args,
-      files: [{ path: "src/new/theme.ts", content: "export const dark = 1;\n" }],
+      files: [
+        { path: "src/new/theme.ts", content: "export const dark = 1;\n" },
+      ],
     });
     await env.t.mutation(api.system.deleteFiles, {
       ...args,
@@ -106,18 +117,22 @@ describe("branch layer", () => {
     });
 
     // Main is untouched.
-    expect(await readFile(env, projectId, "src/app.ts")).toBe(FILES["src/app.ts"]);
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      FILES["src/app.ts"],
+    );
     expect(await readFile(env, projectId, "src/new/theme.ts")).toBeNull();
     expect(await readFile(env, projectId, "README.md")).toBe("# Hello\n");
 
     // The branch sees its own changes over main.
-    expect(await readOnBranch(env, projectId, branchId, "src/app.ts")).toContain(
-      "const b = 20;",
-    );
+    expect(
+      await readOnBranch(env, projectId, branchId, "src/app.ts"),
+    ).toContain("const b = 20;");
     expect(await readOnBranch(env, projectId, branchId, "src/util.ts")).toBe(
       FILES["src/util.ts"],
     );
-    expect(await readOnBranch(env, projectId, branchId, "README.md")).toBeNull();
+    expect(
+      await readOnBranch(env, projectId, branchId, "README.md"),
+    ).toBeNull();
 
     const layer = await env.t.query(api.system.listBranchLayer, {
       internalKey: KEY,
@@ -154,8 +169,12 @@ describe("branch layer", () => {
     expect(await readOnBranch(env, projectId, branchId, "lib/util.ts")).toBe(
       FILES["src/util.ts"],
     );
-    expect(await readOnBranch(env, projectId, branchId, "src/util.ts")).toBeNull();
-    expect(await readFile(env, projectId, "src/util.ts")).toBe(FILES["src/util.ts"]);
+    expect(
+      await readOnBranch(env, projectId, branchId, "src/util.ts"),
+    ).toBeNull();
+    expect(await readFile(env, projectId, "src/util.ts")).toBe(
+      FILES["src/util.ts"],
+    );
   });
 
   it("keeps a branch run off main and a main run off branches", async () => {
@@ -170,7 +189,9 @@ describe("branch layer", () => {
         content: "oops",
       }),
     ).rejects.toThrow(/works on a branch/);
-    expect(await readFile(env, projectId, "src/app.ts")).toBe(FILES["src/app.ts"]);
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      FILES["src/app.ts"],
+    );
   });
 
   it("dropping a change back to main's text removes the row", async () => {
@@ -285,7 +306,10 @@ describe("merge", () => {
       ...args,
       files: [{ path: "docs/guide/intro.md", content: "intro\n" }],
     });
-    await env.t.mutation(api.system.createFolder, { ...args, path: "empty/dir" });
+    await env.t.mutation(api.system.createFolder, {
+      ...args,
+      path: "empty/dir",
+    });
     await env.t.mutation(api.system.deleteFiles, {
       ...args,
       paths: ["README.md"],
@@ -296,17 +320,24 @@ describe("merge", () => {
     ).rejects.toThrow(/still working/);
     await finishRun(env, run);
 
-    expect(await env.asOwner.mutation(api.branches.merge, { branchId })).toEqual({
+    expect(
+      await env.asOwner.mutation(api.branches.merge, { branchId }),
+    ).toEqual({
       changed: 3,
     });
     expect(await readFile(env, projectId, "src/app.ts")).toBe("merged\n");
-    expect(await readFile(env, projectId, "docs/guide/intro.md")).toBe("intro\n");
+    expect(await readFile(env, projectId, "docs/guide/intro.md")).toBe(
+      "intro\n",
+    );
     expect(await readFile(env, projectId, "README.md")).toBeNull();
     const folder = await env.t.run((ctx) =>
       ctx.db
         .query("files")
         .withIndex("by_project_parent_name", (q) =>
-          q.eq("projectId", projectId).eq("parentId", undefined).eq("name", "empty"),
+          q
+            .eq("projectId", projectId)
+            .eq("parentId", undefined)
+            .eq("name", "empty"),
         )
         .unique(),
     );
@@ -335,7 +366,9 @@ describe("merge", () => {
       mode: "agent",
     });
     expect(next.branchId).toBe(branchId);
-    expect((await env.t.run((ctx) => ctx.db.get(branchId)))?.status).toBe("open");
+    expect((await env.t.run((ctx) => ctx.db.get(branchId)))?.status).toBe(
+      "open",
+    );
   });
 });
 
@@ -370,9 +403,13 @@ describe("conflicts", () => {
     const error = await env.asOwner
       .mutation(api.branches.merge, { branchId })
       .catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ data: { code: "conflicts", paths: ["src/app.ts"] } });
+    expect(error).toMatchObject({
+      data: { code: "conflicts", paths: ["src/app.ts"] },
+    });
     // Nothing was half-applied.
-    expect(await readFile(env, projectId, "src/util.ts")).toBe(FILES["src/util.ts"]);
+    expect(await readFile(env, projectId, "src/util.ts")).toBe(
+      FILES["src/util.ts"],
+    );
 
     const sides = await env.asOwner.query(api.branches.conflictFile, {
       branchId,
@@ -395,7 +432,9 @@ describe("conflicts", () => {
       take: "branch",
     });
     await env.asOwner.mutation(api.branches.merge, { branchId });
-    expect(await readFile(env, projectId, "src/app.ts")).toBe("branch version\n");
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      "branch version\n",
+    );
     expect(await readFile(env, projectId, "src/util.ts")).toBe("branch util\n");
   });
 
@@ -428,7 +467,10 @@ describe("conflicts", () => {
       newName: "README.txt",
     });
     const changes = await env.asOwner.query(api.branches.changes, { branchId });
-    expect(changes?.files[0]).toMatchObject({ path: "README.md", conflict: true });
+    expect(changes?.files[0]).toMatchObject({
+      path: "README.md",
+      conflict: true,
+    });
   });
 });
 
@@ -444,7 +486,9 @@ describe("discard and cleanup", () => {
     await finishRun(env, run);
     await env.asOwner.mutation(api.branches.discard, { branchId });
 
-    expect(await readFile(env, projectId, "src/app.ts")).toBe(FILES["src/app.ts"]);
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      FILES["src/app.ts"],
+    );
     const branch = await env.t.run((ctx) => ctx.db.get(branchId));
     expect(branch).toMatchObject({ status: "discarded", changes: 0 });
     const rows = await env.t.run((ctx) =>
@@ -485,7 +529,229 @@ describe("discard and cleanup", () => {
         .query("branchFiles")
         .withIndex("by_project", (q) => q.eq("projectId", projectId))
         .collect(),
+      undo: await ctx.db
+        .query("branchUndo")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .collect(),
     }));
-    expect(left).toEqual({ branches: [], rows: [] });
+    expect(left).toEqual({ branches: [], rows: [], undo: [] });
+  });
+});
+
+describe("editing an earlier message", () => {
+  const userMessages = (env: Env, conversationId: Id<"conversations">) =>
+    env.t.run((ctx) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", conversationId),
+        )
+        .filter((q) => q.eq(q.field("role"), "user"))
+        .collect(),
+    );
+
+  it("undoes the later runs on the branch, newest first", async () => {
+    const env = setup();
+    const { projectId, conversationId, branchId, args, run } =
+      await branchThread(env);
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      path: "src/app.ts",
+      content: "first run\n",
+    });
+    await env.t.mutation(api.system.createFiles, {
+      ...args,
+      files: [{ path: "src/new.ts", content: "new\n" }],
+    });
+    await finishRun(env, run);
+
+    const second = await env.t.mutation(api.system.startExchange, {
+      internalKey: KEY,
+      conversationId,
+      content: "Now tidy up",
+      mode: "agent",
+    });
+    const run2 = { messageId: second.assistantMessageId, runId: second.runId };
+    const args2 = { ...args, run: run2 };
+    await env.t.mutation(api.system.updateFile, {
+      ...args2,
+      path: "src/app.ts",
+      content: "second run\n",
+    });
+    await env.t.mutation(api.system.deleteFiles, {
+      ...args2,
+      paths: ["README.md", "src/new.ts"],
+    });
+    await finishRun(env, run2);
+
+    // The timeline knows which run changed what on the branch.
+    const runs = await env.asOwner.query(api.branches.runChanges, {
+      conversationId,
+    });
+    expect(runs?.byRun[run.messageId]).toEqual(
+      expect.arrayContaining([{ path: "src/app.ts", kind: "modified" }]),
+    );
+    expect(runs?.byRun[run2.messageId]).toEqual(
+      expect.arrayContaining([
+        { path: "src/app.ts", kind: "modified" },
+        { path: "README.md", kind: "deleted" },
+      ]),
+    );
+
+    const [firstMessage, secondMessage] = await userMessages(
+      env,
+      conversationId,
+    );
+    await env.asOwner.mutation(api.conversations.rewindTo, {
+      messageId: secondMessage._id,
+    });
+    expect(await readOnBranch(env, projectId, branchId, "src/app.ts")).toBe(
+      "first run\n",
+    );
+    expect(await readOnBranch(env, projectId, branchId, "src/new.ts")).toBe(
+      "new\n",
+    );
+    expect(await readOnBranch(env, projectId, branchId, "README.md")).toBe(
+      "# Hello\n",
+    );
+    expect((await env.t.run((ctx) => ctx.db.get(branchId)))?.changes).toBe(2);
+
+    await env.asOwner.mutation(api.conversations.rewindTo, {
+      messageId: firstMessage._id,
+    });
+    expect(await readOnBranch(env, projectId, branchId, "src/app.ts")).toBe(
+      FILES["src/app.ts"],
+    );
+    expect(
+      await readOnBranch(env, projectId, branchId, "src/new.ts"),
+    ).toBeNull();
+    const left = await env.t.run(async (ctx) => ({
+      rows: await ctx.db
+        .query("branchFiles")
+        .withIndex("by_branch_path", (q) => q.eq("branchId", branchId))
+        .collect(),
+      undo: await ctx.db
+        .query("branchUndo")
+        .withIndex("by_branch", (q) => q.eq("branchId", branchId))
+        .collect(),
+    }));
+    expect(left).toEqual({ rows: [], undo: [] });
+    expect((await env.t.run((ctx) => ctx.db.get(branchId)))?.changes).toBe(0);
+    // Main never moved.
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      FILES["src/app.ts"],
+    );
+  });
+
+  it("a reopened branch starts clean even if a purge is still pending", async () => {
+    const env = setup();
+    const { projectId, conversationId, branchId, args, run } =
+      await branchThread(env);
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      path: "src/app.ts",
+      content: "old work\n",
+    });
+    await finishRun(env, run);
+    await env.asOwner.mutation(api.branches.discard, { branchId });
+    // A leftover row the background purge hasn't reached yet.
+    await env.t.run((ctx) =>
+      ctx.db.insert("branchFiles", {
+        branchId,
+        projectId,
+        path: "src/util.ts",
+        kind: "file",
+        content: "stale\n",
+        baseExisted: true,
+        baseContent: FILES["src/util.ts"],
+        updatedAt: Date.now(),
+      }),
+    );
+
+    const next = await env.t.mutation(api.system.startExchange, {
+      internalKey: KEY,
+      conversationId,
+      content: "Start over",
+      mode: "agent",
+    });
+    expect(await readOnBranch(env, projectId, branchId, "src/util.ts")).toBe(
+      FILES["src/util.ts"],
+    );
+    const run2 = { messageId: next.assistantMessageId, runId: next.runId };
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      run: run2,
+      path: "README.md",
+      content: "new work\n",
+    });
+    // The purge that was queued by the discard leaves the new work alone.
+    await env.t.mutation(internal.branches.purgeEntries, { branchId });
+    expect(await readOnBranch(env, projectId, branchId, "README.md")).toBe(
+      "new work\n",
+    );
+    const undo = await env.t.run((ctx) =>
+      ctx.db
+        .query("branchUndo")
+        .withIndex("by_branch", (q) => q.eq("branchId", branchId))
+        .collect(),
+    );
+    expect(undo.map((record) => record.messageId)).toEqual([run2.messageId]);
+  });
+});
+
+describe("editor on a branch", () => {
+  it("opens and saves a file only the branch has, by path", async () => {
+    const env = setup();
+    const { projectId, branchId, args, run } = await branchThread(env);
+    await env.t.mutation(api.system.createFiles, {
+      ...args,
+      files: [{ path: "notes/only-here.md", content: "draft\n" }],
+    });
+    await env.t.mutation(api.system.deleteFiles, {
+      ...args,
+      paths: ["README.md"],
+    });
+    await finishRun(env, run);
+
+    expect(
+      await env.asOwner.query(api.branches.fileAtPath, {
+        branchId,
+        path: "notes/only-here.md",
+      }),
+    ).toMatchObject({
+      name: "only-here.md",
+      content: "draft\n",
+      status: "open",
+    });
+    await env.asOwner.mutation(api.branches.savePath, {
+      branchId,
+      path: "notes/only-here.md",
+      content: "edited\n",
+    });
+    expect(
+      await readOnBranch(env, projectId, branchId, "notes/only-here.md"),
+    ).toBe("edited\n");
+    expect(await readFile(env, projectId, "notes/only-here.md")).toBeNull();
+
+    // Deleted on the branch: nothing to open or save.
+    expect(
+      await env.asOwner.query(api.branches.fileAtPath, {
+        branchId,
+        path: "README.md",
+      }),
+    ).toBeNull();
+    await expect(
+      env.asOwner.mutation(api.branches.savePath, {
+        branchId,
+        path: "README.md",
+        content: "back\n",
+      }),
+    ).rejects.toThrow(/deleted on the branch/);
+    await expect(
+      env.asStranger.query(api.branches.fileAtPath, {
+        branchId,
+        path: "notes/only-here.md",
+      }),
+    ).rejects.toThrow();
   });
 });

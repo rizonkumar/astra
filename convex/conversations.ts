@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
+import { undoBranchRuns } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
@@ -460,7 +461,19 @@ export const rewindTo = mutation({
     }
 
     let reverted = false;
-    for (const reply of later.filter((m) => m.role === "assistant").reverse()) {
+    const replies = later.filter((m) => m.role === "assistant").reverse();
+    // A branch thread's runs changed its branch, not main: undo them there.
+    const branch = conversation.branchId
+      ? await ctx.db.get(conversation.branchId)
+      : null;
+    if (branch?.status === "open") {
+      await undoBranchRuns(
+        ctx,
+        branch,
+        replies.map((reply) => reply._id),
+      );
+    }
+    for (const reply of replies) {
       const checkpoints = await ctx.db
         .query("checkpoints")
         .withIndex("by_message", (q) => q.eq("messageId", reply._id))

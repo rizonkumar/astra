@@ -26,11 +26,13 @@ import {
   changeKindOf,
   conflictOf,
   deleteEntriesBatch,
+  deleteUndoBatch,
   getEntry,
   listEntries,
   mergeBranch,
   readNode,
   resolveConflict,
+  runPaths,
   writeBranchFile,
   type BranchFile,
 } from "./lib/branches";
@@ -137,6 +139,35 @@ export const forConversation = query({
   },
 });
 
+/**
+ * For a branch thread's timeline: the files each run changed on the branch
+ * (that still differ from main), by reply id.
+ */
+export const runChanges = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation?.branchId) return null;
+    const branch = await getOwnedBranch(ctx, conversation.branchId);
+    if (!branch || branch.status !== "open") return null;
+    const byRun = await runPaths(ctx, branch);
+    const result: Record<
+      string,
+      { path: string; kind: "added" | "modified" | "deleted" }[]
+    > = {};
+    for (const [messageId, paths] of Object.entries(byRun)) {
+      const files = [];
+      for (const path of paths) {
+        const row = await getEntry(ctx, branch._id, path);
+        const kind = row ? changeKindOf(row) : null;
+        if (kind) files.push({ path, kind });
+      }
+      if (files.length > 0) result[messageId] = files;
+    }
+    return { branch: summary(branch), byRun: result };
+  },
+});
+
 export const get = query({
   args: { branchId: v.id("branches") },
   handler: async (ctx, args) => {
@@ -155,9 +186,7 @@ export const listOpen = query({
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .take(50);
-    return branches
-      .filter((branch) => branch.status === "open")
-      .map(summary);
+    return branches.filter((branch) => branch.status === "open").map(summary);
   },
 });
 
@@ -272,6 +301,29 @@ export const fileOnBranch = query({
       content: node.entry ? node.content : file.content,
       path,
       onBranch: node.entry !== null,
+    };
+  },
+});
+
+/**
+ * A text file on the branch by path, for files main doesn't have (the branch
+ * added them) and so have no file id to open in the editor. Null when the
+ * path isn't a text file on the branch.
+ */
+export const fileAtPath = query({
+  args: { branchId: v.id("branches"), path: v.string() },
+  handler: async (ctx, args) => {
+    const branch = await getOwnedBranch(ctx, args.branchId);
+    if (!branch) return null;
+    const path = normalizePath(args.path);
+    const node = await readNode(ctx, branch.projectId, branch._id, path);
+    if (node?.type !== "file") return null;
+    if (!node.entry && node.mainFile?.storageId) return null;
+    return {
+      path,
+      name: path.slice(path.lastIndexOf("/") + 1),
+      content: node.content ?? "",
+      status: branch.status,
     };
   },
 });
@@ -395,6 +447,10 @@ export const merge = mutation({
     const branch = await requireOpen(ctx, args.branchId);
     await assertIdle(ctx, branch);
     const changed = await mergeBranch(ctx, branch);
+    // Its runs can't be undone on the branch anymore.
+    await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
+      branchId: branch._id,
+    });
     return { changed };
   },
 });
@@ -411,11 +467,10 @@ export const discard = mutation({
       changes: 0,
       updatedAt: now,
     });
-    if (!(await deleteEntriesBatch(ctx, branch._id))) {
-      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
-        branchId: branch._id,
-      });
-    }
+    await deleteEntriesBatch(ctx, branch._id);
+    await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
+      branchId: branch._id,
+    });
   },
 });
 
@@ -423,7 +478,18 @@ export const discard = mutation({
 export const purgeEntries = internalMutation({
   args: { branchId: v.id("branches"), remove: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    if (!(await deleteEntriesBatch(ctx, args.branchId))) {
+    const branch = await ctx.db.get(args.branchId);
+    // Reopened meanwhile: its old rows were cleared when it reopened, and
+    // only undo records from before it started again are stale.
+    const reopened = !args.remove && branch?.status === "open";
+    const filesDone =
+      reopened || (await deleteEntriesBatch(ctx, args.branchId));
+    const undoDone = await deleteUndoBatch(
+      ctx,
+      args.branchId,
+      reopened && branch ? branch.baseAt : undefined,
+    );
+    if (!filesDone || !undoDone) {
       await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, args);
       return;
     }
@@ -451,6 +517,23 @@ export const saveFile = mutation({
     if (!(await readNode(ctx, branch.projectId, branch._id, path))) {
       throw new ConvexError("This file was deleted on the branch.");
     }
+    await writeBranchFile(ctx, branch, path, args.content, { agent: false });
+  },
+});
+
+/** Saves the editor's text for a branch file opened by path (see `fileAtPath`). */
+export const savePath = mutation({
+  args: {
+    branchId: v.id("branches"),
+    path: v.string(),
+    content: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    const path = normalizePath(args.path);
+    const node = await readNode(ctx, branch.projectId, branch._id, path);
+    if (!node) throw new ConvexError("This file was deleted on the branch.");
+    if (node.type !== "file") throw new ConvexError(`"${path}" is a folder.`);
     await writeBranchFile(ctx, branch, path, args.content, { agent: false });
   },
 });
