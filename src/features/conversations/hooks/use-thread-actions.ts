@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { AgentMode } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import type { ComposerSubmission } from "../components/composer";
 import { useAgentActions } from "./use-agent-actions";
@@ -73,10 +74,11 @@ export const useThreadActions = ({
     }
   };
 
-  const retry = async (messageId: Id<"messages">) => {
+  /** Runs a reply again with the current model, optionally in another mode. */
+  const retry = async (messageId: Id<"messages">, mode?: AgentMode) => {
     setRetryingId(messageId);
     try {
-      await retryMessage({ messageId, modelRef: chatModel });
+      await retryMessage({ messageId, modelRef: chatModel, mode });
     } catch (error) {
       toast.error(errorText(error));
     } finally {

@@ -29,7 +29,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ThreadMessages } from "../hooks/use-conversations";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
-import type { Message } from "../types";
+import type { AgentMode, Message } from "../types";
 import { AssistantMessage, UserMessage } from "./message-item";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
 
@@ -162,7 +162,7 @@ interface ThreadTimelineProps {
   /** Shown when the thread has no messages yet. */
   emptyState: ReactNode;
   retryingId: Id<"messages"> | null;
-  onRetry: (messageId: Id<"messages">) => void;
+  onRetry: (messageId: Id<"messages">, mode?: AgentMode) => void;
   /** Opens the review of a reply's changes, optionally on one file. */
   onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
   reviewingId?: Id<"messages"> | null;

@@ -7,6 +7,7 @@ import {
   CircleAlertIcon,
   CircleHelpIcon,
   CircleMinusIcon,
+  CirclePauseIcon,
 } from "lucide-react";
 
 import { Spinner } from "@/components/ui/spinner";
@@ -43,13 +44,15 @@ const GLYPH_LABEL: Record<ThreadState, string> = {
   review: "Ready for review",
   done: "Done",
   failed: "Failed",
+  interrupted: "Interrupted",
   stopped: "Stopped",
 };
 
 /**
  * Leading glyph of a thread row, by state: a spinner while the agent works,
  * a filled dot when a result waits to be read or reviewed, a check when
- * done, "!" when it failed, "?" when it needs the user, a dash when stopped.
+ * done, "!" when it failed, a pause when it was interrupted, "?" when it
+ * needs the user, a dash when stopped.
  */
 export const StatusGlyph = ({
   state,
@@ -75,6 +78,8 @@ export const StatusGlyph = ({
   const glyph =
     state === "failed" ? (
       <CircleAlertIcon className="text-destructive" />
+    ) : state === "interrupted" ? (
+      <CirclePauseIcon className="text-muted-foreground" />
     ) : state === "needs_you" ? (
       <CircleHelpIcon className="text-warning" />
     ) : state === "review" || unread ? (
@@ -119,6 +124,10 @@ export const StateLine = ({
       return <span className="text-warning truncate">Needs you</span>;
     case "failed":
       return <span className="text-destructive truncate">Failed</span>;
+    case "interrupted":
+      return (
+        <span className="text-muted-foreground truncate">Interrupted</span>
+      );
     case "review":
       return (
         <span className="flex min-w-0 items-center gap-1.5">

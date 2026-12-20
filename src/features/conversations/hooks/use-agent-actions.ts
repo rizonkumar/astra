@@ -35,8 +35,11 @@ export const useAgentActions = () => {
   );
 
   const retryMessage = useCallback(
-    (input: { messageId: Id<"messages">; modelRef?: string }) =>
-      postJson<{ messageId: Id<"messages"> }>("/api/messages/retry", input),
+    (input: {
+      messageId: Id<"messages">;
+      modelRef?: string;
+      mode?: AgentMode;
+    }) => postJson<{ messageId: Id<"messages"> }>("/api/messages/retry", input),
     [],
   );
 

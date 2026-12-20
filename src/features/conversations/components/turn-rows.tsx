@@ -2,9 +2,12 @@
 
 import { useQuery } from "convex/react";
 import {
+  ArrowLeftRightIcon,
   BrainIcon,
   ChevronRightIcon,
   CircleAlertIcon,
+  CirclePauseIcon,
+  MessageCircleQuestionIcon,
   RotateCcwIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -269,36 +272,101 @@ export const TurnSummary = ({
   );
 };
 
-/** A failed run: what went wrong, and Retry on the latest reply. */
-export const ErrorRow = ({
-  error,
-  onRetry,
-  retrying,
-}: {
-  error: string;
+/** A failed reply's way out: run it again, switch model, or ask read-only. */
+export interface ErrorActions {
   onRetry?: () => void;
   retrying?: boolean;
-}) => (
+  /** Opens the composer's model picker. */
+  onPickModel?: () => void;
+  /** Runs the reply again in Ask mode. */
+  onAskMode?: () => void;
+}
+
+/**
+ * Why a reply failed, with its actions inline: a bold title when there is
+ * one, the detail, then the buttons. Interrupted runs use a neutral tone,
+ * since nothing went wrong with the request itself.
+ */
+export const ErrorRow = ({
+  title,
+  error,
+  tone = "error",
+  onRetry,
+  retrying,
+  onPickModel,
+  onAskMode,
+}: {
+  title?: string;
+  error: string;
+  tone?: "error" | "neutral";
+} & ErrorActions) => (
   <div
     role="alert"
-    className="bg-destructive/8 ml-6 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[13px]"
-  >
-    <CircleAlertIcon
-      aria-hidden
-      className="text-destructive mt-0.5 size-4 shrink-0 stroke-[1.5]"
-    />
-    <span className="min-w-0 flex-1 leading-relaxed">{error}</span>
-    {onRetry && (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={onRetry}
-        disabled={retrying}
-      >
-        <RotateCcwIcon className="size-3.5" />
-        Retry
-      </Button>
+    className={cn(
+      "ml-6 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[13px]",
+      tone === "neutral" ? "bg-muted/60" : "bg-destructive/8",
     )}
+  >
+    {tone === "neutral" ? (
+      <CirclePauseIcon
+        aria-hidden
+        className="text-muted-foreground mt-0.5 size-4 shrink-0 stroke-[1.5]"
+      />
+    ) : (
+      <CircleAlertIcon
+        aria-hidden
+        className="text-destructive mt-0.5 size-4 shrink-0 stroke-[1.5]"
+      />
+    )}
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <p className="leading-relaxed">
+        {title && (
+          <span className="text-foreground block font-medium">{title}</span>
+        )}
+        <span className={cn(title && "text-muted-foreground")}>{error}</span>
+      </p>
+      {(onRetry || onPickModel || onAskMode) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onRetry && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onRetry}
+              disabled={retrying}
+              className="pointer-coarse:h-10"
+            >
+              <RotateCcwIcon className="size-3.5" />
+              Retry
+            </Button>
+          )}
+          {onPickModel && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onPickModel}
+              className="pointer-coarse:h-10"
+            >
+              <ArrowLeftRightIcon className="size-3.5" />
+              Try another model
+            </Button>
+          )}
+          {onAskMode && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onAskMode}
+              disabled={retrying}
+              className="pointer-coarse:h-10"
+            >
+              <MessageCircleQuestionIcon className="size-3.5" />
+              Use Ask mode
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   </div>
 );

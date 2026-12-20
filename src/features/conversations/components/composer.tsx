@@ -223,6 +223,10 @@ export const Composer = ({
 
   const mode = useComposerStore((store) => store.mode);
   const setMode = useComposerStore((store) => store.setMode);
+  const modelPickerOpen = useComposerStore((store) => store.modelPickerOpen);
+  const setModelPickerOpen = useComposerStore(
+    (store) => store.setModelPickerOpen,
+  );
   const draft = useComposerStore((store) => store.draft);
   const setDraft = useComposerStore((store) => store.setDraft);
 
@@ -798,6 +802,8 @@ export const Composer = ({
               purpose="chat"
               value={modelRef}
               onChange={onModelChange}
+              open={modelPickerOpen}
+              onOpenChange={setModelPickerOpen}
               plain
             />
           </div>

@@ -134,7 +134,9 @@ export const AgentWorkspace = ({
                 thread={thread}
                 density="roomy"
                 retryingId={actions.retryingId}
-                onRetry={(messageId) => void actions.retry(messageId)}
+                onRetry={(messageId, mode) =>
+                  void actions.retry(messageId, mode)
+                }
                 onReview={review}
                 reviewingId={
                   panelOpen && overviewView === "changes"

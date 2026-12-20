@@ -26,7 +26,11 @@ export const COLUMNS = [
     label: "Waiting for review",
     states: ["needs_you", "review"],
   },
-  { id: "done", label: "Done", states: ["done", "failed", "stopped"] },
+  {
+    id: "done",
+    label: "Done",
+    states: ["done", "failed", "interrupted", "stopped"],
+  },
 ] as const satisfies {
   id: string;
   label: string;
@@ -39,10 +43,17 @@ export const STATE_LABEL: Record<ThreadState, string> = {
   review: "Ready for review",
   done: "Done",
   failed: "Failed",
+  interrupted: "Interrupted",
   stopped: "Stopped",
 };
 
-const FINISHED: ThreadState[] = ["review", "done", "failed", "needs_you"];
+const FINISHED: ThreadState[] = [
+  "review",
+  "done",
+  "failed",
+  "interrupted",
+  "needs_you",
+];
 
 const MAX_SEEN = 300;
 

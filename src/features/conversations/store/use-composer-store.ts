@@ -17,6 +17,9 @@ interface ComposerStore {
   setMode: (mode: AgentMode) => void;
   draft: ComposerDraft | null;
   setDraft: (draft: Omit<ComposerDraft, "nonce"> | null) => void;
+  /** The composer's model picker is open, e.g. from an error card's "Try another model". */
+  modelPickerOpen: boolean;
+  setModelPickerOpen: (open: boolean) => void;
 }
 
 export const useComposerStore = create<ComposerStore>()(
@@ -27,6 +30,8 @@ export const useComposerStore = create<ComposerStore>()(
       draft: null,
       setDraft: (draft) =>
         set({ draft: draft && { ...draft, nonce: Date.now() } }),
+      modelPickerOpen: false,
+      setModelPickerOpen: (modelPickerOpen) => set({ modelPickerOpen }),
     }),
     {
       name: "flint-composer",

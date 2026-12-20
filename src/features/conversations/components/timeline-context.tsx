@@ -5,7 +5,7 @@ import { createContext, useContext } from "react";
 
 import type { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { Message } from "../types";
+import type { AgentMode, Message } from "../types";
 
 export type TimelineDensity = "compact" | "roomy";
 
@@ -23,7 +23,8 @@ interface TimelineContextValue {
   /** A reply is running in this thread. */
   running: boolean;
   retryingId: Id<"messages"> | null;
-  onRetry: (messageId: Id<"messages">) => void;
+  /** Runs a reply again; `mode` switches it, e.g. to Ask. */
+  onRetry: (messageId: Id<"messages">, mode?: AgentMode) => void;
   /** Opens the review of a reply's changes, optionally on one file. */
   onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
   /** The reply whose changes are open in the review panel. */

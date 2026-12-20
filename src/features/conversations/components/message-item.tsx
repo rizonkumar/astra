@@ -19,11 +19,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { getModelLabel } from "@/lib/ai/model-ref";
+import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
+import { cleanReplyText } from "../lib/reply-text";
 import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
 import { describeUsage, formatUsage } from "../lib/usage";
+import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { Message } from "../types";
 import { ChangedFilesCard, totalStats } from "./changed-files";
@@ -94,6 +96,35 @@ const CopyAction = ({ text, label }: { text: string; label: string }) => {
       {copied ? <CheckIcon /> : <CopyIcon />}
     </FooterAction>
   );
+};
+
+/** How a failed reply's error card reads, by why it failed. */
+const describeFailure = (message: Message) => {
+  const error = message.error ?? "Something went wrong.";
+  // Replies that failed before error codes existed still get the actions.
+  const code =
+    message.errorCode ?? (error === NO_TOOLS_MESSAGE ? "no_tools" : undefined);
+  switch (code) {
+    case "interrupted":
+      return {
+        title: "Interrupted",
+        error,
+        tone: "neutral" as const,
+        switchable: false,
+      };
+    case "tool_call":
+      return {
+        title: error,
+        error:
+          "Small models often get tool calls wrong. Retry, pick a model that handles tools well, or ask in read-only Ask mode.",
+        tone: "error" as const,
+        switchable: true,
+      };
+    case "no_tools":
+      return { error, tone: "error" as const, switchable: true };
+    default:
+      return { error, tone: "error" as const, switchable: false };
+  }
 };
 
 /** Hover meta row: shown on hover or focus, or always for the newest turn. */
@@ -200,13 +231,18 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   } = useTimeline();
   const [workOpen, setWorkOpen] = useState(false);
   const rating = useFeedbackStore((store) => store.ratings[message._id]);
+  const setMode = useComposerStore((store) => store.setMode);
+  const setModelPickerOpen = useComposerStore(
+    (store) => store.setModelPickerOpen,
+  );
   const rate = useFeedbackStore((store) => store.rate);
 
   const running = message.status === "processing";
   const activity = message.toolActivity ?? [];
   const plan = message.plan ?? [];
   const reasoning = message.reasoning?.trim() ?? "";
-  const content = message.content.trim();
+  // Also cleans replies saved before the agent kept raw tool calls out.
+  const content = cleanReplyText(message.content, running);
   const files = filesByMessage?.[message._id] ?? [];
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
@@ -240,12 +276,15 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
     />
   );
   const hasWork = Boolean(reasoning) || plan.length > 0 || activity.length > 0;
+  const failure = message.status === "failed" ? describeFailure(message) : null;
   const verb =
     message.status === "cancelled"
       ? "Stopped"
-      : message.status === "failed"
-        ? "Failed"
-        : "Worked";
+      : message.errorCode === "interrupted"
+        ? "Interrupted"
+        : message.status === "failed"
+          ? "Failed"
+          : "Worked";
   const stats = totalStats(liveFiles);
 
   return (
@@ -335,11 +374,26 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
           />
         )}
 
-        {message.status === "failed" && (
+        {failure && (
           <ErrorRow
-            error={message.error ?? "Something went wrong."}
+            title={failure.title}
+            error={failure.error}
+            tone={failure.tone}
             onRetry={canRetry ? () => onRetry(message._id) : undefined}
             retrying={retryingId === message._id}
+            onPickModel={
+              canRetry && failure.switchable
+                ? () => setModelPickerOpen(true)
+                : undefined
+            }
+            onAskMode={
+              canRetry && failure.switchable && message.mode !== "ask"
+                ? () => {
+                    setMode("ask");
+                    onRetry(message._id, "ask");
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -369,7 +423,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
               Ask · no files changed
             </span>
           )}
-          {content && <CopyAction text={message.content} label="Copy reply" />}
+          {content && <CopyAction text={content} label="Copy reply" />}
           {canRetry && message.status !== "failed" && (
             <FooterAction
               label="Retry"
