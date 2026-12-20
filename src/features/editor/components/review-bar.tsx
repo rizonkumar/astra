@@ -6,7 +6,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   FileDiffIcon,
-  LoaderCircleIcon,
   SkipForwardIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -14,6 +13,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import {
   Tooltip,
@@ -236,11 +236,7 @@ export const ReviewBar = ({
             disabled={disabled || !hasChanges}
             onClick={undoAll}
           >
-            {busy === "undo" ? (
-              <LoaderCircleIcon className="animate-spin" />
-            ) : (
-              <Undo2Icon />
-            )}
+            {busy === "undo" ? <Spinner /> : <Undo2Icon />}
             <span className="max-sm:sr-only">Undo all</span>
           </Button>
         </Hint>
@@ -252,11 +248,7 @@ export const ReviewBar = ({
             disabled={disabled}
             onClick={keepAll}
           >
-            {busy === "keep" ? (
-              <LoaderCircleIcon className="animate-spin" />
-            ) : (
-              <CheckIcon />
-            )}
+            {busy === "keep" ? <Spinner /> : <CheckIcon />}
             <span className="max-sm:sr-only">Keep all</span>
           </Button>
         </Hint>

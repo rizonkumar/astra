@@ -3,6 +3,7 @@
 import { SparklesIcon } from "lucide-react";
 import { useId } from "react";
 
+import { DisabledReason } from "@/components/disabled-reason";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
@@ -51,6 +52,15 @@ export const CommitBox = ({
   const aiFeatures = useAiFeatures();
   const canCommit =
     stagedCount > 0 && message.trim().length > 0 && !busy && !committing;
+  const blockedBy = committing
+    ? null
+    : busy
+      ? "Wait for the current push or pull to finish"
+      : stagedCount === 0
+        ? "Stage at least one change"
+        : message.trim().length === 0
+          ? "Write a commit message"
+          : null;
   const shortcut = isMac() ? "⌘↵" : "Ctrl↵";
 
   return (
@@ -115,18 +125,25 @@ export const CommitBox = ({
           Written by AI. Review it before committing.
         </p>
       )}
-      <Button type="submit" size="sm" disabled={!canCommit}>
-        {committing && <Spinner />}
-        Commit &amp; Push
-        {stagedCount > 0 && (
-          <span className="font-mono tabular-nums opacity-70">
-            {stagedCount}
-          </span>
-        )}
-        <Kbd className="bg-primary-foreground/10 text-primary-foreground/70 ml-auto border-transparent pointer-coarse:hidden">
-          {shortcut}
-        </Kbd>
-      </Button>
+      <DisabledReason reason={blockedBy}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!canCommit}
+          className="w-full"
+        >
+          {committing && <Spinner />}
+          Commit &amp; Push
+          {stagedCount > 0 && (
+            <span className="font-mono tabular-nums opacity-70">
+              {stagedCount}
+            </span>
+          )}
+          <Kbd className="bg-primary-foreground/10 text-primary-foreground/70 ml-auto border-transparent pointer-coarse:hidden">
+            {shortcut}
+          </Kbd>
+        </Button>
+      </DisabledReason>
     </form>
   );
 };

@@ -7,7 +7,6 @@ import {
   GitBranchIcon,
   GitMergeIcon,
   GitPullRequestArrowIcon,
-  LoaderCircleIcon,
   TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -26,6 +25,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -185,7 +185,7 @@ export const BranchPanel = ({
                     onClick={() => void actions.merge()}
                   >
                     {actions.busy === "merge" ? (
-                      <LoaderCircleIcon className="size-3.5 animate-spin" />
+                      <Spinner className="size-3.5" />
                     ) : (
                       <GitMergeIcon className="size-3.5" />
                     )}
@@ -250,7 +250,7 @@ export const BranchPanel = ({
           role="status"
           className="text-muted-foreground flex items-center gap-1.5 border-b px-3 py-1.5 text-xs"
         >
-          <LoaderCircleIcon className="size-3.5 animate-spin" />
+          <Spinner className="size-3.5" />
           Pushing {branch.name} to GitHub…
         </p>
       )}
