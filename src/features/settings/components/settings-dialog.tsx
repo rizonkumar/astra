@@ -221,6 +221,18 @@ const NavSearch = ({
   );
 };
 
+/** Esc clears a non-empty settings search instead of closing the dialog. */
+const keepOpenWhileClearingSearch = (event: KeyboardEvent) => {
+  const target = document.activeElement;
+  if (
+    target instanceof HTMLInputElement &&
+    target.type === "search" &&
+    target.value
+  ) {
+    event.preventDefault();
+  }
+};
+
 const useFilteredGroups = (query: string) =>
   useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -448,7 +460,10 @@ export const SettingsDialog = () => {
   if (isMobile) {
     return (
       <Drawer open={isOpen} onOpenChange={setOpen}>
-        <DrawerContent className="bg-background h-[96dvh] max-h-[96dvh]!">
+        <DrawerContent
+          onEscapeKeyDown={keepOpenWhileClearingSearch}
+          className="bg-background h-[96dvh] max-h-[96dvh]!"
+        >
           <DrawerTitle className="sr-only">Settings</DrawerTitle>
           <DrawerDescription className="sr-only">
             {DESCRIPTION}
@@ -463,6 +478,7 @@ export const SettingsDialog = () => {
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogContent
         showCloseButton={false}
+        onEscapeKeyDown={keepOpenWhileClearingSearch}
         className="bg-background flex h-[min(680px,88dvh)] gap-0 overflow-hidden p-0 sm:max-w-5xl"
       >
         <DialogTitle className="sr-only">Settings</DialogTitle>
