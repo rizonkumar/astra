@@ -169,6 +169,21 @@ export const removeContents = internalMutation({
             .withIndex("by_project", (q) => q.eq("projectId", projectId))
             .take(CONTENT_BATCH),
         ),
+      // Thread branches: their layer rows, then the branches themselves.
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("branchFiles")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("branches")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
       async () =>
         deleteAll(
           await ctx.db

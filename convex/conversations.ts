@@ -1,6 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
@@ -71,6 +72,8 @@ export const create = mutation({
   args: {
     projectId: v.id("projects"),
     title: v.string(),
+    /** Run the thread on its own branch instead of the project's main files. */
+    onBranch: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
@@ -80,6 +83,7 @@ export const create = mutation({
       ownerId,
       title: normalizeTitle(args.title),
       updatedAt: Date.now(),
+      ...(args.onBranch && { onBranch: true }),
     });
   },
 });
@@ -398,6 +402,17 @@ export const remove = mutation({
       ),
       ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
     ]);
+    // The thread's branch goes with it (its rows in the background).
+    if (conversation.branchId) {
+      await ctx.db.patch(conversation.branchId, {
+        status: "discarded",
+        conversationId: undefined,
+      });
+      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
+        branchId: conversation.branchId,
+        remove: true,
+      });
+    }
     await ctx.db.delete(args.id);
   },
 });

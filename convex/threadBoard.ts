@@ -142,6 +142,12 @@ export const board = query({
         .map(async (thread) => {
           const reply = await latestReply(ctx, thread._id);
           const running = thread.status === "processing";
+          const branch = thread.branchId
+            ? await ctx.db.get(thread.branchId)
+            : null;
+          // An open branch with changes waits for a merge, like a review.
+          const branchReady =
+            branch?.status === "open" && branch.changes > 0 && !running;
           const pending = running
             ? 0
             : await ctx.db
@@ -166,7 +172,7 @@ export const board = query({
                   : "failed"
                 : thread.status === "cancelled"
                   ? "stopped"
-                  : pending > 0
+                  : pending > 0 || branchReady
                     ? "review"
                     : "done";
           return {
@@ -180,6 +186,24 @@ export const board = query({
             summary: running ? "" : doneSummary(reply),
             modelId: reply?.modelId ?? null,
             pinned: thread.pinnedAt !== undefined,
+            /** Plan progress of the running reply, e.g. 2 of 5 steps done. */
+            steps:
+              running && reply?.plan?.length
+                ? {
+                    done: reply.plan.filter((step) => step.status === "done")
+                      .length,
+                    total: reply.plan.length,
+                  }
+                : null,
+            branch: branch
+              ? {
+                  _id: branch._id,
+                  name: branch.name,
+                  status: branch.status,
+                  changes: branch.changes,
+                  pr: branch.pr ?? null,
+                }
+              : null,
           };
         }),
     );

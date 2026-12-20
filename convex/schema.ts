@@ -188,6 +188,23 @@ export const mcpToolInfo = v.object({
 /** Hosts Flint can deploy to. */
 export const deployTarget = v.union(v.literal("vercel"), v.literal("netlify"));
 
+/** A thread branch's lifecycle; merged and discarded branches hold no files. */
+export const branchStatus = v.union(
+  v.literal("open"),
+  v.literal("merged"),
+  v.literal("discarded"),
+);
+
+/** The GitHub pull request opened from a thread branch. */
+export const branchPullRequest = v.object({
+  number: v.number(),
+  url: v.string(),
+  state: v.union(v.literal("open"), v.literal("closed"), v.literal("merged")),
+  /** The head commit Flint pushed. */
+  headSha: v.string(),
+  updatedAt: v.number(),
+});
+
 export const deployStatus = v.union(
   v.literal("queued"),
   v.literal("uploading"),
@@ -271,6 +288,12 @@ export default defineSchema({
     archivedAt: v.optional(v.number()),
     /** MCP servers the user turned off for this thread only. */
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
+    /**
+     * The thread's runs work on a branch (see `branches`) instead of the
+     * project's main files. The branch is created by the first message.
+     */
+    onBranch: v.optional(v.boolean()),
+    branchId: v.optional(v.id("branches")),
   })
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])
@@ -361,6 +384,52 @@ export default defineSchema({
     .index("by_conversation", ["conversationId"])
     .index("by_project", ["projectId"])
     .index("by_project_status", ["projectId", "status"]),
+
+  /**
+   * A thread's branch: an isolated, copy-on-write layer over the project's
+   * main files. Only changed paths are stored (`branchFiles`); every other
+   * path reads through to main, so a branch costs nothing until it edits.
+   */
+  branches: defineTable({
+    projectId: v.id("projects"),
+    ownerId: v.string(),
+    conversationId: v.optional(v.id("conversations")),
+    /** "flint/<thread-slug>", unique within the project. */
+    name: v.string(),
+    status: branchStatus,
+    /** When the branch (re)started from main. */
+    baseAt: v.number(),
+    /** Changed files on the branch (layer rows that aren't folders). */
+    changes: v.number(),
+    updatedAt: v.number(),
+    mergedAt: v.optional(v.number()),
+    pr: v.optional(branchPullRequest),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_project_name", ["projectId", "name"])
+    .index("by_conversation", ["conversationId"]),
+
+  /**
+   * One changed path on a branch: its text, a folder it created, or a
+   * deletion. `baseContent` is main's text when the branch first touched the
+   * path: the merge base, so a later change on main shows up as a conflict.
+   */
+  branchFiles: defineTable({
+    branchId: v.id("branches"),
+    projectId: v.id("projects"),
+    path: v.string(),
+    kind: v.union(v.literal("file"), v.literal("folder"), v.literal("deleted")),
+    content: v.optional(v.string()),
+    /** The text as the agent last wrote it; review hunks are base → this. */
+    agentContent: v.optional(v.string()),
+    baseExisted: v.boolean(),
+    baseContent: v.optional(v.string()),
+    /** Ids of review hunks the user kept (see `src/lib/review.ts`). */
+    keptIds: v.optional(v.array(v.number())),
+    updatedAt: v.number(),
+  })
+    .index("by_branch_path", ["branchId", "path"])
+    .index("by_project", ["projectId"]),
 
   /**
    * Shell commands the agent asks to run in the user's browser WebContainer.

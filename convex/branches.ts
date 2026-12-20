@@ -1,0 +1,515 @@
+/**
+ * Thread branches for the signed-in user: review a branch's diff against
+ * main hunk by hunk, resolve conflicts, merge it to main or discard it, and
+ * view or edit it in the editor. The layer itself is `lib/branches.ts`.
+ */
+import { ConvexError, v } from "convex/values";
+
+import { diffLines, diffStats, splitLines } from "../src/lib/diff";
+import {
+  countHunks,
+  EDITED_MESSAGE,
+  isOpen,
+  locateHunks,
+  runHunks,
+  undoInText,
+} from "../src/lib/review";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
+import {
+  changeKindOf,
+  conflictOf,
+  deleteEntriesBatch,
+  getEntry,
+  listEntries,
+  mergeBranch,
+  readNode,
+  resolveConflict,
+  writeBranchFile,
+  type BranchFile,
+} from "./lib/branches";
+import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
+import { normalizePath, resolvePath } from "./lib/paths";
+import { branchPullRequest } from "./schema";
+
+/** Each side of a diff is capped so a huge file can't blow the query limits. */
+const MAX_DIFF_CHARS = 200_000;
+/** Line counts and hunks only for files small enough to diff cheaply. */
+const MAX_STATS_CHARS = 60_000;
+const MAX_REVIEW_CHARS = 400_000;
+
+const getOwnedBranch = async (ctx: QueryCtx, branchId: Id<"branches">) => {
+  const branch = await ctx.db.get(branchId);
+  if (!branch) return null;
+  await verifyProjectAccess(ctx, branch.projectId);
+  return branch;
+};
+
+const requireOwnedBranch = async (ctx: QueryCtx, branchId: Id<"branches">) => {
+  const branch = await getOwnedBranch(ctx, branchId);
+  if (!branch) throw new ConvexError("This branch no longer exists.");
+  return branch;
+};
+
+const requireOpen = async (ctx: QueryCtx, branchId: Id<"branches">) => {
+  const branch = await requireOwnedBranch(ctx, branchId);
+  if (branch.status !== "open") {
+    throw new ConvexError(`This branch was already ${branch.status}.`);
+  }
+  return branch;
+};
+
+/** Whether the branch's thread has a run going (merging then would race it). */
+const isRunning = async (ctx: QueryCtx, branch: Doc<"branches">) => {
+  if (!branch.conversationId) return false;
+  const conversation = await ctx.db.get(branch.conversationId);
+  return conversation?.status === "processing";
+};
+
+const assertIdle = async (ctx: QueryCtx, branch: Doc<"branches">) => {
+  if (await isRunning(ctx, branch)) {
+    throw new ConvexError(
+      "The agent is still working on this branch. Stop it or wait for it to finish first.",
+    );
+  }
+};
+
+const capped = (text: string | undefined) =>
+  text === undefined
+    ? { text: undefined, truncated: false }
+    : text.length > MAX_DIFF_CHARS
+      ? { text: text.slice(0, MAX_DIFF_CHARS), truncated: true }
+      : { text, truncated: false };
+
+/** The row's sides for review: base (main when touched) → agent → now. */
+const sidesOf = (row: BranchFile) => ({
+  before: row.baseExisted ? (row.baseContent ?? "") : undefined,
+  final:
+    row.kind === "file" ? (row.agentContent ?? row.content ?? "") : undefined,
+  after: row.kind === "file" ? (row.content ?? "") : undefined,
+});
+
+/** The row's review hunks, or null when it can't be reviewed hunk by hunk. */
+const hunksOf = (row: BranchFile) => {
+  const { before, final, after } = sidesOf(row);
+  if (final === undefined || after === undefined) return null;
+  if ((before ?? "").length + final.length + after.length > MAX_REVIEW_CHARS) {
+    return null;
+  }
+  return locateHunks(
+    runHunks(before ?? "", final),
+    final,
+    after,
+    row.keptIds ?? [],
+  );
+};
+
+/* ──────────────────────────────── Queries ──────────────────────────────── */
+
+const summary = (branch: Doc<"branches">) => ({
+  _id: branch._id,
+  projectId: branch.projectId,
+  conversationId: branch.conversationId ?? null,
+  name: branch.name,
+  status: branch.status,
+  changes: branch.changes,
+  baseAt: branch.baseAt,
+  mergedAt: branch.mergedAt ?? null,
+  pr: branch.pr ?? null,
+});
+
+export type BranchSummary = ReturnType<typeof summary>;
+
+/** A thread's branch, or null for main-line threads. */
+export const forConversation = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation?.branchId) return null;
+    const branch = await getOwnedBranch(ctx, conversation.branchId);
+    return branch ? summary(branch) : null;
+  },
+});
+
+export const get = query({
+  args: { branchId: v.id("branches") },
+  handler: async (ctx, args) => {
+    const branch = await getOwnedBranch(ctx, args.branchId);
+    return branch ? summary(branch) : null;
+  },
+});
+
+/** A project's open branches, newest first, for the editor's branch picker. */
+export const listOpen = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const branches = await ctx.db
+      .query("branches")
+      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .order("desc")
+      .take(50);
+    return branches
+      .filter((branch) => branch.status === "open")
+      .map(summary);
+  },
+});
+
+/**
+ * The branch's diff against main, file by file: what kind of change, its
+ * line counts and hunks, and whether main changed the file too (a conflict).
+ */
+export const changes = query({
+  args: { branchId: v.id("branches") },
+  handler: async (ctx, args) => {
+    const branch = await getOwnedBranch(ctx, args.branchId);
+    if (!branch) return null;
+    const rows = await listEntries(ctx, branch._id);
+    const files = [];
+    for (const row of rows) {
+      const kind = changeKindOf(row);
+      if (!kind) continue;
+      const { before, after } = sidesOf(row);
+      const stats =
+        (before?.length ?? 0) + (after?.length ?? 0) > MAX_STATS_CHARS
+          ? null
+          : diffStats(diffLines(splitLines(before), splitLines(after)));
+      const hunks = hunksOf(row);
+      files.push({
+        path: row.path,
+        kind,
+        added: stats?.added ?? null,
+        removed: stats?.removed ?? null,
+        hunks: hunks
+          ? countHunks(hunks)
+          : { pending: kind === "modified" ? null : 1, kept: 0, undone: 0 },
+        conflict: (await conflictOf(ctx, row)) !== null,
+      });
+    }
+    return {
+      branch: summary(branch),
+      running: await isRunning(ctx, branch),
+      files,
+    };
+  },
+});
+
+/** One file's diff on the branch, shaped like `checkpoints.getDiff`. */
+export const fileDiff = query({
+  args: { branchId: v.id("branches"), path: v.string() },
+  handler: async (ctx, args) => {
+    const branch = await getOwnedBranch(ctx, args.branchId);
+    if (!branch) return null;
+    const row = await getEntry(ctx, branch._id, normalizePath(args.path));
+    if (!row) return null;
+    const { before, final, after } = sidesOf(row);
+    const hunks = hunksOf(row);
+    const counts = hunks ? countHunks(hunks) : null;
+    const b = capped(before);
+    const f = capped(final);
+    const a = capped(after);
+    return {
+      path: row.path,
+      status:
+        counts && counts.pending === 0 && counts.kept + counts.undone > 0
+          ? ("accepted" as const)
+          : ("pending" as const),
+      existedBefore: row.baseExisted,
+      before: b.text,
+      final: f.text,
+      after: a.text,
+      keptIds: row.keptIds ?? [],
+      kept: counts?.kept ?? 0,
+      undone: counts?.undone ?? 0,
+      running: await isRunning(ctx, branch),
+      truncated: b.truncated || f.truncated || a.truncated,
+    };
+  },
+});
+
+/** The three sides of a conflicting file, for the side-by-side view. */
+export const conflictFile = query({
+  args: { branchId: v.id("branches"), path: v.string() },
+  handler: async (ctx, args) => {
+    const branch = await getOwnedBranch(ctx, args.branchId);
+    if (!branch) return null;
+    const row = await getEntry(ctx, branch._id, normalizePath(args.path));
+    if (!row) return null;
+    const conflict = await conflictOf(ctx, row);
+    return {
+      path: row.path,
+      conflict: conflict !== null,
+      mainIsFolder: conflict?.folder ?? false,
+      base: capped(row.baseExisted ? (row.baseContent ?? "") : undefined).text,
+      main: capped(conflict?.main ?? undefined).text,
+      branch: capped(row.kind === "file" ? (row.content ?? "") : undefined)
+        .text,
+    };
+  },
+});
+
+/**
+ * A main file as the branch sees it, for the editor: the file doc with the
+ * branch's text, or null when the branch deleted it.
+ */
+export const fileOnBranch = query({
+  args: { branchId: v.id("branches"), fileId: v.id("files") },
+  handler: async (ctx, args) => {
+    const branch = await getOwnedBranch(ctx, args.branchId);
+    const file = await ctx.db.get(args.fileId);
+    if (!branch || !file || file.projectId !== branch.projectId) return null;
+    const path = await pathOf(ctx, file);
+    const node = await readNode(ctx, branch.projectId, branch._id, path);
+    if (!node) return null;
+    return {
+      ...file,
+      content: node.entry ? node.content : file.content,
+      path,
+      onBranch: node.entry !== null,
+    };
+  },
+});
+
+const pathOf = async (ctx: QueryCtx, file: Doc<"files">) => {
+  const names = [file.name];
+  let parentId = file.parentId;
+  while (parentId) {
+    const parent = await ctx.db.get(parentId);
+    if (!parent) break;
+    names.unshift(parent.name);
+    parentId = parent.parentId;
+  }
+  return names.join("/");
+};
+
+/* ─────────────────────────────── Mutations ─────────────────────────────── */
+
+const hunkArgs = {
+  branchId: v.id("branches"),
+  path: v.string(),
+  hunkId: v.number(),
+};
+
+const REVIEWED = "This change has already been reviewed.";
+
+const getReviewable = async (
+  ctx: QueryCtx,
+  args: { branchId: Id<"branches">; path: string },
+) => {
+  const branch = await requireOpen(ctx, args.branchId);
+  await assertIdle(ctx, branch);
+  const row = await getEntry(ctx, branch._id, normalizePath(args.path));
+  if (!row) throw new ConvexError(REVIEWED);
+  const hunks = hunksOf(row);
+  if (!hunks) {
+    throw new ConvexError(
+      "This file can't be reviewed change by change. Undo or keep the whole file.",
+    );
+  }
+  return { branch, row, hunks };
+};
+
+/** Keeps one hunk: the branch's text stays, the hunk stops asking for review. */
+export const keepHunk = mutation({
+  args: hunkArgs,
+  handler: async (ctx, args) => {
+    const { row, hunks } = await getReviewable(ctx, args);
+    const hunk = hunks.find((h) => h.id === args.hunkId);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    await ctx.db.patch(row._id, {
+      keptIds: [...(row.keptIds ?? []), hunk.id],
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Undoes one hunk on the branch: its lines go back to main's. */
+export const undoHunk = mutation({
+  args: hunkArgs,
+  handler: async (ctx, args) => {
+    const { branch, row, hunks } = await getReviewable(ctx, args);
+    const hunk = hunks.find((h) => h.id === args.hunkId);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    if (hunk.state === "edited") throw new ConvexError(EDITED_MESSAGE);
+    const content = undoInText(row.content ?? "", hunk);
+    if (content === null) throw new ConvexError(EDITED_MESSAGE);
+    await writeBranchFile(ctx, branch, row.path, content, { agent: false });
+  },
+});
+
+/** Drops the branch's change to one file: it reads main's version again. */
+export const undoFile = mutation({
+  args: { branchId: v.id("branches"), path: v.string() },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    await assertIdle(ctx, branch);
+    await resolveConflict(ctx, branch, normalizePath(args.path), "main");
+  },
+});
+
+/** Keeps every open hunk of one file. */
+export const keepFile = mutation({
+  args: { branchId: v.id("branches"), path: v.string() },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    const row = await getEntry(ctx, branch._id, normalizePath(args.path));
+    const hunks = row ? hunksOf(row) : null;
+    if (!row || !hunks) return;
+    await ctx.db.patch(row._id, {
+      keptIds: [
+        ...(row.keptIds ?? []),
+        ...hunks.filter(isOpen).map((hunk) => hunk.id),
+      ],
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Settles one conflict by taking the branch's or main's version. */
+export const resolve = mutation({
+  args: {
+    branchId: v.id("branches"),
+    path: v.string(),
+    take: v.union(v.literal("branch"), v.literal("main")),
+  },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    await assertIdle(ctx, branch);
+    await resolveConflict(ctx, branch, normalizePath(args.path), args.take);
+  },
+});
+
+/**
+ * Applies the branch to main. Refused while its run is going or when a file
+ * conflicts (the error's data lists the paths); nothing is half-applied.
+ */
+export const merge = mutation({
+  args: { branchId: v.id("branches") },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    await assertIdle(ctx, branch);
+    const changed = await mergeBranch(ctx, branch);
+    return { changed };
+  },
+});
+
+/** Throws the branch's changes away. Its thread keeps its messages. */
+export const discard = mutation({
+  args: { branchId: v.id("branches") },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    await assertIdle(ctx, branch);
+    const now = Date.now();
+    await ctx.db.patch(branch._id, {
+      status: "discarded",
+      changes: 0,
+      updatedAt: now,
+    });
+    if (!(await deleteEntriesBatch(ctx, branch._id))) {
+      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
+        branchId: branch._id,
+      });
+    }
+  },
+});
+
+/** Deletes a branch's layer rows in batches (and the branch, with `remove`). */
+export const purgeEntries = internalMutation({
+  args: { branchId: v.id("branches"), remove: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    if (!(await deleteEntriesBatch(ctx, args.branchId))) {
+      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, args);
+      return;
+    }
+    if (args.remove && (await ctx.db.get(args.branchId))) {
+      await ctx.db.delete(args.branchId);
+    }
+  },
+});
+
+/** An editor save while viewing a branch: the text goes to the branch. */
+export const saveFile = mutation({
+  args: {
+    branchId: v.id("branches"),
+    fileId: v.id("files"),
+    content: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    const file = await ctx.db.get(args.fileId);
+    if (!file || file.projectId !== branch.projectId || file.type !== "file") {
+      throw new ConvexError("File not found");
+    }
+    if (file.storageId) throw new ConvexError("Binary files can't be edited");
+    const path = await pathOf(ctx, file);
+    if (!(await readNode(ctx, branch.projectId, branch._id, path))) {
+      throw new ConvexError("This file was deleted on the branch.");
+    }
+    await writeBranchFile(ctx, branch, path, args.content, { agent: false });
+  },
+});
+
+/** Resolves a project path on main, e.g. to open a branch file's main copy. */
+export const mainFileId = query({
+  args: { projectId: v.id("projects"), path: v.string() },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const file = await resolvePath(
+      ctx,
+      args.projectId,
+      normalizePath(args.path),
+    );
+    return file?.type === "file" ? file._id : null;
+  },
+});
+
+/* ───────────────────────── Server (GitHub pull requests) ───────────────────────── */
+
+/**
+ * A branch with its changed files and its project's repository link, for
+ * pushing it to GitHub. Trusted server code only (internal key).
+ */
+export const getForPush = query({
+  args: { internalKey: v.string(), branchId: v.id("branches") },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const branch = await ctx.db.get(args.branchId);
+    if (!branch) return null;
+    const project = await ctx.db.get(branch.projectId);
+    if (!project) return null;
+    const rows = await listEntries(ctx, branch._id);
+    return {
+      branch: summary(branch),
+      ownerId: project.ownerId,
+      git: project.git ?? null,
+      files: rows
+        .filter((row) => row.kind !== "folder")
+        .map((row) => ({
+          path: row.path,
+          deleted: row.kind === "deleted",
+          content: row.kind === "file" ? (row.content ?? "") : undefined,
+        })),
+    };
+  },
+});
+
+/** Records the pull request opened (or refreshed) for a branch. */
+export const setPullRequest = mutation({
+  args: {
+    internalKey: v.string(),
+    branchId: v.id("branches"),
+    pr: branchPullRequest,
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const branch = await ctx.db.get(args.branchId);
+    if (!branch) return;
+    await ctx.db.patch(branch._id, { pr: args.pr, updatedAt: Date.now() });
+  },
+});

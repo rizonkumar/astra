@@ -31,6 +31,17 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
 } from "./lib/attachments";
+import {
+  createBranchFolder,
+  deleteBranchPath,
+  layerForListing,
+  listEntries,
+  readNode,
+  renameBranchPath,
+  requireOpenBranch,
+  writeBranchFile,
+  type BranchDoc,
+} from "./lib/branches";
 import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { getUpload } from "./lib/uploads";
@@ -42,6 +53,7 @@ import {
   resolvePath,
   splitPath,
 } from "./lib/paths";
+import { ensureThreadBranch, resolveWriteBranch } from "./lib/threadBranch";
 import { recordRunUsage } from "./lib/usage";
 import { recordVersion } from "./lib/versions";
 import {
@@ -209,6 +221,18 @@ const getProcessingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
     )
     .collect();
 
+/**
+ * Replies still running in one thread. Threads run independently: a new
+ * message only replaces its own thread's run, never another thread's.
+ */
+const getProcessingInConversation = async (
+  ctx: QueryCtx,
+  conversation: Pick<Doc<"conversations">, "_id" | "projectId">,
+) =>
+  (await getProcessingInProject(ctx, conversation.projectId)).filter(
+    (message) => message.conversationId === conversation._id,
+  );
+
 /** Message plus the owner of its project, for ownership checks. */
 export const getMessage = query({
   args: { internalKey, messageId: v.id("messages") },
@@ -313,7 +337,13 @@ export const startExchange = mutation({
 
     const cancelledMessageIds = await cancelProcessing(
       ctx,
-      await getProcessingInProject(ctx, projectId),
+      await getProcessingInConversation(ctx, conversation),
+    );
+    const branchId = await ensureThreadBranch(
+      ctx,
+      conversation,
+      project.ownerId,
+      args.content,
     );
 
     await ctx.db.insert("messages", {
@@ -343,7 +373,13 @@ export const startExchange = mutation({
       await ctx.db.patch(args.conversationId, { ownerId: project.ownerId });
     }
 
-    return { assistantMessageId, projectId, cancelledMessageIds, runId };
+    return {
+      assistantMessageId,
+      projectId,
+      cancelledMessageIds,
+      runId,
+      branchId,
+    };
   },
 });
 
@@ -366,10 +402,16 @@ export const resetMessageForRetry = mutation({
       throw new ConvexError("This reply is already running");
     }
 
+    const conversation = await ctx.db.get(message.conversationId);
+    if (!conversation) throw new ConvexError("Conversation not found");
     const cancelledMessageIds = await cancelProcessing(
       ctx,
-      await getProcessingInProject(ctx, message.projectId),
+      await getProcessingInConversation(ctx, conversation),
     );
+    const project = await ctx.db.get(message.projectId);
+    if (project) {
+      await ensureThreadBranch(ctx, conversation, project.ownerId, "");
+    }
 
     const runId = crypto.randomUUID();
     await ctx.db.patch(args.messageId, {
@@ -643,16 +685,26 @@ export const answerQuestions = mutation({
   },
 });
 
-/** Cancels one running reply, or every running reply in a project. */
+/** Cancels one running reply, a thread's, or every running reply in a project. */
 export const cancelProcessingMessages = mutation({
   args: {
     internalKey,
     projectId: v.optional(v.id("projects")),
+    conversationId: v.optional(v.id("conversations")),
     messageId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
+    if (args.conversationId) {
+      const conversation = await ctx.db.get(args.conversationId);
+      return conversation
+        ? cancelProcessing(
+            ctx,
+            await getProcessingInConversation(ctx, conversation),
+          )
+        : [];
+    }
     if (args.messageId) {
       const message = await ctx.db.get(args.messageId);
       return cancelProcessing(ctx, message ? [message] : []);
@@ -680,7 +732,15 @@ const run = v.optional(
   v.object({ messageId: v.id("messages"), runId: v.string() }),
 );
 
-const fileOpArgs = { internalKey, projectId: v.id("projects"), run };
+/** The thread's branch: reads and writes go through its layer instead of main. */
+const branchArg = v.optional(v.id("branches"));
+
+const fileOpArgs = {
+  internalKey,
+  projectId: v.id("projects"),
+  run,
+  branchId: branchArg,
+};
 
 /** The active run's reply for a write, or null for writes outside a run. */
 const startWrite = async (
@@ -696,6 +756,14 @@ const startWrite = async (
     ? await requireActiveRun(ctx, args.projectId, args.run)
     : null;
 };
+
+/** The branch a write goes to (null: main), checked against the run's thread. */
+const writeBranch = (
+  ctx: MutationCtx,
+  args: { projectId: Id<"projects">; branchId?: Id<"branches"> },
+  message: Doc<"messages"> | null,
+): Promise<BranchDoc | null> =>
+  resolveWriteBranch(ctx, args.projectId, args.branchId, message);
 
 type RunMessage = Doc<"messages"> | null;
 
@@ -733,6 +801,21 @@ const writeNewFile = async (
     const created = await ctx.db.get(fileId);
     if (created) await recordVersion(ctx, created, content, "agent");
   }
+  return path;
+};
+
+/** createFiles on a branch: refuses paths that already exist there. */
+const writeNewBranchFile = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  rawPath: string,
+  content: string,
+) => {
+  const path = normalizePath(rawPath);
+  if (await readNode(ctx, branch.projectId, branch._id, path)) {
+    fail(`"${path}" already exists. Use updateFile to change it.`);
+  }
+  await writeBranchFile(ctx, branch, path, content, { agent: true });
   return path;
 };
 
@@ -781,11 +864,29 @@ export const listFileEntries = query({
   },
 });
 
+/**
+ * A branch's changed paths, to lay over `listFileEntries` (main): rows of
+ * kind "deleted" hide main's path, the others add or replace it.
+ */
+export const listBranchLayer = query({
+  args: {
+    internalKey,
+    projectId: v.id("projects"),
+    branchId: v.id("branches"),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    await requireOpenBranch(ctx, args.projectId, args.branchId);
+    return await layerForListing(ctx, args.branchId);
+  },
+});
+
 export const readFiles = query({
   args: {
     internalKey,
     projectId: v.id("projects"),
     paths: v.array(v.string()),
+    branchId: branchArg,
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -794,6 +895,26 @@ export const readFiles = query({
       args.paths.map(async (rawPath) => {
         try {
           const path = normalizePath(rawPath);
+          if (args.branchId) {
+            const node = await readNode(
+              ctx,
+              args.projectId,
+              args.branchId,
+              path,
+            );
+            if (!node) {
+              return fail(
+                `"${path}" does not exist. Call listFiles to see the project.`,
+              );
+            }
+            if (node.type !== "file") {
+              return fail(`"${path}" is a folder, not a file`);
+            }
+            if (node.storageId) {
+              return { path, error: "Binary file; contents cannot be read" };
+            }
+            return { path, content: node.content ?? "" };
+          }
           const file = await requirePath(ctx, args.projectId, path, "file");
           if (file.storageId) {
             return { path, error: "Binary file; contents cannot be read" };
@@ -816,6 +937,7 @@ export const searchFiles = query({
     internalKey,
     projectId: v.id("projects"),
     query: v.string(),
+    branchId: branchArg,
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -831,20 +953,37 @@ export const searchFiles = query({
       .take(SEARCH_MAX_FILES);
 
     const terms = needle.toLowerCase().split(/\s+/).filter(Boolean);
-    return await Promise.all(
-      files.map(async (file) => {
-        const lines = (file.content ?? "").split("\n");
-        const matches: { line: number; text: string }[] = [];
-        for (const [index, text] of lines.entries()) {
-          const lower = text.toLowerCase();
-          if (terms.some((term) => lower.includes(term))) {
-            matches.push({ line: index + 1, text: text.trim().slice(0, 200) });
-            if (matches.length === SEARCH_MAX_LINES_PER_FILE) break;
-          }
+    const matchLines = (content: string) => {
+      const matches: { line: number; text: string }[] = [];
+      for (const [index, text] of content.split("\n").entries()) {
+        const lower = text.toLowerCase();
+        if (terms.some((term) => lower.includes(term))) {
+          matches.push({ line: index + 1, text: text.trim().slice(0, 200) });
+          if (matches.length === SEARCH_MAX_LINES_PER_FILE) break;
         }
-        return { path: await pathOf(ctx, file), matches };
-      }),
+      }
+      return matches;
+    };
+    const mainResults = await Promise.all(
+      files.map(async (file) => ({
+        path: await pathOf(ctx, file),
+        matches: matchLines(file.content ?? ""),
+      })),
     );
+    if (!args.branchId) return mainResults;
+
+    // On a branch: main's hits for paths it didn't change, then its own files.
+    await requireOpenBranch(ctx, args.projectId, args.branchId);
+    const layer = await listEntries(ctx, args.branchId);
+    const changed = new Set(layer.map((row) => row.path));
+    const branchResults = layer
+      .filter((row) => row.kind === "file")
+      .map((row) => ({ path: row.path, matches: matchLines(row.content ?? "") }))
+      .filter((result) => result.matches.length > 0);
+    return [
+      ...branchResults,
+      ...mainResults.filter((result) => !changed.has(result.path)),
+    ].slice(0, SEARCH_MAX_FILES);
   },
 });
 
@@ -852,6 +991,10 @@ export const createFile = mutation({
   args: { ...fileOpArgs, path: v.string(), content: v.string() },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
+    if (branch) {
+      return await writeNewBranchFile(ctx, branch, args.path, args.content);
+    }
 
     const path = await writeNewFile(
       ctx,
@@ -873,25 +1016,28 @@ export const createFiles = mutation({
   },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const results: { path: string; error?: string }[] = [];
 
     for (const file of args.files) {
       try {
-        const path = await writeNewFile(
-          ctx,
-          args.projectId,
-          file.path,
-          file.content,
-          message,
-        );
+        const path = branch
+          ? await writeNewBranchFile(ctx, branch, file.path, file.content)
+          : await writeNewFile(
+              ctx,
+              args.projectId,
+              file.path,
+              file.content,
+              message,
+            );
         results.push({ path });
       } catch (error) {
         results.push({ path: file.path, error: errorMessage(error) });
       }
     }
 
-    if (results.some((result) => !result.error)) {
+    if (!branch && results.some((result) => !result.error)) {
       await touchProject(ctx, args.projectId);
     }
     return results;
@@ -913,15 +1059,29 @@ export const updateFile = mutation({
   },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const path = normalizePath(args.path);
-    const file = await requirePath(ctx, args.projectId, path, "file");
-    if (file.storageId) fail(`"${path}" is a binary file and cannot be edited`);
+    const node = branch
+      ? await readNode(ctx, args.projectId, branch._id, path)
+      : null;
+    if (branch && !node) {
+      fail(`"${path}" does not exist. Call listFiles to see the project.`);
+    }
+    if (node && node.type !== "file") {
+      fail(`"${path}" is a ${node.type}, not a file`);
+    }
+    const file = branch
+      ? null
+      : await requirePath(ctx, args.projectId, path, "file");
+    if (file?.storageId || node?.storageId) {
+      fail(`"${path}" is a binary file and cannot be edited`);
+    }
 
     let content = args.content;
     if (content === undefined) {
       if (!args.edits?.length) fail("Provide either content or edits");
-      content = file.content ?? "";
+      content = (node ? node.content : file?.content) ?? "";
       for (const [index, edit] of (args.edits ?? []).entries()) {
         const matches = edit.find ? content.split(edit.find).length - 1 : 0;
         if (matches !== 1) {
@@ -933,6 +1093,13 @@ export const updateFile = mutation({
       }
     }
 
+    if (branch) {
+      await writeBranchFile(ctx, branch, path, content, {
+        agent: message !== null,
+      });
+      return { path, lines: content.split("\n").length };
+    }
+    if (!file) return fail(`"${path}" does not exist.`);
     if (message) {
       await snapshotPath(ctx, message, path, "file");
       await recordVersion(ctx, file, content, "agent");
@@ -947,8 +1114,16 @@ export const createFolder = mutation({
   args: { ...fileOpArgs, path: v.string() },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const path = normalizePath(args.path);
+    if (branch) {
+      if (await readNode(ctx, args.projectId, branch._id, path)) {
+        fail(`"${path}" already exists`);
+      }
+      await createBranchFolder(ctx, branch, path);
+      return path;
+    }
     if (await resolvePath(ctx, args.projectId, path)) {
       fail(`"${path}" already exists`);
     }
@@ -971,10 +1146,9 @@ export const renameFile = mutation({
   args: { ...fileOpArgs, path: v.string(), newName: v.string() },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const path = normalizePath(args.path);
-    const file = await requirePath(ctx, args.projectId, path);
-
     const newName = args.newName.trim();
     if (
       !newName ||
@@ -987,6 +1161,13 @@ export const renameFile = mutation({
 
     const { parentPath } = splitPath(path);
     const newPath = parentPath ? `${parentPath}/${newName}` : newName;
+    if (branch) {
+      if (newPath !== path) {
+        await renameBranchPath(ctx, branch, path, newPath);
+      }
+      return { from: path, to: newPath };
+    }
+    const file = await requirePath(ctx, args.projectId, path);
     if (
       newName !== file.name &&
       (await findChild(ctx, args.projectId, file.parentId, newName))
@@ -1008,6 +1189,7 @@ export const deleteFiles = mutation({
   args: { ...fileOpArgs, paths: v.array(v.string()) },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const deleted: string[] = [];
     const results: { path: string; error?: string }[] = [];
@@ -1018,7 +1200,10 @@ export const deleteFiles = mutation({
         const insideDeleted = deleted.some(
           (done) => path === done || path.startsWith(`${done}/`),
         );
-        if (!insideDeleted) {
+        if (!insideDeleted && branch) {
+          await deleteBranchPath(ctx, branch, path);
+          deleted.push(path);
+        } else if (!insideDeleted) {
           const file = await requirePath(ctx, args.projectId, path);
           if (message) await snapshotDeletion(ctx, message, file, path);
           await deleteTree(ctx, file);
@@ -1030,7 +1215,7 @@ export const deleteFiles = mutation({
       }
     }
 
-    if (deleted.length > 0) {
+    if (!branch && deleted.length > 0) {
       await touchProject(ctx, args.projectId);
     }
     return results;
