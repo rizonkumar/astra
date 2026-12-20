@@ -5,6 +5,10 @@ import { useQuery } from "convex/react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, type ReactNode } from "react";
 
+import { FileXIcon } from "lucide-react";
+
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
@@ -196,6 +200,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   );
   const file = branchId ? branchFile : mainFile;
   const saveState = useSaveState(fileId);
+  const { closeTab } = useGroupActions(projectId, group);
   // Read straight from settings: the full AI settings hook also lists models.
   const autocompleteEnabled =
     useQuery(api.settings.get)?.autocompleteEnabled ?? true;
@@ -226,11 +231,22 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
     [schedule, fileId],
   );
 
-  if (branchId && branchFile === null) {
+  if (file === null) {
     return (
-      <div className="text-muted-foreground flex size-full items-center justify-center p-6 text-center text-[13px]">
-        This file is deleted on the branch the editor is viewing.
-      </div>
+      <EmptyState
+        icon={FileXIcon}
+        title={branchId ? "Deleted on this branch" : "File deleted"}
+        className="size-full"
+        action={
+          <Button variant="outline" size="sm" onClick={() => closeTab(fileId)}>
+            Close tab
+          </Button>
+        }
+      >
+        {branchId
+          ? "The branch the editor is viewing deletes this file."
+          : "This file was deleted or moved out of the project."}
+      </EmptyState>
     );
   }
   if (!file) return <EditorSkeleton />;

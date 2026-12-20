@@ -26,6 +26,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 
 import { EmptyState } from "@/components/empty-state";
+import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -136,10 +137,9 @@ const TerminalView = ({
   if (!isolated) return <IsolationNotice />;
   if (!ready) {
     return (
-      <div className="text-muted-foreground flex size-full items-center justify-center gap-2 text-[13px]">
-        <Spinner className="size-3.5" />
+      <EmptyState media={<Spinner />} className="size-full py-4">
         Starting the container…
-      </div>
+      </EmptyState>
     );
   }
   if (sessions.length === 0) {
@@ -195,8 +195,8 @@ const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
           icon={SquareTerminalIcon}
           className="bg-background absolute inset-0 py-4"
         >
-          Dev server and agent command output shows here once the preview
-          starts.
+          No output yet. The dev server and agent commands write here once the
+          preview starts.
         </EmptyState>
       )}
     </div>
@@ -577,7 +577,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           <OutputView projectId={projectId} />
         </Lazy>
         <Lazy active={panelTab === "problems"}>
-          <ProblemsView projectId={projectId} />
+          <SectionErrorBoundary label="problems" className="size-full py-4">
+            <ProblemsView projectId={projectId} />
+          </SectionErrorBoundary>
         </Lazy>
       </div>
     </section>

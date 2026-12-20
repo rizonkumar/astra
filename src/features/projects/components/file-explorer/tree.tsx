@@ -471,7 +471,9 @@ export const TreeChildren = ({
           onDone={finishCreating}
         />
       )}
-      {children === undefined && <LoadingRow level={level} />}
+      {children === undefined && (
+        <LoadingRow level={level} rows={level === 0 ? 6 : 1} />
+      )}
       {children?.map((child, index) => (
         <TreeNode
           key={child._id}
