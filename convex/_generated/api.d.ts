@@ -30,6 +30,7 @@ import type * as lib_rules from "../lib/rules.js";
 import type * as lib_runs from "../lib/runs.js";
 import type * as lib_searchLimits from "../lib/searchLimits.js";
 import type * as lib_uploads from "../lib/uploads.js";
+import type * as lib_usage from "../lib/usage.js";
 import type * as lib_versions from "../lib/versions.js";
 import type * as localImport from "../localImport.js";
 import type * as projects from "../projects.js";
@@ -39,6 +40,7 @@ import type * as settings from "../settings.js";
 import type * as sharing from "../sharing.js";
 import type * as system from "../system.js";
 import type * as threadBoard from "../threadBoard.js";
+import type * as usage from "../usage.js";
 
 import type {
   ApiFromModules,
@@ -69,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   "lib/runs": typeof lib_runs;
   "lib/searchLimits": typeof lib_searchLimits;
   "lib/uploads": typeof lib_uploads;
+  "lib/usage": typeof lib_usage;
   "lib/versions": typeof lib_versions;
   localImport: typeof localImport;
   projects: typeof projects;
@@ -78,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   sharing: typeof sharing;
   system: typeof system;
   threadBoard: typeof threadBoard;
+  usage: typeof usage;
 }>;
 
 /**

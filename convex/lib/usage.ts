@@ -1,0 +1,177 @@
+/**
+ * Usage and cost rollups. A finished agent run adds its tokens and estimated
+ * cost to one `usageDaily` row (owner × UTC day × project × model) and writes
+ * one `usageRuns` row, so Settings → Usage reads a few small, indexed rows
+ * instead of every message the user ever sent.
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+
+export const UNKNOWN_MODEL = "unknown";
+
+/** UTC calendar day of a timestamp, "YYYY-MM-DD". */
+export const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+export const providerOf = (modelId: string) => {
+  const index = modelId.indexOf(":");
+  return index > 0 ? modelId.slice(0, index) : UNKNOWN_MODEL;
+};
+
+/** Local models run on the user's machine and cost nothing. */
+export const isLocalModel = (modelId: string) =>
+  providerOf(modelId) === "ollama";
+
+export interface RunUsage {
+  ownerId: string;
+  at: number;
+  projectId: Id<"projects">;
+  conversationId: Id<"conversations">;
+  messageId: Id<"messages">;
+  modelId?: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd?: number;
+}
+
+/** Adds one finished run to the rollups. */
+export const recordRunUsage = async (ctx: MutationCtx, run: RunUsage) => {
+  const day = utcDay(run.at);
+  const modelId = run.modelId || UNKNOWN_MODEL;
+  // Local runs are free even when an older run stored no cost.
+  const costUsd = isLocalModel(modelId) ? 0 : run.costUsd;
+
+  await ctx.db.insert("usageRuns", {
+    ownerId: run.ownerId,
+    day,
+    at: run.at,
+    projectId: run.projectId,
+    conversationId: run.conversationId,
+    messageId: run.messageId,
+    modelId,
+    inputTokens: run.inputTokens,
+    outputTokens: run.outputTokens,
+    ...(costUsd !== undefined && { costUsd }),
+  });
+
+  const existing = await ctx.db
+    .query("usageDaily")
+    .withIndex("by_owner_day_project_model", (q) =>
+      q
+        .eq("ownerId", run.ownerId)
+        .eq("day", day)
+        .eq("projectId", run.projectId)
+        .eq("modelId", modelId),
+    )
+    .unique();
+  if (existing) {
+    await ctx.db.patch("usageDaily", existing._id, {
+      runs: existing.runs + 1,
+      inputTokens: existing.inputTokens + run.inputTokens,
+      outputTokens: existing.outputTokens + run.outputTokens,
+      costUsd: existing.costUsd + (costUsd ?? 0),
+      unpricedRuns: existing.unpricedRuns + (costUsd === undefined ? 1 : 0),
+    });
+  } else {
+    await ctx.db.insert("usageDaily", {
+      ownerId: run.ownerId,
+      day,
+      projectId: run.projectId,
+      modelId,
+      runs: 1,
+      inputTokens: run.inputTokens,
+      outputTokens: run.outputTokens,
+      costUsd: costUsd ?? 0,
+      unpricedRuns: costUsd === undefined ? 1 : 0,
+    });
+  }
+};
+
+/** Totals, rows grouped by a key, and per-day rows by model. */
+export interface UsageTotals {
+  runs: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  /** Runs without a known price (not in `costUsd`). */
+  unpricedRuns: number;
+  /** Runs on local models (free). */
+  localRuns: number;
+}
+
+const emptyTotals = (): UsageTotals => ({
+  runs: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  costUsd: 0,
+  unpricedRuns: 0,
+  localRuns: 0,
+});
+
+const add = (into: UsageTotals, row: Doc<"usageDaily">) => {
+  into.runs += row.runs;
+  into.inputTokens += row.inputTokens;
+  into.outputTokens += row.outputTokens;
+  into.costUsd += row.costUsd;
+  into.unpricedRuns += row.unpricedRuns;
+  if (isLocalModel(row.modelId)) into.localRuns += row.runs;
+};
+
+type DailyRow = Pick<
+  Doc<"usageDaily">,
+  | "day"
+  | "projectId"
+  | "modelId"
+  | "runs"
+  | "inputTokens"
+  | "outputTokens"
+  | "costUsd"
+  | "unpricedRuns"
+>;
+
+/**
+ * Folds daily rollup rows into what the Usage page shows: overall totals,
+ * per-model and per-project totals, and one row per day and model for the
+ * chart (the client groups models by provider when asked).
+ */
+export const aggregateDaily = (rows: DailyRow[]) => {
+  const totals = emptyTotals();
+  const byModel = new Map<string, UsageTotals>();
+  const byProject = new Map<Id<"projects">, UsageTotals>();
+  const byDayModel = new Map<
+    string,
+    UsageTotals & { day: string; modelId: string }
+  >();
+
+  for (const row of rows) {
+    const doc = row as Doc<"usageDaily">;
+    add(totals, doc);
+
+    const model = byModel.get(row.modelId) ?? emptyTotals();
+    add(model, doc);
+    byModel.set(row.modelId, model);
+
+    const project = byProject.get(row.projectId) ?? emptyTotals();
+    add(project, doc);
+    byProject.set(row.projectId, project);
+
+    const key = `${row.day}|${row.modelId}`;
+    const cell = byDayModel.get(key) ?? {
+      ...emptyTotals(),
+      day: row.day,
+      modelId: row.modelId,
+    };
+    add(cell, doc);
+    byDayModel.set(key, cell);
+  }
+
+  return {
+    totals,
+    models: [...byModel].map(([modelId, t]) => ({ modelId, ...t })),
+    projects: [...byProject].map(([projectId, t]) => ({ projectId, ...t })),
+    days: [...byDayModel.values()].sort((a, b) =>
+      a.day === b.day
+        ? a.modelId.localeCompare(b.modelId)
+        : a.day.localeCompare(b.day),
+    ),
+  };
+};

@@ -42,6 +42,7 @@ import {
   resolvePath,
   splitPath,
 } from "./lib/paths";
+import { recordRunUsage } from "./lib/usage";
 import { recordVersion } from "./lib/versions";
 import {
   agentMode,
@@ -516,6 +517,20 @@ export const finishMessage = mutation({
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
     });
+    if (args.usage) {
+      const project = await ctx.db.get(message.projectId);
+      if (project) {
+        await recordRunUsage(ctx, {
+          ownerId: project.ownerId,
+          at: Date.now(),
+          projectId: message.projectId,
+          conversationId: message.conversationId,
+          messageId: message._id,
+          modelId: message.modelId,
+          ...args.usage,
+        });
+      }
+    }
     await sealRun(ctx, message._id);
     await touchConversation(ctx, message.conversationId, args.status);
     return true;

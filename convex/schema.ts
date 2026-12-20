@@ -429,6 +429,8 @@ export default defineSchema({
      * menu), "dismissed" hides them for good.
      */
     onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
+    /** Soft monthly spending limit in USD; the composer warns at 80% and 100%. */
+    monthlyBudgetUsd: v.optional(v.number()),
     providerKeys: v.array(
       v.object({
         provider: providerId,
@@ -480,4 +482,49 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_project_created", ["projectId", "createdAt"]),
+
+  /**
+   * Token usage and estimated cost per user, UTC day, project and model,
+   * summed when an agent run finishes (`convex/lib/usage.ts`). Settings →
+   * Usage reads these instead of scanning messages.
+   */
+  usageDaily: defineTable({
+    ownerId: v.string(),
+    /** UTC day, "YYYY-MM-DD". */
+    day: v.string(),
+    projectId: v.id("projects"),
+    /** "<provider>:<model>"; "unknown" when the run never named one. */
+    modelId: v.string(),
+    runs: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    /** Sum over runs with a known price (local models count as $0). */
+    costUsd: v.number(),
+    /** Runs whose model has no known price; not counted in `costUsd`. */
+    unpricedRuns: v.number(),
+  })
+    .index("by_owner_day", ["ownerId", "day"])
+    .index("by_owner_day_project_model", [
+      "ownerId",
+      "day",
+      "projectId",
+      "modelId",
+    ]),
+
+  /** One row per finished agent run that reported usage, for "Most expensive runs". */
+  usageRuns: defineTable({
+    ownerId: v.string(),
+    day: v.string(),
+    at: v.number(),
+    projectId: v.id("projects"),
+    conversationId: v.id("conversations"),
+    messageId: v.id("messages"),
+    modelId: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    /** Absent when the model's price is unknown. */
+    costUsd: v.optional(v.number()),
+  })
+    .index("by_owner_cost", ["ownerId", "costUsd"])
+    .index("by_message", ["messageId"]),
 });
