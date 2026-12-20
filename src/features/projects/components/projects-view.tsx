@@ -240,7 +240,7 @@ export const ProjectsView = () => {
             >
               What are we building?
             </h1>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
               <WithShortcut
                 label="Open local folder"
                 command="dashboard.openFolder"
@@ -249,7 +249,7 @@ export const ProjectsView = () => {
                   variant="ghost"
                   onClick={() => setOpenDialog("local")}
                   aria-label="Open local folder"
-                  className="text-muted-foreground hover:text-foreground max-sm:w-10 max-sm:px-0"
+                  className="text-muted-foreground hover:text-foreground max-sm:bg-card max-sm:w-10 max-sm:border max-sm:px-0"
                 >
                   <FolderOpenIcon />
                   <span className="max-sm:sr-only">Open folder</span>
@@ -269,7 +269,7 @@ export const ProjectsView = () => {
                   <span className="max-sm:sr-only">Import</span>
                 </Button>
               </WithShortcut>
-              <div className="flex">
+              <div className="flex max-sm:ml-auto">
                 <WithShortcut
                   label="New project"
                   command="dashboard.newProject"

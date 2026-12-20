@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -39,6 +40,15 @@ const PREVIEW: Record<TemplateId, { file: string; lines: string[] }> = {
   },
 };
 
+/** "Vite · React 19 · TS", breaking only between parts, never inside one. */
+const StackLine = ({ stack }: { stack: string }) =>
+  stack.split(" · ").map((part, index) => (
+    <Fragment key={part}>
+      {index > 0 ? " · " : null}
+      <span className="whitespace-nowrap">{part}</span>
+    </Fragment>
+  ));
+
 interface StarterGalleryProps {
   onPick: (template: TemplateId) => void;
   className?: string;
@@ -48,7 +58,7 @@ interface StarterGalleryProps {
 export const StarterStrip = ({ onPick, className }: StarterGalleryProps) => (
   <ul className={cn("grid grid-cols-2 gap-2 lg:grid-cols-4", className)}>
     {TEMPLATE_CATALOG.map((template) => (
-      <li key={template.id}>
+      <li key={template.id} className="flex">
         <button
           type="button"
           onClick={() => onPick(template.id)}
@@ -62,8 +72,9 @@ export const StarterStrip = ({ onPick, className }: StarterGalleryProps) => (
             <span className="truncate text-[13px] font-medium">
               {template.name}
             </span>
-            <span className="text-faint-foreground truncate font-mono text-[10.5px]">
-              {template.stack}
+            {/* Never cut: a narrow tile wraps the stack between its parts. */}
+            <span className="text-faint-foreground font-mono text-[10.5px] leading-snug">
+              <StackLine stack={template.stack} />
             </span>
           </span>
           <ArrowUpRightIcon
@@ -120,7 +131,7 @@ export const StarterGallery = ({ onPick, className }: StarterGalleryProps) => (
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-medium">{template.name}</span>
                 <span className="text-faint-foreground font-mono text-[11px] leading-snug">
-                  {template.stack}
+                  <StackLine stack={template.stack} />
                 </span>
               </div>
               <ArrowUpRightIcon
