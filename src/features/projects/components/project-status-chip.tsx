@@ -17,7 +17,7 @@ type StatusProject = Pick<
 >;
 
 const toneClass: Record<Tone, string> = {
-  progress: "text-warning border-warning/30",
+  progress: "text-foreground border-border-strong",
   error: "text-destructive border-destructive/35",
   done: "text-muted-foreground border-border",
 };
