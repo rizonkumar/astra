@@ -612,8 +612,11 @@ export const reviewForFile = query({
     if (!file || file.type !== "file" || file.storageId) return null;
     await verifyProjectAccess(ctx, file.projectId);
     const path = await filePath(ctx, file);
+    // The newest run that still differs from the file (a run that rewrote
+    // the file with the same text leaves nothing to review).
+    const content = file.content ?? "";
     const checkpoint = (await pendingInProject(ctx, file.projectId)).find(
-      (c) => c.path === path,
+      (c) => c.path === path && reviewBaseOf(c) !== content,
     );
     if (!checkpoint) return null;
     const base = reviewBaseOf(checkpoint);
