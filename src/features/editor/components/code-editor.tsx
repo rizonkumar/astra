@@ -5,6 +5,12 @@ import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import {
+  convertLineEndings,
+  detectLineEnding,
+  restoreLineEndings,
+} from "@/lib/line-endings";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { customSetup } from "../extensions/custom-setup";
 import {
@@ -32,6 +38,10 @@ import {
   type EditorPreferences,
 } from "../store/use-editor-preferences";
 import { useEditorStore, type GroupIndex } from "../store/use-editor-store";
+import {
+  registerLineEndingConverter,
+  useLineEndings,
+} from "../store/use-line-endings";
 
 interface CodeEditorProps {
   group: GroupIndex;
@@ -101,10 +111,6 @@ const syncPeers = (fileId: Id<"files">, update: ViewUpdate) => {
 /** The view whose cursor the status bar shows (the last one focused). */
 let cursorOwner: EditorView | null = null;
 
-/** CRLF for a file written with CRLF throughout, else LF. */
-const lineBreakOf = (text: string) =>
-  text.includes("\r\n") && !/(^|[^\r])\n/.test(text) ? "\r\n" : "\n";
-
 export const CodeEditor = ({
   group,
   fileId,
@@ -121,7 +127,10 @@ export const CodeEditor = ({
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
   const { autocompleteDelay } = preferences;
-  const lineBreakRef = useRef("\n");
+  /** The file's text with its own line endings (the editor's is LF). */
+  const rawRef = useRef("");
+  /** The file before the agent run under review, if any. */
+  const reviewBeforeRef = useRef<string | undefined>(undefined);
   const compartments = useRef({
     language: new Compartment(),
     ai: new Compartment(),
@@ -155,7 +164,12 @@ export const CodeEditor = ({
     };
 
     const doc = getPendingContent(fileId) ?? value;
-    lineBreakRef.current = lineBreakOf(doc);
+    const { setEnding } = useLineEndings.getState();
+    const setRaw = (raw: string) => {
+      rawRef.current = raw;
+      setEnding(fileId, detectLineEnding(raw));
+    };
+    setRaw(doc);
     const view = new EditorView({
       parent,
       state: EditorState.create({
@@ -177,11 +191,15 @@ export const CodeEditor = ({
               (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
             );
             if (!isLocalEdit) return;
-            const { doc } = update.state;
-            // Saved with the file's own line breaks (the editor uses LF).
-            onChangeRef.current(
-              doc.sliceString(0, doc.length, lineBreakRef.current),
+            // Saved with each line's own ending (the editor's text is LF).
+            setRaw(
+              restoreLineEndings(
+                rawRef.current,
+                update.state.doc.toString(),
+                reviewBeforeRef.current,
+              ),
             );
+            onChangeRef.current(rawRef.current);
             syncPeers(fileId, update);
           }),
         ],
@@ -190,9 +208,19 @@ export const CodeEditor = ({
     viewRef.current = view;
     reportCursor(view, view.state);
     const unregister = registerEditorView(group, fileId, view, editorCommands);
+    const unregisterConverter = registerLineEndingConverter(
+      fileId,
+      (to, save) => {
+        const raw = convertLineEndings(rawRef.current, to);
+        if (raw === rawRef.current) return;
+        setRaw(raw);
+        if (save) onChangeRef.current(raw);
+      },
+    );
 
     return () => {
       unregister();
+      unregisterConverter();
       view.destroy();
       viewRef.current = null;
       if (cursorOwner === view) {
@@ -235,6 +263,7 @@ export const CodeEditor = ({
   }, [preferences]);
 
   useEffect(() => {
+    reviewBeforeRef.current = reviewSource?.before;
     viewRef.current?.dispatch({ effects: setReview.of(reviewSource) });
   }, [reviewSource]);
 
@@ -242,8 +271,10 @@ export const CodeEditor = ({
     const view = viewRef.current;
     if (!view || !canSyncRemote) return;
     const { doc } = view.state;
-    lineBreakRef.current = lineBreakOf(value);
-    if (doc.sliceString(0, doc.length, lineBreakRef.current) === value) return;
+    rawRef.current = value;
+    useLineEndings.getState().setEnding(fileId, detectLineEnding(value));
+    // Only the line endings differ: nothing to change in the editor.
+    if (doc.toString() === value.replace(/\r\n/g, "\n")) return;
     view.dispatch({
       changes: { from: 0, to: doc.length, insert: value },
       selection: {
@@ -251,7 +282,7 @@ export const CodeEditor = ({
       },
       annotations: remoteEdit,
     });
-  }, [value, canSyncRemote]);
+  }, [value, canSyncRemote, fileId]);
 
   return <div ref={containerRef} className="size-full overflow-hidden" />;
 };

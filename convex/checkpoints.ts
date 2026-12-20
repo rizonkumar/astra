@@ -441,7 +441,11 @@ const undoPending = async (
       whole.push(checkpoint);
       continue;
     }
-    const { text, undone } = undoPendingInText(review.text, review.hunks);
+    const { text, undone } = undoPendingInText(
+      review.text,
+      review.hunks,
+      checkpoint.before,
+    );
     if (undone > 0) await writeFile(ctx, review.node, text);
     const hunks = locateHunks(
       runHunks(checkpoint.before ?? "", review.final),
@@ -623,7 +627,7 @@ export const undoHunk = mutation({
     const hunk = review.hunks.find((h) => h.id === args.hunkId);
     if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
     if (hunk.state === "edited") throw new ConvexError(EDITED_MESSAGE);
-    const content = undoInText(review.text, hunk);
+    const content = undoInText(review.text, hunk, checkpoint.before);
     if (content === null) throw new ConvexError(EDITED_MESSAGE);
 
     await writeFile(ctx, review.node, content);

@@ -8,6 +8,7 @@
  * makes after the run are not agent changes and never become hunks.
  */
 import { hunksBetween, splitLines, type DiffHunk } from "./diff";
+import { restoreLineEndings } from "./line-endings";
 
 /**
  * - `pending`: the agent's lines are in the file, not reviewed yet.
@@ -140,15 +141,16 @@ export const countHunks = (hunks: AgentHunk[]) => ({
 export const EDITED_MESSAGE =
   "You changed these lines after the agent did, so this change can't be undone on its own. Edit them by hand, or keep it.";
 
-/** The text's line break: CRLF when the text uses it, else LF. */
-export const lineBreakOf = (text: string) =>
-  text.includes("\r\n") ? "\r\n" : "\n";
-
 /**
  * `current` with one pending hunk's lines put back as they were before the
- * run, keeping the file's line breaks; null if the hunk can't be undone.
+ * run; null if the hunk can't be undone. Every line keeps its own ending:
+ * lines from before the run (`before`, the file then) take theirs from it.
  */
-export const undoInText = (current: string, hunk: AgentHunk) => {
+export const undoInText = (
+  current: string,
+  hunk: AgentHunk,
+  before?: string,
+) => {
   if (hunk.state !== "pending") return null;
   const lines = splitLines(current);
   if (
@@ -160,14 +162,19 @@ export const undoInText = (current: string, hunk: AgentHunk) => {
     return null;
   }
   lines.splice(hunk.at, hunk.current.length, ...hunk.before);
-  return lines.join(lineBreakOf(current));
+  return restoreLineEndings(current, lines.join("\n"), before);
 };
 
 /**
  * `current` with every pending hunk undone (bottom first, so earlier line
- * numbers hold). Edited hunks are left as they are.
+ * numbers hold), keeping each line's ending. Edited hunks are left as they
+ * are.
  */
-export const undoPendingInText = (current: string, hunks: AgentHunk[]) => {
+export const undoPendingInText = (
+  current: string,
+  hunks: AgentHunk[],
+  before?: string,
+) => {
   const lines = splitLines(current);
   const pending = hunks
     .filter((hunk) => hunk.state === "pending")
@@ -175,5 +182,8 @@ export const undoPendingInText = (current: string, hunks: AgentHunk[]) => {
   for (const hunk of pending) {
     lines.splice(hunk.at, hunk.current.length, ...hunk.before);
   }
-  return { text: lines.join(lineBreakOf(current)), undone: pending.length };
+  return {
+    text: restoreLineEndings(current, lines.join("\n"), before),
+    undone: pending.length,
+  };
 };
