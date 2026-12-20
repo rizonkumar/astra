@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 interface EmptyStateProps {
   /** One lucide glyph, drawn at a calm size in the faint text tier. */
   icon?: LucideIcon;
+  /** Instead of `icon`: a ready element (e.g. a spinner) in the same slot. */
+  media?: ReactNode;
   /** Optional display-font heading, for whole panes (no file open, no projects). */
   title?: string;
   /** One short line of plain copy. */
@@ -26,6 +28,7 @@ interface EmptyStateProps {
  */
 export const EmptyState = ({
   icon: Icon,
+  media,
   title,
   children,
   action,
@@ -57,12 +60,19 @@ export const EmptyState = ({
         className,
       )}
     >
-      {Icon && (
+      {Icon ? (
         <Icon
           aria-hidden
           className="text-faint-foreground size-5 shrink-0 stroke-[1.5]"
         />
-      )}
+      ) : media ? (
+        <span
+          aria-hidden
+          className="text-faint-foreground flex size-5 items-center justify-center [&_svg]:size-5 [&_svg]:stroke-[1.5]"
+        >
+          {media}
+        </span>
+      ) : null}
       <div className="flex max-w-xs flex-col items-center gap-1">
         {title && (
           <p className="font-display text-foreground text-[15px] font-semibold tracking-[-0.01em]">

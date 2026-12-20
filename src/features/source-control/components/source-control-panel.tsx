@@ -79,8 +79,7 @@ const NotConnected = ({ projectId }: { projectId: Id<"projects"> }) => {
           Connect a GitHub repository
         </p>
         <p className="text-muted-foreground text-[13px] leading-relaxed">
-          Review changes as diffs, commit and push with an AI-written message,
-          pull updates, switch branches and browse history.
+          Commit, push and pull this project with GitHub, right here.
         </p>
         <Button
           type="button"

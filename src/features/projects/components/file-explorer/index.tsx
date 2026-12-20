@@ -18,6 +18,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
@@ -437,20 +438,22 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           {!treeCollapsed && (
             <RootDropZone>
               {isEmpty ? (
-                <div className="flex flex-col items-start gap-3 p-4">
-                  <p className="text-muted-foreground text-[13px]">
-                    No files yet. Create one, drop files here, or ask the agent
-                    to scaffold a project.
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => startCreating("file", undefined)}
-                  >
-                    <FilePlusIcon />
-                    New file
-                  </Button>
-                </div>
+                <EmptyState
+                  size="inline"
+                  className="px-4 py-3"
+                  action={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => startCreating("file", undefined)}
+                    >
+                      <FilePlusIcon />
+                      New file
+                    </Button>
+                  }
+                >
+                  No files yet. Drop some here or ask the agent.
+                </EmptyState>
               ) : (
                 <div
                   ref={treeRef}

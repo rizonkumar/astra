@@ -25,6 +25,7 @@ import {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { EmptyState } from "@/components/empty-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -113,6 +114,7 @@ const TerminalView = ({
   activeSession,
   controls,
   onExit,
+  onNew,
 }: {
   projectId: Id<"projects">;
   active: boolean;
@@ -120,6 +122,7 @@ const TerminalView = ({
   activeSession: number | null;
   controls: Map<number, ShellControls>;
   onExit: (id: number) => void;
+  onNew: () => void;
 }) => {
   const { isolated, ready } = useShellRuntime(projectId, true);
 
@@ -142,9 +145,17 @@ const TerminalView = ({
   }
   if (sessions.length === 0) {
     return (
-      <div className="text-muted-foreground flex size-full items-center justify-center text-[13px]">
-        No terminal open. Press + to start one.
-      </div>
+      <EmptyState
+        icon={SquareTerminalIcon}
+        className="size-full py-4"
+        action={
+          <Button variant="outline" size="sm" onClick={onNew}>
+            New terminal
+          </Button>
+        }
+      >
+        No terminal open.
+      </EmptyState>
     );
   }
   return (
@@ -172,9 +183,23 @@ const TerminalView = ({
 
 const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
   const runtime = getSharedRuntime(projectId);
+  const { status } = useSyncExternalStore(
+    runtime.subscribe,
+    runtime.getSnapshot,
+    runtime.getSnapshot,
+  );
   return (
-    <div className="flex size-full flex-col">
+    <div className="relative flex size-full flex-col">
       <PreviewTerminal source={runtime} />
+      {status === "idle" && (
+        <EmptyState
+          icon={SquareTerminalIcon}
+          className="bg-background absolute inset-0 py-4"
+        >
+          Dev server and agent command output shows here once the preview
+          starts.
+        </EmptyState>
+      )}
     </div>
   );
 };
@@ -197,10 +222,9 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   if (problems.length === 0) {
     return (
-      <div className="text-muted-foreground flex size-full flex-col items-center justify-center gap-1 p-4 text-center text-[13px]">
-        <CircleCheckIcon className="size-4 stroke-[1.5]" />
-        No problems found in the dev server or command output.
-      </div>
+      <EmptyState icon={CircleCheckIcon} className="size-full py-4">
+        No problems in the dev server or command output.
+      </EmptyState>
     );
   }
 
@@ -549,6 +573,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
             activeSession={activeSession}
             controls={controls}
             onExit={markExited}
+            onNew={addSession}
           />
         </Lazy>
         <Lazy active={panelTab === "output"}>

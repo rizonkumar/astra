@@ -14,14 +14,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Tooltip,
@@ -81,14 +74,9 @@ const PreviewMessage = ({
   description: ReactNode;
   action?: ReactNode;
 }) => (
-  <Empty className="size-full">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">{icon}</EmptyMedia>
-      <EmptyTitle className="font-display">{title}</EmptyTitle>
-      <EmptyDescription>{description}</EmptyDescription>
-    </EmptyHeader>
-    {action && <EmptyContent>{action}</EmptyContent>}
-  </Empty>
+  <EmptyState media={icon} title={title} action={action} className="size-full">
+    {description}
+  </EmptyState>
 );
 
 const FixWithAgentButton = ({
@@ -164,7 +152,7 @@ export const PreviewView = ({
         <PreviewMessage
           icon={<FileJsonIcon strokeWidth={1.5} />}
           title="Nothing to run yet"
-          description="Add a package.json with a dev script at the project root, then come back here."
+          description="Add a package.json with a dev script at the project root."
         />
       );
     }
@@ -203,7 +191,7 @@ export const PreviewView = ({
       <PreviewMessage
         icon={<Spinner />}
         title={STATUS_LABEL[status]}
-        description="The first run installs dependencies and can take a minute. Output streams to the Output panel (⌘J)."
+        description="The first run installs dependencies and can take a minute. Follow it in Output (⌘J)."
       />
     );
   };

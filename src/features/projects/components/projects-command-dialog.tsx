@@ -99,7 +99,7 @@ export const ProjectsCommandDialog = ({
     >
       <CommandInput placeholder="Search projects and actions…" />
       <CommandList>
-        <CommandEmpty>No matches.</CommandEmpty>
+        <CommandEmpty>No projects or actions match.</CommandEmpty>
         {projects && projects.length > 0 ? (
           <CommandGroup heading="Projects">
             {projects.map((project) => (
