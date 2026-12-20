@@ -78,6 +78,7 @@ import {
   type SidebarGrouping,
 } from "../store/use-agent-ui-store";
 import { SidebarUserRow } from "./sidebar-user-row";
+import { DASHBOARD_HREF } from "@/lib/routes";
 import {
   DeleteThreadDialog,
   InlineTitleInput,
@@ -925,7 +926,7 @@ export const AgentSidebar = ({
     <div className="bg-sidebar text-sidebar-foreground flex h-full min-h-0 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-1 px-3">
         <Link
-          href="/"
+          href={DASHBOARD_HREF}
           aria-label="All projects"
           className="focus-visible:outline-ring -ml-1 flex items-center gap-2 rounded-md px-1 py-1 focus-visible:outline-2"
         >
@@ -963,7 +964,7 @@ export const AgentSidebar = ({
         <NavRow
           icon={<SquarePenIcon />}
           label={newThreadProject ? "New thread" : "New project"}
-          href={newThreadProject ? agentHref(newThreadProject) : "/"}
+          href={newThreadProject ? agentHref(newThreadProject) : DASHBOARD_HREF}
           active={Boolean(activeProjectId && !activeThreadId)}
           onClick={onNavigate}
           trailing={
@@ -1071,7 +1072,7 @@ export const AgentSidebar = ({
             icon={FolderIcon}
             action={
               <Button asChild variant="outline" size="xs" onClick={onNavigate}>
-                <Link href="/">New project</Link>
+                <Link href={DASHBOARD_HREF}>New project</Link>
               </Button>
             }
           >
@@ -1201,7 +1202,7 @@ export const AgentSidebarRail = ({
   return (
     <div className="bg-sidebar text-sidebar-foreground flex h-full w-12 flex-col items-center gap-1 py-2">
       <Link
-        href="/"
+        href={DASHBOARD_HREF}
         aria-label="All projects"
         className="focus-visible:outline-ring mb-1 flex size-8 items-center justify-center rounded-md focus-visible:outline-2"
       >
@@ -1214,7 +1215,7 @@ export const AgentSidebarRail = ({
       <RailButton
         label={newThreadProject ? "New thread" : "New project"}
         shortcut={newThreadProject ? "⌘⇧O" : undefined}
-        href={newThreadProject ? agentHref(newThreadProject) : "/"}
+        href={newThreadProject ? agentHref(newThreadProject) : DASHBOARD_HREF}
         active={Boolean(activeProjectId && !activeThreadId)}
       >
         <SquarePenIcon />

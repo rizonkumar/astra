@@ -27,9 +27,8 @@ const convex =
   isAuthConfigured && convexUrl ? new ConvexReactClient(convexUrl) : null;
 
 /**
- * Routes whose page decides itself what a signed-out visitor sees: `/`
- * renders the marketing page or gates the dashboard, and `/share/*` links are
- * public. Every other route is wrapped in the client auth gate.
+ * Routes whose page decides itself what a signed-out visitor sees: `/` is
+ * the public homepage, and `/share/*` links are public. Every other route is wrapped in the client auth gate.
  */
 const isSelfGatedPath = (pathname: string) =>
   pathname === "/" || pathname.startsWith("/share/");

@@ -1,14 +1,12 @@
 import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 
-import { AuthGate } from "@/features/auth/components/auth-gate";
 import { isDevAuthServerEnabled } from "@/features/auth/lib/dev-auth-server";
 import {
   isClerkConfigured,
   isDevAuthEnabled,
 } from "@/features/auth/lib/public-env";
 import { MarketingPage } from "@/features/marketing/components/marketing-page";
-import { ProjectsView } from "@/features/projects/components/projects-view";
 
 const title = "Flint — an AI code editor that runs in your browser";
 const description =
@@ -35,16 +33,12 @@ const isSignedIn = async () => {
   return userId !== null;
 };
 
-const HomePage = async () => {
-  if (!(await isSignedIn())) {
-    return <MarketingPage authEnabled={isClerkConfigured} />;
-  }
-
-  return (
-    <AuthGate>
-      <ProjectsView />
-    </AuthGate>
-  );
-};
+/** The homepage, for everyone; signed in, its actions open the dashboard. */
+const HomePage = async () => (
+  <MarketingPage
+    authEnabled={isClerkConfigured}
+    signedIn={await isSignedIn()}
+  />
+);
 
 export default HomePage;

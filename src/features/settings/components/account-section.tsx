@@ -27,6 +27,7 @@ import { api } from "../../../../convex/_generated/api";
 import { exportAllProjects } from "../lib/export-projects";
 import { useSettingsDialog } from "../store/use-settings-dialog";
 import { SettingsGroup, SettingsRow } from "./settings-row";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 interface Person {
   name: string;
@@ -163,7 +164,7 @@ const DeleteDataRow = () => {
       );
       setOpen(false);
       closeSettings(false);
-      router.push("/");
+      router.push(DASHBOARD_HREF);
     } catch {
       toast.error("Couldn't delete everything. Try again.");
     } finally {

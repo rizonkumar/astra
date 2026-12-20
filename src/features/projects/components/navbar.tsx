@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
 import { ProjectMenu } from "./project-menu";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 const ProjectName = ({ project }: { project: Doc<"projects"> }) => {
   const renameProject = useRenameProject();
@@ -148,7 +149,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       <Tooltip>
         <TooltipTrigger asChild>
           <Link
-            href="/"
+            href={DASHBOARD_HREF}
             aria-label="All projects"
             className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast)"
           >

@@ -69,6 +69,7 @@ import {
 import { useAgentUiStore, type BoardLayout } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
 import { StateLine, StatusGlyph } from "./thread-status";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 type ColumnId = (typeof COLUMNS)[number]["id"];
 
@@ -644,7 +645,11 @@ export const AgentHome = () => {
               </p>
               <Button asChild className="mt-2">
                 <Link
-                  href={newThreadProject ? agentHref(newThreadProject) : "/"}
+                  href={
+                    newThreadProject
+                      ? agentHref(newThreadProject)
+                      : DASHBOARD_HREF
+                  }
                 >
                   <PlusIcon />
                   {newThreadProject ? "New thread" : "Create a project"}

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { REPO_URL } from "@/features/marketing/lib/content";
 import { cn } from "@/lib/utils";
 
-import { StartCta } from "./auth-cta";
+import { StartCta, type AuthState } from "./auth-cta";
 import { STAGE_WRAP, WRAP } from "./section";
 import { SparkField } from "./spark-field";
 import { HeroDemo } from "./stage/hero-demo";
@@ -12,7 +12,7 @@ import { HeroDemo } from "./stage/hero-demo";
 /** Staggered entrance, once on load (`animate-rise-in`). Transform and opacity only. */
 const delay = (ms: number) => ({ animationDelay: `${ms}ms` });
 
-export const Hero = ({ authEnabled }: { authEnabled: boolean }) => (
+export const Hero = (auth: AuthState) => (
   <section
     id="top"
     aria-labelledby="hero-title"
@@ -52,7 +52,7 @@ export const Hero = ({ authEnabled }: { authEnabled: boolean }) => (
           "mt-9 flex w-full flex-col gap-3 sm:w-auto sm:flex-row",
         )}
       >
-        <StartCta authEnabled={authEnabled} className="h-11 px-6 text-[15px]" />
+        <StartCta {...auth} className="h-11 px-6 text-[15px]" />
         <Button
           variant="outline"
           size="lg"

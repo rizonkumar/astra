@@ -6,6 +6,7 @@ import * as Sentry from "@sentry/nextjs";
 
 import { StatusScreen } from "@/components/status-screen";
 import { Button } from "@/components/ui/button";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -25,7 +26,7 @@ const ErrorPage = ({ error, reset }: ErrorPageProps) => {
     >
       <Button onClick={reset}>Try again</Button>
       <Button variant="outline" asChild>
-        <Link href="/">Back to projects</Link>
+        <Link href={DASHBOARD_HREF}>Back to projects</Link>
       </Button>
     </StatusScreen>
   );

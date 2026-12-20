@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import {
   ChevronDownIcon,
@@ -56,6 +57,7 @@ import { ImportLocalDialog } from "./import-local-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
+import { HOME_HREF } from "@/lib/routes";
 
 type DialogName = "command" | "new" | "generate" | "import" | "local";
 
@@ -159,7 +161,13 @@ export const ProjectsView = () => {
     >
       <header className="bg-sidebar sticky top-0 z-20 border-b">
         <div className="mx-auto flex h-12 max-w-5xl items-center gap-2 px-4 sm:px-6">
-          <Wordmark className="text-lg" />
+          <Link
+            href={HOME_HREF}
+            aria-label="Flint home"
+            className="focus-visible:outline-ring -mx-1.5 rounded-sm px-1.5 py-1 focus-visible:outline-2"
+          >
+            <Wordmark className="text-lg" />
+          </Link>
           <div className="ml-auto flex items-center gap-1">
             <Button
               variant="outline"

@@ -46,6 +46,7 @@ import {
   type BoardThread,
 } from "../lib/thread-state";
 import { StatusGlyph } from "./thread-status";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 const PLAN_PROMPT =
   "Plan this before changing anything: ask me what's unclear, then write the steps. The idea: ";
@@ -270,7 +271,7 @@ const ProjectHeading = ({
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link href="/">New project…</Link>
+            <Link href={DASHBOARD_HREF}>New project…</Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -7,17 +7,15 @@ import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 import { SourceChapter } from "./source-chapter";
 
-interface MarketingPageProps {
-  /** False on a fresh clone without Clerk/Convex env: CTAs point at the setup steps. */
-  authEnabled: boolean;
-}
+import type { AuthState } from "./auth-cta";
 
 /**
- * The signed-out home page: a hero with the agent at work, four chapters
- * (layouts, models, runtime, self-host) and a close. Server-rendered; the
- * demos, toggles, nav and copy button hydrate.
+ * The homepage, for everyone: a hero with the agent at work, four chapters
+ * (layouts, models, runtime, self-host) and a close. Signed in, its actions
+ * open the dashboard. Server-rendered; the demos, toggles, nav and copy
+ * button hydrate.
  */
-export const MarketingPage = ({ authEnabled }: MarketingPageProps) => (
+export const MarketingPage = (auth: AuthState) => (
   <div className="dark mk-ground text-foreground min-h-dvh overflow-x-clip">
     <a
       href="#main"
@@ -25,14 +23,14 @@ export const MarketingPage = ({ authEnabled }: MarketingPageProps) => (
     >
       Skip to content
     </a>
-    <SiteHeader authEnabled={authEnabled} />
+    <SiteHeader {...auth} />
     <main id="main" className="mk-grain relative">
-      <Hero authEnabled={authEnabled} />
+      <Hero {...auth} />
       <LayoutsChapter />
       <ModelsChapter />
       <RuntimeChapter />
       <SourceChapter />
-      <ClosingSection authEnabled={authEnabled} />
+      <ClosingSection {...auth} />
     </main>
     <SiteFooter />
   </div>

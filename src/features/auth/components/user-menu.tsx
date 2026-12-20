@@ -22,6 +22,7 @@ import { useColorScheme } from "@/lib/appearance/runtime";
 
 import { DEV_USER } from "../lib/dev-auth-shared";
 import { isDevAuthEnabled } from "../lib/public-env";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 /** Reopens the dashboard's Getting started steps and goes there. */
 const useOpenGettingStarted = () => {
@@ -31,7 +32,7 @@ const useOpenGettingStarted = () => {
   return () => {
     reopen()
       .then(() => {
-        if (pathname !== "/") router.push("/");
+        if (pathname !== DASHBOARD_HREF) router.push(DASHBOARD_HREF);
         else window.scrollTo({ top: 0, behavior: "smooth" });
       })
       .catch(() => toast.error("Couldn't open Getting started."));

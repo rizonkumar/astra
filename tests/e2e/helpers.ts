@@ -101,7 +101,7 @@ export { expect };
 
 /** Waits for the dashboard's hero, i.e. the app is signed in and loaded. */
 export const openDashboard = async (page: Page) => {
-  await page.goto("/");
+  await page.goto("/projects");
   await expect(
     page.getByRole("heading", { name: "What are we building?" }),
   ).toBeVisible();
