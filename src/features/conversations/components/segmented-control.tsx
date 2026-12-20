@@ -71,7 +71,7 @@ export const SegmentedControl = <T extends string>({
             title={option.hint}
             onClick={() => onChange(option.value)}
             className={cn(
-              "focus-visible:outline-ring flex items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
+              "focus-visible:outline-ring flex items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:min-w-10 pointer-coarse:px-3 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
               selected
                 ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
                 : "text-muted-foreground hover:text-foreground",

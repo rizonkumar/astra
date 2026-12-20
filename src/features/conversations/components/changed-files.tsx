@@ -284,6 +284,7 @@ export const ChangedFilesCard = ({
             type="button"
             variant="ghost"
             size="xs"
+            className="pointer-coarse:h-8"
             disabled={running}
             title={
               running
@@ -301,6 +302,7 @@ export const ChangedFilesCard = ({
             type="button"
             variant={reviewingId === messageId ? "secondary" : "outline"}
             size="xs"
+            className="pointer-coarse:h-8"
             aria-pressed={reviewingId === messageId}
             onClick={() => onReview(messageId)}
           >
