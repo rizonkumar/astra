@@ -11,7 +11,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "convex": "convex dev",
-    "check": "npm run typecheck && npm run lint"
+    "check": "npm run typecheck && npm run lint",
+    "dev:local": "node scripts/dev-local.mjs",
+    "dev:auth-setup": "node scripts/dev-auth-setup.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.125",

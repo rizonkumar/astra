@@ -1,6 +1,5 @@
 "use client";
 
-import { UserButton } from "@clerk/nextjs";
 import { FileDiffIcon, PanelLeftOpenIcon } from "lucide-react";
 import Link from "next/link";
 
@@ -13,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { UserMenu } from "@/features/auth/components/user-menu";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { cn } from "@/lib/utils";
 
@@ -139,7 +139,7 @@ export const AgentHeader = ({
         </span>
         <SettingsButton />
         <div className="flex size-8 items-center justify-center">
-          <UserButton />
+          <UserMenu />
         </div>
       </div>
     </header>

@@ -1,8 +1,15 @@
 import "server-only";
 
 import { auth } from "@clerk/nextjs/server";
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
+
+import {
+  isDevAuthServerEnabled,
+  isLoopbackHost,
+} from "@/features/auth/lib/dev-auth-server";
+import { DEV_USER } from "@/features/auth/lib/dev-auth-shared";
 
 export class HttpError extends Error {
   constructor(
@@ -16,8 +23,18 @@ export class HttpError extends Error {
 export const jsonError = (status: number, error: string) =>
   NextResponse.json({ error }, { status });
 
-/** Returns the signed-in Clerk user id or throws a 401. */
+/**
+ * Returns the signed-in Clerk user id or throws a 401. In DEV-ONLY local mode
+ * (no Clerk, `FLINT_DEV_AUTH=1`, never in production) loopback requests are
+ * the fixed local user.
+ */
 export const requireUserId = async () => {
+  if (isDevAuthServerEnabled()) {
+    if (!isLoopbackHost((await headers()).get("host"))) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    return DEV_USER.id;
+  }
   const { userId } = await auth();
   if (!userId) {
     throw new HttpError(401, "Unauthorized");

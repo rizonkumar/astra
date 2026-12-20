@@ -1,6 +1,5 @@
 "use client";
 
-import { SignInButton } from "@clerk/nextjs";
 import { useConvexAuth, useMutation } from "convex/react";
 import { CopyPlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -8,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { SignInCta } from "@/features/auth/components/sign-in-cta";
 import { Spinner } from "@/components/ui/spinner";
 
 import { api } from "../../../../convex/_generated/api";
@@ -37,12 +37,12 @@ export const CloneButton = ({ token }: { token: string }) => {
 
   if (!isAuthenticated) {
     return (
-      <SignInButton mode="modal">
+      <SignInCta>
         <Button size="sm">
           <CopyPlusIcon />
           <CloneLabel>Sign in to clone</CloneLabel>
         </Button>
-      </SignInButton>
+      </SignInCta>
     );
   }
 

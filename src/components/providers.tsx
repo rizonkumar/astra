@@ -2,7 +2,7 @@
 
 import { ClerkProvider, useAuth } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
-import { ConvexReactClient } from "convex/react";
+import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -11,8 +11,10 @@ import { SetupRequired } from "@/components/setup-required";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthGate } from "@/features/auth/components/auth-gate";
+import { useDevAuth } from "@/features/auth/hooks/use-dev-auth";
 import {
   isAuthConfigured,
+  isDevAuthEnabled,
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
@@ -50,7 +52,7 @@ const clerkVariables = {
   borderRadius: "6px",
 };
 
-const AuthProviders = ({
+const ClerkAuthProviders = ({
   client,
   children,
 }: {
@@ -72,6 +74,24 @@ const AuthProviders = ({
     </ClerkProvider>
   );
 };
+
+/**
+ * DEV-ONLY local mode: no Clerk, Convex authenticates the fixed local user
+ * with a JWT from `/api/dev-auth/token`. Never used in production builds.
+ */
+const DevAuthProviders = ({
+  client,
+  children,
+}: {
+  client: ConvexReactClient;
+  children: React.ReactNode;
+}) => (
+  <ConvexProviderWithAuth client={client} useAuth={useDevAuth}>
+    {children}
+  </ConvexProviderWithAuth>
+);
+
+const AuthProviders = isDevAuthEnabled ? DevAuthProviders : ClerkAuthProviders;
 
 const AppContent = ({ children }: { children: React.ReactNode }) => {
   const isSelfGated = isSelfGatedPath(usePathname());

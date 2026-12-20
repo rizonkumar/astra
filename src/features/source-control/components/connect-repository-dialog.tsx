@@ -1,6 +1,5 @@
 "use client";
 
-import { useClerk } from "@clerk/nextjs";
 import { CheckIcon, LockIcon } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { FaGithub } from "react-icons/fa";
@@ -22,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useOpenAccountSettings } from "@/features/auth/hooks/use-account-settings";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -83,7 +83,7 @@ export const ConnectRepositoryDialog = ({
   open,
   onOpenChange,
 }: ConnectRepositoryDialogProps) => {
-  const { openUserProfile } = useClerk();
+  const openUserProfile = useOpenAccountSettings();
   const ids = useId();
   const [tab, setTab] = useState<"existing" | "create">("existing");
   const [search, setSearch] = useState("");

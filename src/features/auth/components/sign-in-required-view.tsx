@@ -1,10 +1,11 @@
 "use client";
 
-import { SignInButton } from "@clerk/nextjs";
 import Link from "next/link";
 
 import { Wordmark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+
+import { SignInCta } from "./sign-in-cta";
 
 /** Shown on app routes when the visitor is signed out. */
 export const SignInRequiredView = () => (
@@ -21,9 +22,9 @@ export const SignInRequiredView = () => (
         Projects, conversations and saved keys belong to your account.
       </p>
       <div className="mt-8 flex flex-wrap gap-2">
-        <SignInButton mode="modal">
+        <SignInCta>
           <Button size="lg">Sign in to Flint</Button>
-        </SignInButton>
+        </SignInCta>
         <Button size="lg" variant="outline" asChild>
           <Link href="/">See what Flint does</Link>
         </Button>

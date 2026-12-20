@@ -164,18 +164,18 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 
 ## Scripts
 
-| Script              | What it does                         |
-| ------------------- | ------------------------------------ |
-| `npm run dev`       | Next.js dev server                   |
-| `npm run build`     | Production build                     |
-| `npm run start`     | Serve the production build           |
-| `npm run convex`    | Convex dev deployment + codegen      |
-| `npm run dev:local` | Local mode: local Convex + Next.js   |
+| Script                   | What it does                         |
+| ------------------------ | ------------------------------------ |
+| `npm run dev`            | Next.js dev server                   |
+| `npm run build`          | Production build                     |
+| `npm run start`          | Serve the production build           |
+| `npm run convex`         | Convex dev deployment + codegen      |
+| `npm run dev:local`      | Local mode: local Convex + Next.js   |
 | `npm run dev:auth-setup` | Dev-only sign-in keys for local mode |
-| `npm run typecheck` | `tsc --noEmit`                       |
-| `npm run lint`      | ESLint                               |
-| `npm run check`     | Typecheck + lint                     |
-| `npm run format`    | Prettier (with Tailwind class order) |
+| `npm run typecheck`      | `tsc --noEmit`                       |
+| `npm run lint`           | ESLint                               |
+| `npm run check`          | Typecheck + lint                     |
+| `npm run format`         | Prettier (with Tailwind class order) |
 
 ## Keyboard shortcuts
 

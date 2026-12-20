@@ -3,6 +3,7 @@ import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
 import { Octokit, RequestError } from "octokit";
 
+import { isClerkServerConfigured } from "@/features/auth/lib/dev-auth-server";
 import { HttpError } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
@@ -10,11 +11,21 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { GithubRepoRef } from "@/features/projects/lib/github-url";
 
-export const CONNECT_GITHUB_MESSAGE =
+const CONNECT_GITHUB_WITH_CLERK =
   "Connect your GitHub account to use source control.";
 
-/** The user's GitHub OAuth token from Clerk, if they connected GitHub. */
+/** Local mode has no Clerk, so there is no per-user GitHub OAuth token. */
+const CONNECT_GITHUB_NEEDS_CLERK =
+  "Connect GitHub needs Clerk sign-in. In local mode only public repositories work, and only when GITHUB_TOKEN is set.";
+
+export const getConnectGithubMessage = () =>
+  isClerkServerConfigured()
+    ? CONNECT_GITHUB_WITH_CLERK
+    : CONNECT_GITHUB_NEEDS_CLERK;
+
+/** The user's GitHub OAuth token from Clerk, if they connected GitHub (never without Clerk). */
 export const getUserGithubToken = async (userId: string) => {
+  if (!isClerkServerConfigured()) return null;
   const client = await clerkClient();
   const tokens = await client.users.getUserOauthAccessToken(userId, "github");
   return tokens.data[0]?.token ?? null;
@@ -44,10 +55,15 @@ export const resolveReadAccess = async (
 ): Promise<GithubReadAccess> => {
   if (await getUserGithubToken(userId)) return "user";
   if (!(await isPublicRepo(ref))) {
-    throw new HttpError(400, "Connect GitHub to use private repositories.");
+    throw new HttpError(
+      400,
+      isClerkServerConfigured()
+        ? "Connect GitHub to use private repositories."
+        : CONNECT_GITHUB_NEEDS_CLERK,
+    );
   }
   if (!process.env.GITHUB_TOKEN) {
-    throw new HttpError(400, CONNECT_GITHUB_MESSAGE);
+    throw new HttpError(400, getConnectGithubMessage());
   }
   return "public";
 };
@@ -64,7 +80,7 @@ export const getOctokit = async (userId: string, access: GithubReadAccess) => {
 /** An Octokit acting as the user (needed for every write), or a 400. */
 export const requireUserOctokit = async (userId: string) => {
   const octokit = await getOctokit(userId, "user");
-  if (!octokit) throw new HttpError(400, CONNECT_GITHUB_MESSAGE);
+  if (!octokit) throw new HttpError(400, getConnectGithubMessage());
   return octokit;
 };
 

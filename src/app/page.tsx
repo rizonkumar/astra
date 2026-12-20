@@ -2,7 +2,11 @@ import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 
 import { AuthGate } from "@/features/auth/components/auth-gate";
-import { isAuthConfigured } from "@/features/auth/lib/public-env";
+import { isDevAuthServerEnabled } from "@/features/auth/lib/dev-auth-server";
+import {
+  isClerkConfigured,
+  isDevAuthEnabled,
+} from "@/features/auth/lib/public-env";
 import { MarketingPage } from "@/features/marketing/components/marketing-page";
 import { ProjectsView } from "@/features/projects/components/projects-view";
 
@@ -18,16 +22,22 @@ export const metadata: Metadata = {
   twitter: { title, description },
 };
 
-/** Without Clerk/Convex env there is no session to read; everyone is a visitor. */
+/**
+ * Without Clerk/Convex env there is no session to read; everyone is a visitor.
+ * In DEV-ONLY local mode (no Clerk) everyone is the local user, so signed in;
+ * the client AuthGate still waits for Convex to accept the dev token.
+ */
 const isSignedIn = async () => {
-  if (!isAuthConfigured) return false;
+  if (!isClerkConfigured) {
+    return isDevAuthEnabled && isDevAuthServerEnabled();
+  }
   const { userId } = await auth();
   return userId !== null;
 };
 
 const HomePage = async () => {
   if (!(await isSignedIn())) {
-    return <MarketingPage authEnabled={isAuthConfigured} />;
+    return <MarketingPage authEnabled={isClerkConfigured} />;
   }
 
   return (

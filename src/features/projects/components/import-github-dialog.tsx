@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useClerk } from "@clerk/nextjs";
 import ky from "ky";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
@@ -16,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useOpenAccountSettings } from "@/features/auth/hooks/use-account-settings";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
@@ -36,7 +36,7 @@ export const ImportGithubDialog = ({
   onOpenChange,
 }: ImportGithubDialogProps) => {
   const router = useRouter();
-  const { openUserProfile } = useClerk();
+  const openUserProfile = useOpenAccountSettings();
   const fieldId = useId();
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);

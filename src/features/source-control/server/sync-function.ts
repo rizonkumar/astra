@@ -11,7 +11,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { gitSyncRequested, type SyncOperation } from "./events";
 import {
-  CONNECT_GITHUB_MESSAGE,
+  getConnectGithubMessage,
   describeGithubError,
   getOctokit,
   isGithubStatus,
@@ -471,7 +471,7 @@ export const gitSync = inngest.createFunction(
     const internalKey = getInternalKey();
 
     const octokit = await getOctokit(userId, access);
-    if (!octokit) throw new NonRetriableError(CONNECT_GITHUB_MESSAGE);
+    if (!octokit) throw new NonRetriableError(getConnectGithubMessage());
 
     const link = await step.run("load-link", async () => {
       const project = await convex.query(api.github.getProject, {

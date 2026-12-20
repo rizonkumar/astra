@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { UserButton } from "@clerk/nextjs";
 import { formatDistanceToNowStrict } from "date-fns";
 import { AlertCircleIcon, CloudCheckIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { UserMenu } from "@/features/auth/components/user-menu";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
@@ -170,7 +170,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <ThemeToggle />
         <SettingsButton />
         <div className="flex size-8 items-center justify-center">
-          <UserButton />
+          <UserMenu />
         </div>
       </div>
     </nav>

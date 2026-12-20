@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { UserButton } from "@clerk/nextjs";
 import { FilePlus2Icon, SearchIcon, SparklesIcon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
@@ -9,6 +8,7 @@ import { Wordmark } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { UserMenu } from "@/features/auth/components/user-menu";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
 import { useModifierKey } from "@/hooks/use-modifier-key";
@@ -95,7 +95,7 @@ export const ProjectsView = () => {
             <ThemeToggle />
             <SettingsButton />
             <div className="flex size-8 items-center justify-center pointer-coarse:size-10">
-              <UserButton />
+              <UserMenu />
             </div>
           </div>
         </div>
