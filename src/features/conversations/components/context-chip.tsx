@@ -32,20 +32,23 @@ export const ContextChip = ({
     <span
       title={title}
       className={cn(
-        "border-border bg-muted/60 text-foreground inline-flex h-6 max-w-56 items-center gap-1 rounded-sm border pl-1.5 font-mono text-[11px]",
+        "group/chip text-muted-foreground inline-flex h-6 max-w-56 items-center gap-1 rounded-sm pl-1.5 font-mono text-[11px]",
+        // The editor's current file rides along quietly; picked context is a filled chip.
+        note ? "bg-transparent" : "bg-muted/60",
         onRemove ? "pr-0.5" : "pr-1.5",
-        note && "border-dashed",
       )}
     >
-      <Icon aria-hidden className="text-muted-foreground size-3 shrink-0" />
+      <Icon aria-hidden className="text-faint-foreground size-3 shrink-0" />
       <span className="truncate">{label}</span>
-      {note && <span className="text-muted-foreground shrink-0">{note}</span>}
+      {note && (
+        <span className="text-faint-foreground shrink-0 font-sans">{note}</span>
+      )}
       {onRemove && (
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${title}`}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-xs focus-visible:outline-2 pointer-coarse:size-8"
+          className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-xs opacity-0 transition-opacity duration-(--duration-fast) group-hover/chip:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 pointer-coarse:size-8 pointer-coarse:opacity-100"
         >
           <XIcon aria-hidden className="size-3" />
         </button>

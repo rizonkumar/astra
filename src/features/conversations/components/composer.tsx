@@ -757,10 +757,13 @@ export const Composer = ({
                 size="sm"
                 aria-label={`Mode: ${currentMode.label}`}
                 title={`${currentMode.hint} (⌘. to switch)`}
-                className="bg-muted/70 hover:bg-muted text-foreground h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
+                className="bg-muted/70 hover:bg-muted text-foreground h-7 shrink-0 gap-1 rounded-full px-2 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] @[20rem]:gap-1.5 @[20rem]:px-2.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
               >
                 {MODE_ICONS[mode]}
-                {currentMode.label}
+                {/* Icon only while the composer is narrow (the editor's agent panel). */}
+                <span className="hidden @[20rem]:inline">
+                  {currentMode.label}
+                </span>
                 <ChevronDownIcon className="text-muted-foreground -mr-0.5" />
               </Button>
             </DropdownMenuTrigger>
