@@ -484,8 +484,12 @@ export const getForPush = query({
     const project = await ctx.db.get(branch.projectId);
     if (!project) return null;
     const rows = await listEntries(ctx, branch._id);
+    const conversation = branch.conversationId
+      ? await ctx.db.get(branch.conversationId)
+      : null;
     return {
       branch: summary(branch),
+      title: conversation?.title ?? branch.name,
       ownerId: project.ownerId,
       git: project.git ?? null,
       files: rows

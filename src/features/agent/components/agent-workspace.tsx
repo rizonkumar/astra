@@ -10,6 +10,7 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { ThreadBranchChip } from "@/features/branches/components/thread-branch-chip";
 import { Composer } from "@/features/conversations/components/composer";
 import { ThreadTimeline } from "@/features/conversations/components/thread-timeline";
 import {
@@ -47,6 +48,8 @@ export const AgentWorkspace = ({
   const overviewView = useAgentUiStore((s) => s.overviewView);
   const setOverviewOpen = useAgentUiStore((s) => s.setOverviewOpen);
   const setMobileOverviewOpen = useAgentUiStore((s) => s.setMobileOverviewOpen);
+  const newThreadOnBranch = useAgentUiStore((s) => s.newThreadOnBranch);
+  const setNewThreadOnBranch = useAgentUiStore((s) => s.setNewThreadOnBranch);
   const runtime = useCommandRunner(projectId);
   const [reviewRun, setReviewRun] = useState<{
     thread: Id<"conversations"> | null;
@@ -70,6 +73,7 @@ export const AgentWorkspace = ({
     conversationId: threadId,
     onConversationCreated: (id) =>
       router.replace(agentHref(projectId, { thread: id })),
+    onBranch: newThreadOnBranch,
   });
 
   // The selected run belongs to the thread it was picked in.
@@ -125,7 +129,14 @@ export const AgentWorkspace = ({
         threadId={threadId}
         threadTitle={conversation?.title}
         overview={{ open: panelOpen, onToggle: () => setPanelOpen(!panelOpen) }}
-      />
+      >
+        {threadId && (
+          <ThreadBranchChip
+            conversationId={threadId}
+            onOpen={() => openOverview("changes", isDesktop)}
+          />
+        )}
+      </AgentHeader>
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           {threadId ? (
@@ -157,6 +168,8 @@ export const AgentWorkspace = ({
                 onSend={(prompt) =>
                   void actions.send({ text: prompt, mode: "ask" })
                 }
+                onBranch={newThreadOnBranch}
+                onBranchChange={setNewThreadOnBranch}
               />
             </div>
           )}

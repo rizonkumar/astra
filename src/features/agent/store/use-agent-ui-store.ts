@@ -28,6 +28,9 @@ interface AgentUiStore {
   showArchived: boolean;
   /** Desktop sidebar width in px, dragged from its edge (persisted). */
   sidebarWidth: number;
+  /** New threads run on their own branch (persisted; on by default). */
+  newThreadOnBranch: boolean;
+  setNewThreadOnBranch: (onBranch: boolean) => void;
   setShowArchived: (show: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setSidebarOpen: (open: boolean) => void;
@@ -56,6 +59,8 @@ export const useAgentUiStore = create<AgentUiStore>()(
       expandedProjects: {},
       showArchived: false,
       sidebarWidth: SIDEBAR_WIDTH.default,
+      newThreadOnBranch: true,
+      setNewThreadOnBranch: (newThreadOnBranch) => set({ newThreadOnBranch }),
       setShowArchived: (showArchived) => set({ showArchived }),
       setSidebarWidth: (width) =>
         set({
@@ -92,6 +97,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
         expandedProjects,
         showArchived,
         sidebarWidth,
+        newThreadOnBranch,
       }) => ({
         sidebarOpen,
         overviewOpen,
@@ -101,6 +107,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
         expandedProjects,
         showArchived,
         sidebarWidth,
+        newThreadOnBranch,
       }),
       // v1 stored `changesOpen`; carry the rest over and start the panel closed.
       migrate: (persisted) => {

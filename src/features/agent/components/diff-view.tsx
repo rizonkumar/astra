@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import {
   CheckIcon,
   LoaderCircleIcon,
@@ -128,6 +129,15 @@ const HunkActions = ({
   );
 };
 
+/** A file's review data, from a run's checkpoint or a branch's diff. */
+type DiffData = FunctionReturnType<typeof api.checkpoints.getDiff>;
+
+interface DiffViewProps {
+  onOpenInEditor?: () => void;
+  /** Lines only, without the path header (e.g. inline in the chat). */
+  bare?: boolean;
+}
+
 /**
  * Unified diff of one changed file: before the run vs. as the run left it,
  * so edits made since are not shown as the agent's. While the file is being
@@ -135,17 +145,61 @@ const HunkActions = ({
  */
 export const DiffView = ({
   checkpointId,
-  onOpenInEditor,
-  bare = false,
-}: {
-  checkpointId: Id<"checkpoints">;
-  onOpenInEditor?: () => void;
-  /** Lines only, without the path header (e.g. inline in the chat). */
-  bare?: boolean;
-}) => {
+  ...props
+}: DiffViewProps & { checkpointId: Id<"checkpoints"> }) => {
   const diff = useQuery(api.checkpoints.getDiff, { checkpointId });
   const keepHunk = useMutation(api.checkpoints.keepHunk);
   const undoHunk = useMutation(api.checkpoints.undoHunk);
+  return (
+    <DiffContent
+      {...props}
+      diff={diff}
+      onHunk={(hunkId, action) =>
+        (action === "keep" ? keepHunk : undoHunk)({ checkpointId, hunkId })
+      }
+    />
+  );
+};
+
+/**
+ * A branch file's diff against main, with the same per-change Undo / Keep:
+ * Undo puts main's lines back on the branch.
+ */
+export const BranchDiffView = ({
+  branchId,
+  path,
+  ...props
+}: DiffViewProps & { branchId: Id<"branches">; path: string }) => {
+  const diff = useQuery(api.branches.fileDiff, { branchId, path });
+  const keepHunk = useMutation(api.branches.keepHunk);
+  const undoHunk = useMutation(api.branches.undoHunk);
+  if (diff === null) {
+    return (
+      <p className="text-muted-foreground p-3 text-[13px]">
+        This file no longer differs from main.
+      </p>
+    );
+  }
+  return (
+    <DiffContent
+      {...props}
+      diff={diff}
+      onHunk={(hunkId, action) =>
+        (action === "keep" ? keepHunk : undoHunk)({ branchId, path, hunkId })
+      }
+    />
+  );
+};
+
+const DiffContent = ({
+  diff,
+  onHunk,
+  onOpenInEditor,
+  bare = false,
+}: DiffViewProps & {
+  diff: DiffData | undefined;
+  onHunk: (hunkId: number, action: "keep" | "undo") => Promise<unknown>;
+}) => {
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<{
     index: number;
@@ -192,8 +246,7 @@ export const DiffView = ({
 
   const act = (hunk: AgentHunk, action: "keep" | "undo") => {
     setBusy({ index: hunk.id, action });
-    const args = { checkpointId, hunkId: hunk.id };
-    (action === "keep" ? keepHunk(args) : undoHunk(args))
+    onHunk(hunk.id, action)
       .catch((error: unknown) => toast.error(errorText(error)))
       .finally(() => setBusy(null));
   };

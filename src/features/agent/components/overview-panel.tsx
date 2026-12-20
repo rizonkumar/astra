@@ -24,6 +24,7 @@ import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { BranchPanel } from "@/features/branches/components/branch-panel";
 import type { ThreadMessages } from "@/features/conversations/hooks/use-conversations";
 import { formatUsage } from "@/features/conversations/lib/usage";
 import type { PreviewRuntime } from "@/features/preview/lib/preview-runtime";
@@ -725,7 +726,14 @@ export const OverviewPanel = ({
   const showFilePath = (path: string) =>
     void openInEditor(project._id, path, threadId ?? undefined);
 
-  const pendingTotal = runs?.reduce((sum, run) => sum + run.pending, 0) ?? 0;
+  const branch = useQuery(
+    api.branches.forConversation,
+    threadId ? { conversationId: threadId } : "skip",
+  );
+  const pendingTotal =
+    branch?.status === "open"
+      ? branch.changes
+      : (runs?.reduce((sum, run) => sum + run.pending, 0) ?? 0);
 
   return (
     <section
@@ -842,7 +850,18 @@ export const OverviewPanel = ({
           />
         )}
         {view === "changes" &&
-          (threadId ? (
+          (threadId && branch ? (
+            <BranchPanel
+              project={project}
+              branchId={branch._id}
+              onOpenInEditor={showFilePath}
+            />
+          ) : threadId && branch === undefined ? (
+            <div className="flex flex-col gap-2 p-3" aria-hidden>
+              <Skeleton className="h-3.5 w-3/4" />
+              <Skeleton className="h-3.5 w-2/3" />
+            </div>
+          ) : threadId ? (
             <ChangesPanel
               projectId={project._id}
               conversationId={threadId}

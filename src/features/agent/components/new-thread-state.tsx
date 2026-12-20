@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   FileDiffIcon,
   GitBranchIcon,
+  GitBranchPlusIcon,
   GlobeIcon,
   ListChecksIcon,
 } from "lucide-react";
@@ -286,12 +287,17 @@ export const NewThreadState = ({
   project,
   composer,
   onSend,
+  onBranch,
+  onBranchChange,
 }: {
   project: Doc<"projects"> | null | undefined;
   /** The composer, placed by the workspace. */
   composer: ReactNode;
   /** Sends a prompt right away (read-only "Ask" mode). */
   onSend: (prompt: string) => void;
+  /** The new thread works on its own branch instead of main. */
+  onBranch: boolean;
+  onBranchChange: (onBranch: boolean) => void;
 }) => {
   const plan = () => prefillAgent(PLAN_PROMPT);
 
@@ -321,9 +327,9 @@ export const NewThreadState = ({
           <ProjectHeading project={project} />
           <div className="-mx-0.5 flex min-w-0 flex-wrap items-center gap-x-1">
             <Picker
-              label="Branch"
+              label="Base branch"
               icon={<GitBranchIcon />}
-              value={project?.git?.branch ?? "No repo"}
+              value={project?.git?.branch ?? "main"}
             >
               {project?.git ? (
                 <DropdownMenuItem disabled>
@@ -335,7 +341,8 @@ export const NewThreadState = ({
                 </DropdownMenuItem>
               ) : (
                 <p className="text-muted-foreground px-2 pb-1.5 text-xs">
-                  This project isn&apos;t linked to a GitHub repo.
+                  The project&apos;s main files. Not on GitHub: link a repo in
+                  Source control to open pull requests from branches.
                 </p>
               )}
               {project && (
@@ -346,6 +353,29 @@ export const NewThreadState = ({
                 </DropdownMenuItem>
               )}
             </Picker>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-pressed={onBranch}
+                  onClick={() => onBranchChange(!onBranch)}
+                  className={cn(
+                    pickerClass,
+                    onBranch && "bg-muted/60 text-foreground",
+                  )}
+                >
+                  <GitBranchPlusIcon />
+                  <span className="truncate">
+                    {onBranch ? "New branch" : "Work on main"}
+                  </span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-64">
+                {onBranch
+                  ? "The thread works on its own branch, flint/…, so several threads can run at once. Review it, then merge it into main."
+                  : "The thread edits the main files directly."}
+              </TooltipContent>
+            </Tooltip>
             <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
               <DropdownMenuItem
                 disabled

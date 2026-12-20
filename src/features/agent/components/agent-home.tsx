@@ -8,20 +8,38 @@ import {
   CircleDashedIcon,
   CircleDotIcon,
   EllipsisIcon,
+  FileDiffIcon,
+  GitBranchIcon,
+  GitMergeIcon,
+  GitPullRequestArrowIcon,
   LayoutGridIcon,
+  LoaderCircleIcon,
   ListIcon,
   PlusIcon,
   SearchIcon,
+  Undo2Icon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +48,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { PullRequestLink } from "@/features/branches/components/pull-request-link";
+import { useBranchActions } from "@/features/branches/hooks/use-branch-actions";
+import { NOT_ON_GITHUB } from "@/features/branches/lib/constants";
 import { SegmentedControl } from "@/features/conversations/components/segmented-control";
 import { cn } from "@/lib/utils";
 
@@ -119,14 +140,21 @@ const Card = ({
   now: number;
 }) => {
   const unread = useIsUnread(thread, null);
+  const branch = thread.branch;
+  const branchOpen = branch?.status === "open";
   return (
-    <li>
+    <li className="group/card relative">
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
         title={thread.title}
         className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))]"
       >
-        <span className="text-faint-foreground truncate pr-4 text-[11.5px] leading-4">
+        <span
+          className={cn(
+            "text-faint-foreground truncate text-[11.5px] leading-4",
+            branch ? "pr-8" : "pr-4",
+          )}
+        >
           {project?.name ?? "Project"}
         </span>
         <span
@@ -137,9 +165,34 @@ const Card = ({
         >
           {thread.title}
         </span>
+        {branch && (
+          <span className="text-faint-foreground flex min-w-0 items-center gap-1 text-[11.5px] leading-4">
+            <GitBranchIcon aria-hidden className="size-3 shrink-0" />
+            <span className="min-w-0 truncate font-mono">{branch.name}</span>
+            {branchOpen ? (
+              branch.changes > 0 && (
+                <span className="shrink-0 tabular-nums">
+                  · {branch.changes} {branch.changes === 1 ? "file" : "files"}
+                </span>
+              )
+            ) : (
+              <span className="shrink-0">
+                · {branch.status === "merged" ? "Merged" : "Discarded"}
+              </span>
+            )}
+          </span>
+        )}
         <span className="text-muted-foreground mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-[12px]">
           <StatusGlyph state={thread.state} />
-          <span className="flex min-w-0 flex-1 items-center">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {thread.state === "working" && thread.steps && (
+              <span
+                className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
+                title={`Step ${thread.steps.done} of ${thread.steps.total} done`}
+              >
+                {thread.steps.done}/{thread.steps.total}
+              </span>
+            )}
             <StateLine
               threadId={thread._id}
               state={thread.state}
@@ -156,14 +209,153 @@ const Card = ({
         </span>
         {unread && (
           <span
-            className="bg-foreground absolute top-3.5 right-3 size-1.5 rounded-full"
+            className={cn(
+              "bg-foreground absolute top-3.5 size-1.5 rounded-full",
+              branch ? "right-10" : "right-3",
+            )}
             title="Unread"
           >
             <span className="sr-only">Unread</span>
           </span>
         )}
       </Link>
+      {branch && (
+        <BranchCardMenu
+          thread={thread}
+          branch={branch}
+          onGithub={Boolean(project?.git)}
+        />
+      )}
     </li>
+  );
+};
+
+/**
+ * A branch card's ⋯ menu: the PR link, and Merge / Open pull request /
+ * Discard once the branch is ready (open, with changes, not running).
+ */
+const BranchCardMenu = ({
+  thread,
+  branch,
+  onGithub,
+}: {
+  thread: BoardThread;
+  branch: NonNullable<BoardThread["branch"]>;
+  onGithub: boolean;
+}) => {
+  const router = useRouter();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const reviewHref = agentHref(thread.projectId, { thread: thread._id });
+  const actions = useBranchActions(branch._id, {
+    onConflicts: (conflicts) => {
+      toast.error(conflicts.message, {
+        action: { label: "Resolve", onClick: () => router.push(reviewHref) },
+      });
+    },
+  });
+  const ready =
+    branch.status === "open" &&
+    branch.changes > 0 &&
+    thread.state !== "working" &&
+    thread.state !== "needs_you";
+  const busy = actions.busy !== null;
+
+  return (
+    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5">
+      {branch.pr && (
+        <PullRequestLink
+          branchId={branch._id}
+          pr={branch.pr}
+          className="bg-card max-sm:hidden"
+        />
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Actions for ${thread.title}`}
+            className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted size-7 pointer-coarse:size-10"
+          >
+            {busy ? (
+              <LoaderCircleIcon className="animate-spin" />
+            ) : (
+              <EllipsisIcon />
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuItem onSelect={() => router.push(reviewHref)}>
+            <FileDiffIcon />
+            Review changes
+          </DropdownMenuItem>
+          {branch.status === "open" && (
+            <>
+              <DropdownMenuItem
+                disabled={!ready || busy}
+                onSelect={() => void actions.merge()}
+              >
+                <GitMergeIcon />
+                Merge to main
+              </DropdownMenuItem>
+              {onGithub ? (
+                <DropdownMenuItem
+                  disabled={!ready || busy}
+                  onSelect={() => void actions.openPullRequest()}
+                >
+                  <GitPullRequestArrowIcon />
+                  {branch.pr?.state === "open"
+                    ? "Update pull request"
+                    : "Open pull request"}
+                </DropdownMenuItem>
+              ) : (
+                <p className="text-muted-foreground px-2 py-1.5 text-xs">
+                  {NOT_ON_GITHUB}
+                </p>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={!ready || busy}
+                onSelect={() => setConfirmDiscard(true)}
+              >
+                <Undo2Icon />
+                Discard…
+              </DropdownMenuItem>
+              {!ready && (
+                <p className="text-faint-foreground px-2 pt-1 pb-1.5 text-[11.5px]">
+                  {branch.changes === 0
+                    ? "No changes on this branch yet."
+                    : "Merge and discard unlock when the agent finishes."}
+                </p>
+              )}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard {branch.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The branch&apos;s changes to {branch.changes}{" "}
+              {branch.changes === 1 ? "file are" : "files are"} thrown away.
+              Main stays as it is, and the thread keeps its messages.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => void actions.discard()}
+            >
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 };
 
