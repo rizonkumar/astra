@@ -2,7 +2,7 @@
 
 import { Allotment } from "allotment";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
@@ -207,6 +207,7 @@ interface EditorGroupViewProps {
   group: GroupIndex;
   groupCount: number;
   canSplit: boolean;
+  trailing?: ReactNode;
 }
 
 /** One editor group: its tabs, breadcrumbs and file. Clicking in it focuses it. */
@@ -215,6 +216,7 @@ const EditorGroupView = ({
   group,
   groupCount,
   canSplit,
+  trailing,
 }: EditorGroupViewProps) => {
   const { activeTabId } = useEditorGroup(projectId, group);
   const { focus } = useGroupActions(projectId, group);
@@ -232,6 +234,7 @@ const EditorGroupView = ({
         group={group}
         groupCount={groupCount}
         canSplit={canSplit}
+        trailing={trailing}
       />
       {activeTabId && !zen && (
         <FileBreadcrumbs
@@ -255,7 +258,14 @@ const EditorGroupView = ({
  * Editor groups (one, or two side by side after ⌘\ on desktop); owns the
  * unsaved-changes guards (⌘S is a workbench action).
  */
-export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
+export const EditorPane = ({
+  projectId,
+  trailing,
+}: {
+  projectId: Id<"projects">;
+  /** Workspace controls for the right end of the last group's tab bar. */
+  trailing?: ReactNode;
+}) => {
   const { groups, activeGroup } = useEditor(projectId);
   const { flushAll } = useFileSaver();
   const isDesktop = useIsDesktop() ?? true;
@@ -282,6 +292,7 @@ export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
         group={isDesktop ? 0 : activeGroup}
         groupCount={1}
         canSplit={isDesktop}
+        trailing={trailing}
       />
     );
   }
@@ -295,6 +306,7 @@ export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
             group={group}
             groupCount={groups.length}
             canSplit
+            trailing={group === GROUPS.length - 1 ? trailing : undefined}
           />
         </Allotment.Pane>
       ))}

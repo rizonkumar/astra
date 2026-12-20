@@ -223,7 +223,7 @@ export const FileBreadcrumbs = ({
   return (
     <nav
       aria-label="File path"
-      className="bg-background text-muted-foreground flex h-7 shrink-0 items-center gap-0.5 overflow-hidden border-b px-2 font-mono text-[11.5px]"
+      className="bg-background text-muted-foreground flex h-6 shrink-0 items-center gap-0.5 overflow-hidden px-2 font-mono text-[11.5px]"
     >
       {path?.map((segment, index) => {
         const isLast = index === path.length - 1;

@@ -20,7 +20,7 @@ export const MainViewSwitch = () => {
     <div
       role="tablist"
       aria-label="Main view"
-      className="bg-muted/70 inline-flex h-7 shrink-0 items-stretch self-center rounded-md p-0.5"
+      className="bg-muted/70 inline-flex h-6 shrink-0 items-stretch self-center rounded-md p-0.5"
     >
       {VIEWS.map(({ value, label, icon: Icon }) => {
         const isActive = mainView === value;
@@ -31,16 +31,19 @@ export const MainViewSwitch = () => {
             role="tab"
             aria-selected={isActive}
             aria-controls={`workspace-${value}`}
+            aria-label={label}
+            title={label}
             onClick={() => setMainView(value)}
             className={cn(
-              "focus-visible:outline-ring flex items-center gap-1.5 rounded-sm px-2.5 text-[12.5px] transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:outline-offset-1",
+              "focus-visible:outline-ring flex items-center gap-1.5 rounded-sm px-1.5 text-[12px] transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:outline-offset-1 @[34rem]/main:px-2",
               isActive
                 ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <Icon className="size-3.5" />
-            {label}
+            <Icon className="size-3.5 stroke-[1.5]" />
+            {/* Icons only while the editor column is narrow. */}
+            <span className="hidden @[34rem]/main:inline">{label}</span>
           </button>
         );
       })}

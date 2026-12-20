@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type WheelEvent,
 } from "react";
 import { toast } from "sonner";
@@ -295,6 +296,8 @@ interface EditorTabsProps {
   group: GroupIndex;
   groupCount: number;
   canSplit: boolean;
+  /** Workspace controls (Code/Preview, zen, agent) at the bar's right end. */
+  trailing?: ReactNode;
 }
 
 export const EditorTabs = ({
@@ -302,6 +305,7 @@ export const EditorTabs = ({
   group,
   groupCount,
   canSplit,
+  trailing,
 }: EditorTabsProps) => {
   const { openTabs, activeTabId, previewTabId, pinnedTabs, isFocused } =
     useEditorGroup(projectId, group);
@@ -331,9 +335,10 @@ export const EditorTabs = ({
     event.currentTarget.scrollLeft += event.deltaY;
   };
 
-  if (openTabs.length === 0) return null;
+  if (openTabs.length === 0 && !trailing) return null;
 
   const isLast = group === groupCount - 1;
+  const showSplit = canSplit && isLast && openTabs.length > 0;
 
   return (
     // The bar's bottom hairline is an inset shadow, so the active tab's
@@ -375,21 +380,26 @@ export const EditorTabs = ({
           className="tab-fade tab-fade-end"
         />
       </div>
-      {canSplit && isLast && (
-        <div className="flex shrink-0 items-center gap-0.5 border-l px-1">
-          {groupCount > 1 ? (
-            <IconButton label="Close split" onClick={actions.joinGroups}>
-              <XIcon />
-            </IconButton>
-          ) : (
-            <IconButton
-              label="Split editor right"
-              shortcut={splitShortcut}
-              onClick={actions.splitEditor}
-            >
-              <Columns2Icon />
-            </IconButton>
+      {(showSplit || trailing) && (
+        <div className="flex shrink-0 items-center gap-0.5 px-1">
+          {showSplit &&
+            (groupCount > 1 ? (
+              <IconButton label="Close split" onClick={actions.joinGroups}>
+                <XIcon />
+              </IconButton>
+            ) : (
+              <IconButton
+                label="Split editor right"
+                shortcut={splitShortcut}
+                onClick={actions.splitEditor}
+              >
+                <Columns2Icon />
+              </IconButton>
+            ))}
+          {showSplit && trailing && (
+            <span aria-hidden className="bg-border mx-1 h-4 w-px" />
           )}
+          {trailing}
         </div>
       )}
     </div>

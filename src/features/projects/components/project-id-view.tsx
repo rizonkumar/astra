@@ -81,16 +81,18 @@ const PreviewView = dynamic(
 const DeferredPreview = ({
   projectId,
   active,
+  trailing,
 }: {
   projectId: Id<"projects">;
   active: boolean;
+  trailing?: ReactNode;
 }) => {
   const [activated, setActivated] = useState(active);
   if (active && !activated) {
     setActivated(true);
   }
   return activated ? (
-    <PreviewView projectId={projectId} active={active} />
+    <PreviewView projectId={projectId} active={active} trailing={trailing} />
   ) : null;
 };
 
@@ -150,8 +152,11 @@ const useShortcutLabel = (id: Parameters<typeof getAction>[0]) => {
   return keybinding && formatKeybinding(keybinding, apple);
 };
 
-/** Code / Preview switch plus the zen and agent toggles above the editor. */
-const MainToolbar = () => {
+/**
+ * Code / Preview switch plus the zen and agent toggles. They sit at the right
+ * end of the tab bar (Code) or the preview toolbar, not in a row of their own.
+ */
+const WorkspaceControls = () => {
   const zenShortcut = useShortcutLabel("view.zen");
   const agentShortcut = useShortcutLabel("view.toggleAgent");
   const { showAgent, zen, setShowAgent, setZen, setMainView } =
@@ -166,9 +171,9 @@ const MainToolbar = () => {
     );
 
   return (
-    <div className="bg-sidebar flex h-9 shrink-0 items-stretch border-b pr-1 pl-1">
+    <div className="flex shrink-0 items-center gap-0.5">
       <MainViewSwitch />
-      <div className="ml-auto flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 pl-1">
         <IconButton
           label={zen ? "Exit zen mode" : "Zen mode"}
           shortcut={zenShortcut}
@@ -265,7 +270,6 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           </Allotment.Pane>
           <Allotment.Pane minSize={360}>
             <div className="flex size-full flex-col">
-              <MainToolbar />
               <div className="min-h-0 flex-1">
                 <Allotment
                   vertical
@@ -282,9 +286,12 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     minSize={120}
                     visible={!(showPanel && panelMaximized && !zen)}
                   >
-                    <div className="relative size-full">
+                    <div className="@container/main relative size-full">
                       <Layer id="workspace-code" active={mainView === "code"}>
-                        <EditorPane projectId={projectId} />
+                        <EditorPane
+                          projectId={projectId}
+                          trailing={<WorkspaceControls />}
+                        />
                       </Layer>
                       <Layer
                         id="workspace-preview"
@@ -293,6 +300,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                         <DeferredPreview
                           projectId={projectId}
                           active={mainView === "preview"}
+                          trailing={<WorkspaceControls />}
                         />
                       </Layer>
                     </div>

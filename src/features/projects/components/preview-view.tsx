@@ -108,9 +108,15 @@ interface PreviewViewProps {
   projectId: Id<"projects">;
   /** Whether the preview pane is visible. The container boots on first activation and keeps running when hidden. */
   active: boolean;
+  /** Workspace controls (Code/Preview, zen, agent) at the toolbar's right end. */
+  trailing?: ReactNode;
 }
 
-export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
+export const PreviewView = ({
+  projectId,
+  active,
+  trailing,
+}: PreviewViewProps) => {
   const project = useQuery(api.projects.getById, { id: projectId });
   const files = useFiles(projectId);
   const isIsolated = useCrossOriginIsolated();
@@ -204,7 +210,7 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
 
   return (
     <div className="bg-background flex h-full flex-col">
-      <div className="bg-sidebar flex h-8 shrink-0 items-center gap-1 border-b px-1">
+      <div className="bg-sidebar flex h-9 shrink-0 items-center gap-1 border-b px-1">
         <ToolbarButton
           label="Restart container"
           onClick={() => restart()}
@@ -267,6 +273,12 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
           settings={project?.settings}
           onSave={restart}
         />
+        {trailing && (
+          <>
+            <span aria-hidden className="bg-border mx-1 h-4 w-px shrink-0" />
+            {trailing}
+          </>
+        )}
       </div>
 
       <div className="min-h-0 flex-1">{renderBody()}</div>
