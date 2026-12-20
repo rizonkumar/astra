@@ -77,6 +77,8 @@ interface StartProjectDialogProps {
   onOpenChange: (open: boolean) => void;
   onGenerate: () => void;
   onImport: () => void;
+  /** Preselected starter, e.g. from a gallery card. */
+  initialChoice?: Choice;
 }
 
 /**
@@ -88,13 +90,14 @@ export const StartProjectDialog = ({
   onOpenChange,
   onGenerate,
   onImport,
+  initialChoice = "blank",
 }: StartProjectDialogProps) => {
   const router = useRouter();
   const groupName = useId();
   const nameId = useId();
   const createProject = useCreateProject();
   const createFromTemplate = useCreateProjectFromTemplate();
-  const [choice, setChoice] = useState<Choice>("blank");
+  const [choice, setChoice] = useState<Choice>(initialChoice);
   const [name, setName] = useState(randomProjectName);
   const [isCreating, setIsCreating] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
@@ -102,7 +105,10 @@ export const StartProjectDialog = ({
   // A fresh suggested name each time the dialog opens.
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setName(randomProjectName());
+    if (open) {
+      setName(randomProjectName());
+      setChoice(initialChoice);
+    }
   }
 
   const handleOpenChange = (next: boolean) => {

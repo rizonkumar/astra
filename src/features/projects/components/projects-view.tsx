@@ -1,18 +1,33 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FilePlus2Icon, SearchIcon, SparklesIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  PlusIcon,
+  SearchIcon,
+  SparklesIcon,
+} from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
 import { Wordmark } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { SettingsButton } from "@/features/settings/components/settings-button";
+import type { TemplateId } from "@/features/templates/catalog";
 import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
+import { StarterGallery } from "@/features/templates/components/starter-gallery";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
+import { DashboardPrompt } from "./dashboard-prompt";
 import { ImportGithubDialog } from "./import-github-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
@@ -36,10 +51,14 @@ const Shortcut = ({ keys }: { keys: string[] }) => (
 export const ProjectsView = () => {
   const modifier = useModifierKey();
   const [openDialog, setOpenDialog] = useState<DialogName | null>(null);
+  const [starter, setStarter] = useState<TemplateId | "blank">("blank");
 
   const dialogProps = (name: DialogName) => ({
     open: openDialog === name,
-    onOpenChange: (open: boolean) => setOpenDialog(open ? name : null),
+    onOpenChange: (open: boolean) => {
+      setOpenDialog(open ? name : null);
+      if (!open) setStarter("blank");
+    },
   });
 
   useEffect(() => {
@@ -101,36 +120,95 @@ export const ProjectsView = () => {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 pt-10 pb-16 sm:px-6 sm:pt-14">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <h1 className="font-display text-[27px] leading-none font-semibold tracking-[-0.02em] sm:text-[32px]">
-              Projects
-            </h1>
-            <p className="text-muted-foreground text-[15px]">
-              Open one to keep going, or start something new.
-            </p>
+      <main className="mx-auto flex max-w-5xl flex-col gap-12 px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
+        <section
+          aria-labelledby="start-heading"
+          className="flex flex-col gap-6"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1
+                id="start-heading"
+                className="font-display text-[27px] leading-none font-semibold tracking-[-0.02em] sm:text-[32px]"
+              >
+                What are we building?
+              </h1>
+              <p className="text-muted-foreground text-[15px]">
+                Describe it, start from a starter, or bring a repository.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setOpenDialog("import")}
+                className="max-sm:px-2.5"
+              >
+                <FaGithub />
+                <span className="max-sm:sr-only">Import</span>
+                <Shortcut keys={[modifier, "I"]} />
+              </Button>
+              <div className="flex">
+                <Button
+                  onClick={() => setOpenDialog("new")}
+                  className="rounded-r-none"
+                >
+                  <PlusIcon />
+                  New project
+                  <Shortcut keys={[modifier, "J"]} />
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="icon"
+                      aria-label="More ways to start"
+                      className="border-primary-foreground/15 rounded-l-none border-l"
+                    >
+                      <ChevronDownIcon />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuItem onSelect={() => setOpenDialog("new")}>
+                      <PlusIcon />
+                      Blank or starter
+                      <DropdownMenuShortcut>{modifier}J</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => setOpenDialog("generate")}
+                    >
+                      <SparklesIcon />
+                      Generate from prompt
+                      <DropdownMenuShortcut>{modifier}⇧J</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setOpenDialog("import")}>
+                      <FaGithub />
+                      Import from GitHub
+                      <DropdownMenuShortcut>{modifier}I</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-            <Button onClick={() => setOpenDialog("new")}>
-              <FilePlus2Icon />
-              New project
-              <Shortcut keys={[modifier, "J"]} />
-            </Button>
-            <Button variant="outline" onClick={() => setOpenDialog("generate")}>
-              <SparklesIcon />
-              Generate from prompt
-              <Shortcut keys={[modifier, "⇧", "J"]} />
-            </Button>
-            <Button variant="outline" onClick={() => setOpenDialog("import")}>
-              <FaGithub />
-              Import from GitHub
-              <Shortcut keys={[modifier, "I"]} />
-            </Button>
-          </div>
-        </div>
 
-        <ProjectsList onNewProject={() => setOpenDialog("new")} />
+          <DashboardPrompt />
+        </section>
+
+        <ProjectsList />
+
+        <section
+          aria-labelledby="starters-heading"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="starters-heading" className="label-micro">
+            Start from a starter
+          </h2>
+          <StarterGallery
+            onPick={(template) => {
+              setStarter(template);
+              setOpenDialog("new");
+            }}
+          />
+        </section>
       </main>
 
       <ProjectsCommandDialog
@@ -141,6 +219,7 @@ export const ProjectsView = () => {
       />
       <StartProjectDialog
         {...dialogProps("new")}
+        initialChoice={starter}
         onGenerate={() => setOpenDialog("generate")}
         onImport={() => setOpenDialog("import")}
       />

@@ -204,9 +204,9 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
         <StatusButton
           onClick={() => openSettings("models")}
           title="Change model"
-          className="text-ai hover:text-ai max-w-48"
+          className="max-w-48"
         >
-          <SparklesIcon className="size-3 shrink-0" />
+          <SparklesIcon className="text-ai size-3 shrink-0" />
           <span className="truncate">{getModelLabel(chatModel)}</span>
         </StatusButton>
       </div>
