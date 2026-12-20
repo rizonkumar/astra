@@ -22,6 +22,9 @@ import { ProjectStatusChip } from "./project-status-chip";
 import { RenameProjectDialog } from "./rename-project-dialog";
 
 const ROW_GRID =
+  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 md:grid-cols-[minmax(0,1fr)_7rem_8rem_auto]";
+/** With a Branch column, shown only once some project is on GitHub. */
+const ROW_GRID_BRANCH =
   "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 md:grid-cols-[minmax(0,1fr)_7rem_10rem_8rem_auto]";
 
 /** Re-renders every minute so relative times stay honest. */
@@ -41,25 +44,35 @@ const formatUpdated = (updatedAt: number, now: number) =>
 
 interface ProjectRowProps {
   project: Doc<"projects">;
+  showBranch: boolean;
   now: number;
   onRename: () => void;
   onDelete: () => void;
 }
 
-const ProjectRow = ({ project, now, onRename, onDelete }: ProjectRowProps) => {
+const ProjectRow = ({
+  project,
+  showBranch,
+  now,
+  onRename,
+  onDelete,
+}: ProjectRowProps) => {
   const projectHref = useProjectHref();
   const stack = stackLabel(project.template);
   const imported = project.importStatus !== undefined;
   return (
     <li
-      className={`group/row hover:bg-card focus-within:bg-card relative h-12 rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:h-14 ${ROW_GRID}`}
+      className={`group/row hover:bg-card focus-within:bg-card relative h-12 rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:h-14 ${showBranch ? ROW_GRID_BRANCH : ROW_GRID}`}
     >
       <div className="flex min-w-0 items-center gap-3">
         <span className="bg-sidebar group-hover/row:bg-muted flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast)">
           {imported ? (
-            getProjectIcon(project, "size-3.5")
+            getProjectIcon(project, "text-foreground size-3.5")
           ) : (
-            <StackMark template={project.template} className="size-3.5" />
+            <StackMark
+              template={project.template}
+              className="text-foreground size-3.5"
+            />
           )}
         </span>
         <Link
@@ -76,24 +89,28 @@ const ProjectRow = ({ project, now, onRename, onDelete }: ProjectRowProps) => {
       <span className="text-muted-foreground hidden truncate text-[13px] md:block">
         {stack ?? (imported ? "GitHub" : "Blank")}
       </span>
-      <span className="text-faint-foreground hidden min-w-0 items-center gap-1.5 font-mono text-[11.5px] md:flex">
-        {project.git ? (
-          <>
-            <GitBranchIcon
-              aria-hidden
-              className="size-3.5 shrink-0 stroke-[1.5]"
-            />
-            <span
-              className="truncate"
-              title={`${project.git.owner}/${project.git.repo}`}
-            >
-              {project.git.branch}
+      {showBranch && (
+        <span className="text-faint-foreground hidden min-w-0 items-center gap-1.5 font-mono text-[11.5px] md:flex">
+          {project.git ? (
+            <>
+              <GitBranchIcon
+                aria-hidden
+                className="size-3.5 shrink-0 stroke-[1.5]"
+              />
+              <span
+                className="truncate"
+                title={`${project.git.owner}/${project.git.repo}`}
+              >
+                {project.git.branch}
+              </span>
+            </>
+          ) : (
+            <span className="opacity-0 transition-opacity duration-(--duration-fast) group-hover/row:opacity-100">
+              Not on GitHub
             </span>
-          </>
-        ) : (
-          <span aria-label="Not connected to GitHub">—</span>
-        )}
-      </span>
+          )}
+        </span>
+      )}
       <time
         dateTime={new Date(project.updatedAt).toISOString()}
         title={new Date(project.updatedAt).toLocaleString()}
@@ -121,7 +138,6 @@ const ListSkeleton = () => (
           <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
         </div>
         <Skeleton className="hidden h-3 w-14 md:block" />
-        <Skeleton className="hidden h-3 w-20 md:block" />
         <Skeleton className="ml-auto h-3 w-16" />
         <span className="size-7" />
       </li>
@@ -137,10 +153,12 @@ export const ProjectsList = () => {
   const [deleting, setDeleting] = useState<Doc<"projects"> | null>(null);
 
   if (projects?.length === 0) return null;
+  const showBranch = projects?.some((project) => project.git) ?? false;
+  const grid = showBranch ? ROW_GRID_BRANCH : ROW_GRID;
 
   return (
     <section aria-labelledby="projects-heading" className="flex flex-col gap-2">
-      <div className={`h-6 ${ROW_GRID}`}>
+      <div className={`h-6 ${grid}`}>
         <h2 id="projects-heading" className="label-micro">
           Recent projects
           {projects ? (
@@ -150,7 +168,9 @@ export const ProjectsList = () => {
           ) : null}
         </h2>
         <span className="label-micro hidden md:block">Stack</span>
-        <span className="label-micro hidden md:block">Branch</span>
+        {showBranch && (
+          <span className="label-micro hidden md:block">Branch</span>
+        )}
         <span className="label-micro text-right">Updated</span>
         <span className="w-7" />
       </div>
@@ -163,6 +183,7 @@ export const ProjectsList = () => {
             <ProjectRow
               key={project._id}
               project={project}
+              showBranch={showBranch}
               now={now}
               onRename={() => setRenaming(project)}
               onDelete={() => setDeleting(project)}
