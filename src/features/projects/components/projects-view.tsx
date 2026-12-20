@@ -205,11 +205,21 @@ export const ProjectsView = () => {
         {gettingStarted.visible && (
           <GettingStarted
             onDismiss={gettingStarted.dismiss}
-            onPrompt={() =>
-              document
-                .querySelector<HTMLTextAreaElement>("#start-section textarea")
-                ?.focus()
-            }
+            projectCount={projects?.length ?? 0}
+            onPrompt={() => {
+              // One flow: step 3 hands off to the main prompt below.
+              const prompt = document.querySelector<HTMLTextAreaElement>(
+                "#start-section textarea",
+              );
+              prompt?.scrollIntoView({
+                block: "center",
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+                  .matches
+                  ? "auto"
+                  : "smooth",
+              });
+              prompt?.focus({ preventScroll: true });
+            }}
             onTemplate={() => setOpenDialog("new")}
             onOpenLocal={() => setOpenDialog("local")}
             onImport={() => setOpenDialog("import")}

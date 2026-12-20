@@ -73,6 +73,8 @@ export const get = query({
       completionModel: settings?.completionModel ?? null,
       autocompleteEnabled: settings?.autocompleteEnabled ?? true,
       preferredLayout: settings?.preferredLayout ?? "editor",
+      /** False until the user saves a layout (the default is assumed). */
+      preferredLayoutSaved: settings?.preferredLayout !== undefined,
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
       reasoningEfforts: settings?.reasoningEfforts ?? {},
       myRules: settings?.myRules ?? "",

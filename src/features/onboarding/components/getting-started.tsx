@@ -7,10 +7,10 @@ import {
   CodeXmlIcon,
   FolderOpenIcon,
   LayoutTemplateIcon,
-  PenLineIcon,
+  ArrowDownIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -108,7 +108,9 @@ const ModelDetail = () => {
     (model) => model.provider === "ollama" && model.available,
   );
   if (local.length > 0) {
-    const names = local.slice(0, 3).map((model) => model.label);
+    const names = local
+      .slice(0, 3)
+      .map((model) => model.id.replace(/:latest$/, ""));
     const more = local.length - names.length;
     return (
       <>
@@ -136,7 +138,7 @@ const LAYOUTS: {
   { value: "agent", label: "Agent", icon: BotIcon },
 ];
 
-const LayoutChoice = ({ onPicked }: { onPicked: () => void }) => {
+const LayoutChoice = () => {
   const { preferredLayout, setPreferredLayout } = usePreferredLayout();
   return (
     <div
@@ -152,10 +154,7 @@ const LayoutChoice = ({ onPicked }: { onPicked: () => void }) => {
             type="button"
             role="radio"
             aria-checked={selected}
-            onClick={() => {
-              onPicked();
-              void setPreferredLayout(option.value);
-            }}
+            onClick={() => void setPreferredLayout(option.value)}
             className={cn(
               "focus-visible:outline-ring flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:px-3.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
               selected
@@ -178,6 +177,8 @@ interface GettingStartedProps {
   onTemplate: () => void;
   onOpenLocal: () => void;
   onImport: () => void;
+  /** Step 3 is done once a project exists. */
+  projectCount: number;
 }
 
 /**
@@ -190,13 +191,42 @@ export const GettingStarted = ({
   onTemplate,
   onOpenLocal,
   onImport,
+  projectCount,
 }: GettingStartedProps) => {
   const { chatModel, setChatModel } = useAiSettings();
   const { data } = useAvailableModels();
-  const [layoutPicked, setLayoutPicked] = useState(false);
+  const settings = useQuery(api.settings.get);
   const modelReady = Boolean(
     data?.models.some((model) => model.ref === chatModel && model.available),
   );
+  const layoutSaved = settings?.preferredLayoutSaved ?? false;
+  const started = projectCount > 0;
+
+  if (modelReady && layoutSaved && started) {
+    return (
+      <section
+        aria-label="Getting started"
+        className="bg-sidebar animate-in fade-in-0 flex h-11 items-center gap-2.5 rounded-lg border pr-2 pl-4 duration-(--duration-normal) motion-reduce:animate-none sm:pl-5"
+      >
+        <span
+          aria-hidden
+          className="bg-foreground text-background flex size-5 items-center justify-center rounded-full"
+        >
+          <CheckIcon className="size-3 stroke-[2]" />
+        </span>
+        <p className="text-[13.5px] font-medium">You’re set up</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onDismiss}
+          className="text-muted-foreground hover:text-foreground ml-auto h-7 px-2 text-xs pointer-coarse:h-10"
+        >
+          Dismiss
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -238,12 +268,14 @@ export const GettingStarted = ({
           title="Pick a model"
           detail={<ModelDetail />}
         >
-          <ModelPicker
-            purpose="chat"
-            value={chatModel}
-            onChange={(ref) => void setChatModel(ref)}
-            compact
-          />
+          <div className="bg-background flex h-8 items-center rounded-md border px-1 pointer-coarse:h-10">
+            <ModelPicker
+              purpose="chat"
+              value={chatModel}
+              onChange={(ref) => void setChatModel(ref)}
+              plain
+            />
+          </div>
           <Button
             type="button"
             variant="ghost"
@@ -256,15 +288,15 @@ export const GettingStarted = ({
         </Step>
         <Step
           index={2}
-          done={layoutPicked}
+          done={layoutSaved}
           title="Choose your layout"
           detail="Where projects open: the Editor with the agent beside it, or the Agent view."
         >
-          <LayoutChoice onPicked={() => setLayoutPicked(true)} />
+          <LayoutChoice />
         </Step>
         <Step
           index={3}
-          done={false}
+          done={started}
           title="Start something"
           detail="Describe an app, start from a template, or bring code you have."
         >
@@ -274,7 +306,7 @@ export const GettingStarted = ({
             onClick={onPrompt}
             className="h-8 px-2.5 text-xs pointer-coarse:h-10"
           >
-            <PenLineIcon />
+            <ArrowDownIcon />
             Describe it
           </Button>
           <Tooltip>
