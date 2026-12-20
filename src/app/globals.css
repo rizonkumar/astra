@@ -546,6 +546,18 @@
   }
 }
 
+/* Interface size (Settings → Appearance): a zoom on the whole app. Zoom also
+   scales viewport units, so full-height frames divide it back out. */
+body {
+  zoom: var(--ui-zoom, 1);
+}
+.h-dvh {
+  height: calc(100dvh / var(--ui-zoom, 1));
+}
+.min-h-dvh {
+  min-height: calc(100dvh / var(--ui-zoom, 1));
+}
+
 /* Monochrome icon theme: the Symbols glyphs in the surrounding text colour.
    An icon can opt into a theme itself (Settings samples) with its own
    data-icon-theme. */

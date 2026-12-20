@@ -63,11 +63,14 @@ export const ICON_THEMES = [
 
 export type IconThemeId = (typeof ICON_THEMES)[number]["id"];
 
-/** Root font size: scales the app's rem-based text and spacing. */
+/**
+ * Interface size: a CSS zoom on <body>, so px- and rem-sized text, spacing
+ * and icons all scale together (steps of one pixel on 16).
+ */
 export const UI_SIZES = [
-  { id: "small", label: "Small", px: 15 },
-  { id: "default", label: "Default", px: 16 },
-  { id: "large", label: "Large", px: 17 },
+  { id: "small", label: "Small", zoom: 0.9375 },
+  { id: "default", label: "Default", zoom: 1 },
+  { id: "large", label: "Large", zoom: 1.0625 },
 ] as const;
 
 export type UiSizeId = (typeof UI_SIZES)[number]["id"];
@@ -129,5 +132,5 @@ export const APPEARANCE_CONFIG: AppearanceConfig = {
   kinds: toRecord(THEMES, (theme) => theme.kind),
   uiFonts: toRecord(UI_FONTS, (font) => font.css),
   codeFonts: toRecord(CODE_FONTS, (font) => font.css),
-  sizes: toRecord(UI_SIZES, (size) => size.px),
+  sizes: toRecord(UI_SIZES, (size) => size.zoom),
 };

@@ -106,8 +106,8 @@ export function applyAppearance(
     prefs.ligatures ? "normal" : '"liga" 0, "calt" 0',
   );
   style.setProperty("--editor-line-height", String(prefs.editorLineHeight));
-  const size = config.sizes[String(prefs.uiSize)];
-  if (size && size !== 16) style.fontSize = size + "px";
-  else style.removeProperty("font-size");
+  const zoom = config.sizes[String(prefs.uiSize)];
+  if (zoom && zoom !== 1) style.setProperty("--ui-zoom", String(zoom));
+  else style.removeProperty("--ui-zoom");
   return theme;
 }
