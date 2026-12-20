@@ -577,6 +577,8 @@ body {
    Hover and selection are a rounded fill inset from the panel edges, the
    same as the Agent sidebar rows (bg-muted, rounded-md, 8px inset). */
 .tree-row {
+  /* The hover fill below is absolutely placed: it must stay inside the row. */
+  position: relative;
   isolation: isolate;
   background-color: var(--sidebar);
 }
