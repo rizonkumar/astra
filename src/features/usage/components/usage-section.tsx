@@ -76,7 +76,7 @@ const useToday = () => {
 
 /* ───────────────────────────── Error boundary ───────────────────────────── */
 
-class UsageErrorBoundary extends Component<
+export class UsageErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean; attempt: number }
 > {
@@ -404,7 +404,7 @@ const Breakdown = ({ summary }: { summary: Summary }) => {
         />
       </div>
       <div className="bg-card edge-paper overflow-x-auto rounded-lg">
-        <table className="w-full min-w-[30rem] text-[13px] tabular-nums">
+        <table className="w-full min-w-[20rem] text-[13px] tabular-nums">
           <caption className="sr-only">
             Usage by {by}, sorted by {sort.key}
           </caption>
