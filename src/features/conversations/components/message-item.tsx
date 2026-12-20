@@ -30,7 +30,8 @@ import { useFeedbackStore } from "../store/use-feedback-store";
 import type { Message } from "../types";
 import { BranchRunCard } from "./branch-run-card";
 import { ChangedFilesCard, totalStats } from "./changed-files";
-import { ContextChip, snippetLabel } from "./context-chip";
+import { baseName, clashDirs } from "../lib/context-files";
+import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
 import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
@@ -45,6 +46,8 @@ import {
   WorkingRow,
 } from "./turn-rows";
 import { WorkLog } from "./work-log";
+
+const NO_PATHS: string[] = [];
 
 /** A small icon action in a message footer, with a tooltip. */
 const FooterAction = ({
@@ -141,6 +144,11 @@ export const UserMessage = ({ message }: { message: Message }) => {
   const context = message.context;
   const hasContext =
     context && (context.paths.length > 0 || context.snippets.length > 0);
+  const contextInfo = useContextFileInfo(
+    message.projectId,
+    context?.paths ?? NO_PATHS,
+  );
+  const contextDirs = clashDirs(context?.paths ?? NO_PATHS);
 
   return (
     <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
@@ -161,16 +169,22 @@ export const UserMessage = ({ message }: { message: Message }) => {
           className="flex max-w-[85%] flex-wrap justify-end gap-1"
         >
           {context?.paths.map((path) => (
-            <li key={path}>
-              <ContextChip kind="file" label={path} title={path} />
+            <li key={path} className="min-w-0">
+              <ContextChip
+                kind="file"
+                path={path}
+                label={baseName(path)}
+                dir={contextDirs.get(path)}
+                info={contextInfo.get(path)}
+              />
             </li>
           ))}
           {context?.snippets.map((snippet, index) => (
-            <li key={index}>
+            <li key={index} className="min-w-0">
               <ContextChip
                 kind="snippet"
+                path={snippet.path}
                 label={snippetLabel(snippet)}
-                title={`Selection in ${snippet.path}`}
               />
             </li>
           ))}

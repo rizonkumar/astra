@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import {
   ArrowUpIcon,
   AtSignIcon,
@@ -10,15 +9,16 @@ import {
   ClockIcon,
   ImageIcon,
   ListChecksIcon,
+  SearchIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
 import {
-  useDeferredValue,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -56,7 +56,6 @@ import {
 } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
-import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { MAX_ATTACHMENTS } from "../../../../convex/lib/attachments";
 import {
@@ -66,6 +65,7 @@ import {
 } from "../constants";
 import { useImageAttachments } from "../hooks/use-image-attachments";
 import { ACCEPT_IMAGES } from "../lib/attachments";
+import { baseName, clashDirs } from "../lib/context-files";
 import { useComposerStore } from "../store/use-composer-store";
 import {
   AGENT_MODES,
@@ -80,7 +80,14 @@ import {
   ToolsWarning,
   VisionWarning,
 } from "./composer-attachments";
-import { ContextChip, snippetLabel } from "./context-chip";
+import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
+import {
+  ContextPicker,
+  optionId,
+  useContextPickerOptions,
+  type PickerOption,
+} from "./context-picker";
+import { ContextRow, type ContextItem } from "./context-row";
 import { QuestionsCard } from "./questions-card";
 import { RulesIndicator } from "./rules-indicator";
 import { McpApprovalCard } from "@/features/mcp/components/mcp-approval-card";
@@ -168,13 +175,6 @@ const pickToolModel = (models: AvailableModelsResponse | null) => {
 const hasFiles = (event: DragEvent) =>
   event.dataTransfer.types.includes("Files");
 
-const splitPath = (path: string) => {
-  const index = path.lastIndexOf("/");
-  return index === -1
-    ? { dir: "", name: path }
-    : { dir: path.slice(0, index + 1), name: path.slice(index + 1) };
-};
-
 /**
  * The prompt input shared by both layouts: a raised box with the context
  * chips, the auto-growing input, and a bottom row of + (files, images), the
@@ -205,7 +205,10 @@ export const Composer = ({
     start: number;
     query: string;
   } | null>(null);
+  /** The picker opened from "Add context": its own search text. */
+  const [browsing, setBrowsing] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [queue, setQueue] = useState<QueuedMessage[]>([]);
   const [queueThread, setQueueThread] = useState(threadId);
@@ -215,6 +218,10 @@ export const Composer = ({
   }
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Set synchronously, so a second Enter (or Enter + click) before React
+  // re-renders can't send the same message twice.
+  const inFlight = useRef(false);
   const images = useImageAttachments(projectId);
   const { data: availableModels } = useAvailableModels();
   const listId = useId();
@@ -272,14 +279,6 @@ export const Composer = ({
       !message.questions.answers,
   );
 
-  const search = useDeferredValue(mention?.query ?? "");
-  const matches = useQuery(
-    api.conversations.mentionableFiles,
-    mention && search ? { projectId, search } : "skip",
-  );
-  const options = (matches ?? []).filter((path) => !paths.includes(path));
-  const menuOpen = mention !== null;
-
   useEffect(() => {
     void useComposerStore.persist.rehydrate();
   }, []);
@@ -322,6 +321,28 @@ export const Composer = ({
       ? activeFilePath
       : null;
 
+  const menuOpen = mention !== null || browsing !== null;
+  const pickerQuery = mention?.query ?? browsing ?? "";
+  const attached = useMemo(
+    () => (activeFile ? [activeFile, ...paths] : paths),
+    [activeFile, paths],
+  );
+  const { options, loading: optionsLoading } = useContextPickerOptions({
+    projectId,
+    open: menuOpen,
+    query: pickerQuery,
+    attached: paths,
+    activeFilePath,
+  });
+  const activeOption =
+    options.length > 0 ? Math.min(highlight, options.length - 1) : -1;
+
+  const fileInfo = useContextFileInfo(projectId, attached);
+  const chipDirs = clashDirs([
+    ...attached,
+    ...snippets.map((snippet) => snippet.path),
+  ]);
+
   const text = value.trim();
   const visionBlocked = images.images.length > 0 && !supportsVision(modelRef);
   // Agent and Plan mode work through tools; some local models have none.
@@ -342,40 +363,84 @@ export const Composer = ({
     if (found?.query !== mention?.query) setHighlight(0);
   };
 
-  const pickMention = (path: string) => {
-    if (!mention) return;
-    const caret = mention.start + 1 + mention.query.length;
-    const next = value.slice(0, mention.start) + value.slice(caret);
-    setValue(next);
+  const addPaths = (added: string[]) =>
     setPaths((current) =>
-      current.includes(path)
-        ? current
-        : [...current, path].slice(-MAX_CONTEXT_PATHS),
+      [...current, ...added.filter((path) => !current.includes(path))].slice(
+        -MAX_CONTEXT_PATHS,
+      ),
     );
+
+  const closePicker = () => {
     setMention(null);
+    setBrowsing(null);
+  };
+
+  const pickOption = (option: PickerOption) => {
+    if (option.kind === "file") addPaths([option.result.file.path]);
+    if (option.kind === "tabs") addPaths(option.paths);
+    if (option.kind === "selection") {
+      setSnippets((current) =>
+        [...current, toSnippet(option.snippet)].slice(-MAX_CONTEXT_SNIPPETS),
+      );
+    }
+    // Typed "@query" is replaced by the chip.
+    let caret: number | null = null;
+    if (mention) {
+      const end = mention.start + 1 + mention.query.length;
+      setValue(value.slice(0, mention.start) + value.slice(end));
+      caret = mention.start;
+    }
+    closePicker();
     requestAnimationFrame(() => {
       textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(mention.start, mention.start);
+      if (caret !== null) textareaRef.current?.setSelectionRange(caret, caret);
     });
   };
 
-  const openMention = () => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    const caret = textarea.selectionStart;
-    const needsSpace = caret > 0 && !/\s/.test(value[caret - 1] ?? "");
-    const insert = `${needsSpace ? " " : ""}@`;
-    const next = value.slice(0, caret) + insert + value.slice(caret);
-    setValue(next);
-    setMention({ start: caret + insert.length - 1, query: "" });
-    requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(caret + insert.length, caret + insert.length);
-    });
+  const openPicker = () => {
+    setMention(null);
+    setBrowsing("");
+    setHighlight(0);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  };
+
+  /** Arrows, Enter/Tab and Escape for whichever input drives the picker. */
+  const handlePickerKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (!menuOpen) return false;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      const fromSearch = browsing !== null;
+      closePicker();
+      if (fromSearch) textareaRef.current?.focus();
+      return true;
+    }
+    if (options.length === 0) return false;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = (activeOption + step + options.length) % options.length;
+      setHighlight(next);
+      document
+        .getElementById(optionId(listId, next))
+        ?.scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    const mod = event.metaKey || event.ctrlKey;
+    if (
+      (event.key === "Enter" && !mod && !event.shiftKey) ||
+      (event.key === "Tab" && !event.shiftKey)
+    ) {
+      event.preventDefault();
+      if (!event.repeat) pickOption(options[activeOption]);
+      return true;
+    }
+    return false;
   };
 
   const submit = async () => {
-    if (!canSend) return;
+    if (!canSend || inFlight.current) return;
+    inFlight.current = true;
     const contextPaths = activeFile ? [activeFile, ...paths] : paths;
     const context =
       contextPaths.length || snippets.length
@@ -414,6 +479,7 @@ export const Composer = ({
         images.release(sent.images.map((image) => image.key));
       }
     } finally {
+      inFlight.current = false;
       setSending(false);
       textareaRef.current?.focus();
     }
@@ -423,26 +489,7 @@ export const Composer = ({
     if (event.nativeEvent.isComposing) return;
     const mod = event.metaKey || event.ctrlKey;
 
-    if (menuOpen) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMention(null);
-        return;
-      }
-      if (options.length > 0) {
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          setHighlight((i) => (i + step + options.length) % options.length);
-          return;
-        }
-        if ((event.key === "Enter" && !mod) || event.key === "Tab") {
-          event.preventDefault();
-          pickMention(options[Math.min(highlight, options.length - 1)]);
-          return;
-        }
-      }
-    }
+    if (mention && handlePickerKey(event)) return;
 
     // ⌘. (customisable) or ⇧Tab cycles Agent → Ask → Plan.
     if (
@@ -456,7 +503,8 @@ export const Composer = ({
     }
     if (event.key === "Enter" && (mod || !event.shiftKey)) {
       event.preventDefault();
-      void submit();
+      // A held Enter repeats; only the first press sends.
+      if (!event.repeat) void submit();
     }
   };
 
@@ -468,8 +516,55 @@ export const Composer = ({
   };
 
   const roomy = density === "roomy";
-  const hasChips =
-    activeFile !== null || paths.length > 0 || snippets.length > 0;
+  const contextItems: ContextItem[] = [
+    ...(activeFile
+      ? [
+          {
+            key: `auto:${activeFile}`,
+            chip: (
+              <ContextChip
+                kind="file"
+                path={activeFile}
+                label={baseName(activeFile)}
+                dir={chipDirs.get(activeFile)}
+                info={fileInfo.get(activeFile)}
+                auto
+                onPin={() => addPaths([activeFile])}
+                onRemove={() => setDismissedActive(activeFile)}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...paths.map((path) => ({
+      key: `path:${path}`,
+      chip: (
+        <ContextChip
+          kind="file"
+          path={path}
+          label={baseName(path)}
+          dir={chipDirs.get(path)}
+          info={fileInfo.get(path)}
+          onRemove={() =>
+            setPaths((current) => current.filter((p) => p !== path))
+          }
+        />
+      ),
+    })),
+    ...snippets.map((snippet, index) => ({
+      key: `snippet:${index}:${snippet.path}`,
+      chip: (
+        <ContextChip
+          kind="snippet"
+          path={snippet.path}
+          label={snippetLabel(snippet)}
+          onRemove={() =>
+            setSnippets((current) => current.filter((_, i) => i !== index))
+          }
+        />
+      ),
+    })),
+  ];
 
   const placeholder = running
     ? "Queue a follow-up…"
@@ -569,98 +664,68 @@ export const Composer = ({
           </div>
         )}
         {menuOpen && (
-          <div
+          <ContextPicker
             id={listId}
-            role="listbox"
-            aria-label="Files to attach"
-            className="bg-popover border-border shadow-overlay absolute right-0 bottom-full left-0 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border p-1"
-          >
-            {!search ? (
-              <p className="text-muted-foreground px-2 py-1.5 text-xs">
-                Type to search files in this project
-              </p>
-            ) : matches === undefined ? (
-              <p className="text-muted-foreground px-2 py-1.5 text-xs">
-                Searching…
-              </p>
-            ) : options.length === 0 ? (
-              <p className="text-muted-foreground px-2 py-1.5 text-xs">
-                No matching files
-              </p>
-            ) : (
-              options.map((path, index) => {
-                const { dir, name } = splitPath(path);
-                return (
-                  <div
-                    key={path}
-                    id={`${listId}-${index}`}
-                    role="option"
-                    aria-selected={index === highlight}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                      pickMention(path);
+            options={options}
+            loading={optionsLoading}
+            query={pickerQuery}
+            highlight={activeOption}
+            onHighlight={setHighlight}
+            onPick={pickOption}
+            className="absolute right-0 bottom-full left-0 z-20 mb-1.5"
+            search={
+              browsing !== null && (
+                <div className="border-border flex h-9 items-center gap-2 border-b px-2.5">
+                  <SearchIcon
+                    aria-hidden
+                    className="text-faint-foreground size-3.5 shrink-0"
+                  />
+                  <input
+                    ref={searchRef}
+                    value={browsing}
+                    role="combobox"
+                    aria-label="Search files to add as context"
+                    aria-autocomplete="list"
+                    aria-expanded
+                    aria-controls={listId}
+                    aria-activedescendant={
+                      activeOption >= 0
+                        ? optionId(listId, activeOption)
+                        : undefined
+                    }
+                    placeholder="Search files…"
+                    onChange={(event) => {
+                      setBrowsing(event.target.value);
+                      setHighlight(0);
                     }}
-                    onMouseEnter={() => setHighlight(index)}
-                    className={cn(
-                      "flex min-h-7 cursor-default items-center gap-1 truncate rounded-xs px-2 font-mono text-xs pointer-coarse:min-h-10",
-                      index === highlight && "bg-muted",
-                    )}
-                  >
-                    <span className="text-foreground">{name}</span>
-                    <span className="text-muted-foreground truncate">
-                      {dir}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      handlePickerKey(event);
+                    }}
+                    onBlur={(event) => {
+                      // The toggle closes it itself; closing here would reopen it.
+                      const next = event.relatedTarget as HTMLElement | null;
+                      if (next?.closest("[data-context-add]")) return;
+                      setBrowsing(null);
+                    }}
+                    className="placeholder:text-faint-foreground min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+                  />
+                </div>
+              )
+            }
+          />
         )}
 
-        {hasChips && (
-          <ul
-            aria-label="Attached context"
-            className="flex flex-wrap items-center gap-1 px-2.5 pt-2.5"
-          >
-            {activeFile && (
-              <li>
-                <ContextChip
-                  kind="file"
-                  label={splitPath(activeFile).name}
-                  title={activeFile}
-                  note="current"
-                  onRemove={() => setDismissedActive(activeFile)}
-                />
-              </li>
-            )}
-            {paths.map((path) => (
-              <li key={path}>
-                <ContextChip
-                  kind="file"
-                  label={splitPath(path).name}
-                  title={path}
-                  onRemove={() =>
-                    setPaths((current) => current.filter((p) => p !== path))
-                  }
-                />
-              </li>
-            ))}
-            {snippets.map((snippet, index) => (
-              <li key={`${snippet.path}-${index}`}>
-                <ContextChip
-                  kind="snippet"
-                  label={snippetLabel(snippet)}
-                  title={`Selection in ${snippet.path}`}
-                  onRemove={() =>
-                    setSnippets((current) =>
-                      current.filter((_, i) => i !== index),
-                    )
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <ContextRow
+          items={contextItems}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
+          compactButton={contextItems.length > 0}
+          pickerOpen={browsing !== null}
+          onAddContext={() =>
+            browsing !== null ? closePicker() : openPicker()
+          }
+        />
 
         {images.images.length > 0 && (
           <ComposerImages images={images.images} onRemove={images.remove} />
@@ -688,11 +753,11 @@ export const Composer = ({
           value={value}
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={menuOpen}
-          aria-controls={menuOpen ? listId : undefined}
+          aria-expanded={mention !== null}
+          aria-controls={mention ? listId : undefined}
           aria-activedescendant={
-            menuOpen && options.length > 0
-              ? `${listId}-${Math.min(highlight, options.length - 1)}`
+            mention && activeOption >= 0
+              ? optionId(listId, activeOption)
               : undefined
           }
           onChange={(event) => {
@@ -729,7 +794,7 @@ export const Composer = ({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Add context"
+                aria-label="Attach files or images"
                 className="text-muted-foreground hover:text-foreground rounded-full"
               >
                 <PlusIcon />
@@ -741,7 +806,7 @@ export const Composer = ({
               className="w-56"
               onCloseAutoFocus={(event) => event.preventDefault()}
             >
-              <DropdownMenuItem onSelect={() => openMention()}>
+              <DropdownMenuItem onSelect={() => openPicker()}>
                 <AtSignIcon />
                 Files and folders
                 <DropdownMenuShortcut>@</DropdownMenuShortcut>
