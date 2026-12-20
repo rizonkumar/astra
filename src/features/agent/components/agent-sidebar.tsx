@@ -76,6 +76,7 @@ import { useNow } from "../hooks/use-now";
 import { shortRelativeTime, timeBucket } from "../lib/relative-time";
 import { agentHref, editorHref } from "../lib/routes";
 import {
+  isNeedsYou,
   useIsUnread,
   useThreadBoard,
   type BoardThread,
@@ -1052,9 +1053,7 @@ export const AgentSidebar = ({
     () => new Map((board ?? []).map((t) => [t._id, t])),
     [board],
   );
-  const reviewCount =
-    board?.filter((t) => t.state === "review" || t.state === "needs_you")
-      .length ?? 0;
+  const reviewCount = board?.filter((t) => isNeedsYou(t.state)).length ?? 0;
 
   const newThreadProject = activeProjectId ?? projects?.[0]?._id;
   const query = search.trim();
@@ -1348,9 +1347,7 @@ export const AgentSidebarRail = ({
   const projects = useQuery(api.projects.get);
   const board = useThreadBoard();
   const newThreadProject = activeProjectId ?? projects?.[0]?._id;
-  const reviewCount =
-    board?.filter((t) => t.state === "review" || t.state === "needs_you")
-      .length ?? 0;
+  const reviewCount = board?.filter((t) => isNeedsYou(t.state)).length ?? 0;
 
   return (
     <div className="bg-sidebar text-sidebar-foreground flex h-full w-12 flex-col items-center gap-1 py-2">

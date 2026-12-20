@@ -18,24 +18,28 @@ export type BoardThread = NonNullable<
 /** Recent threads with live state; undefined while loading. */
 export const useThreadBoard = () => useQuery(api.threadBoard.board);
 
-/** Board columns, in order. "Needs you" waits on the user, like a review. */
+/**
+ * Board columns, in order. "Needs you" is everything waiting on the user: a
+ * question, changes to review, or a run that failed or stopped. Settling a
+ * thread moves it to Done.
+ */
 export const COLUMNS = [
   { id: "running", label: "Running", states: ["working"] },
   {
     id: "review",
-    label: "Waiting for review",
-    states: ["needs_you", "review"],
+    label: "Needs you",
+    states: ["needs_you", "review", "failed", "interrupted", "stopped"],
   },
-  {
-    id: "done",
-    label: "Done",
-    states: ["done", "failed", "interrupted", "stopped"],
-  },
+  { id: "done", label: "Done", states: ["done"] },
 ] as const satisfies {
   id: string;
   label: string;
   states: readonly ThreadState[];
 }[];
+
+/** States that wait on the user: the "Needs you" column and the Review count. */
+export const isNeedsYou = (state: ThreadState) =>
+  (COLUMNS[1].states as readonly ThreadState[]).includes(state);
 
 export const STATE_LABEL: Record<ThreadState, string> = {
   working: "Working…",

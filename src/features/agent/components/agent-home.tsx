@@ -120,9 +120,12 @@ const FilterPill = ({
             : "text-muted-foreground hover:text-foreground",
         )}
       >
-        <span className="shrink-0">{label}</span>
+        <span className="shrink-0">
+          {label}
+          {active && ":"}
+        </span>
         {active && (
-          <span className="truncate font-medium">: {current?.label}</span>
+          <span className="truncate font-medium">{current?.label}</span>
         )}
         <ChevronDownIcon className="size-3.5 shrink-0" />
       </DropdownMenuTrigger>
@@ -472,7 +475,7 @@ const LANE_ICONS: Record<ColumnId, ReactNode> = {
 
 const LANE_EMPTY: Record<ColumnId, string> = {
   running: "Nothing running",
-  review: "Nothing waiting for review",
+  review: "Nothing needs you",
   done: "Nothing done yet",
 };
 
@@ -740,10 +743,19 @@ export const AgentHome = () => {
             </div>
           ) : layout === "board" ? (
             <div
-              className={cn(
-                "grid gap-3 md:min-h-0 md:flex-1",
-                columns.length === 3 && "md:grid-cols-3",
-              )}
+              className="grid gap-3 md:min-h-0 md:flex-1 md:[grid-template-columns:var(--lanes)]"
+              style={
+                {
+                  // An empty lane shrinks so the busy ones get the room.
+                  "--lanes": columns
+                    .map((column) =>
+                      threads.some((t) => columnOf(t) === column.id)
+                        ? "minmax(0,1fr)"
+                        : "minmax(0,13rem)",
+                    )
+                    .join(" "),
+                } as React.CSSProperties
+              }
             >
               {columns.map((column) => {
                 const items = threads.filter((t) => columnOf(t) === column.id);
