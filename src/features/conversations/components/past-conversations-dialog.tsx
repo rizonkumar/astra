@@ -54,7 +54,11 @@ export const PastConversationsDialog = ({
     >
       <CommandInput placeholder="Search conversations…" />
       <CommandList>
-        <CommandEmpty>No conversations found.</CommandEmpty>
+        <CommandEmpty>
+          {listed.length === 0
+            ? "No conversations yet. Start one from the composer."
+            : "No conversations match."}
+        </CommandEmpty>
         <CommandGroup heading="Conversations">
           {listed.map((thread) => (
             <CommandItem
