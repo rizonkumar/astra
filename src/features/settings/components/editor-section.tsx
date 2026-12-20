@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { MINIMAP_CHOICES } from "@/features/editor/lib/minimap-options";
 import {
   AUTOCOMPLETE_DELAY_RANGE,
   FONT_SIZE_RANGE,
@@ -18,18 +19,13 @@ import {
 
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
-type Toggle = "wordWrap" | "minimap" | "lineNumbers";
+type Toggle = "wordWrap" | "lineNumbers";
 
 const TOGGLES: { key: Toggle; label: string; description: string }[] = [
   {
     key: "wordWrap",
     label: "Word wrap",
     description: "Wrap long lines at the editor's edge (⌥Z).",
-  },
-  {
-    key: "minimap",
-    label: "Minimap",
-    description: "A zoomed-out overview of the file on the right.",
   },
   {
     key: "lineNumbers",
@@ -47,6 +43,9 @@ export const EditorSection = () => {
         tabSize,
         wordWrap,
         minimap,
+        minimapSlider,
+        minimapRender,
+        minimapSize,
         lineNumbers,
         autocompleteDelay,
       }) => ({
@@ -54,6 +53,9 @@ export const EditorSection = () => {
         tabSize,
         wordWrap,
         minimap,
+        minimapSlider,
+        minimapRender,
+        minimapSize,
         lineNumbers,
         autocompleteDelay,
       }),
@@ -155,6 +157,53 @@ export const EditorSection = () => {
               checked={prefs[key]}
               onCheckedChange={() => togglePreference(key)}
             />
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup title="Minimap">
+        <SettingsRow
+          label="Show minimap"
+          description="A zoomed-out sketch of the file on the editor's right edge. Hidden on narrow screens."
+          htmlFor="settings-editor-minimap"
+          keywords="minimap overview scrollbar"
+          inline
+        >
+          <Switch
+            id="settings-editor-minimap"
+            checked={prefs.minimap}
+            onCheckedChange={() => togglePreference("minimap")}
+          />
+        </SettingsRow>
+        {MINIMAP_CHOICES.map(({ key, label, description, options }) => (
+          <SettingsRow
+            key={key}
+            label={label}
+            description={description}
+            keywords="minimap"
+            inline
+          >
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              aria-label={`Minimap: ${label}`}
+              disabled={!prefs.minimap}
+              value={prefs[key]}
+              onValueChange={(value) =>
+                value && setPreference(key, value as never)
+              }
+            >
+              {options.map((option) => (
+                <ToggleGroupItem
+                  key={option.value}
+                  value={option.value}
+                  className="px-2.5 text-xs pointer-coarse:h-10"
+                >
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </SettingsRow>
         ))}
       </SettingsGroup>

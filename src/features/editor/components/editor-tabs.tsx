@@ -43,6 +43,7 @@ import {
   type GroupActions,
 } from "../hooks/use-editor";
 import type { GroupIndex } from "../store/use-editor-store";
+import { EditorMoreMenu } from "./editor-more-menu";
 
 interface TabProps {
   fileId: Id<"files">;
@@ -357,6 +358,7 @@ export const EditorTabs = ({
 
   const isLast = group === groupCount - 1;
   const showSplit = canSplit && isLast && openTabs.length > 0;
+  const showMore = openTabs.length > 0;
 
   return (
     // The bar's bottom hairline is an inset shadow, so the active tab's
@@ -398,8 +400,9 @@ export const EditorTabs = ({
           className="tab-fade tab-fade-end"
         />
       </div>
-      {(showSplit || trailing) && (
+      {(showSplit || showMore || trailing) && (
         <div className="flex shrink-0 items-center gap-0.5 px-1">
+          {showMore && <EditorMoreMenu onCloseAll={actions.closeAllTabs} />}
           {showSplit &&
             (groupCount > 1 ? (
               <IconButton label="Close split" onClick={actions.joinGroups}>
@@ -414,7 +417,7 @@ export const EditorTabs = ({
                 <Columns2Icon />
               </IconButton>
             ))}
-          {showSplit && trailing && (
+          {(showSplit || showMore) && trailing && (
             <span aria-hidden className="bg-border mx-1 h-4 w-px" />
           )}
           {trailing}

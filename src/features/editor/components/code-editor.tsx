@@ -42,6 +42,7 @@ import {
   registerLineEndingConverter,
   useLineEndings,
 } from "../store/use-line-endings";
+import { EditorContextMenu } from "./editor-context-menu";
 
 interface CodeEditorProps {
   group: GroupIndex;
@@ -309,5 +310,9 @@ export const CodeEditor = ({
     });
   }, [value, canSyncRemote, fileId]);
 
-  return <div ref={containerRef} className="size-full overflow-hidden" />;
+  return (
+    <EditorContextMenu viewRef={viewRef}>
+      <div ref={containerRef} className="size-full overflow-hidden" />
+    </EditorContextMenu>
+  );
 };

@@ -515,8 +515,9 @@ const ACTION_LIST = [
   },
   {
     id: "editor.toggleMinimap",
-    label: "Toggle minimap",
-    category: "Editor",
+    label: "Toggle Minimap",
+    category: "View",
+    keywords: ["overview", "scrollbar"],
     run: () => preferences().togglePreference("minimap"),
   },
   {
