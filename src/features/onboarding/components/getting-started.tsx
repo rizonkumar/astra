@@ -90,7 +90,9 @@ const Step = ({
         {title}
         {done && <span className="sr-only"> (done)</span>}
       </p>
-      <p className="text-muted-foreground text-[13px] leading-5">{detail}</p>
+      <div className="text-muted-foreground text-[13px] leading-5">
+        {detail}
+      </div>
     </div>
     <div className="col-start-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:justify-end">
       {children}
