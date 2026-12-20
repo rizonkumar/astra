@@ -3,10 +3,22 @@
 import { useState } from "react";
 import Link from "next/link";
 import { formatDistanceToNowStrict } from "date-fns";
-import { AlertCircleIcon, CloudCheckIcon, Loader2Icon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  CloudCheckIcon,
+  InfoIcon,
+  Loader2Icon,
+} from "lucide-react";
+import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
 import { LogoMark } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -23,6 +35,7 @@ import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
 import { cn } from "@/lib/utils";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
 import { ProjectMenu } from "./project-menu";
@@ -90,12 +103,6 @@ const getSaveStatus = (project: Doc<"projects">) => {
       label: project.importError ?? "Import failed",
     };
   }
-  if (project.importStatus === "completed" && project.importError) {
-    return {
-      icon: <AlertCircleIcon className="text-warning" />,
-      label: project.importError,
-    };
-  }
   if (project.exportStatus === "exporting") {
     return {
       icon: <Loader2Icon className="animate-spin" />,
@@ -108,7 +115,66 @@ const getSaveStatus = (project: Doc<"projects">) => {
   };
 };
 
+/**
+ * A finished import that left files out (too large, past the limit). Not an
+ * error: a neutral note whose popover explains it and lets the user dismiss it.
+ */
+const PartialImportNote = ({
+  project,
+  note,
+}: {
+  project: Doc<"projects">;
+  note: string;
+}) => {
+  const dismissNote = useMutation(api.localImport.dismissNote);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Partial import: ${note}`}
+              className="text-muted-foreground hover:text-foreground hover:bg-muted data-[state=open]:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) [&_svg]:size-4 [&_svg]:stroke-[1.5]"
+            >
+              <InfoIcon />
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Partial import · details</TooltipContent>
+      </Tooltip>
+      <PopoverContent align="start" className="w-72 text-[13px]">
+        <p className="font-medium">Partial import</p>
+        <p className="text-muted-foreground mt-1">{note}</p>
+        <p className="text-muted-foreground mt-2">
+          Everything else was imported. Skipped files stay in the source; add
+          them yourself if you need them.
+        </p>
+        <div className="mt-3 flex justify-end">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setOpen(false);
+              dismissNote({ projectId: project._id }).catch(() =>
+                toast.error("Couldn't dismiss the note"),
+              );
+            }}
+          >
+            Dismiss
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
 const SaveStatus = ({ project }: { project: Doc<"projects"> }) => {
+  if (project.importStatus === "completed" && project.importError) {
+    return <PartialImportNote project={project} note={project.importError} />;
+  }
   const status = getSaveStatus(project);
 
   return (

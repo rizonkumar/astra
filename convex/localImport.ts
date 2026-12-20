@@ -115,6 +115,22 @@ export const finish = mutation({
   },
 });
 
+/**
+ * Clears a finished import's "Partial import" note (local folder or GitHub)
+ * once the user has read it. A failed or running import keeps its status.
+ */
+export const dismissNote = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    if (project.importStatus !== "completed") return;
+    await ctx.db.patch(args.projectId, {
+      importStatus: undefined,
+      importError: undefined,
+    });
+  },
+});
+
 /** Files changed on disk per call during folder sync (same cap as a batch). */
 const MAX_SYNC_CHANGES = MAX_ENTRIES_PER_BATCH;
 

@@ -211,3 +211,28 @@ describe("localImport.finish", () => {
     });
   });
 });
+
+describe("localImport.dismissNote", () => {
+  it("clears a partial-import note for the owner only", async () => {
+    const env = setup();
+    const projectId = await create(env);
+    await env.asOwner.mutation(api.localImport.finish, {
+      projectId,
+      skipped: "Skipped files: 2 too large to import.",
+    });
+    await expect(
+      env.asStranger.mutation(api.localImport.dismissNote, { projectId }),
+    ).rejects.toThrow("Unauthorized");
+    await env.asOwner.mutation(api.localImport.dismissNote, { projectId });
+    const project = await getDoc(env, projectId);
+    expect(project?.importStatus).toBeUndefined();
+    expect(project?.importError).toBeUndefined();
+  });
+
+  it("leaves an import that is still running alone", async () => {
+    const env = setup();
+    const projectId = await create(env);
+    await env.asOwner.mutation(api.localImport.dismissNote, { projectId });
+    expect((await getDoc(env, projectId))?.importStatus).toBe("importing");
+  });
+});
