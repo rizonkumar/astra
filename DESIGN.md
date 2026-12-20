@@ -18,6 +18,8 @@ Dark graphite instrument panel. Surfaces are near-black with a faint cool cast; 
 
 Light mode exists (paper-grey, same roles) but dark is the default and the hero.
 
+**Themes.** Flint Dark and Flint Light are the default and stay monochrome; every rule in this file describes them. Settings → Appearance also offers user-selected colour themes (GitHub, One Dark, Dracula, Nord, Solarized, Tokyo Night, Catppuccin, Monokai, Night Owl, Rosé Pine). They are the user's personal choice and may bring colour to the whole UI: their own primary, accents and syntax palette. Structure does not change with the theme: the same roles, radii, spacing and quiet filled active states apply in every theme (see §4.1).
+
 ### Active state — quiet fills, no stripes
 
 Active and selected things (sidebar rows, file-tree rows, editor tabs, activity-bar items, segmented-control segments, nav items) are shown with a **filled surface step** — one tone lighter than their container, `rounded-md`, optionally a faint shadow on raised pills. **No accent lines**: no left borders, no underlines, no top/bottom stripes on active items, and no decorative short rules on cards or section headings. (The earlier "keel" line was dropped in v1.2 — the owner found it read as AI-generated.)
@@ -30,7 +32,9 @@ Active and selected things (sidebar rows, file-tree rows, editor tabs, activity-
 | UI / body          | **IBM Plex Sans** (400/500/600)   | All app chrome. 13px base inside the IDE, 15px on landing/dashboard.                            |
 | Code / micro-label | **JetBrains Mono** (400/500)      | Editor, terminal, kbd, file paths, model ids, and `.label-micro` (10–11px, uppercase, +0.08em). |
 
-Never Inter / Poppins / Roboto / system-ui as a visible face. Load via `next/font/google` in `src/app/layout.tsx` and expose `--font-display`, `--font-sans`, `--font-mono`.
+Never Inter / Poppins / Roboto / system-ui as a visible face in Flint's defaults. Load via `next/font/google` in `src/app/fonts.ts`; the variable classes sit on `<html>`.
+
+Users may pick another interface font (Geist, Inter, System UI or any installed family) and code font (Geist Mono, Fira Code, IBM Plex Mono, SF Mono / Menlo, Cascadia Code or any installed family) in Settings → Appearance. `--font-sans` and `--font-mono` read `--ui-font` / `--code-font`, which the appearance script sets on `<html>`. Only the defaults are preloaded; other web fonts declare `@font-face` with `preload: false`, so their files download only once chosen. Ligatures (`--code-ligatures`), editor line height (`--editor-line-height`) and interface size (`--ui-zoom`, a zoom on `<body>`; `.h-dvh` divides it back out) are user settings too.
 
 **Scale** (ratio 1.2, base 13px app / 15px marketing): 11 · 13 · 15 · 18 · 22 · 27 · 32 · 48 (landing hero clamps 40→72). Use `tabular-nums` for counts, timestamps, sizes.
 
@@ -56,7 +60,22 @@ Dark (default):
 | `--warning`            | `oklch(0.76 0.13 55)`  | ember orange; never yellow or amber                                     |
 | `--destructive`        | `oklch(0.66 0.19 25)`  |                                                                         |
 
-Hierarchy is tonal: canvas → panel → raised → overlay, each a visible lightness step, so fewer borders are needed. Text has three tiers (foreground, muted, faint). Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere.
+Hierarchy is tonal: canvas → panel → raised → overlay, each a visible lightness step, so fewer borders are needed. Text has three tiers (foreground, muted, faint). Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere in Flint's own themes.
+
+These values are the Flint themes in `src/lib/themes/palettes/flint.ts`; `globals.css` keeps the same values on `:root` / `.dark` as the no-JavaScript fallback. Mix tints with `color-mix(in oklab, …)`, not `in oklch`: Chrome treats the hue of a near-grey colour as powerless in oklch and renders the mix pink.
+
+### 4.1 Colour themes
+
+Each theme is one typed `ThemeDefinition` in `src/lib/themes/palettes/`: `ui` (every token in the table above plus `secondary`, `input`, `message`, `diffAdd`, `diffDel`), `syntax` (13 roles → `--syn-*`) and `ansi` (16 terminal colours → `--ansi-*`). `src/app/layout.tsx` renders all of them once as CSS keyed by `:root[data-theme="…"]`; the pre-paint script in `<head>` (`src/lib/appearance/script.ts`) sets `data-theme`, the `dark`/`light` class and the font variables from the saved preferences before the first paint. One CodeMirror highlight style reads `--syn-*`, so the editor, diff review, read-only views and minimap follow the theme; xterm reads `--ansi-*`; Clerk and sonner follow the theme's kind.
+
+Preferences live in the `flint-appearance` localStorage entry (zustand, like the editor and model preferences): colour theme, Sync with OS with a preferred dark and light theme, icon theme, fonts, ligatures, line height and interface size. Hovering or arrowing in the Settings gallery or the ⌘K ⌘T quick pick ("Preferences: Color Theme") previews a theme live; Esc reverts.
+
+**Adding a theme**
+
+1. Create `src/lib/themes/palettes/<name>.ts` exporting a `ThemeDefinition`: a stable kebab-case `id`, the name the theme is known by, `kind`, and `source` (the palette must be MIT or similarly licensed). Copy the palette's own colours for syntax and ANSI; for UI tokens keep its surfaces and adjust only what fails contrast.
+2. Add it to `THEMES` in `src/lib/themes/index.ts`, in gallery order.
+3. Run `npm run check:themes`. Body text (foreground, muted, faint) must be ≥ 4.5:1 on background, sidebar, card, popover and muted; button text ≥ 4.5:1 on primary, AI and destructive; semantic and diff colours ≥ 4.5:1 as text; the focus ring ≥ 3:1. Syntax colours below 3:1 are listed as notes only.
+4. Check the dashboard, the editor with a file open and the terminal, an agent thread, Settings and the model picker in it. Active rows must stay quiet filled surfaces.
 
 ## 5. Shape, depth, spacing
 
@@ -105,7 +124,7 @@ Tokens: `--duration-fast: 120ms`, `--duration-normal: 180ms`, `--duration-slow: 
 
 ## 9. Iconography
 
-lucide-react at **1.5 stroke**, 16px in chrome, 14px in dense rows. File icons from `@react-symbols/icons`. Provider logos: plain text wordmarks or `react-icons/si` monochrome glyphs in `--muted-foreground`; never colored brand logos side by side.
+lucide-react at **1.5 stroke**, 16px in chrome, 14px in dense rows. File icons from `@react-symbols/icons`, always through `FileTypeIcon` / `FolderTypeIcon` (`src/components/file-type-icon.tsx`), which follow the icon theme: **Colour** (the set as published), **Monochrome** (the same glyphs in the surrounding text colour, via `[data-icon-theme="mono"]`) or **Minimal** (lucide `File` / `Folder`, and the Symbols chunk never loads). Provider logos: plain text wordmarks or `react-icons/si` monochrome glyphs in `--muted-foreground`; never colored brand logos side by side.
 
 ## 10. Brand assets
 
@@ -114,10 +133,10 @@ lucide-react at **1.5 stroke**, 16px in chrome, 14px in dense rows. File icons f
 
 ## 11. Accessibility gate
 
-WCAG 2.2 AA: text ≥ 4.5:1, UI edges ≥ 3:1 where they carry meaning, visible focus everywhere, full keyboard operation (command palette ⌘K, ⌘J new project, ⌘I import, ⌘L focus agent, ⌘K in editor = quick edit, ⌘S noop-save toast), aria-labels on icon buttons, color never the only signal (status chips carry text), reduced motion respected.
+WCAG 2.2 AA in every colour theme (`npm run check:themes`): text ≥ 4.5:1, UI edges ≥ 3:1 where they carry meaning, visible focus everywhere, full keyboard operation (command palette ⌘K, ⌘J new project, ⌘I import, ⌘L focus agent, ⌘K in editor = quick edit, ⌘S noop-save toast), aria-labels on icon buttons, color never the only signal (status chips carry text), reduced motion respected.
 
 ## 12. Slop audit
 
-Bans in this codebase: Inter/Poppins as visible faces, purple/indigo, gradient text, glassmorphism, glow shadows, pulsing dots on non-live content, feature-card grids with icon tiles, hero-3-cards-testimonials boilerplate, radius > 12px on cards.
+Bans in Flint's own themes and defaults (a user may still choose Inter or a colourful theme): Inter/Poppins as visible faces, purple/indigo, gradient text, glassmorphism, glow shadows, pulsing dots on non-live content, feature-card grids with icon tiles, hero-3-cards-testimonials boilerplate, radius > 12px on cards.
 
-_Changelog_ — v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.
+_Changelog_ — v1.3 (2026-12-20): colour themes, icon themes, font and size settings (§2, §3, §4.1, §9); Flint Dark's destructive button text is now dark for AA. v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.
