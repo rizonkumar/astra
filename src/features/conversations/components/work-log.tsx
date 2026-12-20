@@ -28,6 +28,9 @@ import { CommandRow } from "./command-block";
 import type { ChangedFile } from "./timeline-context";
 import { GutterRow, rowButton } from "./turn-rows";
 
+/** The once-per-run "Read my rules" / "Read project rules" entry. */
+const READ_RULES_TOOL = "readRules";
+
 /** Each tool's glyph in the icon gutter. */
 const TOOL_ICONS: Record<string, LucideIcon> = {
   readRules: BookTextIcon,
@@ -153,6 +156,25 @@ export const WorkLog = ({
   const [open, setOpen] = useState(defaultOpen);
   if (activity.length === 0) return null;
 
+  const summary = summarizeWorkLog(activity) || activity[0].summary;
+  // The rules a run read are logged once and already lead the summary line
+  // ("Read my rules · Saved 1 rule"), so they get no row of their own.
+  const rows = activity
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item.tool !== READ_RULES_TOOL);
+
+  if (rows.length === 0) {
+    return (
+      <section aria-label="Work log" className="flex min-w-0 flex-col">
+        <GutterRow icon={<BookTextIcon />}>
+          <p className="text-muted-foreground flex h-7 items-center text-[13px] pointer-coarse:h-10">
+            <span className="truncate">{summary}</span>
+          </p>
+        </GutterRow>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Work log" className="flex min-w-0 flex-col">
       <GutterRow icon={<WrenchIcon />}>
@@ -162,9 +184,7 @@ export const WorkLog = ({
           onClick={() => setOpen(!open)}
           className={rowButton}
         >
-          <span className="truncate tabular-nums">
-            {summarizeWorkLog(activity) || activity[0].summary}
-          </span>
+          <span className="truncate tabular-nums">{summary}</span>
           <ChevronRightIcon
             aria-hidden
             className={cn(
@@ -176,7 +196,7 @@ export const WorkLog = ({
       </GutterRow>
       {open && (
         <ol className="flex min-w-0 flex-col">
-          {activity.map((item, index) => (
+          {rows.map(({ item, index }) => (
             <li key={index} className="min-w-0">
               <ActivityRow
                 item={item}
