@@ -288,12 +288,22 @@ export default defineSchema({
       v.literal("accepted"),
       v.literal("reverted"),
     ),
+    /**
+     * Per-hunk review: the content counted as reviewed (`before` plus every
+     * hunk the user kept). Pending hunks are the diff from here to the file
+     * now. Undefined until the first hunk is kept, meaning `before`.
+     */
+    reviewBase: v.optional(v.string()),
+    /** Hunks kept / undone one by one (or by a file-level Keep all / Undo all). */
+    keptHunks: v.optional(v.number()),
+    undoneHunks: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_message", ["messageId"])
     .index("by_message_path", ["messageId", "path"])
     .index("by_conversation", ["conversationId"])
-    .index("by_project", ["projectId"]),
+    .index("by_project", ["projectId"])
+    .index("by_project_status", ["projectId", "status"]),
 
   /**
    * Shell commands the agent asks to run in the user's browser WebContainer.

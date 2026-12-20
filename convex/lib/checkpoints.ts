@@ -160,10 +160,22 @@ const removeCreated = async (
   if (!checkpoint.isFolder) await deleteTree(ctx, node);
 };
 
-/** Puts back what was at a path before the run. */
+/**
+ * True when the user kept some of this file's hunks, so undoing the rest
+ * leaves it changed (kept) rather than back to `before`.
+ */
+export const hasKeptHunks = (checkpoint: Doc<"checkpoints">) =>
+  checkpoint.reviewBase !== undefined &&
+  checkpoint.reviewBase !== (checkpoint.before ?? "");
+
+/**
+ * Puts back what was at a path before the run, or with `keepReviewed` the
+ * reviewed content (`before` plus the hunks the user kept).
+ */
 const restoreExisting = async (
   ctx: MutationCtx,
   checkpoint: Doc<"checkpoints">,
+  keepReviewed: boolean,
 ) => {
   const { projectId, path } = checkpoint;
   if (checkpoint.isFolder) {
@@ -171,7 +183,10 @@ const restoreExisting = async (
     return;
   }
 
-  const content = checkpoint.before ?? "";
+  const content =
+    (keepReviewed ? checkpoint.reviewBase : undefined) ??
+    checkpoint.before ??
+    "";
   const node = await resolvePath(ctx, projectId, path);
   if (node?.type === "folder") {
     fail(`Can't restore "${path}": a folder now exists at that path.`);
@@ -199,10 +214,14 @@ const restoreExisting = async (
  * (files, then folders deepest first), then restore what existed (shallowest
  * first, recreating missing parents). Runs in one transaction, so a conflict
  * leaves everything untouched.
+ *
+ * `keepReviewed` (Undo from review) keeps hunks the user already kept; a
+ * rewind of the conversation passes false and restores `before` exactly.
  */
 export const revertCheckpoints = async (
   ctx: MutationCtx,
   checkpoints: Doc<"checkpoints">[],
+  { keepReviewed = false }: { keepReviewed?: boolean } = {},
 ) => {
   const created = checkpoints
     .filter((c) => !c.existedBefore)
@@ -216,12 +235,17 @@ export const revertCheckpoints = async (
     .sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
 
   for (const checkpoint of created) await removeCreated(ctx, checkpoint);
-  for (const checkpoint of existed) await restoreExisting(ctx, checkpoint);
+  for (const checkpoint of existed) {
+    await restoreExisting(ctx, checkpoint, keepReviewed);
+  }
 
   const now = Date.now();
   await Promise.all(
     checkpoints.map((c) =>
-      ctx.db.patch(c._id, { status: "reverted", updatedAt: now }),
+      ctx.db.patch(c._id, {
+        status: keepReviewed && hasKeptHunks(c) ? "accepted" : "reverted",
+        updatedAt: now,
+      }),
     ),
   );
 };
