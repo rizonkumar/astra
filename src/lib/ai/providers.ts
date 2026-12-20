@@ -10,6 +10,7 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import {
   defaultSettingsMiddleware,
   wrapLanguageModel,
+  type LanguageModelMiddleware,
   type LanguageModel,
 } from "ai";
 import { createOllama } from "ollama-ai-provider-v2";
@@ -36,6 +37,31 @@ export const OLLAMA_NUM_CTX = (() => {
   const value = Number(process.env.OLLAMA_NUM_CTX);
   return Number.isInteger(value) && value >= 2048 ? value : 16_384;
 })();
+
+/**
+ * The Ollama provider sends `maxOutputTokens` as a field Ollama's chat API
+ * ignores, so a model stuck in a loop never stops. This passes it as the
+ * `num_predict` option Ollama does read.
+ */
+const ollamaOutputCap: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+  transformParams: async ({ params }) => {
+    if (params.maxOutputTokens === undefined) return params;
+    const ollama = (params.providerOptions?.ollama ?? {}) as {
+      options?: Record<string, unknown>;
+    };
+    return {
+      ...params,
+      providerOptions: {
+        ...params.providerOptions,
+        ollama: {
+          ...ollama,
+          options: { ...ollama.options, num_predict: params.maxOutputTokens },
+        },
+      },
+    };
+  },
+};
 
 /**
  * Fetch for every Ollama request. Refuses redirects so a vetted public URL
@@ -124,13 +150,16 @@ export const PROVIDERS: Record<ProviderId, ServerProvider> = {
           baseURL: `${baseUrl ?? DEFAULT_OLLAMA_BASE_URL}/api`,
           fetch: ollamaFetch,
         })(modelId),
-        middleware: defaultSettingsMiddleware({
-          settings: {
-            providerOptions: {
-              ollama: { options: { num_ctx: OLLAMA_NUM_CTX } },
+        middleware: [
+          defaultSettingsMiddleware({
+            settings: {
+              providerOptions: {
+                ollama: { options: { num_ctx: OLLAMA_NUM_CTX } },
+              },
             },
-          },
-        }),
+          }),
+          ollamaOutputCap,
+        ],
       }),
   },
 };
