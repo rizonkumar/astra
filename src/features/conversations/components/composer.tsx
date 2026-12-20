@@ -48,6 +48,7 @@ import {
 } from "@/features/editor/lib/agent-bridge";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
+import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { BudgetBanner } from "@/features/usage/components/budget-banner";
 import {
   supportsVision,
@@ -300,7 +301,7 @@ export const Composer = ({
     consumePending();
 
     const focusOnShortcut = (event: globalThis.KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "l") {
+      if (matchesCommand(event, "agent.focus")) {
         event.preventDefault();
         takePendingAgentRequest();
         textareaRef.current?.focus();
@@ -443,8 +444,11 @@ export const Composer = ({
       }
     }
 
-    // ⌘. or ⇧Tab cycles Agent → Ask → Plan.
-    if ((mod && event.key === ".") || (event.key === "Tab" && event.shiftKey)) {
+    // ⌘. (customisable) or ⇧Tab cycles Agent → Ask → Plan.
+    if (
+      matchesCommand(event.nativeEvent, "composer.cycleMode") ||
+      (event.key === "Tab" && event.shiftKey)
+    ) {
       event.preventDefault();
       const index = AGENT_MODES.findIndex((option) => option.value === mode);
       setMode(AGENT_MODES[(index + 1) % AGENT_MODES.length].value);

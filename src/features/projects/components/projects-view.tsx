@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ChevronDownIcon,
   FolderOpenIcon,
@@ -23,13 +23,13 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import {
   GettingStarted,
   useGettingStarted,
@@ -42,7 +42,10 @@ import {
 import { StackMark } from "@/features/templates/components/stack-mark";
 import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
 import { StarterStrip } from "@/features/templates/components/starter-gallery";
-import { useModifierKey } from "@/hooks/use-modifier-key";
+import {
+  CommandKbd,
+  useShortcutText,
+} from "@/features/workbench/components/keybinding-kbd";
 
 import { useLocalImport } from "../hooks/use-local-import";
 import { useProjects } from "../hooks/use-projects";
@@ -59,22 +62,19 @@ type DialogName = "command" | "new" | "generate" | "import" | "local";
 /** A button whose shortcut lives in its tooltip, not on its face. */
 const WithShortcut = ({
   label,
-  keys,
+  command,
   children,
 }: {
   label: string;
-  keys: string[];
+  /** Registry command whose key (custom or default) the tooltip shows. */
+  command: string;
   children: ReactNode;
 }) => (
   <Tooltip>
     <TooltipTrigger asChild>{children}</TooltipTrigger>
     <TooltipContent>
       {label}
-      <KbdGroup className="pointer-coarse:hidden">
-        {keys.map((key) => (
-          <Kbd key={key}>{key}</Kbd>
-        ))}
-      </KbdGroup>
+      <CommandKbd id={command} className="pointer-fine:inline-flex" />
     </TooltipContent>
   </Tooltip>
 );
@@ -83,7 +83,12 @@ const hasFiles = (event: React.DragEvent) =>
   event.dataTransfer.types.includes("Files");
 
 export const ProjectsView = () => {
-  const modifier = useModifierKey();
+  const shortcuts = {
+    "dashboard.newProject": useShortcutText("dashboard.newProject"),
+    "dashboard.generate": useShortcutText("dashboard.generate"),
+    "dashboard.openFolder": useShortcutText("dashboard.openFolder"),
+    "dashboard.import": useShortcutText("dashboard.import"),
+  };
   const [openDialog, setOpenDialog] = useState<DialogName | null>(null);
   const [starter, setStarter] = useState<TemplateId | "blank">("blank");
   const [dragging, setDragging] = useState(false);
@@ -105,31 +110,17 @@ export const ProjectsView = () => {
     setOpenDialog("new");
   };
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-
-      if (key === "k") {
-        event.preventDefault();
-        setOpenDialog((current) => (current === "command" ? null : "command"));
-      } else if (key === "j" && event.shiftKey) {
-        event.preventDefault();
-        setOpenDialog("generate");
-      } else if (key === "j") {
-        event.preventDefault();
-        setOpenDialog("new");
-      } else if (key === "i" && event.shiftKey) {
-        event.preventDefault();
-        setOpenDialog("local");
-      } else if (key === "i") {
-        event.preventDefault();
-        setOpenDialog("import");
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  useShortcuts([
+    {
+      id: "dashboard.commandPalette",
+      run: () =>
+        setOpenDialog((current) => (current === "command" ? null : "command")),
+    },
+    { id: "dashboard.generate", run: () => setOpenDialog("generate") },
+    { id: "dashboard.newProject", run: () => setOpenDialog("new") },
+    { id: "dashboard.openFolder", run: () => setOpenDialog("local") },
+    { id: "dashboard.import", run: () => setOpenDialog("import") },
+  ]);
 
   const handleDrop = (event: React.DragEvent) => {
     if (!hasFiles(event)) return;
@@ -178,10 +169,7 @@ export const ProjectsView = () => {
             >
               <SearchIcon />
               Search projects
-              <KbdGroup className="ml-auto hidden pointer-fine:inline-flex">
-                <Kbd>{modifier}</Kbd>
-                <Kbd>K</Kbd>
-              </KbdGroup>
+              <CommandKbd id="dashboard.commandPalette" className="ml-auto" />
             </Button>
             <Button
               variant="ghost"
@@ -240,7 +228,7 @@ export const ProjectsView = () => {
             <div className="flex shrink-0 items-center gap-2">
               <WithShortcut
                 label="Open local folder"
-                keys={[modifier, "⇧", "I"]}
+                command="dashboard.openFolder"
               >
                 <Button
                   variant="ghost"
@@ -252,7 +240,10 @@ export const ProjectsView = () => {
                   <span className="max-sm:sr-only">Open folder</span>
                 </Button>
               </WithShortcut>
-              <WithShortcut label="Import from GitHub" keys={[modifier, "I"]}>
+              <WithShortcut
+                label="Import from GitHub"
+                command="dashboard.import"
+              >
                 <Button
                   variant="outline"
                   onClick={() => setOpenDialog("import")}
@@ -264,7 +255,10 @@ export const ProjectsView = () => {
                 </Button>
               </WithShortcut>
               <div className="flex">
-                <WithShortcut label="New project" keys={[modifier, "J"]}>
+                <WithShortcut
+                  label="New project"
+                  command="dashboard.newProject"
+                >
                   <Button
                     onClick={() => setOpenDialog("new")}
                     className="rounded-r-none"
@@ -287,25 +281,33 @@ export const ProjectsView = () => {
                     <DropdownMenuItem onSelect={() => setOpenDialog("new")}>
                       <PlusIcon />
                       Blank project
-                      <DropdownMenuShortcut>{modifier}J</DropdownMenuShortcut>
+                      <DropdownMenuShortcut>
+                        {shortcuts["dashboard.newProject"]}
+                      </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onSelect={() => setOpenDialog("generate")}
                     >
                       <SparklesIcon />
                       Generate from prompt
-                      <DropdownMenuShortcut>{modifier}⇧J</DropdownMenuShortcut>
+                      <DropdownMenuShortcut>
+                        {shortcuts["dashboard.generate"]}
+                      </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
                       <FolderOpenIcon />
                       Open local folder
-                      <DropdownMenuShortcut>{modifier}⇧I</DropdownMenuShortcut>
+                      <DropdownMenuShortcut>
+                        {shortcuts["dashboard.openFolder"]}
+                      </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setOpenDialog("import")}>
                       <FaGithub />
                       Import from GitHub
-                      <DropdownMenuShortcut>{modifier}I</DropdownMenuShortcut>
+                      <DropdownMenuShortcut>
+                        {shortcuts["dashboard.import"]}
+                      </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuLabel className="label-micro py-1">

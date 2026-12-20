@@ -48,7 +48,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/empty-state";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Kbd } from "@/components/ui/kbd";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -949,7 +950,7 @@ export const AgentSidebar = ({
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              Hide sidebar <Kbd>⌘B</Kbd>
+              Hide sidebar <CommandKbd id="agentLayout.toggleSidebar" />
             </TooltipContent>
           </Tooltip>
         )}
@@ -966,11 +967,10 @@ export const AgentSidebar = ({
           active={Boolean(activeProjectId && !activeThreadId)}
           onClick={onNavigate}
           trailing={
-            <KbdGroup className="hidden opacity-0 transition-opacity duration-(--duration-fast) group-hover/nav:opacity-70 group-focus-visible/nav:opacity-70 pointer-fine:inline-flex">
-              <Kbd>⌘</Kbd>
-              <Kbd>⇧</Kbd>
-              <Kbd>O</Kbd>
-            </KbdGroup>
+            <CommandKbd
+              id="agentLayout.newThread"
+              className="opacity-0 transition-opacity duration-(--duration-fast) group-hover/nav:opacity-70 group-focus-visible/nav:opacity-70"
+            />
           }
         />
         {searching ? (

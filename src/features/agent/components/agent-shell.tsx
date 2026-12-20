@@ -9,6 +9,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import { SettingsDialogHost } from "@/features/settings/components/settings-button";
 
 import { useAgentRoute } from "../hooks/use-agent-route";
@@ -17,8 +18,6 @@ import { agentHref } from "../lib/routes";
 import { useSeenThreads, useThreadBoard } from "../lib/thread-state";
 import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentSidebar, AgentSidebarRail } from "./agent-sidebar";
-
-const isMod = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
 
 /**
  * The sidebar's right edge: drag to resize between the min and max widths,
@@ -98,32 +97,28 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   }, []);
   useMarkActiveThreadSeen(threadId);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isMod(event)) return;
-      if (event.altKey) {
-        if (event.code === "KeyB" && !event.shiftKey) {
-          event.preventDefault();
-          const store = useAgentUiStore.getState();
-          if (isDesktop) store.setOverviewOpen(!store.overviewOpen);
-          else store.setMobileOverviewOpen(!store.mobileOverviewOpen);
-        }
-        return;
-      }
-      if (event.code === "KeyB" && !event.shiftKey) {
-        event.preventDefault();
+  useShortcuts([
+    {
+      id: "agentLayout.toggleOverview",
+      run: () => {
+        const store = useAgentUiStore.getState();
+        if (isDesktop) store.setOverviewOpen(!store.overviewOpen);
+        else store.setMobileOverviewOpen(!store.mobileOverviewOpen);
+      },
+    },
+    {
+      id: "agentLayout.toggleSidebar",
+      run: () => {
         const store = useAgentUiStore.getState();
         if (isDesktop) store.setSidebarOpen(!store.sidebarOpen);
         else store.setMobileSidebarOpen(!store.mobileSidebarOpen);
-      }
-      if (event.code === "KeyO" && event.shiftKey) {
-        event.preventDefault();
-        router.push(agentHref(projectId ?? undefined));
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isDesktop, projectId, router]);
+      },
+    },
+    {
+      id: "agentLayout.newThread",
+      run: () => router.push(agentHref(projectId ?? undefined)),
+    },
+  ]);
 
   const sidebar = (onCollapse?: () => void) => (
     <AgentSidebar

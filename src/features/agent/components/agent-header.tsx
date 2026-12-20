@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/ui/kbd";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -197,7 +197,7 @@ export const AgentHeader = ({
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Show sidebar <Kbd>⌘B</Kbd>
+            Show sidebar <CommandKbd id="agentLayout.toggleSidebar" />
           </TooltipContent>
         </Tooltip>
       )}
@@ -280,7 +280,7 @@ export const AgentHeader = ({
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              Overview <Kbd>⌘⌥B</Kbd>
+              Overview <CommandKbd id="agentLayout.toggleOverview" />
             </TooltipContent>
           </Tooltip>
         )}

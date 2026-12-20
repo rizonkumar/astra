@@ -5,12 +5,13 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useShortcuts } from "@/features/keybindings/use-shortcuts";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { cn } from "@/lib/utils";
 
 import { useSettingsDialog } from "../store/use-settings-dialog";
@@ -49,25 +50,12 @@ const useIsDialogHost = (id: symbol) => {
   );
 };
 
-const isEditableTarget = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
 const useSettingsShortcut = (enabled: boolean) => {
   const open = useSettingsDialog((state) => state.open);
-  useEffect(() => {
-    if (!enabled) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "," || !(event.metaKey || event.ctrlKey)) return;
-      if (event.altKey || event.shiftKey || isEditableTarget(event.target))
-        return;
-      event.preventDefault();
-      open();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, open]);
+  useShortcuts([{ id: "workbench.settings", run: () => open() }], {
+    enabled,
+    inTextFields: "never",
+  });
 };
 
 /**
@@ -97,14 +85,13 @@ export const SettingsButton = ({ className }: { className?: string }) => {
             size="icon-sm"
             onClick={() => open()}
             aria-label="Settings"
-            aria-keyshortcuts="Meta+Comma"
             className={cn("pointer-coarse:size-10", className)}
           >
             <SettingsIcon className="size-4 stroke-[1.5]" />
           </Button>
         </TooltipTrigger>
         <TooltipContent className="flex items-center gap-2">
-          Settings <Kbd>⌘,</Kbd>
+          Settings <CommandKbd id="workbench.settings" />
         </TooltipContent>
       </Tooltip>
       {isHost && <SettingsDialog />}

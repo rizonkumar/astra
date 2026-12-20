@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, EyeIcon, PlusIcon, StarIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   Command,
@@ -17,7 +17,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useModifierKey } from "@/hooks/use-modifier-key";
+import { useShortcuts } from "@/features/keybindings/use-shortcuts";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import {
   PROVIDER_CATALOG,
   PROVIDER_IDS,
@@ -36,6 +37,17 @@ import { cn } from "@/lib/utils";
 import { useAvailableModels } from "../../hooks/use-available-models";
 import { useModelPreferences } from "../../store/use-model-preferences";
 import { ProviderMark } from "../provider-mark";
+
+const FAVORITE_COMMANDS = Array.from(
+  { length: 9 },
+  (_, i) => `modelPicker.favorite${i + 1}`,
+);
+
+/** The key that picks the favourite at `index` (⌘1 by default). */
+const FavoriteKbd = ({ index }: { index: number }) => {
+  const text = useShortcutText(FAVORITE_COMMANDS[index]);
+  return text ? <Kbd className="hidden sm:inline-flex">{text}</Kbd> : null;
+};
 
 type RailId = "favorites" | ProviderId;
 
@@ -117,7 +129,6 @@ export const ModelPickerPanel = ({
     (state) => state.disabledProviders,
   );
   const toggleFavorite = useModelPreferences((state) => state.toggleFavorite);
-  const modifier = useModifierKey();
 
   const { byProvider, configured } = useMemo(() => {
     const usable = (data?.models ?? []).filter(
@@ -179,20 +190,18 @@ export const ModelPickerPanel = ({
   // carries a "Connect a provider" row instead.
   const showRail = configured.length > 1 || favoriteModels.length > 0;
 
-  // ⌘1–⌘9 pick a favourite while the picker is open.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      const index = Number(event.key) - 1;
-      if (!Number.isInteger(index) || index < 0 || index > 8) return;
-      const model = favoriteModels[index];
-      if (!model) return;
-      event.preventDefault();
-      onSelect(model.ref);
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [favoriteModels, onSelect]);
+  // ⌘1–⌘9 (or the user's keys) pick a favourite while the picker is open.
+  useShortcuts(
+    FAVORITE_COMMANDS.map((id, index) => ({
+      id,
+      enabled: Boolean(favoriteModels[index]),
+      run: () => {
+        const model = favoriteModels[index];
+        if (model) onSelect(model.ref);
+      },
+    })),
+    { capture: true },
+  );
 
   // The reasoning column follows the highlighted row, else the current model.
   const reasoningRef =
@@ -350,12 +359,7 @@ export const ModelPickerPanel = ({
                       )}
                     />
                   </button>
-                  {isFavorite && (
-                    <Kbd className="hidden sm:inline-flex">
-                      {modifier}
-                      {favoriteIndex + 1}
-                    </Kbd>
-                  )}
+                  {isFavorite && <FavoriteKbd index={favoriteIndex} />}
                 </CommandItem>
               );
             })}
