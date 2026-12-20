@@ -137,6 +137,7 @@ export const ConversationSidebar = ({
           onSubmit={actions.send}
           onStop={() => void actions.stop()}
           activeFilePath={activeFilePath}
+          onNewThread={() => void actions.newThread()}
         />
       </div>
 

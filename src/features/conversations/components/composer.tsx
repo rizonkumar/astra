@@ -66,6 +66,13 @@ import {
 import { useImageAttachments } from "../hooks/use-image-attachments";
 import { ACCEPT_IMAGES } from "../lib/attachments";
 import { baseName, clashDirs } from "../lib/context-files";
+import {
+  expandSkill,
+  findSlash,
+  parseInvocation,
+  takesArguments,
+  type SlashCommand,
+} from "../lib/slash-commands";
 import { useComposerStore } from "../store/use-composer-store";
 import {
   AGENT_MODES,
@@ -88,10 +95,20 @@ import {
   type PickerOption,
 } from "./context-picker";
 import { ContextRow, type ContextItem } from "./context-row";
+import {
+  SlashMenu,
+  slashOptionId,
+  useFilteredCommands,
+  useSlashCommands,
+} from "./slash-menu";
 import { QuestionsCard } from "./questions-card";
 import { RulesIndicator } from "./rules-indicator";
 import { McpApprovalCard } from "@/features/mcp/components/mcp-approval-card";
-import { McpIndicator } from "@/features/mcp/components/mcp-indicator";
+import {
+  McpIndicator,
+  requestMcpPopover,
+} from "@/features/mcp/components/mcp-indicator";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 export interface ComposerSubmission {
   text: string;
@@ -117,6 +134,8 @@ interface ComposerProps {
   onStop: () => void;
   /** The editor's active file; attached by default until removed. */
   activeFilePath?: string | null;
+  /** Starts a new thread (the /new command). */
+  onNewThread?: () => void;
 }
 
 const MODE_ICONS: Record<AgentMode, ReactNode> = {
@@ -195,6 +214,7 @@ export const Composer = ({
   onSubmit,
   onStop,
   activeFilePath,
+  onNewThread,
 }: ComposerProps) => {
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
@@ -209,6 +229,13 @@ export const Composer = ({
   const [browsing, setBrowsing] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  /** "/que" being typed: the slash command menu is open. */
+  const [slash, setSlash] = useState<{ start: number; query: string } | null>(
+    null,
+  );
+  const [slashHighlight, setSlashHighlight] = useState(0);
+  /** Bumped when the mode changes from the keyboard, to replay the pill's flash. */
+  const [modeFlash, setModeFlash] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [queue, setQueue] = useState<QueuedMessage[]>([]);
   const [queueThread, setQueueThread] = useState(threadId);
@@ -343,6 +370,18 @@ export const Composer = ({
     ...snippets.map((snippet) => snippet.path),
   ]);
 
+  const allCommands = useSlashCommands(projectId);
+  const slashCommands = useFilteredCommands(allCommands, slash?.query ?? "");
+  const activeSlash =
+    slash && slashCommands.length > 0
+      ? Math.min(slashHighlight, slashCommands.length - 1)
+      : -1;
+  const skills = new Map(
+    allCommands.flatMap((command) =>
+      command.kind === "skill" ? [[command.name, command] as const] : [],
+    ),
+  );
+
   const text = value.trim();
   const visionBlocked = images.images.length > 0 && !supportsVision(modelRef);
   // Agent and Plan mode work through tools; some local models have none.
@@ -361,6 +400,17 @@ export const Composer = ({
     const found = findMention(next, caret);
     setMention(found);
     if (found?.query !== mention?.query) setHighlight(0);
+    const command = found ? null : findSlash(next, caret);
+    setSlash(command);
+    if (command?.query !== slash?.query) setSlashHighlight(0);
+  };
+
+  const cycleMode = (step: 1 | -1 = 1) => {
+    const index = AGENT_MODES.findIndex((option) => option.value === mode);
+    const next =
+      AGENT_MODES[(index + step + AGENT_MODES.length) % AGENT_MODES.length];
+    setMode(next.value);
+    setModeFlash((count) => count + 1);
   };
 
   const addPaths = (added: string[]) =>
@@ -416,9 +466,11 @@ export const Composer = ({
       return true;
     }
     if (options.length === 0) return false;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const up =
+      event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey);
+    if (event.key === "ArrowDown" || up) {
       event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
+      const step = up ? -1 : 1;
       const next = (activeOption + step + options.length) % options.length;
       setHighlight(next);
       document
@@ -438,8 +490,119 @@ export const Composer = ({
     return false;
   };
 
-  const submit = async () => {
-    if (!canSend || inFlight.current) return;
+  /** The prompt without the typed "/command", and where it was. */
+  const withoutSlash = () => {
+    if (!slash) return { rest: value, at: value.length };
+    const end = slash.start + 1 + slash.query.length;
+    const rest = value.slice(0, slash.start) + value.slice(end);
+    return { rest: rest.replace(/^ +/, ""), at: slash.start };
+  };
+
+  const focusAt = (caret: number) =>
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(caret, caret);
+    });
+
+  const pickCommand = (command: SlashCommand) => {
+    const { rest, at } = withoutSlash();
+    setSlash(null);
+    if (command.kind === "mode") {
+      setValue(rest);
+      setMode(command.name);
+      setModeFlash((count) => count + 1);
+      focusAt(at);
+      return;
+    }
+    if (command.kind === "action") {
+      if (command.name === "help") {
+        // Show the whole list again.
+        const next = value.slice(0, at) + "/" + rest.slice(at);
+        setValue(next);
+        setSlash({ start: at, query: "" });
+        setSlashHighlight(0);
+        focusAt(at + 1);
+        return;
+      }
+      setValue(command.name === "clear" ? "" : rest);
+      if (command.name === "new") onNewThread?.();
+      if (command.name === "model") setModelPickerOpen(true);
+      if (command.name === "rules") openSettings("agent");
+      if (command.name === "mcp" && !requestMcpPopover()) openSettings("mcp");
+      if (command.name === "clear") {
+        setPaths([]);
+        setSnippets([]);
+      }
+      focusAt(command.name === "clear" ? 0 : at);
+      return;
+    }
+    // Skills: one that takes input waits for it ("/fix " + what to fix);
+    // one that doesn't runs at once unless other text is typed.
+    if (takesArguments(command.prompt) || rest.trim()) {
+      const token = `/${command.name} `;
+      const next = rest.trim()
+        ? `${token}${rest.trim()}`
+        : value.slice(0, at) + token + rest.slice(at);
+      setValue(next);
+      focusAt(rest.trim() ? next.length : at + token.length);
+      return;
+    }
+    setValue("");
+    void submit(expandSkill(command.prompt, ""));
+  };
+
+  /** Arrows (and ⇧Tab), Enter/Tab and Escape while the slash menu is open. */
+  const handleSlashKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (!slash) return false;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setSlash(null);
+      return true;
+    }
+    const count = slashCommands.length;
+    if (count === 0) return false;
+    const up =
+      event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey);
+    if (event.key === "ArrowDown" || up) {
+      event.preventDefault();
+      const next = (activeSlash + (up ? -1 : 1) + count) % count;
+      setSlashHighlight(next);
+      document
+        .getElementById(slashOptionId(listId, next))
+        ?.scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    const mod = event.metaKey || event.ctrlKey;
+    if (
+      (event.key === "Enter" && !mod && !event.shiftKey) ||
+      event.key === "Tab"
+    ) {
+      event.preventDefault();
+      if (!event.repeat) pickCommand(slashCommands[activeSlash]);
+      return true;
+    }
+    return false;
+  };
+
+  const submit = async (override?: string) => {
+    // A typed "/skill args" sends the skill's prompt.
+    const invoked = override
+      ? null
+      : parseInvocation(text, new Set(skills.keys()));
+    const skill = invoked ? skills.get(invoked.name) : undefined;
+    const outgoing =
+      override ??
+      (invoked && skill?.kind === "skill"
+        ? expandSkill(skill.prompt, invoked.args)
+        : text);
+    const sendable =
+      (outgoing.length > 0 || images.images.length > 0) &&
+      !sending &&
+      !images.uploading &&
+      !visionBlocked &&
+      !toolsBlocked;
+    if (!sendable || inFlight.current) return;
     inFlight.current = true;
     const contextPaths = activeFile ? [activeFile, ...paths] : paths;
     const context =
@@ -453,7 +616,7 @@ export const Composer = ({
     const sent = { value, paths, snippets, images: images.images };
     const attachments = images.attachments;
     const submission: ComposerSubmission = {
-      text,
+      text: outgoing,
       mode,
       context,
       attachments: attachments.length > 0 ? attachments : undefined,
@@ -476,6 +639,7 @@ export const Composer = ({
           current.filter((snippet) => !sent.snippets.includes(snippet)),
         );
         setMention(null);
+        setSlash(null);
         images.release(sent.images.map((image) => image.key));
       }
     } finally {
@@ -490,6 +654,7 @@ export const Composer = ({
     const mod = event.metaKey || event.ctrlKey;
 
     if (mention && handlePickerKey(event)) return;
+    if (slash && handleSlashKey(event)) return;
 
     // ⌘. (customisable) or ⇧Tab cycles Agent → Ask → Plan.
     if (
@@ -497,8 +662,7 @@ export const Composer = ({
       (event.key === "Tab" && event.shiftKey)
     ) {
       event.preventDefault();
-      const index = AGENT_MODES.findIndex((option) => option.value === mode);
-      setMode(AGENT_MODES[(index + 1) % AGENT_MODES.length].value);
+      cycleMode();
       return;
     }
     if (event.key === "Enter" && (mod || !event.shiftKey)) {
@@ -571,8 +735,8 @@ export const Composer = ({
     : messages.length > 0
       ? "Add follow-up…"
       : mode === "ask"
-        ? "Ask about this project, @ for context"
-        : "Plan, build, @ for context";
+        ? "Ask about this project, @ for context, / for commands"
+        : "Plan, build, @ for context, / for commands";
   const currentMode =
     AGENT_MODES.find((option) => option.value === mode) ?? AGENT_MODES[0];
   const roundButton =
@@ -581,6 +745,9 @@ export const Composer = ({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <BudgetBanner />
+      <span className="sr-only" aria-live="polite">
+        {modeFlash > 0 ? `${currentMode.label} mode` : ""}
+      </span>
       {pendingQuestions?.questions?.approval ? (
         <McpApprovalCard
           key={`${pendingQuestions._id}-${pendingQuestions.questions.approval.tool}-${pendingQuestions.questions.approval.args}`}
@@ -662,6 +829,16 @@ export const Composer = ({
             <ImageIcon className="size-4 stroke-[1.5]" />
             Drop images to attach
           </div>
+        )}
+        {slash && (
+          <SlashMenu
+            id={listId}
+            commands={slashCommands}
+            highlight={activeSlash}
+            onHighlight={setSlashHighlight}
+            onPick={pickCommand}
+            className="absolute right-0 bottom-full left-0 z-20 mb-1.5"
+          />
         )}
         {menuOpen && (
           <ContextPicker
@@ -753,12 +930,14 @@ export const Composer = ({
           value={value}
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={mention !== null}
-          aria-controls={mention ? listId : undefined}
+          aria-expanded={mention !== null || slash !== null}
+          aria-controls={mention || slash ? listId : undefined}
           aria-activedescendant={
             mention && activeOption >= 0
               ? optionId(listId, activeOption)
-              : undefined
+              : slash && activeSlash >= 0
+                ? slashOptionId(listId, activeSlash)
+                : undefined
           }
           onChange={(event) => {
             setValue(event.target.value);
@@ -767,7 +946,10 @@ export const Composer = ({
           onSelect={(event) =>
             updateMention(value, event.currentTarget.selectionStart)
           }
-          onBlur={() => setMention(null)}
+          onBlur={() => {
+            setMention(null);
+            setSlash(null);
+          }}
           onKeyDown={handleKeyDown}
           onPaste={(event) => {
             const pasted = [...event.clipboardData.files].filter((file) =>
@@ -837,47 +1019,76 @@ export const Composer = ({
             }}
           />
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label={`Mode: ${currentMode.label}`}
-                title={`${currentMode.hint} (⌘. to switch)`}
-                className="bg-muted/70 hover:bg-muted text-foreground h-7 shrink-0 gap-1 rounded-full px-2 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] @[20rem]:gap-1.5 @[20rem]:px-2.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
-              >
-                {MODE_ICONS[mode]}
-                {/* Icon only while the composer is narrow (the editor's agent panel). */}
-                <span className="hidden @[20rem]:inline">
-                  {currentMode.label}
-                </span>
-                <ChevronDownIcon className="text-muted-foreground -mr-0.5" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Mode: ${currentMode.label}`}
+                    aria-keyshortcuts="Shift+Tab"
+                    className="bg-muted/70 hover:bg-muted text-foreground h-7 shrink-0 gap-1 rounded-full px-2 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] @[20rem]:gap-1.5 @[20rem]:px-2.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
+                  >
+                    {/* Re-mounts on a keyboard switch, so the new mode fades in. */}
+                    <span
+                      key={modeFlash}
+                      className={cn(
+                        "flex items-center gap-1 @[20rem]:gap-1.5",
+                        modeFlash > 0 &&
+                          "animate-in fade-in-0 zoom-in-90 duration-200 motion-reduce:animate-none",
+                      )}
+                    >
+                      {MODE_ICONS[mode]}
+                      {/* Icon only while the composer is narrow (the editor's agent panel). */}
+                      <span className="hidden @[20rem]:inline">
+                        {currentMode.label}
+                      </span>
+                    </span>
+                    <ChevronDownIcon className="text-muted-foreground -mr-0.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={8}>
+                Mode
+                <Kbd>⇧Tab</Kbd>
+              </TooltipContent>
+            </Tooltip>
             <DropdownMenuContent
               align="start"
               side="top"
-              className="w-60"
+              className="w-72 max-w-[calc(100vw-1rem)] p-1"
               onCloseAutoFocus={(event) => event.preventDefault()}
             >
               {AGENT_MODES.map((option) => (
                 <DropdownMenuItem
                   key={option.value}
                   onSelect={() => setMode(option.value)}
-                  className="items-start py-2"
+                  className="h-auto min-h-0 gap-2 py-1.5"
                 >
-                  <span className="mt-0.5">{MODE_ICONS[option.value]}</span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span>{option.label}</span>
-                    <span className="text-muted-foreground text-xs">
+                  {MODE_ICONS[option.value]}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span className="shrink-0 text-[13px]">{option.label}</span>
+                    <span className="text-muted-foreground truncate text-[12px]">
                       {option.hint}
                     </span>
                   </span>
-                  {option.value === mode && (
-                    <CheckIcon className="mt-0.5" aria-label="Selected" />
-                  )}
+                  <CheckIcon
+                    aria-hidden={option.value !== mode}
+                    aria-label={option.value === mode ? "Selected" : undefined}
+                    className={cn(
+                      "ml-auto shrink-0",
+                      option.value !== mode && "invisible",
+                    )}
+                  />
                 </DropdownMenuItem>
               ))}
+              <div
+                aria-hidden
+                className="text-faint-foreground border-border mt-1 flex items-center gap-1.5 border-t px-2 pt-1.5 pb-0.5 text-[11px]"
+              >
+                <Kbd>⇧Tab</Kbd> to switch
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
           <div className="min-w-0 flex-1">

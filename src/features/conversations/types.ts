@@ -20,12 +20,8 @@ export type MessageAttachment = NonNullable<Message["attachments"]>[number];
 export const AGENT_MODES: { value: AgentMode; label: string; hint: string }[] =
   [
     { value: "agent", label: "Agent", hint: "Plans and edits files" },
-    { value: "ask", label: "Ask", hint: "Read-only answers, no edits" },
-    {
-      value: "plan",
-      label: "Plan",
-      hint: "Reads the code and proposes a plan to build",
-    },
+    { value: "ask", label: "Ask", hint: "Answers only, no edits" },
+    { value: "plan", label: "Plan", hint: "Reads the code, proposes a plan" },
   ];
 
 /** A row in a thread list (see `conversations.listByProject`). */

@@ -15,6 +15,7 @@ import { FLINT_RULES_PATH } from "../../../../convex/lib/rules";
 import { useSettingsDialog } from "../store/use-settings-dialog";
 import { AiOffNotice } from "./ai-off-notice";
 import { MyRulesField } from "./my-rules-field";
+import { SkillsField } from "./skills-field";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 /** Matches the agent loop's cap in the run; shown so the limit isn't a surprise. */
@@ -119,6 +120,13 @@ export const AgentSection = () => {
             </span>
           )}
         </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Skills"
+        description="Your own slash commands: type / in the composer to run one."
+      >
+        <SkillsField />
       </SettingsGroup>
     </div>
   );

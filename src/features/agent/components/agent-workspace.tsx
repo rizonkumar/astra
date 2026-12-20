@@ -119,6 +119,7 @@ export const AgentWorkspace = ({
       onModelChange={actions.setChatModel}
       onSubmit={actions.send}
       onStop={() => void actions.stop()}
+      onNewThread={() => router.push(agentHref(projectId))}
     />
   );
 

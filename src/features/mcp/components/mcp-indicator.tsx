@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { CircleAlertIcon, PlugIcon, Settings2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,15 @@ import { McpServerIcon } from "./mcp-server-icon";
  * with a switch that turns it on or off for this thread only. Hidden when no
  * server applies to the project.
  */
+const OPEN_MCP_EVENT = "flint:open-mcp";
+
+/**
+ * Opens the composer's MCP popover (the /mcp command). Returns false when no
+ * popover is mounted (no servers yet), so the caller can open Settings.
+ */
+export const requestMcpPopover = () =>
+  !window.dispatchEvent(new Event(OPEN_MCP_EVENT, { cancelable: true }));
+
 export const McpIndicator = ({
   projectId,
   threadId,
@@ -43,6 +52,17 @@ export const McpIndicator = ({
   const pending = usePendingMcpOff((state) => state.off[projectId]);
   const setPending = usePendingMcpOff((state) => state.set);
   const [open, setOpen] = useState(false);
+  const hasServers = Boolean(servers && servers.length > 0);
+
+  useEffect(() => {
+    if (!hasServers) return;
+    const handle = (event: Event) => {
+      event.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_MCP_EVENT, handle);
+    return () => window.removeEventListener(OPEN_MCP_EVENT, handle);
+  }, [hasServers]);
 
   if (!servers || servers.length === 0) return null;
 
