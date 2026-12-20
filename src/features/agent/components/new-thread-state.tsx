@@ -2,15 +2,17 @@
 
 import { useQuery } from "convex/react";
 import {
+  BookOpenIcon,
   CheckIcon,
   ChevronDownIcon,
-  FolderIcon,
+  FileDiffIcon,
   GitBranchIcon,
   GlobeIcon,
+  ListChecksIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useMemo, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   DropdownMenu,
@@ -21,12 +23,28 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
+import type { ThreadSummary } from "@/features/conversations/types";
 import { prefillAgent } from "@/features/editor/lib/agent-bridge";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Doc } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { useNow } from "../hooks/use-now";
+import { shortRelativeTime } from "../lib/relative-time";
 import { agentHref, editorHref } from "../lib/routes";
+import {
+  useIsUnread,
+  useThreadBoard,
+  type BoardThread,
+} from "../lib/thread-state";
+import { StatusGlyph } from "./thread-status";
 
 const PLAN_PROMPT =
   "Plan this before changing anything: ask me what's unclear, then write the steps. The idea: ";
@@ -67,25 +85,202 @@ const Picker = ({
   </DropdownMenu>
 );
 
-const Chip = ({
-  children,
+const suggestionClass =
+  "text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:outline-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:stroke-[1.5]";
+
+/** A quiet text button under the composer; its shortcut shows on hover. */
+const Suggestion = ({
+  icon,
+  label,
+  hint,
+  disabled,
   onClick,
 }: {
-  children: ReactNode;
+  icon: ReactNode;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
   onClick: () => void;
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:outline-ring flex h-8 items-center gap-2 rounded-full border px-3.5 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
-  >
-    {children}
-  </button>
-);
+}) => {
+  const button = (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-keyshortcuts={hint === "⇧Tab" ? "Shift+Tab" : undefined}
+      className={suggestionClass}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  if (!hint) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="bottom" className="pointer-coarse:hidden">
+        In an empty prompt
+        <Kbd>{hint}</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+};
+
+const RECENT_COUNT = 5;
+
+const RecentThreadRow = ({
+  thread,
+  boardThread,
+  now,
+}: {
+  thread: ThreadSummary;
+  boardThread: BoardThread | undefined;
+  now: number;
+}) => {
+  const state =
+    boardThread?.state ?? (thread.status === "processing" ? "working" : "done");
+  const unread = useIsUnread(
+    { _id: thread._id, updatedAt: thread.updatedAt, state },
+    null,
+  );
+  return (
+    <li>
+      <Link
+        href={agentHref(thread.projectId, { thread: thread._id })}
+        title={thread.title}
+        className={cn(
+          "hover:bg-muted/60 focus-visible:outline-ring flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10",
+          unread
+            ? "text-foreground"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <StatusGlyph state={state} unread={unread} />
+        <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+        <time
+          dateTime={new Date(thread.updatedAt).toISOString()}
+          className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
+        >
+          {shortRelativeTime(thread.updatedAt, now)}
+        </time>
+      </Link>
+    </li>
+  );
+};
+
+/** The project's latest threads, one click to reopen; a hint when there are none. */
+const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { results, status } = useProjectThreads(projectId, RECENT_COUNT);
+  const board = useThreadBoard();
+  const now = useNow();
+  const boardById = useMemo(
+    () => new Map((board ?? []).map((thread) => [thread._id, thread])),
+    [board],
+  );
+
+  if (status === "LoadingFirstPage") {
+    return (
+      <div aria-hidden className="flex flex-col gap-px pt-13">
+        {[72, 56, 64].map((width) => (
+          <div key={width} className="flex h-8 items-center gap-2.5 px-2">
+            <Skeleton className="size-3.5 rounded-full" />
+            <Skeleton className="h-3" style={{ width: `${width}%` }} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <section aria-labelledby="recent-threads" className="flex flex-col pt-6">
+      <div className="flex h-7 items-center justify-between px-2">
+        <h2 id="recent-threads" className="label-micro text-faint-foreground">
+          Recent
+        </h2>
+        {status !== "Exhausted" && (
+          <Link
+            href="/agent"
+            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring rounded-sm text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2"
+          >
+            All threads
+          </Link>
+        )}
+      </div>
+      {results.length === 0 ? (
+        <p className="text-faint-foreground px-2 py-1.5 text-[13px]">
+          No threads in this project yet. Start one above and it shows up here.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-px">
+          {results.slice(0, RECENT_COUNT).map((thread) => (
+            <RecentThreadRow
+              key={thread._id}
+              thread={thread}
+              boardThread={boardById.get(thread._id)}
+              now={now}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};
+
+/** The page heading: the project's name, which also switches projects. */
+const ProjectHeading = ({
+  project,
+}: {
+  project: Doc<"projects"> | null | undefined;
+}) => {
+  const router = useRouter();
+  const projects = useQuery(api.projects.get);
+
+  if (project === undefined) {
+    return <Skeleton className="mx-1 h-7 w-48" />;
+  }
+
+  return (
+    <h1 className="min-w-0">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`Project: ${project?.name ?? "none"}. Switch project`}
+          title={project?.name}
+          className="group/heading hover:bg-muted/60 data-[state=open]:bg-muted/60 focus-visible:outline-ring -mx-1 flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors duration-(--duration-fast) focus-visible:outline-2"
+        >
+          <span className="font-display truncate text-[22px] font-semibold tracking-[-0.02em] sm:text-[27px]">
+            {project?.name ?? "Project not found"}
+          </span>
+          <ChevronDownIcon className="text-faint-foreground group-hover/heading:text-muted-foreground size-4 shrink-0 stroke-[1.5] transition-colors duration-(--duration-fast)" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuLabel className="text-faint-foreground text-[11.5px] font-medium">
+            Project
+          </DropdownMenuLabel>
+          {(projects ?? []).map((item) => (
+            <DropdownMenuItem
+              key={item._id}
+              onSelect={() => router.push(agentHref(item._id))}
+            >
+              <span className="min-w-0 flex-1 truncate" title={item.name}>
+                {item.name}
+              </span>
+              {item._id === project?._id && <CheckIcon />}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/">New project…</Link>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </h1>
+  );
+};
 
 /**
- * A new thread (Grok Build style): project / branch / environment pickers
- * above the composer, quick starts below, all centred in the page.
+ * A new thread (T3 Code / Cursor style): the project as the heading, branch
+ * and environment beside it, the composer a little above centre, quiet
+ * suggestions, then the project's latest threads.
  */
 export const NewThreadState = ({
   project,
@@ -98,8 +293,6 @@ export const NewThreadState = ({
   /** Sends a prompt right away (read-only "Ask" mode). */
   onSend: (prompt: string) => void;
 }) => {
-  const router = useRouter();
-  const projects = useQuery(api.projects.get);
   const plan = () => prefillAgent(PLAN_PROMPT);
 
   // ⇧Tab in an empty composer starts a plan instead of moving focus back.
@@ -117,92 +310,90 @@ export const NewThreadState = ({
   };
 
   return (
-    <div className="flex min-h-full w-full flex-col items-center justify-center px-3 py-10 sm:px-6">
+    <div className="flex min-h-full w-full flex-col items-center px-3 sm:px-6">
+      {/* Uneven spacers sit the prompt a little above centre. */}
+      <div aria-hidden className="min-h-8 flex-[2]" />
       <div
-        className="flex w-full max-w-3xl flex-col gap-2"
+        className="flex w-full max-w-3xl flex-col"
         onKeyDownCapture={onKeyDownCapture}
       >
-        <h1 className="sr-only">
-          New thread{project ? ` in ${project.name}` : ""}
-        </h1>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 px-1">
-          <Picker
-            label="Project"
-            icon={<FolderIcon />}
-            value={project?.name ?? "Project"}
-          >
-            {(projects ?? []).map((item) => (
+        <div className="flex min-w-0 flex-col gap-1 px-1 pb-3">
+          <ProjectHeading project={project} />
+          <div className="-mx-0.5 flex min-w-0 flex-wrap items-center gap-x-1">
+            <Picker
+              label="Branch"
+              icon={<GitBranchIcon />}
+              value={project?.git?.branch ?? "No repo"}
+            >
+              {project?.git ? (
+                <DropdownMenuItem disabled>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                    {project.git.owner}/{project.git.repo} ·{" "}
+                    {project.git.branch}
+                  </span>
+                  <CheckIcon />
+                </DropdownMenuItem>
+              ) : (
+                <p className="text-muted-foreground px-2 pb-1.5 text-xs">
+                  This project isn&apos;t linked to a GitHub repo.
+                </p>
+              )}
+              {project && (
+                <DropdownMenuItem asChild>
+                  <Link href={editorHref(project._id)}>
+                    Source control in the Editor
+                  </Link>
+                </DropdownMenuItem>
+              )}
+            </Picker>
+            <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
               <DropdownMenuItem
-                key={item._id}
-                onSelect={() => router.push(agentHref(item._id))}
+                disabled
+                className="flex-col items-start gap-0.5"
               >
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                {item._id === project?._id && <CheckIcon />}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/">New project…</Link>
-            </DropdownMenuItem>
-          </Picker>
-          <Picker
-            label="Branch"
-            icon={<GitBranchIcon />}
-            value={project?.git?.branch ?? "No repo"}
-          >
-            {project?.git ? (
-              <DropdownMenuItem disabled>
-                <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                  {project.git.owner}/{project.git.repo} · {project.git.branch}
+                <span className="flex w-full items-center gap-2">
+                  <span className="flex-1">Browser</span>
+                  <CheckIcon />
                 </span>
-                <CheckIcon />
+                <span className="text-muted-foreground text-xs">
+                  Commands and the dev server run in this tab (WebContainer).
+                </span>
               </DropdownMenuItem>
-            ) : (
-              <p className="text-muted-foreground px-2 pb-1.5 text-xs">
-                This project isn&apos;t linked to a GitHub repo.
-              </p>
-            )}
-            {project && (
-              <DropdownMenuItem asChild>
-                <Link href={editorHref(project._id)}>
-                  Source control in the Editor
-                </Link>
-              </DropdownMenuItem>
-            )}
-          </Picker>
-          <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
-            <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
-              <span className="flex w-full items-center gap-2">
-                <span className="flex-1">Browser</span>
-                <CheckIcon />
-              </span>
-              <span className="text-muted-foreground text-xs">
-                Commands and the dev server run in this tab (WebContainer).
-              </span>
-            </DropdownMenuItem>
-          </Picker>
+            </Picker>
+          </div>
         </div>
 
         {composer}
 
         <div
-          className={cn(
-            "flex flex-wrap items-center gap-2 px-1 pt-1",
-            !project && "pointer-events-none opacity-50",
-          )}
+          role="group"
+          aria-label="Suggestions"
+          className="flex flex-wrap items-center gap-x-0.5 gap-y-1 pt-2"
         >
-          <Chip onClick={plan}>
-            Plan new idea
-            <Kbd className="max-sm:hidden">⇧Tab</Kbd>
-          </Chip>
-          <Chip onClick={() => prefillAgent(REVIEW_PROMPT)}>
-            Review changes
-          </Chip>
-          <Chip onClick={() => onSend(EXPLAIN_PROMPT)}>
-            Explain this project
-          </Chip>
+          <Suggestion
+            icon={<ListChecksIcon />}
+            label="Plan a new idea"
+            hint="⇧Tab"
+            disabled={!project}
+            onClick={plan}
+          />
+          <Suggestion
+            icon={<FileDiffIcon />}
+            label="Review changes"
+            disabled={!project}
+            onClick={() => prefillAgent(REVIEW_PROMPT)}
+          />
+          <Suggestion
+            icon={<BookOpenIcon />}
+            label="Explain this project"
+            disabled={!project}
+            onClick={() => onSend(EXPLAIN_PROMPT)}
+          />
         </div>
+
+        {project && <RecentThreads projectId={project._id} />}
       </div>
+      <div aria-hidden className="min-h-10 flex-[3]" />
     </div>
   );
 };
