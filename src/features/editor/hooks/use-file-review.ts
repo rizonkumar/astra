@@ -1,0 +1,93 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import type { DiffHunk } from "@/lib/diff";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  setReviewBase,
+  type ReviewHandlers,
+  type ReviewSummary,
+} from "../extensions/review";
+import { getEditorView } from "../lib/editor-bridge";
+import type { GroupIndex } from "../store/use-editor-store";
+import { useFileSaver } from "./use-file-saver";
+
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong.";
+
+/** Files opened with "Next file": jump to their first change once it renders. */
+const revealFirstChange = new Set<Id<"files">>();
+export const markRevealFirstChange = (fileId: Id<"files">) =>
+  revealFirstChange.add(fileId);
+export const takeRevealFirstChange = (fileId: Id<"files">) =>
+  revealFirstChange.delete(fileId);
+
+/**
+ * The agent changes to review in one open file: the reviewed content the
+ * editor diffs against, the handlers that persist Keep / Undo, and the
+ * current hunk summary for the review bar.
+ */
+export const useFileReview = (fileId: Id<"files">, group: GroupIndex) => {
+  const review = useQuery(api.checkpoints.reviewForFile, { fileId });
+  const keepHunk = useMutation(api.checkpoints.keepHunk);
+  const noteHunkUndone = useMutation(api.checkpoints.noteHunkUndone);
+  const { flush } = useFileSaver();
+  const [summary, setSummary] = useState<ReviewSummary>({
+    count: 0,
+    active: -1,
+  });
+
+  const active = review && !review.running ? review : null;
+  const base = active?.base ?? null;
+  const checkpointId = active?.checkpointId ?? null;
+
+  /** Puts the server's base back, e.g. after a Keep that failed. */
+  const resync = useCallback(() => {
+    getEditorView(group)?.dispatch({ effects: setReviewBase.of(base) });
+  }, [group, base]);
+
+  const handlers = useMemo<ReviewHandlers>(
+    () => ({
+      keep: (hunk: DiffHunk) => {
+        if (!checkpointId) return;
+        keepHunk({
+          checkpointId,
+          oldStart: hunk.oldStart,
+          oldLines: hunk.oldLines,
+          newStart: hunk.newStart,
+          newLines: hunk.newLines,
+        }).catch((error: unknown) => {
+          toast.error(errorText(error));
+          resync();
+        });
+      },
+      undone: (count: number) => {
+        if (!checkpointId) return;
+        // Count it once the edit is saved, so the server sees the new text.
+        flush(fileId)
+          .then(() => noteHunkUndone({ checkpointId, count }))
+          .catch((error: unknown) => toast.error(errorText(error)));
+      },
+      summary: setSummary,
+    }),
+    [checkpointId, keepHunk, noteHunkUndone, flush, fileId, resync],
+  );
+
+  const handlersRef = useRef<ReviewHandlers | null>(handlers);
+  useEffect(() => {
+    handlersRef.current = handlers;
+  }, [handlers]);
+
+  return {
+    /** Undefined while loading; null when nothing in this file awaits review. */
+    review,
+    base,
+    handlersRef,
+    summary: base === null ? { count: 0, active: -1 } : summary,
+  };
+};

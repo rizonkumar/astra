@@ -22,8 +22,10 @@ import {
   useSaveState,
 } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
+import { takeRevealFirstChange, useFileReview } from "../hooks/use-file-review";
+import { gotoHunk } from "../extensions/review";
 import { hasPendingSaves } from "../lib/autosave";
-import { setFocusedEditorGroup } from "../lib/editor-bridge";
+import { getEditorView, setFocusedEditorGroup } from "../lib/editor-bridge";
 import {
   getFileHistory,
   useEditorStore,
@@ -32,6 +34,7 @@ import {
 import { BinaryFileView } from "./binary-file-view";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
+import { ReviewBar } from "./review-bar";
 
 const SHORTCUTS = (
   [
@@ -174,6 +177,16 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
   const { autocompleteEnabled } = useAiSettings();
   const { schedule } = useFileSaver();
   const fileName = file?.name;
+  const { review, base, handlersRef, summary } = useFileReview(fileId, group);
+
+  // "Next file" lands on the file's first change.
+  useEffect(() => {
+    if (summary.count === 0 || !takeRevealFirstChange(fileId)) return;
+    const view = getEditorView(group);
+    if (!view) return;
+    view.dispatch({ selection: { anchor: 0 } });
+    gotoHunk(view, 1);
+  }, [summary.count, fileId, group]);
 
   // Fetch the grammar alongside the editor chunk instead of after it mounts.
   useEffect(() => {
@@ -189,16 +202,31 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
   if (file.storageId) return <BinaryFileView file={file} />;
 
   return (
-    <CodeEditor
-      key={file._id}
-      group={group}
-      fileId={file._id}
-      fileName={file.name}
-      value={file.content ?? ""}
-      canSyncRemote={saveState === undefined || saveState === "saved"}
-      autocompleteEnabled={autocompleteEnabled}
-      onChange={handleChange}
-    />
+    <div className="flex size-full flex-col">
+      {review && (
+        <ReviewBar
+          projectId={file.projectId}
+          group={group}
+          fileId={file._id}
+          review={review}
+          summary={summary}
+        />
+      )}
+      <div className="min-h-0 flex-1">
+        <CodeEditor
+          key={file._id}
+          group={group}
+          fileId={file._id}
+          fileName={file.name}
+          value={file.content ?? ""}
+          canSyncRemote={saveState === undefined || saveState === "saved"}
+          autocompleteEnabled={autocompleteEnabled}
+          onChange={handleChange}
+          reviewBase={base}
+          reviewHandlers={handlersRef}
+        />
+      </div>
+    </div>
   );
 };
 

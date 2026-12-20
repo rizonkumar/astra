@@ -15,6 +15,11 @@ import {
 import { editorPreferences } from "../extensions/preferences";
 import { nextEdit } from "../extensions/next-edit";
 import { quickEdit } from "../extensions/quick-edit";
+import {
+  review,
+  setReviewBase,
+  type ReviewHandlers,
+} from "../extensions/review";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { flintTheme } from "../extensions/theme";
@@ -36,6 +41,10 @@ interface CodeEditorProps {
   canSyncRemote: boolean;
   autocompleteEnabled: boolean;
   onChange: (value: string) => void;
+  /** Reviewed content to diff against for inline agent review; null for none. */
+  reviewBase?: string | null;
+  /** Persists inline review actions; read on each action. */
+  reviewHandlers?: { current: ReviewHandlers | null };
 }
 
 const aiExtensions = (
@@ -99,6 +108,8 @@ export const CodeEditor = ({
   canSyncRemote,
   autocompleteEnabled,
   onChange,
+  reviewBase = null,
+  reviewHandlers,
 }: CodeEditorProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -147,6 +158,7 @@ export const CodeEditor = ({
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
           ai.of(aiExtensions(fileName, autocompleteEnabled, autocompleteDelay)),
+          review(reviewHandlers ?? { current: null }),
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
           }),
@@ -209,6 +221,10 @@ export const CodeEditor = ({
       ),
     });
   }, [preferences]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: setReviewBase.of(reviewBase) });
+  }, [reviewBase]);
 
   useEffect(() => {
     const view = viewRef.current;
