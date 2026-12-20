@@ -277,7 +277,7 @@ export const AppearanceSection = () => {
               <ToggleGroupItem
                 key={theme.id}
                 value={theme.id}
-                className="flex-1 gap-1.5 px-2.5 text-[13px] font-normal pointer-coarse:h-10"
+                className="gap-1.5 px-2.5 text-[13px] font-normal max-sm:flex-1 pointer-coarse:h-10"
               >
                 <IconSample theme={theme.id} />
                 {theme.label}
