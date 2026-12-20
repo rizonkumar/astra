@@ -18,6 +18,7 @@ import { UserMenu } from "@/features/auth/components/user-menu";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
+import { cn } from "@/lib/utils";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
@@ -121,6 +122,10 @@ const SaveStatus = ({ project }: { project: Doc<"projects"> }) => {
   );
 };
 
+/** Theme, settings and account share one size, colour and hover surface. */
+const NAV_ICON =
+  "text-muted-foreground hover:text-foreground size-7 rounded-sm [&_svg]:size-4 [&_svg]:stroke-[1.5]";
+
 interface NavbarProps {
   projectId: Id<"projects">;
 }
@@ -169,11 +174,16 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <span className="mr-1">
           <LayoutSwitch projectId={projectId} current="editor" />
         </span>
-        <ThemeToggle className="max-sm:hidden" />
-        <SettingsButton />
-        <div className="flex size-8 items-center justify-center">
-          <UserMenu />
-        </div>
+        <ThemeToggle className={cn(NAV_ICON, "max-sm:hidden")} />
+        <SettingsButton className={NAV_ICON} />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:size-10 [&_[data-slot=avatar-fallback]]:text-[9px] [&_[data-slot=avatar]]:size-5.5">
+              <UserMenu />
+            </div>
+          </TooltipTrigger>
+          <TooltipContent>Account</TooltipContent>
+        </Tooltip>
       </div>
     </nav>
   );
