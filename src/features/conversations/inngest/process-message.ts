@@ -94,13 +94,15 @@ export const processMessage = inngest.createFunction(
       },
     ],
     onFailure: async ({ event, error, step }) => {
-      const { messageId } = event.data.event.data as {
+      const { messageId, runId } = event.data.event.data as {
         messageId: Id<"messages">;
+        runId?: string;
       };
       await step.run("mark-failed", () =>
         convex.mutation(api.system.finishMessage, {
           internalKey: getInternalKey(),
           messageId,
+          runId,
           status: "failed",
           error: errorMessage(error),
         }),
@@ -108,10 +110,15 @@ export const processMessage = inngest.createFunction(
     },
   },
   async ({ event, step }) => {
-    const { messageId, conversationId, projectId, userId, modelRef } =
+    const { messageId, runId, conversationId, projectId, userId, modelRef } =
       event.data;
     const internalKey = getInternalKey();
-    const toolContext: AgentToolContext = { internalKey, projectId, messageId };
+    const toolContext: AgentToolContext = {
+      internalKey,
+      projectId,
+      messageId,
+      runId,
+    };
 
     const resolve = async () => {
       try {
@@ -140,6 +147,7 @@ export const processMessage = inngest.createFunction(
       await convex.mutation(api.system.updateMessage, {
         internalKey,
         messageId,
+        runId,
         modelId: resolved.modelRef,
       });
 
@@ -207,6 +215,7 @@ export const processMessage = inngest.createFunction(
             const running = await convex.mutation(api.system.updateMessage, {
               internalKey,
               messageId,
+              runId,
               content: joinText([...textParts, text]),
             });
             if (!running) {
@@ -226,12 +235,14 @@ export const processMessage = inngest.createFunction(
             if (cancelled) return { cancelled: true as const };
 
             // Invalid calls (unknown tool, bad JSON) already carry an error
-            // result in `responseMessages`, so only valid ones run.
+            // result in `responseMessages`, so only valid ones run; the turn
+            // still continues so the model sees those errors.
             const toolCalls = await stream.toolCalls;
             return {
               cancelled: false as const,
               text,
               responseMessages: await stream.responseMessages,
+              madeToolCalls: toolCalls.length > 0,
               toolCalls: toolCalls
                 .filter((call) => !call.invalid)
                 .map(({ toolCallId, toolName, input }) => ({
@@ -250,7 +261,7 @@ export const processMessage = inngest.createFunction(
 
         textParts.push(result.text);
         messages.push(...(result.responseMessages as ModelMessage[]));
-        if (result.toolCalls.length === 0) break;
+        if (!result.madeToolCalls) break;
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
         for (const call of result.toolCalls) {
@@ -264,7 +275,7 @@ export const processMessage = inngest.createFunction(
             output: { type: "text", value: output },
           });
         }
-        messages.push(toolMessage);
+        if (toolMessage.content.length > 0) messages.push(toolMessage);
 
         if (turn === MAX_AGENT_STEPS - 1) {
           textParts.push(
@@ -277,6 +288,7 @@ export const processMessage = inngest.createFunction(
         convex.mutation(api.system.finishMessage, {
           internalKey,
           messageId,
+          runId,
           status: "failed",
           content: joinText(textParts),
           error: errorMessage(error),
@@ -289,6 +301,7 @@ export const processMessage = inngest.createFunction(
       convex.mutation(api.system.finishMessage, {
         internalKey,
         messageId,
+        runId,
         status: "completed",
         content: joinText(textParts) || "Done.",
       }),

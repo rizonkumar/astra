@@ -8,7 +8,7 @@ import { api } from "../../../../convex/_generated/api";
 import { getUserGithubToken } from "../lib/github";
 import { githubExportCancelled, githubExportRequested } from "./events";
 
-const FILES_PER_STEP = 50;
+const EXPORT_PAGE = { numItems: 50, maximumBytesRead: 4 * 1024 * 1024 };
 
 const isStatus = (error: unknown, ...statuses: number[]) =>
   error instanceof RequestError && statuses.includes(error.status);
@@ -101,58 +101,47 @@ export const exportToGithub = inngest.createFunction(
       }
     });
 
-    const paths = await step.run("list-files", async () => {
-      const files = await convex.query(api.github.getExportFiles, {
-        internalKey,
-        projectId,
-      });
-      return files.map((file) => file.path);
-    });
-
-    if (paths.length === 0) {
-      throw new NonRetriableError("This project has no files to export.");
-    }
-
-    const batches = Array.from(
-      { length: Math.ceil(paths.length / FILES_PER_STEP) },
-      (_, index) =>
-        new Set(
-          paths.slice(index * FILES_PER_STEP, (index + 1) * FILES_PER_STEP),
-        ),
-    );
-
+    // One page of files per step, bounded by bytes so big projects never
+    // read the whole project in a single Convex query.
     const blobs: { path: string; sha: string }[] = [];
-    for (const [index, batch] of batches.entries()) {
-      const created = await step.run(
-        `create-blobs-${index + 1}-of-${batches.length}`,
-        async () => {
-          const files = await convex.query(api.github.getExportFiles, {
+    let cursor: string | null = null;
+    for (let index = 1; ; index++) {
+      const batch = await step.run(`create-blobs-${index}`, async () => {
+        const { files, isDone, continueCursor } = await convex.query(
+          api.github.getExportFiles,
+          {
             internalKey,
             projectId,
-          });
-          return Promise.all(
-            files
-              .filter((file) => batch.has(file.path))
-              .map(async (file) => {
-                const encoded = file.storageUrl
-                  ? {
-                      content: Buffer.from(
-                        await (await fetch(file.storageUrl)).arrayBuffer(),
-                      ).toString("base64"),
-                      encoding: "base64",
-                    }
-                  : { content: file.content ?? "", encoding: "utf-8" };
-                const { data } = await octokit.rest.git.createBlob({
-                  owner: repo.owner,
-                  repo: repo.name,
-                  ...encoded,
-                });
-                return { path: file.path, sha: data.sha };
-              }),
-          );
-        },
-      );
-      blobs.push(...created);
+            paginationOpts: { ...EXPORT_PAGE, cursor },
+          },
+        );
+        const created = await Promise.all(
+          files.map(async (file) => {
+            const encoded = file.storageUrl
+              ? {
+                  content: Buffer.from(
+                    await (await fetch(file.storageUrl)).arrayBuffer(),
+                  ).toString("base64"),
+                  encoding: "base64",
+                }
+              : { content: file.content ?? "", encoding: "utf-8" };
+            const { data } = await octokit.rest.git.createBlob({
+              owner: repo.owner,
+              repo: repo.name,
+              ...encoded,
+            });
+            return { path: file.path, sha: data.sha };
+          }),
+        );
+        return { created, isDone, continueCursor };
+      });
+      blobs.push(...batch.created);
+      if (batch.isDone) break;
+      cursor = batch.continueCursor;
+    }
+
+    if (blobs.length === 0) {
+      throw new NonRetriableError("This project has no files to export.");
     }
 
     await step.run("commit-and-push", async () => {

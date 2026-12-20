@@ -12,11 +12,9 @@ import {
   useCreateFolder,
   useGenerateUploadUrl,
 } from "../../hooks/use-files";
+import { MAX_FILE_BYTES, MAX_TEXT_BYTES } from "../../lib/file-limits";
 import { getMutationErrorMessage } from "./errors";
 
-/** Convex documents cap at 1 MiB; larger text is stored as a binary blob. */
-const MAX_TEXT_BYTES = 800_000;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const SNIFF_BYTES = 8_000;
 const IGNORED = new Set([".DS_Store", "node_modules", ".git"]);
 

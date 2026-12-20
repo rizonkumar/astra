@@ -1,6 +1,14 @@
 import { ConvexError, v } from "convex/values";
 
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
+import { deleteProjectFilesBatch } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 
 const projectName = (name: string) => {
@@ -81,40 +89,53 @@ export const updateSettings = mutation({
   },
 });
 
-/** Deletes a project with its files (and stored binaries) and conversations. */
+/**
+ * Deletes a project right away; its files (and stored binaries), messages and
+ * conversations are removed in background batches by `removeContents`.
+ */
 export const remove = mutation({
   args: { id: v.id("projects") },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.id);
-
-    const files = await ctx.db
-      .query("files")
-      .withIndex("by_project", (q) => q.eq("projectId", args.id))
-      .collect();
-    for (const file of files) {
-      if (file.storageId) {
-        await ctx.storage.delete(file.storageId);
-      }
-      await ctx.db.delete(file._id);
-    }
-
-    const conversations = await ctx.db
-      .query("conversations")
-      .withIndex("by_project", (q) => q.eq("projectId", args.id))
-      .collect();
-    for (const conversation of conversations) {
-      const messages = await ctx.db
-        .query("messages")
-        .withIndex("by_conversation", (q) =>
-          q.eq("conversationId", conversation._id),
-        )
-        .collect();
-      for (const message of messages) {
-        await ctx.db.delete(message._id);
-      }
-      await ctx.db.delete(conversation._id);
-    }
-
     await ctx.db.delete(args.id);
+    await ctx.scheduler.runAfter(0, internal.projects.removeContents, {
+      projectId: args.id,
+    });
+  },
+});
+
+const CONTENT_BATCH = 200;
+
+/** Deletes one batch of a removed project's contents, rescheduling until none are left. */
+export const removeContents = internalMutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args): Promise<void> => {
+    const deleteBatch = async (
+      docs: { _id: Id<"messages"> | Id<"conversations"> }[],
+    ) => {
+      await Promise.all(docs.map((doc) => ctx.db.delete(doc._id)));
+      return docs.length < CONTENT_BATCH;
+    };
+
+    const done =
+      (await deleteProjectFilesBatch(ctx, args.projectId)) &&
+      (await deleteBatch(
+        await ctx.db
+          .query("messages")
+          .withIndex("by_project_status", (q) =>
+            q.eq("projectId", args.projectId),
+          )
+          .take(CONTENT_BATCH),
+      )) &&
+      (await deleteBatch(
+        await ctx.db
+          .query("conversations")
+          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+          .take(CONTENT_BATCH),
+      ));
+
+    if (!done) {
+      await ctx.scheduler.runAfter(0, internal.projects.removeContents, args);
+    }
   },
 });

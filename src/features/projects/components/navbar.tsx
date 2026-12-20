@@ -82,6 +82,12 @@ const getSaveStatus = (project: Doc<"projects">) => {
       label: project.importError ?? "Import failed",
     };
   }
+  if (project.importStatus === "completed" && project.importError) {
+    return {
+      icon: <AlertCircleIcon className="text-warning" />,
+      label: project.importError,
+    };
+  }
   if (project.exportStatus === "exporting") {
     return {
       icon: <Loader2Icon className="animate-spin" />,

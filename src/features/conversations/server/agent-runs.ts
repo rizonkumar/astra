@@ -58,6 +58,7 @@ export const requireOwnedProject = async (
  */
 export const dispatchAgentRun = async (run: {
   messageId: Id<"messages">;
+  runId: string;
   conversationId: Id<"conversations">;
   projectId: Id<"projects">;
   userId: string;

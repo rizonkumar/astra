@@ -70,7 +70,8 @@ export default defineSchema({
   })
     .index("by_project", ["projectId"])
     .index("by_parent", ["parentId"])
-    .index("by_project_parent", ["projectId", "parentId"]),
+    .index("by_project_parent", ["projectId", "parentId"])
+    .index("by_project_parent_name", ["projectId", "parentId", "name"]),
 
   conversations: defineTable({
     projectId: v.id("projects"),
@@ -88,6 +89,8 @@ export default defineSchema({
     modelId: v.optional(v.string()),
     toolActivity: v.optional(v.array(toolActivity)),
     error: v.optional(v.string()),
+    /** Identifies the agent run allowed to write to a processing reply; renewed on retry. */
+    runId: v.optional(v.string()),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"]),

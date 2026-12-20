@@ -7,6 +7,7 @@
  * the coding agent reasons about. Errors the agent should see are thrown as
  * `ConvexError`s so their message survives production redaction.
  */
+import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -16,6 +17,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { toolActivity } from "./schema";
 
@@ -100,15 +102,17 @@ export const createProjectForServer = mutation({
       role: "user",
       content: args.prompt,
     });
+    const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
       conversationId,
       projectId,
       role: "assistant",
       content: "",
       status: "processing",
+      runId,
     });
 
-    return { projectId, conversationId, assistantMessageId };
+    return { projectId, conversationId, assistantMessageId, runId };
   },
 });
 
@@ -180,16 +184,18 @@ export const startExchange = mutation({
       role: "user",
       content: args.content,
     });
+    const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
       conversationId: args.conversationId,
       projectId,
       role: "assistant",
       content: "",
       status: "processing",
+      runId,
     });
     await touchConversation(ctx, args.conversationId);
 
-    return { assistantMessageId, projectId, cancelledMessageIds };
+    return { assistantMessageId, projectId, cancelledMessageIds, runId };
   },
 });
 
@@ -212,16 +218,18 @@ export const resetMessageForRetry = mutation({
       await getProcessingInProject(ctx, message.projectId),
     );
 
+    const runId = crypto.randomUUID();
     await ctx.db.patch(args.messageId, {
       content: "",
       status: "processing",
       error: undefined,
       toolActivity: undefined,
       modelId: undefined,
+      runId,
     });
     await touchConversation(ctx, message.conversationId);
 
-    return { cancelledMessageIds };
+    return { cancelledMessageIds, runId };
   },
 });
 
@@ -257,21 +265,40 @@ export const getRecentMessages = query({
 });
 
 /**
+ * Identifies the run writing to a reply. Optional only so runs started before
+ * `runId` existed can still settle their (run-less) messages.
+ */
+const runArgs = { messageId: v.id("messages"), runId: v.optional(v.string()) };
+
+/**
+ * The reply if it is still processing for this run; null once it settled or
+ * was reset for a retry by a newer run.
+ */
+const getRunningMessage = async (
+  ctx: QueryCtx,
+  args: { messageId: Id<"messages">; runId?: string },
+) => {
+  const message = await ctx.db.get(args.messageId);
+  return message?.status === "processing" && message.runId === args.runId
+    ? message
+    : null;
+};
+
+/**
  * Updates a running reply. Returns `false` (and writes nothing) once the reply
- * is no longer processing, e.g. after the user cancelled it.
+ * is no longer processing for this run, e.g. after the user cancelled it.
  */
 export const updateMessage = mutation({
   args: {
     internalKey,
-    messageId: v.id("messages"),
+    ...runArgs,
     content: v.optional(v.string()),
     modelId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const message = await ctx.db.get(args.messageId);
-    if (message?.status !== "processing") return false;
+    if (!(await getRunningMessage(ctx, args))) return false;
 
     await ctx.db.patch(args.messageId, {
       ...(args.content !== undefined && { content: args.content }),
@@ -281,11 +308,11 @@ export const updateMessage = mutation({
   },
 });
 
-/** Settles a running reply as completed or failed. No-op if already settled. */
+/** Settles a running reply as completed or failed. No-op if already settled or superseded. */
 export const finishMessage = mutation({
   args: {
     internalKey,
-    messageId: v.id("messages"),
+    ...runArgs,
     status: v.union(v.literal("completed"), v.literal("failed")),
     content: v.optional(v.string()),
     error: v.optional(v.string()),
@@ -293,8 +320,8 @@ export const finishMessage = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const message = await ctx.db.get(args.messageId);
-    if (message?.status !== "processing") return false;
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return false;
 
     await ctx.db.patch(args.messageId, {
       status: args.status,
@@ -309,14 +336,14 @@ export const finishMessage = mutation({
 export const appendToolActivity = mutation({
   args: {
     internalKey,
-    messageId: v.id("messages"),
+    ...runArgs,
     activity: toolActivity,
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const message = await ctx.db.get(args.messageId);
-    if (message?.status !== "processing") return;
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return;
 
     await ctx.db.patch(args.messageId, {
       toolActivity: [...(message.toolActivity ?? []), args.activity],
@@ -377,120 +404,80 @@ const splitPath = (path: string) => {
     : { parentPath: path.slice(0, index), name: path.slice(index + 1) };
 };
 
-/** An in-memory index of a project's files by path. */
-class FileTree {
-  private readonly byId: Map<Id<"files">, FileDoc>;
-  private readonly paths = new Map<Id<"files">, string>();
-  readonly byPath = new Map<string, FileDoc>();
-
-  constructor(files: FileDoc[]) {
-    this.byId = new Map(files.map((file) => [file._id, file]));
-    for (const file of files) {
-      this.byPath.set(this.pathOf(file), file);
-    }
+/** The file or folder at a normalized path: one index lookup per segment. */
+const resolvePath = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  path: string,
+) => {
+  let current: FileDoc | null = null;
+  for (const name of path.split("/")) {
+    current = await findChild(ctx, projectId, current?._id, name);
+    if (!current) return null;
   }
+  return current;
+};
 
-  static async load(ctx: QueryCtx, projectId: Id<"projects">) {
-    const files = await ctx.db
-      .query("files")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
-      .collect();
-    return new FileTree(files);
+const requirePath = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  path: string,
+  type?: FileDoc["type"],
+) => {
+  const file = await resolvePath(ctx, projectId, path);
+  if (!file) {
+    return fail(`"${path}" does not exist. Call listFiles to see the project.`);
   }
-
-  pathOf(file: FileDoc): string {
-    const cached = this.paths.get(file._id);
-    if (cached) return cached;
-
-    const parent = file.parentId ? this.byId.get(file.parentId) : undefined;
-    const path = parent ? `${this.pathOf(parent)}/${file.name}` : file.name;
-    this.paths.set(file._id, path);
-    return path;
+  if (type && file.type !== type) {
+    return fail(`"${path}" is a ${file.type}, not a ${type}`);
   }
-
-  add(file: FileDoc) {
-    this.byId.set(file._id, file);
-    this.byPath.set(this.pathOf(file), file);
-  }
-
-  get(path: string) {
-    return this.byPath.get(path);
-  }
-
-  require(path: string, type?: FileDoc["type"]) {
-    const file = this.byPath.get(path);
-    if (!file) {
-      return fail(
-        `"${path}" does not exist. Call listFiles to see the project.`,
-      );
-    }
-    if (type && file.type !== type) {
-      return fail(`"${path}" is a ${file.type}, not a ${type}`);
-    }
-    return file;
-  }
-
-  descendantsOf(folder: FileDoc) {
-    const prefix = `${this.pathOf(folder)}/`;
-    return [...this.byPath.entries()]
-      .filter(([path]) => path.startsWith(prefix))
-      .map(([, file]) => file);
-  }
-}
+  return file;
+};
 
 /** Returns the id of the folder at `path`, creating missing folders. */
 const ensureFolder = async (
   ctx: MutationCtx,
-  tree: FileTree,
   projectId: Id<"projects">,
   path: string | null,
 ): Promise<Id<"files"> | undefined> => {
   if (path === null) return undefined;
 
-  const existing = tree.get(path);
+  const existing = await resolvePath(ctx, projectId, path);
   if (existing) {
     if (existing.type !== "folder") fail(`"${path}" is a file, not a folder`);
     return existing._id;
   }
 
   const { parentPath, name } = splitPath(path);
-  const parentId = await ensureFolder(ctx, tree, projectId, parentPath);
-  const doc = {
+  return await ctx.db.insert("files", {
     projectId,
-    parentId,
+    parentId: await ensureFolder(ctx, projectId, parentPath),
     name,
-    type: "folder" as const,
+    type: "folder",
     updatedAt: Date.now(),
-  };
-  const id = await ctx.db.insert("files", doc);
-  tree.add({ ...doc, _id: id, _creationTime: Date.now() });
-  return id;
+  });
 };
 
 const writeNewFile = async (
   ctx: MutationCtx,
-  tree: FileTree,
   projectId: Id<"projects">,
   rawPath: string,
   content: string,
 ) => {
   const path = normalizePath(rawPath);
-  if (tree.get(path)) {
+  if (await resolvePath(ctx, projectId, path)) {
     fail(`"${path}" already exists. Use updateFile to change it.`);
   }
 
   const { parentPath, name } = splitPath(path);
-  const parentId = await ensureFolder(ctx, tree, projectId, parentPath);
-  const doc = {
+  await ctx.db.insert("files", {
     projectId,
-    parentId,
+    parentId: await ensureFolder(ctx, projectId, parentPath),
     name,
-    type: "file" as const,
+    type: "file",
     content,
     updatedAt: Date.now(),
-  };
-  const id = await ctx.db.insert("files", doc);
-  tree.add({ ...doc, _id: id, _creationTime: Date.now() });
+  });
   return path;
 };
 
@@ -503,20 +490,31 @@ const errorMessage = (error: unknown) =>
 
 const fileOpArgs = { internalKey, projectId: v.id("projects") };
 
-/** Every file and folder in the project, sorted by path. */
-export const listFiles = query({
-  args: fileOpArgs,
+/**
+ * One page of the project's files and folders as metadata (no content), for
+ * building the full path list. Page through with `continueCursor` until
+ * `isDone`; bound pages with `maximumBytesRead` since docs carry content.
+ */
+export const listFileEntries = query({
+  args: { ...fileOpArgs, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
-    return [...tree.byPath.entries()]
-      .map(([path, file]) => ({
-        path,
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("files")
+      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .paginate(args.paginationOpts);
+    return {
+      entries: page.map((file) => ({
+        _id: file._id,
+        parentId: file.parentId,
+        name: file.name,
         type: file.type,
         binary: file.storageId !== undefined,
-      }))
-      .sort((a, b) => a.path.localeCompare(b.path));
+      })),
+      isDone,
+      continueCursor,
+    };
   },
 });
 
@@ -525,19 +523,20 @@ export const readFiles = query({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
-    return args.paths.map((rawPath) => {
-      try {
-        const path = normalizePath(rawPath);
-        const file = tree.require(path, "file");
-        if (file.storageId) {
-          return { path, error: "Binary file; contents cannot be read" };
+    return await Promise.all(
+      args.paths.map(async (rawPath) => {
+        try {
+          const path = normalizePath(rawPath);
+          const file = await requirePath(ctx, args.projectId, path, "file");
+          if (file.storageId) {
+            return { path, error: "Binary file; contents cannot be read" };
+          }
+          return { path, content: file.content ?? "" };
+        } catch (error) {
+          return { path: rawPath, error: errorMessage(error) };
         }
-        return { path, content: file.content ?? "" };
-      } catch (error) {
-        return { path: rawPath, error: errorMessage(error) };
-      }
-    });
+      }),
+    );
   },
 });
 
@@ -546,10 +545,8 @@ export const createFile = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
     const path = await writeNewFile(
       ctx,
-      tree,
       args.projectId,
       args.path,
       args.content,
@@ -568,14 +565,12 @@ export const createFiles = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
     const results: { path: string; error?: string }[] = [];
 
     for (const file of args.files) {
       try {
         const path = await writeNewFile(
           ctx,
-          tree,
           args.projectId,
           file.path,
           file.content,
@@ -609,9 +604,8 @@ export const updateFile = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
     const path = normalizePath(args.path);
-    const file = tree.require(path, "file");
+    const file = await requirePath(ctx, args.projectId, path, "file");
     if (file.storageId) fail(`"${path}" is a binary file and cannot be edited`);
 
     let content = args.content;
@@ -640,11 +634,12 @@ export const createFolder = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
     const path = normalizePath(args.path);
-    if (tree.get(path)) fail(`"${path}" already exists`);
+    if (await resolvePath(ctx, args.projectId, path)) {
+      fail(`"${path}" already exists`);
+    }
 
-    await ensureFolder(ctx, tree, args.projectId, path);
+    await ensureFolder(ctx, args.projectId, path);
     await touchProject(ctx, args.projectId);
     return path;
   },
@@ -656,9 +651,8 @@ export const renameFile = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
     const path = normalizePath(args.path);
-    const file = tree.require(path);
+    const file = await requirePath(ctx, args.projectId, path);
 
     const newName = args.newName.trim();
     if (
@@ -672,7 +666,10 @@ export const renameFile = mutation({
 
     const { parentPath } = splitPath(path);
     const newPath = parentPath ? `${parentPath}/${newName}` : newName;
-    if (newPath !== path && tree.get(newPath)) {
+    if (
+      newName !== file.name &&
+      (await findChild(ctx, args.projectId, file.parentId, newName))
+    ) {
       fail(`"${newPath}" already exists`);
     }
 
@@ -688,22 +685,18 @@ export const deleteFiles = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const tree = await FileTree.load(ctx, args.projectId);
-    const deleted = new Set<Id<"files">>();
+    const deleted: string[] = [];
     const results: { path: string; error?: string }[] = [];
 
     for (const rawPath of args.paths) {
       try {
         const path = normalizePath(rawPath);
-        const file = tree.require(path);
-        const targets =
-          file.type === "folder" ? [file, ...tree.descendantsOf(file)] : [file];
-
-        for (const target of targets) {
-          if (deleted.has(target._id)) continue;
-          deleted.add(target._id);
-          if (target.storageId) await ctx.storage.delete(target.storageId);
-          await ctx.db.delete(target._id);
+        const insideDeleted = deleted.some(
+          (done) => path === done || path.startsWith(`${done}/`),
+        );
+        if (!insideDeleted) {
+          await deleteTree(ctx, await requirePath(ctx, args.projectId, path));
+          deleted.push(path);
         }
         results.push({ path });
       } catch (error) {
@@ -711,7 +704,7 @@ export const deleteFiles = mutation({
       }
     }
 
-    if (deleted.size > 0) {
+    if (deleted.length > 0) {
       await touchProject(ctx, args.projectId);
     }
     return results;

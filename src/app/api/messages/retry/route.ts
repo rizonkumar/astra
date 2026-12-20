@@ -25,13 +25,14 @@ export const POST = handleRoute("messages/retry", async (request: Request) => {
     body.messageId as Id<"messages">,
   );
 
-  const { cancelledMessageIds } = await convex.mutation(
+  const { cancelledMessageIds, runId } = await convex.mutation(
     api.system.resetMessageForRetry,
     { internalKey: getInternalKey(), messageId: message._id },
   );
 
   await dispatchAgentRun({
     messageId: message._id,
+    runId,
     conversationId: message.conversationId,
     projectId: message.projectId,
     userId,

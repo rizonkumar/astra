@@ -20,10 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 
+import { parseGithubUrl } from "../lib/github-url";
 import { getApiErrorMessage } from "../utils/api-error";
-
-const GITHUB_REPO_PATTERN =
-  /^(https?:\/\/)?(www\.)?github\.com\/[\w.-]+\/[\w.-]+(\.git)?\/?(#.*)?$/i;
 
 const isGithubNotConnected = (message: string) =>
   /github/i.test(message) && /connect/i.test(message);
@@ -56,7 +54,7 @@ export const ImportGithubDialog = ({
 
   const submit = async () => {
     const trimmed = url.trim();
-    if (!GITHUB_REPO_PATTERN.test(trimmed)) {
+    if (!parseGithubUrl(trimmed)) {
       setError("Enter a repository URL like https://github.com/owner/repo");
       return;
     }

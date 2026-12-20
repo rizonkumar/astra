@@ -2,10 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { githubImportRequested } from "@/features/projects/inngest/events";
-import {
-  getReadGithubToken,
-  parseGithubUrl,
-} from "@/features/projects/lib/github";
+import { resolveImportAccess } from "@/features/projects/lib/github";
+import { parseGithubUrl } from "@/features/projects/lib/github-url";
 import { inngest } from "@/inngest/client";
 import {
   handleRoute,
@@ -30,12 +28,7 @@ export const POST = handleRoute("github/import", async (request: Request) => {
       "Enter a GitHub repository URL like github.com/owner/repo",
     );
   }
-  if (!(await getReadGithubToken(userId))) {
-    throw new HttpError(
-      400,
-      "Connect your GitHub account to import repositories.",
-    );
-  }
+  const access = await resolveImportAccess(userId, ref);
 
   const projectId = await convex.mutation(api.github.createImportProject, {
     internalKey: getInternalKey(),
@@ -44,7 +37,7 @@ export const POST = handleRoute("github/import", async (request: Request) => {
   });
 
   await inngest.send(
-    githubImportRequested.create({ projectId, userId, ...ref }),
+    githubImportRequested.create({ projectId, userId, access, ...ref }),
   );
 
   return NextResponse.json({ projectId });

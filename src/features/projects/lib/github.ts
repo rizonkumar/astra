@@ -7,27 +7,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-
-export interface GithubRepoRef {
-  owner: string;
-  repo: string;
-  branch?: string;
-}
-
-const GITHUB_URL =
-  /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^?#]+))?\/?(?:[?#].*)?$/i;
-
-/** Parses `github.com/owner/repo[.git][/tree/branch]`, or returns null. */
-export const parseGithubUrl = (url: string): GithubRepoRef | null => {
-  const match = GITHUB_URL.exec(url.trim());
-  if (!match) return null;
-  const [, owner, repo, branch] = match;
-  return {
-    owner,
-    repo,
-    branch: branch ? decodeURIComponent(branch) : undefined,
-  };
-};
+import type { GithubRepoRef } from "./github-url";
 
 /** The user's GitHub OAuth token from Clerk, if they connected GitHub. */
 export const getUserGithubToken = async (userId: string) => {
@@ -36,9 +16,49 @@ export const getUserGithubToken = async (userId: string) => {
   return tokens.data[0]?.token ?? null;
 };
 
-/** Read-only token: the user's own, else the server's GITHUB_TOKEN for public repos. */
-export const getReadGithubToken = async (userId: string) =>
-  (await getUserGithubToken(userId)) ?? process.env.GITHUB_TOKEN ?? null;
+/**
+ * How an import reads a repository: with the user's own token, or with the
+ * server's GITHUB_TOKEN, which is only ever used for repos verified public.
+ */
+export type GithubReadAccess = "user" | "public";
+
+/** Asks GitHub anonymously, so private repos (404 without auth) never pass. */
+const isPublicRepo = async ({ owner, repo }: GithubRepoRef) => {
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" },
+  );
+  if (!response.ok) return false;
+  const data = (await response.json()) as { private?: boolean };
+  return data.private === false;
+};
+
+/** Decides the read access for importing `ref`, or throws a 400. */
+export const resolveImportAccess = async (
+  userId: string,
+  ref: GithubRepoRef,
+): Promise<GithubReadAccess> => {
+  if (await getUserGithubToken(userId)) return "user";
+  if (!(await isPublicRepo(ref))) {
+    throw new HttpError(400, "Connect GitHub to import private repositories.");
+  }
+  if (!process.env.GITHUB_TOKEN) {
+    throw new HttpError(
+      400,
+      "Connect your GitHub account to import repositories.",
+    );
+  }
+  return "public";
+};
+
+/** The token for an access mode decided by `resolveImportAccess`. */
+export const getImportGithubToken = async (
+  userId: string,
+  access: GithubReadAccess,
+) =>
+  access === "user"
+    ? await getUserGithubToken(userId)
+    : (process.env.GITHUB_TOKEN ?? null);
 
 /** Throws a 404 unless `userId` owns the project. */
 export const requireOwnedProject = async (

@@ -6,6 +6,8 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 export const messageSent = eventType("message/sent", {
   schema: staticSchema<{
     messageId: Id<"messages">;
+    /** Only this run may write to the reply; a retry issues a new one. */
+    runId: string;
     conversationId: Id<"conversations">;
     projectId: Id<"projects">;
     userId: string;

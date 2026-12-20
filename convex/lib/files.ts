@@ -31,6 +31,20 @@ export const getChildren = (
     )
     .collect();
 
+/** The file or folder named `name` directly inside `parentId`, if any. */
+export const findChild = (
+  ctx: Ctx,
+  projectId: Id<"projects">,
+  parentId: Id<"files"> | undefined,
+  name: string,
+) =>
+  ctx.db
+    .query("files")
+    .withIndex("by_project_parent_name", (q) =>
+      q.eq("projectId", projectId).eq("parentId", parentId).eq("name", name),
+    )
+    .first();
+
 /**
  * Throws if a sibling (file or folder) already uses `name`. `ignoreId` lets a
  * rename keep its own name.
@@ -42,12 +56,11 @@ export const assertUniqueName = async (
   name: string,
   ignoreId?: Id<"files">,
 ) => {
-  const siblings = await getChildren(ctx, projectId, parentId);
-  const clash = siblings.find(
-    (sibling) => sibling.name === name && sibling._id !== ignoreId,
-  );
-  if (clash) {
-    throw new ConvexError(`A ${clash.type} named "${name}" already exists here`);
+  const clash = await findChild(ctx, projectId, parentId, name);
+  if (clash && clash._id !== ignoreId) {
+    throw new ConvexError(
+      `A ${clash.type} named "${name}" already exists here`,
+    );
   }
 };
 
@@ -82,6 +95,32 @@ export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
     await ctx.storage.delete(file.storageId);
   }
   await ctx.db.delete(file._id);
+};
+
+/**
+ * Deletes one batch of a project's files (and stored binaries), bounded by
+ * bytes read so large text files can't blow the function read limit. Returns
+ * true once the project has no files left.
+ */
+export const deleteProjectFilesBatch = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+) => {
+  const { page, isDone } = await ctx.db
+    .query("files")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .paginate({
+      cursor: null,
+      numItems: 500,
+      maximumBytesRead: 4 * 1024 * 1024,
+    });
+  for (const file of page) {
+    if (file.storageId) {
+      await ctx.storage.delete(file.storageId);
+    }
+    await ctx.db.delete(file._id);
+  }
+  return isDone;
 };
 
 /** Folders first, then files, each alphabetical (natural order). */

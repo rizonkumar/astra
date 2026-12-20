@@ -38,6 +38,12 @@ const verifyFileAccess = async (ctx: MutationCtx, fileId: Id<"files">) => {
   return file;
 };
 
+/**
+ * Every file with its content, for mounting the project in the WebContainer
+ * preview. Reactive on purpose so edits sync live. This reads the whole
+ * project in one query, so it fails past Convex's per-query read limit (~16
+ * MiB); server-side jobs and agent tools use paginated reads instead.
+ */
 export const getFiles = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {

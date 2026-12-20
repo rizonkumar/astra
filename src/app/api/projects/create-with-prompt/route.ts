@@ -72,7 +72,7 @@ export const POST = handleRoute(
     const userId = await requireUserId();
     const { prompt, modelRef } = await parseBody(request, bodySchema);
 
-    const { projectId, conversationId, assistantMessageId } =
+    const { projectId, conversationId, assistantMessageId, runId } =
       await convex.mutation(api.system.createProjectForServer, {
         internalKey: getInternalKey(),
         ownerId: userId,
@@ -83,6 +83,7 @@ export const POST = handleRoute(
 
     await dispatchAgentRun({
       messageId: assistantMessageId,
+      runId,
       conversationId,
       projectId,
       userId,

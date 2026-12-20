@@ -80,7 +80,9 @@ export async function resolveModel(opts: {
   const info = PROVIDERS[provider];
 
   if (provider === "ollama") {
-    const { baseUrl, allowed } = resolveOllamaBaseUrl(settings?.ollamaBaseUrl);
+    const { baseUrl, allowed } = await resolveOllamaBaseUrl(
+      settings?.ollamaBaseUrl,
+    );
     if (!allowed) {
       throw new AiConfigError(
         "This Ollama URL isn't allowed on a hosted server. Use a public URL in Settings → Models.",

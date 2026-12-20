@@ -2,6 +2,7 @@
  * Trusted functions for the GitHub import/export Inngest jobs. Every function
  * takes the server-only `internalKey` instead of a Clerk session.
  */
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -11,7 +12,11 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { assertValidName, touchProject } from "./lib/files";
+import {
+  assertValidName,
+  deleteProjectFilesBatch,
+  touchProject,
+} from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { exportStatus, importStatus } from "./schema";
 
@@ -86,21 +91,15 @@ export const setExportStatus = mutation({
   },
 });
 
-/** Removes every file in a project so a (re-)import starts clean. */
+/**
+ * Removes one batch of a project's files so a (re-)import starts clean.
+ * Returns true once none are left; call again until it does.
+ */
 export const clearFiles = mutation({
   args: { internalKey: v.string(), projectId: v.id("projects") },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const files = await ctx.db
-      .query("files")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
-    for (const file of files) {
-      if (file.storageId) {
-        await ctx.storage.delete(file.storageId);
-      }
-      await ctx.db.delete(file._id);
-    }
+    return await deleteProjectFilesBatch(ctx, args.projectId);
   },
 });
 
@@ -185,34 +184,50 @@ export const generateUploadUrl = mutation({
 });
 
 /**
- * Every file (not folder) in a project with its full path, text content or a
- * URL to its stored binary.
+ * One page of a project's files (folders are skipped) with their full path,
+ * text content or a URL to the stored binary. Page through with
+ * `continueCursor` until `isDone`; bound pages with `maximumBytesRead`.
  */
 export const getExportFiles = query({
-  args: { internalKey: v.string(), projectId: v.id("projects") },
+  args: {
+    internalKey: v.string(),
+    projectId: v.id("projects"),
+    paginationOpts: paginationOptsValidator,
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const files = await ctx.db
+    const { page, isDone, continueCursor } = await ctx.db
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
+      .paginate(args.paginationOpts);
 
-    const byId = new Map(files.map((file) => [file._id, file]));
-    const pathOf = (file: Doc<"files">): string => {
-      const parent = file.parentId ? byId.get(file.parentId) : undefined;
-      return parent ? `${pathOf(parent)}/${file.name}` : file.name;
+    const folderPaths = new Map<Id<"files">, Promise<string>>();
+    const folderPath = (folderId: Id<"files">) => {
+      let path = folderPaths.get(folderId);
+      if (!path) {
+        path = ctx.db.get(folderId).then((folder) => pathOf(folder));
+        folderPaths.set(folderId, path);
+      }
+      return path;
+    };
+    const pathOf = async (file: Doc<"files"> | null): Promise<string> => {
+      if (!file) return "";
+      if (!file.parentId) return file.name;
+      const parentPath = await folderPath(file.parentId);
+      return parentPath ? `${parentPath}/${file.name}` : file.name;
     };
 
-    return await Promise.all(
-      files
+    const files = await Promise.all(
+      page
         .filter((file) => file.type === "file")
         .map(async (file) => ({
-          path: pathOf(file),
+          path: await pathOf(file),
           content: file.content,
           storageUrl: file.storageId
             ? await ctx.storage.getUrl(file.storageId)
             : null,
         })),
     );
+    return { files, isDone, continueCursor };
   },
 });

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { tool, type ToolSet } from "ai";
+import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { z } from "zod";
 
@@ -15,6 +16,7 @@ export interface AgentToolContext {
   internalKey: string;
   projectId: Id<"projects">;
   messageId: Id<"messages">;
+  runId: string;
 }
 
 interface ToolOutcome {
@@ -100,6 +102,41 @@ const keyArgs = ({ internalKey, projectId }: AgentToolContext) => ({
   projectId,
 });
 
+const LIST_PAGE = { numItems: 1000, maximumBytesRead: 4 * 1024 * 1024 };
+
+/** Every file and folder in the project with its path, sorted by path. */
+const listProjectFiles = async (ctx: AgentToolContext) => {
+  const entries: FunctionReturnType<
+    typeof api.system.listFileEntries
+  >["entries"] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const page: FunctionReturnType<typeof api.system.listFileEntries> =
+      await convex.query(api.system.listFileEntries, {
+        ...keyArgs(ctx),
+        paginationOpts: { ...LIST_PAGE, cursor },
+      });
+    entries.push(...page.entries);
+    if (page.isDone) break;
+    cursor = page.continueCursor;
+  }
+
+  const byId = new Map(entries.map((entry) => [entry._id, entry]));
+  const paths = new Map<Id<"files">, string>();
+  const pathOf = (entry: (typeof entries)[number]): string => {
+    const cached = paths.get(entry._id);
+    if (cached) return cached;
+    const parent = entry.parentId ? byId.get(entry.parentId) : undefined;
+    const path = parent ? `${pathOf(parent)}/${entry.name}` : entry.name;
+    paths.set(entry._id, path);
+    return path;
+  };
+
+  return entries
+    .map((entry) => ({ ...entry, path: pathOf(entry) }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+};
+
 const fileTools = {
   listFiles: defineTool({
     description:
@@ -107,7 +144,7 @@ const fileTools = {
     inputSchema: z.object({}),
     failureSummary: () => "Failed to list files",
     run: async (_input, ctx) => {
-      const files = await convex.query(api.system.listFiles, keyArgs(ctx));
+      const files = await listProjectFiles(ctx);
       const fileCount = files.filter((f) => f.type === "file").length;
       return {
         summary: `Listed ${fileCount} ${fileCount === 1 ? "file" : "files"}`,
@@ -356,6 +393,7 @@ export const executeToolCall = async (
   await convex.mutation(api.system.appendToolActivity, {
     internalKey: ctx.internalKey,
     messageId: ctx.messageId,
+    runId: ctx.runId,
     activity: {
       tool: call.toolName,
       summary: outcome.summary,

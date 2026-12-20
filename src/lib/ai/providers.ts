@@ -21,6 +21,13 @@ import {
 
 export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
 
+/**
+ * Fetch for every Ollama request. Refuses redirects so a vetted public URL
+ * can't bounce the server to a private address.
+ */
+export const ollamaFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, redirect: "error" });
+
 interface ModelFactoryOptions {
   apiKey?: string;
   baseUrl?: string;
@@ -96,9 +103,10 @@ export const PROVIDERS: Record<ProviderId, ServerProvider> = {
   ollama: {
     ...PROVIDER_CATALOG.ollama,
     createModel: (modelId, { baseUrl }) =>
-      createOllama({ baseURL: `${baseUrl ?? DEFAULT_OLLAMA_BASE_URL}/api` })(
-        modelId,
-      ),
+      createOllama({
+        baseURL: `${baseUrl ?? DEFAULT_OLLAMA_BASE_URL}/api`,
+        fetch: ollamaFetch,
+      })(modelId),
   },
 };
 

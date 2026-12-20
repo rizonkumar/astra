@@ -1,20 +1,46 @@
+import { ConvexError } from "convex/values";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useEditorStore, type SaveState } from "../store/use-editor-store";
 
 const AUTOSAVE_DELAY_MS = 800;
+const RETRY_BASE_MS = 2_000;
+const RETRY_MAX_MS = 30_000;
 
 type FileId = Id<"files">;
 export type SaveFile = (args: { id: FileId; content: string }) => Promise<unknown>;
 
+/** Unsaved content per file; `failures` counts failed attempts for backoff. */
 const pending = new Map<
   FileId,
-  { content: string; timer: ReturnType<typeof setTimeout> }
+  { content: string; failures: number; timer: ReturnType<typeof setTimeout> }
 >();
 
 const setSaveState = (fileId: FileId, state: SaveState) =>
   useEditorStore.getState().setSaveState(fileId, state);
 
-/** Writes a file now if it has unsaved edits. */
+const queueSave = (
+  fileId: FileId,
+  content: string,
+  save: SaveFile,
+  failures: number,
+  delay: number,
+) => {
+  pending.set(fileId, {
+    content,
+    failures,
+    timer: setTimeout(
+      () => void flushSave(fileId, save).catch(() => undefined),
+      delay,
+    ),
+  });
+};
+
+/**
+ * Writes a file now if it has unsaved edits. On a transient failure the
+ * content is kept (unless newer edits replaced it) and retried with backoff;
+ * `ConvexError`s (e.g. the file was deleted) are not retried.
+ */
 export const flushSave = async (fileId: FileId, save: SaveFile) => {
   const entry = pending.get(fileId);
   if (!entry) return;
@@ -26,7 +52,14 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
     await save({ id: fileId, content: entry.content });
     if (!pending.has(fileId)) setSaveState(fileId, "saved");
   } catch (error) {
-    setSaveState(fileId, "error");
+    if (!pending.has(fileId)) {
+      if (!(error instanceof ConvexError)) {
+        const failures = entry.failures + 1;
+        const delay = Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+        queueSave(fileId, entry.content, save, failures, delay);
+      }
+      setSaveState(fileId, "error");
+    }
     throw error;
   }
 };
@@ -35,17 +68,14 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
 export const scheduleSave = (fileId: FileId, content: string, save: SaveFile) => {
   const existing = pending.get(fileId);
   if (existing) clearTimeout(existing.timer);
-  pending.set(fileId, {
-    content,
-    timer: setTimeout(
-      () => void flushSave(fileId, save).catch(() => undefined),
-      AUTOSAVE_DELAY_MS,
-    ),
-  });
+  queueSave(fileId, content, save, 0, AUTOSAVE_DELAY_MS);
   setSaveState(fileId, "dirty");
 };
 
 export const flushAllSaves = (save: SaveFile) =>
   Promise.all([...pending.keys()].map((fileId) => flushSave(fileId, save)));
 
-export const hasPendingSaves = () => pending.size > 0;
+/** Edits not yet persisted: queued, awaiting a retry after an error, or in flight. */
+export const hasPendingSaves = () =>
+  pending.size > 0 ||
+  Object.values(useEditorStore.getState().saveStates).includes("saving");

@@ -25,7 +25,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
 
   await requireOwnedConversation(userId, conversationId);
 
-  const { assistantMessageId, projectId, cancelledMessageIds } =
+  const { assistantMessageId, projectId, cancelledMessageIds, runId } =
     await convex.mutation(api.system.startExchange, {
       internalKey: getInternalKey(),
       conversationId,
@@ -34,6 +34,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
 
   await dispatchAgentRun({
     messageId: assistantMessageId,
+    runId,
     conversationId,
     projectId,
     userId,
