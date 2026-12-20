@@ -4,6 +4,7 @@
  */
 import { ConvexError, v } from "convex/values";
 
+import { diffLines, diffStats, splitLines } from "../src/lib/diff";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { revertCheckpoints } from "./lib/checkpoints";
@@ -91,6 +92,86 @@ export const listByMessage = query({
         .filter((file) => !(file.unchanged && file.status === "pending"))
         .sort((a, b) => a.path.localeCompare(b.path)),
     };
+  },
+});
+
+/** Line counts are only computed for files small enough to diff cheaply. */
+const MAX_STATS_CHARS = 60_000;
+const MAX_STATS_CHECKPOINTS = 300;
+
+const lineStats = (before: string | undefined, after: string | undefined) => {
+  if ((before?.length ?? 0) + (after?.length ?? 0) > MAX_STATS_CHARS) {
+    return null;
+  }
+  return diffStats(diffLines(splitLines(before), splitLines(after)));
+};
+
+/**
+ * Every file each reply in a conversation changed, with +/- line counts, for
+ * the changed-files card under each turn. Keyed by reply id; files by path.
+ */
+export const filesByConversation = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) return {};
+    await verifyProjectAccess(ctx, conversation.projectId);
+
+    const checkpoints = await ctx.db
+      .query("checkpoints")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
+      )
+      .order("desc")
+      .take(MAX_STATS_CHECKPOINTS);
+
+    const byMessage: Record<
+      string,
+      {
+        _id: Id<"checkpoints">;
+        path: string;
+        status: Doc<"checkpoints">["status"];
+        kind: "added" | "modified" | "deleted";
+        added: number | null;
+        removed: number | null;
+      }[]
+    > = {};
+
+    for (const checkpoint of checkpoints) {
+      if (checkpoint.isFolder) continue;
+      const current = await resolvePath(
+        ctx,
+        checkpoint.projectId,
+        checkpoint.path,
+      );
+      const existsNow = current?.type === "file";
+      const before = checkpoint.existedBefore
+        ? (checkpoint.before ?? "")
+        : undefined;
+      const after = existsNow ? (current.content ?? "") : undefined;
+      // A reverted file is back to `before`; nothing left to count.
+      const stats =
+        checkpoint.status === "reverted" ? null : lineStats(before, after);
+      if (
+        checkpoint.status === "pending" &&
+        checkpoint.existedBefore === existsNow &&
+        before === after
+      ) {
+        continue;
+      }
+      (byMessage[checkpoint.messageId] ??= []).push({
+        _id: checkpoint._id,
+        path: checkpoint.path,
+        status: checkpoint.status,
+        kind: changeKind(checkpoint.existedBefore, existsNow),
+        added: stats?.added ?? null,
+        removed: stats?.removed ?? null,
+      });
+    }
+    for (const files of Object.values(byMessage)) {
+      files.sort((a, b) => a.path.localeCompare(b.path));
+    }
+    return byMessage;
   },
 });
 

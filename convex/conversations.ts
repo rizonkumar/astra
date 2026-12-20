@@ -4,6 +4,8 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
+import { revertCheckpoints } from "./lib/checkpoints";
+import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
 import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
 import {
@@ -336,5 +338,75 @@ export const remove = mutation({
       ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
     ]);
     await ctx.db.delete(args.id);
+  },
+});
+
+/**
+ * "Edit from here": puts the project back the way it was before `messageId`
+ * (a user message) was sent, by reverting every change the agent made from
+ * that turn on, newest run first, then removes that message and everything
+ * after it. The client refills the composer with the message's text.
+ */
+export const rewindTo = mutation({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || message.role !== "user") {
+      throw new ConvexError("Message not found");
+    }
+    const conversation = await getOwnedConversation(
+      ctx,
+      message.conversationId,
+    );
+    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
+
+    const later = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q
+          .eq("conversationId", conversation._id)
+          .gte("_creationTime", message._creationTime),
+      )
+      .collect();
+    if (later.some((m) => m.status === "processing")) {
+      throw new ConvexError(
+        "The agent is still working. Stop it before editing an earlier message.",
+      );
+    }
+
+    let reverted = false;
+    for (const reply of later.filter((m) => m.role === "assistant").reverse()) {
+      const checkpoints = await ctx.db
+        .query("checkpoints")
+        .withIndex("by_message", (q) => q.eq("messageId", reply._id))
+        .collect();
+      const live = checkpoints.filter((c) => c.status !== "reverted");
+      if (live.length > 0) {
+        await revertCheckpoints(ctx, live);
+        reverted = true;
+      }
+      await Promise.all(checkpoints.map((c) => ctx.db.delete(c._id)));
+      const commands = await ctx.db
+        .query("commands")
+        .withIndex("by_message", (q) => q.eq("messageId", reply._id))
+        .collect();
+      await Promise.all(commands.map((c) => ctx.db.delete(c._id)));
+    }
+
+    await Promise.all([
+      ...later.map((m) => ctx.db.delete(m._id)),
+      deleteOwnedAttachments(
+        ctx,
+        ownerId,
+        later.flatMap((m) => m.attachments ?? []),
+      ),
+    ]);
+    await ctx.db.patch(conversation._id, {
+      status: undefined,
+      updatedAt: Date.now(),
+    });
+    if (reverted) await touchProject(ctx, conversation.projectId);
+
+    return { content: message.content, mode: message.mode ?? "agent" };
   },
 });
