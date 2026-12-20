@@ -28,7 +28,13 @@ export const getProjectIcon = (
     );
   }
   if (project.template) {
-    return <StackMark template={project.template} className={iconClassName} />;
+    // Brand glyphs are filled; a stroke would close their counters.
+    return (
+      <StackMark
+        template={project.template}
+        className={cn("text-muted-foreground size-4", className)}
+      />
+    );
   }
   if (project.git || project.importStatus === "completed") {
     return <FaGithub className={iconClassName} />;
