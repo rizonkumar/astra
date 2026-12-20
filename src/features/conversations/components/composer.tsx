@@ -354,7 +354,7 @@ export const Composer = ({
   return (
     <form
       className={cn(
-        "border-input bg-muted/40 focus-within:border-ring focus-within:bg-background relative flex flex-col rounded-sm border transition-[border-color,background-color] duration-(--duration-fast)",
+        "border-input bg-muted/40 focus-within:border-ring focus-within:bg-background @container relative flex flex-col rounded-sm border transition-[border-color,background-color] duration-(--duration-fast)",
         roomy && "rounded-lg",
         dragging && "border-ring bg-background",
       )}
@@ -533,9 +533,10 @@ export const Composer = ({
           roomy ? "max-h-72 min-h-20 text-[14px]" : "max-h-52 min-h-14",
         )}
       />
-      <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
+      <div className="flex items-center gap-1 px-1.5 pb-1.5">
         <SegmentedControl
           label="Mode"
+          className="@max-[26rem]:[&_[data-slot=segment-label]]:sr-only"
           value={mode}
           onChange={setMode}
           options={AGENT_MODES.map((option) => ({
@@ -558,6 +559,7 @@ export const Composer = ({
           size="icon-sm"
           aria-label="Attach a file"
           title="Attach a file (@)"
+          className="@max-[26rem]:hidden"
           onMouseDown={(event) => event.preventDefault()}
           onClick={openMention}
         >
@@ -594,11 +596,11 @@ export const Composer = ({
             onClick={() => void openProjectFile(activeRule.fileId)}
           >
             <BookTextIcon />
-            {roomy && <span>Rules</span>}
+            {roomy && <span className="@max-[30rem]:sr-only">Rules</span>}
           </Button>
         )}
         {roomy && (
-          <span className="text-muted-foreground hidden items-center gap-1 text-[11px] pointer-fine:flex">
+          <span className="text-muted-foreground hidden items-center gap-1 text-[11px] @min-[30rem]:pointer-fine:flex">
             <Kbd>⌘L</Kbd>
           </span>
         )}

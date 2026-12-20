@@ -109,7 +109,7 @@ export const ModelPicker = ({
           className={cn(
             "justify-between gap-2 font-normal",
             compact
-              ? "text-ai hover:text-ai h-6 px-1.5 font-mono text-[11px]"
+              ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
               : "h-9 w-full px-3 text-[13px]",
             className,
           )}
@@ -122,7 +122,12 @@ export const ModelPicker = ({
             )}
             <span className="truncate">{label}</span>
           </span>
-          <ChevronsUpDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-60" />
+          <ChevronsUpDownIcon
+            className={cn(
+              "shrink-0 stroke-[1.5] opacity-60",
+              compact ? "size-3" : "size-3.5",
+            )}
+          />
         </Button>
       </PopoverTrigger>
       <PopoverContent

@@ -78,7 +78,7 @@ export const SegmentedControl = <T extends string>({
             )}
           >
             {option.icon}
-            {option.label}
+            <span data-slot="segment-label">{option.label}</span>
           </button>
         );
       })}
