@@ -277,15 +277,15 @@ export const DashboardPrompt = ({
           {error}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px]">
-        <span className="text-faint-foreground mr-1">Try</span>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]">
+        <span className="text-faint-foreground mr-1 shrink-0">Try</span>
         {IDEAS.map((idea) => (
           <button
             key={idea}
             type="button"
             disabled={isSubmitting}
             onClick={() => setPrompt(idea)}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-sm px-1.5 py-0.5 transition-colors duration-(--duration-fast) disabled:opacity-50 pointer-coarse:py-2"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted/60 shrink-0 rounded-sm px-1.5 py-0.5 whitespace-nowrap transition-colors duration-(--duration-fast) disabled:opacity-50 pointer-coarse:min-h-10"
           >
             {idea}
           </button>

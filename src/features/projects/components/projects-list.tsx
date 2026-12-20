@@ -318,14 +318,14 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Filter projects"
               aria-label="Filter projects"
-              className="bg-card edge-paper placeholder:text-faint-foreground focus-visible:outline-ring h-8 w-40 rounded-sm pr-7 pl-8 text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-offset-1 sm:w-52 [&::-webkit-search-cancel-button]:hidden"
+              className="bg-card edge-paper placeholder:text-faint-foreground focus-visible:outline-ring h-8 w-40 rounded-sm pr-7 pl-8 text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-offset-1 sm:w-52 pointer-coarse:h-10 pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
             />
             {query ? (
               <button
                 type="button"
                 aria-label="Clear filter"
                 onClick={() => setQuery("")}
-                className="text-faint-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs"
+                className="text-faint-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs pointer-coarse:right-0 pointer-coarse:size-10"
               >
                 <XIcon className="size-3.5" />
               </button>
@@ -334,7 +334,7 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
           <div
             role="radiogroup"
             aria-label="Sort projects"
-            className="bg-sidebar flex h-8 items-center rounded-sm p-0.5"
+            className="bg-sidebar flex h-8 items-center rounded-sm p-0.5 pointer-coarse:h-11"
           >
             {(["recent", "name"] as const).map((option) => (
               <button
@@ -344,7 +344,7 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
                 aria-checked={sort === option}
                 onClick={() => setSort(option)}
                 className={cn(
-                  "h-7 rounded-xs px-2.5 text-xs transition-colors duration-(--duration-fast)",
+                  "h-7 rounded-xs px-2.5 text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10 pointer-coarse:px-3",
                   sort === option
                     ? "bg-card text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.12)]"
                     : "text-muted-foreground hover:text-foreground",

@@ -215,7 +215,7 @@ export const ProjectsView = () => {
                   variant="ghost"
                   onClick={() => setOpenDialog("local")}
                   aria-label="Open local folder"
-                  className="text-muted-foreground hover:text-foreground max-sm:px-2.5"
+                  className="text-muted-foreground hover:text-foreground max-sm:w-10 max-sm:px-0"
                 >
                   <FolderOpenIcon />
                   <span className="max-sm:sr-only">Open folder</span>
@@ -226,7 +226,7 @@ export const ProjectsView = () => {
                   variant="outline"
                   onClick={() => setOpenDialog("import")}
                   aria-label="Import from GitHub"
-                  className="max-sm:px-2.5"
+                  className="max-sm:w-10 max-sm:px-0"
                 >
                   <FaGithub />
                   <span className="max-sm:sr-only">Import</span>
