@@ -198,7 +198,7 @@ export const SettingsDialog = () => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
-      <DialogContent className="bg-background flex h-[min(680px,88dvh)] gap-0 overflow-hidden p-0 sm:max-w-4xl">
+      <DialogContent className="bg-background flex h-[min(600px,85dvh)] gap-0 overflow-hidden p-0 sm:max-w-4xl">
         <aside className="bg-sidebar flex w-56 shrink-0 flex-col gap-4 border-r p-3">
           <div className="flex flex-col gap-0.5 px-2.5 pt-2">
             <DialogTitle className="font-display text-base">

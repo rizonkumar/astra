@@ -124,26 +124,25 @@ const ProviderRow = ({
               </span>
             )}
           </div>
-          <KeyStatus availability={availability} />
-        </div>
-        <div className="flex items-center gap-1">
-          {!hasUserKey && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              asChild
-            >
+          <div className="flex flex-wrap items-center gap-x-2">
+            <KeyStatus availability={availability} />
+            {!hasUserKey && (
               <a
                 href={provider.keyUrl}
                 target="_blank"
                 rel="noreferrer noopener"
+                className="text-faint-foreground hover:text-foreground focus-visible:outline-ring inline-flex items-center gap-0.5 rounded-xs text-xs underline-offset-2 transition-colors duration-(--duration-fast) hover:underline focus-visible:outline-2"
               >
                 Get a key
-                <ExternalLinkIcon className="size-3 stroke-[1.5]" />
+                <ExternalLinkIcon aria-hidden className="size-3 stroke-[1.5]" />
+                <span className="sr-only">
+                  for {provider.label} (opens in a new tab)
+                </span>
               </a>
-            </Button>
-          )}
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
           {hasUserKey && !editing && (
             <Button
               variant="ghost"
