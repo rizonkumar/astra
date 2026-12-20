@@ -10,16 +10,28 @@ import { decryptSecret } from "@/lib/crypto";
 import { AiConfigError } from "./errors";
 import {
   PROVIDER_CATALOG,
+  PROVIDER_IDS,
+  formatModelRef,
   parseModelRef,
   type ModelPurpose,
   type ProviderId,
 } from "./model-ref";
-import { resolveOllamaBaseUrl } from "./ollama";
+import {
+  discoverOllama,
+  pickOllamaDefaults,
+  resolveOllamaBaseUrl,
+  type OllamaStatus,
+} from "./ollama";
 import {
   reasoningProviderOptions,
   type ReasoningProviderOptions,
 } from "./reasoning";
-import { getDefaultModelRef, getEnvKey, PROVIDERS } from "./providers";
+import {
+  getDefaultModelOverride,
+  getDefaultModelRefs,
+  getEnvKey,
+  PROVIDERS,
+} from "./providers";
 
 export type ServerAiSettings = Doc<"userSettings"> | null;
 
@@ -45,6 +57,58 @@ const getUserKey = (settings: ServerAiSettings, provider: ProviderId) => {
       provider,
     );
   }
+};
+
+/** True when the user or the server has a key for any cloud provider. */
+const hasCloudKey = (settings: ServerAiSettings) =>
+  PROVIDER_IDS.some(
+    (id) =>
+      id !== "ollama" &&
+      (settings?.providerKeys.some((key) => key.provider === id) ||
+        getEnvKey(id) !== undefined),
+  );
+
+const OLLAMA_STATUS_TTL_MS = 30_000;
+const ollamaStatusCache = new Map<
+  string,
+  { at: number; status: Promise<OllamaStatus> }
+>();
+
+/** `discoverOllama`, remembered briefly so autocomplete doesn't ask on every keystroke. */
+const discoverOllamaCached = (baseUrl: string | null | undefined) => {
+  const key = baseUrl ?? "";
+  const cached = ollamaStatusCache.get(key);
+  if (cached && Date.now() - cached.at < OLLAMA_STATUS_TTL_MS) {
+    return cached.status;
+  }
+  const status = discoverOllama(baseUrl);
+  ollamaStatusCache.set(key, { at: Date.now(), status });
+  return status;
+};
+
+/**
+ * Default model per purpose for this user. With no cloud key anywhere and
+ * Ollama running, that is the best installed local model (see
+ * `pickOllamaDefaults`) instead of a Gemini model nobody can call. A
+ * deployment's FLINT_DEFAULT_*_MODEL always wins.
+ */
+export const resolveDefaultModelRefs = async (
+  settings: ServerAiSettings,
+  ollama?: OllamaStatus,
+): Promise<Record<ModelPurpose, string>> => {
+  const defaults = getDefaultModelRefs();
+  if (hasCloudKey(settings)) return defaults;
+  const status =
+    ollama ?? (await discoverOllamaCached(settings?.ollamaBaseUrl));
+  if (status.status !== "running") return defaults;
+  const picked = pickOllamaDefaults(status.models);
+  const local = (purpose: ModelPurpose, modelId?: string) =>
+    getDefaultModelOverride(purpose) ??
+    (modelId ? formatModelRef("ollama", modelId) : defaults[purpose]);
+  return {
+    chat: local("chat", picked.chat),
+    completion: local("completion", picked.completion),
+  };
 };
 
 export interface ResolvedModel {
@@ -74,7 +138,9 @@ export async function resolveModel(opts: {
   const savedRef =
     opts.purpose === "chat" ? settings?.chatModel : settings?.completionModel;
   const modelRef =
-    opts.modelRef ?? savedRef ?? getDefaultModelRef(opts.purpose);
+    opts.modelRef ??
+    savedRef ??
+    (await resolveDefaultModelRefs(settings))[opts.purpose];
 
   const parsed = parseModelRef(modelRef);
   if (!parsed) {

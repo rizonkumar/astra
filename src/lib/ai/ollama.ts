@@ -12,6 +12,11 @@ export interface OllamaModel {
   id: string;
   sizeBytes?: number;
   parameterSize?: string;
+  /**
+   * What the model can do, from `/api/show` (e.g. "completion", "tools",
+   * "vision", "thinking"). Absent when Ollama didn't say (older servers).
+   */
+  capabilities?: string[];
 }
 
 export type OllamaStatus =
@@ -118,9 +123,94 @@ interface TagsResponse {
     name?: string;
     model?: string;
     size?: number;
+    digest?: string;
     details?: { parameter_size?: string };
   }>;
 }
+
+interface ShowResponse {
+  capabilities?: string[];
+}
+
+/** `/api/show` answers keyed by base URL + model + digest; they never change for a digest. */
+const capabilityCache = new Map<string, Promise<string[] | undefined>>();
+
+/**
+ * The model's capabilities as Ollama reports them, or undefined when the
+ * server didn't say. Cached per model digest; never throws.
+ */
+export const getOllamaCapabilities = (
+  baseUrl: string,
+  modelId: string,
+  digest = "",
+): Promise<string[] | undefined> => {
+  const key = `${baseUrl}|${modelId}|${digest}`;
+  const cached = capabilityCache.get(key);
+  if (cached) return cached;
+  const pending = ollamaFetch(`${baseUrl}/api/show`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: modelId }),
+    signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
+    cache: "no-store",
+  })
+    .then(async (response) => {
+      if (!response.ok) return undefined;
+      const body = (await response.json()) as ShowResponse;
+      return Array.isArray(body.capabilities) ? body.capabilities : undefined;
+    })
+    .catch(() => undefined);
+  capabilityCache.set(key, pending);
+  // Forget failures so the next request asks again.
+  void pending.then((value) => {
+    if (value === undefined) capabilityCache.delete(key);
+  });
+  return pending;
+};
+
+/**
+ * Whether an Ollama model can call tools. Unknown (older Ollama, or the model
+ * couldn't be inspected) counts as yes, so a model is never blocked on a guess.
+ */
+export const ollamaModelSupportsTools = async (
+  baseUrl: string,
+  modelId: string,
+) => {
+  const capabilities = await getOllamaCapabilities(baseUrl, modelId);
+  return capabilities === undefined || capabilities.includes("tools");
+};
+
+/** "31.3B" → 31.3e9, "268.10M" → 2.681e8; 0 when unknown. */
+export const parseParameterCount = (size?: string) => {
+  const match = /^([\d.]+)\s*([KMBT])?/i.exec(size?.trim() ?? "");
+  if (!match) return 0;
+  const scale = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[
+    (match[2] ?? "").toUpperCase() as "K" | "M" | "B" | "T"
+  ];
+  return Number(match[1]) * (scale ?? 1);
+};
+
+/**
+ * Defaults for a machine with only Ollama: the largest model that can call
+ * tools for chat, and the smallest one of at least 2B parameters (fast, but
+ * still useful) for autocomplete.
+ */
+export const pickOllamaDefaults = (models: OllamaModel[]) => {
+  const bySize = [...models].sort(
+    (a, b) =>
+      parseParameterCount(b.parameterSize) -
+      parseParameterCount(a.parameterSize),
+  );
+  const chat =
+    bySize.find((model) => model.capabilities?.includes("tools")) ??
+    bySize.find((model) => !model.capabilities);
+  const completion =
+    [...bySize]
+      .reverse()
+      .find((model) => parseParameterCount(model.parameterSize) >= 2e9) ??
+    bySize[0];
+  return { chat: chat?.id, completion: completion?.id };
+};
 
 /** Lists locally installed Ollama models. Never throws: failure means "not running". */
 export const discoverOllama = async (
@@ -136,18 +226,22 @@ export const discoverOllama = async (
     });
     if (!response.ok) return { status: "unreachable", baseUrl, models: [] };
     const body = (await response.json()) as TagsResponse;
-    const models = (body.models ?? []).flatMap((entry) => {
-      const id = entry.model ?? entry.name;
-      return id
-        ? [
-            {
+    const models = await Promise.all(
+      (body.models ?? []).flatMap((entry) => {
+        const id = entry.model ?? entry.name;
+        if (!id) return [];
+        return [
+          getOllamaCapabilities(baseUrl, id, entry.digest).then(
+            (capabilities): OllamaModel => ({
               id,
               sizeBytes: entry.size,
               parameterSize: entry.details?.parameter_size,
-            },
-          ]
-        : [];
-    });
+              ...(capabilities && { capabilities }),
+            }),
+          ),
+        ];
+      }),
+    );
     return { status: "running", baseUrl, models };
   } catch {
     return { status: "unreachable", baseUrl, models: [] };

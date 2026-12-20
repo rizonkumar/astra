@@ -383,7 +383,7 @@ export const supportsReasoning = (ref: string) => {
 
 /** Ollama doesn't report capabilities, so vision is inferred from the model name. */
 const OLLAMA_VISION_PATTERN =
-  /llava|vision|qwen2\.5-?vl|qwen3-?vl|gemma3|minicpm-v|moondream|granite3\.2-vision/i;
+  /llava|vision|qwen2\.5-?vl|qwen3-?vl|gemma3(?!:(?:270m|1b))|gemma4|llama4|mistral-small3|minicpm-v|moondream|granite3\.2-vision/i;
 
 export const isOllamaVisionModel = (modelId: string) =>
   OLLAMA_VISION_PATTERN.test(modelId);
@@ -422,7 +422,16 @@ export interface AvailableModel extends CatalogModel {
   available: boolean;
   /** Why the model can't be used right now. */
   reason?: string;
+  /**
+   * False when the model can't call tools (some local Ollama models): it can
+   * only answer in Ask mode, from the files attached to the message.
+   */
+  tools?: boolean;
 }
+
+/** Shown when a model without tool calling is used for Agent or Plan mode. */
+export const NO_TOOLS_MESSAGE =
+  "This model can't use tools; switch to Ask mode or pick another model.";
 
 /** Response of `GET /api/models`. */
 export interface AvailableModelsResponse {

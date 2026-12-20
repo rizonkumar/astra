@@ -9,8 +9,11 @@ import {
   type ProviderAvailability,
 } from "@/lib/ai/model-ref";
 import { discoverOllama } from "@/lib/ai/ollama";
-import { PROVIDERS, getDefaultModelRefs, getEnvKey } from "@/lib/ai/providers";
-import { loadServerAiSettings } from "@/lib/ai/resolve-model";
+import { PROVIDERS, getEnvKey } from "@/lib/ai/providers";
+import {
+  loadServerAiSettings,
+  resolveDefaultModelRefs,
+} from "@/lib/ai/resolve-model";
 import { createRateLimiter } from "@/lib/api/rate-limit";
 import { handleRoute, requireUserId } from "@/lib/api/route";
 import { isEncryptionConfigured } from "@/lib/crypto";
@@ -51,14 +54,22 @@ export const GET = handleRoute("models", async () => {
           ? `${model.id} · ${model.parameterSize}`
           : model.id,
         tier: "fast" as const,
-        vision: isOllamaVisionModel(model.id),
+        vision: model.capabilities
+          ? model.capabilities.includes("vision")
+          : isOllamaVisionModel(model.id),
+        ...(model.capabilities && {
+          tools: model.capabilities.includes("tools"),
+        }),
         free: true,
         ref: formatModelRef(id, model.id),
         provider: id,
         available: true,
       }));
     }
-    const reason = available ? undefined : `Add a ${PROVIDERS[id].label} key`;
+    const label = PROVIDERS[id].label;
+    const reason = available
+      ? undefined
+      : `Add ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label} key`;
     return PROVIDERS[id].models.map((model) => ({
       ...model,
       ref: formatModelRef(id, model.id),
@@ -69,7 +80,7 @@ export const GET = handleRoute("models", async () => {
   });
 
   const body: AvailableModelsResponse = {
-    defaults: getDefaultModelRefs(),
+    defaults: await resolveDefaultModelRefs(settings, ollama),
     providers,
     models,
     ollama: { status: ollama.status, baseUrl: ollama.baseUrl },

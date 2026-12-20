@@ -7,7 +7,11 @@ import { createGroq } from "@ai-sdk/groq";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createXai } from "@ai-sdk/xai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import type { LanguageModel } from "ai";
+import {
+  defaultSettingsMiddleware,
+  wrapLanguageModel,
+  type LanguageModel,
+} from "ai";
 import { createOllama } from "ollama-ai-provider-v2";
 
 import {
@@ -20,6 +24,18 @@ import {
 } from "./model-ref";
 
 export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
+
+/**
+ * Context window requested from Ollama. Its own default (4096 tokens) is
+ * smaller than the agent's system prompt plus tool schemas, and Ollama drops
+ * the start of an over-long prompt silently, so the model loses its
+ * instructions. Every Ollama call uses the same value: a different one makes
+ * Ollama reload the model. Override with OLLAMA_NUM_CTX.
+ */
+const OLLAMA_NUM_CTX = (() => {
+  const value = Number(process.env.OLLAMA_NUM_CTX);
+  return Number.isInteger(value) && value >= 2048 ? value : 32_768;
+})();
 
 /**
  * Fetch for every Ollama request. Refuses redirects so a vetted public URL
@@ -103,10 +119,19 @@ export const PROVIDERS: Record<ProviderId, ServerProvider> = {
   ollama: {
     ...PROVIDER_CATALOG.ollama,
     createModel: (modelId, { baseUrl }) =>
-      createOllama({
-        baseURL: `${baseUrl ?? DEFAULT_OLLAMA_BASE_URL}/api`,
-        fetch: ollamaFetch,
-      })(modelId),
+      wrapLanguageModel({
+        model: createOllama({
+          baseURL: `${baseUrl ?? DEFAULT_OLLAMA_BASE_URL}/api`,
+          fetch: ollamaFetch,
+        })(modelId),
+        middleware: defaultSettingsMiddleware({
+          settings: {
+            providerOptions: {
+              ollama: { options: { num_ctx: OLLAMA_NUM_CTX } },
+            },
+          },
+        }),
+      }),
   },
 };
 
@@ -122,13 +147,15 @@ const DEFAULT_MODEL_ENV: Record<ModelPurpose, string> = {
   completion: "FLINT_DEFAULT_COMPLETION_MODEL",
 };
 
-/** Default model ref for a purpose: env override when valid, else the built-in default. */
-export const getDefaultModelRef = (purpose: ModelPurpose) => {
+/** The deployment's FLINT_DEFAULT_*_MODEL for a purpose, when set and valid. */
+export const getDefaultModelOverride = (purpose: ModelPurpose) => {
   const override = process.env[DEFAULT_MODEL_ENV[purpose]]?.trim();
-  return override && parseModelRef(override)
-    ? override
-    : FALLBACK_MODEL_REFS[purpose];
+  return override && parseModelRef(override) ? override : undefined;
 };
+
+/** Default model ref for a purpose: env override when valid, else the built-in default. */
+export const getDefaultModelRef = (purpose: ModelPurpose) =>
+  getDefaultModelOverride(purpose) ?? FALLBACK_MODEL_REFS[purpose];
 
 export const getDefaultModelRefs = (): Record<ModelPurpose, string> => ({
   chat: getDefaultModelRef("chat"),
@@ -175,11 +202,12 @@ export const MODEL_PRICES: Partial<Record<string, ModelPrice>> = {
   "openrouter:deepseek/deepseek-v4-flash": { input: 0.28, output: 0.42 },
 };
 
-/** Estimated USD cost of a run; undefined when the model has no known price. */
+/** Estimated USD cost of a run; undefined when the model has no known price. Local models are free. */
 export const estimateCostUsd = (
   modelRef: string,
   usage: { inputTokens: number; outputTokens: number },
 ) => {
+  if (parseModelRef(modelRef)?.provider === "ollama") return 0;
   const price = MODEL_PRICES[modelRef];
   if (!price) return undefined;
   return (
