@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { FilePlus2Icon, FolderOpenIcon, SparklesIcon } from "lucide-react";
+import {
+  FilePlus2Icon,
+  FolderOpenIcon,
+  PaletteIcon,
+  SparklesIcon,
+} from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
 import {
@@ -16,6 +21,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
 import { useProjects } from "../hooks/use-projects";
@@ -76,6 +82,12 @@ export const ProjectsCommandDialog = ({
       keys: `${modifier} ⇧ I`,
       action: onOpenLocal,
     },
+    {
+      label: "Preferences: Color Theme",
+      icon: PaletteIcon,
+      keys: "",
+      action: openThemePicker,
+    },
   ];
 
   return (
@@ -115,9 +127,11 @@ export const ProjectsCommandDialog = ({
             <CommandItem key={label} value={label} onSelect={() => run(action)}>
               <Icon className="text-muted-foreground size-4" />
               {label}
-              <CommandShortcut className="hidden pointer-fine:inline">
-                {keys}
-              </CommandShortcut>
+              {keys && (
+                <CommandShortcut className="hidden pointer-fine:inline">
+                  {keys}
+                </CommandShortcut>
+              )}
             </CommandItem>
           ))}
         </CommandGroup>
