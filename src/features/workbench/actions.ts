@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-import { requestAgentFocus } from "@/features/editor/lib/agent-bridge";
+import { focusAgent } from "@/features/editor/lib/agent-bridge";
 import {
   withoutAiWhenOff,
   type MaybeAi,
@@ -572,8 +572,8 @@ const ACTION_LIST = [
     propagate: true,
     keywords: ["chat", "ai"],
     run: ({ isDesktop }) => {
-      requestAgentFocus();
       revealAgent(isDesktop);
+      focusAgent();
     },
   },
   {

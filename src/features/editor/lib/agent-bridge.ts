@@ -31,6 +31,17 @@ export const requestAgentFocus = (snippet?: AskAgentDetail) => {
   };
 };
 
+/**
+ * Focuses the composer: one that mounts later takes the queued request, one
+ * already on screen hears the event (once the panel has been revealed).
+ */
+export const focusAgent = () => {
+  requestAgentFocus();
+  requestAnimationFrame(() =>
+    window.dispatchEvent(new CustomEvent(ASK_AGENT_EVENT, { detail: null })),
+  );
+};
+
 export const takePendingAgentRequest = () => {
   const request = pending;
   pending = null;
