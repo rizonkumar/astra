@@ -1,0 +1,34 @@
+import type { Id } from "../../../../convex/_generated/dataModel";
+
+export type WorkspaceLayout = "editor" | "agent";
+
+const withQuery = (path: string, query: Record<string, string | undefined>) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value) params.set(key, value);
+  }
+  const search = params.toString();
+  return search ? `${path}?${search}` : path;
+};
+
+/** The Agent layout: all threads, or one project's (optionally a thread / run). */
+export const agentHref = (
+  projectId?: Id<"projects">,
+  options: { thread?: Id<"conversations">; run?: Id<"messages"> } = {},
+) =>
+  withQuery(projectId ? `/agent/${projectId}` : "/agent", {
+    thread: options.thread,
+    run: options.run,
+  });
+
+/** The Editor layout (IDE), optionally with a thread open in its agent panel. */
+export const editorHref = (
+  projectId: Id<"projects">,
+  options: { thread?: Id<"conversations"> } = {},
+) => withQuery(`/projects/${projectId}`, { thread: options.thread });
+
+/** Where a project opens for someone who prefers `layout`. */
+export const projectHref = (
+  projectId: Id<"projects">,
+  layout: WorkspaceLayout,
+) => (layout === "agent" ? agentHref(projectId) : editorHref(projectId));

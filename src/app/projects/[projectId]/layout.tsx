@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
+
 import { ProjectIdLayout } from "@/features/projects/components/project-id-layout";
-import { Id } from "../../../../convex/_generated/dataModel";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 const Layout = async ({
   children,
   params,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   params: Promise<{ projectId: string }>;
 }) => {
   const { projectId } = await params;

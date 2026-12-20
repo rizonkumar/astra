@@ -1,92 +1,397 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { Id } from "../../../../convex/_generated/dataModel";
-import { useState } from "react";
-import { FaGithub } from "react-icons/fa";
 import { Allotment } from "allotment";
-import { FileExplorer } from "./file-explorer";
-import { EditorView } from "@/features/editor/components/editor-view";
+import {
+  BotIcon,
+  CodeIcon,
+  CommandIcon,
+  ExpandIcon,
+  FileSearchIcon,
+  FolderTreeIcon,
+  GitBranchIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  PlayIcon,
+  ShrinkIcon,
+  type LucideIcon,
+} from "lucide-react";
+import dynamic from "next/dynamic";
+import { useEffect, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 
-const MIN_SIDEBAR_WIDTH = 200;
-const MAX_SIDEBAR_WIDTH = 800;
-const DEFAULT_SIDEBAR_WIDTH = 350;
-const DEFAULT_MAIN_SIZE = 1000;
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { ConversationSidebar } from "@/features/conversations/components/conversation-sidebar";
+import { EditorPane } from "@/features/editor/components/editor-pane";
+import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
+import { getAction } from "@/features/workbench/actions";
+import { ActivityBar } from "@/features/workbench/components/activity-bar";
+import { Workbench } from "@/features/workbench/components/workbench";
+import { WorkbenchSidebar } from "@/features/workbench/components/workbench-sidebar";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
+import { formatKeybinding } from "@/features/workbench/keybindings";
+import { useModifierKey } from "@/hooks/use-modifier-key";
+import { cn } from "@/lib/utils";
 
-const Tab = ({
-  label,
-  isActive,
-  onClick,
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { IconButton } from "./workspace/icon-button";
+import { MainViewSwitch } from "./workspace/main-view-switch";
+import { useIsDesktop } from "./workspace/use-is-desktop";
+import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
+import {
+  useWorkspaceStore,
+  type MobilePane,
+} from "./workspace/use-workspace-store";
+
+import "allotment/dist/style.css";
+
+interface ProjectIdViewProps {
+  projectId: Id<"projects">;
+}
+
+const PreviewView = dynamic(
+  () => import("./preview-view").then((module) => module.PreviewView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex size-full items-center justify-center">
+        <Spinner className="text-muted-foreground" />
+      </div>
+    ),
+  },
+);
+
+/**
+ * The preview (WebContainer runtime, terminal) is loaded the first time it is
+ * shown, then stays mounted so the container keeps running while hidden.
+ */
+const DeferredPreview = ({
+  projectId,
+  active,
 }: {
-  label: string;
-  isActive: boolean;
-  onClick: () => void;
+  projectId: Id<"projects">;
+  active: boolean;
 }) => {
+  const [activated, setActivated] = useState(active);
+  if (active && !activated) {
+    setActivated(true);
+  }
+  return activated ? (
+    <PreviewView projectId={projectId} active={active} />
+  ) : null;
+};
+
+/**
+ * Runs the agent's commands from this tab, booting the container in the
+ * background on the first one even if the Preview was never opened.
+ */
+const CommandRunner = ({ projectId }: { projectId: Id<"projects"> }) => {
+  useCommandRunner(projectId);
+  return null;
+};
+
+/** Keeps a pane mounted (editor state, running preview) while it is hidden. */
+const Layer = ({
+  id,
+  active,
+  children,
+}: {
+  id?: string;
+  active: boolean;
+  children: ReactNode;
+}) => (
+  <div
+    id={id}
+    role={id ? "tabpanel" : undefined}
+    inert={!active}
+    className={cn("absolute inset-0", !active && "invisible")}
+  >
+    {children}
+  </div>
+);
+
+const WorkspaceSkeleton = () => (
+  <div
+    className="flex size-full"
+    aria-busy="true"
+    aria-label="Loading workspace"
+  >
+    <div className="bg-sidebar hidden w-11 border-r md:block" />
+    <div className="bg-sidebar hidden w-60 flex-col gap-2 border-r p-3 md:flex">
+      {[60, 75, 50, 66, 40].map((width, index) => (
+        <Skeleton key={index} className="h-3" style={{ width: `${width}%` }} />
+      ))}
+    </div>
+    <div className="flex-1" />
+    <div className="bg-sidebar hidden w-80 flex-col gap-3 border-l p-4 md:flex">
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-16 w-full" />
+    </div>
+  </div>
+);
+
+/** Tooltip text for a registry action's key, e.g. "⌘B" / "Ctrl+B". */
+const useShortcutLabel = (id: Parameters<typeof getAction>[0]) => {
+  const apple = useModifierKey() === "⌘";
+  const { keybinding } = getAction(id);
+  return keybinding && formatKeybinding(keybinding, apple);
+};
+
+/** Code / Preview switch plus the zen and agent toggles above the editor. */
+const MainToolbar = () => {
+  const zenShortcut = useShortcutLabel("view.zen");
+  const agentShortcut = useShortcutLabel("view.toggleAgent");
+  const { showAgent, zen, setShowAgent, setZen, setMainView } =
+    useWorkspaceStore(
+      useShallow((store) => ({
+        showAgent: store.showAgent,
+        zen: store.zen,
+        setShowAgent: store.setShowAgent,
+        setZen: store.setZen,
+        setMainView: store.setMainView,
+      })),
+    );
+
   return (
-    <div
-      onClick={onClick}
-      className={cn(
-        "text-muted-foreground hover:bg-accent/30 flex h-full cursor-pointer items-center gap-2 border-r px-3",
-        isActive && "bg-background text-foreground",
-      )}
-    >
-      <span className="text-sm">{label}</span>
+    <div className="bg-sidebar flex h-9 shrink-0 items-stretch border-b pr-1 pl-1">
+      <MainViewSwitch />
+      <div className="ml-auto flex items-center gap-0.5">
+        <IconButton
+          label={zen ? "Exit zen mode" : "Zen mode"}
+          shortcut={zenShortcut}
+          aria-pressed={zen}
+          onClick={() => {
+            if (!zen) setMainView("code");
+            setZen(!zen);
+          }}
+        >
+          {zen ? <ShrinkIcon /> : <ExpandIcon />}
+        </IconButton>
+        {!zen && (
+          <IconButton
+            label={showAgent ? "Hide agent" : "Show agent"}
+            shortcut={agentShortcut}
+            aria-pressed={showAgent}
+            onClick={() => setShowAgent(!showAgent)}
+          >
+            {showAgent ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+          </IconButton>
+        )}
+      </div>
     </div>
   );
 };
-export const ProjectIdView = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const [activeTab, setActiveTab] = useState<"editor" | "preview">("editor");
+
+/**
+ * Activity bar · sidebar · editor/preview · agent. Zen mode hides everything
+ * but the editor without touching the remembered panel sizes.
+ */
+const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
+  const {
+    showAgent,
+    showFiles,
+    agentSize,
+    filesSize,
+    mainView,
+    zen,
+    setShowAgent,
+    setShowFiles,
+    setPaneSizes,
+  } = useWorkspaceStore(
+    useShallow((store) => ({
+      showAgent: store.showAgent,
+      showFiles: store.showFiles,
+      agentSize: store.agentSize,
+      filesSize: store.filesSize,
+      mainView: store.mainView,
+      zen: store.zen,
+      setShowAgent: store.setShowAgent,
+      setShowFiles: store.setShowFiles,
+      setPaneSizes: store.setPaneSizes,
+    })),
+  );
 
   return (
-    <div className="flex h-full flex-col">
-      <nav className="bg-sidebar flex h-8.75 items-center border-b">
-        <Tab
-          label="Code"
-          isActive={activeTab === "editor"}
-          onClick={() => setActiveTab("editor")}
-        />
-        <Tab
-          label="Preview"
-          isActive={activeTab === "preview"}
-          onClick={() => setActiveTab("preview")}
-        />
-        <div className="flex h-full flex-1 justify-end">
-          <div className="text-muted-foreground hover:bg-accent/30 flex h-full cursor-pointer items-center gap-1.5 border-l px-3">
-            <FaGithub className="size-3.5" />
-            <span className="text-sm">Export</span>
-          </div>
-        </div>
-      </nav>
-      <div className="relative flex-1">
-        <div
-          className={cn(
-            "absolute inset-0",
-            activeTab === "editor" ? "visible" : "invisible",
-          )}
+    <div className="flex size-full">
+      {!zen && <ActivityBar projectId={projectId} />}
+      <div className="min-w-0 flex-1">
+        <Allotment
+          proportionalLayout={false}
+          onChange={([files, , agent]) =>
+            setPaneSizes({
+              ...(showFiles && !zen && files > 0 ? { filesSize: files } : {}),
+              ...(showAgent && !zen && agent > 0 ? { agentSize: agent } : {}),
+            })
+          }
+          onVisibleChange={(index, visible) => {
+            if (zen) return;
+            if (index === 0) setShowFiles(visible);
+            if (index === 2) setShowAgent(visible);
+          }}
         >
-          <Allotment defaultSizes={[DEFAULT_SIDEBAR_WIDTH, DEFAULT_MAIN_SIZE]}>
-            <Allotment.Pane
-              snap
-              minSize={MIN_SIDEBAR_WIDTH}
-              maxSize={MAX_SIDEBAR_WIDTH}
-              preferredSize={DEFAULT_SIDEBAR_WIDTH}
-            >
-              <FileExplorer projectId={projectId} />
-            </Allotment.Pane>
-            <Allotment.Pane>
-              <EditorView projectId={projectId} />
-            </Allotment.Pane>
-          </Allotment>
-        </div>
-        <div
-          className={cn(
-            "absolute inset-0",
-            activeTab === "preview" ? "visible" : "invisible",
-          )}
-        >
-          <div>Preview</div>
-        </div>
+          <Allotment.Pane
+            visible={showFiles && !zen}
+            snap
+            minSize={200}
+            maxSize={520}
+            preferredSize={filesSize}
+          >
+            <aside aria-label="Sidebar" className="size-full">
+              <WorkbenchSidebar projectId={projectId} isDesktop />
+            </aside>
+          </Allotment.Pane>
+          <Allotment.Pane minSize={360}>
+            <div className="flex size-full flex-col">
+              <MainToolbar />
+              <div className="relative min-h-0 flex-1">
+                <Layer id="workspace-code" active={mainView === "code"}>
+                  <EditorPane projectId={projectId} />
+                </Layer>
+                <Layer id="workspace-preview" active={mainView === "preview"}>
+                  <DeferredPreview
+                    projectId={projectId}
+                    active={mainView === "preview"}
+                  />
+                </Layer>
+              </div>
+            </div>
+          </Allotment.Pane>
+          <Allotment.Pane
+            visible={showAgent && !zen}
+            snap
+            minSize={280}
+            maxSize={640}
+            preferredSize={agentSize}
+          >
+            <aside aria-label="Agent" className="bg-sidebar size-full border-l">
+              <ConversationSidebar projectId={projectId} />
+            </aside>
+          </Allotment.Pane>
+        </Allotment>
       </div>
     </div>
+  );
+};
+
+const MOBILE_PANES: { value: MobilePane; label: string; icon: LucideIcon }[] = [
+  { value: "files", label: "Files", icon: FolderTreeIcon },
+  { value: "code", label: "Code", icon: CodeIcon },
+  { value: "preview", label: "Preview", icon: PlayIcon },
+  { value: "agent", label: "Agent", icon: BotIcon },
+];
+
+const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
+  const mobilePane = useWorkspaceStore((store) => store.mobilePane);
+  const setMobilePane = useWorkspaceStore((store) => store.setMobilePane);
+  const openOverlay = useWorkbenchStore((store) => store.openOverlay);
+  const { activeTabId } = useEditor(projectId);
+
+  useEffect(() => {
+    if (activeTabId) useWorkspaceStore.getState().setMobilePane("code");
+  }, [activeTabId]);
+
+  return (
+    <div className="flex size-full flex-col">
+      <div className="relative min-h-0 flex-1">
+        <Layer id="mobile-files" active={mobilePane === "files"}>
+          <div className="flex size-full flex-col">
+            <div className="min-h-0 flex-1">
+              <WorkbenchSidebar projectId={projectId} isDesktop={false} />
+            </div>
+            <div className="bg-sidebar flex h-10 shrink-0 items-center gap-1 border-t px-2">
+              <IconButton
+                label="Go to file"
+                className="size-10"
+                onClick={() => openOverlay("quickOpen")}
+              >
+                <FileSearchIcon />
+              </IconButton>
+              <IconButton
+                label="All commands"
+                className="size-10"
+                onClick={() => openOverlay("commandPalette")}
+              >
+                <CommandIcon />
+              </IconButton>
+              <IconButton
+                label="Source control"
+                className="ml-auto size-10"
+                onClick={() =>
+                  useWorkbenchStore.getState().setSidebarView("sourceControl")
+                }
+              >
+                <GitBranchIcon />
+              </IconButton>
+            </div>
+          </div>
+        </Layer>
+        <Layer id="mobile-code" active={mobilePane === "code"}>
+          <EditorPane projectId={projectId} />
+        </Layer>
+        <Layer id="mobile-preview" active={mobilePane === "preview"}>
+          <DeferredPreview
+            projectId={projectId}
+            active={mobilePane === "preview"}
+          />
+        </Layer>
+        <Layer id="mobile-agent" active={mobilePane === "agent"}>
+          <ConversationSidebar projectId={projectId} />
+        </Layer>
+      </div>
+      <nav
+        role="tablist"
+        aria-label="Workspace panes"
+        className="bg-sidebar grid h-12 shrink-0 grid-cols-4 gap-1 border-t p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+      >
+        {MOBILE_PANES.map(({ value, label, icon: Icon }) => {
+          const isActive = mobilePane === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`mobile-${value}`}
+              onClick={() => setMobilePane(value)}
+              className={cn(
+                "text-muted-foreground flex h-10 flex-col items-center justify-center gap-0.5 rounded-sm text-[11px] font-medium outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+                isActive && "bg-muted text-foreground",
+              )}
+            >
+              <Icon
+                className={cn(
+                  "size-4",
+                  isActive && value === "agent" && "text-ai",
+                )}
+              />
+              {label}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+};
+
+/** The IDE: activity bar · sidebar · editor/preview · agent on desktop, one pane at a time on mobile. */
+export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
+  const isDesktop = useIsDesktop();
+  const hydrated = useWorkspaceStore((store) => store.hydrated);
+
+  useAskAgentReveal(isDesktop ?? true);
+
+  if (isDesktop === null || !hydrated) return <WorkspaceSkeleton />;
+
+  return (
+    <>
+      <CommandRunner key={projectId} projectId={projectId} />
+      <Workbench projectId={projectId} isDesktop={isDesktop} />
+      {isDesktop ? (
+        <DesktopWorkspace projectId={projectId} />
+      ) : (
+        <MobileWorkspace projectId={projectId} />
+      )}
+    </>
   );
 };

@@ -1,0 +1,91 @@
+/**
+ * Editor → agent panel hand-off. The editor calls `askAgent` on a selection
+ * and the IDE layout reveals the agent panel. Because the composer may only
+ * mount after that reveal, requests are also queued here and consumed by the
+ * composer on mount (`takePendingAgentRequest`).
+ */
+export const ASK_AGENT_EVENT = "flint:ask-agent";
+
+export interface AskAgentDetail {
+  fileName: string;
+  code: string;
+  fromLine: number;
+  toLine: number;
+}
+
+type PendingRequest = {
+  focus: true;
+  snippet?: AskAgentDetail;
+  /** Text to put in an empty composer, e.g. "Fix this error". */
+  prefill?: string;
+};
+
+let pending: PendingRequest | null = null;
+
+/** Asks the composer to take focus (and optionally prefill a snippet). */
+export const requestAgentFocus = (snippet?: AskAgentDetail) => {
+  pending = {
+    focus: true,
+    snippet: snippet ?? pending?.snippet,
+    prefill: pending?.prefill,
+  };
+};
+
+export const takePendingAgentRequest = () => {
+  const request = pending;
+  pending = null;
+  return request;
+};
+
+export const askAgent = (detail: AskAgentDetail) => {
+  requestAgentFocus(detail);
+  window.dispatchEvent(
+    new CustomEvent<AskAgentDetail>(ASK_AGENT_EVENT, { detail }),
+  );
+};
+
+/** Lines of failure output sent along; the end usually holds the error. */
+const MAX_FIX_LINES = 120;
+
+/**
+ * "Fix with agent": opens the agent with the failure attached as a snippet
+ * (labelled with `title`, e.g. "$ npm run build") and a prefilled request.
+ */
+export const askAgentToFix = ({
+  title,
+  output,
+}: {
+  title: string;
+  output: string;
+}) => {
+  const lines = output.trimEnd().split("\n").slice(-MAX_FIX_LINES);
+  // Set before `askAgent`: a mounted composer consumes the request synchronously.
+  pending = {
+    focus: true,
+    prefill: `Fix this error (${title}). Find the cause, change the code, then run the failing command again to check it passes.`,
+  };
+  askAgent({
+    fileName: title,
+    code: lines.join("\n"),
+    fromLine: 1,
+    toLine: Math.max(lines.length, 1),
+  });
+};
+
+export const onAskAgent = (listener: (detail: AskAgentDetail) => void) => {
+  const handler = (event: Event) =>
+    listener((event as CustomEvent<AskAgentDetail>).detail);
+  window.addEventListener(ASK_AGENT_EVENT, handler);
+  return () => window.removeEventListener(ASK_AGENT_EVENT, handler);
+};
+
+/** Formats a selection as a fenced snippet the agent can reference. */
+export const formatSnippet = ({
+  fileName,
+  code,
+  fromLine,
+  toLine,
+}: AskAgentDetail) => {
+  const range = fromLine === toLine ? `L${fromLine}` : `L${fromLine}-${toLine}`;
+  return `${fileName} (${range}):\n\`\`\`\n${code}\n\`\`\`\n\n`;
+};

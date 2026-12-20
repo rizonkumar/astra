@@ -1,90 +1,218 @@
-## Astra - AI Web Code Editor
+<p>
+  <img src="public/logo-wordmark.svg" alt="Flint" height="40" />
+</p>
 
-Next.js app with **Clerk** authentication and **Convex** as the backend. It also includes an **Inngest** endpoint and optional integrations for **Google/Anthropic (AI SDK)**, **Firecrawl**, and **Sentry**.
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE) [![GitHub](https://img.shields.io/badge/GitHub-rizonkumar%2Fastra-black?logo=github)](https://github.com/rizonkumar/astra)
 
-## Prerequisites
+**Flint is an open source AI code editor and coding agent that runs in your browser and works with any model.** Describe a change and the agent plans it, edits your files, runs the app and fixes what breaks. Or open the editor and work alongside it. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or run fully local with Ollama.
 
-- **Node.js**: 20+ recommended
-- **npm**: this repo includes a `package-lock.json` (use `npm ci`)
-- Accounts/API keys (depending on what you use):
-  - **Convex** (required)
-  - **Clerk** (required)
-  - **Google Generative AI** (required for `/api/suggestion` and the Inngest demo)
-  - **Firecrawl** (optional, only needed if you run URL scraping in the Inngest demo)
-  - **Sentry** (optional, only needed for source map upload in CI/builds)
+## Features
+
+### Two layouts, one project
+
+Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
+
+- **Agent layout** (`/agent`): threads across all your projects, a timeline with a live plan checklist and a collapsible work log, and a **Changes** panel with a diff of every file the run touched. Keep or revert each file, or the whole run (checkpoints).
+- **Editor layout**: a full IDE with the agent docked on the right.
+
+### The agent
+
+- **Ask / Agent modes**: Ask mode can only read; Agent mode can create, edit, rename and delete files.
+- **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed (the Agent layout shows its output under **Agent terminal**).
+- **Fix with agent**: one click on a failing command or preview error hands it to the agent.
+- **Context**: @-mention files, attach your editor selection, or paste screenshots and mockups. Vision models see them.
+- **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run.
+- **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, and each one shows its token and cost usage.
+
+### The editor
+
+- **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
+- **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
+- **Workbench**:
+  - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
+  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index)
+  - go to line, editor preferences and a shortcuts sheet
+- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, History, Agent.
+- **Live preview and terminal** in a WebContainer, with configurable install and dev commands.
+
+### Projects
+
+- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, or a GitHub repo.
+- **Source control**:
+  - connect a GitHub repo or create one
+  - see changes with diffs, then commit and push, with AI-written commit messages
+  - pull with conflict handling, switch branches and view history
+- **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
+- **Share links**: a read-only public link to a project, with "Clone to my projects".
+
+### Any model
+
+Pick separate models for the agent and for autocomplete. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
+
+## Models
+
+| Provider   | Key                            | Notes                                            |
+| ---------- | ------------------------------ | ------------------------------------------------ |
+| Gemini     | `GOOGLE_GENERATIVE_AI_API_KEY` | Default. Free tier works for chat + completions. |
+| OpenAI     | `OPENAI_API_KEY`               |                                                  |
+| Claude     | `ANTHROPIC_API_KEY`            |                                                  |
+| Grok       | `XAI_API_KEY`                  |                                                  |
+| Groq       | `GROQ_API_KEY`                 | Free tier, very fast open models.                |
+| DeepSeek   | `DEEPSEEK_API_KEY`             |                                                  |
+| OpenRouter | `OPENROUTER_API_KEY`           | Any model on OpenRouter.                         |
+| Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
+
+Server-wide keys in `.env.local` are optional fallbacks. Each user can add their own keys in **Settings → Models & keys** (<kbd>⌘,</kbd>), which take priority.
+
+### Ollama
+
+Ollama requests come from the Flint **server**, not your browser. Pull a model first, e.g. `ollama pull qwen2.5-coder`.
+
+- **Flint running locally**: start `ollama serve` and it just works (default `http://localhost:11434`).
+- **Hosted Flint** (e.g. on Vercel): the server can't reach `localhost` on your laptop. Expose Ollama through a tunnel and paste the public HTTPS URL as the Ollama URL in **Settings → Local models**:
+
+  ```bash
+  ollama serve
+  cloudflared tunnel --url http://localhost:11434 --http-host-header localhost:11434
+  # or: ngrok http 11434 --host-header=localhost:11434
+  ```
+
+  Anyone with the tunnel URL can use your Ollama, so stop the tunnel when you're done.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Next.js app<br/>React 19 · CodeMirror 6]
+    WC[WebContainer<br/>preview + terminal]
+  end
+
+  subgraph Next.js server
+    API[Route handlers<br/>/api/*]
+    AI[AI SDK<br/>provider registry]
+  end
+
+  Clerk[(Clerk<br/>auth + GitHub OAuth)]
+  Convex[(Convex<br/>projects · files · threads · checkpoints<br/>versions · commands · settings)]
+  Inngest[[Inngest<br/>agent runs · git sync · titles]]
+  Models{{Gemini · OpenAI · Claude · Grok<br/>Groq · DeepSeek · OpenRouter · Ollama}}
+  GitHub[(GitHub)]
+
+  UI <-->|realtime queries| Convex
+  UI --> API
+  UI --> WC
+  WC -.->|agent commands| Convex
+  UI --- Clerk
+  API --> AI --> Models
+  API -->|events| Inngest
+  Inngest --> AI
+  Inngest -->|internal key| Convex
+  Inngest --> GitHub
+  API --- Clerk
+```
+
+- **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
+- **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles) outside the request, with retries and cancellation. When the agent runs a shell command, the run waits for an event that the browser sends once its WebContainer finishes the command.
+- **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
 
 ## Setup
 
-Install dependencies:
+### Run locally with no accounts
+
+Try everything on one machine without a Clerk or Convex account. A local Convex backend stores your data, and a **dev-only** sign-in makes you "Local developer":
 
 ```bash
 npm ci
+CONVEX_AGENT_MODE=anonymous npx convex dev --once   # creates the local deployment + .env.local
+npm run dev:auth-setup                               # dev sign-in keys + secrets (.env.local and Convex)
+npm run dev:local                                    # local Convex backend + Next.js together
 ```
 
-Create your env file:
+Open http://localhost:3000. For models, add a key in **Settings → Models & keys** or run [Ollama](#ollama) (`ollama serve`, then `ollama pull qwen2.5-coder`). Agent runs also need `npx inngest-cli@latest dev` in another terminal.
+
+Local mode is for development only: it signs **everyone** who can reach the dev server in as the same user. It only turns on when `FLINT_DEV_AUTH=1` / `NEXT_PUBLIC_FLINT_DEV_AUTH=1` are set, Clerk keys are absent, the request is addressed to `localhost`, and `NODE_ENV` isn't `production` (production builds ignore it and `/api/dev-auth/token` returns 404). Connecting GitHub needs Clerk; public imports work with `GITHUB_TOKEN`.
+
+### Full setup (Clerk + Convex cloud)
+
+Requirements: Node.js 20.9+, a [Convex](https://dashboard.convex.dev) project, a [Clerk](https://dashboard.clerk.com) app, and at least one model (a free [Gemini key](https://aistudio.google.com/apikey) or Ollama).
 
 ```bash
+npm ci
 cp .env.example .env.local
 ```
 
-Then fill in `.env.local`.
+1. **Convex** — `npx convex dev` logs you in, creates a deployment and fills `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL`.
+2. **Clerk** — copy the publishable and secret keys. Create a JWT template named `convex` and set `CLERK_JWT_ISSUER_DOMAIN` (in `.env.local` **and** the Convex dashboard). Enable GitHub as a social connection with the `repo` scope for Source Control and imports.
+3. **Secrets** — generate both and set `FLINT_CONVEX_INTERNAL_KEY` in the Convex dashboard too:
+   ```bash
+   openssl rand -hex 32     # FLINT_CONVEX_INTERNAL_KEY
+   openssl rand -base64 32  # FLINT_ENCRYPTION_KEY
+   ```
+4. **Models** — set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`. Everything else in `.env.example` is optional.
+5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
 
-## Environment variables
-
-These are the env vars used by this repo:
-
-- **Required (app won’t run)**
-  - `NEXT_PUBLIC_CONVEX_URL`: Convex HTTP URL (the app throws on startup if missing)
-  - `CONVEX_DEPLOYMENT`: Convex deployment identifier (used by the Convex CLI)
-  - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`: Clerk publishable key
-  - `CLERK_SECRET_KEY`: Clerk secret key
-  - `CLERK_JWT_ISSUER_DOMAIN`: Clerk JWT issuer domain used by Convex auth config (`convex/auth.config.ts`)
-
-- **Required for AI features**
-  - `GOOGLE_GENERATIVE_AI_API_KEY`: required for `/api/suggestion` and the Inngest demo (uses `google("gemini-2.5-flash")`)
-  - `ANTHROPIC_API_KEY`: optional unless you wire features to Anthropic
-
-- **Optional**
-  - `FIRECRAWL_API_KEY`: only needed if you use the Inngest demo’s URL scraping
-  - `SENTRY_AUTH_TOKEN`: only needed for uploading sourcemaps (build/CI); runtime DSN is configured in `sentry.*.config.ts`
-
-## Running locally
-
-This project uses **Convex**, so you typically run two dev processes:
-
-Terminal A (Convex):
+Run it (three terminals):
 
 ```bash
 npx convex dev
-```
-
-Terminal B (Next.js):
-
-```bash
+npx inngest-cli@latest dev
 npm run dev
 ```
 
-Then open `http://localhost:3000`.
-
-## Inngest (optional)
-
-The Inngest handler is exposed at `/api/inngest`. If you want to run Inngest locally, start the dev server and point it at your local endpoint:
-
-```bash
-npx inngest-cli@latest dev -u http://localhost:3000/api/inngest
-```
+Open http://localhost:3000. If a required public variable is missing, the app shows a setup screen listing what to add instead of crashing.
 
 ## Scripts
 
-```bash
-npm run dev     # start Next.js dev server
-npm run build   # production build
-npm run start   # run production server
-npm run lint    # eslint
-```
+| Script                   | What it does                         |
+| ------------------------ | ------------------------------------ |
+| `npm run dev`            | Next.js dev server                   |
+| `npm run build`          | Production build                     |
+| `npm run start`          | Serve the production build           |
+| `npm run convex`         | Convex dev deployment + codegen      |
+| `npm run dev:local`      | Local mode: local Convex + Next.js   |
+| `npm run dev:auth-setup` | Dev-only sign-in keys for local mode |
+| `npm run typecheck`      | `tsc --noEmit`                       |
+| `npm run lint`           | ESLint                               |
+| `npm run check`          | Typecheck + lint                     |
+| `npm run format`         | Prettier (with Tailwind class order) |
 
-## Troubleshooting
+## Keyboard shortcuts
 
-- **Missing `NEXT_PUBLIC_CONVEX_URL`**: the app throws at startup. Make sure `.env.local` exists and contains a valid Convex URL.
-- **Clerk + Convex auth issues**: confirm `CLERK_JWT_ISSUER_DOMAIN` matches your Clerk instance domain and that Clerk keys are set correctly.
-- **AI requests failing**: ensure `GOOGLE_GENERATIVE_AI_API_KEY` is set; the AI SDK provider will error if the key is missing/invalid.
+<kbd>⌘</kbd> is <kbd>Ctrl</kbd> on Windows and Linux. <kbd>⌘/</kbd> in the IDE lists every shortcut.
+
+| Where     | Shortcut                       | Action                                |
+| --------- | ------------------------------ | ------------------------------------- |
+| Dashboard | <kbd>⌘K</kbd>                  | Jump to a project                     |
+| Dashboard | <kbd>⌘J</kbd>                  | New project (blank or template)       |
+| Dashboard | <kbd>⌘⇧J</kbd>                 | Generate a project from a prompt      |
+| Dashboard | <kbd>⌘I</kbd>                  | Import from GitHub                    |
+| Anywhere  | <kbd>⌘,</kbd>                  | Models and API keys                   |
+| IDE       | <kbd>⌘⇧E</kbd>                 | Switch Editor / Agent layout          |
+| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd> | Quick open / command palette          |
+| IDE       | <kbd>⌘⇧F</kbd>                 | Search and replace in the project     |
+| IDE       | <kbd>⌃⇧G</kbd>                 | Source Control                        |
+| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd> | Toggle sidebar / agent panel          |
+| IDE       | <kbd>⌘L</kbd>                  | Focus the agent composer              |
+| IDE       | <kbd>⌘\\</kbd>                 | Split editor                          |
+| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>     | Zen mode                              |
+| Editor    | <kbd>Tab</kbd>                 | Accept suggestion / jump to next edit |
+| Editor    | <kbd>⌘K</kbd>                  | Quick edit the selection              |
+| Editor    | <kbd>⌃G</kbd>                  | Go to line                            |
+| Agent     | <kbd>⌘.</kbd>                  | Toggle Ask / Agent mode               |
+
+## Screenshots
+
+_Coming soon: dashboard, IDE with agent chat, live preview, settings._
+
+## Design
+
+The UI follows [`DESIGN.md`](DESIGN.md): a monochrome instrument panel, so contrast and type carry the hierarchy. The only accent is a teal tint reserved for anything the AI wrote.
+
+## Stack
+
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Convex · Clerk · Inngest · Vercel AI SDK · CodeMirror 6 · WebContainers · xterm.js · Sentry
+
+## License
+
+[MIT](LICENSE) © 2026 Rizon Kumar

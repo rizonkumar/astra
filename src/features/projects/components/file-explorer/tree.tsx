@@ -1,210 +1,441 @@
-import { useState } from "react";
-import { Id, Doc } from "../../../../../convex/_generated/dataModel";
-import {
-  useCreateFile,
-  useCreateFolder,
-  useDeleteFile,
-  useFolderContents,
-  useRenameFile,
-} from "../../hooks/use-files";
-import { TreeItemWrapper } from "./tree-item-wrapper";
-import { FileIcon, FolderIcon } from "@react-symbols/icons/utils";
+"use client";
+
 import { ChevronRightIcon } from "lucide-react";
+import {
+  Fragment,
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
+import { toast } from "sonner";
+
+import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { useSaveState } from "@/features/editor/hooks/use-editor";
 import { cn } from "@/lib/utils";
+
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import type { FileEntry } from "../../../../../convex/lib/files";
+import { useFolderContents, useRenameFile } from "../../hooks/use-files";
+import { getRowPadding, ROW_HEIGHT, TREE_DRAG_TYPE } from "./constants";
+import { getMutationErrorMessage } from "./errors";
+import { IndentGuides } from "./indent-guides";
+import { useExplorerActions, useExplorerState } from "./explorer-context";
 import { LoadingRow } from "./loading-row";
-import { getItemPadding } from "./constants";
-import { CreateInput } from "./create-input";
-import { RenameInput } from "./rename-input";
-import { useEditor } from "@/features/editor/hooks/use-editor";
+import { NameInput } from "./name-input";
 
-export const Tree = ({
-  item,
-  level = 0,
-  projectId,
-}: {
-  item: Doc<"files">;
-  level?: number;
-  projectId: Id<"projects">;
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isRenaming, setIsRenaming] = useState(false);
-  const [creating, setCreating] = useState<"file" | "folder" | null>(null);
+/** Hovering a collapsed folder this long while dragging opens it. */
+const DRAG_EXPAND_DELAY_MS = 600;
 
-  const renameFile = useRenameFile();
-  const deleteFile = useDeleteFile();
-  const createFile = useCreateFile();
-  const createFolder = useCreateFolder();
-  const folderContents = useFolderContents({
-    projectId,
-    parentId: item._id,
-    enabled: item.type === "folder" && isOpen,
-  });
+const acceptsDrop = (event: DragEvent) =>
+  event.dataTransfer.types.includes(TREE_DRAG_TYPE) ||
+  event.dataTransfer.types.includes("Files");
 
-  const { openFile, closeTab, activeTabId } = useEditor(projectId);
+/**
+ * Drag-and-drop handlers that target `parentId` (a folder, or the root).
+ * `onLinger` runs once the drag has hovered for a moment (to open folders).
+ */
+export const useDropTarget = (
+  parentId: Id<"files"> | undefined,
+  onLinger?: () => void,
+) => {
+  const { moveInto, uploadInto } = useExplorerActions();
+  const [isOver, setIsOver] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
 
-  const startCreating = (type: "file" | "folder") => {
-    setIsOpen(true);
-    setCreating(type);
+  const leave = () => {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    setIsOver(false);
   };
 
-  const handleCreate = (name: string) => {
-    setCreating(null);
-    if (creating === "file") {
-      createFile({ projectId, name, content: "", parentId: item._id });
-    } else {
-      createFolder({ projectId, name, parentId: item._id });
-    }
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  return {
+    isOver,
+    handlers: {
+      onDragOver: (event: DragEvent) => {
+        if (!acceptsDrop(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = event.dataTransfer.types.includes(
+          TREE_DRAG_TYPE,
+        )
+          ? "move"
+          : "copy";
+        setIsOver(true);
+        if (onLinger && timer.current === undefined) {
+          timer.current = window.setTimeout(onLinger, DRAG_EXPAND_DELAY_MS);
+        }
+      },
+      onDragLeave: (event: DragEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          leave();
+        }
+      },
+      onDrop: (event: DragEvent) => {
+        if (!acceptsDrop(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        leave();
+        const draggedId = event.dataTransfer.getData(TREE_DRAG_TYPE);
+        if (draggedId) moveInto(draggedId as Id<"files">, parentId);
+        else uploadInto(event.dataTransfer, parentId);
+      },
+    },
   };
+};
 
-  const handleRename = (newName: string) => {
-    setIsRenaming(false);
-    if (newName === item.name) return;
-    renameFile({ id: item._id, newName });
-  };
-
-  if (item.type === "file") {
-    const fileName = item.name;
-    const isActive = activeTabId === item._id;
-
-    if (isRenaming) {
-      return (
-        <RenameInput
-          type="file"
-          defaultValue={fileName}
-          level={level}
-          onSubmit={handleRename}
-          onCancel={() => setIsRenaming(false)}
-        />
-      );
-    }
-
-    return (
-      <TreeItemWrapper
-        item={item}
-        level={level}
-        isActive={isActive}
-        onClick={() => openFile(item._id, { pinned: false })}
-        onDoubleClick={() => openFile(item._id, { pinned: true })}
-        onRename={() => setIsRenaming(true)}
-        onDelete={() => {
-          closeTab(item._id);
-          deleteFile({ id: item._id });
-        }}
-        onCreateFile={() => setCreating("file")}
-        onCreateFolder={() => setCreating("folder")}
-      >
-        <FileIcon fileName={fileName} autoAssign className="size-4" />
-        <span className="truncate text-sm">{fileName}</span>
-      </TreeItemWrapper>
-    );
-  }
-  const folderName = item.name;
-  const folderRender = (
-    <>
-      <div className="flex items-center gap-0.5">
-        <ChevronRightIcon
-          className={cn(
-            "text-muted-foreground size-4 shrink-0",
-            isOpen && "rotate-90",
-          )}
-        />
-        <FolderIcon folderName={folderName} className="size-4" />
-      </div>
-      <span className="truncate text-sm">{folderName}</span>
-    </>
+const copyPath = (path: string) =>
+  navigator.clipboard.writeText(path).then(
+    () => toast.success("Path copied"),
+    () => toast.error("Couldn't copy the path"),
   );
 
-  if (creating) {
-    return (
-      <>
-        <button
-          onClick={() => setIsOpen((value) => !value)}
-          className="group hover:bg-accent/30 flex h-5.5 w-full items-center gap-1"
-          style={{ paddingLeft: getItemPadding(level, false) }}
-        >
-          {folderRender}
-        </button>
-        {isOpen && (
-          <>
-            {folderContents === undefined && <LoadingRow level={level + 1} />}
-            <CreateInput
-              type={creating}
-              level={level + 1}
-              onSubmit={handleCreate}
-              onCancel={() => setCreating(null)}
-            />
-            {folderContents?.map((subItem) => (
-              <Tree
-                key={subItem._id}
-                item={subItem}
-                level={level + 1}
-                projectId={projectId}
-              />
-            ))}
-          </>
-        )}
-      </>
-    );
-  }
+interface TreeRowProps {
+  item: FileEntry;
+  /** Single-child folders folded into this row ("src/app"). */
+  prefix: readonly FileEntry[];
+  level: number;
+  path: string;
+  isOpen: boolean;
+  isSelected: boolean;
+  isActive: boolean;
+  isTabbable: boolean;
+  isChanged: boolean;
+  hasChangesInside: boolean;
+}
 
-  if (isRenaming) {
-    return (
-      <>
-        <RenameInput
-          type="folder"
-          defaultValue={folderName}
-          isOpen={isOpen}
-          level={level}
-          onSubmit={handleRename}
-          onCancel={() => setIsRenaming(false)}
-        />
-        {isOpen && (
-          <>
-            {folderContents === undefined && <LoadingRow level={level + 1} />}
-            {folderContents?.map((subItem) => (
-              <Tree
-                key={subItem._id}
-                item={subItem}
-                level={level + 1}
-                projectId={projectId}
-              />
-            ))}
-          </>
-        )}
-      </>
-    );
-  }
+const TreeRow = memo(function TreeRow({
+  item,
+  prefix,
+  level,
+  path,
+  isOpen,
+  isSelected,
+  isActive,
+  isTabbable,
+  isChanged,
+  hasChangesInside,
+}: TreeRowProps) {
+  const {
+    select,
+    openFile,
+    setExpanded,
+    setRenamingId,
+    startCreating,
+    requestDelete,
+  } = useExplorerActions();
+  const saveState = useSaveState(item.type === "file" ? item._id : null);
+  const [dragging, setDragging] = useState(false);
+  const isFolder = item.type === "folder";
+  const toggleId = prefix[0]?._id ?? item._id;
+  const createIn = isFolder ? item._id : item.parentId;
+  const isDirty = saveState === "dirty" || saveState === "saving";
+
+  const activate = () => {
+    select(item);
+    if (isFolder) setExpanded(toggleId, !isOpen);
+    else openFile(item._id);
+  };
 
   return (
-    <>
-      <TreeItemWrapper
-        item={item}
-        level={level}
-        onClick={() => {
-          setIsOpen((value) => !value);
-        }}
-        onRename={() => setIsRenaming(true)}
-        onDelete={() => deleteFile({ id: item._id })}
-        onCreateFile={() => startCreating("file")}
-        onCreateFolder={() => startCreating("folder")}
-      >
-        {folderRender}
-      </TreeItemWrapper>
-
-      {isOpen && (
-        <>
-          {folderContents === undefined && <LoadingRow level={level + 1} />}
-
-          {folderContents?.map((subItem) => (
-            <Tree
-              key={subItem._id}
-              item={subItem}
-              level={level + 1}
-              projectId={projectId}
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          role="treeitem"
+          aria-level={level + 1}
+          aria-selected={isSelected}
+          aria-expanded={isFolder ? isOpen : undefined}
+          aria-current={isActive ? "page" : undefined}
+          aria-label={
+            prefix.length > 0
+              ? [...prefix, item].map((entry) => entry.name).join("/")
+              : undefined
+          }
+          tabIndex={isTabbable ? 0 : -1}
+          data-id={item._id}
+          data-toggle-id={toggleId}
+          data-type={item.type}
+          data-parent-id={(prefix[0] ?? item).parentId ?? ""}
+          data-open={isOpen}
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.setData(TREE_DRAG_TYPE, item._id);
+            event.dataTransfer.effectAllowed = "move";
+            setDragging(true);
+          }}
+          onDragEnd={() => setDragging(false)}
+          onClick={activate}
+          onDoubleClick={() => !isFolder && openFile(item._id, true)}
+          onFocus={() => select(item)}
+          className={cn(
+            "tree-row group/row relative flex h-7 cursor-pointer items-center gap-1 pr-2 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            isFolder && isOpen && "tree-row-sticky",
+            isSelected && "tree-row-selected keel-left",
+            isActive ? "text-foreground" : "text-foreground/85",
+            dragging && "opacity-50",
+          )}
+          style={{
+            paddingLeft: getRowPadding(level, !isFolder),
+            ...(isFolder && isOpen
+              ? { top: level * ROW_HEIGHT, zIndex: 30 - level }
+              : {}),
+          }}
+        >
+          <IndentGuides level={level} />
+          {isFolder && (
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "text-muted-foreground size-3.5 shrink-0",
+                isOpen && "rotate-90",
+              )}
             />
-          ))}
-        </>
+          )}
+          {isFolder ? (
+            <FolderTypeIcon
+              folderName={item.name}
+              className="size-4 shrink-0"
+            />
+          ) : (
+            <FileTypeIcon fileName={item.name} className="size-4 shrink-0" />
+          )}
+          <span className="min-w-0 flex-1 truncate">
+            {prefix.map((entry) => (
+              <Fragment key={entry._id}>
+                {entry.name}
+                <span className="text-muted-foreground px-px">/</span>
+              </Fragment>
+            ))}
+            {item.name}
+          </span>
+          {isDirty && (
+            <span
+              aria-label="Unsaved changes"
+              role="img"
+              className="bg-foreground/70 size-1.5 shrink-0 rounded-full"
+            />
+          )}
+          {isChanged && (
+            <span
+              aria-label="Changed by the agent"
+              role="img"
+              title="Changed in the latest agent run"
+              className="bg-ai size-1.5 shrink-0 rounded-full"
+            />
+          )}
+          {isFolder && !isOpen && hasChangesInside && (
+            <span
+              aria-label="Contains agent changes"
+              role="img"
+              title="Contains files changed in the latest agent run"
+              className="border-ai size-1.5 shrink-0 rounded-full border"
+            />
+          )}
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        className="w-56"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
+        <ContextMenuItem onSelect={() => startCreating("file", createIn)}>
+          New file…
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => startCreating("folder", createIn)}>
+          New folder…
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        {!isFolder && (
+          <ContextMenuItem onSelect={() => openFile(item._id, true)}>
+            Open
+            <ContextMenuShortcut>↵</ContextMenuShortcut>
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onSelect={() => void copyPath(path)}>
+          Copy path
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => setRenamingId(item._id)}>
+          Rename…
+          <ContextMenuShortcut>F2</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuItem
+          variant="destructive"
+          onSelect={() => requestDelete(item)}
+        >
+          Delete…
+          <ContextMenuShortcut>Del</ContextMenuShortcut>
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+});
+
+interface TreeNodeProps {
+  item: FileEntry;
+  level: number;
+  parentPath: string;
+  isFirst: boolean;
+  siblingNames: readonly string[];
+  /** Ancestors compacted into this row; set only for open single-child chains. */
+  prefix?: readonly FileEntry[];
+}
+
+const NO_PREFIX: readonly FileEntry[] = [];
+const NO_NAMES: readonly string[] = [];
+
+export const TreeNode = ({
+  item,
+  level,
+  parentPath,
+  isFirst,
+  siblingNames,
+  prefix = NO_PREFIX,
+}: TreeNodeProps) => {
+  const { projectId, setExpanded, setRenamingId } = useExplorerActions();
+  const {
+    expanded,
+    selectedId,
+    activeFileId,
+    renamingId,
+    creating,
+    changedPaths,
+    changedFolders,
+  } = useExplorerState();
+  const renameFile = useRenameFile();
+  const isFolder = item.type === "folder";
+  const isOpen = isFolder && (prefix.length > 0 || expanded.has(item._id));
+  const path = parentPath ? `${parentPath}/${item.name}` : item.name;
+  const toggleId = prefix[0]?._id ?? item._id;
+  const isRenaming = renamingId === item._id;
+
+  const contents = useFolderContents({
+    projectId,
+    parentId: item._id,
+    enabled: isOpen,
+  });
+  const [onlyChild] = contents ?? [];
+  const compact =
+    contents?.length === 1 &&
+    onlyChild.type === "folder" &&
+    !isRenaming &&
+    renamingId !== onlyChild._id &&
+    creating?.parentId !== item._id;
+
+  const { isOver, handlers } = useDropTarget(
+    isFolder ? item._id : undefined,
+    isFolder && !isOpen ? () => setExpanded(toggleId, true) : undefined,
+  );
+
+  if (compact) {
+    return (
+      <TreeNode
+        item={onlyChild}
+        level={level}
+        parentPath={path}
+        isFirst={isFirst}
+        siblingNames={NO_NAMES}
+        prefix={[...prefix, item]}
+      />
+    );
+  }
+
+  const handleRename = (name: string | null) => {
+    setRenamingId(null);
+    if (!name) return;
+    renameFile({ id: item._id, newName: name }).catch((error: unknown) =>
+      toast.error(getMutationErrorMessage(error, "Couldn't rename")),
+    );
+  };
+
+  const row = isRenaming ? (
+    <NameInput
+      type={item.type}
+      level={level}
+      defaultValue={item.name}
+      isOpen={isOpen}
+      takenNames={siblingNames}
+      onDone={handleRename}
+    />
+  ) : (
+    <TreeRow
+      item={item}
+      prefix={prefix}
+      level={level}
+      path={path}
+      isOpen={isOpen}
+      isSelected={selectedId === item._id}
+      isActive={activeFileId === item._id}
+      isTabbable={selectedId === item._id || (selectedId === null && isFirst)}
+      isChanged={changedPaths.has(path)}
+      hasChangesInside={changedFolders.has(path)}
+    />
+  );
+
+  if (!isFolder) return row;
+
+  return (
+    <div
+      role="none"
+      {...handlers}
+      className={cn("tree-folder", isOver && "tree-folder-drop")}
+    >
+      {row}
+      {isOpen && (
+        <TreeChildren parentId={item._id} level={level + 1} parentPath={path} />
       )}
-    </>
+    </div>
+  );
+};
+
+interface TreeChildrenProps {
+  parentId: Id<"files"> | undefined;
+  level: number;
+  parentPath: string;
+}
+
+export const TreeChildren = ({
+  parentId,
+  level,
+  parentPath,
+}: TreeChildrenProps) => {
+  const { projectId, finishCreating } = useExplorerActions();
+  const { creating } = useExplorerState();
+  // Same query as the parent node's (Convex shares the subscription).
+  const children = useFolderContents({ projectId, parentId });
+  const isCreatingHere = creating !== null && creating.parentId === parentId;
+  const names = children?.map((child) => child.name) ?? [];
+
+  return (
+    <div role={level === 0 ? "none" : "group"}>
+      {isCreatingHere && (
+        <NameInput
+          type={creating.type}
+          level={level}
+          takenNames={names}
+          onDone={finishCreating}
+        />
+      )}
+      {children === undefined && <LoadingRow level={level} />}
+      {children?.map((child, index) => (
+        <TreeNode
+          key={child._id}
+          item={child}
+          level={level}
+          parentPath={parentPath}
+          isFirst={level === 0 && index === 0}
+          siblingNames={names.filter((name) => name !== child.name)}
+        />
+      ))}
+    </div>
   );
 };

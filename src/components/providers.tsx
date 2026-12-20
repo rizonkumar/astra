@@ -1,47 +1,120 @@
 "use client";
 
-import React from "react";
-
 import { ClerkProvider, useAuth } from "@clerk/nextjs";
-import {
-  Authenticated,
-  Unauthenticated,
-  ConvexReactClient,
-  AuthLoading,
-} from "convex/react";
+import { dark } from "@clerk/themes";
+import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { usePathname } from "next/navigation";
+import { useTheme } from "next-themes";
 
-import { ThemeProvider } from "next-themes";
-import { UnauthenticatedView } from "@/features/auth/components/unauthenticated-view";
-import { AuthLoadingView } from "@/features/auth/components/auth-loading-view";
+import { SetupRequired } from "@/components/setup-required";
+import { ThemeProvider } from "@/components/theme-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthGate } from "@/features/auth/components/auth-gate";
+import { useDevAuth } from "@/features/auth/hooks/use-dev-auth";
+import {
+  isAuthConfigured,
+  isDevAuthEnabled,
+  MISSING_AUTH_ENV,
+  PUBLIC_AUTH_ENV,
+} from "@/features/auth/lib/public-env";
 
-if (!process.env.NEXT_PUBLIC_CONVEX_URL) {
-  throw new Error("Missing NEXT_PUBLIC_CONVEX_URL in your .env file");
-}
+const convexUrl = PUBLIC_AUTH_ENV.NEXT_PUBLIC_CONVEX_URL;
 
-const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
+const convex =
+  isAuthConfigured && convexUrl ? new ConvexReactClient(convexUrl) : null;
 
-export const Providers = ({ children }: { children: React.ReactNode }) => {
+/**
+ * Routes whose page decides itself what a signed-out visitor sees: `/`
+ * renders the marketing page or gates the dashboard, and `/share/*` links are
+ * public. Every other route is wrapped in the client auth gate.
+ */
+const isSelfGatedPath = (pathname: string) =>
+  pathname === "/" || pathname.startsWith("/share/");
+
+/** Clerk components read our tokens directly so they follow the active theme. */
+const clerkVariables = {
+  colorPrimary: "var(--primary)",
+  colorPrimaryForeground: "var(--primary-foreground)",
+  colorBackground: "var(--card)",
+  colorForeground: "var(--foreground)",
+  colorMuted: "var(--muted)",
+  colorMutedForeground: "var(--muted-foreground)",
+  colorInput: "var(--muted)",
+  colorInputForeground: "var(--foreground)",
+  colorBorder: "var(--border)",
+  colorRing: "var(--ring)",
+  colorDanger: "var(--destructive)",
+  colorSuccess: "var(--success)",
+  colorWarning: "var(--warning)",
+  colorModalBackdrop: "oklch(0 0 0 / 0.6)",
+  fontFamily: "var(--font-sans)",
+  borderRadius: "6px",
+};
+
+const ClerkAuthProviders = ({
+  client,
+  children,
+}: {
+  client: ConvexReactClient;
+  children: React.ReactNode;
+}) => {
+  const { resolvedTheme } = useTheme();
+
   return (
-    <ClerkProvider>
-      <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem
-          disableTransitionOnChange
-        >
-          <Authenticated>
-            {children}
-          </Authenticated>
-          <Unauthenticated>
-            <UnauthenticatedView />
-          </Unauthenticated>
-          <AuthLoading>
-            <AuthLoadingView />
-          </AuthLoading>
-        </ThemeProvider>
+    <ClerkProvider
+      appearance={{
+        theme: resolvedTheme === "light" ? undefined : dark,
+        variables: clerkVariables,
+      }}
+    >
+      <ConvexProviderWithClerk client={client} useAuth={useAuth}>
+        {children}
       </ConvexProviderWithClerk>
     </ClerkProvider>
   );
 };
+
+/**
+ * DEV-ONLY local mode: no Clerk, Convex authenticates the fixed local user
+ * with a JWT from `/api/dev-auth/token`. Never used in production builds.
+ */
+const DevAuthProviders = ({
+  client,
+  children,
+}: {
+  client: ConvexReactClient;
+  children: React.ReactNode;
+}) => (
+  <ConvexProviderWithAuth client={client} useAuth={useDevAuth}>
+    {children}
+  </ConvexProviderWithAuth>
+);
+
+const AuthProviders = isDevAuthEnabled ? DevAuthProviders : ClerkAuthProviders;
+
+const AppContent = ({ children }: { children: React.ReactNode }) => {
+  const isSelfGated = isSelfGatedPath(usePathname());
+
+  if (!convex) {
+    return isSelfGated ? (
+      children
+    ) : (
+      <SetupRequired missing={MISSING_AUTH_ENV} />
+    );
+  }
+
+  return (
+    <AuthProviders client={convex}>
+      {isSelfGated ? children : <AuthGate>{children}</AuthGate>}
+    </AuthProviders>
+  );
+};
+
+export const Providers = ({ children }: { children: React.ReactNode }) => (
+  <ThemeProvider>
+    <TooltipProvider delayDuration={300}>
+      <AppContent>{children}</AppContent>
+    </TooltipProvider>
+  </ThemeProvider>
+);

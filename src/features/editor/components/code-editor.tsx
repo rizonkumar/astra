@@ -1,89 +1,228 @@
-import { useEffect, useMemo, useRef } from "react";
-import { EditorView, keymap } from "@codemirror/view";
-import { EditorState, Extension, StateEffect } from "@codemirror/state";
-import { indentWithTab } from "@codemirror/commands";
-import { oneDark } from "@codemirror/theme-one-dark";
+"use client";
 
-import { customTheme } from "../extensions/theme";
+import { Compartment, EditorState, Transaction } from "@codemirror/state";
+import { EditorView, type ViewUpdate } from "@codemirror/view";
+import { useEffect, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { customSetup } from "../extensions/custom-setup";
-import { getLanguageExtension } from "../extensions/language-extension";
-import { miniMap } from "../extensions/minimap";
-import { indentationMarkers } from "@replit/codemirror-indentation-markers";
+import {
+  getLanguage,
+  getLoadedLanguage,
+  loadLanguage,
+} from "../extensions/languages";
+import { editorPreferences } from "../extensions/preferences";
+import { nextEdit } from "../extensions/next-edit";
+import { quickEdit } from "../extensions/quick-edit";
+import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
+import { flintTheme } from "../extensions/theme";
+import { getPendingContent } from "../lib/autosave";
+import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
+import { editorCommands } from "../lib/editor-commands";
+import {
+  useEditorPreferences,
+  type EditorPreferences,
+} from "../store/use-editor-preferences";
+import { useEditorStore, type GroupIndex } from "../store/use-editor-store";
 
-interface Props {
+interface CodeEditorProps {
+  group: GroupIndex;
+  fileId: Id<"files">;
   fileName: string;
-  initialValue?: string;
+  /** Latest content from the server; applied when the user has no unsaved edits. */
+  value: string;
+  canSyncRemote: boolean;
+  autocompleteEnabled: boolean;
   onChange: (value: string) => void;
 }
 
+const aiExtensions = (
+  fileName: string,
+  autocompleteEnabled: boolean,
+  autocompleteDelay: number,
+) => [
+  quickEdit(fileName),
+  selectionTooltip(fileName),
+  autocompleteEnabled
+    ? [suggestion(fileName, autocompleteDelay), nextEdit]
+    : [],
+];
+
+const selectPreferences = ({
+  fontSize,
+  tabSize,
+  wordWrap,
+  minimap,
+  lineNumbers,
+  autocompleteDelay,
+}: EditorPreferences): EditorPreferences => ({
+  fontSize,
+  tabSize,
+  wordWrap,
+  minimap,
+  lineNumbers,
+  autocompleteDelay,
+});
+
+const remoteEdit = [
+  Transaction.remote.of(true),
+  Transaction.addToHistory.of(false),
+];
+
+/** Mirrors a local edit into the other mounted views of the same file. */
+const syncPeers = (fileId: Id<"files">, update: ViewUpdate) => {
+  for (const peer of getPeerViews(fileId, update.view)) {
+    const inStep = peer.state.doc.eq(update.startState.doc);
+    peer.dispatch({
+      changes: inStep
+        ? update.changes
+        : {
+            from: 0,
+            to: peer.state.doc.length,
+            insert: update.state.doc,
+          },
+      annotations: remoteEdit,
+    });
+  }
+};
+
+/** The view whose cursor the status bar shows (the last one focused). */
+let cursorOwner: EditorView | null = null;
+
 export const CodeEditor = ({
+  group,
+  fileId,
   fileName,
-  initialValue = "",
+  value,
+  canSyncRemote,
+  autocompleteEnabled,
   onChange,
-}: Props) => {
-  const editorRef = useRef<HTMLDivElement>(null);
+}: CodeEditorProps) => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
-
-  const languageExtension = useMemo(
-    () => getLanguageExtension(fileName),
-    [fileName],
-  );
-
-  const baseExtensions = useMemo<Extension[]>(
-    () => [
-      oneDark,
-      customTheme,
-      customSetup,
-      suggestion(fileName),
-      keymap.of([indentWithTab]),
-      miniMap(),
-      indentationMarkers(),
-      EditorView.updateListener.of((update) => {
-        if (
-          update.docChanged &&
-          update.transactions.some((tr) => tr.isUserEvent("input"))
-        ) {
-          onChange(update.state.doc.toString());
-        }
-      }),
-    ],
-    [onChange],
-  );
+  const onChangeRef = useRef(onChange);
+  const preferences = useEditorPreferences(useShallow(selectPreferences));
+  const { autocompleteDelay } = preferences;
+  const compartments = useRef({
+    language: new Compartment(),
+    ai: new Compartment(),
+    preferences: new Compartment(),
+  });
 
   useEffect(() => {
-    if (!editorRef.current || viewRef.current) return;
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
-    const state = EditorState.create({
-      doc: initialValue,
-      extensions: [...baseExtensions, languageExtension],
-    });
+  useEffect(() => {
+    const parent = containerRef.current;
+    if (!parent) return;
+    const { setCursor } = useEditorStore.getState();
+    const {
+      language,
+      ai,
+      preferences: preferencesCompartment,
+    } = compartments.current;
+
+    const reportCursor = (view: EditorView, state: EditorState) => {
+      if (cursorOwner && cursorOwner !== view && !view.hasFocus) return;
+      cursorOwner = view;
+      const { head, from, to } = state.selection.main;
+      const line = state.doc.lineAt(head);
+      setCursor({
+        line: line.number,
+        column: head - line.from + 1,
+        selected: to - from,
+      });
+    };
 
     const view = new EditorView({
-      state,
-      parent: editorRef.current,
+      parent,
+      state: EditorState.create({
+        doc: getPendingContent(fileId) ?? value,
+        extensions: [
+          flintTheme,
+          preferencesCompartment.of(editorPreferences(preferences)),
+          customSetup,
+          language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
+          ai.of(aiExtensions(fileName, autocompleteEnabled, autocompleteDelay)),
+          EditorView.contentAttributes.of({
+            "aria-label": `Editor: ${fileName}`,
+          }),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged || update.selectionSet || update.focusChanged)
+              reportCursor(update.view, update.state);
+            const isLocalEdit = update.transactions.some(
+              (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
+            );
+            if (!isLocalEdit) return;
+            onChangeRef.current(update.state.doc.toString());
+            syncPeers(fileId, update);
+          }),
+        ],
+      }),
     });
-
     viewRef.current = view;
+    reportCursor(view, view.state);
+    const unregister = registerEditorView(group, fileId, view, editorCommands);
 
     return () => {
+      unregister();
       view.destroy();
       viewRef.current = null;
+      if (cursorOwner === view) {
+        cursorOwner = null;
+        setCursor(null);
+      }
     };
+    // The view is created once per mounted file (the parent keys by file id);
+    // later prop changes are applied through compartments and remote sync below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-
-    view.dispatch({
-      effects: StateEffect.reconfigure.of([
-        ...baseExtensions,
-        languageExtension,
-      ]),
+    let current = true;
+    void loadLanguage(getLanguage(fileName)).then((extension) => {
+      const view = viewRef.current;
+      const { language } = compartments.current;
+      if (!current || !view || language.get(view.state) === extension) return;
+      view.dispatch({ effects: language.reconfigure(extension) });
     });
-  }, [languageExtension, baseExtensions]);
+    return () => {
+      current = false;
+    };
+  }, [fileName]);
 
-  return <div ref={editorRef} className="bg-background size-full pl-4" />;
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.ai.reconfigure(
+        aiExtensions(fileName, autocompleteEnabled, autocompleteDelay),
+      ),
+    });
+  }, [fileName, autocompleteEnabled, autocompleteDelay]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.preferences.reconfigure(
+        editorPreferences(preferences),
+      ),
+    });
+  }, [preferences]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !canSyncRemote) return;
+    const current = view.state.doc.toString();
+    if (current === value) return;
+    view.dispatch({
+      changes: { from: 0, to: current.length, insert: value },
+      selection: {
+        anchor: Math.min(view.state.selection.main.anchor, value.length),
+      },
+      annotations: remoteEdit,
+    });
+  }, [value, canSyncRemote]);
+
+  return <div ref={containerRef} className="size-full overflow-hidden" />;
 };

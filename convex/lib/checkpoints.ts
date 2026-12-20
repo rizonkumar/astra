@@ -1,0 +1,227 @@
+/**
+ * Checkpoints: the state of every path an agent run touched, captured right
+ * before its first change, so the run can be reviewed as diffs and reverted.
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { deleteTree } from "./files";
+import {
+  collectTree,
+  ensureFolder,
+  fail,
+  pathDepth,
+  resolvePath,
+  splitPath,
+  type FileDoc,
+} from "./paths";
+
+/** Identifies the agent run making a change. */
+export interface RunRef {
+  messageId: Id<"messages">;
+  runId: string;
+}
+
+/**
+ * The reply a write belongs to, if it is still running for this run in this
+ * project. Writes from stopped or superseded runs are rejected.
+ */
+export const requireActiveRun = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  run: RunRef,
+) => {
+  const message = await ctx.db.get(run.messageId);
+  if (
+    !message ||
+    message.projectId !== projectId ||
+    message.status !== "processing" ||
+    message.runId !== run.runId
+  ) {
+    return fail("This agent run was stopped. No files were changed.");
+  }
+  return message;
+};
+
+const findCheckpoint = (
+  ctx: QueryCtx,
+  messageId: Id<"messages">,
+  path: string,
+) =>
+  ctx.db
+    .query("checkpoints")
+    .withIndex("by_message_path", (q) =>
+      q.eq("messageId", messageId).eq("path", path),
+    )
+    .first();
+
+/**
+ * Records `path` as it is now, unless this run already recorded it. `file` is
+ * the current node at `path` (null when it does not exist yet, in which case
+ * `kind` says what is about to be created there).
+ */
+const recordPath = async (
+  ctx: MutationCtx,
+  message: Doc<"messages">,
+  path: string,
+  file: FileDoc | null,
+  kind: FileDoc["type"],
+) => {
+  if (await findCheckpoint(ctx, message._id, path)) return;
+  const isFolder = (file?.type ?? kind) === "folder";
+  await ctx.db.insert("checkpoints", {
+    projectId: message.projectId,
+    conversationId: message.conversationId,
+    messageId: message._id,
+    path,
+    before: file && !isFolder ? (file.content ?? "") : undefined,
+    existedBefore: file !== null,
+    ...(isFolder && { isFolder: true }),
+    status: "pending",
+    updatedAt: Date.now(),
+  });
+};
+
+/** Snapshot before creating or editing the file/folder at `path`. */
+export const snapshotPath = async (
+  ctx: MutationCtx,
+  message: Doc<"messages">,
+  path: string,
+  kind: FileDoc["type"],
+) => {
+  const file = await resolvePath(ctx, message.projectId, path);
+  if (file?.storageId) {
+    fail(`"${path}" is a binary file; the agent can't change it.`);
+  }
+  await recordPath(ctx, message, path, file, kind);
+};
+
+const assertNoBinaries = (entries: { file: FileDoc; path: string }[]) => {
+  const binary = entries.find((entry) => entry.file.storageId);
+  if (binary) {
+    fail(
+      `"${binary.path}" is a binary file; the agent can't delete or move it. Ask the user to do it in the file tree.`,
+    );
+  }
+};
+
+/** Snapshot before deleting `file` (and, for folders, everything inside). */
+export const snapshotDeletion = async (
+  ctx: MutationCtx,
+  message: Doc<"messages">,
+  file: FileDoc,
+  path: string,
+) => {
+  const entries = await collectTree(ctx, file, path);
+  assertNoBinaries(entries);
+  for (const entry of entries) {
+    await recordPath(ctx, message, entry.path, entry.file, entry.file.type);
+  }
+};
+
+/** Snapshot both sides of a rename: old paths existed, new paths did not. */
+export const snapshotRename = async (
+  ctx: MutationCtx,
+  message: Doc<"messages">,
+  file: FileDoc,
+  fromPath: string,
+  toPath: string,
+) => {
+  const entries = await collectTree(ctx, file, fromPath);
+  assertNoBinaries(entries);
+  for (const entry of entries) {
+    await recordPath(ctx, message, entry.path, entry.file, entry.file.type);
+    const movedTo = toPath + entry.path.slice(fromPath.length);
+    await recordPath(ctx, message, movedTo, null, entry.file.type);
+  }
+};
+
+const hasChildren = async (ctx: QueryCtx, folder: FileDoc) =>
+  (await ctx.db
+    .query("files")
+    .withIndex("by_project_parent", (q) =>
+      q.eq("projectId", folder.projectId).eq("parentId", folder._id),
+    )
+    .first()) !== null;
+
+/** Removes what the run created at a path that did not exist before. */
+const removeCreated = async (
+  ctx: MutationCtx,
+  checkpoint: Doc<"checkpoints">,
+) => {
+  const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
+  if (!node) return;
+  if (node.type === "folder") {
+    // Only folders the run created and that are now empty; never user files.
+    if (checkpoint.isFolder && !(await hasChildren(ctx, node))) {
+      await ctx.db.delete(node._id);
+    }
+    return;
+  }
+  if (!checkpoint.isFolder) await deleteTree(ctx, node);
+};
+
+/** Puts back what was at a path before the run. */
+const restoreExisting = async (
+  ctx: MutationCtx,
+  checkpoint: Doc<"checkpoints">,
+) => {
+  const { projectId, path } = checkpoint;
+  if (checkpoint.isFolder) {
+    await ensureFolder(ctx, projectId, path);
+    return;
+  }
+
+  const content = checkpoint.before ?? "";
+  const node = await resolvePath(ctx, projectId, path);
+  if (node?.type === "folder") {
+    fail(`Can't restore "${path}": a folder now exists at that path.`);
+  }
+  if (node) {
+    if (node.content !== content) {
+      await ctx.db.patch(node._id, { content, updatedAt: Date.now() });
+    }
+    return;
+  }
+
+  const { parentPath, name } = splitPath(path);
+  await ctx.db.insert("files", {
+    projectId,
+    parentId: await ensureFolder(ctx, projectId, parentPath),
+    name,
+    type: "file",
+    content,
+    updatedAt: Date.now(),
+  });
+};
+
+/**
+ * Reverts checkpoints in a safe order: first remove what the run created
+ * (files, then folders deepest first), then restore what existed (shallowest
+ * first, recreating missing parents). Runs in one transaction, so a conflict
+ * leaves everything untouched.
+ */
+export const revertCheckpoints = async (
+  ctx: MutationCtx,
+  checkpoints: Doc<"checkpoints">[],
+) => {
+  const created = checkpoints
+    .filter((c) => !c.existedBefore)
+    .sort(
+      (a, b) =>
+        Number(a.isFolder ?? false) - Number(b.isFolder ?? false) ||
+        pathDepth(b.path) - pathDepth(a.path),
+    );
+  const existed = checkpoints
+    .filter((c) => c.existedBefore)
+    .sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
+
+  for (const checkpoint of created) await removeCreated(ctx, checkpoint);
+  for (const checkpoint of existed) await restoreExisting(ctx, checkpoint);
+
+  const now = Date.now();
+  await Promise.all(
+    checkpoints.map((c) =>
+      ctx.db.patch(c._id, { status: "reverted", updatedAt: now }),
+    ),
+  );
+};

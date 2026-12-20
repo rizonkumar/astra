@@ -1,199 +1,243 @@
 import {
+  Prec,
+  StateEffect,
+  StateField,
+  type Extension,
+} from "@codemirror/state";
+import {
   Decoration,
-  DecorationSet,
   EditorView,
   keymap,
   ViewPlugin,
-  ViewUpdate,
   WidgetType,
+  type ViewUpdate,
 } from "@codemirror/view";
-import { Extension, StateEffect, StateField } from "@codemirror/state";
-import { fetcher } from "./fetcher";
+import { isHTTPError } from "ky";
+import { z } from "zod";
 
-const setSuggestionEffect = StateEffect.define<string | null>();
+import { isAbort, postAi, reportAiError } from "../../lib/ai-request";
 
-const suggestionState = StateField.define<string | null>({
-  create() {
-    return null;
-  },
-  update(value, transaction) {
-    for (const effect of transaction.effects) {
-      if (effect.is(setSuggestionEffect)) {
-        return effect.value;
-      }
+const CONTEXT_LINES = 5;
+
+const responseSchema = z.object({ suggestion: z.string() });
+
+const CACHE_SIZE = 50;
+
+/**
+ * Recent suggestions keyed by the text around the cursor, so retyping or
+ * undoing back to a spot already asked about shows ghost text without a
+ * request. A Map keeps insertion order, which makes it a small LRU.
+ */
+const recentSuggestions = new Map<string, string>();
+
+type SuggestionPayload = NonNullable<ReturnType<typeof buildPayload>>;
+
+const cacheKey = (payload: SuggestionPayload) =>
+  JSON.stringify([
+    payload.fileName,
+    payload.code.length,
+    payload.lineNumber,
+    payload.previousLines,
+    payload.textBeforeCursor,
+    payload.textAfterCursor,
+    payload.nextLines,
+  ]);
+
+const readCache = (key: string) => {
+  const cached = recentSuggestions.get(key);
+  if (cached !== undefined) {
+    recentSuggestions.delete(key);
+    recentSuggestions.set(key, cached);
+  }
+  return cached;
+};
+
+const writeCache = (key: string, suggestion: string) => {
+  recentSuggestions.delete(key);
+  recentSuggestions.set(key, suggestion);
+  if (recentSuggestions.size > CACHE_SIZE) {
+    const oldest = recentSuggestions.keys().next().value;
+    if (oldest !== undefined) recentSuggestions.delete(oldest);
+  }
+};
+
+interface Suggestion {
+  pos: number;
+  text: string;
+}
+
+const setSuggestion = StateEffect.define<Suggestion | null>();
+
+const suggestionField = StateField.define<Suggestion | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setSuggestion)) return effect.value;
     }
-    return value;
+    return tr.docChanged || tr.selection ? null : value;
   },
+  provide: (field) =>
+    EditorView.decorations.from(field, (suggestion) =>
+      suggestion
+        ? Decoration.set([
+            Decoration.widget({
+              widget: new GhostTextWidget(suggestion.text),
+              side: 1,
+            }).range(suggestion.pos),
+          ])
+        : Decoration.none,
+    ),
 });
 
-class SuggestionWidget extends WidgetType {
+class GhostTextWidget extends WidgetType {
   constructor(readonly text: string) {
     super();
   }
+  eq(other: GhostTextWidget) {
+    return other.text === this.text;
+  }
   toDOM() {
     const span = document.createElement("span");
+    span.className = "cm-ghost-text";
+    span.setAttribute("aria-hidden", "true");
     span.textContent = this.text;
-    span.style.opacity = "0.4";
-    span.style.pointerEvents = "none";
     return span;
   }
 }
 
-let debounceTimer: number | null = null;
-let isWaitingForSuggestion = false;
-let currentAbortController: AbortController | null = null;
+const buildPayload = (view: EditorView, fileName: string) => {
+  const { state } = view;
+  const code = state.doc.toString();
+  if (!code.trim()) return null;
 
-const DEBOUNCE_DELAY = 300;
-
-const generatePayload = (view: EditorView, fileName: string) => {
-  const code = view.state.doc.toString();
-  if (!code || code.trim().length === 0) return null;
-
-  const cursorPosition = view.state.selection.main.head;
-  const currentLine = view.state.doc.lineAt(cursorPosition);
-  const cursorInLine = cursorPosition - currentLine.from;
-  const previousLines: string[] = [];
-  const previousLinesToFetch = Math.min(5, currentLine.number - 1);
-
-  for (let i = previousLinesToFetch; i >= 1; i--) {
-    previousLines.push(view.state.doc.line(currentLine.number - i).text);
-  }
-
-  const nextLines: string[] = [];
-  const totalLines = view.state.doc.lines;
-  const linesToFetch = Math.min(5, totalLines - currentLine.number);
-
-  for (let i = 1; i <= linesToFetch; i++) {
-    nextLines.push(view.state.doc.line(currentLine.number + i).text);
-  }
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  const column = head - line.from;
+  const first = Math.max(1, line.number - CONTEXT_LINES);
+  const last = Math.min(state.doc.lines, line.number + CONTEXT_LINES);
+  const linesBetween = (from: number, to: number) =>
+    from > to
+      ? ""
+      : state.doc.sliceString(state.doc.line(from).from, state.doc.line(to).to);
 
   return {
     fileName,
     code,
-    currentLine: currentLine.text,
-    previousLines: previousLines.join("\n"),
-    textBeforeCursor: currentLine.text.slice(0, cursorInLine),
-    textAfterCursor: currentLine.text.slice(cursorInLine),
-    nextLines: nextLines.join("\n"),
-    lineNumber: currentLine.number,
+    currentLine: line.text,
+    previousLines: linesBetween(first, line.number - 1),
+    textBeforeCursor: line.text.slice(0, column),
+    textAfterCursor: line.text.slice(column),
+    nextLines: linesBetween(line.number + 1, last),
+    lineNumber: line.number,
   };
 };
 
-const createDebouncePlugin = (fileName: string) => {
-  return ViewPlugin.fromClass(
+const requestPlugin = (fileName: string, delay: number) =>
+  ViewPlugin.fromClass(
     class {
-      constructor(view: EditorView) {
-        this.triggerSuggestion(view);
-      }
+      private timer: number | undefined;
+      private controller: AbortController | undefined;
+
+      constructor(private readonly view: EditorView) {}
 
       update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet) {
-          this.triggerSuggestion(update.view);
+        const typed = update.transactions.some(
+          (tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"),
+        );
+        if (typed) {
+          this.schedule();
+        } else if (update.selectionSet || update.docChanged) {
+          this.cancel();
         }
       }
-      triggerSuggestion(view: EditorView) {
-        if (debounceTimer !== null) {
-          clearTimeout(debounceTimer);
-        }
 
-        if (currentAbortController !== null) {
-          currentAbortController.abort();
-        }
+      private schedule() {
+        this.cancel();
+        this.timer = window.setTimeout(() => void this.request(), delay);
+      }
 
-        isWaitingForSuggestion = true;
-        debounceTimer = window.setTimeout(async () => {
-          const payload = generatePayload(view, fileName);
-          if (!payload) {
-            isWaitingForSuggestion = false;
-            view.dispatch({ effects: [setSuggestionEffect.of(null)] });
-            return;
+      private cancel() {
+        window.clearTimeout(this.timer);
+        this.controller?.abort();
+        this.controller = undefined;
+      }
+
+      private async request() {
+        const payload = buildPayload(this.view, fileName);
+        if (!payload || !this.view.state.selection.main.empty) return;
+
+        const pos = this.view.state.selection.main.head;
+        const key = cacheKey(payload);
+        const cached = readCache(key);
+        if (cached !== undefined) {
+          if (cached) {
+            this.view.dispatch({
+              effects: setSuggestion.of({ pos, text: cached }),
+            });
           }
+          return;
+        }
 
-          currentAbortController = new AbortController();
-          const suggestion = await fetcher(
+        const controller = new AbortController();
+        this.controller = controller;
+
+        try {
+          const { suggestion } = await postAi(
+            "/api/suggestion",
             payload,
-            currentAbortController.signal,
+            responseSchema,
+            { signal: controller.signal, timeout: 10_000 },
           );
-
-          isWaitingForSuggestion = false;
-          view.dispatch({ effects: [setSuggestionEffect.of(suggestion)] });
-        }, DEBOUNCE_DELAY);
+          if (controller.signal.aborted) return;
+          writeCache(key, suggestion);
+          if (!suggestion) return;
+          if (this.view.state.selection.main.head !== pos) return;
+          this.view.dispatch({
+            effects: setSuggestion.of({ pos, text: suggestion }),
+          });
+        } catch (error) {
+          if (isAbort(error)) return;
+          if (isHTTPError(error) && error.response.status < 500) {
+            reportAiError(error, "Autocomplete is unavailable right now.");
+          }
+        }
       }
-      destroy() {
-        if (debounceTimer !== null) {
-          clearTimeout(debounceTimer);
-        }
 
-        if (currentAbortController !== null) {
-          currentAbortController.abort();
-        }
+      destroy() {
+        this.cancel();
       }
     },
   );
+
+const acceptSuggestion = (view: EditorView) => {
+  const suggestion = view.state.field(suggestionField);
+  if (!suggestion) return false;
+  view.dispatch({
+    changes: { from: suggestion.pos, insert: suggestion.text },
+    selection: { anchor: suggestion.pos + suggestion.text.length },
+    effects: setSuggestion.of(null),
+    userEvent: "input.complete",
+  });
+  return true;
 };
 
-const renderPlugin = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
+const dismissSuggestion = (view: EditorView) => {
+  if (!view.state.field(suggestionField)) return false;
+  view.dispatch({ effects: setSuggestion.of(null) });
+  return true;
+};
 
-    constructor(view: EditorView) {
-      this.decorations = this.build(view);
-    }
-    update(update: ViewUpdate) {
-      const suggestionChanged = update.transactions.some((transaction) => {
-        return transaction.effects.some((effect) => {
-          return effect.is(setSuggestionEffect);
-        });
-      });
-
-      const shouldRebuild =
-        update.docChanged || update.selectionSet || suggestionChanged;
-
-      if (shouldRebuild) {
-        this.decorations = this.build(update.view);
-      }
-    }
-    build(view: EditorView) {
-      if (isWaitingForSuggestion) {
-        return Decoration.none;
-      }
-
-      const suggestion = view.state.field(suggestionState);
-      if (!suggestion) {
-        return Decoration.none;
-      }
-      const cursor = view.state.selection.main.head;
-      return Decoration.set([
-        Decoration.widget({
-          widget: new SuggestionWidget(suggestion),
-          side: 1,
-        }).range(cursor),
-      ]);
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-);
-
-const acceptSuggestionKeyMap = keymap.of([
-  {
-    key: "Tab",
-    run: (view) => {
-      const suggestion = view.state.field(suggestionState);
-      if (!suggestion) return false;
-      const cursor = view.state.selection.main.head;
-      view.dispatch({
-        changes: { from: cursor, insert: suggestion }, // insert the suggestion text
-        selection: { anchor: cursor + suggestion.length }, // move the cursor to the end of the suggestion
-        effects: [setSuggestionEffect.of(null)], // clear the suggestion
-      });
-      return true;
-    },
-  },
-]);
-
-export const suggestion = (fileName: string): Extension => [
-  suggestionState,
-  createDebouncePlugin(fileName),
-  renderPlugin,
-  acceptSuggestionKeyMap,
+/**
+ * Inline AI completions rendered as tide ghost text, requested `delay` ms after
+ * typing stops; Tab accepts, Esc dismisses.
+ */
+export const suggestion = (fileName: string, delay: number): Extension => [
+  suggestionField,
+  requestPlugin(fileName, delay),
+  Prec.highest(
+    keymap.of([
+      { key: "Tab", run: acceptSuggestion },
+      { key: "Escape", run: dismissSuggestion },
+    ]),
+  ),
 ];

@@ -1,47 +1,55 @@
-import { v } from "convex/values";
-import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
-import { verifyAuth } from "./auth";
-import { Doc, Id } from "./_generated/dataModel";
+import { ConvexError, v } from "convex/values";
 
-async function verifyProjectAccess(
-  ctx: QueryCtx | MutationCtx,
-  projectId: Id<"projects">,
-) {
-  const identity = await verifyAuth(ctx);
+import type { Id } from "./_generated/dataModel";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import {
+  assertParentFolder,
+  assertUniqueName,
+  assertValidName,
+  compareEntries,
+  deleteTree,
+  getChildren,
+  toFileEntry,
+  touchProject,
+} from "./lib/files";
+import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { recordVersion } from "./lib/versions";
 
-  const project = await ctx.db.get("projects", projectId);
+/**
+ * Resolves to null for a deleted file so open tabs and breadcrumbs can react
+ * instead of throwing; still rejects files in someone else's project.
+ */
+const findAccessibleFile = async (ctx: QueryCtx, fileId: Id<"files">) => {
+  await verifyAuth(ctx);
+  const file = await ctx.db.get(fileId);
+  if (!file) return null;
+  await verifyProjectAccess(ctx, file.projectId);
+  return file;
+};
 
-  if (!project) {
-    throw new Error("Project not found");
-  }
-
-  if (project.ownerId !== identity.subject) {
-    throw new Error("Unauthorized to access this project");
-  }
-
-  return { identity, project };
-}
-
-async function verifyFileAccess(
-  ctx: QueryCtx | MutationCtx,
-  fileId: Id<"files">,
-) {
-  const file = await ctx.db.get("files", fileId);
-
+const verifyFileAccess = async (ctx: MutationCtx, fileId: Id<"files">) => {
+  const file = await findAccessibleFile(ctx, fileId);
   if (!file) {
-    throw new Error("File not found");
+    throw new ConvexError("File not found");
   }
+  return file;
+};
 
-  const { identity, project } = await verifyProjectAccess(ctx, file.projectId);
-
-  return { identity, project, file };
-}
-
+/**
+ * Every file with its content, for mounting the project in the WebContainer
+ * preview. Reactive on purpose so edits sync live. This reads the whole
+ * project in one query, so it fails past Convex's per-query read limit (~16
+ * MiB); server-side jobs and agent tools use paginated reads instead.
+ */
 export const getFiles = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
-
     return await ctx.db
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
@@ -51,220 +59,192 @@ export const getFiles = query({
 
 export const getFile = query({
   args: { id: v.id("files") },
+  handler: (ctx, args) => findAccessibleFile(ctx, args.id),
+});
+
+/** Signed URL for a binary file's stored contents, or null for text files. */
+export const getFileUrl = query({
+  args: { id: v.id("files") },
   handler: async (ctx, args) => {
-    const { file } = await verifyFileAccess(ctx, args.id);
-    return file;
+    const file = await findAccessibleFile(ctx, args.id);
+    return file?.storageId ? await ctx.storage.getUrl(file.storageId) : null;
   },
 });
 
 export const getFilePath = query({
   args: { id: v.id("files") },
   handler: async (ctx, args) => {
-    await verifyFileAccess(ctx, args.id);
+    const file = await findAccessibleFile(ctx, args.id);
+    const path: { _id: Id<"files">; name: string }[] = [];
 
-    const path: { _id: string; name: string }[] = [];
-
-    let currentId: Id<"files"> | undefined = args.id;
-
-    while (currentId) {
-      const file = (await ctx.db.get("files", currentId)) as
-        | Doc<"files">
-        | undefined;
-      if (!file) break;
-
-      path.unshift({ _id: file._id, name: file.name });
-      currentId = file.parentId;
+    let current = file;
+    while (current) {
+      path.unshift({ _id: current._id, name: current.name });
+      current = current.parentId ? await ctx.db.get(current.parentId) : null;
     }
-
     return path;
   },
 });
 
+/**
+ * A folder's entries for the file tree. Contents are left out: the tree only
+ * needs names, and every save would otherwise re-send the whole folder.
+ */
 export const getFolderContents = query({
   args: { projectId: v.id("projects"), parentId: v.optional(v.id("files")) },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
-
-    const files = await ctx.db
-      .query("files")
-      .withIndex("by_project_parent", (q) =>
-        q.eq("projectId", args.projectId).eq("parentId", args.parentId),
-      )
-      .collect();
-
-    return files.sort((a, b) => {
-      if (a.type === "folder" && b.type === "file") return -1;
-      if (a.type === "file" && b.type === "folder") return 1;
-      return a.name.localeCompare(b.name);
-    });
+    const children = await getChildren(ctx, args.projectId, args.parentId);
+    return children.sort(compareEntries).map(toFileEntry);
   },
 });
 
+const createArgs = {
+  projectId: v.id("projects"),
+  parentId: v.optional(v.id("files")),
+  name: v.string(),
+};
+
 export const createFile = mutation({
-  args: {
-    projectId: v.id("projects"),
-    parentId: v.optional(v.id("files")),
-    name: v.string(),
-    content: v.string(),
-  },
+  args: { ...createArgs, content: v.string() },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
+    const name = assertValidName(args.name);
+    await assertParentFolder(ctx, args.projectId, args.parentId);
+    await assertUniqueName(ctx, args.projectId, args.parentId, name);
 
-    const files = await ctx.db
-      .query("files")
-      .withIndex("by_project_parent", (q) =>
-        q.eq("projectId", args.projectId).eq("parentId", args.parentId),
-      )
-      .collect();
-
-    const existingFile = files.find(
-      (file) => file.name === args.name && file.type === "file",
-    );
-
-    if (existingFile) {
-      throw new Error("File already exists");
-    }
-
-    await ctx.db.insert("files", {
+    const now = Date.now();
+    const id = await ctx.db.insert("files", {
       projectId: args.projectId,
       parentId: args.parentId,
-      name: args.name,
+      name,
       type: "file",
       content: args.content,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
-
-    await ctx.db.patch("projects", args.projectId, {
-      updatedAt: Date.now(),
-    });
+    await touchProject(ctx, args.projectId, now);
+    return id;
   },
 });
 
 export const createFolder = mutation({
-  args: {
-    projectId: v.id("projects"),
-    parentId: v.optional(v.id("files")),
-    name: v.string(),
-  },
+  args: createArgs,
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
+    const name = assertValidName(args.name);
+    await assertParentFolder(ctx, args.projectId, args.parentId);
+    await assertUniqueName(ctx, args.projectId, args.parentId, name);
 
-    const folders = await ctx.db
-      .query("files")
-      .withIndex("by_project_parent", (q) =>
-        q.eq("projectId", args.projectId).eq("parentId", args.parentId),
-      )
-      .collect();
-
-    const existingFolder = folders.find(
-      (folder) => folder.name === args.name && folder.type === "folder",
-    );
-
-    if (existingFolder) {
-      throw new Error("Folder already exists");
-    }
-
-    await ctx.db.insert("files", {
+    const now = Date.now();
+    const id = await ctx.db.insert("files", {
       projectId: args.projectId,
       parentId: args.parentId,
-      name: args.name,
+      name,
       type: "folder",
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
+    await touchProject(ctx, args.projectId, now);
+    return id;
+  },
+});
 
-    await ctx.db.patch("projects", args.projectId, {
-      updatedAt: Date.now(),
+/** Step 1 of a binary upload: a short-lived URL to POST the bytes to. */
+export const generateUploadUrl = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Step 2 of a binary upload: attach the stored blob to a new file entry. */
+export const createBinaryFile = mutation({
+  args: { ...createArgs, storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const name = assertValidName(args.name);
+    await assertParentFolder(ctx, args.projectId, args.parentId);
+    try {
+      await assertUniqueName(ctx, args.projectId, args.parentId, name);
+    } catch (error) {
+      await ctx.storage.delete(args.storageId);
+      throw error;
+    }
+
+    const now = Date.now();
+    const id = await ctx.db.insert("files", {
+      projectId: args.projectId,
+      parentId: args.parentId,
+      name,
+      type: "file",
+      storageId: args.storageId,
+      updatedAt: now,
     });
+    await touchProject(ctx, args.projectId, now);
+    return id;
   },
 });
 
 export const renameFile = mutation({
   args: { id: v.id("files"), newName: v.string() },
   handler: async (ctx, args) => {
-    const { file } = await verifyFileAccess(ctx, args.id);
+    const file = await verifyFileAccess(ctx, args.id);
+    const name = assertValidName(args.newName);
+    if (name === file.name) return;
+    await assertUniqueName(ctx, file.projectId, file.parentId, name, file._id);
 
-    const sibiling = await ctx.db
-      .query("files")
-      .withIndex("by_project_parent", (q) =>
-        q.eq("projectId", file.projectId).eq("parentId", file.parentId),
-      )
-      .collect();
+    const now = Date.now();
+    await ctx.db.patch(args.id, { name, updatedAt: now });
+    await touchProject(ctx, file.projectId, now);
+  },
+});
 
-    const existingSibling = sibiling.find(
-      (sibling) =>
-        sibling.name === args.newName &&
-        sibling.type === file.type &&
-        sibling._id !== args.id,
-    );
+/** Moves a file or folder under another folder (or the root when omitted). */
+export const moveFile = mutation({
+  args: { id: v.id("files"), parentId: v.optional(v.id("files")) },
+  handler: async (ctx, args) => {
+    const file = await verifyFileAccess(ctx, args.id);
+    if (file.parentId === args.parentId) return;
+    await assertParentFolder(ctx, file.projectId, args.parentId);
 
-    if (existingSibling) {
-      throw new Error(
-        `A ${file.type} with the name "${args.newName}" already exists in this location`,
-      );
+    let ancestorId = args.parentId;
+    while (ancestorId) {
+      if (ancestorId === file._id) {
+        throw new ConvexError("Cannot move a folder into itself");
+      }
+      const ancestor = await ctx.db.get(ancestorId);
+      ancestorId = ancestor?.parentId;
     }
 
-    await ctx.db.patch("files", args.id, {
-      name: args.newName,
-      updatedAt: Date.now(),
-    });
+    await assertUniqueName(ctx, file.projectId, args.parentId, file.name);
 
-    await ctx.db.patch("projects", file.projectId, {
-      updatedAt: Date.now(),
-    });
+    const now = Date.now();
+    await ctx.db.patch(args.id, { parentId: args.parentId, updatedAt: now });
+    await touchProject(ctx, file.projectId, now);
   },
 });
 
 export const deleteFile = mutation({
   args: { id: v.id("files") },
   handler: async (ctx, args) => {
-    const { file } = await verifyFileAccess(ctx, args.id);
-
-    const deleteRecursive = async (fileId: Id<"files">) => {
-      const item = await ctx.db.get("files", fileId);
-      if (!item) {
-        throw new Error("File not found");
-      }
-
-      if (item.type === "folder") {
-        const children = await ctx.db
-          .query("files")
-          .withIndex("by_project_parent", (q) =>
-            q.eq("projectId", item.projectId).eq("parentId", item._id),
-          )
-          .collect();
-
-        for (const child of children) {
-          await deleteRecursive(child._id);
-        }
-      }
-
-      if (item.storageId) {
-        await ctx.storage.delete(item.storageId);
-      }
-      await ctx.db.delete("files", fileId);
-    };
-    await deleteRecursive(args.id);
-
-    await ctx.db.patch("projects", file.projectId, {
-      updatedAt: Date.now(),
-    });
+    const file = await verifyFileAccess(ctx, args.id);
+    await deleteTree(ctx, file);
+    await touchProject(ctx, file.projectId);
   },
 });
 
 export const updateFile = mutation({
   args: { id: v.id("files"), content: v.string() },
   handler: async (ctx, args) => {
-    const { file } = await verifyFileAccess(ctx, args.id);
+    const file = await verifyFileAccess(ctx, args.id);
+    if (file.storageId) {
+      throw new ConvexError("Binary files cannot be edited");
+    }
+    if (file.content === args.content) return;
 
+    await recordVersion(ctx, file, args.content, "user");
     const now = Date.now();
-
-    await ctx.db.patch("files", args.id, {
-      content: args.content,
-      updatedAt: now,
-    });
-
-    await ctx.db.patch("projects", file.projectId, {
-      updatedAt: now,
-    });
+    await ctx.db.patch(args.id, { content: args.content, updatedAt: now });
+    await touchProject(ctx, file.projectId, now);
   },
 });

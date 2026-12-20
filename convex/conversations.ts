@@ -1,0 +1,340 @@
+import { paginationOptsValidator } from "convex/server";
+import { ConvexError, v } from "convex/values";
+
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type QueryCtx } from "./_generated/server";
+import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
+import { verifyProjectAccess } from "./lib/guards";
+import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
+import {
+  FLINT_RULES_PATH,
+  RULES_PATHS,
+  RULES_TEMPLATE,
+  pickActiveRules,
+} from "./lib/rules";
+import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
+
+const MAX_TITLE_LENGTH = 80;
+const MAX_MENTION_RESULTS = 12;
+
+const normalizeTitle = (title: string) => {
+  const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
+  if (!trimmed) {
+    throw new Error("Title cannot be empty");
+  }
+  return trimmed;
+};
+
+/**
+ * Loads a conversation the signed-in user owns. Returns null when it no longer
+ * exists (e.g. just deleted) so subscribed queries settle instead of throwing.
+ */
+const findOwnedConversation = async (
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">,
+) => {
+  const conversation = await ctx.db.get(conversationId);
+  if (!conversation) return null;
+  await verifyProjectAccess(ctx, conversation.projectId);
+  return conversation;
+};
+
+const getOwnedConversation = async (
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">,
+) => {
+  const conversation = await findOwnedConversation(ctx, conversationId);
+  if (!conversation) {
+    throw new Error("Conversation not found");
+  }
+  return conversation;
+};
+
+/** Thread list row: the conversation without anything heavy. */
+const toThread = (conversation: Doc<"conversations">) => ({
+  _id: conversation._id,
+  projectId: conversation.projectId,
+  title: conversation.title,
+  updatedAt: conversation.updatedAt,
+  status: conversation.status ?? null,
+});
+
+const emptyPage = { page: [], isDone: true, continueCursor: "" };
+
+export const create = mutation({
+  args: {
+    projectId: v.id("projects"),
+    title: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+
+    return await ctx.db.insert("conversations", {
+      projectId: args.projectId,
+      ownerId,
+      title: normalizeTitle(args.title),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const getById = query({
+  args: { id: v.id("conversations") },
+  handler: async (ctx, args) => findOwnedConversation(ctx, args.id),
+});
+
+/** A project's threads, most recently active first. */
+export const listByProject = query({
+  args: {
+    projectId: v.id("projects"),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+
+    const result = await ctx.db
+      .query("conversations")
+      .withIndex("by_project_updated", (q) => q.eq("projectId", args.projectId))
+      .order("desc")
+      .paginate(args.paginationOpts);
+    return { ...result, page: result.page.map(toThread) };
+  },
+});
+
+/**
+ * The signed-in user's threads across projects, most recent first. Threads
+ * created before `ownerId` existed appear once they are next used.
+ */
+export const listMine = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return emptyPage;
+
+    const result = await ctx.db
+      .query("conversations")
+      .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
+      .order("desc")
+      .paginate(args.paginationOpts);
+    return { ...result, page: result.page.map(toThread) };
+  },
+});
+
+/** Messages of a conversation, newest first (the client reverses pages). */
+export const listMessages = query({
+  args: {
+    conversationId: v.id("conversations"),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    if (!(await findOwnedConversation(ctx, args.conversationId))) {
+      return emptyPage;
+    }
+
+    return await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
+      )
+      .order("desc")
+      .paginate(args.paginationOpts);
+  },
+});
+
+/**
+ * File paths matching `search`, for @-mentions in the composer. Uses the name
+ * search index and returns paths only, never contents.
+ */
+export const mentionableFiles = query({
+  args: { projectId: v.id("projects"), search: v.string() },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+
+    const search = args.search.trim().toLowerCase();
+    const name = search.split("/").pop() ?? "";
+    if (!name) return [];
+
+    const files = await ctx.db
+      .query("files")
+      .withSearchIndex("search_name", (q) =>
+        q
+          .search("name", name)
+          .eq("projectId", args.projectId)
+          .eq("type", "file"),
+      )
+      .take(MAX_MENTION_RESULTS * 2);
+
+    // Matches usually share folders; read each ancestor once.
+    const folders = new Map<Id<"files">, Promise<Doc<"files"> | null>>();
+    const getFolder = (id: Id<"files">) => {
+      let folder = folders.get(id);
+      if (!folder) {
+        folder = ctx.db.get(id);
+        folders.set(id, folder);
+      }
+      return folder;
+    };
+
+    const paths = await Promise.all(
+      files.map(async (file) => {
+        const names = [file.name];
+        let parentId = file.parentId;
+        while (parentId) {
+          const parent = await getFolder(parentId);
+          if (!parent) break;
+          names.unshift(parent.name);
+          parentId = parent.parentId;
+        }
+        return names.join("/");
+      }),
+    );
+
+    return paths
+      .filter((path) => path.toLowerCase().includes(search))
+      .slice(0, MAX_MENTION_RESULTS);
+  },
+});
+
+/** Signed URLs for a message's images, keyed by storage id. */
+export const attachmentUrls = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message?.attachments) return {};
+    await verifyProjectAccess(ctx, message.projectId);
+
+    const entries = await Promise.all(
+      message.attachments.map(
+        async ({ storageId }) =>
+          [storageId, await ctx.storage.getUrl(storageId)] as const,
+      ),
+    );
+    return Object.fromEntries(entries);
+  },
+});
+
+/** Step 1 of an image attachment: a short-lived URL to POST the bytes to. */
+export const generateAttachmentUploadUrl = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Step 2 of an image attachment: binds the uploaded blob to its uploader and project. */
+export const registerAttachment = mutation({
+  args: { projectId: v.id("projects"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const [stored, existing] = await Promise.all([
+      ctx.db.system.get(args.storageId),
+      getUpload(ctx, args.storageId),
+    ]);
+    if (
+      !stored ||
+      existing ||
+      Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS
+    ) {
+      throw new ConvexError(
+        "The image didn't upload correctly. Attach it again.",
+      );
+    }
+    await ctx.db.insert("uploads", {
+      ownerId,
+      projectId: args.projectId,
+      storageId: args.storageId,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+/** Rule files the agent will read on its next run, in prompt order. */
+export const projectRules = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+
+    const found = await Promise.all(
+      RULES_PATHS.map(async (path) => {
+        const file = await resolvePath(ctx, args.projectId, path);
+        return file?.type === "file" ? { path, fileId: file._id } : null;
+      }),
+    );
+    return pickActiveRules(
+      found.filter((rule): rule is NonNullable<typeof rule> => rule !== null),
+    );
+  },
+});
+
+/** Creates `.flint/rules.md` from a starter template; returns the existing file if present. */
+export const createRulesFile = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+
+    const existing = await resolvePath(ctx, args.projectId, FLINT_RULES_PATH);
+    if (existing) {
+      if (existing.type !== "file") {
+        throw new Error(`"${FLINT_RULES_PATH}" is a folder`);
+      }
+      return existing._id;
+    }
+
+    const { parentPath, name } = splitPath(FLINT_RULES_PATH);
+    const parentId = await ensureFolder(ctx, args.projectId, parentPath);
+    const now = Date.now();
+    const fileId = await ctx.db.insert("files", {
+      projectId: args.projectId,
+      parentId,
+      name,
+      type: "file",
+      content: RULES_TEMPLATE,
+      updatedAt: now,
+    });
+    await ctx.db.patch(args.projectId, { updatedAt: now });
+    return fileId;
+  },
+});
+
+export const rename = mutation({
+  args: {
+    id: v.id("conversations"),
+    title: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, { title: normalizeTitle(args.title) });
+  },
+});
+
+/** Deletes a conversation with its messages, their images and review checkpoints. */
+export const remove = mutation({
+  args: { id: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await getOwnedConversation(ctx, args.id);
+    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
+
+    const [messages, checkpoints] = await Promise.all([
+      ctx.db
+        .query("messages")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", args.id))
+        .collect(),
+      ctx.db
+        .query("checkpoints")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", args.id))
+        .collect(),
+    ]);
+
+    await Promise.all([
+      ...messages.map((message) => ctx.db.delete(message._id)),
+      deleteOwnedAttachments(
+        ctx,
+        ownerId,
+        messages.flatMap((message) => message.attachments ?? []),
+      ),
+      ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
+    ]);
+    await ctx.db.delete(args.id);
+  },
+});

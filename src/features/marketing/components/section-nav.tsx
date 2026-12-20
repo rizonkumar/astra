@@ -1,0 +1,58 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import type { SectionLink } from "@/features/marketing/lib/content";
+import { cn } from "@/lib/utils";
+
+/**
+ * Header links to the page's sections. The section in view gets the keel,
+ * the same keel line that marks the active tab inside the IDE.
+ */
+export const SectionNav = ({ links }: { links: SectionLink[] }) => {
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sections = links.flatMap(({ id }) => {
+      const element = document.getElementById(id);
+      return element ? [element] : [];
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { isIntersecting, target } of entries) {
+          setActiveId((current) => {
+            if (isIntersecting) return target.id;
+            return current === target.id ? null : current;
+          });
+        }
+      },
+      // A thin band across the middle of the viewport decides the active section.
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [links]);
+
+  return (
+    <nav aria-label="Sections" className="hidden h-full lg:block">
+      <ul className="flex h-full items-stretch">
+        {links.map(({ id, label }) => (
+          <li key={id} className="flex">
+            <a
+              href={`#${id}`}
+              aria-current={activeId === id ? "location" : undefined}
+              className={cn(
+                "text-muted-foreground hover:text-foreground flex items-center px-3 text-[13px] font-medium transition-colors duration-(--duration-fast)",
+                activeId === id && "text-foreground keel-bottom",
+              )}
+            >
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+};

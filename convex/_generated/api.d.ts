@@ -9,8 +9,29 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as checkpoints from "../checkpoints.js";
+import type * as commands from "../commands.js";
+import type * as conversations from "../conversations.js";
 import type * as files from "../files.js";
+import type * as git from "../git.js";
+import type * as github from "../github.js";
+import type * as history from "../history.js";
+import type * as lib_attachments from "../lib/attachments.js";
+import type * as lib_checkpoints from "../lib/checkpoints.js";
+import type * as lib_commands from "../lib/commands.js";
+import type * as lib_files from "../lib/files.js";
+import type * as lib_git from "../lib/git.js";
+import type * as lib_guards from "../lib/guards.js";
+import type * as lib_paths from "../lib/paths.js";
+import type * as lib_rules from "../lib/rules.js";
+import type * as lib_searchLimits from "../lib/searchLimits.js";
+import type * as lib_uploads from "../lib/uploads.js";
+import type * as lib_versions from "../lib/versions.js";
 import type * as projects from "../projects.js";
+import type * as search from "../search.js";
+import type * as settings from "../settings.js";
+import type * as sharing from "../sharing.js";
+import type * as system from "../system.js";
 
 import type {
   ApiFromModules,
@@ -20,8 +41,29 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  checkpoints: typeof checkpoints;
+  commands: typeof commands;
+  conversations: typeof conversations;
   files: typeof files;
+  git: typeof git;
+  github: typeof github;
+  history: typeof history;
+  "lib/attachments": typeof lib_attachments;
+  "lib/checkpoints": typeof lib_checkpoints;
+  "lib/commands": typeof lib_commands;
+  "lib/files": typeof lib_files;
+  "lib/git": typeof lib_git;
+  "lib/guards": typeof lib_guards;
+  "lib/paths": typeof lib_paths;
+  "lib/rules": typeof lib_rules;
+  "lib/searchLimits": typeof lib_searchLimits;
+  "lib/uploads": typeof lib_uploads;
+  "lib/versions": typeof lib_versions;
   projects: typeof projects;
+  search: typeof search;
+  settings: typeof settings;
+  sharing: typeof sharing;
+  system: typeof system;
 }>;
 
 /**

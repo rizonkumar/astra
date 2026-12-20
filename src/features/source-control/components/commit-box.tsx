@@ -1,0 +1,121 @@
+"use client";
+
+import { SparklesIcon } from "lucide-react";
+import { useId } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+interface CommitBoxProps {
+  message: string;
+  /** The message was written by AI and not edited since (tide styling). */
+  aiWritten: boolean;
+  onMessageChange: (message: string) => void;
+  branch: string;
+  stagedCount: number;
+  generating: boolean;
+  committing: boolean;
+  /** A sync is running, so nothing can be committed right now. */
+  busy: boolean;
+  onGenerate: () => void;
+  onCommit: () => void;
+}
+
+const isMac = () =>
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/** Message box with AI "Generate" and Commit & Push (⌘↵). */
+export const CommitBox = ({
+  message,
+  aiWritten,
+  onMessageChange,
+  branch,
+  stagedCount,
+  generating,
+  committing,
+  busy,
+  onGenerate,
+  onCommit,
+}: CommitBoxProps) => {
+  const fieldId = useId();
+  const canCommit =
+    stagedCount > 0 && message.trim().length > 0 && !busy && !committing;
+  const shortcut = isMac() ? "⌘↵" : "Ctrl↵";
+
+  return (
+    <form
+      className="flex flex-col gap-2 border-b px-3 py-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canCommit) onCommit();
+      }}
+    >
+      <label htmlFor={fieldId} className="sr-only">
+        Commit message
+      </label>
+      <div className="relative">
+        <Textarea
+          id={fieldId}
+          value={message}
+          rows={3}
+          disabled={generating}
+          placeholder={`Message (${shortcut} to commit on "${branch}")`}
+          aria-describedby={aiWritten ? `${fieldId}-ai` : undefined}
+          onChange={(event) => onMessageChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              if (canCommit) onCommit();
+            }
+          }}
+          className={cn(
+            "max-h-48 min-h-18 resize-none pr-9 font-mono text-xs",
+            aiWritten && "text-ai",
+          )}
+        />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="text-ai hover:text-ai absolute top-1.5 right-1.5"
+              aria-label="Generate commit message with AI"
+              disabled={generating || stagedCount === 0}
+              onClick={onGenerate}
+            >
+              {generating ? <Spinner className="size-3.5" /> : <SparklesIcon />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Generate message from staged changes</TooltipContent>
+        </Tooltip>
+      </div>
+      {aiWritten && (
+        <p id={`${fieldId}-ai`} className="text-ai text-[11px]">
+          Written by AI. Review it before committing.
+        </p>
+      )}
+      <Button type="submit" size="sm" disabled={!canCommit}>
+        {committing && <Spinner />}
+        Commit &amp; Push
+        {stagedCount > 0 && (
+          <span className="font-mono tabular-nums opacity-70">
+            {stagedCount}
+          </span>
+        )}
+        <Kbd className="bg-primary-foreground/10 text-primary-foreground/70 ml-auto border-transparent pointer-coarse:hidden">
+          {shortcut}
+        </Kbd>
+      </Button>
+    </form>
+  );
+};

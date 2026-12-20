@@ -1,56 +1,54 @@
 import {
-  keymap,
-  highlightSpecialChars,
-  drawSelection,
-  highlightActiveLine,
-  dropCursor,
-  rectangularSelection,
-  crosshairCursor,
-  lineNumbers,
-  highlightActiveLineGutter,
-} from "@codemirror/view";
-import { Extension, EditorState } from "@codemirror/state";
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from "@codemirror/autocomplete";
 import {
-  defaultHighlightStyle,
-  syntaxHighlighting,
-  indentOnInput,
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from "@codemirror/commands";
+import {
   bracketMatching,
   foldGutter,
   foldKeymap,
+  indentOnInput,
 } from "@codemirror/language";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { EditorState, type Extension } from "@codemirror/state";
 import {
-  autocompletion,
-  completionKeymap,
-  closeBrackets,
-  closeBracketsKeymap,
-} from "@codemirror/autocomplete";
-import { lintKeymap } from "@codemirror/lint";
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  highlightActiveLine,
+  highlightSpecialChars,
+  keymap,
+  rectangularSelection,
+} from "@codemirror/view";
+import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 
-const foldGutterClosedSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right-icon lucide-chevron-right"><path d="m9 18 6-6-6-6"/></svg>`;
-const foldGutterOpenSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down-icon lucide-chevron-down"><path d="m6 9 6 6 6-6"/></svg>`;
+import { h, svgIcon } from "./dom";
 
-export const customSetup: Extension = (() => [
-  lineNumbers(),
-  highlightActiveLineGutter(),
+const CHEVRON_PATH = { open: "m6 9 6 6 6-6", closed: "m9 18 6-6-6-6" };
+
+const foldMarker = (open: boolean) =>
+  h(
+    "span",
+    { className: "flex size-4 cursor-pointer items-center justify-center" },
+    svgIcon(open ? CHEVRON_PATH.open : CHEVRON_PATH.closed, "size-3.5"),
+  );
+
+/** Base editing behaviour; user-adjustable parts live in `editorPreferences`. */
+export const customSetup: Extension = [
   highlightSpecialChars(),
   history(),
-  foldGutter({
-    markerDOM(open) {
-      const icon = document.createElement("div");
-      icon.className =
-        "flex items-center justify-center size-4 cursor-pointer pt-0.5";
-      icon.innerHTML = open ? foldGutterOpenSvg : foldGutterClosedSvg;
-
-      return icon;
-    },
-  }),
+  foldGutter({ markerDOM: foldMarker }),
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),
   indentOnInput(),
-  syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
   bracketMatching(),
   closeBrackets(),
   autocompletion(),
@@ -58,6 +56,14 @@ export const customSetup: Extension = (() => [
   crosshairCursor(),
   highlightActiveLine(),
   highlightSelectionMatches(),
+  indentationMarkers({
+    colors: {
+      light: "color-mix(in oklch, var(--border) 70%, transparent)",
+      dark: "color-mix(in oklch, var(--border) 70%, transparent)",
+      activeLight: "var(--muted-foreground)",
+      activeDark: "var(--muted-foreground)",
+    },
+  }),
   keymap.of([
     ...closeBracketsKeymap,
     ...defaultKeymap,
@@ -65,6 +71,6 @@ export const customSetup: Extension = (() => [
     ...historyKeymap,
     ...foldKeymap,
     ...completionKeymap,
-    ...lintKeymap,
+    indentWithTab,
   ]),
-])();
+];

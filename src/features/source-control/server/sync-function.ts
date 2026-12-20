@@ -1,0 +1,508 @@
+import "server-only";
+
+import { NonRetriableError, type GetStepTools } from "inngest";
+import type { Octokit } from "octokit";
+
+import { MAX_FILE_BYTES } from "@/features/projects/lib/file-limits";
+import { inngest } from "@/inngest/client";
+import { convex, getInternalKey } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { gitSyncRequested, type SyncOperation } from "./events";
+import {
+  getConnectGithubMessage,
+  describeGithubError,
+  getOctokit,
+  isGithubStatus,
+} from "./github";
+import {
+  createBlob,
+  getBranchHead,
+  createMissingBranch,
+  isIgnoredPath,
+  MAX_SYNCED_FILES,
+  readBlob,
+  readTree,
+  toFileData,
+  type BlobMode,
+  type BranchHead,
+  type RemoteBlob,
+  type RepoTarget,
+} from "./repo";
+
+type Step = GetStepTools<typeof inngest>;
+
+interface SyncJob {
+  step: Step;
+  octokit: Octokit;
+  projectId: Id<"projects">;
+  target: RepoTarget;
+  branch: string;
+  internalKey: string;
+}
+
+interface PushedBlob {
+  path: string;
+  blobSha: string;
+  fileUpdatedAt: number;
+  fileId: Id<"files">;
+}
+
+export const PULL_FIRST_MESSAGE =
+  "The branch has new commits on GitHub. Pull first, then push again.";
+
+/** Files whose blobs are read or created in one step. */
+const FILES_PER_STEP = 25;
+/** Keeps each pull step's downloads and mutation args well under Convex's limits. */
+const BYTES_PER_STEP = 4 * 1024 * 1024;
+/** Text read per push step; text files are up to ~0.8 MB each. */
+const PUSH_FILES_PER_STEP = 10;
+const RECORDS_PER_CALL = 200;
+const PUBLISH_PAGE = { numItems: 50, maximumBytesRead: 4 * 1024 * 1024 };
+
+const chunk = <T>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size),
+  );
+
+/** Batches capped by both count and total bytes. */
+const batchBlobs = (blobs: RemoteBlob[]) => {
+  const batches: RemoteBlob[][] = [];
+  let current: RemoteBlob[] = [];
+  let bytes = 0;
+  for (const blob of blobs) {
+    const full =
+      current.length >= FILES_PER_STEP || bytes + blob.size > BYTES_PER_STEP;
+    if (current.length > 0 && full) {
+      batches.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(blob);
+    bytes += blob.size;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+};
+
+/** GitHub rejections that retrying can't fix fail the job with a readable message. */
+const github = async <T>(run: () => Promise<T>): Promise<T> => {
+  try {
+    return await run();
+  } catch (error) {
+    if (isGithubStatus(error, 401, 403, 404, 409, 422)) {
+      throw new NonRetriableError(describeGithubError(error) ?? "GitHub error");
+    }
+    throw error;
+  }
+};
+
+/** A note about remote files a pull left out, or undefined. */
+const describeSkipped = (skipped: {
+  overLimit: number;
+  tooLarge: number;
+  truncated: boolean;
+}) => {
+  const notes = [
+    skipped.overLimit > 0 &&
+      `Skipped ${skipped.overLimit} files past the ${MAX_SYNCED_FILES}-file limit.`,
+    skipped.tooLarge > 0 &&
+      `Skipped ${skipped.tooLarge} ${skipped.tooLarge === 1 ? "file" : "files"} over ${MAX_FILE_BYTES / 1024 / 1024} MB.`,
+    skipped.truncated &&
+      "GitHub returned a partial file list for this repository, so some files may be missing.",
+  ].filter(Boolean);
+  return notes.length > 0 ? notes.join(" ") : undefined;
+};
+
+const finish = (job: SyncJob, headSha: string | undefined) =>
+  convex.mutation(api.git.finishSync, {
+    internalKey: job.internalKey,
+    projectId: job.projectId,
+    headSha,
+  });
+
+const clearAll = async (job: SyncJob, what: "files" | "baseline") => {
+  const clear =
+    what === "files" ? api.github.clearFiles : api.git.clearBaseline;
+  for (let index = 1; ; index++) {
+    const done = await job.step.run(`clear-${what}-${index}`, () =>
+      convex.mutation(clear, {
+        internalKey: job.internalKey,
+        projectId: job.projectId,
+      }),
+    );
+    if (done) return;
+  }
+};
+
+const recordPushed = async (
+  job: SyncJob,
+  entries: ({ path: string; deleted: true } | PushedBlob)[],
+) => {
+  for (const [index, batch] of chunk(entries, RECORDS_PER_CALL).entries()) {
+    await job.step.run(`record-push-${index + 1}`, () =>
+      convex.mutation(api.git.recordPush, {
+        internalKey: job.internalKey,
+        projectId: job.projectId,
+        entries: batch,
+      }),
+    );
+  }
+};
+
+/** Builds a commit on `head` and fast-forwards the branch to it. */
+const commitTree = async (
+  job: SyncJob,
+  {
+    head,
+    message,
+    blobs,
+    deleted = [],
+    replaceTree,
+  }: {
+    head: BranchHead;
+    message: string;
+    blobs: PushedBlob[];
+    deleted?: string[];
+    /** Use only these files as the tree instead of editing `head`'s tree. */
+    replaceTree: boolean;
+  },
+) =>
+  job.step.run("commit", () =>
+    github(async () => {
+      const { octokit, target } = job;
+      const { blobs: current } = await readTree(octokit, target, head.treeSha);
+      const modes = new Map(current.map((blob) => [blob.path, blob.mode]));
+      const mode = (path: string): BlobMode => modes.get(path) ?? "100644";
+
+      const { data: tree } = await octokit.rest.git.createTree({
+        ...target,
+        base_tree: replaceTree ? undefined : head.treeSha,
+        tree: [
+          ...blobs.map(({ path, blobSha }) => ({
+            path,
+            sha: blobSha,
+            mode: mode(path),
+            type: "blob" as const,
+          })),
+          ...deleted.map((path) => ({
+            path,
+            sha: null,
+            mode: mode(path),
+            type: "blob" as const,
+          })),
+        ],
+      });
+      const { data: commit } = await octokit.rest.git.createCommit({
+        ...target,
+        message,
+        tree: tree.sha,
+        parents: [head.sha],
+      });
+      try {
+        await octokit.rest.git.updateRef({
+          ...target,
+          ref: `heads/${job.branch}`,
+          sha: commit.sha,
+          force: false,
+        });
+      } catch (error) {
+        if (isGithubStatus(error, 422)) {
+          throw new NonRetriableError(PULL_FIRST_MESSAGE);
+        }
+        throw error;
+      }
+      return commit.sha;
+    }),
+  );
+
+const pull = async (
+  job: SyncJob,
+  operation: Extract<SyncOperation, { kind: "pull" }>,
+) => {
+  const { step, octokit, target, internalKey, projectId } = job;
+  const head = await step.run("resolve-head", () =>
+    github(() => getBranchHead(octokit, target, job.branch)),
+  );
+
+  if (operation.replace) {
+    await clearAll(job, "files");
+    await clearAll(job, "baseline");
+  }
+
+  const plan = head
+    ? await step.run("plan-pull", async () => {
+        const [tree, baseline] = await Promise.all([
+          github(() => readTree(octokit, target, head.treeSha)),
+          convex.query(api.git.getBaseline, { internalKey, projectId }),
+        ]);
+        const synced = new Map(baseline.map((row) => [row.path, row.blobSha]));
+        const remotePaths = new Set(tree.blobs.map((blob) => blob.path));
+        const wanted = tree.blobs.filter(
+          (blob) => !isIgnoredPath(blob.path) && blob.size <= MAX_FILE_BYTES,
+        );
+        const accepted = wanted.slice(0, MAX_SYNCED_FILES);
+        return {
+          fetch: accepted.filter((blob) => synced.get(blob.path) !== blob.sha),
+          deleted: baseline
+            .filter((row) => !remotePaths.has(row.path))
+            .map((row) => row.path),
+          warning: describeSkipped({
+            overLimit: wanted.length - accepted.length,
+            tooLarge: tree.blobs.filter(
+              (blob) => !isIgnoredPath(blob.path) && blob.size > MAX_FILE_BYTES,
+            ).length,
+            truncated: tree.truncated,
+          }),
+        };
+      })
+    : { fetch: [], deleted: [], warning: undefined };
+
+  const batches = batchBlobs(plan.fetch);
+  for (const [index, batch] of batches.entries()) {
+    await step.run(`pull-files-${index + 1}-of-${batches.length}`, async () => {
+      const entries = await Promise.all(
+        batch.map(async ({ path, sha }) => ({
+          path,
+          sha,
+          ...(await toFileData(
+            await github(() => readBlob(octokit, target, sha)),
+          )),
+        })),
+      );
+      await convex.mutation(api.git.applyRemote, {
+        internalKey,
+        projectId,
+        entries,
+        force: false,
+      });
+    });
+  }
+
+  for (const [index, paths] of chunk(
+    plan.deleted,
+    RECORDS_PER_CALL,
+  ).entries()) {
+    await step.run(`pull-deletions-${index + 1}`, () =>
+      convex.mutation(api.git.applyRemote, {
+        internalKey,
+        projectId,
+        entries: paths.map((path) => ({ path, deleted: true as const })),
+        force: false,
+      }),
+    );
+  }
+
+  await step.run("finish-pull", async () => {
+    await finish(job, head?.sha);
+    if (operation.importing) {
+      await convex.mutation(api.github.setImportStatus, {
+        internalKey,
+        projectId,
+        status: "completed",
+        error: plan.warning,
+      });
+    }
+  });
+};
+
+const push = async (
+  job: SyncJob,
+  operation: Extract<SyncOperation, { kind: "push" }>,
+) => {
+  const { step, octokit, target, internalKey, projectId } = job;
+  const plan = await step.run("plan-push", async () => {
+    const context = await convex.action(api.git.getSyncContext, {
+      internalKey,
+      projectId,
+    });
+    const head = await github(() => getBranchHead(octokit, target, job.branch));
+    if (!head) {
+      throw new NonRetriableError(
+        `The branch "${job.branch}" no longer exists on GitHub.`,
+      );
+    }
+    if (head.sha !== context?.git?.headSha) {
+      throw new NonRetriableError(PULL_FIRST_MESSAGE);
+    }
+    const staged = new Set(operation.paths);
+    const changes = (context?.changes ?? []).filter((change) =>
+      staged.has(change.path),
+    );
+    if (changes.length === 0) {
+      throw new NonRetriableError("There are no changes to commit.");
+    }
+    return {
+      head,
+      upload: changes
+        .filter((change) => change.kind !== "deleted")
+        .map((change) => change.path),
+      deleted: changes
+        .filter((change) => change.kind === "deleted")
+        .map((change) => change.path),
+    };
+  });
+
+  const blobs: PushedBlob[] = [];
+  const batches = chunk(plan.upload, PUSH_FILES_PER_STEP);
+  for (const [index, paths] of batches.entries()) {
+    const created = await step.run(
+      `push-blobs-${index + 1}-of-${batches.length}`,
+      async () => {
+        const files = await convex.query(api.git.readFiles, {
+          internalKey,
+          projectId,
+          paths,
+        });
+        return await Promise.all(
+          files.map(async (file) => ({
+            path: file.path,
+            blobSha: await github(() => createBlob(octokit, target, file)),
+            fileUpdatedAt: file.updatedAt,
+            fileId: file.fileId,
+          })),
+        );
+      },
+    );
+    blobs.push(...created);
+  }
+
+  const commitSha = await commitTree(job, {
+    head: plan.head,
+    message: operation.message,
+    blobs,
+    deleted: plan.deleted,
+    replaceTree: false,
+  });
+  await recordPushed(job, [
+    ...blobs,
+    ...plan.deleted.map((path) => ({ path, deleted: true as const })),
+  ]);
+  await step.run("finish-push", () => finish(job, commitSha));
+};
+
+const publish = async (
+  job: SyncJob,
+  operation: Extract<SyncOperation, { kind: "publish" }>,
+) => {
+  const { step, octokit, target, internalKey, projectId } = job;
+  const head = await step.run("resolve-head", () =>
+    github(
+      async () =>
+        (await getBranchHead(octokit, target, job.branch)) ??
+        (await createMissingBranch(octokit, target, job.branch)),
+    ),
+  );
+
+  const blobs: PushedBlob[] = [];
+  let cursor: string | null = null;
+  for (let index = 1; ; index++) {
+    const page = await step.run(`publish-blobs-${index}`, async () => {
+      const { files, isDone, continueCursor } = await convex.query(
+        api.git.listFilesPage,
+        {
+          internalKey,
+          projectId,
+          paginationOpts: { ...PUBLISH_PAGE, cursor },
+        },
+      );
+      const created = await Promise.all(
+        files.map(async (file) => ({
+          path: file.path,
+          blobSha: await github(() => createBlob(octokit, target, file)),
+          fileUpdatedAt: file.updatedAt,
+          fileId: file.fileId,
+        })),
+      );
+      return { created, isDone, continueCursor };
+    });
+    blobs.push(...page.created);
+    if (page.isDone) break;
+    cursor = page.continueCursor;
+  }
+  if (blobs.length === 0) {
+    throw new NonRetriableError("This project has no files to push.");
+  }
+
+  const commitSha = await commitTree(job, {
+    head,
+    message: operation.message,
+    blobs,
+    replaceTree: true,
+  });
+  await clearAll(job, "baseline");
+  await recordPushed(job, blobs);
+  await step.run("finish-publish", () => finish(job, commitSha));
+};
+
+/** Every push and pull: one job per project at a time. */
+export const gitSync = inngest.createFunction(
+  {
+    id: "git-sync",
+    triggers: [gitSyncRequested],
+    retries: 2,
+    concurrency: { key: "event.data.projectId", limit: 1 },
+    onFailure: async ({ event, error, step }) => {
+      const original = event.data.event;
+      if (!gitSyncRequested.is(original)) return;
+      const { projectId, operation } = original.data;
+      const message = error.message.slice(0, 300);
+      await step.run("mark-failed", async () => {
+        const internalKey = getInternalKey();
+        await convex.mutation(api.git.failSync, {
+          internalKey,
+          projectId,
+          error: message,
+        });
+        if (operation.kind === "pull" && operation.importing) {
+          await convex.mutation(api.github.setImportStatus, {
+            internalKey,
+            projectId,
+            status: "failed",
+            error: message,
+          });
+        }
+      });
+    },
+  },
+  async ({ event, step }) => {
+    const { projectId, userId, access, operation } = event.data;
+    const internalKey = getInternalKey();
+
+    const octokit = await getOctokit(userId, access);
+    if (!octokit) throw new NonRetriableError(getConnectGithubMessage());
+
+    const link = await step.run("load-link", async () => {
+      const project = await convex.query(api.github.getProject, {
+        internalKey,
+        projectId,
+      });
+      return project?.git
+        ? {
+            owner: project.git.owner,
+            repo: project.git.repo,
+            branch: project.git.branch,
+          }
+        : null;
+    });
+    if (!link) {
+      throw new NonRetriableError(
+        "This project isn't connected to a repository.",
+      );
+    }
+
+    const job: SyncJob = {
+      step,
+      octokit,
+      projectId,
+      target: { owner: link.owner, repo: link.repo },
+      branch: link.branch,
+      internalKey,
+    };
+    if (operation.kind === "pull") await pull(job, operation);
+    else if (operation.kind === "push") await push(job, operation);
+    else await publish(job, operation);
+    return { projectId, operation: operation.kind };
+  },
+);

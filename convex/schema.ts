@@ -1,39 +1,327 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+export const importStatus = v.union(
+  v.literal("importing"),
+  v.literal("completed"),
+  v.literal("failed"),
+);
+
+export const exportStatus = v.union(
+  v.literal("exporting"),
+  v.literal("completed"),
+  v.literal("failed"),
+  v.literal("cancelled"),
+);
+
+export const gitSyncState = v.object({
+  operation: v.union(v.literal("push"), v.literal("pull")),
+  state: v.union(v.literal("running"), v.literal("failed")),
+  error: v.optional(v.string()),
+  startedAt: v.number(),
+});
+
+export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
+
+export const messageStatus = v.union(
+  v.literal("processing"),
+  v.literal("completed"),
+  v.literal("cancelled"),
+  v.literal("failed"),
+);
+
+/** A single tool call the agent made while answering, shown as an activity log in the chat. */
+export const toolActivity = v.object({
+  tool: v.string(),
+  summary: v.string(),
+  status: v.union(v.literal("ok"), v.literal("error")),
+  /** Project paths the call touched, for grouping ("Read 4 files · Edited 2"). */
+  paths: v.optional(v.array(v.string())),
+  /** runCommand calls: the command row the work log renders live. */
+  commandId: v.optional(v.id("commands")),
+});
+
+export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
+
+export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
+
+/** A selection the user attached to a message (e.g. from the editor). */
+export const contextSnippet = v.object({
+  path: v.string(),
+  fromLine: v.number(),
+  toLine: v.number(),
+  code: v.string(),
+});
+
+/** Files and snippets the user attached to a message; read by the agent. */
+export const messageContext = v.object({
+  paths: v.array(v.string()),
+  snippets: v.array(contextSnippet),
+});
+
+export const planStep = v.object({
+  title: v.string(),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("in_progress"),
+    v.literal("done"),
+  ),
+});
+
+export const messageAttachment = v.object({
+  storageId: v.id("_storage"),
+  mimeType: v.string(),
+  name: v.string(),
+  size: v.number(),
+});
+
+export const tokenUsage = v.object({
+  inputTokens: v.number(),
+  outputTokens: v.number(),
+  /** Estimated USD cost; absent when the model's price is unknown (e.g. Ollama). */
+  costUsd: v.optional(v.number()),
+});
+
+/** Provider ids — keep in sync with `src/lib/ai/providers.ts`. */
+export const providerId = v.union(
+  v.literal("google"),
+  v.literal("openai"),
+  v.literal("anthropic"),
+  v.literal("xai"),
+  v.literal("groq"),
+  v.literal("deepseek"),
+  v.literal("openrouter"),
+  v.literal("ollama"),
+);
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
     ownerId: v.string(),
-    updatedAt: v.optional(v.number()),
-    importStatus: v.optional(
-      v.union(
-        v.literal("importing"),
-        v.literal("completed"),
-        v.literal("failed"),
-      ),
-    ),
-    exportStatus: v.optional(
-      v.union(
-        v.literal("exporting"),
-        v.literal("completed"),
-        v.literal("failed"),
-        v.literal("cancelled"),
-      ),
-    ),
+    updatedAt: v.number(),
+    importStatus: v.optional(importStatus),
+    importError: v.optional(v.string()),
+    exportStatus: v.optional(exportStatus),
     exportRepoUrl: v.optional(v.string()),
-  }).index("by_owner", ["ownerId"]),
+    settings: v.optional(
+      v.object({
+        installCommand: v.optional(v.string()),
+        devCommand: v.optional(v.string()),
+      }),
+    ),
+    /** Starter template the project was created from (e.g. "vite-react"). */
+    template: v.optional(v.string()),
+    /** Set while a read-only public share link is active. */
+    shareToken: v.optional(v.string()),
+    /** GitHub repository this project syncs with (Source Control panel). */
+    git: v.optional(
+      v.object({
+        owner: v.string(),
+        repo: v.string(),
+        branch: v.string(),
+        /** Commit the baseline below corresponds to. */
+        headSha: v.optional(v.string()),
+        lastSyncedAt: v.optional(v.number()),
+        /** The push/pull running in the background, or the last one that failed. */
+        sync: v.optional(gitSyncState),
+        /** Paths a pull changed remotely while they had local changes too. */
+        conflicts: v.optional(v.array(v.string())),
+      }),
+    ),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_share_token", ["shareToken"]),
 
   files: defineTable({
     projectId: v.id("projects"),
     parentId: v.optional(v.id("files")),
     name: v.string(),
     type: v.union(v.literal("file"), v.literal("folder")),
-    content: v.optional(v.string()), // Text content for files
-    storageId: v.optional(v.id("_storage")),
+    content: v.optional(v.string()), // Text files only
+    storageId: v.optional(v.id("_storage")), // Binary files only
     updatedAt: v.number(),
   })
     .index("by_project", ["projectId"])
     .index("by_parent", ["parentId"])
-    .index("by_project_parent", ["projectId", "parentId"]),
+    .index("by_project_parent", ["projectId", "parentId"])
+    .index("by_project_parent_name", ["projectId", "parentId", "name"])
+    .searchIndex("search_content", {
+      searchField: "content",
+      filterFields: ["projectId"],
+    })
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["projectId", "type"],
+    }),
+
+  conversations: defineTable({
+    projectId: v.id("projects"),
+    /** Denormalized for the cross-project thread list in the Agent workspace. */
+    ownerId: v.optional(v.string()),
+    title: v.string(),
+    updatedAt: v.number(),
+    /** Status of the latest reply, for thread lists (running / failed / done). */
+    status: v.optional(messageStatus),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_project_updated", ["projectId", "updatedAt"])
+    .index("by_owner_updated", ["ownerId", "updatedAt"]),
+
+  messages: defineTable({
+    conversationId: v.id("conversations"),
+    projectId: v.id("projects"),
+    role: messageRole,
+    content: v.string(),
+    status: v.optional(messageStatus),
+    /** "<provider>:<model>" used to produce an assistant message. */
+    modelId: v.optional(v.string()),
+    toolActivity: v.optional(v.array(toolActivity)),
+    error: v.optional(v.string()),
+    /** Identifies the agent run allowed to write to a processing reply; renewed on retry. */
+    runId: v.optional(v.string()),
+    /** "ask" = read-only tools, "agent" = may edit files. Defaults to agent. */
+    mode: v.optional(agentMode),
+    /** Live checklist the agent maintains while it works. */
+    plan: v.optional(v.array(planStep)),
+    /** User messages only: files and snippets attached in the composer. */
+    context: v.optional(messageContext),
+    /** User messages only: images pasted or dropped into the composer. */
+    attachments: v.optional(v.array(messageAttachment)),
+    /** Assistant messages only: token usage summed over the run. */
+    usage: v.optional(tokenUsage),
+  })
+    .index("by_conversation", ["conversationId"])
+    .index("by_project_status", ["projectId", "status"]),
+
+  /**
+   * File snapshots taken before an agent run changed a file, so the run's
+   * edits can be reviewed as diffs and reverted (per file or as a whole).
+   */
+  checkpoints: defineTable({
+    projectId: v.id("projects"),
+    conversationId: v.id("conversations"),
+    messageId: v.id("messages"),
+    path: v.string(),
+    /** Content before the run; undefined when the file did not exist. */
+    before: v.optional(v.string()),
+    existedBefore: v.boolean(),
+    /** Folder entry: only recorded so created folders can be removed on revert. */
+    isFolder: v.optional(v.boolean()),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("accepted"),
+      v.literal("reverted"),
+    ),
+    updatedAt: v.number(),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_message_path", ["messageId", "path"])
+    .index("by_conversation", ["conversationId"])
+    .index("by_project", ["projectId"]),
+
+  /**
+   * Shell commands the agent asks to run in the user's browser WebContainer.
+   * The browser that has the preview booted claims, runs and completes them.
+   */
+  commands: defineTable({
+    projectId: v.id("projects"),
+    messageId: v.id("messages"),
+    runId: v.string(),
+    command: v.string(),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("running"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("timed_out"),
+    ),
+    /** Tail of combined stdout/stderr, capped. */
+    output: v.optional(v.string()),
+    exitCode: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_project_status", ["projectId", "status"])
+    .index("by_message", ["messageId"]),
+
+  /**
+   * Heartbeat of the browser tab whose WebContainer can run commands for a
+   * project. Kept off the project doc so beats don't re-render project queries.
+   */
+  commandRunners: defineTable({
+    projectId: v.id("projects"),
+    lastSeen: v.number(),
+  }).index("by_project", ["projectId"]),
+
+  /**
+   * The repository state at the last pull/push: one row per path. Local
+   * changes are computed by comparing files against this baseline, so file
+   * write paths don't need to know about git.
+   */
+  gitBaseline: defineTable({
+    projectId: v.id("projects"),
+    path: v.string(),
+    /** Git blob SHA-1 of the content at sync time. */
+    blobSha: v.string(),
+    /** The file's `updatedAt` at sync time; newer means "maybe changed". */
+    fileUpdatedAt: v.number(),
+    /** The file synced at this path; another file there means "maybe changed". */
+    fileId: v.optional(v.id("files")),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_project_path", ["projectId", "path"]),
+
+  /**
+   * Image attachments uploaded from the composer, bound to the uploader and
+   * project so a message can only attach (and deletion only removes) blobs
+   * its owner uploaded there.
+   */
+  uploads: defineTable({
+    ownerId: v.string(),
+    projectId: v.id("projects"),
+    storageId: v.id("_storage"),
+    createdAt: v.number(),
+    /** Set once a message uses the upload, so it can't be attached twice. */
+    consumed: v.optional(v.boolean()),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_project", ["projectId"]),
+
+  /** Saved versions of a file's text, for the history panel and restore. */
+  fileVersions: defineTable({
+    projectId: v.id("projects"),
+    fileId: v.id("files"),
+    content: v.string(),
+    source: v.union(
+      v.literal("user"),
+      v.literal("agent"),
+      v.literal("restore"),
+    ),
+    createdAt: v.number(),
+  })
+    .index("by_file_created", ["fileId", "createdAt"])
+    .index("by_project", ["projectId"]),
+
+  /** Per-user AI preferences. API keys are AES-GCM encrypted on the Next.js server before they get here. */
+  userSettings: defineTable({
+    ownerId: v.string(),
+    /** "<provider>:<model>" for the agent chat and quick edit. */
+    chatModel: v.optional(v.string()),
+    /** "<provider>:<model>" for inline autocomplete. */
+    completionModel: v.optional(v.string()),
+    autocompleteEnabled: v.optional(v.boolean()),
+    /** Layout projects open in from the dashboard. Defaults to "editor". */
+    preferredLayout: v.optional(workspaceLayout),
+    ollamaBaseUrl: v.optional(v.string()),
+    providerKeys: v.array(
+      v.object({
+        provider: providerId,
+        /** base64 iv:ciphertext:authTag produced by `src/lib/crypto.ts`. */
+        encryptedKey: v.string(),
+        /** Last 4 characters, safe to show in the UI. */
+        hint: v.string(),
+        updatedAt: v.number(),
+      }),
+    ),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
 });

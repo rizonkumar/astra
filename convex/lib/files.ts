@@ -1,0 +1,160 @@
+import { ConvexError } from "convex/values";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+
+type Ctx = QueryCtx | MutationCtx;
+
+const INVALID_NAME = /[/\\]/;
+
+/** Rejects names that can't exist in a POSIX file tree. */
+export const assertValidName = (name: string) => {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === "." || trimmed === "..") {
+    throw new ConvexError("Name cannot be empty");
+  }
+  if (INVALID_NAME.test(trimmed)) {
+    throw new ConvexError("Name cannot contain slashes");
+  }
+  return trimmed;
+};
+
+export const getChildren = (
+  ctx: Ctx,
+  projectId: Id<"projects">,
+  parentId: Id<"files"> | undefined,
+) =>
+  ctx.db
+    .query("files")
+    .withIndex("by_project_parent", (q) =>
+      q.eq("projectId", projectId).eq("parentId", parentId),
+    )
+    .collect();
+
+/** The file or folder named `name` directly inside `parentId`, if any. */
+export const findChild = (
+  ctx: Ctx,
+  projectId: Id<"projects">,
+  parentId: Id<"files"> | undefined,
+  name: string,
+) =>
+  ctx.db
+    .query("files")
+    .withIndex("by_project_parent_name", (q) =>
+      q.eq("projectId", projectId).eq("parentId", parentId).eq("name", name),
+    )
+    .first();
+
+/**
+ * Throws if a sibling (file or folder) already uses `name`. `ignoreId` lets a
+ * rename keep its own name.
+ */
+export const assertUniqueName = async (
+  ctx: Ctx,
+  projectId: Id<"projects">,
+  parentId: Id<"files"> | undefined,
+  name: string,
+  ignoreId?: Id<"files">,
+) => {
+  const clash = await findChild(ctx, projectId, parentId, name);
+  if (clash && clash._id !== ignoreId) {
+    throw new ConvexError(
+      `A ${clash.type} named "${name}" already exists here`,
+    );
+  }
+};
+
+/** Ensures `parentId` is a folder in the same project. */
+export const assertParentFolder = async (
+  ctx: Ctx,
+  projectId: Id<"projects">,
+  parentId: Id<"files"> | undefined,
+) => {
+  if (!parentId) return;
+  const parent = await ctx.db.get(parentId);
+  if (!parent || parent.projectId !== projectId || parent.type !== "folder") {
+    throw new ConvexError("Parent folder not found");
+  }
+};
+
+export const touchProject = (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  now = Date.now(),
+) => ctx.db.patch(projectId, { updatedAt: now });
+
+/** Deletes a file or folder subtree, including any stored binaries. */
+export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
+  if (file.type === "folder") {
+    const children = await getChildren(ctx, file.projectId, file._id);
+    for (const child of children) {
+      await deleteTree(ctx, child);
+    }
+  }
+  if (file.storageId) {
+    await ctx.storage.delete(file.storageId);
+  }
+  const versions = await ctx.db
+    .query("fileVersions")
+    .withIndex("by_file_created", (q) => q.eq("fileId", file._id))
+    .collect();
+  await Promise.all(versions.map((version) => ctx.db.delete(version._id)));
+  await ctx.db.delete(file._id);
+};
+
+/**
+ * Deletes one batch of a project's files (and stored binaries), bounded by
+ * bytes read so large text files can't blow the function read limit. Returns
+ * true once the project has no files left.
+ */
+export const deleteProjectFilesBatch = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+) => {
+  const { page, isDone } = await ctx.db
+    .query("files")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .paginate({
+      cursor: null,
+      numItems: 500,
+      maximumBytesRead: 4 * 1024 * 1024,
+    });
+  for (const file of page) {
+    if (file.storageId) {
+      await ctx.storage.delete(file.storageId);
+    }
+    await ctx.db.delete(file._id);
+  }
+  return isDone;
+};
+
+/**
+ * A file or folder as listings show it: no content and no `updatedAt`, so a
+ * save leaves its folder's listing unchanged and subscribers get no update.
+ */
+export type FileEntry = Pick<
+  Doc<"files">,
+  "_id" | "projectId" | "parentId" | "name" | "type" | "storageId"
+>;
+
+export const toFileEntry = ({
+  _id,
+  projectId,
+  parentId,
+  name,
+  type,
+  storageId,
+}: Doc<"files">): FileEntry => ({
+  _id,
+  projectId,
+  parentId,
+  name,
+  type,
+  storageId,
+});
+
+/** Folders first, then files, each alphabetical (natural order). */
+export const compareEntries = (a: Doc<"files">, b: Doc<"files">) => {
+  if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
+  return a.name.localeCompare(b.name, undefined, { numeric: true });
+};

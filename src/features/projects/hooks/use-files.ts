@@ -1,18 +1,19 @@
 import { useMutation, useQuery } from "convex/react";
+
 import { api } from "../../../../convex/_generated/api";
-import { Id } from "../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
-export const useCreateFile = () => {
-  return useMutation(api.files.createFile);
-};
+export const useFiles = (projectId: Id<"projects">) =>
+  useQuery(api.files.getFiles, { projectId });
 
-export const useUpdateFile = () => {
-  return useMutation(api.files.updateFile);
-};
+export const useFile = (fileId: Id<"files"> | null) =>
+  useQuery(api.files.getFile, fileId ? { id: fileId } : "skip");
 
-export const useCreateFolder = () => {
-  return useMutation(api.files.createFolder);
-};
+export const useFileUrl = (fileId: Id<"files"> | null) =>
+  useQuery(api.files.getFileUrl, fileId ? { id: fileId } : "skip");
+
+export const useFilePath = (fileId: Id<"files"> | null) =>
+  useQuery(api.files.getFilePath, fileId ? { id: fileId } : "skip");
 
 export const useFolderContents = ({
   projectId,
@@ -22,25 +23,31 @@ export const useFolderContents = ({
   projectId: Id<"projects">;
   parentId?: Id<"files">;
   enabled?: boolean;
-}) => {
-  return useQuery(
+}) =>
+  useQuery(
     api.files.getFolderContents,
     enabled ? { projectId, parentId } : "skip",
   );
-};
 
-export const useRenameFile = () => {
-  return useMutation(api.files.renameFile);
-};
+export const useCreateFile = () => useMutation(api.files.createFile);
+export const useCreateFolder = () => useMutation(api.files.createFolder);
+export const useRenameFile = () => useMutation(api.files.renameFile);
+export const useMoveFile = () => useMutation(api.files.moveFile);
+export const useDeleteFile = () => useMutation(api.files.deleteFile);
 
-export const useDeleteFile = () => {
-  return useMutation(api.files.deleteFile);
-};
+export const useUpdateFile = () =>
+  useMutation(api.files.updateFile).withOptimisticUpdate((store, args) => {
+    const file = store.getQuery(api.files.getFile, { id: args.id });
+    if (file) {
+      store.setQuery(
+        api.files.getFile,
+        { id: args.id },
+        { ...file, content: args.content },
+      );
+    }
+  });
 
-export const useFile = (fileId: Id<"files"> | null) => {
-  return useQuery(api.files.getFile, fileId ? { id: fileId } : "skip");
-};
-
-export const useFilePath = (fileId: Id<"files"> | null) => {
-  return useQuery(api.files.getFilePath, fileId ? { id: fileId } : "skip");
-};
+export const useGenerateUploadUrl = () =>
+  useMutation(api.files.generateUploadUrl);
+export const useCreateBinaryFile = () =>
+  useMutation(api.files.createBinaryFile);

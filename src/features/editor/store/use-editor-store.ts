@@ -1,111 +1,463 @@
-import { Id } from "../../../../convex/_generated/dataModel";
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
-interface TabState {
-  openTabs: Id<"files">[];
-  activeTabId: Id<"files"> | null;
-  previewTabId: Id<"files"> | null;
+import type { Id } from "../../../../convex/_generated/dataModel";
+
+type ProjectId = Id<"projects">;
+type FileId = Id<"files">;
+
+/** One editor group: a tab strip and the file it shows. */
+export interface EditorGroup {
+  openTabs: FileId[];
+  activeTabId: FileId | null;
+  /** The single italic "preview" tab that the next single-click replaces. */
+  previewTabId: FileId | null;
+  /** Pinned tabs sit first in the strip and survive "Close others/all". */
+  pinnedTabs: FileId[];
 }
 
-const defaultTabState: TabState = {
+/** Index of an editor group: 0 is the left group, 1 the split on the right. */
+export type GroupIndex = 0 | 1;
+
+export interface TabState {
+  /** One group, or two when the editor is split. */
+  groups: EditorGroup[];
+  activeGroup: GroupIndex;
+  /** The focused group's active file (kept in sync by the store). */
+  activeTabId: FileId | null;
+  /** Every open file across groups, focused group first, without repeats. */
+  openTabs: FileId[];
+}
+
+export type SaveState = "saved" | "dirty" | "saving" | "error";
+
+export interface CursorPosition {
+  line: number;
+  column: number;
+  selected: number;
+}
+
+const HISTORY_LIMIT = 30;
+const EMPTY_HISTORY: FileId[] = [];
+
+/** Moves `fileId` to the front of `list`, capped at `HISTORY_LIMIT`. */
+const pushFront = (list: FileId[], fileId: FileId) =>
+  [fileId, ...list.filter((id) => id !== fileId)].slice(0, HISTORY_LIMIT);
+
+const EMPTY_GROUP: EditorGroup = {
   openTabs: [],
   activeTabId: null,
   previewTabId: null,
+  pinnedTabs: [],
 };
 
-interface EditorStore {
-  tabs: Map<Id<"projects">, TabState>;
-  getTabState: (projectId: Id<"projects">) => TabState;
-  openFile: (
-    projectId: Id<"projects">,
-    fileId: Id<"files">,
-    options: { pinned?: boolean },
-  ) => void;
-  closeTab: (projectId: Id<"projects">, fileId: Id<"files">) => void;
-  closeAllTabs: (projectId: Id<"projects">) => void;
-  setActiveTab: (projectId: Id<"projects">, fileId: Id<"files">) => void;
+const derive = (groups: EditorGroup[], activeGroup: GroupIndex): TabState => {
+  const focused = groups[activeGroup] ?? groups[0] ?? EMPTY_GROUP;
+  const others = groups.filter((group) => group !== focused);
+  return {
+    groups,
+    activeGroup,
+    activeTabId: focused.activeTabId,
+    openTabs: [
+      ...new Set([focused, ...others].flatMap((group) => group.openTabs)),
+    ],
+  };
+};
+
+const EMPTY_TABS = derive([EMPTY_GROUP], 0);
+
+/** Pinned tabs first, keeping each side's order. */
+const orderTabs = (openTabs: FileId[], pinnedTabs: FileId[]) => [
+  ...openTabs.filter((id) => pinnedTabs.includes(id)),
+  ...openTabs.filter((id) => !pinnedTabs.includes(id)),
+];
+
+const openIn = (
+  group: EditorGroup,
+  fileId: FileId,
+  pinned: boolean,
+): EditorGroup => {
+  const { openTabs, previewTabId } = group;
+  if (openTabs.includes(fileId)) {
+    return {
+      ...group,
+      activeTabId: fileId,
+      previewTabId: pinned && previewTabId === fileId ? null : previewTabId,
+    };
+  }
+  if (pinned) {
+    return { ...group, openTabs: [...openTabs, fileId], activeTabId: fileId };
+  }
+  return {
+    ...group,
+    openTabs: previewTabId
+      ? openTabs.map((id) => (id === previewTabId ? fileId : id))
+      : [...openTabs, fileId],
+    activeTabId: fileId,
+    previewTabId: fileId,
+  };
+};
+
+const closeIn = (group: EditorGroup, fileId: FileId): EditorGroup => {
+  const index = group.openTabs.indexOf(fileId);
+  if (index === -1) return group;
+  const remaining = group.openTabs.filter((id) => id !== fileId);
+  return {
+    openTabs: remaining,
+    activeTabId:
+      group.activeTabId === fileId
+        ? (remaining[Math.min(index, remaining.length - 1)] ?? null)
+        : group.activeTabId,
+    previewTabId: group.previewTabId === fileId ? null : group.previewTabId,
+    pinnedTabs: group.pinnedTabs.filter((id) => id !== fileId),
+  };
+};
+
+interface GroupOptions {
+  /** Defaults to the focused group. */
+  group?: GroupIndex;
 }
 
-export const useEditorStore = create<EditorStore>()((set, get) => ({
-  tabs: new Map(),
-  getTabState: (projectId) => {
-    return get().tabs.get(projectId) ?? defaultTabState;
-  },
-  openFile: (projectId, fileId, { pinned }) => {
-    const tabs = new Map(get().tabs);
-    const state = tabs.get(projectId) ?? defaultTabState;
-    const { openTabs, previewTabId } = state;
-    const isOpen = openTabs.includes(fileId);
+interface EditorStore {
+  tabs: Record<ProjectId, TabState>;
+  /** Most recently focused files per project, newest first. */
+  recentFiles: Record<ProjectId, FileId[]>;
+  /** Closed tabs per project, newest first, for "Reopen closed tab". */
+  closedTabs: Record<ProjectId, FileId[]>;
+  saveStates: Record<FileId, SaveState>;
+  cursor: CursorPosition | null;
+  openFile: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: { pinned?: boolean } & GroupOptions,
+  ) => void;
+  /** Turns the preview tab into a regular one (double-click). */
+  keepTab: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: GroupOptions,
+  ) => void;
+  togglePinnedTab: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: GroupOptions,
+  ) => void;
+  setActiveTab: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: GroupOptions,
+  ) => void;
+  focusGroup: (projectId: ProjectId, group: GroupIndex) => void;
+  closeTab: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: GroupOptions,
+  ) => void;
+  closeOtherTabs: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: GroupOptions,
+  ) => void;
+  closeAllTabs: (projectId: ProjectId, options?: GroupOptions) => void;
+  reopenClosedTab: (projectId: ProjectId) => void;
+  /** Closes a deleted file everywhere and drops it from tab history. */
+  forgetFile: (projectId: ProjectId, fileId: FileId) => void;
+  /** Opens the focused file in a second group on the right. */
+  splitEditor: (projectId: ProjectId) => void;
+  /** Folds the right group's tabs back into the left one. */
+  joinGroups: (projectId: ProjectId) => void;
+  setSaveState: (fileId: FileId, state: SaveState) => void;
+  setCursor: (cursor: CursorPosition | null) => void;
+}
 
-    if (!isOpen && !pinned) {
-      const newTabs = previewTabId
-        ? openTabs.map((id) => (id === previewTabId ? fileId : id))
-        : [...openTabs, fileId];
-      tabs.set(projectId, {
-        openTabs: newTabs,
-        activeTabId: fileId,
-        previewTabId: fileId,
-      });
-      set({ tabs });
-      return;
-    }
+export const getTabState = (
+  tabs: Record<ProjectId, TabState>,
+  projectId: ProjectId,
+) => tabs[projectId] ?? EMPTY_TABS;
 
-    if (!isOpen && pinned) {
-      tabs.set(projectId, {
-        ...state,
-        openTabs: [...openTabs, fileId],
-        activeTabId: fileId,
-      });
-      set({ tabs });
-      return;
-    }
+export const getFileHistory = (
+  history: Record<ProjectId, FileId[]>,
+  projectId: ProjectId,
+) => history[projectId] ?? EMPTY_HISTORY;
 
-    const shouldPin = pinned && previewTabId === fileId;
-    tabs.set(projectId, {
-      ...state,
-      activeTabId: fileId,
-      previewTabId: shouldPin ? null : previewTabId,
-    });
-    set({ tabs });
-  },
-  closeTab: (projectId, fileId) => {
-    const tabs = new Map(get().tabs);
-    const state = tabs.get(projectId) ?? defaultTabState;
-    const { openTabs, activeTabId, previewTabId } = state;
-    const tabIndex = openTabs.indexOf(fileId);
+/** Shape persisted before editor groups existed. */
+interface LegacyTabState {
+  openTabs: FileId[];
+  activeTabId: FileId | null;
+  previewTabId: FileId | null;
+}
 
-    if (tabIndex === -1) return;
+const isLegacy = (value: unknown): value is LegacyTabState =>
+  typeof value === "object" &&
+  value !== null &&
+  !("groups" in value) &&
+  "openTabs" in value;
 
-    const newTabs = openTabs.filter((id) => id !== fileId);
-    let newActiveTabId = activeTabId;
-    if (activeTabId === fileId) {
-      if (newTabs.length === 0) {
-        newActiveTabId = null;
-      } else if (tabIndex >= newTabs.length) {
-        newActiveTabId = newTabs[newTabs.length - 1];
-      } else {
-        newActiveTabId = newTabs[tabIndex];
-      }
-    }
-    tabs.set(projectId, {
-      openTabs: newTabs,
-      activeTabId: newActiveTabId,
-      previewTabId: previewTabId === fileId ? null : previewTabId,
-    });
-    set({ tabs });
-  },
-  closeAllTabs: (projectId) => {
-    const tabs = new Map(get().tabs);
-    tabs.set(projectId, defaultTabState);
-    set({ tabs });
-  },
-  setActiveTab: (projectId, fileId) => {
-    const tabs = new Map(get().tabs);
-    const state = tabs.get(projectId) ?? defaultTabState;
-    tabs.set(projectId, {
-      ...state,
-      activeTabId: fileId,
-    });
-    set({ tabs });
-  },
-}));
+export const useEditorStore = create<EditorStore>()(
+  persist(
+    (set, get) => {
+      const groupIndex = (projectId: ProjectId, options?: GroupOptions) =>
+        options?.group ?? getTabState(get().tabs, projectId).activeGroup;
+
+      /**
+       * Replaces the project's groups and re-derives the summary fields. An
+       * emptied group closes (unless it is the last); focus falls back left.
+       */
+      const commit = (
+        projectId: ProjectId,
+        groups: EditorGroup[],
+        activeGroup: GroupIndex,
+      ) =>
+        set((store) => {
+          const focused = groups[activeGroup];
+          const kept =
+            groups.length > 1
+              ? groups.filter((group) => group.openTabs.length > 0)
+              : groups;
+          const remaining = kept.length > 0 ? kept : [EMPTY_GROUP];
+          const index: GroupIndex = remaining.indexOf(focused) === 1 ? 1 : 0;
+          const next = derive(remaining, index);
+          const recent = getFileHistory(store.recentFiles, projectId);
+          return {
+            tabs: { ...store.tabs, [projectId]: next },
+            recentFiles: next.activeTabId
+              ? {
+                  ...store.recentFiles,
+                  [projectId]: pushFront(recent, next.activeTabId),
+                }
+              : store.recentFiles,
+          };
+        });
+
+      /** Applies `change` to one group and focuses it. */
+      const updateGroup = (
+        projectId: ProjectId,
+        options: GroupOptions | undefined,
+        change: (group: EditorGroup) => EditorGroup,
+      ) => {
+        const { groups } = getTabState(get().tabs, projectId);
+        const index = groupIndex(projectId, options);
+        const target = groups[index] ?? groups[0];
+        commit(
+          projectId,
+          groups.map((group) => (group === target ? change(group) : group)),
+          groups[index] ? index : 0,
+        );
+      };
+
+      const rememberClosed = (projectId: ProjectId, fileIds: FileId[]) =>
+        set((store) => ({
+          closedTabs: {
+            ...store.closedTabs,
+            [projectId]: fileIds.reduceRight(
+              pushFront,
+              getFileHistory(store.closedTabs, projectId),
+            ),
+          },
+        }));
+
+      return {
+        tabs: {},
+        recentFiles: {},
+        closedTabs: {},
+        saveStates: {},
+        cursor: null,
+
+        openFile: (projectId, fileId, { pinned = false, group } = {}) =>
+          updateGroup(projectId, { group }, (current) =>
+            openIn(current, fileId, pinned),
+          ),
+
+        keepTab: (projectId, fileId, options) =>
+          updateGroup(projectId, options, (group) =>
+            group.previewTabId === fileId
+              ? { ...group, previewTabId: null }
+              : group,
+          ),
+
+        togglePinnedTab: (projectId, fileId, options) =>
+          updateGroup(projectId, options, (group) => {
+            const isPinned = group.pinnedTabs.includes(fileId);
+            const pinnedTabs = isPinned
+              ? group.pinnedTabs.filter((id) => id !== fileId)
+              : [...group.pinnedTabs, fileId];
+            return {
+              ...group,
+              pinnedTabs,
+              openTabs: orderTabs(group.openTabs, pinnedTabs),
+              previewTabId:
+                group.previewTabId === fileId ? null : group.previewTabId,
+            };
+          }),
+
+        setActiveTab: (projectId, fileId, options) =>
+          updateGroup(projectId, options, (group) => ({
+            ...group,
+            activeTabId: fileId,
+          })),
+
+        focusGroup: (projectId, group) => {
+          const state = getTabState(get().tabs, projectId);
+          if (state.activeGroup === group || !state.groups[group]) return;
+          commit(projectId, state.groups, group);
+        },
+
+        closeTab: (projectId, fileId, options) => {
+          const { groups } = getTabState(get().tabs, projectId);
+          if (
+            !groups[groupIndex(projectId, options)]?.openTabs.includes(fileId)
+          )
+            return;
+          rememberClosed(projectId, [fileId]);
+          updateGroup(projectId, options, (group) => closeIn(group, fileId));
+        },
+
+        closeOtherTabs: (projectId, fileId, options) =>
+          updateGroup(projectId, options, (group) => {
+            const keep = (id: FileId) =>
+              id === fileId || group.pinnedTabs.includes(id);
+            rememberClosed(
+              projectId,
+              group.openTabs.filter((id) => !keep(id)),
+            );
+            return {
+              ...group,
+              openTabs: group.openTabs.filter(keep),
+              activeTabId: fileId,
+              previewTabId: group.previewTabId === fileId ? fileId : null,
+            };
+          }),
+
+        closeAllTabs: (projectId, options) =>
+          updateGroup(projectId, options, (group) => {
+            const pinned = group.openTabs.filter((id) =>
+              group.pinnedTabs.includes(id),
+            );
+            rememberClosed(
+              projectId,
+              group.openTabs.filter((id) => !pinned.includes(id)),
+            );
+            return {
+              ...group,
+              openTabs: pinned,
+              activeTabId:
+                group.activeTabId && pinned.includes(group.activeTabId)
+                  ? group.activeTabId
+                  : (pinned[0] ?? null),
+              previewTabId: null,
+            };
+          }),
+
+        reopenClosedTab: (projectId) => {
+          const { openTabs } = getTabState(get().tabs, projectId);
+          const [next, ...rest] = getFileHistory(
+            get().closedTabs,
+            projectId,
+          ).filter((id) => !openTabs.includes(id));
+          if (!next) return;
+          set((store) => ({
+            closedTabs: { ...store.closedTabs, [projectId]: rest },
+          }));
+          get().openFile(projectId, next, { pinned: true });
+        },
+
+        forgetFile: (projectId, fileId) => {
+          const { groups, activeGroup } = getTabState(get().tabs, projectId);
+          if (groups.some((group) => group.openTabs.includes(fileId)))
+            commit(
+              projectId,
+              groups.map((group) => closeIn(group, fileId)),
+              activeGroup,
+            );
+          const without = (history: Record<ProjectId, FileId[]>) => ({
+            ...history,
+            [projectId]: getFileHistory(history, projectId).filter(
+              (id) => id !== fileId,
+            ),
+          });
+          set((store) => ({
+            closedTabs: without(store.closedTabs),
+            recentFiles: without(store.recentFiles),
+          }));
+        },
+
+        splitEditor: (projectId) => {
+          const { groups, activeTabId } = getTabState(get().tabs, projectId);
+          if (!activeTabId) return;
+          if (groups.length > 1) {
+            commit(
+              projectId,
+              groups.map((group, index) =>
+                index === 1 ? openIn(group, activeTabId, true) : group,
+              ),
+              1,
+            );
+            return;
+          }
+          commit(
+            projectId,
+            [groups[0], openIn(EMPTY_GROUP, activeTabId, true)],
+            1,
+          );
+        },
+
+        joinGroups: (projectId) => {
+          const { groups, activeTabId } = getTabState(get().tabs, projectId);
+          if (groups.length < 2) return;
+          const merged = groups.slice(1).reduce((left, right) => {
+            const pinnedTabs = [
+              ...new Set([...left.pinnedTabs, ...right.pinnedTabs]),
+            ];
+            const openTabs = [
+              ...new Set([...left.openTabs, ...right.openTabs]),
+            ];
+            return {
+              ...left,
+              pinnedTabs,
+              openTabs: orderTabs(openTabs, pinnedTabs),
+            };
+          }, groups[0]);
+          commit(projectId, [{ ...merged, activeTabId }], 0);
+        },
+
+        setSaveState: (fileId, state) =>
+          set((store) => ({
+            saveStates: { ...store.saveStates, [fileId]: state },
+          })),
+
+        setCursor: (cursor) => set({ cursor }),
+      };
+    },
+    {
+      name: "flint-editor-tabs",
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: ({ tabs, recentFiles, closedTabs }) => ({
+        tabs,
+        recentFiles,
+        closedTabs,
+      }),
+      migrate: (persisted) => {
+        const state = persisted as {
+          tabs?: Record<ProjectId, unknown>;
+          recentFiles?: Record<ProjectId, FileId[]>;
+          closedTabs?: Record<ProjectId, FileId[]>;
+        };
+        const tabs = Object.fromEntries(
+          Object.entries(state.tabs ?? {}).map(([projectId, value]) => [
+            projectId,
+            isLegacy(value)
+              ? derive([{ ...value, pinnedTabs: [] }], 0)
+              : (value as TabState),
+          ]),
+        );
+        return {
+          tabs,
+          recentFiles: state.recentFiles ?? {},
+          closedTabs: state.closedTabs ?? {},
+        };
+      },
+      skipHydration: true,
+    },
+  ),
+);

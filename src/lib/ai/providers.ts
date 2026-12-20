@@ -1,0 +1,189 @@
+import "server-only";
+
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createDeepSeek } from "@ai-sdk/deepseek";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createGroq } from "@ai-sdk/groq";
+import { createOpenAI } from "@ai-sdk/openai";
+import { createXai } from "@ai-sdk/xai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import type { LanguageModel } from "ai";
+import { createOllama } from "ollama-ai-provider-v2";
+
+import {
+  FALLBACK_MODEL_REFS,
+  PROVIDER_CATALOG,
+  parseModelRef,
+  type ModelPurpose,
+  type ProviderId,
+  type ProviderInfo,
+} from "./model-ref";
+
+export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
+
+/**
+ * Fetch for every Ollama request. Refuses redirects so a vetted public URL
+ * can't bounce the server to a private address.
+ */
+export const ollamaFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, redirect: "error" });
+
+interface ModelFactoryOptions {
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+interface ServerProvider extends ProviderInfo {
+  /** Server-wide fallback key env var (none for Ollama). */
+  envKey?: string;
+  /** Cheap authenticated request used to check a key before storing it. */
+  verifyKey?: (apiKey: string) => {
+    url: string;
+    headers: Record<string, string>;
+  };
+  createModel: (modelId: string, options: ModelFactoryOptions) => LanguageModel;
+}
+
+const bearer = (url: string) => (apiKey: string) => ({
+  url,
+  headers: { Authorization: `Bearer ${apiKey}` },
+});
+
+export const PROVIDERS: Record<ProviderId, ServerProvider> = {
+  google: {
+    ...PROVIDER_CATALOG.google,
+    envKey: "GOOGLE_GENERATIVE_AI_API_KEY",
+    verifyKey: (apiKey) => ({
+      url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+      headers: { "x-goog-api-key": apiKey },
+    }),
+    createModel: (modelId, { apiKey }) =>
+      createGoogleGenerativeAI({ apiKey })(modelId),
+  },
+  openai: {
+    ...PROVIDER_CATALOG.openai,
+    envKey: "OPENAI_API_KEY",
+    verifyKey: bearer("https://api.openai.com/v1/models"),
+    createModel: (modelId, { apiKey }) => createOpenAI({ apiKey })(modelId),
+  },
+  anthropic: {
+    ...PROVIDER_CATALOG.anthropic,
+    envKey: "ANTHROPIC_API_KEY",
+    verifyKey: (apiKey) => ({
+      url: "https://api.anthropic.com/v1/models?limit=1",
+      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    }),
+    createModel: (modelId, { apiKey }) => createAnthropic({ apiKey })(modelId),
+  },
+  xai: {
+    ...PROVIDER_CATALOG.xai,
+    envKey: "XAI_API_KEY",
+    verifyKey: bearer("https://api.x.ai/v1/models"),
+    createModel: (modelId, { apiKey }) => createXai({ apiKey })(modelId),
+  },
+  groq: {
+    ...PROVIDER_CATALOG.groq,
+    envKey: "GROQ_API_KEY",
+    verifyKey: bearer("https://api.groq.com/openai/v1/models"),
+    createModel: (modelId, { apiKey }) => createGroq({ apiKey })(modelId),
+  },
+  deepseek: {
+    ...PROVIDER_CATALOG.deepseek,
+    envKey: "DEEPSEEK_API_KEY",
+    verifyKey: bearer("https://api.deepseek.com/models"),
+    createModel: (modelId, { apiKey }) => createDeepSeek({ apiKey })(modelId),
+  },
+  openrouter: {
+    ...PROVIDER_CATALOG.openrouter,
+    envKey: "OPENROUTER_API_KEY",
+    verifyKey: bearer("https://openrouter.ai/api/v1/key"),
+    createModel: (modelId, { apiKey }) =>
+      createOpenRouter({ apiKey, appName: "Flint" }).chat(modelId),
+  },
+  ollama: {
+    ...PROVIDER_CATALOG.ollama,
+    createModel: (modelId, { baseUrl }) =>
+      createOllama({
+        baseURL: `${baseUrl ?? DEFAULT_OLLAMA_BASE_URL}/api`,
+        fetch: ollamaFetch,
+      })(modelId),
+  },
+};
+
+/** Server-wide key for a provider, if the deployment configured one. */
+export const getEnvKey = (provider: ProviderId) => {
+  const envKey = PROVIDERS[provider].envKey;
+  const value = envKey ? process.env[envKey]?.trim() : undefined;
+  return value || undefined;
+};
+
+const DEFAULT_MODEL_ENV: Record<ModelPurpose, string> = {
+  chat: "FLINT_DEFAULT_CHAT_MODEL",
+  completion: "FLINT_DEFAULT_COMPLETION_MODEL",
+};
+
+/** Default model ref for a purpose: env override when valid, else the built-in default. */
+export const getDefaultModelRef = (purpose: ModelPurpose) => {
+  const override = process.env[DEFAULT_MODEL_ENV[purpose]]?.trim();
+  return override && parseModelRef(override)
+    ? override
+    : FALLBACK_MODEL_REFS[purpose];
+};
+
+export const getDefaultModelRefs = (): Record<ModelPurpose, string> => ({
+  chat: getDefaultModelRef("chat"),
+  completion: getDefaultModelRef("completion"),
+});
+
+export interface ModelPrice {
+  /** USD per 1M input tokens. */
+  input: number;
+  /** USD per 1M output tokens. */
+  output: number;
+}
+
+/**
+ * List prices of the curated models, keyed by model ref, for cost estimates.
+ * Ollama and models outside the catalog have none.
+ */
+export const MODEL_PRICES: Partial<Record<string, ModelPrice>> = {
+  "google:gemini-3.8-flash": { input: 0.3, output: 2.5 },
+  "google:gemini-3.5-flash-lite": { input: 0.1, output: 0.4 },
+  "google:gemini-3.5-flash": { input: 0.3, output: 2.5 },
+  "google:gemini-3.1-pro-preview": { input: 2, output: 12 },
+  "google:gemini-2.5-pro": { input: 1.25, output: 10 },
+  "openai:gpt-5.5": { input: 1.25, output: 10 },
+  "openai:gpt-5.4": { input: 1.25, output: 10 },
+  "openai:gpt-5.4-mini": { input: 0.25, output: 2 },
+  "openai:gpt-5.4-nano": { input: 0.05, output: 0.4 },
+  "openai:gpt-5.3-codex": { input: 1.25, output: 10 },
+  "anthropic:claude-opus-5-5": { input: 5, output: 25 },
+  "anthropic:claude-sonnet-5-5": { input: 3, output: 15 },
+  "anthropic:claude-haiku-5-5": { input: 1, output: 5 },
+  "xai:grok-4.7": { input: 3, output: 15 },
+  "xai:grok-4.20-non-reasoning": { input: 0.2, output: 0.5 },
+  "xai:grok-3-mini": { input: 0.3, output: 0.5 },
+  "groq:openai/gpt-oss-120b": { input: 0.15, output: 0.75 },
+  "groq:moonshotai/kimi-k2-instruct-0905": { input: 1, output: 3 },
+  "groq:qwen/qwen3.6-27b": { input: 0.29, output: 0.59 },
+  "groq:llama-3.1-8b-instant": { input: 0.05, output: 0.08 },
+  "deepseek:deepseek-v4-pro": { input: 0.55, output: 2.19 },
+  "deepseek:deepseek-v4-flash": { input: 0.28, output: 0.42 },
+  "openrouter:anthropic/claude-sonnet-5.5": { input: 3, output: 15 },
+  "openrouter:openai/gpt-5.5": { input: 1.25, output: 10 },
+  "openrouter:google/gemini-3.8-flash": { input: 0.3, output: 2.5 },
+  "openrouter:deepseek/deepseek-v4-flash": { input: 0.28, output: 0.42 },
+};
+
+/** Estimated USD cost of a run; undefined when the model has no known price. */
+export const estimateCostUsd = (
+  modelRef: string,
+  usage: { inputTokens: number; outputTokens: number },
+) => {
+  const price = MODEL_PRICES[modelRef];
+  if (!price) return undefined;
+  return (
+    (usage.inputTokens * price.input + usage.outputTokens * price.output) /
+    1_000_000
+  );
+};

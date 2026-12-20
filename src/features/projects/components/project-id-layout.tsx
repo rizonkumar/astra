@@ -1,40 +1,39 @@
 "use client";
 
-import { Allotment } from "allotment";
-import { Id } from "../../../../convex/_generated/dataModel";
-import { Navbar } from "./navbar";
-import "allotment/dist/style.css";
+import { useEffect, type ReactNode } from "react";
 
-const MIN_SIDEBAR_WIDTH = 200;
-const MAX_SIDEBAR_WIDTH = 800;
-const DEFAULT_CONVESATION_SIDEBAR_WIDTH = 400;
-const DEFAULT_MAIN_SIZE = 1000;
+import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { cn } from "@/lib/utils";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { Navbar } from "./navbar";
+import { StatusBar } from "./workspace/status-bar";
+import { useWorkspaceStore } from "./workspace/use-workspace-store";
 
 export const ProjectIdLayout = ({
   children,
   projectId,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   projectId: Id<"projects">;
 }) => {
+  const zen = useWorkspaceStore((store) => store.zen);
+
+  useEffect(() => {
+    void useEditorStore.persist.rehydrate();
+    void useEditorPreferences.persist.rehydrate();
+    void useWorkspaceStore.persist.rehydrate();
+  }, []);
+
   return (
-    <div className="flex h-screen w-full flex-col">
-      <Navbar projectId={projectId} />
-      <div className="flex flex-1 overflow-hidden">
-        <Allotment
-          className="flex-1"
-          defaultSizes={[DEFAULT_CONVESATION_SIDEBAR_WIDTH, DEFAULT_MAIN_SIZE]}
-        >
-          <Allotment.Pane
-            snap
-            minSize={MIN_SIDEBAR_WIDTH}
-            maxSize={MAX_SIDEBAR_WIDTH}
-            preferredSize={DEFAULT_CONVESATION_SIDEBAR_WIDTH}
-          >
-            <div>Conversation Sidebar</div>
-          </Allotment.Pane>
-          <Allotment.Pane>{children}</Allotment.Pane>
-        </Allotment>
+    <div className="flex h-dvh w-full flex-col overflow-hidden [&_svg.lucide]:stroke-[1.5]">
+      <div className={cn(zen && "md:hidden")}>
+        <Navbar projectId={projectId} />
+      </div>
+      <main className="min-h-0 flex-1">{children}</main>
+      <div className={cn("hidden", !zen && "md:block")}>
+        <StatusBar projectId={projectId} />
       </div>
     </div>
   );

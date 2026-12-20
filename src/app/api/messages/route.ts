@@ -1,0 +1,105 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+import {
+  MAX_CONTEXT_PATHS,
+  MAX_CONTEXT_SNIPPETS,
+  MAX_SNIPPET_CHARS,
+} from "@/features/conversations/constants";
+import {
+  dispatchAgentRun,
+  requireOwnedConversation,
+} from "@/features/conversations/server/agent-runs";
+import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
+import { convex, getInternalKey } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  ATTACHMENT_MIME_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_NAME_LENGTH,
+  MAX_ATTACHMENTS,
+} from "../../../../convex/lib/attachments";
+
+const pathSchema = z.string().trim().min(1).max(500);
+const lineSchema = z.number().int().min(1);
+
+const contextSchema = z.object({
+  paths: z.array(pathSchema).max(MAX_CONTEXT_PATHS).default([]),
+  snippets: z
+    .array(
+      z.object({
+        path: pathSchema,
+        fromLine: lineSchema,
+        toLine: lineSchema,
+        code: z.string().max(MAX_SNIPPET_CHARS),
+      }),
+    )
+    .max(MAX_CONTEXT_SNIPPETS)
+    .default([]),
+});
+
+const attachmentSchema = z.object({
+  storageId: z.string().min(1),
+  mimeType: z.enum(ATTACHMENT_MIME_TYPES),
+  name: z.string().trim().min(1).max(MAX_ATTACHMENT_NAME_LENGTH),
+  size: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
+});
+
+const bodySchema = z
+  .object({
+    conversationId: z.string().min(1),
+    message: z.string().trim().max(20_000),
+    modelRef: z.string().min(1).optional(),
+    /** "ask" restricts the agent to read-only tools. */
+    mode: z.enum(["ask", "agent"]).default("agent"),
+    context: contextSchema.optional(),
+    /** Images uploaded via `conversations.generateAttachmentUploadUrl`; Convex verifies each blob. */
+    attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS).default([]),
+  })
+  .refine((body) => body.message || body.attachments.length > 0, {
+    message: "Message cannot be empty",
+    path: ["message"],
+  });
+
+/** Saves the user's message and starts the agent on a reply. */
+export const POST = handleRoute("messages", async (request: Request) => {
+  const userId = await requireUserId();
+  const body = await parseBody(request, bodySchema);
+  const conversationId = body.conversationId as Id<"conversations">;
+
+  await requireOwnedConversation(userId, conversationId);
+
+  const { assistantMessageId, projectId, cancelledMessageIds, runId } =
+    await convex.mutation(api.system.startExchange, {
+      internalKey: getInternalKey(),
+      conversationId,
+      content: body.message,
+      mode: body.mode,
+      context:
+        body.context &&
+        (body.context.paths.length > 0 || body.context.snippets.length > 0)
+          ? {
+              paths: [...new Set(body.context.paths)],
+              snippets: body.context.snippets,
+            }
+          : undefined,
+      attachments: body.attachments.map((attachment) => ({
+        ...attachment,
+        storageId: attachment.storageId as Id<"_storage">,
+      })),
+    });
+
+  await dispatchAgentRun({
+    messageId: assistantMessageId,
+    runId,
+    conversationId,
+    projectId,
+    userId,
+    modelRef: body.modelRef,
+    cancelledMessageIds,
+  });
+
+  return NextResponse.json({ messageId: assistantMessageId });
+});

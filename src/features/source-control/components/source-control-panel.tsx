@@ -1,0 +1,529 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import {
+  ArrowDownToLineIcon,
+  CircleAlertIcon,
+  ExternalLinkIcon,
+  MoreHorizontalIcon,
+  RefreshCwIcon,
+  UnlinkIcon,
+  XIcon,
+} from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { FaGithub } from "react-icons/fa";
+import { toast } from "sonner";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { useGitRequest } from "../hooks/use-git-request";
+import { useGitStatus, type ConnectedGitStatus } from "../hooks/use-git-status";
+import { errorMessage, postGit } from "../lib/client";
+import type { CommitSummary, GitChange } from "../lib/types";
+import { BranchPicker } from "./branch-picker";
+import { ChangeDiffDialog } from "./change-diff-dialog";
+import { ChangesSection } from "./changes-list";
+import { CommitBox } from "./commit-box";
+import { CommitHistory } from "./commit-history";
+import { ConnectRepositoryDialog } from "./connect-repository-dialog";
+
+const PanelSkeleton = () => (
+  <div className="flex flex-col gap-2 p-3" aria-hidden>
+    <Skeleton className="h-3.5 w-3/4" />
+    <Skeleton className="h-16 w-full" />
+    <Skeleton className="h-3.5 w-2/3" />
+  </div>
+);
+
+const PanelHeader = ({ children }: { children?: ReactNode }) => (
+  <header className="flex h-10 shrink-0 items-center gap-1 border-b pr-1.5 pl-3">
+    <h2 className="label-micro min-w-0 flex-1 truncate">Source control</h2>
+    {children}
+  </header>
+);
+
+const NotConnected = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const project = useQuery(api.projects.getById, { id: projectId });
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="flex flex-col items-start gap-2 px-4 py-8">
+        <FaGithub aria-hidden className="text-muted-foreground mb-1 size-5" />
+        <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
+          Connect a GitHub repository
+        </p>
+        <p className="text-muted-foreground text-[13px] leading-relaxed">
+          Review changes as diffs, commit and push with an AI-written message,
+          pull updates, switch branches and browse history.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          className="mt-2"
+          disabled={!project}
+          onClick={() => setOpen(true)}
+        >
+          Connect repository
+        </Button>
+      </div>
+      {project && (
+        <ConnectRepositoryDialog
+          projectId={projectId}
+          projectName={project.name}
+          open={open}
+          onOpenChange={setOpen}
+        />
+      )}
+    </>
+  );
+};
+
+const SyncBanner = ({
+  projectId,
+  status,
+}: {
+  projectId: Id<"projects">;
+  status: ConnectedGitStatus;
+}) => {
+  const dismiss = useMutation(api.git.dismissSyncError);
+  const { sync, branch } = status;
+  if (!sync) return null;
+  if (sync.state === "running") {
+    return (
+      <p
+        aria-live="polite"
+        className="text-muted-foreground flex items-center gap-2 border-b px-3 py-2 text-xs"
+      >
+        <Spinner className="size-3.5" />
+        {sync.operation === "push"
+          ? `Pushing to ${branch}…`
+          : `Pulling from ${branch}…`}
+      </p>
+    );
+  }
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 border-b px-3 py-2 text-xs"
+    >
+      <CircleAlertIcon
+        aria-hidden
+        className="text-destructive mt-0.5 size-3.5 shrink-0 stroke-[1.5]"
+      />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium">
+          {sync.operation === "push" ? "Push failed" : "Pull failed"}
+        </span>
+        {sync.error && (
+          <span className="text-muted-foreground"> · {sync.error}</span>
+        )}
+      </p>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Dismiss"
+        onClick={() =>
+          void dismiss({ projectId }).catch((error: unknown) =>
+            toast.error(errorMessage(error)),
+          )
+        }
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
+};
+
+const ConnectedPanel = ({
+  projectId,
+  status,
+}: {
+  projectId: Id<"projects">;
+  status: ConnectedGitStatus;
+}) => {
+  const { owner, repo, branch, headSha, changes, sync } = status;
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const busy = sync?.state === "running";
+
+  const [unstaged, setUnstaged] = useState<ReadonlySet<string>>(new Set());
+  const [message, setMessage] = useState("");
+  const [aiWritten, setAiWritten] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const [pulling, setPulling] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState<string[] | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
+  const keepMine = useMutation(api.git.keepMine);
+  const disconnect = useMutation(api.git.disconnect);
+
+  const history = useGitRequest<{
+    commits: CommitSummary[];
+    behind: number | null;
+  }>("commits", { projectId, branch, head: headSha ?? "" });
+
+  const { staged, pending } = useMemo(
+    () => ({
+      staged: changes.filter((change) => !unstaged.has(change.path)),
+      pending: changes.filter((change) => unstaged.has(change.path)),
+    }),
+    [changes, unstaged],
+  );
+  const viewed = changes.find((change) => change.path === viewing) ?? null;
+  const behind = history.data?.behind;
+
+  const toggleStaged = (paths: string[], stage: boolean) =>
+    setUnstaged((current) => {
+      const next = new Set(current);
+      for (const path of paths) {
+        if (stage) next.delete(path);
+        else next.add(path);
+      }
+      return next;
+    });
+
+  const generate = async () => {
+    setGenerating(true);
+    try {
+      const result = await postGit<{ message: string }>("message", {
+        projectId,
+        paths: staged.map((change) => change.path),
+      });
+      setMessage(result.message);
+      setAiWritten(true);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const commit = async () => {
+    setCommitting(true);
+    try {
+      await postGit("push", {
+        projectId,
+        message: message.trim(),
+        paths: staged.map((change) => change.path),
+      });
+      setMessage("");
+      setAiWritten(false);
+      toast.success(
+        `Pushing ${staged.length} ${staged.length === 1 ? "file" : "files"} to ${branch}…`,
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const pull = async () => {
+    setPulling(true);
+    try {
+      await postGit("pull", { projectId });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setPulling(false);
+    }
+  };
+
+  const discard = async (paths: string[]) => {
+    setDiscarding(null);
+    try {
+      await postGit("discard", { projectId, paths });
+      setViewing(null);
+      toast.success(
+        paths.length === 1
+          ? "Change discarded"
+          : `${paths.length} changes discarded`,
+      );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
+  const resolveKeepMine = (change: GitChange) => {
+    setViewing(null);
+    void keepMine({ projectId, path: change.path }).catch((error: unknown) =>
+      toast.error(errorMessage(error)),
+    );
+  };
+
+  return (
+    <>
+      <PanelHeader>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="px-1.5"
+              aria-label={
+                behind ? `Pull ${behind} incoming commits` : "Pull from GitHub"
+              }
+              disabled={busy || pulling}
+              onClick={() => void pull()}
+            >
+              {pulling ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <ArrowDownToLineIcon />
+              )}
+              {behind ? (
+                <span className="font-mono tabular-nums">{behind}</span>
+              ) : null}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {behind ? `Pull ${behind} incoming commits` : "Pull"}
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Refresh commits"
+              onClick={history.refresh}
+            >
+              <RefreshCwIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Refresh commits</TooltipContent>
+        </Tooltip>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="More source control actions"
+            >
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <a href={repoUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLinkIcon />
+                Open on GitHub
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={busy}
+              onSelect={() => setConfirmDisconnect(true)}
+            >
+              <UnlinkIcon />
+              Disconnect repository
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </PanelHeader>
+
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
+        <a
+          href={repoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`${owner}/${repo}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-w-0 items-center gap-1.5 rounded-sm px-1 font-mono text-xs focus-visible:outline-2"
+        >
+          <FaGithub aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">
+            {owner}/{repo}
+          </span>
+        </a>
+        <span aria-hidden className="text-muted-foreground">
+          /
+        </span>
+        <BranchPicker
+          projectId={projectId}
+          branch={branch}
+          changedCount={changes.length}
+          busy={busy}
+        />
+      </div>
+
+      <SyncBanner projectId={projectId} status={status} />
+
+      <CommitBox
+        message={message}
+        aiWritten={aiWritten}
+        onMessageChange={(value) => {
+          setMessage(value);
+          setAiWritten(false);
+        }}
+        branch={branch}
+        stagedCount={staged.length}
+        generating={generating}
+        committing={committing}
+        busy={busy}
+        onGenerate={() => void generate()}
+        onCommit={() => void commit()}
+      />
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {changes.length === 0 ? (
+          <p className="text-muted-foreground px-3 py-3 text-[13px]">
+            No changes since the last sync.
+          </p>
+        ) : (
+          <div className="py-1">
+            <ChangesSection
+              title="Staged changes"
+              changes={staged}
+              staged
+              busy={busy}
+              onOpen={(change) => setViewing(change.path)}
+              onToggleStaged={(paths) => toggleStaged(paths, false)}
+              onDiscard={setDiscarding}
+            />
+            <ChangesSection
+              title="Changes"
+              changes={pending}
+              staged={false}
+              busy={busy}
+              onOpen={(change) => setViewing(change.path)}
+              onToggleStaged={(paths) => toggleStaged(paths, true)}
+              onDiscard={setDiscarding}
+            />
+          </div>
+        )}
+        <CommitHistory
+          commits={history.data?.commits}
+          error={history.error}
+          headSha={headSha}
+        />
+      </div>
+
+      <ChangeDiffDialog
+        projectId={projectId}
+        change={viewed}
+        busy={busy}
+        onOpenChange={(open) => !open && setViewing(null)}
+        onDiscard={(change) =>
+          change.conflict
+            ? void discard([change.path])
+            : setDiscarding([change.path])
+        }
+        onKeepMine={resolveKeepMine}
+      />
+
+      <AlertDialog
+        open={discarding !== null}
+        onOpenChange={(open) => !open && setDiscarding(null)}
+      >
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {discarding?.length === 1
+                ? `Discard changes to ${discarding[0].split("/").pop()}?`
+                : `Discard ${discarding?.length ?? 0} changes?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Files go back to the version from the last sync; added files are
+              deleted. Earlier text stays in each file&apos;s history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/88"
+              onClick={() => discarding && void discard(discarding)}
+            >
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Disconnect {owner}/{repo}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Your files stay as they are. Unpushed changes are no longer
+              tracked, and nothing changes on GitHub.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                void disconnect({ projectId }).catch((error: unknown) =>
+                  toast.error(errorMessage(error)),
+                )
+              }
+            >
+              Disconnect
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+};
+
+/** VS Code-style Source Control for a project synced with a GitHub repository. */
+export const SourceControlPanel = ({
+  projectId,
+}: {
+  projectId: Id<"projects">;
+}) => {
+  const status = useGitStatus(projectId);
+  return (
+    <section
+      aria-label="Source control"
+      className="bg-sidebar flex h-full min-h-0 w-full flex-col"
+    >
+      {status === undefined ? (
+        <>
+          <PanelHeader />
+          <PanelSkeleton />
+        </>
+      ) : status.connected ? (
+        <ConnectedPanel projectId={projectId} status={status} />
+      ) : (
+        <>
+          <PanelHeader />
+          <NotConnected projectId={projectId} />
+        </>
+      )}
+    </section>
+  );
+};

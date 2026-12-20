@@ -1,135 +1,179 @@
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { Id } from "../../../../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { formatDistanceToNowStrict } from "date-fns";
+import { AlertCircleIcon, CloudCheckIcon, Loader2Icon } from "lucide-react";
+import { toast } from "sonner";
+
+import { LogoMark } from "@/components/brand/logo";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import Link from "next/link";
-import Image from "next/image";
-import { cn } from "@/lib/utils";
-import { Poppins } from "next/font/google";
-import { UserButton } from "@clerk/nextjs";
+import { UserMenu } from "@/features/auth/components/user-menu";
+import { LayoutSwitch } from "@/features/agent/components/layout-switch";
+import { SettingsButton } from "@/features/settings/components/settings-button";
+import { SharePopover } from "@/features/sharing/components/share-popover";
+
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
-import { useState } from "react";
-import { CloudCheckIcon, LoaderIcon } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
 
-const font = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
+const ProjectName = ({ project }: { project: Doc<"projects"> }) => {
+  const renameProject = useRenameProject();
+  const [draft, setDraft] = useState<string | null>(null);
 
-export const Navbar = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const project = useProject(projectId);
-  const renameProject = useRenameProject(projectId);
-
-  const [isRenaming, setIsRenaming] = useState(false);
-  const [name, setName] = useState("");
-
-  const handleStartRename = () => {
-    if (!project) return;
-    setName(project.name);
-    setIsRenaming(true);
+  const commit = () => {
+    if (draft === null) return;
+    const name = draft.trim();
+    setDraft(null);
+    if (!name || name === project.name) return;
+    renameProject({ id: project._id, name }).catch(() =>
+      toast.error("Couldn't rename the project"),
+    );
   };
 
-  const handleSubmit = () => {
-    if (!project) return;
-    setIsRenaming(false);
-
-    const trimmedName = name.trim();
-    if (!trimmedName || trimmedName === project.name) return;
-
-    renameProject({ id: projectId, name: trimmedName });
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      handleSubmit();
-    }
-    if (e.key === "Escape") {
-      setIsRenaming(false);
-    }
-  };
+  if (draft !== null) {
+    return (
+      <input
+        autoFocus
+        aria-label="Project name"
+        value={draft}
+        maxLength={100}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+          if (event.key === "Escape") setDraft(null);
+        }}
+        className="border-ring bg-background h-7 w-[min(16rem,45vw)] rounded-sm border px-1.5 text-[13px] font-medium focus-visible:outline-none"
+      />
+    );
+  }
 
   return (
-    <nav className="bg-sidebar border-border flex items-center justify-between gap-x-2 border-b p-2">
-      <div className="flex items-center gap-x-2">
-        <Breadcrumb>
-          <BreadcrumbList className="gap-0!">
-            <BreadcrumbItem>
-              <BreadcrumbLink className="flex items-center gap-1.5" asChild>
-                <Button variant="ghost" className="h-7! w-fit! p-1.5!" asChild>
-                  <Link href="/">
-                    <Image src="/logo.svg" alt="Astra" width={20} height={20} />
-                    <span className={cn("text-sm font-medium", font.className)}>
-                      Astra
-                    </span>
-                  </Link>
-                </Button>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator className="mr-1 ml-0!" />
-            <BreadcrumbItem>
-              {isRenaming ? (
-                <input
-                  autoFocus
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onBlur={() => {
-                    handleSubmit();
-                  }}
-                  onKeyDown={(e) => {
-                    handleKeyDown(e);
-                  }}
-                  className="text-foreground focus:ring-ring max-w-40 truncate bg-transparent text-sm font-medium outline-none focus:ring-1 focus:ring-inset"
-                />
-              ) : (
-                <BreadcrumbPage
-                  onClick={handleStartRename}
-                  className="hover:text-primary max-w-48 cursor-pointer truncate text-sm font-medium"
-                >
-                  {project?.name ?? "Loading..."}
-                </BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-        {project?.importStatus === "importing" ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <LoaderIcon className="text-muted-foreground size-4 animate-spin" />
-            </TooltipTrigger>
-            <TooltipContent>Importing...</TooltipContent>
-          </Tooltip>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <CloudCheckIcon className="text-muted-foreground size-4" />
-            </TooltipTrigger>
-            <TooltipContent>
-              Saved{" "}
-              {project?.updatedAt
-                ? formatDistanceToNow(project.updatedAt, {
-                    addSuffix: true,
-                  })
-                : "Loading..."}
-            </TooltipContent>
-          </Tooltip>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <UserButton />
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={() => setDraft(project.name)}
+          className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast)"
+        >
+          {project.name}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>Rename</TooltipContent>
+    </Tooltip>
+  );
+};
+
+const getSaveStatus = (project: Doc<"projects">) => {
+  if (project.importStatus === "importing") {
+    return {
+      icon: <Loader2Icon className="animate-spin" />,
+      label: "Importing from GitHub…",
+    };
+  }
+  if (project.importStatus === "failed") {
+    return {
+      icon: <AlertCircleIcon className="text-destructive" />,
+      label: project.importError ?? "Import failed",
+    };
+  }
+  if (project.importStatus === "completed" && project.importError) {
+    return {
+      icon: <AlertCircleIcon className="text-warning" />,
+      label: project.importError,
+    };
+  }
+  if (project.exportStatus === "exporting") {
+    return {
+      icon: <Loader2Icon className="animate-spin" />,
+      label: "Exporting to GitHub…",
+    };
+  }
+  return {
+    icon: <CloudCheckIcon />,
+    label: `Saved ${formatDistanceToNowStrict(project.updatedAt, { addSuffix: true })}`,
+  };
+};
+
+const SaveStatus = ({ project }: { project: Doc<"projects"> }) => {
+  const status = getSaveStatus(project);
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          aria-label={status.label}
+          className="text-muted-foreground flex size-7 items-center justify-center rounded-sm [&_svg]:size-4 [&_svg]:stroke-[1.5]"
+        >
+          {status.icon}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{status.label}</TooltipContent>
+    </Tooltip>
+  );
+};
+
+interface NavbarProps {
+  projectId: Id<"projects">;
+}
+
+/**
+ * IDE top bar: home, editable project name, save state, share link, the
+ * Editor | Agent layout switch, theme, settings, account.
+ */
+export const Navbar = ({ projectId }: NavbarProps) => {
+  const project = useProject(projectId);
+
+  return (
+    <nav
+      aria-label="Project"
+      className="bg-sidebar flex h-10 shrink-0 items-center gap-1 border-b px-2"
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Link
+            href="/"
+            aria-label="All projects"
+            className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast)"
+          >
+            <LogoMark className="size-4.5" />
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent>All projects</TooltipContent>
+      </Tooltip>
+      <span aria-hidden className="text-muted-foreground/60 select-none">
+        /
+      </span>
+
+      {project ? (
+        <>
+          <ProjectName project={project} />
+          <span className="max-sm:hidden">
+            <SaveStatus project={project} />
+          </span>
+        </>
+      ) : (
+        <Skeleton className="ml-1.5 h-3.5 w-32" />
+      )}
+
+      <div className="ml-auto flex items-center gap-0.5">
+        <SharePopover projectId={projectId} />
+        <span className="mr-1">
+          <LayoutSwitch projectId={projectId} current="editor" />
+        </span>
+        <ThemeToggle className="max-sm:hidden" />
+        <SettingsButton />
+        <div className="flex size-8 items-center justify-center">
+          <UserMenu />
+        </div>
       </div>
     </nav>
   );

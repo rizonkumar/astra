@@ -1,0 +1,119 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { formatDistanceToNowStrict } from "date-fns";
+import { FilePlus2Icon, SparklesIcon } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
+
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from "@/components/ui/command";
+import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { useModifierKey } from "@/hooks/use-modifier-key";
+
+import { useProjects } from "../hooks/use-projects";
+import { getProjectIcon } from "../utils/get-project-icon";
+
+export interface DashboardActions {
+  onNewProject: () => void;
+  onGenerate: () => void;
+  onImport: () => void;
+}
+
+interface ProjectsCommandDialogProps extends DashboardActions {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export const ProjectsCommandDialog = ({
+  open,
+  onOpenChange,
+  onNewProject,
+  onGenerate,
+  onImport,
+}: ProjectsCommandDialogProps) => {
+  const router = useRouter();
+  const projects = useProjects();
+  const modifier = useModifierKey();
+  const projectHref = useProjectHref();
+
+  const run = (action: () => void) => {
+    onOpenChange(false);
+    action();
+  };
+
+  const actions = [
+    {
+      label: "New project…",
+      icon: FilePlus2Icon,
+      keys: `${modifier} J`,
+      action: onNewProject,
+    },
+    {
+      label: "Generate from prompt",
+      icon: SparklesIcon,
+      keys: `${modifier} ⇧ J`,
+      action: onGenerate,
+    },
+    {
+      label: "Import from GitHub",
+      icon: FaGithub,
+      keys: `${modifier} I`,
+      action: onImport,
+    },
+  ];
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Command palette"
+      description="Jump to a project or run an action"
+    >
+      <CommandInput placeholder="Search projects and actions…" />
+      <CommandList>
+        <CommandEmpty>No matches.</CommandEmpty>
+        {projects && projects.length > 0 ? (
+          <CommandGroup heading="Projects">
+            {projects.map((project) => (
+              <CommandItem
+                key={project._id}
+                value={`${project.name} ${project._id}`}
+                onSelect={() =>
+                  run(() => router.push(projectHref(project._id)))
+                }
+              >
+                {getProjectIcon(project)}
+                <span className="truncate">{project.name}</span>
+                <CommandShortcut className="tabular-nums">
+                  {formatDistanceToNowStrict(project.updatedAt, {
+                    addSuffix: true,
+                  })}
+                </CommandShortcut>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
+        <CommandSeparator />
+        <CommandGroup heading="Actions">
+          {actions.map(({ label, icon: Icon, keys, action }) => (
+            <CommandItem key={label} value={label} onSelect={() => run(action)}>
+              <Icon className="text-muted-foreground size-4" />
+              {label}
+              <CommandShortcut className="hidden pointer-fine:inline">
+                {keys}
+              </CommandShortcut>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  );
+};
