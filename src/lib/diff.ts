@@ -1,7 +1,8 @@
 /**
- * Line diff (Myers O(ND)) and unified hunks for the review panel. Common
- * prefix/suffix are trimmed first; past `MAX_EDITS` the change is shown as a
- * full replacement instead of searching further.
+ * Line diff (Myers O(ND)) and unified hunks, shared by the agent review
+ * panel and file history. Common prefix/suffix are trimmed first; past
+ * `MAX_EDITS` the change is shown as a full replacement instead of searching
+ * further.
  */
 
 export type DiffLineType = "context" | "add" | "del";

@@ -6,11 +6,11 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { diffLines, diffStats, splitLines, toRows } from "@/lib/diff";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { diffLines, diffStats, splitLines, toRows } from "../lib/line-diff";
 
 const LINE_STYLES = {
   add: "bg-ai/10",

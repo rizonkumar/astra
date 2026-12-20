@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/tooltip";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { SettingsButton } from "@/features/settings/components/settings-button";
+import { SharePopover } from "@/features/sharing/components/share-popover";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
@@ -125,8 +126,8 @@ interface NavbarProps {
 }
 
 /**
- * IDE top bar: home, editable project name, save state, the Editor | Agent
- * layout switch, theme, settings, account.
+ * IDE top bar: home, editable project name, save state, share link, the
+ * Editor | Agent layout switch, theme, settings, account.
  */
 export const Navbar = ({ projectId }: NavbarProps) => {
   const project = useProject(projectId);
@@ -162,6 +163,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       )}
 
       <div className="ml-auto flex items-center gap-0.5">
+        <SharePopover projectId={projectId} />
         <span className="mr-1">
           <LayoutSwitch projectId={projectId} current="editor" />
         </span>

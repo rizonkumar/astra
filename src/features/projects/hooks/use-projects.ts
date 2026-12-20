@@ -5,9 +5,11 @@ import type { FunctionArgs } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 
-const insertCreatedProject: OptimisticUpdate<
-  FunctionArgs<typeof api.projects.create>
-> = (localStore, args) => {
+/** Shared by blank and template creation: both take a project name. */
+const insertCreatedProject: OptimisticUpdate<{ name: string }> = (
+  localStore,
+  args,
+) => {
   const projects = localStore.getQuery(api.projects.get);
   if (projects === undefined) return;
 
@@ -65,6 +67,11 @@ export const useProjectsPartial = (limit: number) =>
 
 export const useCreateProject = () =>
   useMutation(api.projects.create).withOptimisticUpdate(insertCreatedProject);
+
+export const useCreateProjectFromTemplate = () =>
+  useMutation(api.projects.createFromTemplate).withOptimisticUpdate(
+    insertCreatedProject,
+  );
 
 export const useRenameProject = () =>
   useMutation(api.projects.rename).withOptimisticUpdate(applyRename);

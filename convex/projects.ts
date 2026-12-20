@@ -8,8 +8,11 @@ import {
   query,
   type QueryCtx,
 } from "./_generated/server";
+import { isTemplateId } from "../src/features/templates/catalog";
+import { STARTERS } from "../src/features/templates/registry";
 import { deleteProjectFilesBatch } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { ensureFolder, splitPath } from "./lib/paths";
 
 const projectName = (name: string) => {
   const trimmed = name.trim();
@@ -36,6 +39,46 @@ export const create = mutation({
       ownerId: identity.subject,
       updatedAt: Date.now(),
     });
+  },
+});
+
+/**
+ * Creates a project from a starter template: its files, its install/dev
+ * commands for the preview, and `template` so the dashboard can show it.
+ */
+export const createFromTemplate = mutation({
+  args: { templateId: v.string(), name: v.string() },
+  handler: async (ctx, args) => {
+    const identity = await verifyAuth(ctx);
+    if (!isTemplateId(args.templateId)) {
+      throw new ConvexError("Unknown template");
+    }
+    const starter = STARTERS[args.templateId];
+
+    const now = Date.now();
+    const projectId = await ctx.db.insert("projects", {
+      name: projectName(args.name),
+      ownerId: identity.subject,
+      updatedAt: now,
+      template: args.templateId,
+      settings: {
+        installCommand: starter.installCommand,
+        devCommand: starter.devCommand,
+      },
+    });
+
+    for (const file of starter.files) {
+      const { parentPath, name } = splitPath(file.path);
+      await ctx.db.insert("files", {
+        projectId,
+        parentId: await ensureFolder(ctx, projectId, parentPath),
+        name,
+        type: "file",
+        content: file.content,
+        updatedAt: now,
+      });
+    }
+    return projectId;
   },
 });
 

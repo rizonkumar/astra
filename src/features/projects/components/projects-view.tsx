@@ -1,28 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { UserButton } from "@clerk/nextjs";
 import { FilePlus2Icon, SearchIcon, SparklesIcon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import { toast } from "sonner";
 
 import { Wordmark } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
-import { Spinner } from "@/components/ui/spinner";
 import { SettingsButton } from "@/features/settings/components/settings-button";
+import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
-import { useCreateProject } from "../hooks/use-projects";
-import { randomProjectName } from "../utils/random-project-name";
 import { ImportGithubDialog } from "./import-github-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
 
-type DialogName = "command" | "generate" | "import";
+type DialogName = "command" | "new" | "generate" | "import";
 
 const Shortcut = ({ keys }: { keys: string[] }) => (
   <KbdGroup className="ml-1 hidden pointer-fine:inline-flex">
@@ -38,28 +34,13 @@ const Shortcut = ({ keys }: { keys: string[] }) => (
 );
 
 export const ProjectsView = () => {
-  const router = useRouter();
   const modifier = useModifierKey();
-  const createProject = useCreateProject();
   const [openDialog, setOpenDialog] = useState<DialogName | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
 
   const dialogProps = (name: DialogName) => ({
     open: openDialog === name,
     onOpenChange: (open: boolean) => setOpenDialog(open ? name : null),
   });
-
-  const handleNewProject = useCallback(async () => {
-    if (isCreating) return;
-    setIsCreating(true);
-    try {
-      const projectId = await createProject({ name: randomProjectName() });
-      router.push(`/projects/${projectId}`);
-    } catch {
-      toast.error("Couldn't create a project. Try again.");
-      setIsCreating(false);
-    }
-  }, [createProject, isCreating, router]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -74,7 +55,7 @@ export const ProjectsView = () => {
         setOpenDialog("generate");
       } else if (key === "j") {
         event.preventDefault();
-        void handleNewProject();
+        setOpenDialog("new");
       } else if (key === "i") {
         event.preventDefault();
         setOpenDialog("import");
@@ -82,7 +63,7 @@ export const ProjectsView = () => {
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleNewProject]);
+  }, []);
 
   return (
     <div className="bg-background min-h-dvh">
@@ -131,11 +112,8 @@ export const ProjectsView = () => {
             </p>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-            <Button
-              onClick={() => void handleNewProject()}
-              disabled={isCreating}
-            >
-              {isCreating ? <Spinner /> : <FilePlus2Icon />}
+            <Button onClick={() => setOpenDialog("new")}>
+              <FilePlus2Icon />
               New project
               <Shortcut keys={[modifier, "J"]} />
             </Button>
@@ -152,12 +130,17 @@ export const ProjectsView = () => {
           </div>
         </div>
 
-        <ProjectsList onNewProject={() => void handleNewProject()} />
+        <ProjectsList onNewProject={() => setOpenDialog("new")} />
       </main>
 
       <ProjectsCommandDialog
         {...dialogProps("command")}
-        onNewProject={() => void handleNewProject()}
+        onNewProject={() => setOpenDialog("new")}
+        onGenerate={() => setOpenDialog("generate")}
+        onImport={() => setOpenDialog("import")}
+      />
+      <StartProjectDialog
+        {...dialogProps("new")}
         onGenerate={() => setOpenDialog("generate")}
         onImport={() => setOpenDialog("import")}
       />

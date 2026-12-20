@@ -23,11 +23,12 @@ const convex =
   isAuthConfigured && convexUrl ? new ConvexReactClient(convexUrl) : null;
 
 /**
- * Routes whose page decides on the server what a signed-out visitor sees
- * (`/` renders the marketing page or gates the dashboard itself). Every other
- * route is wrapped in the client auth gate.
+ * Routes whose page decides itself what a signed-out visitor sees: `/`
+ * renders the marketing page or gates the dashboard, and `/share/*` links are
+ * public. Every other route is wrapped in the client auth gate.
  */
-const SELF_GATED_PATHS = new Set(["/"]);
+const isSelfGatedPath = (pathname: string) =>
+  pathname === "/" || pathname.startsWith("/share/");
 
 /** Clerk components read our tokens directly so they follow the active theme. */
 const clerkVariables = {
@@ -73,7 +74,7 @@ const AuthProviders = ({
 };
 
 const AppContent = ({ children }: { children: React.ReactNode }) => {
-  const isSelfGated = SELF_GATED_PATHS.has(usePathname());
+  const isSelfGated = isSelfGatedPath(usePathname());
 
   if (!convex) {
     return isSelfGated ? (

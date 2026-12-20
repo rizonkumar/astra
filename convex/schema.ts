@@ -14,7 +14,14 @@ export const exportStatus = v.union(
   v.literal("cancelled"),
 );
 
-export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
+export const gitSyncState = v.object({
+  operation: v.union(v.literal("push"), v.literal("pull")),
+  state: v.union(v.literal("running"), v.literal("failed")),
+  error: v.optional(v.string()),
+  startedAt: v.number(),
+});
+
+export const messageRole =v.union(v.literal("user"), v.literal("assistant"));
 
 export const messageStatus = v.union(
   v.literal("processing"),
@@ -115,6 +122,10 @@ export default defineSchema({
         /** Commit the baseline below corresponds to. */
         headSha: v.optional(v.string()),
         lastSyncedAt: v.optional(v.number()),
+        /** The push/pull running in the background, or the last one that failed. */
+        sync: v.optional(gitSyncState),
+        /** Paths a pull changed remotely while they had local changes too. */
+        conflicts: v.optional(v.array(v.string())),
       }),
     ),
   })

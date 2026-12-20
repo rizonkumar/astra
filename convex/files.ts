@@ -18,6 +18,7 @@ import {
   touchProject,
 } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { recordVersion } from "./lib/versions";
 
 /**
  * Resolves to null for a deleted file so open tabs and breadcrumbs can react
@@ -239,7 +240,9 @@ export const updateFile = mutation({
     if (file.storageId) {
       throw new ConvexError("Binary files cannot be edited");
     }
+    if (file.content === args.content) return;
 
+    await recordVersion(ctx, file, args.content, "user");
     const now = Date.now();
     await ctx.db.patch(args.id, { content: args.content, updatedAt: now });
     await touchProject(ctx, file.projectId, now);
