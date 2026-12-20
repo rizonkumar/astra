@@ -402,6 +402,13 @@
     scroll-behavior: auto !important;
   }
 
+  /* A loading spinner is the one motion that carries meaning: it keeps
+     turning, slower, so "still working" doesn't read as a frozen icon. */
+  .animate-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+
   .text-shimmer {
     animation: none;
     color: var(--muted-foreground);
