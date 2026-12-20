@@ -40,13 +40,15 @@ Dark (default):
 
 | Token                  | Value                  | Role                                          |
 | ---------------------- | ---------------------- | --------------------------------------------- |
-| `--background`         | `oklch(0.165 0 0)`     | app canvas (editor bg)                        |
-| `--sidebar`            | `oklch(0.185 0 0)`     | side panels, navbars (surface-1)              |
-| `--card` / `--popover` | `oklch(0.21 0 0)`      | surface-2: cards, menus, dialogs              |
-| `--muted`              | `oklch(0.24 0 0)`      | hover fills, input bg                         |
-| `--border`             | `oklch(0.29 0 0)`      | 1px edges                                     |
-| `--foreground`         | `oklch(0.93 0 0)`      | primary text (never pure white)               |
-| `--muted-foreground`   | `oklch(0.66 0 0)`      | secondary text (≥4.5:1 on bg)                 |
+| `--background`         | `oklch(0.155 0 0)`     | canvas: editor, page ground                   |
+| `--sidebar`            | `oklch(0.18 0 0)`      | panel: side panels, navbars (surface-1)       |
+| `--card`               | `oklch(0.21 0 0)`      | raised: cards, composer, tiles (surface-2)    |
+| `--popover`            | `oklch(0.23 0 0)`      | overlay: menus, dialogs, toasts (surface-3)   |
+| `--muted`              | `oklch(0.25 0 0)`      | hover fills, input bg                         |
+| `--border`             | `oklch(0.275 0 0)`     | 1px edges                                     |
+| `--foreground`         | `oklch(0.94 0 0)`      | primary text (never pure white)               |
+| `--muted-foreground`   | `oklch(0.7 0 0)`       | secondary text                                |
+| `--faint-foreground`   | `oklch(0.58 0 0)`      | tertiary: meta, counts, hints (≥4.5:1 on bg)  |
 | `--primary`            | `oklch(0.96 0 0)`      | primary buttons (white on black), keel, focus |
 | `--primary-foreground` | `oklch(0.17 0 0)`      | text on primary                               |
 | `--ai` (tide)          | `oklch(0.78 0.11 192)` | AI-authored content only                      |
@@ -54,7 +56,7 @@ Dark (default):
 | `--warning`            | `oklch(0.76 0.13 55)`  | ember orange; never yellow or amber           |
 | `--destructive`        | `oklch(0.66 0.19 25)`  |                                               |
 
-Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere.
+Hierarchy is tonal: canvas → panel → raised → overlay, each a visible lightness step, so fewer borders are needed. Text has three tiers (foreground, muted, faint). Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere.
 
 ## 5. Shape, depth, spacing
 

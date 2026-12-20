@@ -4,7 +4,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Vela design tokens. DESIGN.md is the source of truth; keep this file in sync.
+ * Flint design tokens. DESIGN.md is the source of truth; keep this file in sync.
  * Dark is the default theme, light ("paper") keeps the same roles.
  */
 
@@ -25,6 +25,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -117,20 +118,23 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Light — "paper": same roles as dark, cool paper-grey surfaces. */
+  /* Surface scale: canvas < panel (sidebar) < raised (card) < overlay (popover). */
   --background: oklch(0.975 0 0);
-  --foreground: oklch(0.22 0 0);
-  --sidebar: oklch(0.955 0 0);
-  --card: oklch(0.99 0 0);
+  --foreground: oklch(0.2 0 0);
+  --sidebar: oklch(0.958 0 0);
+  --card: oklch(0.995 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.99 0 0);
+  --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.93 0 0);
-  --muted-foreground: oklch(0.47 0 0);
+  --muted: oklch(0.932 0 0);
+  /* Text tiers: foreground (primary) > muted (secondary) > faint (tertiary). */
+  --muted-foreground: oklch(0.45 0 0);
+  --faint-foreground: oklch(0.54 0 0);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --secondary: oklch(0.93 0 0);
   --secondary-foreground: var(--foreground);
-  --border: oklch(0.87 0 0);
+  --border: oklch(0.885 0 0);
   --input: oklch(0.85 0 0);
 
   --primary: oklch(0.21 0 0);
@@ -167,20 +171,21 @@
 }
 
 .dark {
-  --background: oklch(0.165 0 0);
-  --foreground: oklch(0.93 0 0);
-  --sidebar: oklch(0.185 0 0);
+  --background: oklch(0.155 0 0);
+  --foreground: oklch(0.94 0 0);
+  --sidebar: oklch(0.18 0 0);
   --card: oklch(0.21 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.21 0 0);
+  --popover: oklch(0.23 0 0);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.24 0 0);
-  --muted-foreground: oklch(0.66 0 0);
+  --muted: oklch(0.25 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --faint-foreground: oklch(0.58 0 0);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --secondary: oklch(0.24 0 0);
   --secondary-foreground: var(--foreground);
-  --border: oklch(0.29 0 0);
+  --border: oklch(0.275 0 0);
   --input: oklch(0.32 0 0);
 
   --primary: oklch(0.96 0 0);
