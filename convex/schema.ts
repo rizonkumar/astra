@@ -59,6 +59,20 @@ export const planStep = v.object({
   ),
 });
 
+export const messageAttachment = v.object({
+  storageId: v.id("_storage"),
+  mimeType: v.string(),
+  name: v.string(),
+  size: v.number(),
+});
+
+export const tokenUsage = v.object({
+  inputTokens: v.number(),
+  outputTokens: v.number(),
+  /** Estimated USD cost; absent when the model's price is unknown (e.g. Ollama). */
+  costUsd: v.optional(v.number()),
+});
+
 /** Provider ids — keep in sync with `src/lib/ai/providers.ts`. */
 export const providerId = v.union(
   v.literal("google"),
@@ -86,7 +100,13 @@ export default defineSchema({
         devCommand: v.optional(v.string()),
       }),
     ),
-  }).index("by_owner", ["ownerId"]),
+    /** Starter template the project was created from (e.g. "vite-react"). */
+    template: v.optional(v.string()),
+    /** Set while a read-only public share link is active. */
+    shareToken: v.optional(v.string()),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_share_token", ["shareToken"]),
 
   files: defineTable({
     projectId: v.id("projects"),
@@ -141,6 +161,10 @@ export default defineSchema({
     plan: v.optional(v.array(planStep)),
     /** User messages only: files and snippets attached in the composer. */
     context: v.optional(messageContext),
+    /** User messages only: images pasted or dropped into the composer. */
+    attachments: v.optional(v.array(messageAttachment)),
+    /** Assistant messages only: token usage summed over the run. */
+    usage: v.optional(tokenUsage),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"]),
@@ -169,6 +193,43 @@ export default defineSchema({
     .index("by_message", ["messageId"])
     .index("by_message_path", ["messageId", "path"])
     .index("by_conversation", ["conversationId"]),
+
+  /**
+   * Shell commands the agent asks to run in the user's browser WebContainer.
+   * The browser that has the preview booted claims, runs and completes them.
+   */
+  commands: defineTable({
+    projectId: v.id("projects"),
+    messageId: v.id("messages"),
+    runId: v.string(),
+    command: v.string(),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("running"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("timed_out"),
+    ),
+    /** Tail of combined stdout/stderr, capped. */
+    output: v.optional(v.string()),
+    exitCode: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_project_status", ["projectId", "status"])
+    .index("by_message", ["messageId"]),
+
+  /** Saved versions of a file's text, for the history panel and restore. */
+  fileVersions: defineTable({
+    projectId: v.id("projects"),
+    fileId: v.id("files"),
+    content: v.string(),
+    source: v.union(
+      v.literal("user"),
+      v.literal("agent"),
+      v.literal("restore"),
+    ),
+    createdAt: v.number(),
+  }).index("by_file_created", ["fileId", "createdAt"]),
 
   /** Per-user AI preferences. API keys are AES-GCM encrypted on the Next.js server before they get here. */
   userSettings: defineTable({
