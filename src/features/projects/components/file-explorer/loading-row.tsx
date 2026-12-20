@@ -1,20 +1,13 @@
-import { cn } from "@/lib/utils";
-import { getItemPadding } from "./constants";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export const LoadingRow = ({
-  className,
-  level = 0,
-}: {
-  className?: string;
-  level?: number;
-}) => {
-  return (
-    <div
-      className={cn("text-muted-foreground flex h-5.5 items-center", className)}
-      style={{ paddingLeft: getItemPadding(level, true) }}
-    >
-      <Spinner className="text-ring ml-0.5 size-4" />
-    </div>
-  );
-};
+import { getRowPadding } from "./constants";
+
+export const LoadingRow = ({ level }: { level: number }) => (
+  <div
+    aria-hidden
+    className="flex h-7 items-center"
+    style={{ paddingLeft: getRowPadding(level, true) }}
+  >
+    <Skeleton className="h-3 w-24" />
+  </div>
+);

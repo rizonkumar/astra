@@ -1,66 +1,44 @@
-import { Id } from "../../../../convex/_generated/dataModel";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { useEditor } from "../hooks/use-editor";
+"use client";
+
+import { FileIcon, FolderIcon } from "@react-symbols/icons/utils";
+import { ChevronRightIcon } from "lucide-react";
+import { Fragment } from "react";
+
 import { useFilePath } from "@/features/projects/hooks/use-files";
-import React from "react";
-import { FileIcon } from "@react-symbols/icons/utils";
 
-export const FileBreadcrumbs = ({
-  projectId,
-}: {
-  projectId: Id<"projects">;
-}) => {
-  const { activeTabId } = useEditor(projectId);
-  const filePath = useFilePath(activeTabId);
+import type { Id } from "../../../../convex/_generated/dataModel";
 
-  if (filePath === undefined || !activeTabId) {
-    return (
-      <div className="bg-background border-b p-2 pl-4">
-        <Breadcrumb>
-          <BreadcrumbList className="gap-0.5 sm:gap-0.5">
-            <BreadcrumbItem className="text-sm">
-              <BreadcrumbPage>&nbsp;</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      </div>
-    );
-  }
+export const FileBreadcrumbs = ({ fileId }: { fileId: Id<"files"> }) => {
+  const path = useFilePath(fileId);
+
   return (
-    <div className="bg-background border-b p-2 pl-4">
-      <Breadcrumb>
-        <BreadcrumbList className="gap-0.5">
-          {filePath.map((file, index) => {
-            const isLast = index === filePath.length - 1;
-            return (
-              <React.Fragment key={file._id}>
-                <BreadcrumbItem className="text-sm">
-                  {isLast ? (
-                    <BreadcrumbPage className="flex items-center gap-1">
-                      <FileIcon
-                        fileName={file.name}
-                        autoAssign
-                        className="size-4"
-                      />
-                      {file.name}
-                    </BreadcrumbPage>
-                  ) : (
-                    <BreadcrumbLink href="#">{file.name}</BreadcrumbLink>
-                  )}
-                </BreadcrumbItem>
-                {!isLast && <BreadcrumbSeparator />}
-              </React.Fragment>
-            );
-          })}
-        </BreadcrumbList>
-      </Breadcrumb>
-    </div>
+    <nav
+      aria-label="File path"
+      className="bg-background text-muted-foreground flex h-7 shrink-0 items-center gap-1 overflow-hidden border-b px-3 font-mono text-[11.5px]"
+    >
+      {path?.map((segment, index) => {
+        const isLast = index === path.length - 1;
+        return (
+          <Fragment key={segment._id}>
+            <span
+              aria-current={isLast ? "page" : undefined}
+              className={
+                isLast
+                  ? "text-foreground flex min-w-0 items-center gap-1"
+                  : "flex shrink-0 items-center gap-1"
+              }
+            >
+              {isLast ? (
+                <FileIcon fileName={segment.name} autoAssign className="size-3.5 shrink-0" />
+              ) : (
+                <FolderIcon folderName={segment.name} className="size-3.5 shrink-0" />
+              )}
+              <span className="truncate">{segment.name}</span>
+            </span>
+            {!isLast && <ChevronRightIcon aria-hidden className="size-3 shrink-0" />}
+          </Fragment>
+        );
+      })}
+    </nav>
   );
 };

@@ -1,13 +1,11 @@
+import type { Extension } from "@codemirror/state";
 import { showMinimap } from "@replit/codemirror-minimap";
-import { Extension } from "@codemirror/state";
 
-const createMinimap = () => {
-  const dom = document.createElement("div");
-  return { dom };
-};
+const createMinimap = () => ({ dom: document.createElement("div") });
 
-export const miniMap = (): Extension => {
-  return showMinimap.compute(["doc"], () => ({
+export const miniMap = (): Extension =>
+  showMinimap.compute(["doc"], () => ({
     create: createMinimap,
+    displayText: "blocks",
+    showOverlay: "mouse-over",
   }));
-};

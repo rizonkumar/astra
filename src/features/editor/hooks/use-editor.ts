@@ -1,44 +1,28 @@
-import { useCallback } from "react";
+import { useMemo } from "react";
 
-import { Id } from "../../../../convex/_generated/dataModel";
-import { useEditorStore } from "../store/use-editor-store";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { getTabState, useEditorStore } from "../store/use-editor-store";
 
+/** Tab state and tab actions bound to one project. */
 export const useEditor = (projectId: Id<"projects">) => {
-  const store = useEditorStore();
-  const tabState = useEditorStore((state) => state.getTabState(projectId));
+  const tabState = useEditorStore((store) => getTabState(store.tabs, projectId));
+  const actions = useMemo(() => {
+    const store = useEditorStore.getState();
+    return {
+      openFile: (fileId: Id<"files">, options?: { pinned?: boolean }) =>
+        store.openFile(projectId, fileId, options),
+      pinTab: (fileId: Id<"files">) => store.pinTab(projectId, fileId),
+      setActiveTab: (fileId: Id<"files">) =>
+        store.setActiveTab(projectId, fileId),
+      closeTab: (fileId: Id<"files">) => store.closeTab(projectId, fileId),
+      closeOtherTabs: (fileId: Id<"files">) =>
+        store.closeOtherTabs(projectId, fileId),
+      closeAllTabs: () => store.closeAllTabs(projectId),
+    };
+  }, [projectId]);
 
-  const openFile = useCallback(
-    (fileId: Id<"files">, options: { pinned?: boolean } = {}) => {
-      store.openFile(projectId, fileId, options);
-    },
-    [store, projectId],
-  );
-
-  const closeTab = useCallback(
-    (fileId: Id<"files">) => {
-      store.closeTab(projectId, fileId);
-    },
-    [store, projectId],
-  );
-
-  const closeAllTabs = useCallback(() => {
-    store.closeAllTabs(projectId);
-  }, [store, projectId]);
-
-  const setActiveTab = useCallback(
-    (fileId: Id<"files">) => {
-      store.setActiveTab(projectId, fileId);
-    },
-    [store, projectId],
-  );
-
-  return {
-    openTabs: tabState.openTabs,
-    activeTabId: tabState.activeTabId,
-    previewTabId: tabState.previewTabId,
-    openFile,
-    closeTab,
-    closeAllTabs,
-    setActiveTab,
-  };
+  return { ...tabState, ...actions };
 };
+
+export const useSaveState = (fileId: Id<"files"> | null) =>
+  useEditorStore((store) => (fileId ? store.saveStates[fileId] : undefined));

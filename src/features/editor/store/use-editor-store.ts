@@ -1,111 +1,151 @@
-import { Id } from "../../../../convex/_generated/dataModel";
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
-interface TabState {
-  openTabs: Id<"files">[];
-  activeTabId: Id<"files"> | null;
-  previewTabId: Id<"files"> | null;
+import type { Id } from "../../../../convex/_generated/dataModel";
+
+type ProjectId = Id<"projects">;
+type FileId = Id<"files">;
+
+export interface TabState {
+  openTabs: FileId[];
+  activeTabId: FileId | null;
+  /** The single italic "preview" tab that the next single-click replaces. */
+  previewTabId: FileId | null;
 }
 
-const defaultTabState: TabState = {
+export type SaveState = "saved" | "dirty" | "saving" | "error";
+
+export interface CursorPosition {
+  line: number;
+  column: number;
+  selected: number;
+}
+
+const EMPTY_TABS: TabState = {
   openTabs: [],
   activeTabId: null,
   previewTabId: null,
 };
 
 interface EditorStore {
-  tabs: Map<Id<"projects">, TabState>;
-  getTabState: (projectId: Id<"projects">) => TabState;
+  tabs: Record<ProjectId, TabState>;
+  saveStates: Record<FileId, SaveState>;
+  cursor: CursorPosition | null;
   openFile: (
-    projectId: Id<"projects">,
-    fileId: Id<"files">,
-    options: { pinned?: boolean },
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: { pinned?: boolean },
   ) => void;
-  closeTab: (projectId: Id<"projects">, fileId: Id<"files">) => void;
-  closeAllTabs: (projectId: Id<"projects">) => void;
-  setActiveTab: (projectId: Id<"projects">, fileId: Id<"files">) => void;
+  pinTab: (projectId: ProjectId, fileId: FileId) => void;
+  setActiveTab: (projectId: ProjectId, fileId: FileId) => void;
+  closeTab: (projectId: ProjectId, fileId: FileId) => void;
+  closeOtherTabs: (projectId: ProjectId, fileId: FileId) => void;
+  closeAllTabs: (projectId: ProjectId) => void;
+  setSaveState: (fileId: FileId, state: SaveState) => void;
+  setCursor: (cursor: CursorPosition | null) => void;
 }
 
-export const useEditorStore = create<EditorStore>()((set, get) => ({
-  tabs: new Map(),
-  getTabState: (projectId) => {
-    return get().tabs.get(projectId) ?? defaultTabState;
-  },
-  openFile: (projectId, fileId, { pinned }) => {
-    const tabs = new Map(get().tabs);
-    const state = tabs.get(projectId) ?? defaultTabState;
-    const { openTabs, previewTabId } = state;
-    const isOpen = openTabs.includes(fileId);
+export const getTabState = (
+  tabs: Record<ProjectId, TabState>,
+  projectId: ProjectId,
+) => tabs[projectId] ?? EMPTY_TABS;
 
-    if (!isOpen && !pinned) {
-      const newTabs = previewTabId
-        ? openTabs.map((id) => (id === previewTabId ? fileId : id))
-        : [...openTabs, fileId];
-      tabs.set(projectId, {
-        openTabs: newTabs,
-        activeTabId: fileId,
-        previewTabId: fileId,
-      });
-      set({ tabs });
-      return;
-    }
+export const useEditorStore = create<EditorStore>()(
+  persist(
+    (set, get) => {
+      const update = (projectId: ProjectId, next: Partial<TabState>) =>
+        set((store) => ({
+          tabs: {
+            ...store.tabs,
+            [projectId]: { ...getTabState(store.tabs, projectId), ...next },
+          },
+        }));
 
-    if (!isOpen && pinned) {
-      tabs.set(projectId, {
-        ...state,
-        openTabs: [...openTabs, fileId],
-        activeTabId: fileId,
-      });
-      set({ tabs });
-      return;
-    }
+      return {
+        tabs: {},
+        saveStates: {},
+        cursor: null,
 
-    const shouldPin = pinned && previewTabId === fileId;
-    tabs.set(projectId, {
-      ...state,
-      activeTabId: fileId,
-      previewTabId: shouldPin ? null : previewTabId,
-    });
-    set({ tabs });
-  },
-  closeTab: (projectId, fileId) => {
-    const tabs = new Map(get().tabs);
-    const state = tabs.get(projectId) ?? defaultTabState;
-    const { openTabs, activeTabId, previewTabId } = state;
-    const tabIndex = openTabs.indexOf(fileId);
+        openFile: (projectId, fileId, { pinned = false } = {}) => {
+          const { openTabs, previewTabId } = getTabState(get().tabs, projectId);
 
-    if (tabIndex === -1) return;
+          if (openTabs.includes(fileId)) {
+            update(projectId, {
+              activeTabId: fileId,
+              previewTabId:
+                pinned && previewTabId === fileId ? null : previewTabId,
+            });
+            return;
+          }
 
-    const newTabs = openTabs.filter((id) => id !== fileId);
-    let newActiveTabId = activeTabId;
-    if (activeTabId === fileId) {
-      if (newTabs.length === 0) {
-        newActiveTabId = null;
-      } else if (tabIndex >= newTabs.length) {
-        newActiveTabId = newTabs[newTabs.length - 1];
-      } else {
-        newActiveTabId = newTabs[tabIndex];
-      }
-    }
-    tabs.set(projectId, {
-      openTabs: newTabs,
-      activeTabId: newActiveTabId,
-      previewTabId: previewTabId === fileId ? null : previewTabId,
-    });
-    set({ tabs });
-  },
-  closeAllTabs: (projectId) => {
-    const tabs = new Map(get().tabs);
-    tabs.set(projectId, defaultTabState);
-    set({ tabs });
-  },
-  setActiveTab: (projectId, fileId) => {
-    const tabs = new Map(get().tabs);
-    const state = tabs.get(projectId) ?? defaultTabState;
-    tabs.set(projectId, {
-      ...state,
-      activeTabId: fileId,
-    });
-    set({ tabs });
-  },
-}));
+          if (pinned) {
+            update(projectId, {
+              openTabs: [...openTabs, fileId],
+              activeTabId: fileId,
+            });
+            return;
+          }
+
+          update(projectId, {
+            openTabs: previewTabId
+              ? openTabs.map((id) => (id === previewTabId ? fileId : id))
+              : [...openTabs, fileId],
+            activeTabId: fileId,
+            previewTabId: fileId,
+          });
+        },
+
+        pinTab: (projectId, fileId) => {
+          const { previewTabId } = getTabState(get().tabs, projectId);
+          if (previewTabId === fileId) update(projectId, { previewTabId: null });
+        },
+
+        setActiveTab: (projectId, fileId) =>
+          update(projectId, { activeTabId: fileId }),
+
+        closeTab: (projectId, fileId) => {
+          const { openTabs, activeTabId, previewTabId } = getTabState(
+            get().tabs,
+            projectId,
+          );
+          const index = openTabs.indexOf(fileId);
+          if (index === -1) return;
+
+          const remaining = openTabs.filter((id) => id !== fileId);
+          update(projectId, {
+            openTabs: remaining,
+            activeTabId:
+              activeTabId === fileId
+                ? (remaining[Math.min(index, remaining.length - 1)] ?? null)
+                : activeTabId,
+            previewTabId: previewTabId === fileId ? null : previewTabId,
+          });
+        },
+
+        closeOtherTabs: (projectId, fileId) => {
+          const { previewTabId } = getTabState(get().tabs, projectId);
+          update(projectId, {
+            openTabs: [fileId],
+            activeTabId: fileId,
+            previewTabId: previewTabId === fileId ? fileId : null,
+          });
+        },
+
+        closeAllTabs: (projectId) => update(projectId, EMPTY_TABS),
+
+        setSaveState: (fileId, state) =>
+          set((store) => ({
+            saveStates: { ...store.saveStates, [fileId]: state },
+          })),
+
+        setCursor: (cursor) => set({ cursor }),
+      };
+    },
+    {
+      name: "vela-editor-tabs",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (store) => ({ tabs: store.tabs }),
+      skipHydration: true,
+    },
+  ),
+);
