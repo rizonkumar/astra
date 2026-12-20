@@ -32,6 +32,7 @@ import type * as search from "../search.js";
 import type * as settings from "../settings.js";
 import type * as sharing from "../sharing.js";
 import type * as system from "../system.js";
+import type * as threadBoard from "../threadBoard.js";
 
 import type {
   ApiFromModules,
@@ -64,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   settings: typeof settings;
   sharing: typeof sharing;
   system: typeof system;
+  threadBoard: typeof threadBoard;
 }>;
 
 /**
