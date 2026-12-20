@@ -60,8 +60,56 @@ const createSelectionTooltip =
       editButton,
       askButton,
     );
-    return { dom };
+    return { dom, positioned: () => keepInScroller(view, dom) };
   };
+
+/** CodeMirror's "off screen" top for a tooltip whose anchor isn't visible. */
+const HIDDEN_TOP = "-10000px";
+const GAP = 4;
+
+/**
+ * CodeMirror fits tooltips to the window, so near the bottom of the editor
+ * the bar would hang over the terminal. Keep it inside the scroller: below
+ * the selection when there's room, else above where the selection starts,
+ * else pinned to the scroller's edge. Layout can't be read while CodeMirror
+ * is placing tooltips, so this runs as its own measure.
+ */
+const keepInScroller = (view: EditorView, dom: HTMLElement) =>
+  view.requestMeasure({
+    key: dom,
+    read: () => {
+      if (dom.style.top === HIDDEN_TOP) return null;
+      const box = view.scrollDOM.getBoundingClientRect();
+      const rect = dom.getBoundingClientRect();
+      const { from, to } = view.state.selection.main;
+      const end = view.coordsAtPos(to, -1);
+      if (!end) return null;
+      const start = view.coordsAtPos(from, 1) ?? end;
+
+      let top = end.bottom;
+      if (top + rect.height > box.bottom) {
+        const above = start.top - GAP - rect.height;
+        top = above >= box.top ? above : box.bottom - rect.height - GAP;
+      }
+      top = Math.max(box.top + GAP, top);
+      const right = box.left + view.scrollDOM.clientWidth - GAP;
+      const left = Math.max(
+        box.left + GAP,
+        Math.min(rect.left, right - rect.width),
+      );
+      return { dy: top - rect.top, dx: left - rect.left };
+    },
+    // Move by the difference, so this works with fixed or absolute tooltips.
+    write: (shift) => {
+      if (!shift) return;
+      if (shift.dy) {
+        dom.style.top = `${parseFloat(dom.style.top) + shift.dy}px`;
+      }
+      if (shift.dx) {
+        dom.style.left = `${parseFloat(dom.style.left) + shift.dx}px`;
+      }
+    },
+  });
 
 /** Floating actions under a non-empty selection: quick edit and ask agent. */
 export const selectionTooltip = (fileName: string): Extension => {

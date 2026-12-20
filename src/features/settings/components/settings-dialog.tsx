@@ -34,7 +34,6 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from "@/components/ui/drawer";
-import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
@@ -188,10 +187,6 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
     ],
   },
 ];
-
-/** "Providers" → "providers", but "MCP servers" stays as is. */
-const inSentence = (label: string) =>
-  /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 
 const SECTIONS = GROUPS.flatMap((group) => group.sections);
 
@@ -442,13 +437,7 @@ const SectionBody = ({
           <p className="text-muted-foreground mb-5 text-[13px]">
             {current.description}
           </p>
-          <SectionErrorBoundary
-            label={inSentence(current.label)}
-            resetKey={current.id}
-            className="py-16"
-          >
-            <Component key={current.id} />
-          </SectionErrorBoundary>
+          <Component key={current.id} />
         </div>
       </div>
     </SettingsQueryContext.Provider>

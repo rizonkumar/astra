@@ -187,8 +187,8 @@ export const SkillsField = () => {
     <div className="flex flex-col">
       {skills.length === 0 && !editing && (
         <p className="text-muted-foreground px-4 pt-3 text-xs leading-relaxed">
-          No skills yet. Save prompts you reuse and run them with / in the
-          composer. Projects can add their own in{" "}
+          Save prompts you reuse and run them with / in the composer. Projects
+          can add their own in{" "}
           <code className="font-mono text-[11px]">.flint/commands/*.md</code>.
         </p>
       )}
@@ -234,7 +234,7 @@ export const SkillsField = () => {
                   onClick={() =>
                     remove({ id: skill._id }).then(
                       () => toast.success(`/${skill.name} deleted`),
-                      () => toast.error("Couldn't delete the skill"),
+                      () => toast.error("Couldn't delete the skill."),
                     )
                   }
                 >
