@@ -27,6 +27,7 @@ export {
   SUGGESTION_SYSTEM,
   buildQuickEditPrompt,
   buildSuggestionPrompt,
+  cleanModelCode,
   stripCodeFences,
 } from "./prompts";
 export {
