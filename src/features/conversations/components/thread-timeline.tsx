@@ -134,6 +134,10 @@ export const ThreadTimeline = ({
     api.checkpoints.filesByConversation,
     conversationId ? { conversationId } : "skip",
   );
+  const branchRuns = useQuery(
+    api.branches.runChanges,
+    conversationId ? { conversationId } : "skip",
+  );
   const rewindTo = useMutation(api.conversations.rewindTo);
   const setDraft = useComposerStore((store) => store.setDraft);
 
@@ -154,8 +158,11 @@ export const ThreadTimeline = ({
   const laterChanges = (message: Message) =>
     messages
       .filter((m) => m._creationTime >= message._creationTime)
-      .some((m) =>
-        (filesByMessage?.[m._id] ?? []).some((f) => f.status !== "reverted"),
+      .some(
+        (m) =>
+          (filesByMessage?.[m._id] ?? []).some(
+            (f) => f.status !== "reverted",
+          ) || (branchRuns?.byRun[m._id]?.length ?? 0) > 0,
       );
 
   if (isLoading) {
@@ -175,6 +182,7 @@ export const ThreadTimeline = ({
       value={{
         density,
         filesByMessage,
+        branchRuns,
         latestReplyId: latestReply?._id ?? null,
         running,
         retryingId,

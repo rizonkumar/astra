@@ -14,10 +14,17 @@ export type ChangedFile = FunctionReturnType<
   typeof api.checkpoints.filesByConversation
 >[string][number];
 
+/** A branch thread's runs and the files each changed on its branch. */
+export type BranchRuns = NonNullable<
+  FunctionReturnType<typeof api.branches.runChanges>
+>;
+
 interface TimelineContextValue {
   density: TimelineDensity;
   /** Changed files per reply id; undefined while loading. */
   filesByMessage: Record<string, ChangedFile[]> | undefined;
+  /** On a branch thread: files each reply changed on the branch. */
+  branchRuns?: BranchRuns | null;
   /** The newest reply: the only one offered Retry, and its footer stays visible. */
   latestReplyId: Id<"messages"> | null;
   /** A reply is running in this thread. */

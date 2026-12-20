@@ -2,7 +2,6 @@
 
 import { useQuery } from "convex/react";
 import { CheckIcon, GitForkIcon } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -10,7 +9,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { agentHref } from "@/features/agent/lib/routes";
 import { flushAllSaves } from "@/features/editor/lib/autosave";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +58,7 @@ export const EditorBranchItem = ({
       <PopoverTrigger asChild>
         <button
           type="button"
+          aria-label={`Editor branch: ${current?.name ?? "main"}. Switch branch`}
           title={
             current
               ? `Viewing ${current.name}: edits save to this branch`
@@ -84,11 +83,7 @@ export const EditorBranchItem = ({
         <p className="label-micro text-faint-foreground px-2 pt-1.5 pb-1">
           View branch
         </p>
-        <button
-          type="button"
-          className={rowClass}
-          onClick={() => select(null)}
-        >
+        <button type="button" className={rowClass} onClick={() => select(null)}>
           <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
             main
           </span>
@@ -128,22 +123,10 @@ export const EditorBranchItem = ({
           ))
         )}
         {current && (
-          <div className="text-muted-foreground mt-1 border-t px-2 pt-2 pb-1.5 text-xs">
-            Edits save to {current.name}. Files it adds are in its{" "}
-            {current.conversationId ? (
-              <Link
-                href={agentHref(projectId, {
-                  thread: current.conversationId,
-                })}
-                className="text-foreground underline-offset-2 hover:underline"
-              >
-                thread&apos;s review
-              </Link>
-            ) : (
-              "thread's review"
-            )}
-            .
-          </div>
+          <p className="text-muted-foreground mt-1 border-t px-2 pt-2 pb-1.5 text-xs">
+            Edits save to {current.name}. Its changed files, including ones only
+            the branch has, are listed in the Explorer.
+          </p>
         )}
       </PopoverContent>
     </Popover>

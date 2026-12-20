@@ -28,6 +28,7 @@ import { describeUsage, formatUsage } from "../lib/usage";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { Message } from "../types";
+import { BranchRunCard } from "./branch-run-card";
 import { ChangedFilesCard, totalStats } from "./changed-files";
 import { ContextChip, snippetLabel } from "./context-chip";
 import { MessageImages } from "./message-attachments";
@@ -223,6 +224,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   const {
     density,
     filesByMessage,
+    branchRuns,
     latestReplyId,
     retryingId,
     onRetry,
@@ -244,6 +246,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   // Also cleans replies saved before the agent kept raw tool calls out.
   const content = cleanReplyText(message.content, running);
   const files = filesByMessage?.[message._id] ?? [];
+  const branchFiles = branchRuns?.byRun[message._id] ?? [];
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
   const { startedAt, completedAt } = turnTiming(message);
@@ -401,6 +404,16 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
       {!running && files.length > 0 && (
         <div className={TURN_TEXT}>
           <ChangedFilesCard messageId={message._id} files={files} />
+        </div>
+      )}
+
+      {!running && branchFiles.length > 0 && branchRuns && (
+        <div className={TURN_TEXT}>
+          <BranchRunCard
+            messageId={message._id}
+            branchName={branchRuns.branch.name}
+            files={branchFiles}
+          />
         </div>
       )}
 

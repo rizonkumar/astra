@@ -9,7 +9,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { FileTypeIcon } from "@/components/file-type-icon";
-import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
+import { BranchPathFile } from "@/features/branches/components/branch-path-file";
+import {
+  useEditorBranch,
+  useEditorBranchPath,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { getAction, type ActionId } from "@/features/workbench/actions";
@@ -271,6 +276,28 @@ const EditorGroupView = ({
   const { activeTabId } = useEditorGroup(projectId, group);
   const { focus } = useGroupActions(projectId, group);
   const zen = useWorkspaceStore((store) => store.zen);
+  // A file only the viewed branch has, open by path in the first group.
+  const branchId = useEditorBranch(projectId);
+  const branchPath = useEditorBranchPath(projectId);
+  const showBranchPath =
+    group === 0 && branchId !== null && branchPath !== null;
+  const branchName = useQuery(
+    api.branches.get,
+    showBranchPath && branchId ? { branchId } : "skip",
+  )?.name;
+
+  // Opening or switching a tab puts the tabs' file back in view.
+  useEffect(() => {
+    if (!showBranchPath) return;
+    return useEditorStore.subscribe((state, previous) => {
+      if (
+        state.tabs !== previous.tabs ||
+        state.recentFiles !== previous.recentFiles
+      ) {
+        useEditorBranchStore.getState().openPath(projectId, null);
+      }
+    });
+  }, [showBranchPath, projectId]);
 
   return (
     <section
@@ -286,7 +313,7 @@ const EditorGroupView = ({
         canSplit={canSplit}
         trailing={trailing}
       />
-      {activeTabId && !zen && (
+      {activeTabId && !zen && !showBranchPath && (
         <FileBreadcrumbs
           projectId={projectId}
           group={group}
@@ -294,7 +321,16 @@ const EditorGroupView = ({
         />
       )}
       <div className="relative min-h-0 flex-1">
-        {activeTabId ? (
+        {showBranchPath && branchId && branchPath ? (
+          <BranchPathFile
+            key={`${branchId}:${branchPath}`}
+            projectId={projectId}
+            group={group}
+            branchId={branchId}
+            branchName={branchName ?? null}
+            path={branchPath}
+          />
+        ) : activeTabId ? (
           <ActiveFile
             key={activeTabId}
             projectId={projectId}

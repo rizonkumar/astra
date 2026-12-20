@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/empty-state";
+import { BranchExplorerSection } from "@/features/branches/components/branch-explorer-section";
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
@@ -371,6 +372,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
             <h2 className="label-micro">Explorer</h2>
           </header>
           <OpenEditors projectId={projectId} />
+          <BranchExplorerSection projectId={projectId} />
           <div className="group/section flex h-7 shrink-0 items-center gap-0.5 border-t pr-1">
             <button
               type="button"

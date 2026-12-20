@@ -8,19 +8,39 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 interface EditorBranchStore {
   /** The thread branch the editor views per project; absent: main. */
   byProject: Record<string, Id<"branches">>;
-  setBranch: (projectId: Id<"projects">, branchId: Id<"branches"> | null) => void;
+  /**
+   * A file only the branch has (main has no file id for it), open in the
+   * editor by path per project, in place of the active tab.
+   */
+  pathByProject: Record<string, string>;
+  setBranch: (
+    projectId: Id<"projects">,
+    branchId: Id<"branches"> | null,
+  ) => void;
+  openPath: (projectId: Id<"projects">, path: string | null) => void;
 }
 
 export const useEditorBranchStore = create<EditorBranchStore>()(
   persist(
     (set) => ({
       byProject: {},
+      pathByProject: {},
       setBranch: (projectId, branchId) =>
         set((store) => {
           const byProject = { ...store.byProject };
           if (branchId) byProject[projectId] = branchId;
           else delete byProject[projectId];
-          return { byProject };
+          // A branch-only file belongs to the branch it was opened on.
+          const pathByProject = { ...store.pathByProject };
+          delete pathByProject[projectId];
+          return { byProject, pathByProject };
+        }),
+      openPath: (projectId, path) =>
+        set((store) => {
+          const pathByProject = { ...store.pathByProject };
+          if (path) pathByProject[projectId] = path;
+          else delete pathByProject[projectId];
+          return { pathByProject };
         }),
     }),
     {
@@ -28,6 +48,7 @@ export const useEditorBranchStore = create<EditorBranchStore>()(
       storage: createJSONStorage(() => localStorage),
       // Rehydrated with the editor's stores (see ProjectIdLayout).
       skipHydration: true,
+      partialize: (store) => ({ byProject: store.byProject }),
     },
   ),
 );
@@ -35,3 +56,11 @@ export const useEditorBranchStore = create<EditorBranchStore>()(
 /** The branch the editor shows for a project, or null for main. */
 export const useEditorBranch = (projectId: Id<"projects">) =>
   useEditorBranchStore((store) => store.byProject[projectId] ?? null);
+
+/** The branch-only file open by path in the editor, or null. */
+export const useEditorBranchPath = (projectId: Id<"projects">) =>
+  useEditorBranchStore((store) =>
+    store.byProject[projectId]
+      ? (store.pathByProject[projectId] ?? null)
+      : null,
+  );
