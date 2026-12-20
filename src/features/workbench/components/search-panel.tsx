@@ -61,7 +61,7 @@ const OPTION_TOGGLES: {
 ];
 
 const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
+  `${count} ${word}${count === 1 ? "" : word.endsWith("ch") ? "es" : "s"}`;
 
 const chunk = <T,>(items: T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -109,7 +109,11 @@ const Preview = ({
   replacement: string | null;
 }) => {
   const parts: ReactNode[] = [];
-  let cursor = 0;
+  // Drop the line's indentation so every preview starts flush.
+  let cursor = Math.min(
+    match.preview.length - match.preview.trimStart().length,
+    match.ranges[0]?.[0] ?? 0,
+  );
   match.ranges.forEach(([start, end], index) => {
     parts.push(match.preview.slice(cursor, start));
     const text = match.preview.slice(start, end);
@@ -117,7 +121,7 @@ const Preview = ({
       parts.push(
         <mark
           key={index}
-          className="bg-warning/30 text-foreground rounded-[2px]"
+          className="bg-foreground/15 text-foreground outline-foreground/30 rounded-[2px] outline outline-1"
         >
           {text}
         </mark>,

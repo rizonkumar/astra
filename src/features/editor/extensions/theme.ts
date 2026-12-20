@@ -11,26 +11,26 @@ import { tags as t } from "@lezer/highlight";
 const SYNTAX_LIGHT = {
   "--syn-keyword": "oklch(0.52 0.16 25)",
   "--syn-string": "oklch(0.5 0.12 140)",
-  "--syn-number": "oklch(0.55 0.13 65)",
+  "--syn-number": "oklch(0.55 0.14 45)",
   "--syn-function": "oklch(0.48 0.12 245)",
-  "--syn-type": "oklch(0.52 0.1 95)",
+  "--syn-type": "oklch(0.52 0.12 350)",
   "--syn-property": "oklch(0.42 0.04 255)",
   "--syn-comment": "oklch(0.58 0.012 255)",
   "--syn-tag": "oklch(0.52 0.16 25)",
-  "--syn-attribute": "oklch(0.55 0.13 65)",
+  "--syn-attribute": "oklch(0.55 0.14 45)",
   "--syn-regexp": "oklch(0.5 0.12 160)",
 };
 
 const SYNTAX_DARK = {
   "--syn-keyword": "oklch(0.76 0.12 25)",
   "--syn-string": "oklch(0.8 0.1 135)",
-  "--syn-number": "oklch(0.83 0.11 75)",
+  "--syn-number": "oklch(0.8 0.1 45)",
   "--syn-function": "oklch(0.8 0.08 240)",
-  "--syn-type": "oklch(0.86 0.09 100)",
+  "--syn-type": "oklch(0.82 0.08 350)",
   "--syn-property": "oklch(0.84 0.025 255)",
   "--syn-comment": "oklch(0.56 0.012 255)",
   "--syn-tag": "oklch(0.76 0.12 25)",
-  "--syn-attribute": "oklch(0.83 0.11 75)",
+  "--syn-attribute": "oklch(0.8 0.1 45)",
   "--syn-regexp": "oklch(0.8 0.1 160)",
 };
 
@@ -72,10 +72,12 @@ const editorTheme = EditorView.theme({
     outline: "1px solid color-mix(in oklch, var(--primary) 45%, transparent)",
   },
   ".cm-searchMatch": {
-    backgroundColor: "color-mix(in oklch, var(--warning) 25%, transparent)",
+    backgroundColor: "color-mix(in oklch, var(--foreground) 14%, transparent)",
+    outline: "1px solid color-mix(in oklch, var(--foreground) 30%, transparent)",
   },
   ".cm-searchMatch.cm-searchMatch-selected": {
-    backgroundColor: "color-mix(in oklch, var(--warning) 45%, transparent)",
+    backgroundColor: "color-mix(in oklch, var(--foreground) 28%, transparent)",
+    outline: "1px solid color-mix(in oklch, var(--foreground) 60%, transparent)",
   },
   ".cm-gutters": {
     backgroundColor: "var(--background)",

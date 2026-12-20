@@ -51,7 +51,7 @@ Dark (default):
 | `--primary-foreground` | `oklch(0.17 0 0)`      | text on primary                               |
 | `--ai` (tide)          | `oklch(0.78 0.11 192)` | AI-authored content only                      |
 | `--success`            | `oklch(0.74 0.15 150)` |                                               |
-| `--warning`            | `oklch(0.82 0.15 85)`  |                                               |
+| `--warning`            | `oklch(0.76 0.13 55)`  | ember orange; never yellow or amber           |
 | `--destructive`        | `oklch(0.66 0.19 25)`  |                                               |
 
 Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere.
