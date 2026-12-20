@@ -1,0 +1,416 @@
+"use client";
+
+import { CheckIcon, EyeIcon, PlusIcon, StarIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Kbd } from "@/components/ui/kbd";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useModifierKey } from "@/hooks/use-modifier-key";
+import {
+  PROVIDER_CATALOG,
+  PROVIDER_IDS,
+  REASONING_EFFORT_LABEL,
+  REASONING_EFFORTS,
+  getModelLabel,
+  parseModelRef,
+  supportsReasoning,
+  type AvailableModel,
+  type ModelPurpose,
+  type ProviderId,
+  type ReasoningEffort,
+} from "@/lib/ai/model-ref";
+import { cn } from "@/lib/utils";
+
+import { useAvailableModels } from "../../hooks/use-available-models";
+import { useModelPreferences } from "../../store/use-model-preferences";
+import { ProviderMark } from "../provider-mark";
+
+type RailId = "favorites" | ProviderId;
+
+/** "1M", "400K", "128K" from a token count. */
+const formatContext = (tokens: number) => {
+  const thousands = tokens % 1024 === 0 ? tokens / 1024 : tokens / 1000;
+  return thousands >= 1000
+    ? `${Math.round(thousands / 1000)}M`
+    : `${Math.round(thousands)}K`;
+};
+
+/** Fast models first for autocomplete, smart models first for chat. */
+const sortForPurpose = (models: AvailableModel[], purpose: ModelPurpose) => {
+  const preferred = purpose === "completion" ? "fast" : "smart";
+  return [...models].sort(
+    (a, b) => Number(b.tier === preferred) - Number(a.tier === preferred),
+  );
+};
+
+const RailButton = ({
+  label,
+  active,
+  dimmed,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  dimmed?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        onClick={onClick}
+        className={cn(
+          "focus-visible:outline-ring flex size-8 shrink-0 items-center justify-center rounded-md transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:size-10",
+          active
+            ? "bg-muted text-foreground"
+            : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+          dimmed && "opacity-45 hover:opacity-100",
+        )}
+      >
+        {children}
+      </button>
+    </TooltipTrigger>
+    <TooltipContent side="right">{label}</TooltipContent>
+  </Tooltip>
+);
+
+interface ModelPickerPanelProps {
+  purpose: ModelPurpose;
+  value: string;
+  onSelect: (ref: string) => void;
+  /** Effort for a ref; only used for chat. */
+  getEffort: (ref: string) => ReasoningEffort;
+  onEffort: (ref: string, effort: ReasoningEffort) => void;
+  onManageProviders: () => void;
+}
+
+/**
+ * Provider rail · searchable model list · reasoning effort. Unavailable,
+ * hidden and switched-off models never show; unconfigured providers sit
+ * dimmed at the foot of the rail and open Settings → Providers.
+ */
+export const ModelPickerPanel = ({
+  purpose,
+  value,
+  onSelect,
+  getEffort,
+  onEffort,
+  onManageProviders,
+}: ModelPickerPanelProps) => {
+  const { data, isLoading } = useAvailableModels();
+  const favorites = useModelPreferences((state) => state.favorites);
+  const hiddenModels = useModelPreferences((state) => state.hiddenModels);
+  const disabledProviders = useModelPreferences(
+    (state) => state.disabledProviders,
+  );
+  const toggleFavorite = useModelPreferences((state) => state.toggleFavorite);
+  const modifier = useModifierKey();
+
+  const { byProvider, configured, unconfigured } = useMemo(() => {
+    const usable = (data?.models ?? []).filter(
+      (model) =>
+        model.available &&
+        !hiddenModels.includes(model.ref) &&
+        !disabledProviders.includes(model.provider),
+    );
+    const grouped = new Map<ProviderId, AvailableModel[]>();
+    for (const provider of PROVIDER_IDS) {
+      const models = usable.filter((model) => model.provider === provider);
+      if (models.length > 0) {
+        grouped.set(provider, sortForPurpose(models, purpose));
+      }
+    }
+    return {
+      byProvider: grouped,
+      configured: PROVIDER_IDS.filter((id) => grouped.has(id)),
+      unconfigured: PROVIDER_IDS.filter(
+        (id) => !grouped.has(id) && !disabledProviders.includes(id),
+      ),
+    };
+  }, [data, hiddenModels, disabledProviders, purpose]);
+
+  const allModels = useMemo(
+    () => configured.flatMap((id) => byProvider.get(id) ?? []),
+    [configured, byProvider],
+  );
+  const favoriteModels = useMemo(
+    () =>
+      favorites
+        .map((ref) => allModels.find((model) => model.ref === ref))
+        .filter((model): model is AvailableModel => Boolean(model)),
+    [favorites, allModels],
+  );
+
+  const currentProvider = parseModelRef(value)?.provider;
+  const [pickedRail, setRail] = useState<RailId | null>(null);
+  // Until a rail is picked, follow the current model's provider (models load async).
+  const rail: RailId =
+    pickedRail ??
+    (currentProvider && configured.includes(currentProvider)
+      ? currentProvider
+      : favoriteModels.length > 0
+        ? "favorites"
+        : (configured[0] ?? "favorites"));
+  const [query, setQuery] = useState("");
+  const [highlighted, setHighlighted] = useState(value);
+
+  const search = query.trim().toLowerCase();
+  const listed = search
+    ? allModels.filter((model) =>
+        `${model.label} ${model.id} ${PROVIDER_CATALOG[model.provider].label}`
+          .toLowerCase()
+          .includes(search),
+      )
+    : rail === "favorites"
+      ? favoriteModels
+      : (byProvider.get(rail) ?? []);
+  const showMarks = Boolean(search) || rail === "favorites";
+
+  // ⌘1–⌘9 pick a favourite while the picker is open.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const index = Number(event.key) - 1;
+      if (!Number.isInteger(index) || index < 0 || index > 8) return;
+      const model = favoriteModels[index];
+      if (!model) return;
+      event.preventDefault();
+      onSelect(model.ref);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [favoriteModels, onSelect]);
+
+  // The reasoning column follows the highlighted row, else the current model.
+  const reasoningRef =
+    purpose === "chat"
+      ? ([highlighted, value].find(
+          (ref) =>
+            ref && listed.some((m) => m.ref === ref) && supportsReasoning(ref),
+        ) ?? (supportsReasoning(value) ? value : null))
+      : null;
+  const reasoningEffort = reasoningRef ? getEffort(reasoningRef) : null;
+
+  const pickEffort = (effort: ReasoningEffort) => {
+    if (!reasoningRef) return;
+    onEffort(reasoningRef, effort);
+    onSelect(reasoningRef);
+  };
+
+  const loading = isLoading && !data;
+
+  return (
+    <div className="flex max-h-[min(420px,70dvh)] min-h-0 sm:h-[360px]">
+      <nav
+        aria-label="Providers"
+        className="bg-sidebar flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-2 [scrollbar-width:none] pointer-coarse:w-14"
+      >
+        <RailButton
+          label="Favorites"
+          active={!search && rail === "favorites"}
+          onClick={() => {
+            setQuery("");
+            setRail("favorites");
+          }}
+        >
+          <StarIcon className="size-4 stroke-[1.5]" />
+        </RailButton>
+        <span aria-hidden className="bg-border my-1 h-px w-5 shrink-0" />
+        {configured.map((id) => (
+          <RailButton
+            key={id}
+            label={PROVIDER_CATALOG[id].label}
+            active={!search && rail === id}
+            onClick={() => {
+              setQuery("");
+              setRail(id);
+            }}
+          >
+            <ProviderMark provider={id} />
+          </RailButton>
+        ))}
+        <div className="mt-auto flex flex-col items-center gap-1 pt-2">
+          {unconfigured.map((id) => (
+            <RailButton
+              key={id}
+              label={`Set up ${PROVIDER_CATALOG[id].label}`}
+              dimmed
+              onClick={onManageProviders}
+            >
+              <ProviderMark provider={id} />
+            </RailButton>
+          ))}
+          <RailButton label="Manage providers" onClick={onManageProviders}>
+            <PlusIcon className="size-4 stroke-[1.5]" />
+          </RailButton>
+        </div>
+      </nav>
+
+      <div className="flex min-w-0 flex-1 flex-col sm:flex-row">
+        <Command
+          shouldFilter={false}
+          loop
+          value={highlighted}
+          onValueChange={setHighlighted}
+          className="min-h-0 min-w-0 flex-1 rounded-none bg-transparent"
+        >
+          <CommandInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search models…"
+            aria-label="Search models"
+          />
+          <CommandList className="max-h-none min-h-0 flex-1 p-1">
+            {loading ? (
+              <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-[13px]">
+                <Spinner className="size-3.5" />
+                Loading models
+              </div>
+            ) : (
+              <CommandEmpty className="text-muted-foreground px-4 py-8 text-center text-[13px]">
+                {search
+                  ? "No models match."
+                  : rail === "favorites"
+                    ? "Star a model to keep it here. ⌘1–⌘9 pick favourites."
+                    : "No models from this provider."}
+              </CommandEmpty>
+            )}
+            {listed.map((model) => {
+              const selected = model.ref === value;
+              const favoriteIndex = favoriteModels.findIndex(
+                (favorite) => favorite.ref === model.ref,
+              );
+              const isFavorite = favoriteIndex >= 0;
+              return (
+                <CommandItem
+                  key={model.ref}
+                  value={model.ref}
+                  onSelect={() => onSelect(model.ref)}
+                  className="group/model h-8 gap-2 rounded-md px-2 text-[13px] pointer-coarse:h-11"
+                >
+                  {showMarks && (
+                    <ProviderMark
+                      provider={model.provider}
+                      className="text-muted-foreground size-3.5"
+                    />
+                  )}
+                  <span className="min-w-0 truncate">{model.label}</span>
+                  {selected && (
+                    <CheckIcon
+                      aria-label="Current model"
+                      className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
+                    />
+                  )}
+                  <span className="text-faint-foreground ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] tabular-nums">
+                    {model.vision && (
+                      <EyeIcon
+                        role="img"
+                        aria-label="Sees images"
+                        className="size-3 stroke-[1.5]"
+                      />
+                    )}
+                    {model.free && <span>free</span>}
+                    {model.context && (
+                      <span>{formatContext(model.context)} ctx</span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={
+                      isFavorite
+                        ? `Remove ${model.label} from favourites`
+                        : `Add ${model.label} to favourites`
+                    }
+                    aria-pressed={isFavorite}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleFavorite(model.ref);
+                    }}
+                    className={cn(
+                      "hover:bg-muted text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-sm pointer-coarse:size-9",
+                      !isFavorite &&
+                        "opacity-0 group-hover/model:opacity-100 group-data-[selected=true]/model:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+                    )}
+                  >
+                    <StarIcon
+                      className={cn(
+                        "size-3.5 stroke-[1.5]",
+                        isFavorite && "fill-foreground text-foreground",
+                      )}
+                    />
+                  </button>
+                  {isFavorite && (
+                    <Kbd className="hidden sm:inline-flex">
+                      {modifier}
+                      {favoriteIndex + 1}
+                    </Kbd>
+                  )}
+                </CommandItem>
+              );
+            })}
+          </CommandList>
+        </Command>
+
+        {reasoningRef && reasoningEffort && (
+          <section
+            aria-label="Reasoning effort"
+            className="flex shrink-0 flex-col border-t sm:w-44 sm:border-t-0 sm:border-l"
+          >
+            <header className="flex h-9 shrink-0 items-center justify-between gap-2 px-3 sm:border-b">
+              <span className="label-micro">Reasoning</span>
+              <span className="text-faint-foreground truncate text-[11px]">
+                {getModelLabel(reasoningRef)}
+              </span>
+            </header>
+            <div
+              role="radiogroup"
+              aria-label="Reasoning effort"
+              className="flex gap-1 px-2 pb-2 sm:flex-col sm:p-1"
+            >
+              {REASONING_EFFORTS.map((effort) => {
+                const checked = effort === reasoningEffort;
+                return (
+                  <button
+                    key={effort}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    onClick={() => pickEffort(effort)}
+                    className={cn(
+                      "focus-visible:outline-ring flex h-8 flex-1 items-center justify-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 sm:flex-none sm:justify-between pointer-coarse:h-10",
+                      checked
+                        ? "bg-muted text-foreground"
+                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    )}
+                  >
+                    {REASONING_EFFORT_LABEL[effort]}
+                    {checked && (
+                      <CheckIcon className="hidden size-3.5 stroke-[1.5] sm:block" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+};

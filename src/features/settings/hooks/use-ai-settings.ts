@@ -6,8 +6,10 @@ import { useCallback } from "react";
 import { api } from "../../../../convex/_generated/api";
 import {
   FALLBACK_MODEL_REFS,
+  DEFAULT_REASONING_EFFORT,
   type ModelPurpose,
   type ProviderId,
+  type ReasoningEffort,
 } from "@/lib/ai/model-ref";
 
 import {
@@ -23,6 +25,7 @@ export interface AiSettingsUpdate {
   autocompleteEnabled?: boolean;
   preferredLayout?: "editor" | "agent";
   ollamaBaseUrl?: string | null;
+  reasoningEffort?: { modelRef: string; effort: ReasoningEffort };
 }
 
 const readError = async (response: Response) => {
@@ -67,6 +70,19 @@ export const useAiSettings = () => {
     [update],
   );
 
+  const setReasoningEffort = useCallback(
+    (modelRef: string, effort: ReasoningEffort) =>
+      update({ reasoningEffort: { modelRef, effort } }),
+    [update],
+  );
+
+  const reasoningEfforts = settings?.reasoningEfforts;
+  const getReasoningEffort = useCallback(
+    (modelRef: string): ReasoningEffort =>
+      reasoningEfforts?.[modelRef] ?? DEFAULT_REASONING_EFFORT,
+    [reasoningEfforts],
+  );
+
   /** Encrypts and stores a provider key server-side. Throws with a user-facing message. */
   const saveKey = useCallback(async (provider: ProviderId, apiKey: string) => {
     const response = await fetch("/api/settings/keys", {
@@ -104,6 +120,8 @@ export const useAiSettings = () => {
     setChatModel: (modelRef: string) => setModel("chat", modelRef),
     setCompletionModel: (modelRef: string) => setModel("completion", modelRef),
     setAutocompleteEnabled,
+    getReasoningEffort,
+    setReasoningEffort,
     saveKey,
     removeKey,
   };
