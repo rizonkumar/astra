@@ -36,6 +36,24 @@ interface DirectoryPickerWindow {
   }) => Promise<FileSystemDirectoryHandle>;
 }
 
+type HandleItem = DataTransferItem & {
+  getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+};
+
+/** A dropped folder's File System Access handle, where the browser has one. */
+const folderHandle = (item: DataTransferItem | undefined) => {
+  const getHandle = (item as HandleItem | undefined)?.getAsFileSystemHandle;
+  if (!item || !getHandle) return undefined;
+  return getHandle
+    .call(item)
+    .then((handle) =>
+      handle?.kind === "directory"
+        ? (handle as FileSystemDirectoryHandle)
+        : null,
+    )
+    .catch(() => null);
+};
+
 const supportsDirectoryPicker = () =>
   typeof window !== "undefined" && "showDirectoryPicker" in window;
 
@@ -52,7 +70,9 @@ export const useFolderPicker = (importer: Importer) => {
       const handle = await (
         window as unknown as DirectoryPickerWindow
       ).showDirectoryPicker({ id: "flint-import", mode: "read" });
-      void importer.run((signal) => scanHandle(handle, signal));
+      void importer.run((signal) => scanHandle(handle, signal), {
+        handle: Promise.resolve(handle),
+      });
     } catch (error) {
       if (isAbort(error)) return;
       if (error instanceof DOMException && error.name === "SecurityError") {
@@ -134,7 +154,7 @@ export const ImportLocalDialog = ({
           <DialogTitle>Open local folder</DialogTitle>
           <DialogDescription>
             Flint copies the folder into a new project. Your files on disk
-            aren&apos;t changed.
+            aren&apos;t changed unless you turn on Sync to folder in the editor.
           </DialogDescription>
         </DialogHeader>
         {input}
@@ -154,16 +174,23 @@ export const ImportLocalDialog = ({
                 event.preventDefault();
                 event.stopPropagation();
                 setDragOver(false);
-                const entry = [...event.dataTransfer.items]
-                  .map((item) => item.webkitGetAsEntry?.())
-                  .find((candidate) => candidate?.isDirectory);
+                const items = [...event.dataTransfer.items];
+                const index = items.findIndex(
+                  (item) => item.webkitGetAsEntry?.()?.isDirectory,
+                );
+                const entry = items[index]?.webkitGetAsEntry?.();
+                // Chromium: the dropped folder's handle, kept for folder sync.
+                // Must be asked for before this event handler returns.
+                const handle = folderHandle(items[index]);
                 if (!entry) {
                   setDropError("That's a file. Drop a folder instead.");
                   return;
                 }
                 setDropError(null);
-                void importer.run((signal) =>
-                  scanEntry(entry as FileSystemDirectoryEntry, signal),
+                void importer.run(
+                  (signal) =>
+                    scanEntry(entry as FileSystemDirectoryEntry, signal),
+                  { handle },
                 );
               }}
               data-drag-over={dragOver || undefined}

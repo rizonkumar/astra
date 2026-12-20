@@ -8,9 +8,15 @@ import { ConvexError, v } from "convex/values";
 
 import { isTemplateId } from "../src/features/templates/catalog";
 import { mutation } from "./_generated/server";
-import { assertValidName, findChild } from "./lib/files";
+import { assertValidName, deleteTree, findChild } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
-import { ensureFolder, normalizePath, splitPath } from "./lib/paths";
+import {
+  ensureFolder,
+  normalizePath,
+  resolvePath,
+  splitPath,
+} from "./lib/paths";
+import { recordVersion } from "./lib/versions";
 
 /** Matches the client's batch cap; keeps one call well under Convex limits. */
 const MAX_ENTRIES_PER_BATCH = 50;
@@ -106,5 +112,80 @@ export const finish = mutation({
       importError: args.skipped,
       updatedAt: Date.now(),
     });
+  },
+});
+
+/** Files changed on disk per call during folder sync (same cap as a batch). */
+const MAX_SYNC_CHANGES = MAX_ENTRIES_PER_BATCH;
+
+/**
+ * Folder sync ("Sync to folder"): brings files that changed on disk into the
+ * project, by path. Text edits are versioned like a user save; `deletes`
+ * removes files the user deleted on disk. Returns nothing: the client
+ * already knows what it sent and records it as synced.
+ */
+export const syncFromDisk = mutation({
+  args: {
+    projectId: v.id("projects"),
+    entries: v.array(entry),
+    deletes: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    if (args.entries.length + args.deletes.length > MAX_SYNC_CHANGES) {
+      throw new ConvexError("Too many changes in one batch");
+    }
+
+    const now = Date.now();
+    for (const file of args.entries) {
+      const hasContent = file.content !== undefined;
+      if (hasContent === Boolean(file.storageId)) {
+        throw new ConvexError("Each file needs content or a storage id");
+      }
+      if (hasContent && file.content!.length > MAX_TEXT_CHARS) {
+        throw new ConvexError(`${file.path} is too large to keep as text`);
+      }
+      const { parentPath, name } = splitPath(normalizePath(file.path));
+      assertValidName(name);
+      const parentId = await ensureFolder(ctx, args.projectId, parentPath);
+      const existing = await findChild(ctx, args.projectId, parentId, name);
+      if (existing?.type === "folder") {
+        throw new ConvexError(`${file.path} is a folder in Flint`);
+      }
+      if (existing) {
+        if (hasContent && !existing.storageId) {
+          if (existing.content === file.content) continue;
+          await recordVersion(ctx, existing, file.content!, "user");
+        }
+        if (existing.storageId && existing.storageId !== file.storageId) {
+          await ctx.storage.delete(existing.storageId);
+        }
+        await ctx.db.patch(existing._id, {
+          content: file.content,
+          storageId: file.storageId,
+          updatedAt: now,
+        });
+        continue;
+      }
+      await ctx.db.insert("files", {
+        projectId: args.projectId,
+        parentId,
+        name,
+        type: "file",
+        content: file.content,
+        storageId: file.storageId,
+        updatedAt: now,
+      });
+    }
+
+    for (const raw of args.deletes) {
+      const existing = await resolvePath(
+        ctx,
+        args.projectId,
+        normalizePath(raw),
+      );
+      if (existing?.type === "file") await deleteTree(ctx, existing);
+    }
+    await ctx.db.patch(args.projectId, { updatedAt: now });
   },
 });

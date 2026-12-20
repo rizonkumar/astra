@@ -4,6 +4,12 @@ import { useConvex } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useCallback, useRef, useState } from "react";
 
+import {
+  saveSyncRecord,
+  type Snapshot,
+} from "@/features/folder-sync/lib/handle-store";
+import { blobKey, textKey } from "@/features/folder-sync/lib/hash";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { MAX_TEXT_BYTES } from "../lib/file-limits";
@@ -94,9 +100,16 @@ export const useLocalImport = () => {
     setState({ phase: "idle" });
   }, []);
 
-  /** Starts with a scan that may still be running (the picker returned). */
+  /**
+   * Starts with a scan that may still be running (the picker returned). With
+   * a folder handle (Chromium), the handle and what was imported are kept so
+   * "Sync to folder" can later write back to the same folder.
+   */
   const run = useCallback(
-    async (scan: (signal: AbortSignal) => Promise<FolderScan>) => {
+    async (
+      scan: (signal: AbortSignal) => Promise<FolderScan>,
+      options?: { handle?: Promise<FileSystemDirectoryHandle | null> },
+    ) => {
       controller.current?.abort();
       const abort = new AbortController();
       controller.current = abort;
@@ -129,6 +142,7 @@ export const useLocalImport = () => {
         let done = 0;
         let processed = 0;
         let batch: Entry[] = [];
+        const snapshot: Snapshot = {};
         let batchBytes = 0;
         const flush = async () => {
           if (batch.length === 0) return;
@@ -162,6 +176,11 @@ export const useLocalImport = () => {
           }
           if (text !== null) {
             batch.push({ path, content: text });
+            snapshot[path] = {
+              flint: textKey(text),
+              mtime: file.lastModified,
+              size: file.size,
+            };
           } else {
             const uploadUrl = await convex.mutation(
               api.files.generateUploadUrl,
@@ -180,6 +199,11 @@ export const useLocalImport = () => {
               storageId: Id<"_storage">;
             };
             batch.push({ path, storageId });
+            snapshot[path] = {
+              flint: blobKey(storageId),
+              mtime: file.lastModified,
+              size: file.size,
+            };
           }
           batchBytes += bytes.byteLength;
           if (
@@ -197,6 +221,16 @@ export const useLocalImport = () => {
           projectId,
           skipped: describeDropped(skipped),
         });
+        const handle = await options?.handle?.catch(() => null);
+        if (handle) {
+          // Best effort: the import worked even if this browser can't keep it.
+          await saveSyncRecord(projectId, {
+            handle,
+            enabled: false,
+            snapshot,
+            lastSyncedAt: Date.now(),
+          }).catch(() => undefined);
+        }
         controller.current = null;
         setState({
           phase: "done",
