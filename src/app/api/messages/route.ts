@@ -52,8 +52,10 @@ const bodySchema = z
     conversationId: z.string().min(1),
     message: z.string().trim().max(20_000),
     modelRef: z.string().min(1).optional(),
-    /** "ask" restricts the agent to read-only tools. */
-    mode: z.enum(["ask", "agent"]).default("agent"),
+    /** "ask" and "plan" restrict the agent to read-only tools. */
+    mode: z.enum(["ask", "agent", "plan"]).default("agent"),
+    /** A Plan-mode reply whose plan this Agent run builds. */
+    buildsPlan: z.string().min(1).optional(),
     context: contextSchema.optional(),
     /** Images uploaded via `conversations.generateAttachmentUploadUrl`; Convex verifies each blob. */
     attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS).default([]),
@@ -89,6 +91,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
         ...attachment,
         storageId: attachment.storageId as Id<"_storage">,
       })),
+      buildsPlan: body.buildsPlan as Id<"messages"> | undefined,
     });
 
   await dispatchAgentRun({

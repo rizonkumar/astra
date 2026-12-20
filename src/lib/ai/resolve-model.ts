@@ -18,6 +18,7 @@ import {
 } from "./model-ref";
 import {
   discoverOllama,
+  ollamaModelSupportsTools,
   pickOllamaDefaults,
   resolveOllamaBaseUrl,
   type OllamaStatus,
@@ -117,6 +118,11 @@ export interface ResolvedModel {
   provider: ProviderId;
   /** Reasoning effort for the model, when it has one (chat only). */
   providerOptions?: ReasoningProviderOptions;
+  /**
+   * False when the model is known not to call tools (Ollama reports it).
+   * Only checked when `checkTools` is passed.
+   */
+  supportsTools?: boolean;
 }
 
 /**
@@ -130,6 +136,8 @@ export async function resolveModel(opts: {
   modelRef?: string;
   /** Pass when already loaded to avoid a second Convex round-trip. */
   settings?: ServerAiSettings;
+  /** Also ask Ollama whether the model can call tools (`supportsTools`). */
+  checkTools?: boolean;
 }): Promise<ResolvedModel> {
   const settings =
     opts.settings === undefined
@@ -170,6 +178,9 @@ export async function resolveModel(opts: {
       modelRef,
       provider,
       providerOptions,
+      ...(opts.checkTools && {
+        supportsTools: await ollamaModelSupportsTools(baseUrl, modelId),
+      }),
     };
   }
 

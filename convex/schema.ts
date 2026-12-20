@@ -41,7 +41,31 @@ export const toolActivity = v.object({
   commandId: v.optional(v.id("commands")),
 });
 
-export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
+export const agentMode = v.union(
+  v.literal("ask"),
+  v.literal("agent"),
+  v.literal("plan"),
+);
+
+/** A Plan-mode reply's proposal: what an Agent run would do, step by step. */
+export const planProposal = v.object({
+  title: v.string(),
+  summary: v.optional(v.string()),
+  steps: v.array(
+    v.object({ title: v.string(), detail: v.optional(v.string()) }),
+  ),
+  files: v.array(
+    v.object({
+      path: v.string(),
+      change: v.union(
+        v.literal("create"),
+        v.literal("edit"),
+        v.literal("delete"),
+      ),
+      note: v.optional(v.string()),
+    }),
+  ),
+});
 
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
 
@@ -217,6 +241,10 @@ export default defineSchema({
     reasoning: v.optional(v.string()),
     /** Assistant messages only: the agent's pending or answered questions. */
     questions: v.optional(agentQuestions),
+    /** Plan-mode replies only: the plan the user can build. */
+    proposal: v.optional(planProposal),
+    /** User messages only: the Plan-mode reply whose plan this message builds. */
+    buildsPlan: v.optional(v.id("messages")),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"]),

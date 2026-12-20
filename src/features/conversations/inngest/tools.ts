@@ -15,6 +15,7 @@ import {
   MAX_COMMANDS_PER_RUN,
 } from "../../../../convex/lib/commands";
 import type { AgentMode } from "../types";
+import { coerceToSchema } from "./tool-repair";
 
 /** Everything a tool needs to act on the right project and message. */
 export interface AgentToolContext {
@@ -47,6 +48,30 @@ interface AgentTool {
 
 const MAX_FILE_CHARS = 60_000;
 const MAX_PAGE_CHARS = 20_000;
+
+type JsonSchema = Parameters<typeof coerceToSchema>[1];
+
+/** JSON schema of each zod input schema, for `coerceToSchema`. */
+const jsonSchemas = new WeakMap<z.ZodType, JsonSchema>();
+
+/**
+ * Parses tool input after coercing near-misses from small models (arrays
+ * sent as strings, nulls for optional fields; see `tool-repair.ts`).
+ */
+const parseToolInput = <S extends z.ZodType>(schema: S, input: unknown) => {
+  const direct = schema.safeParse(input);
+  if (direct.success) return direct;
+  let json = jsonSchemas.get(schema);
+  if (!json) {
+    json = z.toJSONSchema(schema, {
+      io: "input",
+      unrepresentable: "any",
+    }) as JsonSchema;
+    jsonSchemas.set(schema, json);
+  }
+  const coerced = schema.safeParse(coerceToSchema(input, json));
+  return coerced.success ? coerced : direct;
+};
 
 /** Types a tool's `run` against its own schema while storing it untyped. */
 const defineTool = <S extends z.ZodType>(definition: {
@@ -425,17 +450,116 @@ const updatePlanTool = defineTool({
   },
 });
 
+const MAX_PROPOSAL_STEPS = 12;
+const MAX_PROPOSAL_FILES = 30;
+
+const proposePlanTool = defineTool({
+  description:
+    "Show the user your implementation plan as a card with a Build button. Call it once, after reading the relevant files: a title, the ordered steps, and every file the change will create, edit or delete. The user reviews it and clicks Build to have Agent mode carry it out.",
+  inputSchema: z.object({
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .describe("Short title of the change"),
+    summary: z
+      .string()
+      .trim()
+      .max(600)
+      .optional()
+      .describe("One or two sentences: the approach and why"),
+    steps: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(160).describe("Imperative step"),
+          detail: z
+            .string()
+            .trim()
+            .max(600)
+            .optional()
+            .describe("What exactly to do in this step"),
+        }),
+      )
+      .min(1)
+      .max(MAX_PROPOSAL_STEPS),
+    files: z
+      .array(
+        z.object({
+          path: pathSchema,
+          change: z.enum(["create", "edit", "delete"]),
+          note: z.string().trim().max(200).optional(),
+        }),
+      )
+      .max(MAX_PROPOSAL_FILES)
+      .default([]),
+  }),
+  silent: true,
+  failureSummary: () => "Failed to propose the plan",
+  run: async (proposal, ctx) => {
+    await convex.mutation(api.system.setProposal, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      proposal,
+    });
+    return {
+      summary: "Proposed a plan",
+      output:
+        "The plan is shown to the user with a Build button. Do not call more tools. Reply with one or two sentences that introduce the plan; do not repeat the steps.",
+    };
+  },
+});
+
+export const PROPOSE_PLAN_TOOL = "proposePlan";
+
 /**
- * Tools available in a mode. Ask mode only gets read-only tools, so the
- * restriction is enforced by what the model can call, not by the prompt.
+ * Tools available in a mode. Ask and Plan modes only get read-only tools, so
+ * the restriction is enforced by what the model can call, not by the prompt.
  */
 const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
   const web: Record<string, AgentTool> = firecrawl
     ? { scrapeUrls: scrapeUrlsTool }
     : {};
-  return mode === "ask"
-    ? { ...readTools, ...web }
-    : { ...readTools, ...writeTools, updatePlan: updatePlanTool, ...web };
+  switch (mode) {
+    case "ask":
+      return { ...readTools, ...web };
+    case "plan":
+      return { ...readTools, ...web, [PROPOSE_PLAN_TOOL]: proposePlanTool };
+    default:
+      return {
+        ...readTools,
+        ...writeTools,
+        updatePlan: updatePlanTool,
+        ...web,
+      };
+  }
+};
+
+/**
+ * The project's file list plus package.json, for a model that can't call
+ * listFiles/readFiles itself.
+ */
+export const describeProject = async (ctx: AgentToolContext) => {
+  const files = await listProjectFiles(ctx);
+  const listing = files
+    .filter((file) => file.type === "file")
+    .map((file) => file.path)
+    .slice(0, 400)
+    .join("\n");
+  const [manifest] = files.some((file) => file.path === "package.json")
+    ? await convex.query(api.system.readFiles, {
+        ...keyArgs(ctx),
+        paths: ["package.json"],
+      })
+    : [];
+  return [
+    `<project_files>\n${listing || "The project is empty."}\n</project_files>`,
+    manifest?.content !== undefined &&
+      `<file path="package.json">\n${truncate(manifest.content, 8_000)}\n</file>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 };
 
 /* ──────────────────────────────── runCommand ──────────────────────────────── */
@@ -496,7 +620,7 @@ export const queueCommand = async (
   input: unknown,
   ctx: AgentToolContext,
 ): Promise<QueuedCommand> => {
-  const parsed = runCommandInput.safeParse(input);
+  const parsed = parseToolInput(runCommandInput, input);
   if (!parsed.success) {
     return {
       output: `Error: invalid input for ${RUN_COMMAND_TOOL}. ${z.prettifyError(parsed.error)}`,
@@ -588,7 +712,7 @@ export const showQuestions = async (
 ): Promise<
   { items: z.infer<typeof askUserInput>["questions"] } | { output: string }
 > => {
-  const parsed = askUserInput.safeParse(input);
+  const parsed = parseToolInput(askUserInput, input);
   if (!parsed.success) {
     return {
       output: `Error: invalid input for ${ASK_USER_TOOL}. ${z.prettifyError(parsed.error)}`,
@@ -679,12 +803,16 @@ export const executeToolCall = async (
 ): Promise<string> => {
   const definition = getAgentTools(ctx.mode)[call.toolName];
   if (!definition) {
-    return ctx.mode === "ask"
-      ? `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`
-      : `Error: unknown tool "${call.toolName}"`;
+    if (ctx.mode === "ask") {
+      return `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`;
+    }
+    if (ctx.mode === "plan") {
+      return `Error: "${call.toolName}" is not available in Plan mode, which is read-only. Put the change in your plan with ${PROPOSE_PLAN_TOOL}; the user builds it in Agent mode.`;
+    }
+    return `Error: unknown tool "${call.toolName}"`;
   }
 
-  const parsed = definition.inputSchema.safeParse(call.input);
+  const parsed = parseToolInput(definition.inputSchema, call.input);
   if (!parsed.success) {
     return `Error: invalid input for ${call.toolName}. ${z.prettifyError(parsed.error)}`;
   }

@@ -48,6 +48,7 @@ import {
   messageAttachment,
   messageContext,
   messageStatus,
+  planProposal,
   planStep,
   tokenUsage,
   toolActivity,
@@ -262,6 +263,8 @@ export const startExchange = mutation({
     mode: agentMode,
     context: v.optional(messageContext),
     attachments: v.optional(v.array(messageAttachment)),
+    /** A Plan-mode reply in this conversation whose plan the new run builds. */
+    buildsPlan: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -280,6 +283,15 @@ export const startExchange = mutation({
       project,
       args.attachments ?? [],
     );
+    if (args.buildsPlan) {
+      const planned = await ctx.db.get(args.buildsPlan);
+      if (
+        planned?.conversationId !== args.conversationId ||
+        !planned.proposal
+      ) {
+        throw new ConvexError("That plan isn't in this conversation");
+      }
+    }
 
     const cancelledMessageIds = await cancelProcessing(
       ctx,
@@ -294,6 +306,7 @@ export const startExchange = mutation({
       mode: args.mode,
       context: args.context,
       ...(attachments.length > 0 && { attachments }),
+      ...(args.buildsPlan && { buildsPlan: args.buildsPlan }),
     });
     const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
@@ -346,6 +359,7 @@ export const resetMessageForRetry = mutation({
       usage: undefined,
       reasoning: undefined,
       questions: undefined,
+      proposal: undefined,
       startedAt: Date.now(),
       completedAt: undefined,
       runId,
@@ -527,6 +541,17 @@ export const setQuestions = mutation({
     validateInternalKey(args.internalKey);
     if (!(await getRunningMessage(ctx, args))) return false;
     await ctx.db.patch(args.messageId, { questions: { items: args.items } });
+    return true;
+  },
+});
+
+/** Shows a Plan-mode reply's proposed plan; the latest call wins. */
+export const setProposal = mutation({
+  args: { internalKey, ...runArgs, proposal: planProposal },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    if (!(await getRunningMessage(ctx, args))) return false;
+    await ctx.db.patch(args.messageId, { proposal: args.proposal });
     return true;
   },
 });

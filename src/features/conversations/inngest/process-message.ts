@@ -13,6 +13,7 @@ import { inngest } from "@/inngest/client";
 import {
   describeAiError,
   estimateCostUsd,
+  NO_TOOLS_MESSAGE,
   resolveModel,
   supportsVision,
   toFriendlyAiMessage,
@@ -37,12 +38,23 @@ import {
   toUserModelMessage,
 } from "../server/message-images";
 import { loadProjectRules } from "../server/project-rules";
-import { formatProjectRules, getSystemPrompt } from "./prompts";
+import {
+  formatApprovedPlan,
+  formatProjectRules,
+  getSystemPrompt,
+  NO_TOOLS_NOTE,
+} from "./prompts";
+import {
+  findTextToolCalls,
+  repairToolCall,
+  stripTextToolCalls,
+} from "./tool-repair";
 import {
   ASK_USER_TIMEOUT_MS,
   ASK_USER_TOOL,
   describeAnswers,
   describeCommandResult,
+  describeProject,
   executeToolCall,
   getToolDefinitions,
   queueCommand,
@@ -204,9 +216,14 @@ export const processMessage = inngest.createFunction(
       event.data;
     const internalKey = getInternalKey();
 
-    const resolve = async () => {
+    const resolve = async (checkTools = false) => {
       try {
-        return await resolveModel({ userId, purpose: "chat", modelRef });
+        return await resolveModel({
+          userId,
+          purpose: "chat",
+          modelRef,
+          checkTools,
+        });
       } catch (error) {
         throw toStepError(error);
       }
@@ -225,13 +242,27 @@ export const processMessage = inngest.createFunction(
           beforeMessageId: messageId,
           limit: CONTEXT_MESSAGES,
         }),
-        resolve(),
+        resolve(true),
       ]);
       if (!found) throw new NonRetriableError("Conversation not found.");
 
+      const mode = reply?.message.mode ?? "agent";
+      const supportsTools = resolved.supportsTools !== false;
+      // Agent and Plan mode only work through tools; Ask mode can answer
+      // from what the message carries.
+      if (!supportsTools && mode !== "ask") {
+        throw new NonRetriableError(NO_TOOLS_MESSAGE);
+      }
+
       const latestUser = history.findLast((m) => m.role === "user");
+      const plan = latestUser?.buildsPlan
+        ? await convex.query(api.system.getMessage, {
+            internalKey,
+            messageId: latestUser.buildsPlan,
+          })
+        : null;
       const vision = supportsVision(resolved.modelRef);
-      const [, contextBlock, rules, images] = await Promise.all([
+      const [, contextBlock, rules, images, overview] = await Promise.all([
         convex.mutation(api.system.updateMessage, {
           internalKey,
           messageId,
@@ -242,12 +273,20 @@ export const processMessage = inngest.createFunction(
         buildContextBlock(internalKey, projectId, latestUser?.context),
         loadProjectRules(internalKey, projectId),
         vision ? loadMessageImages(internalKey, history) : {},
+        supportsTools
+          ? ""
+          : describeProject({ internalKey, projectId, messageId, runId, mode }),
       ]);
+      const approvedPlan = plan?.message.proposal
+        ? formatApprovedPlan(plan.message.proposal)
+        : "";
       return {
-        mode: reply?.message.mode ?? "agent",
+        mode,
+        supportsTools,
         modelRef: resolved.modelRef,
         history,
-        contextBlock,
+        contextBlock:
+          approvedPlan + (overview ? `${overview}\n\n` : "") + contextBlock,
         rules,
         images,
       };
@@ -326,9 +365,12 @@ export const processMessage = inngest.createFunction(
       return describeAnswers(shown.items, answered?.data.answers ?? null);
     };
 
-    const tools = getToolDefinitions(mode);
+    const tools = context.supportsTools ? getToolDefinitions(mode) : undefined;
+    const toolNames = Object.keys(tools ?? {});
     const instructions =
-      getSystemPrompt(mode) + formatProjectRules(context.rules);
+      getSystemPrompt(mode) +
+      (context.supportsTools ? "" : NO_TOOLS_NOTE) +
+      formatProjectRules(context.rules);
     const textParts: string[] = [];
     /** Reasoning streamed by earlier model calls, for the "Thought" row. */
     const reasoningParts: string[] = [];
@@ -352,6 +394,7 @@ export const processMessage = inngest.createFunction(
             messages,
             tools,
             providerOptions,
+            repairToolCall,
             abortSignal: abort.signal,
           });
 
@@ -396,14 +439,51 @@ export const processMessage = inngest.createFunction(
               stream.toolCalls,
               stream.usage,
             ]);
+            const usageTotals = {
+              inputTokens: usage.inputTokens ?? 0,
+              outputTokens: usage.outputTokens ?? 0,
+            };
+
+            // Small local models sometimes write the call as JSON text
+            // instead of calling the tool; run those as real calls.
+            const textCalls =
+              toolCalls.length === 0 ? findTextToolCalls(text, toolNames) : [];
+            if (textCalls.length > 0) {
+              const kept = stripTextToolCalls(text, textCalls);
+              text = kept;
+              await flush();
+              const calls = textCalls.map((call, index) => ({
+                toolCallId: `text-${turn}-${index}`,
+                toolName: call.toolName,
+                input: call.input,
+              }));
+              return {
+                cancelled: false as const,
+                text,
+                reasoning,
+                usage: usageTotals,
+                responseMessages: [
+                  {
+                    role: "assistant" as const,
+                    content: [
+                      ...(kept ? [{ type: "text" as const, text: kept }] : []),
+                      ...calls.map((call) => ({
+                        type: "tool-call" as const,
+                        ...call,
+                      })),
+                    ],
+                  },
+                ],
+                madeToolCalls: true,
+                toolCalls: calls,
+              };
+            }
+
             return {
               cancelled: false as const,
               text,
               reasoning,
-              usage: {
-                inputTokens: usage.inputTokens ?? 0,
-                outputTokens: usage.outputTokens ?? 0,
-              },
+              usage: usageTotals,
               responseMessages: await stream.responseMessages,
               madeToolCalls: toolCalls.length > 0,
               toolCalls: toolCalls

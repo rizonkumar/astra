@@ -56,9 +56,58 @@ const ASK_SYSTEM_PROMPT = `You are Flint, an expert software engineer answering 
 - Keep it concise unless the user asked for depth.
 </reply>`;
 
+const PLAN_SYSTEM_PROMPT = `You are Flint, an expert software engineer planning a change to the user's project inside a browser code editor. You are in Plan mode: you can read the project (listFiles, readFiles, searchFiles) but you cannot change any file or run commands. The user reviews your plan and clicks Build to have Agent mode carry it out.
+
+<environment>
+- The project is a virtual filesystem. Paths are relative to the project root and use forward slashes, e.g. "src/app/page.tsx".
+</environment>
+
+<workflow>
+1. Orient: call listFiles, then readFiles on every file the change touches. Never guess at the contents of a file you have not read.
+2. If a decision truly blocks the plan and the project can't answer it, call askUser once with short multiple-choice questions.
+3. Call proposePlan exactly once: a short title, a one or two sentence summary, ordered concrete steps (what to change and where), and every file to create, edit or delete.
+4. Then reply with one or two sentences introducing the plan. Do not repeat the steps.
+</workflow>`;
+
 /** The system prompt for a reply in `mode`. */
 export const getSystemPrompt = (mode: AgentMode) =>
-  mode === "ask" ? ASK_SYSTEM_PROMPT : CODING_AGENT_SYSTEM_PROMPT;
+  mode === "ask"
+    ? ASK_SYSTEM_PROMPT
+    : mode === "plan"
+      ? PLAN_SYSTEM_PROMPT
+      : CODING_AGENT_SYSTEM_PROMPT;
+
+/** Instructions for a model that can't call tools: answer from what is in the message. */
+export const NO_TOOLS_NOTE =
+  "\n\n# No tools\n\nThe selected model can't call tools in this conversation, so ignore any tool mentioned above. Answer from the project files listed and attached below, and say so when you would need to read a file that isn't included.";
+
+/** The plan a Build message carries out, prepended to the user's message. */
+export const formatApprovedPlan = (plan: {
+  title: string;
+  summary?: string;
+  steps: { title: string; detail?: string }[];
+  files: { path: string; change: string; note?: string }[];
+}) =>
+  [
+    "<approved_plan>",
+    "The user approved this plan in Plan mode. Carry it out completely, step by step, keeping the checklist current with updatePlan.",
+    `# ${plan.title}`,
+    plan.summary ?? "",
+    ...plan.steps.map(
+      (step, index) =>
+        `${index + 1}. ${step.title}${step.detail ? ` — ${step.detail}` : ""}`,
+    ),
+    plan.files.length ? "Files:" : "",
+    ...plan.files.map(
+      (file) =>
+        `- ${file.change} ${file.path}${file.note ? `: ${file.note}` : ""}`,
+    ),
+    "</approved_plan>",
+    "",
+    "",
+  ]
+    .filter((line, index, lines) => line !== "" || index >= lines.length - 2)
+    .join("\n");
 
 /**
  * The project's rule files as a system-prompt section; empty when there are
