@@ -7,6 +7,7 @@ import {
   PanelLeftOpenIcon,
   PanelRightIcon,
   PencilIcon,
+  RocketIcon,
   Trash2Icon,
 } from "lucide-react";
 import Link from "next/link";
@@ -48,6 +49,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
+import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -129,6 +132,10 @@ const ThreadMenu = ({
           <DropdownMenuItem onSelect={() => void copyLink()}>
             <Link2Icon />
             Copy link
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
+            <RocketIcon />
+            Deploy project…
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -345,6 +352,7 @@ export const AgentHeader = ({
           />
         )}
       </div>
+      {project && <DeployDialog />}
     </header>
   );
 };

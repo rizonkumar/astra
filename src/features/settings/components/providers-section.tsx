@@ -29,6 +29,11 @@ import {
   type ProviderId,
   type ProviderInfo,
 } from "@/lib/ai/model-ref";
+import {
+  DeployTargetDetail,
+  DeployTargetRows,
+} from "@/features/deploy/components/deploy-provider-settings";
+import type { DeployTargetId } from "@/features/deploy/lib/targets";
 import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
@@ -674,6 +679,7 @@ export const ProvidersSection = () => {
   const { data, error, refresh, isLoading } = useAvailableModels();
   const isMobile = useIsMobile();
   const [picked, setSelected] = useState<ProviderId | null>(null);
+  const [deployTarget, setDeployTarget] = useState<DeployTargetId | null>(null);
   // Until one is picked, open the first provider that works.
   const selected =
     picked ??
@@ -742,13 +748,23 @@ export const ProvidersSection = () => {
                   key={entry.id}
                   provider={entry}
                   data={data}
-                  selected={!isMobile && entry.id === provider.id}
+                  selected={
+                    !isMobile && !deployTarget && entry.id === provider.id
+                  }
                   onSelect={() => {
                     setSelected(entry.id);
+                    setDeployTarget(null);
                     setMobileDetail(true);
                   }}
                 />
               ))}
+              <DeployTargetRows
+                selected={isMobile ? null : deployTarget}
+                onSelect={(target) => {
+                  setDeployTarget(target);
+                  setMobileDetail(true);
+                }}
+              />
             </ul>
           </nav>
         )}
@@ -770,7 +786,9 @@ export const ProvidersSection = () => {
                 <TooltipContent>Back to the provider list</TooltipContent>
               </Tooltip>
             )}
-            {data ? (
+            {deployTarget ? (
+              <DeployTargetDetail key={deployTarget} target={deployTarget} />
+            ) : data ? (
               <ProviderDetail
                 key={provider.id}
                 provider={provider}
