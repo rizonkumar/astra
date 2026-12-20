@@ -51,6 +51,17 @@ export const toolActivity = v.object({
   paths: v.optional(v.array(v.string())),
   /** runCommand calls: the command row the work log renders live. */
   commandId: v.optional(v.id("commands")),
+  /** MCP tool calls: which server and tool, a short args summary and the result. */
+  mcp: v.optional(
+    v.object({
+      server: v.string(),
+      /** Preset the server was added from, for its icon. */
+      preset: v.optional(v.string()),
+      tool: v.string(),
+      args: v.string(),
+      result: v.string(),
+    }),
+  ),
 });
 
 export const agentMode = v.union(
@@ -129,6 +140,19 @@ export const agentQuestions = v.object({
   ),
   /** One per item once answered; null where the user skipped. */
   answers: v.optional(v.array(v.union(v.string(), v.null()))),
+  /**
+   * Set when this is an MCP tool approval rather than questions: one item
+   * with the options "Approve" and "Deny", answered through the same route.
+   */
+  approval: v.optional(
+    v.object({
+      server: v.string(),
+      preset: v.optional(v.string()),
+      tool: v.string(),
+      /** The call's arguments as pretty JSON, capped. */
+      args: v.string(),
+    }),
+  ),
 });
 
 export const tokenUsage = v.object({
@@ -149,6 +173,17 @@ export const providerId = v.union(
   v.literal("openrouter"),
   v.literal("ollama"),
 );
+
+/** How Flint talks to an MCP server: Streamable HTTP or the older SSE transport. */
+export const mcpTransport = v.union(v.literal("http"), v.literal("sse"));
+
+/** One tool an MCP server offers, as listed by its last successful connection. */
+export const mcpToolInfo = v.object({
+  name: v.string(),
+  description: v.optional(v.string()),
+  /** The server marked it read-only (annotations.readOnlyHint). */
+  readOnly: v.boolean(),
+});
 
 /** Hosts Flint can deploy to. */
 export const deployTarget = v.union(v.literal("vercel"), v.literal("netlify"));
@@ -234,6 +269,8 @@ export default defineSchema({
     pinnedAt: v.optional(v.number()),
     /** When the user archived the thread; hidden from lists and the Board. */
     archivedAt: v.optional(v.number()),
+    /** MCP servers the user turned off for this thread only. */
+    mcpOff: v.optional(v.array(v.id("mcpServers"))),
   })
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])
@@ -441,6 +478,39 @@ export default defineSchema({
         updatedAt: v.number(),
       }),
     ),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
+
+  /**
+   * MCP servers a user connected (Settings → MCP servers). Headers are
+   * encrypted on the Next.js server like provider keys; only header names and
+   * hints ever leave the server.
+   */
+  mcpServers: defineTable({
+    ownerId: v.string(),
+    name: v.string(),
+    url: v.string(),
+    transport: mcpTransport,
+    /** Preset it was added from ("github", "linear", "context7"), if any. */
+    preset: v.optional(v.string()),
+    /** JSON of the request headers, `v1:<iv>:<ciphertext>:<tag>` from `encryptSecret`. */
+    encryptedHeaders: v.optional(v.string()),
+    /** Header names with the last 4 characters of each value, safe to show. */
+    headerHints: v.array(v.object({ name: v.string(), hint: v.string() })),
+    enabled: v.boolean(),
+    /** "all" projects, or only `projectIds`. */
+    scope: v.union(v.literal("all"), v.literal("projects")),
+    projectIds: v.array(v.id("projects")),
+    /** Ask before running a tool the server doesn't mark read-only. */
+    askBeforeRunning: v.boolean(),
+    /** Tools the user turned off, by the server's tool name. */
+    disabledTools: v.array(v.string()),
+    /** The server's tools as of the last successful connection. */
+    tools: v.optional(v.array(mcpToolInfo)),
+    lastCheckedAt: v.optional(v.number()),
+    /** Why the last connection failed; cleared by the next success. */
+    lastError: v.optional(v.string()),
+    createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_owner", ["ownerId"]),
 
