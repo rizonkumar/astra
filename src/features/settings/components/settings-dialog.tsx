@@ -5,6 +5,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleUserIcon,
+  ChartColumnIcon,
   CpuIcon,
   HardDriveIcon,
   InfoIcon,
@@ -38,6 +39,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { UsageSection } from "@/features/usage/components/usage-section";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +60,7 @@ import { ProvidersSection } from "./providers-section";
 import { ShortcutsSection } from "./shortcuts-section";
 
 const DESCRIPTION =
-  "Appearance, editor, shortcuts, providers, models, the agent and your account.";
+  "Appearance, editor, shortcuts, providers, models, the agent, your account and usage.";
 
 interface SectionInfo {
   id: SettingsSection;
@@ -149,6 +151,14 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         icon: CircleUserIcon,
         keywords: "profile export delete data zip",
         Component: AccountSection,
+      },
+      {
+        id: "usage",
+        label: "Usage",
+        description: "Tokens, estimated cost and your monthly budget.",
+        icon: ChartColumnIcon,
+        keywords: "cost spend tokens billing budget limit price runs",
+        Component: UsageSection,
       },
       {
         id: "about",

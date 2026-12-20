@@ -48,6 +48,7 @@ import {
 } from "@/features/editor/lib/agent-bridge";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
+import { BudgetBanner } from "@/features/usage/components/budget-banner";
 import {
   supportsVision,
   type AvailableModelsResponse,
@@ -478,6 +479,7 @@ export const Composer = ({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
+      <BudgetBanner />
       {pendingQuestions?.questions && (
         <QuestionsCard
           key={pendingQuestions._id}

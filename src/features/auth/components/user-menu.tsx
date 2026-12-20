@@ -1,7 +1,7 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { CompassIcon, MoonIcon, SunIcon } from "lucide-react";
+import { ChartColumnIcon, CompassIcon, MoonIcon, SunIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useReopenGettingStarted } from "@/features/onboarding/components/getting-started";
 import { toggleColorScheme } from "@/features/settings/store/use-appearance";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { useColorScheme } from "@/lib/appearance/runtime";
 
 import { DEV_USER } from "../lib/dev-auth-shared";
@@ -84,6 +85,10 @@ const LocalUserMenu = () => {
           <CompassIcon />
           Getting started
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openSettings("usage")}>
+          <ChartColumnIcon />
+          Usage and cost
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -99,6 +104,11 @@ const ClerkUserMenu = () => {
           label="Getting started"
           labelIcon={<CompassIcon className="size-4" />}
           onClick={openGettingStarted}
+        />
+        <UserButton.Action
+          label="Usage and cost"
+          labelIcon={<ChartColumnIcon className="size-4" />}
+          onClick={() => openSettings("usage")}
         />
       </UserButton.MenuItems>
     </UserButton>

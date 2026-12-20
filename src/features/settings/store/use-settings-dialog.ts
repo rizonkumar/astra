@@ -9,6 +9,7 @@ export type SettingsSection =
   | "local"
   | "agent"
   | "account"
+  | "usage"
   | "about";
 
 interface SettingsDialogState {
