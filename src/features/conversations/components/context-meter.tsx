@@ -1,0 +1,178 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import { useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  getModelLabel,
+  type AvailableModelsResponse,
+} from "@/lib/ai/model-ref";
+import { cn } from "@/lib/utils";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  contextLevel,
+  contextPercent,
+  formatTokens,
+  meterFor,
+} from "../lib/context-meter";
+
+/**
+ * Messages of history a run sends (`CONTEXT_MESSAGES` in the agent run);
+ * older ones are left out, whatever their size.
+ */
+const HISTORY_MESSAGES = 12;
+const CLOSE_DELAY = 150;
+
+const shortLabel = (ref: string) =>
+  getModelLabel(ref)
+    .replace(/:latest$/, "")
+    .replace(/^[\w.-]+\//, "");
+
+const Ring = ({ percent, warn }: { percent: number; warn: boolean }) => {
+  const radius = 6;
+  const length = 2 * Math.PI * radius;
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden className="size-4 -rotate-90">
+      <circle
+        cx="8"
+        cy="8"
+        r={radius}
+        fill="none"
+        strokeWidth="2"
+        className="stroke-border"
+      />
+      <circle
+        cx="8"
+        cy="8"
+        r={radius}
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={length}
+        strokeDashoffset={length * (1 - percent / 100)}
+        className={cn(
+          "transition-[stroke-dashoffset] duration-(--duration-slow)",
+          warn ? "stroke-warning" : "stroke-muted-foreground",
+        )}
+      />
+    </svg>
+  );
+};
+
+interface ContextMeterProps {
+  threadId: Id<"conversations"> | null;
+  modelRef: string;
+  availableModels: AvailableModelsResponse | null | undefined;
+  onNewThread?: () => void;
+}
+
+/**
+ * A 16px ring by the send button showing how full the thread's context was
+ * at its last reply. Hover, focus or tap shows the numbers. Nothing shows
+ * until a reply has recorded them.
+ */
+export const ContextMeter = ({
+  threadId,
+  modelRef,
+  availableModels,
+  onNewThread,
+}: ContextMeterProps) => {
+  const usage = useQuery(
+    api.conversations.threadContext,
+    threadId ? { conversationId: threadId } : "skip",
+  );
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (!threadId || !usage || !(usage.used > 0)) return null;
+
+  const windowOf = (ref: string) =>
+    availableModels?.models.find((model) => model.ref === ref)?.context;
+  const meter = meterFor(usage, modelRef, windowOf);
+  const percent = contextPercent(meter.used, meter.limit);
+  const level = contextLevel(percent);
+  const model = shortLabel(
+    meter.switched ? modelRef : (usage.modelId ?? modelRef),
+  );
+
+  const show = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setOpen(true);
+  };
+  const hide = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setOpen(false), CLOSE_DELAY);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Context: ${percent}% used`}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") show();
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") hide();
+          }}
+          onFocus={(event) => {
+            if (event.currentTarget.matches(":focus-visible")) show();
+          }}
+          onBlur={hide}
+          className="size-7 shrink-0 rounded-full pointer-coarse:size-10"
+        >
+          <Ring percent={percent} warn={level !== "ok"} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onPointerEnter={show}
+        onPointerLeave={hide}
+        className="flex w-auto max-w-72 flex-col gap-1 px-2.5 py-2 text-xs"
+      >
+        <p>
+          <span className="font-medium tabular-nums">{percent}%</span> of
+          context used{" "}
+          <span className="text-muted-foreground tabular-nums">
+            · {formatTokens(meter.used)} of {formatTokens(meter.limit)} tokens ·{" "}
+            {meter.switched ? `for ${model}` : model}
+          </span>
+        </p>
+        <p className="text-muted-foreground">
+          {level === "ok"
+            ? `Each reply reads the last ${HISTORY_MESSAGES} messages; older ones are left out.`
+            : "Start a new thread for a fresh context."}
+        </p>
+        {level === "full" && onNewThread && (
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            className="text-foreground h-auto self-start p-0 text-xs underline underline-offset-2"
+            onClick={() => {
+              setOpen(false);
+              onNewThread();
+            }}
+          >
+            New thread
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+};

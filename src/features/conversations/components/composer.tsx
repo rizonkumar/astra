@@ -94,6 +94,7 @@ import {
   useContextPickerOptions,
   type PickerOption,
 } from "./context-picker";
+import { ContextMeter } from "./context-meter";
 import { ContextRow, type ContextItem } from "./context-row";
 import {
   SlashMenu,
@@ -1107,6 +1108,12 @@ export const Composer = ({
             localModel={modelRef.startsWith("ollama:")}
           />
           <RulesIndicator projectId={projectId} />
+          <ContextMeter
+            threadId={threadId}
+            modelRef={modelRef}
+            availableModels={availableModels}
+            onNewThread={onNewThread}
+          />
           {running && text && (
             <Button
               type="submit"
