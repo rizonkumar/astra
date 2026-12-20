@@ -85,7 +85,10 @@ const PreferredThemeRow = ({
 const IconSample = ({ theme }: { theme: IconThemeId }) => {
   if (theme === "minimal") {
     return (
-      <span aria-hidden className="text-muted-foreground flex gap-1">
+      <span
+        aria-hidden
+        className="text-muted-foreground flex gap-1 max-sm:hidden"
+      >
         <FolderIcon className="size-3.5 stroke-[1.5]" />
         <FileIcon className="size-3.5 stroke-[1.5]" />
         <FileIcon className="size-3.5 stroke-[1.5]" />
@@ -93,7 +96,7 @@ const IconSample = ({ theme }: { theme: IconThemeId }) => {
     );
   }
   return (
-    <span aria-hidden className="flex gap-1">
+    <span aria-hidden className="flex gap-1 max-sm:hidden">
       <FolderTypeIcon folderName="src" iconTheme={theme} className="size-3.5" />
       <FileTypeIcon
         fileName="index.tsx"
@@ -264,6 +267,7 @@ export const AppearanceSection = () => {
             variant="outline"
             size="sm"
             aria-label="Icon theme"
+            className="w-full sm:w-auto"
             value={prefs.iconTheme}
             onValueChange={(value) =>
               value && setPreference("iconTheme", value as IconThemeId)
@@ -273,7 +277,7 @@ export const AppearanceSection = () => {
               <ToggleGroupItem
                 key={theme.id}
                 value={theme.id}
-                className="gap-1.5 px-2.5 text-[13px] font-normal pointer-coarse:h-10"
+                className="flex-1 gap-1.5 px-2.5 text-[13px] font-normal pointer-coarse:h-10"
               >
                 <IconSample theme={theme.id} />
                 {theme.label}
