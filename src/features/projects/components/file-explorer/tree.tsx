@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/context-menu";
 import { useSaveState } from "@/features/editor/hooks/use-editor";
 import { askAgent } from "@/features/editor/lib/agent-bridge";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -170,6 +171,7 @@ const TreeRow = memo(function TreeRow({
   } = useExplorerActions();
   const saveState = useSaveState(item.type === "file" ? item._id : null);
   const addToAgent = useAddToAgent();
+  const aiFeatures = useAiFeatures();
   const [dragging, setDragging] = useState(false);
   const isFolder = item.type === "folder";
   const toggleId = prefix[0]?._id ?? item._id;
@@ -295,7 +297,7 @@ const TreeRow = memo(function TreeRow({
             <ContextMenuShortcut>↵</ContextMenuShortcut>
           </ContextMenuItem>
         )}
-        {!isFolder && (
+        {!isFolder && aiFeatures && (
           <ContextMenuItem onSelect={() => void addToAgent(item._id, path)}>
             Add to agent context
           </ContextMenuItem>

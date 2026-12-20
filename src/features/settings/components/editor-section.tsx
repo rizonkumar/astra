@@ -11,6 +11,8 @@ import {
   AUTOCOMPLETE_DELAY_RANGE,
   FONT_SIZE_RANGE,
   TAB_SIZES,
+  setAiFeatures,
+  useAiFeatures,
   useEditorPreferences,
 } from "@/features/editor/store/use-editor-preferences";
 
@@ -59,9 +61,26 @@ export const EditorSection = () => {
   );
   const { setPreference, togglePreference, stepFontSize, reset } =
     useEditorPreferences.getState();
+  const aiFeatures = useAiFeatures();
 
   return (
     <div className="flex flex-col gap-6">
+      <SettingsGroup title="AI">
+        <SettingsRow
+          label="AI features"
+          description="Autocomplete, quick edit and the agent. Turn off for a plain editor."
+          htmlFor="settings-editor-ai-features"
+          keywords="ai off disable copilot agent autocomplete quick edit chat"
+          inline
+        >
+          <Switch
+            id="settings-editor-ai-features"
+            checked={aiFeatures}
+            onCheckedChange={setAiFeatures}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+
       <SettingsGroup title="Text">
         <SettingsRow
           label="Font size"

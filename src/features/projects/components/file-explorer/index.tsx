@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/empty-state";
 import { BranchExplorerSection } from "@/features/branches/components/branch-explorer-section";
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
@@ -111,6 +112,7 @@ const focusRowWhenRendered = (
 
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const project = useProject(projectId);
+  const aiFeatures = useAiFeatures();
   const rootFiles = useFolderContents({ projectId });
   const { activeTabId } = useEditor(projectId);
   const activeFile = useFile(activeTabId);
@@ -454,7 +456,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                     </Button>
                   }
                 >
-                  No files yet. Drop some here or ask the agent.
+                  {aiFeatures
+                    ? "No files yet. Drop some here or ask the agent."
+                    : "No files yet. Drop some here."}
                 </EmptyState>
               ) : (
                 <div

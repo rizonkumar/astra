@@ -1,6 +1,6 @@
 "use client";
 
-import { Allotment } from "allotment";
+import { Allotment, LayoutPriority } from "allotment";
 import {
   BotIcon,
   CodeIcon,
@@ -24,6 +24,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ConversationSidebar } from "@/features/conversations/components/conversation-sidebar";
 import { EditorPane } from "@/features/editor/components/editor-pane";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { getAction } from "@/features/workbench/actions";
 import { ActivityBar } from "@/features/workbench/components/activity-bar";
@@ -153,6 +154,7 @@ const useShortcutLabel = (id: Parameters<typeof getAction>[0]) =>
  * end of the tab bar (Code) or the preview toolbar, not in a row of their own.
  */
 const WorkspaceControls = () => {
+  const aiFeatures = useAiFeatures();
   const zenShortcut = useShortcutLabel("view.zen");
   const agentShortcut = useShortcutLabel("view.toggleAgent");
   const { showAgent, zen, setShowAgent, setZen, setMainView } =
@@ -181,7 +183,7 @@ const WorkspaceControls = () => {
         >
           {zen ? <ShrinkIcon /> : <ExpandIcon />}
         </IconButton>
-        {!zen && (
+        {!zen && aiFeatures && (
           <IconButton
             label={showAgent ? "Hide agent" : "Show agent"}
             shortcut={agentShortcut}
@@ -201,6 +203,7 @@ const WorkspaceControls = () => {
  * but the editor without touching the remembered panel sizes.
  */
 const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
+  const aiFeatures = useAiFeatures();
   const {
     showAgent,
     showFiles,
@@ -244,13 +247,16 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           onChange={([files, , agent]) =>
             setPaneSizes({
               ...(showFiles && !zen && files > 0 ? { filesSize: files } : {}),
-              ...(showAgent && !zen && agent > 0 ? { agentSize: agent } : {}),
+              ...(showAgent && aiFeatures && !zen && agent > 0
+                ? { agentSize: agent }
+                : {}),
             })
           }
           onVisibleChange={(index, visible) => {
             if (zen) return;
             if (index === 0) setShowFiles(visible);
-            if (index === 2) setShowAgent(visible);
+            // With AI off the agent pane is hidden, not closed by the user.
+            if (index === 2 && aiFeatures) setShowAgent(visible);
           }}
         >
           <Allotment.Pane
@@ -264,7 +270,8 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
               <WorkbenchSidebar projectId={projectId} isDesktop />
             </aside>
           </Allotment.Pane>
-          <Allotment.Pane minSize={360}>
+          {/* Space freed by a closing side panel goes to the editor. */}
+          <Allotment.Pane minSize={360} priority={LayoutPriority.High}>
             <div className="flex size-full flex-col">
               <div className="min-h-0 flex-1">
                 <Allotment
@@ -314,15 +321,20 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             </div>
           </Allotment.Pane>
           <Allotment.Pane
-            visible={showAgent && !zen}
+            visible={showAgent && aiFeatures && !zen}
             snap
             minSize={280}
             maxSize={640}
             preferredSize={agentSize}
           >
-            <aside aria-label="Agent" className="bg-sidebar size-full border-l">
-              <ConversationSidebar projectId={projectId} />
-            </aside>
+            {aiFeatures && (
+              <aside
+                aria-label="Agent"
+                className="bg-sidebar size-full border-l"
+              >
+                <ConversationSidebar projectId={projectId} />
+              </aside>
+            )}
           </Allotment.Pane>
         </Allotment>
       </div>
@@ -338,7 +350,13 @@ const MOBILE_PANES: { value: MobilePane; label: string; icon: LucideIcon }[] = [
 ];
 
 const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
-  const mobilePane = useWorkspaceStore((store) => store.mobilePane);
+  const aiFeatures = useAiFeatures();
+  const savedPane = useWorkspaceStore((store) => store.mobilePane);
+  // With AI off there is no Agent pane: show the code in its place.
+  const mobilePane = !aiFeatures && savedPane === "agent" ? "code" : savedPane;
+  const panes = aiFeatures
+    ? MOBILE_PANES
+    : MOBILE_PANES.filter(({ value }) => value !== "agent");
   const showPanel = useWorkspaceStore((store) => store.showPanel);
   const panelMaximized = useWorkspaceStore((store) => store.panelMaximized);
   const setMobilePane = useWorkspaceStore((store) => store.setMobilePane);
@@ -407,16 +425,21 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
             )}
           </div>
         </Layer>
-        <Layer id="mobile-agent" active={mobilePane === "agent"}>
-          <ConversationSidebar projectId={projectId} />
-        </Layer>
+        {aiFeatures && (
+          <Layer id="mobile-agent" active={mobilePane === "agent"}>
+            <ConversationSidebar projectId={projectId} />
+          </Layer>
+        )}
       </div>
       <nav
         role="tablist"
         aria-label="Workspace panes"
-        className="bg-sidebar grid h-12 shrink-0 grid-cols-4 gap-1 border-t p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        className={cn(
+          "bg-sidebar grid h-12 shrink-0 gap-1 border-t p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]",
+          aiFeatures ? "grid-cols-4" : "grid-cols-3",
+        )}
       >
-        {MOBILE_PANES.map(({ value, label, icon: Icon }) => {
+        {panes.map(({ value, label, icon: Icon }) => {
           const isActive = mobilePane === value;
           return (
             <button
@@ -450,8 +473,9 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
 export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
   const isDesktop = useIsDesktop();
   const hydrated = useWorkspaceStore((store) => store.hydrated);
+  const aiFeatures = useAiFeatures();
 
-  useAskAgentReveal(isDesktop ?? true);
+  useAskAgentReveal(isDesktop ?? true, aiFeatures);
 
   if (isDesktop === null || !hydrated) return <WorkspaceSkeleton />;
 

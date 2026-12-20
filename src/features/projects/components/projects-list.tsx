@@ -25,6 +25,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { agentHref, editorHref } from "@/features/agent/lib/routes";
 import { stackLabel } from "@/features/templates/components/stack-mark";
 import { cn } from "@/lib/utils";
@@ -101,6 +102,7 @@ const ProjectCard = ({
 }: ProjectCardProps) => {
   const router = useRouter();
   const projectHref = useProjectHref();
+  const aiFeatures = useAiFeatures();
   const line = activityLine(activity);
   const updatedAt = Math.max(project.updatedAt, activity?.threadUpdatedAt ?? 0);
 
@@ -156,28 +158,32 @@ const ProjectCard = ({
             </TooltipTrigger>
             <TooltipContent>Open in Editor</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-foreground max-sm:hidden"
-              >
-                <Link
-                  href={agentHref(project._id)}
-                  aria-label={`Open ${project.name} in Agent`}
+          {aiFeatures && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground hover:text-foreground max-sm:hidden"
                 >
-                  <BotIcon />
-                </Link>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Open in Agent</TooltipContent>
-          </Tooltip>
+                  <Link
+                    href={agentHref(project._id)}
+                    aria-label={`Open ${project.name} in Agent`}
+                  >
+                    <BotIcon />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open in Agent</TooltipContent>
+            </Tooltip>
+          )}
           <ProjectRowActions
             projectName={project.name}
             onOpenEditor={() => router.push(editorHref(project._id))}
-            onOpenAgent={() => router.push(agentHref(project._id))}
+            onOpenAgent={
+              aiFeatures ? () => router.push(agentHref(project._id)) : undefined
+            }
             onRename={onRename}
             onDuplicate={onDuplicate}
             onDelete={onDelete}

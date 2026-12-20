@@ -94,7 +94,8 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "Editor",
         description: "Font, indentation and display, saved in this browser.",
         icon: SquareCodeIcon,
-        keywords: "font size tab word wrap minimap line numbers delay",
+        keywords:
+          "font size tab word wrap minimap line numbers delay ai off disable copilot agent autocomplete quick edit plain editor",
         Component: EditorSection,
       },
       {

@@ -13,6 +13,7 @@ import { AGENT_MODES, type AgentMode } from "@/features/conversations/types";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FLINT_RULES_PATH } from "../../../../convex/lib/rules";
 import { useSettingsDialog } from "../store/use-settings-dialog";
+import { AiOffNotice } from "./ai-off-notice";
 import { MyRulesField } from "./my-rules-field";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
@@ -49,6 +50,7 @@ export const AgentSection = () => {
 
   return (
     <div className="flex flex-col gap-6">
+      <AiOffNotice />
       <SettingsGroup title="Behaviour">
         <SettingsRow
           label="Default mode"

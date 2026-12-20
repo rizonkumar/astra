@@ -7,6 +7,7 @@ import {
   FolderOpenIcon,
   PaletteIcon,
   SparklesIcon,
+  ToggleLeftIcon,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
@@ -21,6 +22,11 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { withoutAiWhenOff } from "@/features/editor/lib/ai-features";
+import {
+  setAiFeatures,
+  useAiFeatures,
+} from "@/features/editor/store/use-editor-preferences";
 import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
@@ -51,44 +57,56 @@ export const ProjectsCommandDialog = ({
   const projects = useProjects();
   const modifier = useModifierKey();
   const projectHref = useProjectHref();
+  const aiFeatures = useAiFeatures();
 
   const run = (action: () => void) => {
     onOpenChange(false);
     action();
   };
 
-  const actions = [
-    {
-      label: "New project…",
-      icon: FilePlus2Icon,
-      keys: `${modifier} J`,
-      action: onNewProject,
-    },
-    {
-      label: "Generate from prompt",
-      icon: SparklesIcon,
-      keys: `${modifier} ⇧ J`,
-      action: onGenerate,
-    },
-    {
-      label: "Import from GitHub",
-      icon: FaGithub,
-      keys: `${modifier} I`,
-      action: onImport,
-    },
-    {
-      label: "Open local folder",
-      icon: FolderOpenIcon,
-      keys: `${modifier} ⇧ I`,
-      action: onOpenLocal,
-    },
-    {
-      label: "Preferences: Color Theme",
-      icon: PaletteIcon,
-      keys: "",
-      action: openThemePicker,
-    },
-  ];
+  const actions = withoutAiWhenOff(
+    [
+      {
+        label: "New project…",
+        icon: FilePlus2Icon,
+        keys: `${modifier} J`,
+        action: onNewProject,
+      },
+      {
+        label: "Generate from prompt",
+        icon: SparklesIcon,
+        keys: `${modifier} ⇧ J`,
+        action: onGenerate,
+        ai: true,
+      },
+      {
+        label: "Import from GitHub",
+        icon: FaGithub,
+        keys: `${modifier} I`,
+        action: onImport,
+      },
+      {
+        label: "Open local folder",
+        icon: FolderOpenIcon,
+        keys: `${modifier} ⇧ I`,
+        action: onOpenLocal,
+      },
+      {
+        label: "Preferences: Color Theme",
+        icon: PaletteIcon,
+        keys: "",
+        action: openThemePicker,
+      },
+      {
+        label: aiFeatures ? "Turn off AI features" : "Turn on AI features",
+        icon: ToggleLeftIcon,
+        keys: "",
+        action: () => setAiFeatures(!aiFeatures),
+        keywords: ["ai", "disable", "copilot", "agent", "autocomplete"],
+      },
+    ],
+    aiFeatures,
+  );
 
   return (
     <CommandDialog
@@ -123,8 +141,13 @@ export const ProjectsCommandDialog = ({
         ) : null}
         <CommandSeparator />
         <CommandGroup heading="Actions">
-          {actions.map(({ label, icon: Icon, keys, action }) => (
-            <CommandItem key={label} value={label} onSelect={() => run(action)}>
+          {actions.map(({ label, icon: Icon, keys, action, keywords }) => (
+            <CommandItem
+              key={label}
+              value={label}
+              keywords={keywords}
+              onSelect={() => run(action)}
+            >
               <Icon className="text-muted-foreground size-4" />
               {label}
               {keys && (

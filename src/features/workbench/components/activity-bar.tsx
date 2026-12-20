@@ -8,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useLatestRun } from "@/features/projects/components/workspace/use-latest-run";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
@@ -80,7 +81,8 @@ const ActivityItem = ({
 
 /**
  * VS Code-style 44px rail. Views switch the sidebar (clicking the open one
- * collapses it, like ⌘B); Agent toggles the agent panel. The open view's
+ * collapses it, like ⌘B); Agent toggles the agent panel (hidden while AI
+ * features are off). The open view's
  * icon sits on a filled rounded square.
  */
 export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
@@ -92,6 +94,7 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const setShowFiles = useWorkspaceStore((store) => store.setShowFiles);
   const setShowAgent = useWorkspaceStore((store) => store.setShowAgent);
   const latestRun = useLatestRun(projectId);
+  const aiFeatures = useAiFeatures();
   const sourceControl = useSourceControlSummary(projectId);
 
   const selectView = (value: SidebarView) => {
@@ -138,19 +141,21 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
           );
         })}
       </div>
-      <ActivityItem
-        label={withCount(
-          showAgent ? "Hide agent" : "Show agent",
-          latestRun.changedCount,
-        )}
-        action="view.toggleAgent"
-        isActive={showAgent}
-        aria-pressed={showAgent}
-        onClick={() => setShowAgent(!showAgent)}
-        badge={<Badge count={latestRun.changedCount} />}
-      >
-        <BotIcon className={cn("size-5", latestRun.running && "text-ai")} />
-      </ActivityItem>
+      {aiFeatures && (
+        <ActivityItem
+          label={withCount(
+            showAgent ? "Hide agent" : "Show agent",
+            latestRun.changedCount,
+          )}
+          action="view.toggleAgent"
+          isActive={showAgent}
+          aria-pressed={showAgent}
+          onClick={() => setShowAgent(!showAgent)}
+          badge={<Badge count={latestRun.changedCount} />}
+        >
+          <BotIcon className={cn("size-5", latestRun.running && "text-ai")} />
+        </ActivityItem>
+      )}
       <div className="mt-auto">
         <ActivityItem
           label="Keyboard shortcuts"

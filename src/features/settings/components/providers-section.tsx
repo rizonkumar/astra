@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
 import { useModelPreferences } from "../store/use-model-preferences";
+import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
 import {
   OllamaUrlForm,
@@ -710,6 +711,7 @@ export const ProvidersSection = () => {
 
   return (
     <div ref={layoutRef} className="flex flex-col gap-4">
+      <AiOffNotice />
       <div className="flex min-h-7 items-center justify-between gap-3">
         <p className="text-muted-foreground text-[13px] tabular-nums">
           {data ? (

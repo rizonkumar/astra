@@ -27,7 +27,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { EditorBranchItem } from "@/features/branches/components/editor-branch-item";
-import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import {
+  useAiFeatures,
+  useEditorPreferences,
+} from "@/features/editor/store/use-editor-preferences";
 import { FolderSyncStatusItem } from "@/features/folder-sync/components/folder-sync-status";
 
 import { getLanguage } from "@/features/editor/extensions/languages";
@@ -294,11 +297,13 @@ const UsageMeter = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
 };
 
-/** 24px bar under the IDE: branch, save state, cursor, language, usage, autocomplete and model. */
+/**
+ * 24px bar under the IDE: branch, save state, cursor, language, and (while AI
+ * features are on) usage, autocomplete and model.
+ */
 export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
-  const { chatModel, autocompleteEnabled, setAutocompleteEnabled, isLoading } =
-    useAiSettings();
+  const aiFeatures = useAiFeatures();
 
   return (
     <footer
@@ -319,36 +324,47 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       <div className="flex min-w-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} />}
         <EditorPreferencesButton />
-        <UsageMeter projectId={projectId} />
-        <StatusButton
-          aria-pressed={autocompleteEnabled}
-          disabled={isLoading}
-          onClick={() => void setAutocompleteEnabled(!autocompleteEnabled)}
-          title={`AI autocomplete is ${autocompleteEnabled ? "on" : "off"}: click to toggle`}
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "size-1.5 rounded-full",
-              autocompleteEnabled ? "bg-ai" : "border-muted-foreground border",
-            )}
-          />
-          <span className="hidden sm:inline">Autocomplete</span>
-          <span className="sm:hidden">AC</span>
-          {autocompleteEnabled ? " on" : " off"}
-        </StatusButton>
-        <StatusButton
-          onClick={() => openSettings("models")}
-          title="Agent model: change in Settings"
-          className="max-w-48"
-        >
-          <SparklesIcon className="text-ai size-3 shrink-0" />
-          <span className="truncate">
-            {/* Ollama's ":latest" tag says nothing, as in the model picker. */}
-            {getModelLabel(chatModel).replace(/:latest$/, "")}
-          </span>
-        </StatusButton>
+        {aiFeatures && <AiStatusItems projectId={projectId} />}
       </div>
     </footer>
+  );
+};
+
+/** Latest run usage, the autocomplete toggle and the agent model. */
+const AiStatusItems = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { chatModel, autocompleteEnabled, setAutocompleteEnabled, isLoading } =
+    useAiSettings();
+  return (
+    <>
+      <UsageMeter projectId={projectId} />
+      <StatusButton
+        aria-pressed={autocompleteEnabled}
+        disabled={isLoading}
+        onClick={() => void setAutocompleteEnabled(!autocompleteEnabled)}
+        title={`AI autocomplete is ${autocompleteEnabled ? "on" : "off"}: click to toggle`}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "size-1.5 rounded-full",
+            autocompleteEnabled ? "bg-ai" : "border-muted-foreground border",
+          )}
+        />
+        <span className="hidden sm:inline">Autocomplete</span>
+        <span className="sm:hidden">AC</span>
+        {autocompleteEnabled ? " on" : " off"}
+      </StatusButton>
+      <StatusButton
+        onClick={() => openSettings("models")}
+        title="Agent model: change in Settings"
+        className="max-w-48"
+      >
+        <SparklesIcon className="text-ai size-3 shrink-0" />
+        <span className="truncate">
+          {/* Ollama's ":latest" tag says nothing, as in the model picker. */}
+          {getModelLabel(chatModel).replace(/:latest$/, "")}
+        </span>
+      </StatusButton>
+    </>
   );
 };

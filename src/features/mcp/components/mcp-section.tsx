@@ -34,6 +34,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { AiOffNotice } from "@/features/settings/components/ai-off-notice";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -524,6 +525,7 @@ export const McpSection = () => {
 
   return (
     <div className="flex flex-col gap-4">
+      <AiOffNotice />
       <div className="flex min-h-8 items-center justify-between gap-3">
         <p className="text-muted-foreground text-[13px] leading-relaxed">
           Flint connects to them from its server, never from your browser.

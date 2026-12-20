@@ -17,6 +17,7 @@ import {
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { DeployButton } from "@/features/deploy/components/deploy-button";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
@@ -140,6 +141,7 @@ interface NavbarProps {
  */
 export const Navbar = ({ projectId }: NavbarProps) => {
   const project = useProject(projectId);
+  const aiFeatures = useAiFeatures();
 
   return (
     <nav
@@ -177,9 +179,11 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       <div className="ml-auto flex items-center gap-0.5">
         <DeployButton projectId={projectId} />
         <SharePopover projectId={projectId} />
-        <span className="mr-1">
-          <LayoutSwitch projectId={projectId} current="editor" />
-        </span>
+        {aiFeatures && (
+          <span className="mr-1">
+            <LayoutSwitch projectId={projectId} current="editor" />
+          </span>
+        )}
         <ThemeToggle className={cn(NAV_ICON, "max-sm:hidden")} />
         <SettingsButton className={NAV_ICON} />
         <Tooltip>

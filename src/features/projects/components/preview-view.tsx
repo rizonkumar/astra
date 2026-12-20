@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/tooltip";
 import { PreviewBranchNote } from "@/features/branches/components/preview-branch-note";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
@@ -80,18 +81,20 @@ const PreviewMessage = ({
   </EmptyState>
 );
 
+/** Hidden while AI features are off. */
 const FixWithAgentButton = ({
   issue,
   size,
 }: {
   issue: PreviewIssue;
   size: "xs" | "sm";
-}) => (
-  <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
-    <WrenchIcon strokeWidth={1.5} />
-    Fix with agent
-  </Button>
-);
+}) =>
+  useAiFeatures() ? (
+    <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
+      <WrenchIcon strokeWidth={1.5} />
+      Fix with agent
+    </Button>
+  ) : null;
 
 interface PreviewViewProps {
   projectId: Id<"projects">;

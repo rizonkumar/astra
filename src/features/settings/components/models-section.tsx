@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import type { ModelPurpose } from "@/lib/ai/model-ref";
 
 import { useAiSettings } from "../hooks/use-ai-settings";
+import { AiOffNotice } from "./ai-off-notice";
 import { ModelPicker } from "./model-picker";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
@@ -25,6 +26,7 @@ export const ModelsSection = () => {
 
   return (
     <div className="flex flex-col gap-6">
+      <AiOffNotice />
       <SettingsGroup title="Agent">
         <SettingsRow
           label="Chat model"

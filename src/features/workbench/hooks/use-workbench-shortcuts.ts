@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 
+import { withoutAiWhenOff } from "@/features/editor/lib/ai-features";
 import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
+import { aiFeaturesOn } from "@/features/editor/store/use-editor-preferences";
 import {
   isApplePlatform,
   matchesKeybinding,
@@ -28,9 +30,12 @@ const DISPATCHED = ACTIONS.filter(
 const isTextField = (element: Element) =>
   element.matches("input, textarea, select, [contenteditable='true']");
 
-/** Actions with their binding in effect now (the user's, else the default). */
+/**
+ * Actions with their binding in effect now (the user's, else the default).
+ * AI actions have no key while AI features are off, so it reaches the page.
+ */
 const boundActions = () =>
-  DISPATCHED.flatMap((action) => {
+  withoutAiWhenOff(DISPATCHED, aiFeaturesOn()).flatMap((action) => {
     const binding = getKeybinding(action.id);
     return binding ? [[action, binding] as [WorkbenchAction, Keybinding]] : [];
   });
@@ -76,6 +81,7 @@ export const useWorkbenchShortcuts = (context: ActionContext) => {
       const inEditor = Boolean(target?.closest(".cm-editor"));
       const editorSelection = getActiveEditorView()?.state.selection.main;
       if (
+        aiFeaturesOn() &&
         inEditor &&
         editorSelection &&
         !editorSelection.empty &&

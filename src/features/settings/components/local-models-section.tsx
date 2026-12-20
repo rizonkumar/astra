@@ -13,6 +13,7 @@ import type { OllamaConnection } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
+import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
 import { SettingsGroup } from "./settings-row";
 
@@ -201,6 +202,7 @@ export const LocalModelsSection = () => {
 
   return (
     <div className="flex flex-col gap-6">
+      <AiOffNotice />
       <SettingsGroup title="Server">
         <div className="min-h-[5.5rem] px-4 py-3">
           {!settingsLoading && (

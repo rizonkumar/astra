@@ -30,6 +30,7 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import {
@@ -314,13 +315,14 @@ const AgentCommandIndicator = ({
 };
 
 const FixIssueButton = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const aiFeatures = useAiFeatures();
   const runtime = getSharedRuntime(projectId);
   const { issue } = useSyncExternalStore(
     runtime.subscribe,
     runtime.getSnapshot,
     runtime.getSnapshot,
   );
-  if (!issue) return null;
+  if (!issue || !aiFeatures) return null;
   return (
     <Button variant="outline" size="xs" onClick={() => askAgentToFix(issue)}>
       <WrenchIcon strokeWidth={1.5} />

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -9,6 +10,11 @@ export interface EditorPreferences {
   lineNumbers: boolean;
   /** Pause after typing before AI autocomplete asks for a suggestion. */
   autocompleteDelay: number;
+  /**
+   * Autocomplete, quick edit and the agent. Off makes Flint a plain code
+   * editor (like VS Code's `chat.disableAIFeatures`).
+   */
+  aiFeatures: boolean;
 }
 
 export const FONT_SIZE_RANGE = { min: 10, max: 24 } as const;
@@ -26,6 +32,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   minimap: true,
   lineNumbers: true,
   autocompleteDelay: 350,
+  aiFeatures: true,
 };
 
 type BooleanPreference = {
@@ -66,7 +73,12 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
                   FONT_SIZE_RANGE.max,
                 ),
         })),
-      reset: () => set(DEFAULT_EDITOR_PREFERENCES),
+      // The AI switch is not an editor look: resetting the editor keeps it.
+      reset: () =>
+        set((store) => ({
+          ...DEFAULT_EDITOR_PREFERENCES,
+          aiFeatures: store.aiFeatures,
+        })),
     }),
     {
       name: "flint-editor-preferences",
@@ -78,6 +90,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimap,
         lineNumbers,
         autocompleteDelay,
+        aiFeatures,
       }) => ({
         fontSize,
         tabSize,
@@ -85,8 +98,29 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimap,
         lineNumbers,
         autocompleteDelay,
+        aiFeatures,
       }),
       skipHydration: true,
     },
   ),
 );
+
+/** Whether AI features are on now, for code outside React. */
+export const aiFeaturesOn = () => useEditorPreferences.getState().aiFeatures;
+
+/** Turns AI features (autocomplete, quick edit, the agent) on or off. */
+export const setAiFeatures = (on: boolean) =>
+  useEditorPreferences.getState().setPreference("aiFeatures", on);
+
+/**
+ * Whether AI features are on, re-rendering when the switch changes. Loads the
+ * saved value on any page (the editor preferences otherwise load with the IDE).
+ */
+export const useAiFeatures = () => {
+  useEffect(() => {
+    if (!useEditorPreferences.persist.hasHydrated()) {
+      void useEditorPreferences.persist.rehydrate();
+    }
+  }, []);
+  return useEditorPreferences((store) => store.aiFeatures);
+};

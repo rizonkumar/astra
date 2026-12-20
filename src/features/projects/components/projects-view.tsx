@@ -43,6 +43,7 @@ import {
 import { StackMark } from "@/features/templates/components/stack-mark";
 import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
 import { StarterStrip } from "@/features/templates/components/starter-gallery";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
   CommandKbd,
   useShortcutText,
@@ -97,6 +98,9 @@ export const ProjectsView = () => {
   const dragDepth = useRef(0);
   const importer = useLocalImport();
   const projects = useProjects();
+  // With AI off: no prompt, no "Generate", no model and layout onboarding.
+  const aiFeatures = useAiFeatures();
+  const openGenerate = aiFeatures ? () => setOpenDialog("generate") : undefined;
   const gettingStarted = useGettingStarted(projects?.length);
 
   const dialogProps = (name: DialogName) => ({
@@ -118,7 +122,10 @@ export const ProjectsView = () => {
       run: () =>
         setOpenDialog((current) => (current === "command" ? null : "command")),
     },
-    { id: "dashboard.generate", run: () => setOpenDialog("generate") },
+    {
+      id: "dashboard.generate",
+      run: () => openGenerate?.(),
+    },
     { id: "dashboard.newProject", run: () => setOpenDialog("new") },
     { id: "dashboard.openFolder", run: () => setOpenDialog("local") },
     { id: "dashboard.import", run: () => setOpenDialog("import") },
@@ -198,7 +205,7 @@ export const ProjectsView = () => {
       </header>
 
       <main className="mx-auto flex max-w-5xl flex-col gap-10 px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
-        {gettingStarted.visible && (
+        {gettingStarted.visible && aiFeatures && (
           <GettingStarted
             onDismiss={gettingStarted.dismiss}
             projectCount={projects?.length ?? 0}
@@ -293,15 +300,17 @@ export const ProjectsView = () => {
                         {shortcuts["dashboard.newProject"]}
                       </DropdownMenuShortcut>
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => setOpenDialog("generate")}
-                    >
-                      <SparklesIcon />
-                      Generate from prompt
-                      <DropdownMenuShortcut>
-                        {shortcuts["dashboard.generate"]}
-                      </DropdownMenuShortcut>
-                    </DropdownMenuItem>
+                    {aiFeatures && (
+                      <DropdownMenuItem
+                        onSelect={() => setOpenDialog("generate")}
+                      >
+                        <SparklesIcon />
+                        Generate from prompt
+                        <DropdownMenuShortcut>
+                          {shortcuts["dashboard.generate"]}
+                        </DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
                       <FolderOpenIcon />
@@ -336,11 +345,13 @@ export const ProjectsView = () => {
             </div>
           </div>
 
-          <DashboardPrompt
-            onOpenLocal={() => setOpenDialog("local")}
-            onImport={() => setOpenDialog("import")}
-            onStarter={openStarter}
-          />
+          {aiFeatures && (
+            <DashboardPrompt
+              onOpenLocal={() => setOpenDialog("local")}
+              onImport={() => setOpenDialog("import")}
+              onStarter={openStarter}
+            />
+          )}
         </section>
 
         <section
@@ -355,7 +366,7 @@ export const ProjectsView = () => {
 
         <ProjectsList
           onOpenLocal={() => setOpenDialog("local")}
-          onboarding={gettingStarted.visible !== false}
+          onboarding={aiFeatures && gettingStarted.visible !== false}
         />
       </main>
 
@@ -386,11 +397,11 @@ export const ProjectsView = () => {
       <StartProjectDialog
         {...dialogProps("new")}
         initialChoice={starter}
-        onGenerate={() => setOpenDialog("generate")}
+        onGenerate={openGenerate}
         onImport={() => setOpenDialog("import")}
         onOpenLocal={() => setOpenDialog("local")}
       />
-      <NewProjectDialog {...dialogProps("generate")} />
+      {aiFeatures && <NewProjectDialog {...dialogProps("generate")} />}
       <ImportGithubDialog
         {...dialogProps("import")}
         onOpenLocal={() => setOpenDialog("local")}

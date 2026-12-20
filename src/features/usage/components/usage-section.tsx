@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentHref } from "@/features/agent/lib/routes";
 import { SegmentedControl } from "@/features/conversations/components/segmented-control";
+import { AiOffNotice } from "@/features/settings/components/ai-off-notice";
 import { SettingsGroup } from "@/features/settings/components/settings-row";
 import { useSettingsDialog } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
@@ -816,6 +817,7 @@ export const UsageSection = () => {
 
   return (
     <div className="flex flex-col gap-6">
+      <AiOffNotice />
       <SegmentedControl
         label="Date range"
         value={range}

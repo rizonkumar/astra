@@ -2,11 +2,19 @@ import { toast } from "sonner";
 
 import { requestAgentFocus } from "@/features/editor/lib/agent-bridge";
 import {
+  withoutAiWhenOff,
+  type MaybeAi,
+} from "@/features/editor/lib/ai-features";
+import {
   getActiveEditorView,
   revealInEditor,
   runEditorCommand,
 } from "@/features/editor/lib/editor-bridge";
-import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import {
+  aiFeaturesOn,
+  setAiFeatures,
+  useEditorPreferences,
+} from "@/features/editor/store/use-editor-preferences";
 import {
   getTabState,
   useEditorStore,
@@ -46,7 +54,7 @@ export interface ActionContext {
 export type ActionCategory =
   "General" | "File" | "View" | "Editor" | "Agent" | "Theme";
 
-export interface WorkbenchAction {
+export interface WorkbenchAction extends MaybeAi {
   id: string;
   label: string;
   category: ActionCategory;
@@ -94,6 +102,16 @@ const selectedText = () => {
   return text && text.length <= 200 && !text.includes("\n") ? text : undefined;
 };
 
+const AI_SWITCH_KEYWORDS = [
+  "ai",
+  "disable",
+  "enable",
+  "copilot",
+  "agent",
+  "autocomplete",
+  "plain editor",
+];
+
 /**
  * Every IDE command, its label and its key. The command palette, the keyboard
  * shortcut handler and the shortcuts sheet all read this one list.
@@ -137,6 +155,7 @@ const ACTION_LIST = [
     id: "workbench.agentLayout",
     label: "Switch to Agent layout",
     category: "General",
+    ai: true,
     keywords: ["agent workspace", "threads"],
     run: ({ projectId, navigate }) => navigate(`/agent/${projectId}`),
   },
@@ -146,6 +165,28 @@ const ACTION_LIST = [
     category: "General",
     keywords: ["publish", "vercel", "netlify", "hosting", "ship"],
     run: ({ projectId }) => openDeployDialog(projectId),
+  },
+  {
+    id: "workbench.turnOffAi",
+    label: "Turn off AI features",
+    category: "General",
+    keywords: AI_SWITCH_KEYWORDS,
+    isEnabled: () => aiFeaturesOn(),
+    run: () => {
+      setAiFeatures(false);
+      toast("AI features are off", {
+        description:
+          "Turn them on in the command palette or Settings → Editor.",
+      });
+    },
+  },
+  {
+    id: "workbench.turnOnAi",
+    label: "Turn on AI features",
+    category: "General",
+    keywords: AI_SWITCH_KEYWORDS,
+    isEnabled: () => !aiFeaturesOn(),
+    run: () => setAiFeatures(true),
   },
   {
     id: "file.syncToFolder",
@@ -310,6 +351,7 @@ const ACTION_LIST = [
     id: "view.toggleAgent",
     label: "Toggle agent panel",
     category: "View",
+    ai: true,
     keybinding: { key: "B", mod: true, alt: true },
     run: ({ isDesktop }) => {
       const store = workspace();
@@ -416,6 +458,7 @@ const ACTION_LIST = [
     id: "editor.quickEdit",
     label: "Edit selection with AI",
     category: "Editor",
+    ai: true,
     keybinding: { key: "K", mod: true },
     keyHandledElsewhere: true,
   },
@@ -524,6 +567,7 @@ const ACTION_LIST = [
     label: "Ask the agent",
     category: "Agent",
     keybinding: { key: "L", mod: true },
+    ai: true,
     propagate: true,
     keywords: ["chat", "ai"],
     run: ({ isDesktop }) => {
@@ -536,6 +580,7 @@ const ACTION_LIST = [
     label: "Create rules file",
     category: "Agent",
     keywords: ["flint rules", "instructions", "agents.md", "conventions"],
+    ai: true,
     run: ({ createRulesFile }) => void createRulesFile(),
   },
   {
@@ -581,13 +626,14 @@ export const ACTION_CATEGORIES: readonly ActionCategory[] = [
   "Theme",
 ];
 
-/** Actions the palette can run right now. */
+/** Actions the palette can run right now (none that need AI while it is off). */
 export const runnableActions = (context: ActionContext): WorkbenchAction[] =>
-  ACTIONS.filter(
+  withoutAiWhenOff(ACTIONS, aiFeaturesOn()).filter(
     (action) => action.run && (action.isEnabled?.(context) ?? true),
   );
 
 export const runAction = (action: WorkbenchAction, context: ActionContext) => {
   if (action.isEnabled?.(context) === false) return;
+  if (action.ai && !aiFeaturesOn()) return;
   action.run?.(context);
 };

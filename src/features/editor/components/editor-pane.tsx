@@ -16,7 +16,6 @@ import {
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
-import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 
@@ -31,6 +30,8 @@ import {
 } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
 import { takeRevealFirstChange, useFileReview } from "../hooks/use-file-review";
+import { withoutAiWhenOff } from "../lib/ai-features";
+import { useAiFeatures } from "../store/use-editor-preferences";
 import { gotoHunk } from "../extensions/review";
 import { hasPendingSaves } from "../lib/autosave";
 import { getEditorView, setFocusedEditorGroup } from "../lib/editor-bridge";
@@ -132,29 +133,34 @@ const NoFileOpen = ({
 }: {
   projectId: Id<"projects">;
   group: GroupIndex;
-}) => (
-  <div className="flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
-    <div className="flex flex-col gap-1.5">
-      <h2 className="font-display text-xl font-semibold tracking-tight">
-        No file open
-      </h2>
-      <p className="text-muted-foreground text-[13px]">
-        Pick a file from the tree, or ask the agent to write one.
-      </p>
+}) => {
+  const aiFeatures = useAiFeatures();
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="font-display text-xl font-semibold tracking-tight">
+          No file open
+        </h2>
+        <p className="text-muted-foreground text-[13px]">
+          {aiFeatures
+            ? "Pick a file from the tree, or ask the agent to write one."
+            : "Pick a file from the tree."}
+        </p>
+      </div>
+      <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] pointer-coarse:hidden">
+        {withoutAiWhenOff(SHORTCUTS, aiFeatures).map(({ id, label }) => (
+          <div key={id} className="contents">
+            <dt className="text-muted-foreground text-left">{label}</dt>
+            <dd className="justify-self-end">
+              <CommandKbd id={id} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <RecentFiles projectId={projectId} group={group} />
     </div>
-    <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] pointer-coarse:hidden">
-      {SHORTCUTS.map(({ id, label }) => (
-        <div key={id} className="contents">
-          <dt className="text-muted-foreground text-left">{label}</dt>
-          <dd className="justify-self-end">
-            <CommandKbd id={id} />
-          </dd>
-        </div>
-      ))}
-    </dl>
-    <RecentFiles projectId={projectId} group={group} />
-  </div>
-);
+  );
+};
 
 const EditorSkeleton = () => (
   <div
@@ -190,7 +196,9 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   );
   const file = branchId ? branchFile : mainFile;
   const saveState = useSaveState(fileId);
-  const { autocompleteEnabled } = useAiSettings();
+  // Read straight from settings: the full AI settings hook also lists models.
+  const autocompleteEnabled =
+    useQuery(api.settings.get)?.autocompleteEnabled ?? true;
   const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
   const { review, source, handlersRef, summary } = useFileReview(

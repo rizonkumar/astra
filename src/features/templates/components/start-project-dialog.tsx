@@ -73,7 +73,8 @@ const OptionCard = ({
 interface StartProjectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onGenerate: () => void;
+  /** Omitted while AI features are off: no "From a prompt". */
+  onGenerate?: () => void;
   onImport: () => void;
   onOpenLocal?: () => void;
   /** Preselected starter, e.g. from a gallery card. */
@@ -195,16 +196,18 @@ export const StartProjectDialog = ({
 
           <DialogFooter className="gap-2 sm:items-center">
             <div className="flex flex-wrap gap-1 sm:mr-auto">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isCreating}
-                onClick={() => switchTo(onGenerate)}
-              >
-                <SparklesIcon />
-                From a prompt
-              </Button>
+              {onGenerate && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isCreating}
+                  onClick={() => switchTo(onGenerate)}
+                >
+                  <SparklesIcon />
+                  From a prompt
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"

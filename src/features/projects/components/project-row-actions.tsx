@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 interface ProjectRowActionsProps {
   projectName: string;
   onOpenEditor: () => void;
-  onOpenAgent: () => void;
+  /** Omitted while AI features are off (no Agent layout). */
+  onOpenAgent?: () => void;
   onRename: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -55,10 +56,12 @@ export const ProjectRowActions = ({
         <CodeXmlIcon />
         Open in Editor
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={onOpenAgent}>
-        <BotIcon />
-        Open in Agent
-      </DropdownMenuItem>
+      {onOpenAgent && (
+        <DropdownMenuItem onSelect={onOpenAgent}>
+          <BotIcon />
+          Open in Agent
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={onRename}>
         <PencilIcon />

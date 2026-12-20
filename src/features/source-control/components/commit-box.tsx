@@ -12,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { cn } from "@/lib/utils";
 
 interface CommitBoxProps {
@@ -33,7 +34,7 @@ const isMac = () =>
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** Message box with AI "Generate" and Commit & Push (⌘↵). */
+/** Message box with AI "Generate" (while AI features are on) and Commit & Push (⌘↵). */
 export const CommitBox = ({
   message,
   aiWritten,
@@ -47,6 +48,7 @@ export const CommitBox = ({
   onCommit,
 }: CommitBoxProps) => {
   const fieldId = useId();
+  const aiFeatures = useAiFeatures();
   const canCommit =
     stagedCount > 0 && message.trim().length > 0 && !busy && !committing;
   const shortcut = isMac() ? "⌘↵" : "Ctrl↵";
@@ -78,26 +80,35 @@ export const CommitBox = ({
             }
           }}
           className={cn(
-            "max-h-48 min-h-18 resize-none pr-9 font-mono text-xs",
+            "max-h-48 min-h-18 resize-none font-mono text-xs",
+            aiFeatures && "pr-9",
             aiWritten && "text-ai",
           )}
         />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="text-ai hover:text-ai absolute top-1.5 right-1.5"
-              aria-label="Generate commit message with AI"
-              disabled={generating || stagedCount === 0}
-              onClick={onGenerate}
-            >
-              {generating ? <Spinner className="size-3.5" /> : <SparklesIcon />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Generate message from staged changes</TooltipContent>
-        </Tooltip>
+        {aiFeatures && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="text-ai hover:text-ai absolute top-1.5 right-1.5"
+                aria-label="Generate commit message with AI"
+                disabled={generating || stagedCount === 0}
+                onClick={onGenerate}
+              >
+                {generating ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <SparklesIcon />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Generate message from staged changes
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
       {aiWritten && (
         <p id={`${fieldId}-ai`} className="text-ai text-[11px]">

@@ -58,17 +58,22 @@ interface CodeEditorProps {
   reviewHandlers?: { current: ReviewHandlers | null };
 }
 
+/** Quick edit, the selection actions and autocomplete; none when AI is off. */
 const aiExtensions = (
   fileName: string,
+  aiFeatures: boolean,
   autocompleteEnabled: boolean,
   autocompleteDelay: number,
-) => [
-  quickEdit(fileName),
-  selectionTooltip(fileName),
-  autocompleteEnabled
-    ? [suggestion(fileName, autocompleteDelay), nextEdit]
-    : [],
-];
+) =>
+  aiFeatures
+    ? [
+        quickEdit(fileName),
+        selectionTooltip(fileName),
+        autocompleteEnabled
+          ? [suggestion(fileName, autocompleteDelay), nextEdit]
+          : [],
+      ]
+    : [];
 
 const selectPreferences = ({
   fontSize,
@@ -77,6 +82,7 @@ const selectPreferences = ({
   minimap,
   lineNumbers,
   autocompleteDelay,
+  aiFeatures,
 }: EditorPreferences): EditorPreferences => ({
   fontSize,
   tabSize,
@@ -84,6 +90,7 @@ const selectPreferences = ({
   minimap,
   lineNumbers,
   autocompleteDelay,
+  aiFeatures,
 });
 
 const remoteEdit = [
@@ -126,7 +133,7 @@ export const CodeEditor = ({
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
-  const { autocompleteDelay } = preferences;
+  const { autocompleteDelay, aiFeatures } = preferences;
   /** The file's text with its own line endings (the editor's is LF). */
   const rawRef = useRef("");
   /** The file before the agent run under review, if any. */
@@ -179,7 +186,14 @@ export const CodeEditor = ({
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
-          ai.of(aiExtensions(fileName, autocompleteEnabled, autocompleteDelay)),
+          ai.of(
+            aiExtensions(
+              fileName,
+              aiFeatures,
+              autocompleteEnabled,
+              autocompleteDelay,
+            ),
+          ),
           review(reviewHandlers ?? { current: null }),
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
@@ -249,10 +263,15 @@ export const CodeEditor = ({
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: compartments.current.ai.reconfigure(
-        aiExtensions(fileName, autocompleteEnabled, autocompleteDelay),
+        aiExtensions(
+          fileName,
+          aiFeatures,
+          autocompleteEnabled,
+          autocompleteDelay,
+        ),
       ),
     });
-  }, [fileName, autocompleteEnabled, autocompleteDelay]);
+  }, [fileName, aiFeatures, autocompleteEnabled, autocompleteDelay]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
