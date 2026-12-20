@@ -343,7 +343,10 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
           className="max-w-48"
         >
           <SparklesIcon className="text-ai size-3 shrink-0" />
-          <span className="truncate">{getModelLabel(chatModel)}</span>
+          <span className="truncate">
+            {/* Ollama's ":latest" tag says nothing, as in the model picker. */}
+            {getModelLabel(chatModel).replace(/:latest$/, "")}
+          </span>
         </StatusButton>
       </div>
     </footer>
