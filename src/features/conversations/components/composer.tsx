@@ -77,7 +77,11 @@ import {
   type MessageAttachment,
   type MessageContext,
 } from "../types";
-import { ComposerImages, VisionWarning } from "./composer-attachments";
+import {
+  ComposerImages,
+  ToolsWarning,
+  VisionWarning,
+} from "./composer-attachments";
 import { ContextChip, snippetLabel } from "./context-chip";
 import { QuestionsCard } from "./questions-card";
 
@@ -139,6 +143,19 @@ const pickVisionModel = (models: AvailableModelsResponse | null) => {
   if (!models) return null;
   const usable = models.models.filter(
     (model) => model.available && model.vision,
+  );
+  return (
+    usable.find((model) => model.ref === models.defaults.chat)?.ref ??
+    usable[0]?.ref ??
+    null
+  );
+};
+
+/** The server's default chat model if it can call tools, else the first available one that can. */
+const pickToolModel = (models: AvailableModelsResponse | null) => {
+  if (!models) return null;
+  const usable = models.models.filter(
+    (model) => model.available && model.tools !== false,
   );
   return (
     usable.find((model) => model.ref === models.defaults.chat)?.ref ??
@@ -304,11 +321,17 @@ export const Composer = ({
 
   const text = value.trim();
   const visionBlocked = images.images.length > 0 && !supportsVision(modelRef);
+  // Agent and Plan mode work through tools; some local models have none.
+  const toolsBlocked =
+    mode !== "ask" &&
+    availableModels?.models.find((model) => model.ref === modelRef)?.tools ===
+      false;
   const canSend =
     (text.length > 0 || images.images.length > 0) &&
     !sending &&
     !images.uploading &&
-    !visionBlocked;
+    !visionBlocked &&
+    !toolsBlocked;
 
   const updateMention = (next: string, caret: number) => {
     const found = findMention(next, caret);
@@ -632,6 +655,13 @@ export const Composer = ({
           <VisionWarning
             fallbackRef={pickVisionModel(availableModels)}
             onSwitch={onModelChange}
+          />
+        )}
+        {toolsBlocked && (
+          <ToolsWarning
+            fallbackRef={pickToolModel(availableModels)}
+            onSwitch={onModelChange}
+            onAskMode={() => setMode("ask")}
           />
         )}
 
