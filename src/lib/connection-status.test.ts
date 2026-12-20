@@ -48,22 +48,17 @@ describe("connectionNotice", () => {
 });
 
 describe("connectionMessage", () => {
-  it("counts the changes waiting to save", () => {
-    expect(connectionMessage("offline", 0)).toBe(
+  it("says what happened and that edits are kept", () => {
+    expect(connectionMessage("offline")).toBe(
       "You're offline. Edits save when you reconnect.",
     );
-    expect(connectionMessage("offline", 1)).toBe(
-      "You're offline. 1 change will save when you reconnect.",
-    );
-    expect(connectionMessage("reconnecting", 3)).toBe(
-      "Reconnecting to Flint… 3 changes will save when you reconnect.",
-    );
-    expect(connectionMessage("reconnecting", 0)).toBe("Reconnecting to Flint…");
+    expect(connectionMessage("reconnecting")).toMatch(/^Reconnecting/);
+    expect(connectionMessage("unreachable")).toMatch(/Still trying/);
   });
 
   it("never apologises or exclaims", () => {
     for (const notice of ["offline", "reconnecting", "unreachable"] as const) {
-      expect(connectionMessage(notice, 2)).not.toMatch(/!|sorry/i);
+      expect(connectionMessage(notice)).not.toMatch(/!|sorry/i);
     }
   });
 });

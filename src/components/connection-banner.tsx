@@ -33,7 +33,7 @@ const RECOVERED_MS = 2_000;
 
 /**
  * A quiet pill above the status bar when the browser is offline or the
- * Convex connection dropped: what happened, and how many edits are waiting.
+ * Convex connection dropped: what happened, and that edits are kept.
  * Brief drops don't show; when it recovers it says so once, then goes.
  */
 export const ConnectionBanner = () => {
@@ -94,9 +94,7 @@ export const ConnectionBanner = () => {
           <Spinner aria-hidden className="text-muted-foreground size-3.5" />
         )}
         <span className="min-w-0 truncate">
-          {notice
-            ? connectionMessage(notice, state.inflightMutations)
-            : "Back online"}
+          {notice ? connectionMessage(notice) : "Back online"}
         </span>
       </p>
     </div>

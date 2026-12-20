@@ -31,23 +31,17 @@ export const connectionNotice = ({
   return downForMs >= FIRST_CONNECT_GRACE_MS ? "unreachable" : null;
 };
 
-const changes = (count: number) =>
-  count === 1 ? "1 change" : `${count} changes`;
-
-/** The banner's one line. Pending changes are queued by the client and sent on reconnect. */
-export const connectionMessage = (
-  notice: ConnectionNotice,
-  pendingChanges: number,
-): string => {
-  const waiting =
-    pendingChanges > 0
-      ? ` ${changes(pendingChanges)} will save when you reconnect.`
-      : "";
+/**
+ * The banner's one line. Edits made meanwhile are queued by the Convex client
+ * and sent on reconnect. (It can't count them: heartbeats and other
+ * background calls queue the same way.)
+ */
+export const connectionMessage = (notice: ConnectionNotice): string => {
   switch (notice) {
     case "offline":
-      return `You're offline.${waiting || " Edits save when you reconnect."}`;
+      return "You're offline. Edits save when you reconnect.";
     case "reconnecting":
-      return `Reconnecting to Flint…${waiting}`;
+      return "Reconnecting to Flint… Edits save once it's back.";
     case "unreachable":
       return "Can't reach Flint's server. Still trying.";
   }
