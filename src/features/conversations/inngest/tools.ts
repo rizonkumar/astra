@@ -531,7 +531,7 @@ export const queueCommand = async (
 
   if (queued.status === "no_runner") {
     return refuse(
-      'Error: no browser is running this project. Tell the user: "Open the Preview tab so I can run commands." Do not retry until they reply.',
+      'Error: no browser is running this project. Tell the user: "Open this project in Flint (Editor or Agent layout) in a supported browser, such as Chrome, Edge or Firefox, so I can run commands." Do not retry until they reply.',
     );
   }
   if (queued.status === "limit") {

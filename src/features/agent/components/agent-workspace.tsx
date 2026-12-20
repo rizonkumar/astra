@@ -28,6 +28,7 @@ import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
 import { useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
+import { AgentTerminal } from "./agent-terminal";
 import { ChangesPanel } from "./changes-panel";
 
 const NewThreadState = ({
@@ -174,7 +175,8 @@ export const AgentWorkspace = ({
               />
             }
           />
-          <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 sm:px-6 sm:pb-4">
+          <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-1.5 px-3 pb-3 sm:px-6 sm:pb-4">
+            <AgentTerminal key={projectId} projectId={projectId} />
             <Composer
               projectId={projectId}
               density="roomy"

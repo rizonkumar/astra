@@ -33,8 +33,15 @@ const MAX_ISSUE_OUTPUT = 8_000;
 const EXIT_TIMED_OUT = 124;
 const EXIT_NOT_RUNNABLE = 127;
 
+/** `ready`: booted and installed for agent commands, no dev server yet. */
 export type PreviewStatus =
-  "idle" | "booting" | "installing" | "starting" | "running" | "error";
+  | "idle"
+  | "booting"
+  | "installing"
+  | "ready"
+  | "starting"
+  | "running"
+  | "error";
 
 /** A failure the user can hand to the agent ("Fix with agent"). */
 export interface PreviewIssue {
@@ -121,6 +128,8 @@ export class PreviewRuntime implements TerminalSource {
   /** Agent commands run one at a time, in order. */
   private commandQueue: Promise<unknown> = Promise.resolve();
   private lastCommand: string | null = null;
+  /** Whether a boot goes on to the dev server (the Preview pane is open). */
+  private wantsDevServer = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -148,8 +157,29 @@ export class PreviewRuntime implements TerminalSource {
     this.sinks.forEach((sink) => sink.clear());
   };
 
-  /** Boots on first call; afterwards only syncs the latest files. */
+  /**
+   * For the Preview pane: boots on first call (through to the dev server);
+   * afterwards syncs the latest files, and starts the dev server if a
+   * background boot left it off.
+   */
   start = (files: Doc<"files">[]) => {
+    this.wantsDevServer = true;
+    if (this.state.status === "idle") {
+      this.files = files;
+      void this.boot(this.run);
+      return;
+    }
+    this.sync(files);
+    if (this.state.status === "ready" && this.container) {
+      void this.startDevServer(this.run, this.container);
+    }
+  };
+
+  /**
+   * For agent commands: boots without a dev server on first call (mount and
+   * install only); afterwards only syncs the latest files.
+   */
+  prepare = (files: Doc<"files">[]) => {
     if (this.state.status === "idle") {
       this.files = files;
       void this.boot(this.run);
@@ -158,9 +188,30 @@ export class PreviewRuntime implements TerminalSource {
     }
   };
 
+  /**
+   * Resolves once commands can run, the boot failed, or the runtime was
+   * reset. A runtime that has not started booting keeps it pending.
+   */
+  whenRunnable = () => {
+    const run = this.run;
+    const settled = () =>
+      run !== this.run ||
+      this.state.canRunCommands ||
+      this.state.status === "error";
+    return new Promise<void>((resolve) => {
+      if (settled()) return resolve();
+      const unsubscribe = this.subscribe(() => {
+        if (!settled()) return;
+        unsubscribe();
+        resolve();
+      });
+    });
+  };
+
   restart = (settings?: PreviewSettings) => {
     if (settings) this.configure(settings);
     this.reset();
+    this.wantsDevServer = true;
     this.clearOutput();
     void this.boot(this.run);
   };
@@ -182,6 +233,7 @@ export class PreviewRuntime implements TerminalSource {
   /** Kills processes, tears the container down and returns to `idle`. */
   reset = () => {
     this.run++;
+    this.wantsDevServer = false;
     this.processes.forEach((process) => process.kill());
     this.processes = [];
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
@@ -289,6 +341,16 @@ export class PreviewRuntime implements TerminalSource {
       );
       if (!isCurrent()) return;
 
+      if (this.wantsDevServer) await this.startDevServer(run, container);
+      else this.setState({ status: "ready" });
+    } catch (error) {
+      if (isCurrent()) this.fail(errorMessage(error));
+    }
+  }
+
+  private async startDevServer(run: number, container: WebContainer) {
+    const isCurrent = () => run === this.run;
+    try {
       this.setState({ status: "starting" });
       const dev = parseCommand(this.settings.devCommand || DEFAULT_DEV_COMMAND);
       const server = dev.pop();
@@ -350,7 +412,7 @@ export class PreviewRuntime implements TerminalSource {
     if (!container || !this.state.canRunCommands) {
       return {
         exitCode: EXIT_NOT_RUNNABLE,
-        output: "The preview container is not running.",
+        output: "The browser container is not running.",
       };
     }
 

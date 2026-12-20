@@ -34,7 +34,6 @@ import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
-import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
 import type {
@@ -53,6 +52,7 @@ const STATUS_LABEL: Record<PreviewStatus, string> = {
   idle: "Waiting to start…",
   booting: "Booting…",
   installing: "Installing dependencies…",
+  ready: "Starting dev server…",
   starting: "Starting dev server…",
   running: "",
   error: "Stopped",
@@ -147,22 +147,23 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
     status,
     previewUrl,
     error,
-    canRunCommands,
     agentCommand,
     issue,
     restart,
     dismissIssue,
     runtime,
   } = useWebContainer({
+    projectId,
     files,
     settings: project?.settings,
     enabled: activated && isIsolated && hasPackageJson && project !== undefined,
   });
 
-  useCommandRunner({ projectId, runtime, enabled: canRunCommands });
-
   const isBusy =
-    status === "booting" || status === "installing" || status === "starting";
+    status === "booting" ||
+    status === "installing" ||
+    status === "ready" ||
+    status === "starting";
 
   const renderBody = () => {
     if (!isIsolated) return <IsolationNotice />;

@@ -24,6 +24,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ConversationSidebar } from "@/features/conversations/components/conversation-sidebar";
 import { EditorPane } from "@/features/editor/components/editor-pane";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { getAction } from "@/features/workbench/actions";
 import { ActivityBar } from "@/features/workbench/components/activity-bar";
 import { Workbench } from "@/features/workbench/components/workbench";
@@ -79,6 +80,15 @@ const DeferredPreview = ({
   return activated ? (
     <PreviewView projectId={projectId} active={active} />
   ) : null;
+};
+
+/**
+ * Runs the agent's commands from this tab, booting the container in the
+ * background on the first one even if the Preview was never opened.
+ */
+const CommandRunner = ({ projectId }: { projectId: Id<"projects"> }) => {
+  useCommandRunner(projectId);
+  return null;
 };
 
 /** Keeps a pane mounted (editor state, running preview) while it is hidden. */
@@ -375,6 +385,7 @@ export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
 
   return (
     <>
+      <CommandRunner key={projectId} projectId={projectId} />
       <Workbench projectId={projectId} isDesktop={isDesktop} />
       {isDesktop ? (
         <DesktopWorkspace projectId={projectId} />

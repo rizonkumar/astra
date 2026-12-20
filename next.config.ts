@@ -3,8 +3,9 @@ import type { NextConfig } from "next";
 
 /**
  * WebContainers need a cross-origin isolated page (SharedArrayBuffer). The
- * headers are scoped to the IDE so Clerk's hosted flows and the rest of the
- * app keep working without isolation.
+ * headers are scoped to the IDE and the Agent layout (both run agent
+ * commands) so Clerk's hosted flows and the rest of the app keep working
+ * without isolation.
  */
 const crossOriginIsolationHeaders = [
   { key: "Cross-Origin-Embedder-Policy", value: "credentialless" },
@@ -16,6 +17,10 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/projects/:path*",
+        headers: crossOriginIsolationHeaders,
+      },
+      {
+        source: "/agent/:path*",
         headers: crossOriginIsolationHeaders,
       },
     ];

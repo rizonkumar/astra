@@ -1,21 +1,29 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
-import { PreviewRuntime, type PreviewSettings } from "../lib/preview-runtime";
+import type { PreviewSettings } from "../lib/preview-runtime";
+import { getSharedRuntime, retainSharedRuntime } from "../lib/shared-runtime";
 
 interface UseWebContainerOptions {
+  projectId: string;
   files: Doc<"files">[] | undefined;
   settings: PreviewSettings | undefined;
   /** Boots the container once true; files keep syncing while it stays true. */
   enabled: boolean;
 }
 
+/**
+ * The Preview pane's view of the project's shared runtime. A container the
+ * agent already booted in the background is reused (and its dev server
+ * started) rather than booted again.
+ */
 export const useWebContainer = ({
+  projectId,
   files,
   settings,
   enabled,
 }: UseWebContainerOptions) => {
-  const [runtime] = useState(() => new PreviewRuntime());
+  const runtime = getSharedRuntime(projectId);
   const state = useSyncExternalStore(
     runtime.subscribe,
     runtime.getSnapshot,
@@ -33,7 +41,7 @@ export const useWebContainer = ({
     if (enabled && files) runtime.start(files);
   }, [runtime, enabled, files]);
 
-  useEffect(() => runtime.reset, [runtime]);
+  useEffect(() => retainSharedRuntime(projectId), [projectId]);
 
   return {
     ...state,
