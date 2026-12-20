@@ -57,11 +57,21 @@ export const useFileReview = (
     current ? { fileId, review: current } : null,
   );
   if (current && current !== last?.review) setLast({ fileId, review: current });
+  // Keeps made here, so the closed copy shows the one that closed it.
+  const [localKept, setLocalKept] = useState<{
+    checkpointId: Id<"checkpoints">;
+    ids: number[];
+  } | null>(null);
+  const closedReview =
+    review === null && enabled && last?.fileId === fileId ? last.review : null;
   const active =
     current ??
-    (review === null && enabled && last?.fileId === fileId
-      ? last.review
-      : null);
+    (closedReview && localKept?.checkpointId === closedReview.checkpointId
+      ? {
+          ...closedReview,
+          keptIds: [...new Set([...closedReview.keptIds, ...localKept.ids])],
+        }
+      : closedReview);
   const closed = active !== null && current === null;
   const checkpointId = active?.checkpointId ?? null;
   const keptKey = active?.keptIds.join(",");
@@ -88,6 +98,14 @@ export const useFileReview = (
     () => ({
       keep: (hunkId: number) => {
         if (!checkpointId) return;
+        // The keep that closes the review never comes back from the server.
+        setLocalKept((prev) => ({
+          checkpointId,
+          ids: [
+            ...(prev?.checkpointId === checkpointId ? prev.ids : []),
+            hunkId,
+          ],
+        }));
         keepHunk({ checkpointId, hunkId }).catch((error: unknown) => {
           toast.error(errorText(error));
           resync();
