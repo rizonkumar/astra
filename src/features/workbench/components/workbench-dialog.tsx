@@ -4,7 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useRef,
   type ReactNode,
 } from "react";
@@ -17,9 +16,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
 import { cn } from "@/lib/utils";
 
 import {
+  takeOverlayReturnFocus,
   useWorkbenchStore,
   type WorkbenchOverlay,
 } from "../store/use-workbench-store";
@@ -65,24 +66,6 @@ export const WorkbenchDialog = ({
   const open = useWorkbenchStore((store) => store.overlay === overlay);
   const closeOverlay = useWorkbenchStore((store) => store.closeOverlay);
   const contentRef = useRef<HTMLDivElement>(null);
-  // What had focus before the dialog opened (usually the editor). Radix only
-  // returns focus to a DialogTrigger, and these dialogs open from shortcuts.
-  const returnFocus = useRef<HTMLElement | null>(null);
-
-  // Read in the store update itself: by the time the dialog renders, its
-  // autofocused input already has focus.
-  useEffect(
-    () =>
-      useWorkbenchStore.subscribe((next, previous) => {
-        if (next.overlay !== overlay || previous.overlay === overlay) return;
-        const active = document.activeElement;
-        returnFocus.current =
-          active instanceof HTMLElement && active !== document.body
-            ? active
-            : null;
-      }),
-    [overlay],
-  );
   // How the last close asked to treat focus once the dialog has gone.
   const pending = useRef<{ movesFocus: boolean } | null>(null);
 
@@ -107,9 +90,13 @@ export const WorkbenchDialog = ({
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const request = pending.current;
-          const target = returnFocus.current;
           pending.current = null;
-          returnFocus.current = null;
+          // Another overlay took over (quick open to palette): it returns
+          // focus when it closes.
+          if (useWorkbenchStore.getState().overlay !== null) return;
+          // Radix only returns focus to a DialogTrigger, and these dialogs
+          // open from shortcuts, so hand it back to what had it before.
+          const target = takeOverlayReturnFocus();
           if (request?.movesFocus) return;
           // Keep focus where a command put it (the editor, the agent
           // composer); otherwise hand it back to where it was.
@@ -118,8 +105,12 @@ export const WorkbenchDialog = ({
             !!active &&
             active !== document.body &&
             !contentRef.current?.contains(active);
-          if (!moved && target?.isConnected)
-            target.focus({ preventScroll: true });
+          if (moved || !target) return;
+          if (target.isConnected) target.focus({ preventScroll: true });
+          // The editor was rebuilt while the dialog was open: focus the one
+          // that replaced it.
+          else if (target.classList.contains("cm-content"))
+            getActiveEditorView()?.focus();
         }}
       >
         <DialogHeader className="sr-only">

@@ -40,14 +40,36 @@ interface WorkbenchStore {
 let nonce = 0;
 
 /** Transient workbench UI state: which overlay is open and sidebar requests. */
-export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
+// What had focus when an overlay opened over the page (usually the editor).
+// Kept here, not in the dialog, because the overlays load on first use and
+// would miss the open that loads them. Not state: nothing renders from it.
+let overlayReturnFocus: HTMLElement | null = null;
+
+/** Hand back (once) what had focus before the open overlays appeared. */
+export const takeOverlayReturnFocus = () => {
+  const target = overlayReturnFocus;
+  overlayReturnFocus = null;
+  return target;
+};
+
+export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
   overlay: null,
   overlayQuery: "",
   sidebarView: "explorer",
   searchRequest: null,
   createRequest: null,
   revealRequest: null,
-  openOverlay: (overlay, query = "") => set({ overlay, overlayQuery: query }),
+  openOverlay: (overlay, query = "") => {
+    // Switching from one overlay to another keeps the original target.
+    if (get().overlay === null && typeof document !== "undefined") {
+      const active = document.activeElement;
+      overlayReturnFocus =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
+    }
+    set({ overlay, overlayQuery: query });
+  },
   closeOverlay: () => set({ overlay: null, overlayQuery: "" }),
   setSidebarView: (sidebarView) => set({ sidebarView }),
   requestSearch: (seed) =>
