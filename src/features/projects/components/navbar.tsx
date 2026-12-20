@@ -16,12 +16,15 @@ import {
 } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
+import { DeployButton } from "@/features/deploy/components/deploy-button";
+import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
 import { cn } from "@/lib/utils";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
+import { ProjectMenu } from "./project-menu";
 
 const ProjectName = ({ project }: { project: Doc<"projects"> }) => {
   const renameProject = useRenameProject();
@@ -161,6 +164,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       {project ? (
         <>
           <ProjectName project={project} />
+          <ProjectMenu projectId={projectId} />
           <span className="max-sm:hidden">
             <SaveStatus project={project} />
           </span>
@@ -170,6 +174,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       )}
 
       <div className="ml-auto flex items-center gap-0.5">
+        <DeployButton projectId={projectId} />
         <SharePopover projectId={projectId} />
         <span className="mr-1">
           <LayoutSwitch projectId={projectId} current="editor" />
@@ -185,6 +190,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
           <TooltipContent>Account</TooltipContent>
         </Tooltip>
       </div>
+      <DeployDialog />
     </nav>
   );
 };

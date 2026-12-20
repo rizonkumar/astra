@@ -1,0 +1,156 @@
+"use client";
+
+import {
+  ChevronDownIcon,
+  DownloadIcon,
+  FolderSyncIcon,
+  KeyRoundIcon,
+  RefreshCwIcon,
+  RocketIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useDownloadZip } from "@/features/folder-sync/components/folder-sync-panel";
+import { useFolderSync } from "@/features/folder-sync/hooks/use-folder-sync";
+import { useFolderSyncStore } from "@/features/folder-sync/lib/engine";
+import { UNSUPPORTED_REASON } from "@/features/folder-sync/lib/support";
+import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
+
+const failed = () => toast.error("Couldn't open the folder. Try again.");
+
+/** Folder sync items: what they offer depends on the sync state. */
+const SyncItems = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { engine, view } = useFolderSync(projectId);
+  const openConflicts = useFolderSyncStore((state) => state.setConflictsOpen);
+
+  if (view.status === "unsupported") {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div>
+            <DropdownMenuItem disabled>
+              <FolderSyncIcon />
+              Sync to folder
+            </DropdownMenuItem>
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="left" className="max-w-64">
+          {UNSUPPORTED_REASON}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  if (view.status === "loading") {
+    return (
+      <DropdownMenuItem disabled>
+        <FolderSyncIcon />
+        Sync to folder
+      </DropdownMenuItem>
+    );
+  }
+  if (view.status === "off") {
+    return (
+      <DropdownMenuItem
+        onSelect={() =>
+          void (
+            view.folderName ? engine.turnOn() : engine.chooseFolder()
+          ).catch(failed)
+        }
+      >
+        <FolderSyncIcon />
+        <span className="min-w-0 truncate">
+          {view.folderName ? `Sync to ${view.folderName}` : "Sync to folder…"}
+        </span>
+      </DropdownMenuItem>
+    );
+  }
+  if (view.status === "needs-permission") {
+    return (
+      <DropdownMenuItem onSelect={() => void engine.reconnect().catch(failed)}>
+        <KeyRoundIcon />
+        Reconnect folder
+      </DropdownMenuItem>
+    );
+  }
+  return (
+    <>
+      {view.status === "conflict" && (
+        <DropdownMenuItem onSelect={() => openConflicts(projectId)}>
+          <TriangleAlertIcon />
+          Resolve {view.conflicts.length} conflict
+          {view.conflicts.length === 1 ? "" : "s"}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        disabled={view.status === "syncing"}
+        onSelect={() => void engine.pullNow().catch(failed)}
+      >
+        <RefreshCwIcon />
+        Pull from disk
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => void engine.turnOff()}>
+        <FolderSyncIcon />
+        Stop syncing to folder
+      </DropdownMenuItem>
+    </>
+  );
+};
+
+/** ⌄ beside the project name: deploy, folder sync and download. */
+export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const zip = useDownloadZip(projectId);
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Project menu"
+              className="text-muted-foreground hover:text-foreground size-6 pointer-coarse:size-10"
+            >
+              <ChevronDownIcon />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Project</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
+          <RocketIcon />
+          Deploy…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="label-micro py-1">
+          Local folder
+        </DropdownMenuLabel>
+        <SyncItems projectId={projectId} />
+        <DropdownMenuItem
+          disabled={zip.downloading}
+          onSelect={() => void zip.download()}
+        >
+          <DownloadIcon />
+          Download as zip
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};

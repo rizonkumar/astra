@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 
+import { FolderSyncHost } from "@/features/folder-sync/components/folder-sync-host";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,7 @@ export const ProjectIdLayout = ({
       <div className={cn("hidden", !zen && "md:block")}>
         <StatusBar projectId={projectId} />
       </div>
+      <FolderSyncHost projectId={projectId} />
     </div>
   );
 };

@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import { FolderSyncStatusItem } from "@/features/folder-sync/components/folder-sync-status";
 
 import { getLanguage } from "@/features/editor/extensions/languages";
 import { useEditor, useSaveState } from "@/features/editor/hooks/use-editor";
@@ -241,6 +242,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
     >
       <div className="flex min-w-0 items-stretch">
         <BranchItem projectId={projectId} />
+        <FolderSyncStatusItem projectId={projectId} />
         <ProblemsItem />
         {activeTabId && (
           <span className="hidden sm:contents">
