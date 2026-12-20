@@ -315,6 +315,17 @@ const buildHunks = (
   let pending: { start: number; removed: number; added: string[] } | null =
     null;
 
+  /**
+   * Where a hunk's block goes when it sits under `line`: before the next
+   * line rather than after this one. A block widget right after the line
+   * being typed in makes CodeMirror drop that line's break when it reads
+   * the edit.
+   */
+  const under = (line: { number: number; to: number }) =>
+    line.number < doc.lines
+      ? { widgetPos: doc.line(line.number + 1).from, widgetSide: -1 as const }
+      : { widgetPos: line.to, widgetSide: 1 as const };
+
   const flush = () => {
     if (!pending) return;
     const { start, removed, added } = pending;
@@ -332,8 +343,7 @@ const buildHunks = (
           insert: added.join("\n"),
           removed: removedRange,
           added,
-          widgetPos: last.to,
-          widgetSide: 1,
+          ...under(last),
         });
         return;
       }
@@ -345,8 +355,7 @@ const buildHunks = (
         insert: "",
         removed: removedRange,
         added: [],
-        widgetPos: last.to,
-        widgetSide: 1,
+        ...under(last),
       });
       return;
     }
@@ -372,8 +381,7 @@ const buildHunks = (
       insert: `\n${added.join("\n")}`,
       removed: null,
       added,
-      widgetPos: line.to,
-      widgetSide: 1,
+      ...under(line),
     });
   };
 
