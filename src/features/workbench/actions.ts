@@ -203,7 +203,7 @@ const ACTION_LIST = [
         view.status === "off" && !view.folderName
           ? engine.chooseFolder()
           : engine.turnOn();
-      void action.catch(() => toast.error("Couldn't open the folder."));
+      void action.catch(() => toast.error("Couldn't open the folder"));
     },
   },
   {
@@ -216,7 +216,7 @@ const ACTION_LIST = [
     run: ({ projectId }) =>
       void findFolderSyncEngine(projectId)
         ?.pullNow()
-        .catch(() => toast.error("Couldn't read the folder.")),
+        .catch(() => toast.error("Couldn't read the folder")),
   },
   {
     id: "file.newFile",

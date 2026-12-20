@@ -666,7 +666,7 @@ const ProjectGroup = ({
           },
         }),
       )
-      .catch(() => toast.error("Couldn't settle the threads."));
+      .catch(() => toast.error("Couldn't settle the threads"));
   };
 
   const items = (kind: MenuKind) => (

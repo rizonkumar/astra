@@ -2,12 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import {
-  CheckIcon,
-  LoaderCircleIcon,
-  SquareArrowOutUpRightIcon,
-  Undo2Icon,
-} from "lucide-react";
+import { CheckIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -27,6 +22,7 @@ import {
   locateHunks,
   type AgentHunk,
 } from "@/lib/review";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -101,7 +97,7 @@ const HunkActions = ({
             className="pointer-coarse:h-10"
           >
             {busy === "undo" ? (
-              <LoaderCircleIcon className="size-3.5 animate-spin" />
+              <Spinner className="size-3.5" />
             ) : (
               <Undo2Icon className="size-3.5" />
             )}
@@ -117,7 +113,7 @@ const HunkActions = ({
             className="pointer-coarse:h-10"
           >
             {busy === "keep" ? (
-              <LoaderCircleIcon className="size-3.5 animate-spin" />
+              <Spinner className="size-3.5" />
             ) : (
               <CheckIcon className="size-3.5" />
             )}

@@ -14,7 +14,6 @@ import {
   GitMergeIcon,
   GitPullRequestArrowIcon,
   LayoutGridIcon,
-  LoaderCircleIcon,
   ListIcon,
   PlusIcon,
   SearchIcon,
@@ -59,6 +58,7 @@ import { useBranchActions } from "@/features/branches/hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "@/features/branches/lib/constants";
 import { SegmentedControl } from "@/features/conversations/components/segmented-control";
 import { DASHBOARD_HREF } from "@/lib/routes";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -342,11 +342,7 @@ const CardMenu = ({
                   "pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:data-[state=open]:opacity-100",
               )}
             >
-              {busy ? (
-                <LoaderCircleIcon className="animate-spin" />
-              ) : (
-                <EllipsisIcon />
-              )}
+              {busy ? <Spinner className="size-4" /> : <EllipsisIcon />}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
@@ -586,7 +582,7 @@ const Lane = ({
           },
         }),
       )
-      .catch(() => toast.error("Couldn't settle the threads."));
+      .catch(() => toast.error("Couldn't settle the threads"));
   };
   return (
     <section
