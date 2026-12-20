@@ -1,53 +1,31 @@
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { Compartment, type Extension } from "@codemirror/state";
+import { EditorView, ViewPlugin } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 
+import {
+  getAppliedThemeId,
+  subscribeAppliedTheme,
+} from "@/lib/appearance/runtime";
+
 /**
- * Syntax palette. Values live in CSS custom properties on the editor root so
- * the `.dark` class on <html> switches them with the rest of the app. Tide
- * (`--ai`) is reserved for AI-authored content and never used for syntax.
+ * Syntax colours come from the active colour theme: each theme in
+ * src/lib/themes sets `--syn-*` on <html>, so one highlight style serves them
+ * all and a theme switch (or live preview) needs no reconfiguration.
  */
-const SYNTAX_LIGHT = {
-  "--syn-keyword": "oklch(0.52 0.16 25)",
-  "--syn-string": "oklch(0.5 0.12 140)",
-  "--syn-number": "oklch(0.55 0.14 45)",
-  "--syn-function": "oklch(0.48 0.12 245)",
-  "--syn-type": "oklch(0.52 0.12 350)",
-  "--syn-property": "oklch(0.42 0.04 255)",
-  "--syn-comment": "oklch(0.58 0.012 255)",
-  "--syn-tag": "oklch(0.52 0.16 25)",
-  "--syn-attribute": "oklch(0.55 0.14 45)",
-  "--syn-regexp": "oklch(0.5 0.12 160)",
-};
-
-const SYNTAX_DARK = {
-  "--syn-keyword": "oklch(0.76 0.12 25)",
-  "--syn-string": "oklch(0.8 0.1 135)",
-  "--syn-number": "oklch(0.8 0.1 45)",
-  "--syn-function": "oklch(0.8 0.08 240)",
-  "--syn-type": "oklch(0.82 0.08 350)",
-  "--syn-property": "oklch(0.84 0.025 255)",
-  "--syn-comment": "oklch(0.56 0.012 255)",
-  "--syn-tag": "oklch(0.76 0.12 25)",
-  "--syn-attribute": "oklch(0.8 0.1 45)",
-  "--syn-regexp": "oklch(0.8 0.1 160)",
-};
-
 const editorTheme = EditorView.theme({
   "&": {
-    ...SYNTAX_LIGHT,
     height: "100%",
     color: "var(--foreground)",
     backgroundColor: "var(--background)",
     fontSize: "13px",
   },
-  ".dark &": SYNTAX_DARK,
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
     fontFamily: "var(--font-mono)",
-    lineHeight: "1.6",
-    fontVariantLigatures: "contextual",
+    lineHeight: "var(--editor-line-height, 1.6)",
+    fontVariantLigatures: "var(--code-ligatures, contextual)",
+    fontFeatureSettings: "var(--code-font-features, normal)",
   },
   ".cm-content": { caretColor: "var(--primary)", paddingBlock: "8px" },
   ".cm-cursor, .cm-dropCursor": {
@@ -254,9 +232,14 @@ const highlightStyle = HighlightStyle.define([
   { tag: [t.tagName, t.angleBracket], color: "var(--syn-tag)" },
   { tag: t.attributeName, color: "var(--syn-attribute)" },
   { tag: [t.regexp, t.escape], color: "var(--syn-regexp)" },
+  { tag: [t.operator, t.derefOperator], color: "var(--syn-operator)" },
   {
-    tag: [t.operator, t.punctuation, t.separator, t.bracket],
-    color: "var(--muted-foreground)",
+    tag: [t.punctuation, t.separator, t.bracket],
+    color: "var(--syn-punctuation)",
+  },
+  {
+    tag: [t.variableName, t.definition(t.variableName)],
+    color: "var(--syn-variable)",
   },
   { tag: t.heading, color: "var(--primary)", fontWeight: "600" },
   { tag: t.strong, fontWeight: "600" },
@@ -271,7 +254,29 @@ const highlightStyle = HighlightStyle.define([
   { tag: t.meta, color: "var(--muted-foreground)" },
 ]);
 
-export const flintTheme: Extension = [
-  editorTheme,
-  syntaxHighlighting(highlightStyle),
+/**
+ * Tags the editor root with the applied theme id. The minimap caches token
+ * colours until the editor's classes change, so a theme switch has to show
+ * up there.
+ */
+const themeClass = new Compartment();
+const themeAttributes = (id: string) =>
+  EditorView.editorAttributes.of({ class: `cm-theme-${id}` });
+
+const themeSync = ViewPlugin.define((view) => {
+  const unsubscribe = subscribeAppliedTheme(() => {
+    view.dispatch({
+      effects: themeClass.reconfigure(themeAttributes(getAppliedThemeId())),
+    });
+  });
+  return { destroy: unsubscribe };
+});
+
+const flintTheme: Extension = [editorTheme, syntaxHighlighting(highlightStyle)];
+
+/** The theme plus live theme switching; use this for every editor view. */
+export const themeExtensions = (): Extension => [
+  flintTheme,
+  themeClass.of(themeAttributes(getAppliedThemeId())),
+  themeSync,
 ];

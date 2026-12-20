@@ -2,7 +2,6 @@
 
 import { UserButton } from "@clerk/nextjs";
 import { MoonIcon, SunIcon } from "lucide-react";
-import { useTheme } from "next-themes";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -14,14 +13,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toggleColorScheme } from "@/features/settings/store/use-appearance";
+import { useColorScheme } from "@/lib/appearance/runtime";
 
 import { DEV_USER } from "../lib/dev-auth-shared";
 import { isDevAuthEnabled } from "../lib/public-env";
 
 /** DEV-ONLY stand-in for Clerk's `UserButton` in local mode. */
 const LocalUserMenu = () => {
-  const { resolvedTheme, setTheme } = useTheme();
-  const isLight = resolvedTheme === "light";
+  const isLight = useColorScheme() === "light";
 
   return (
     <DropdownMenu>
@@ -57,7 +57,7 @@ const LocalUserMenu = () => {
           </Badge>
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setTheme(isLight ? "dark" : "light")}>
+        <DropdownMenuItem onSelect={toggleColorScheme}>
           {isLight ? <MoonIcon /> : <SunIcon />}
           {isLight ? "Dark theme" : "Light theme"}
         </DropdownMenuItem>

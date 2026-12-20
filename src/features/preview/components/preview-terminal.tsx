@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
-import { useTheme } from "next-themes";
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -30,49 +29,79 @@ const createColorResolver = (element: HTMLElement) => {
   };
 };
 
+const ANSI = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "bright-black",
+  "bright-red",
+  "bright-green",
+  "bright-yellow",
+  "bright-blue",
+  "bright-magenta",
+  "bright-cyan",
+  "bright-white",
+] as const;
+
+const camel = (name: string) =>
+  name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+
+/** The terminal palette of the active colour theme (`--ansi-*`, set per theme). */
 export const themeFromTokens = (element: HTMLElement): ITheme => {
   const color = createColorResolver(element);
-  return {
+  const theme: ITheme = {
     background: color("--background"),
     foreground: color("--foreground"),
     cursor: color("--primary"),
     cursorAccent: color("--background"),
     selectionBackground: color("--primary", 0.3),
-    black: color("--muted"),
-    brightBlack: color("--muted-foreground"),
-    red: color("--destructive"),
-    brightRed: color("--destructive"),
-    green: color("--success"),
-    brightGreen: color("--success"),
-    yellow: color("--warning"),
-    brightYellow: color("--warning"),
-    blue: color("--ai"),
-    brightBlue: color("--ai"),
-    cyan: color("--ai"),
-    brightCyan: color("--ai"),
-    magenta: color("--primary"),
-    brightMagenta: color("--primary"),
-    white: color("--foreground"),
-    brightWhite: color("--foreground"),
   };
+  for (const name of ANSI) {
+    (theme as Record<string, string | undefined>)[camel(name)] = color(
+      `--ansi-${name}`,
+    );
+  }
+  return theme;
 };
 
-/** Re-reads the color tokens when the app theme flips. */
+/**
+ * Re-reads the colour tokens and font when the theme or the code font
+ * changes (both are written to <html>'s attributes).
+ */
 export const useTerminalTheme = (
   terminalRef: { current: Terminal | null },
   elementRef: { current: HTMLElement | null },
 ) => {
-  const { resolvedTheme } = useTheme();
   useEffect(() => {
-    const terminal = terminalRef.current;
-    const element = elementRef.current;
-    if (!terminal || !element) return;
-    // Tokens update on the next frame after next-themes swaps the class.
-    const frame = requestAnimationFrame(() => {
-      terminal.options.theme = themeFromTokens(element);
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const terminal = terminalRef.current;
+        const element = elementRef.current;
+        if (!terminal || !element) return;
+        terminal.options.theme = themeFromTokens(element);
+        const fontFamily = getComputedStyle(element).fontFamily;
+        if (terminal.options.fontFamily !== fontFamily) {
+          terminal.options.fontFamily = fontFamily;
+        }
+      });
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "style", "class"],
     });
-    return () => cancelAnimationFrame(frame);
-  }, [resolvedTheme, terminalRef, elementRef]);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [terminalRef, elementRef]);
 };
 
 /** Read-only output of the project's runtime: install, dev server and agent commands. */

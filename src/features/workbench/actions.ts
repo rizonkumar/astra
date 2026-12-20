@@ -13,6 +13,11 @@ import {
 } from "@/features/editor/store/use-editor-store";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import {
+  openThemePicker,
+  toggleColorScheme,
+  useAppearance,
+} from "@/features/settings/store/use-appearance";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -23,15 +28,12 @@ import {
   type SidebarView,
 } from "./store/use-workbench-store";
 
-export type ThemeChoice = "dark" | "light" | "system";
-
 /** What an action may touch beyond the global stores. */
 export interface ActionContext {
   projectId: Id<"projects">;
   isDesktop: boolean;
   navigate: (href: string) => void;
   saveAll: () => Promise<unknown>;
-  setTheme: (theme: ThemeChoice) => void;
   /** Creates (or opens) the project's agent rules file. */
   createRulesFile: () => Promise<void>;
 }
@@ -493,22 +495,26 @@ const ACTION_LIST = [
     run: ({ createRulesFile }) => void createRulesFile(),
   },
   {
-    id: "theme.dark",
-    label: "Color theme: Dark",
+    id: "theme.pick",
+    label: "Preferences: Color Theme",
     category: "Theme",
-    run: ({ setTheme }) => setTheme("dark"),
+    keybinding: { key: "K", mod: true, then: "T" },
+    keywords: ["theme", "colour", "color scheme", "dark", "light"],
+    run: () => openThemePicker(),
   },
   {
-    id: "theme.light",
-    label: "Color theme: Light",
+    id: "theme.toggle",
+    label: "Color theme: Toggle light and dark",
     category: "Theme",
-    run: ({ setTheme }) => setTheme("light"),
+    keywords: ["dark", "light"],
+    run: () => toggleColorScheme(),
   },
   {
-    id: "theme.system",
-    label: "Color theme: Match system",
+    id: "theme.syncWithOs",
+    label: "Color theme: Sync with OS",
     category: "Theme",
-    run: ({ setTheme }) => setTheme("system"),
+    keywords: ["system", "auto", "match"],
+    run: () => useAppearance.getState().setPreference("syncWithOs", true),
   },
 ] as const satisfies readonly WorkbenchAction[];
 

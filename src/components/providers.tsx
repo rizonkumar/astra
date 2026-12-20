@@ -5,10 +5,9 @@ import { dark } from "@clerk/themes";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { usePathname } from "next/navigation";
-import { useTheme } from "next-themes";
 
 import { SetupRequired } from "@/components/setup-required";
-import { ThemeProvider } from "@/components/theme-provider";
+import { AppearanceController } from "@/components/appearance-controller";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthGate } from "@/features/auth/components/auth-gate";
 import { useDevAuth } from "@/features/auth/hooks/use-dev-auth";
@@ -18,6 +17,8 @@ import {
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
+import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
+import { useColorScheme } from "@/lib/appearance/runtime";
 
 const convexUrl = PUBLIC_AUTH_ENV.NEXT_PUBLIC_CONVEX_URL;
 
@@ -59,12 +60,12 @@ const ClerkAuthProviders = ({
   client: ConvexReactClient;
   children: React.ReactNode;
 }) => {
-  const { resolvedTheme } = useTheme();
+  const scheme = useColorScheme();
 
   return (
     <ClerkProvider
       appearance={{
-        theme: resolvedTheme === "light" ? undefined : dark,
+        theme: scheme === "light" ? undefined : dark,
         variables: clerkVariables,
       }}
     >
@@ -112,9 +113,9 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
 };
 
 export const Providers = ({ children }: { children: React.ReactNode }) => (
-  <ThemeProvider>
-    <TooltipProvider delayDuration={300}>
-      <AppContent>{children}</AppContent>
-    </TooltipProvider>
-  </ThemeProvider>
+  <TooltipProvider delayDuration={300}>
+    <AppearanceController />
+    <AppContent>{children}</AppContent>
+    <ThemeQuickPick />
+  </TooltipProvider>
 );

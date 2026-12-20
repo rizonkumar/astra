@@ -13,7 +13,7 @@ import {
   getLoadedLanguage,
   loadLanguage,
 } from "@/features/editor/extensions/languages";
-import { flintTheme } from "@/features/editor/extensions/theme";
+import { themeExtensions } from "@/features/editor/extensions/theme";
 
 interface ReadOnlyCodeProps {
   fileName: string;
@@ -41,7 +41,7 @@ export const ReadOnlyCode = ({ fileName, content }: ReadOnlyCodeProps) => {
         "aria-label": `${fileName} (read-only)`,
         tabindex: "0",
       }),
-      flintTheme,
+      themeExtensions(),
     ];
     const view = new EditorView({
       parent: host,

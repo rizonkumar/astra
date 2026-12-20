@@ -22,7 +22,7 @@ import {
 } from "../extensions/review";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
-import { flintTheme } from "../extensions/theme";
+import { themeExtensions } from "../extensions/theme";
 import { getPendingContent } from "../lib/autosave";
 import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
@@ -153,7 +153,7 @@ export const CodeEditor = ({
       state: EditorState.create({
         doc: getPendingContent(fileId) ?? value,
         extensions: [
-          flintTheme,
+          themeExtensions(),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),

@@ -1,5 +1,4 @@
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import { useMemo } from "react";
 
 import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-rules";
@@ -13,7 +12,6 @@ export const useActionContext = (
   isDesktop: boolean,
 ) => {
   const router = useRouter();
-  const { setTheme } = useTheme();
   const { flushAll } = useFileSaver();
   const createRulesFile = useCreateRulesFile(projectId);
 
@@ -23,9 +21,8 @@ export const useActionContext = (
       isDesktop,
       navigate: router.push,
       saveAll: flushAll,
-      setTheme,
       createRulesFile,
     }),
-    [projectId, isDesktop, router, flushAll, setTheme, createRulesFile],
+    [projectId, isDesktop, router, flushAll, createRulesFile],
   );
 };
