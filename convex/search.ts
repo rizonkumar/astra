@@ -5,7 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
-import { MAX_REPLACE_BATCH } from "./lib/search-limits";
+import { MAX_REPLACE_BATCH } from "./lib/searchLimits";
 
 /** Files returned per search, and line matches kept per file / in total. */
 const MAX_RESULT_FILES = 50;
