@@ -180,6 +180,29 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 | `npm run lint`           | ESLint                                 |
 | `npm run check`          | Typecheck + lint                       |
 | `npm run format`         | Prettier (with Tailwind class order)   |
+| `npm test`               | Unit and Convex tests (Vitest)         |
+| `npm run test:watch`     | Vitest in watch mode                   |
+| `npm run test:e2e`       | End-to-end tests (Playwright)          |
+
+## Testing
+
+- **Unit tests** (`tests/unit`) cover pure logic: reply clean-up, tool-call repair, model refs and defaults, time formats, local-folder import rules and small helpers. They run in Node.
+- **Convex tests** (`tests/convex`) run the real Convex functions against [`convex-test`](https://docs.convex.dev/testing/convex-test), an in-memory backend: rewinding a thread, the stale-run sweep, the thread board, local import batches and checkpoints. They live outside `convex/` so `convex dev` never pushes them.
+- **End-to-end tests** (`tests/e2e`) drive the app in Chromium with Playwright.
+
+```bash
+npm test                # unit + Convex, about a second
+npm run test:watch
+
+# E2E: start the app first (npm run dev:local), then
+npx playwright install chromium   # once
+npm run test:e2e
+BASE_URL=http://localhost:3001 npm run test:e2e   # another app URL
+E2E_OLLAMA=1 npm run test:e2e     # also run the spec that asks llama3.2 a question
+E2E_START_SERVER=1 npm run test:e2e   # let Playwright start `npm run dev` itself
+```
+
+E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0.0.1:3210`; set `E2E_CONVEX_URL` if yours is elsewhere. They create projects named `e2e-…` and delete them afterwards. CI runs typecheck, lint, Prettier, the unit and Convex tests and a production build; it skips E2E, which needs Convex and Ollama running.
 
 ## Keyboard shortcuts
 
