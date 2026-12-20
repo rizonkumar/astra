@@ -102,7 +102,7 @@ export const ProjectsView = () => {
       </header>
 
       <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 pt-10 pb-16 sm:px-6 sm:pt-14">
-        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <h1 className="font-display text-[27px] leading-none font-semibold tracking-[-0.02em] sm:text-[32px]">
               Projects

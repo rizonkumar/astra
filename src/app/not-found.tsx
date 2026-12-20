@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 const NotFound = () => (
   <StatusScreen
     code="404"
-    title="Nothing moored here"
-    description="This page or project doesn't exist, or it belongs to someone else."
+    title="Page not found"
+    description="This page or project doesn't exist, or it isn't shared with you."
   >
     <Button asChild>
       <Link href="/">Back to projects</Link>
