@@ -16,7 +16,7 @@ export const Hero = ({ authEnabled }: { authEnabled: boolean }) => (
   <section
     id="top"
     aria-labelledby="hero-title"
-    className="relative isolate overflow-x-clip pt-14 pb-6 md:pt-20"
+    className="relative isolate overflow-x-clip pt-14 pb-6 md:pt-20 lg:pb-20"
   >
     <div className={cn(WRAP, "flex flex-col items-center text-center")}>
       <p className="animate-rise-in">
