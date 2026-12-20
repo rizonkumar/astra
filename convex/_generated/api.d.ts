@@ -14,6 +14,7 @@ import type * as commands from "../commands.js";
 import type * as conversations from "../conversations.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
+import type * as deployments from "../deployments.js";
 import type * as files from "../files.js";
 import type * as git from "../git.js";
 import type * as github from "../github.js";
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   conversations: typeof conversations;
   crons: typeof crons;
   dashboard: typeof dashboard;
+  deployments: typeof deployments;
   files: typeof files;
   git: typeof git;
   github: typeof github;

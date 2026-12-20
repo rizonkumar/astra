@@ -150,6 +150,18 @@ export const providerId = v.union(
   v.literal("ollama"),
 );
 
+/** Hosts Flint can deploy to. */
+export const deployTarget = v.union(v.literal("vercel"), v.literal("netlify"));
+
+export const deployStatus = v.union(
+  v.literal("queued"),
+  v.literal("uploading"),
+  v.literal("building"),
+  v.literal("ready"),
+  v.literal("error"),
+  v.literal("canceled"),
+);
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
@@ -415,4 +427,43 @@ export default defineSchema({
     ),
     updatedAt: v.number(),
   }).index("by_owner", ["ownerId"]),
+
+  /**
+   * Hosting tokens for one-click deploy, one per user and target. Encrypted
+   * on the Next.js server (`src/lib/crypto.ts`) like provider keys; only the
+   * hint ever leaves the server.
+   */
+  deployTokens: defineTable({
+    ownerId: v.string(),
+    target: deployTarget,
+    /** `v1:<iv>:<ciphertext>:<tag>` from `encryptSecret` in `src/lib/crypto.ts`. */
+    encryptedToken: v.string(),
+    /** Last 4 characters, safe to show in the UI. */
+    hint: v.string(),
+    updatedAt: v.number(),
+  }).index("by_owner_target", ["ownerId", "target"]),
+
+  /** One row per deploy, newest first in the deploy history. */
+  deployments: defineTable({
+    projectId: v.id("projects"),
+    ownerId: v.string(),
+    target: deployTarget,
+    /** Project name on the host (Vercel project / Netlify site name). */
+    name: v.string(),
+    framework: v.string(),
+    status: deployStatus,
+    /** Public URL once the host gives one. */
+    url: v.optional(v.string()),
+    /** The host's dashboard page for this deploy. */
+    inspectUrl: v.optional(v.string()),
+    /** The host's deployment id, for polling. */
+    providerDeployId: v.optional(v.string()),
+    /** Netlify only: the site later deploys of this project go to. */
+    siteId: v.optional(v.string()),
+    /** Tail of the build log, capped. */
+    log: v.optional(v.string()),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_project_created", ["projectId", "createdAt"]),
 });
