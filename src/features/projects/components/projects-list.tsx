@@ -103,7 +103,7 @@ const ProjectCard = ({
   const updatedAt = Math.max(project.updatedAt, activity?.threadUpdatedAt ?? 0);
 
   return (
-    <li className="group/card bg-card edge-paper hover:bg-muted/40 focus-within:bg-muted/40 relative flex min-h-28 flex-col gap-4 rounded-lg p-3.5 transition-colors duration-(--duration-fast)">
+    <li className="group/card bg-card edge-paper hover:bg-muted/40 focus-within:bg-muted/40 active:bg-muted/60 relative flex min-h-28 flex-col gap-4 rounded-lg p-3.5 transition-colors duration-(--duration-fast)">
       <div className="flex min-w-0 items-start gap-3">
         <span className="bg-muted/70 flex size-8 shrink-0 items-center justify-center rounded-sm">
           {getProjectIcon(project, "text-foreground size-4")}

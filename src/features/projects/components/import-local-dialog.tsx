@@ -127,6 +127,8 @@ export const ImportLocalDialog = ({
     >
       <DialogContent
         onInteractOutside={(event) => busy && event.preventDefault()}
+        // While importing, only the Cancel button stops it.
+        onEscapeKeyDown={(event) => busy && event.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle>Open local folder</DialogTitle>
