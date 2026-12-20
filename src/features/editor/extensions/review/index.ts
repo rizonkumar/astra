@@ -279,6 +279,10 @@ export const gotoHunk = (view: EditorView, direction: 1 | -1) => {
   return true;
 };
 
+/** Whether this view treats its review as closed on the server. */
+export const isReviewClosed = (state: EditorState) =>
+  state.field(reviewField, false)?.closed ?? false;
+
 /** Number of hunks still to review in this view. */
 export const reviewHunkCount = (state: EditorState) =>
   state.field(reviewField, false)?.hunks.length ?? 0;

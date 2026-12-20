@@ -8,6 +8,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   setReview,
+  isReviewClosed,
   setReviewClosed,
   type ReviewHandlers,
   type ReviewSource,
@@ -105,9 +106,13 @@ export const useFileReview = (
     [checkpointId, keepHunk, syncReview, flush, fileId, resync],
   );
 
+  // After every render: a new editor view (or a new source) starts open.
   useEffect(() => {
-    getEditorView(group)?.dispatch({ effects: setReviewClosed.of(closed) });
-  }, [group, closed, source]);
+    const view = getEditorView(group);
+    if (view && isReviewClosed(view.state) !== closed) {
+      view.dispatch({ effects: setReviewClosed.of(closed) });
+    }
+  });
 
   // A closed review whose change is back word for word (⌘Z after the last
   // Undo): open it again. Typing over an undone hunk doesn't count.
