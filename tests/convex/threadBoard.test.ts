@@ -279,6 +279,67 @@ describe("threadBoard.board", () => {
     expect(rows["in a"].projectId).toBe(a);
     expect(rows["in b"].projectId).toBe(b);
   });
+
+  it("settles a failed thread until its next run", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const { conversationId } = await thread(
+      env,
+      projectId,
+      "broke",
+      { status: "failed" },
+      { status: "failed", error: "boom" },
+    );
+    expect((await board(env)).broke).toMatchObject({
+      state: "failed",
+      settled: false,
+      settleable: true,
+    });
+
+    await env.asOwner.mutation(api.conversations.setSettled, {
+      id: conversationId,
+      settled: true,
+    });
+    expect((await board(env)).broke).toMatchObject({
+      state: "done",
+      settled: true,
+      settleable: false,
+    });
+
+    // A newer reply (the next run) un-settles it.
+    await seedMessage(env, conversationId, projectId, {
+      status: "failed",
+      error: "again",
+    });
+    expect((await board(env)).broke).toMatchObject({
+      state: "failed",
+      settled: false,
+    });
+
+    await env.asOwner.mutation(api.conversations.setSettled, {
+      id: conversationId,
+      settled: true,
+    });
+    await env.asOwner.mutation(api.conversations.setSettled, {
+      id: conversationId,
+      settled: false,
+    });
+    expect((await board(env)).broke.state).toBe("failed");
+  });
+
+  it("does not let other users settle a thread", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const { conversationId } = await thread(env, projectId, "mine", {
+      status: "failed",
+    });
+    await expect(
+      env.asStranger.mutation(api.conversations.setSettled, {
+        id: conversationId,
+        settled: true,
+      }),
+    ).rejects.toThrow();
+  });
 });
 
 describe("threadBoard.backgroundTasks", () => {

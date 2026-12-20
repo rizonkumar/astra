@@ -368,6 +368,20 @@ export const setArchived = mutation({
   },
 });
 
+/**
+ * Marks a thread settled (handled: out of Review, no attention badge) or
+ * un-settles it. A later run un-settles it by itself; files are untouched.
+ */
+export const setSettled = mutation({
+  args: { id: v.id("conversations"), settled: v.boolean() },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, {
+      settledAt: args.settled ? Date.now() : undefined,
+    });
+  },
+});
+
 /** The signed-in user's pinned threads, most recently pinned first. */
 export const listPinned = query({
   args: {},

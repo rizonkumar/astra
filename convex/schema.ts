@@ -286,6 +286,11 @@ export default defineSchema({
     pinnedAt: v.optional(v.number()),
     /** When the user archived the thread; hidden from lists and the Board. */
     archivedAt: v.optional(v.number()),
+    /**
+     * When the user marked the thread settled: it leaves Review and needs-you
+     * counts until its next run (a reply newer than this un-settles it).
+     */
+    settledAt: v.optional(v.number()),
     /** MCP servers the user turned off for this thread only. */
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
     /**

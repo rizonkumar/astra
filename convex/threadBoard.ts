@@ -119,6 +119,14 @@ export type ThreadState =
   | "interrupted"
   | "stopped";
 
+/** States a user can settle: finished ones that still ask for attention. */
+const SETTLEABLE: ReadonlySet<ThreadState> = new Set([
+  "review",
+  "failed",
+  "interrupted",
+  "stopped",
+]);
+
 /**
  * The signed-in user's recent threads with their live state: running ones
  * with what the agent is doing, finished ones with a one-line summary and how
@@ -162,7 +170,7 @@ export const board = query({
                     all.filter((c) => !c.isFolder && c.status === "pending")
                       .length,
                 );
-          const state: ThreadState = awaitsAnswer(reply)
+          const derived: ThreadState = awaitsAnswer(reply)
             ? "needs_you"
             : running
               ? "working"
@@ -175,6 +183,12 @@ export const board = query({
                   : pending > 0 || branchReady
                     ? "review"
                     : "done";
+          // Settled by the user after its latest reply: it counts as done.
+          const settled =
+            thread.settledAt !== undefined &&
+            thread.settledAt >= (reply?._creationTime ?? 0) &&
+            SETTLEABLE.has(derived);
+          const state: ThreadState = settled ? "done" : derived;
           return {
             _id: thread._id,
             projectId: thread.projectId,
@@ -186,6 +200,9 @@ export const board = query({
             summary: running ? "" : doneSummary(reply),
             modelId: reply?.modelId ?? null,
             pinned: thread.pinnedAt !== undefined,
+            settled,
+            /** Whether "Mark as settled" applies: it still asks for attention. */
+            settleable: !settled && SETTLEABLE.has(derived),
             /** Plan progress of the running reply, e.g. 2 of 5 steps done. */
             steps:
               running && reply?.plan?.length

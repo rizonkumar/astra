@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -36,6 +36,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -52,6 +57,7 @@ import { PullRequestLink } from "@/features/branches/components/pull-request-lin
 import { useBranchActions } from "@/features/branches/hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "@/features/branches/lib/constants";
 import { SegmentedControl } from "@/features/conversations/components/segmented-control";
+import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -68,8 +74,12 @@ import {
 } from "../lib/thread-state";
 import { useAgentUiStore, type BoardLayout } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
+import {
+  DeleteThreadDialog,
+  ThreadMenuItems,
+  useThreadMenuActions,
+} from "./thread-actions";
 import { StateLine, StatusGlyph } from "./thread-status";
-import { DASHBOARD_HREF } from "@/lib/routes";
 
 type ColumnId = (typeof COLUMNS)[number]["id"];
 
@@ -141,85 +151,119 @@ const Card = ({
   now: number;
 }) => {
   const unread = useIsUnread(thread, null);
+  const actions = useThreadMenuActions();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const branch = thread.branch;
   const branchOpen = branch?.status === "open";
+  const ref = {
+    ...thread,
+    archived: false,
+    settle: thread.settled
+      ? ("unsettle" as const)
+      : thread.settleable
+        ? ("settle" as const)
+        : undefined,
+  };
   return (
     <li className="group/card relative">
-      <Link
-        href={agentHref(thread.projectId, { thread: thread._id })}
-        title={thread.title}
-        className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))]"
-      >
-        <span
-          className={cn(
-            "text-faint-foreground truncate text-[11.5px] leading-4",
-            branch ? "pr-8" : "pr-4",
-          )}
-        >
-          {project?.name ?? "Project"}
-        </span>
-        <span
-          className={cn(
-            "line-clamp-2 pr-3 text-[13.5px] leading-snug font-medium",
-            unread ? "text-foreground" : "text-foreground/90",
-          )}
-        >
-          {thread.title}
-        </span>
-        {branch && (
-          <span className="text-faint-foreground flex min-w-0 items-center gap-1 text-[11.5px] leading-4">
-            <GitBranchIcon aria-hidden className="size-3 shrink-0" />
-            <span className="min-w-0 truncate font-mono">{branch.name}</span>
-            {branchOpen ? (
-              branch.changes > 0 && (
-                <span className="shrink-0 tabular-nums">
-                  · {branch.changes} {branch.changes === 1 ? "file" : "files"}
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <Link
+            href={agentHref(thread.projectId, { thread: thread._id })}
+            title={thread.title}
+            className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))]"
+          >
+            <span
+              className={cn(
+                "text-faint-foreground truncate text-[11.5px] leading-4",
+                branch ? "pr-8" : "pr-4",
+              )}
+            >
+              {project?.name ?? "Project"}
+            </span>
+            <span
+              className={cn(
+                "line-clamp-2 pr-3 text-[13.5px] leading-snug font-medium",
+                unread ? "text-foreground" : "text-foreground/90",
+              )}
+            >
+              {thread.title}
+            </span>
+            {branch && (
+              <span className="text-faint-foreground flex min-w-0 items-center gap-1 text-[11.5px] leading-4">
+                <GitBranchIcon aria-hidden className="size-3 shrink-0" />
+                <span className="min-w-0 truncate font-mono">
+                  {branch.name}
                 </span>
-              )
-            ) : (
-              <span className="shrink-0">
-                · {branch.status === "merged" ? "Merged" : "Discarded"}
+                {branchOpen ? (
+                  branch.changes > 0 && (
+                    <span className="shrink-0 tabular-nums">
+                      · {branch.changes}{" "}
+                      {branch.changes === 1 ? "file" : "files"}
+                    </span>
+                  )
+                ) : (
+                  <span className="shrink-0">
+                    · {branch.status === "merged" ? "Merged" : "Discarded"}
+                  </span>
+                )}
               </span>
             )}
-          </span>
-        )}
-        <span className="text-muted-foreground mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-[12px]">
-          <StatusGlyph state={thread.state} />
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            {thread.state === "working" && thread.steps && (
-              <span
+            <span className="text-muted-foreground mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-[12px]">
+              <StatusGlyph state={thread.state} />
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                {thread.state === "working" && thread.steps && (
+                  <span
+                    className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
+                    title={`Step ${thread.steps.done} of ${thread.steps.total} done`}
+                  >
+                    {thread.steps.done}/{thread.steps.total}
+                  </span>
+                )}
+                <StateLine
+                  threadId={thread._id}
+                  state={thread.state}
+                  activity={thread.state === "working" ? thread.activity : null}
+                  summary={thread.state === "done" ? "Done" : thread.summary}
+                />
+              </span>
+              <time
+                dateTime={new Date(thread.updatedAt).toISOString()}
                 className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
-                title={`Step ${thread.steps.done} of ${thread.steps.total} done`}
               >
-                {thread.steps.done}/{thread.steps.total}
+                {shortRelativeTime(thread.updatedAt, now)}
+              </time>
+            </span>
+            {unread && (
+              <span
+                className={cn(
+                  "bg-foreground absolute top-3.5 size-1.5 rounded-full",
+                  branch ? "right-10" : "right-3",
+                )}
+                title="Unread"
+              >
+                <span className="sr-only">Unread</span>
               </span>
             )}
-            <StateLine
-              threadId={thread._id}
-              state={thread.state}
-              activity={thread.state === "working" ? thread.activity : null}
-              summary={thread.state === "done" ? "Done" : thread.summary}
-            />
-          </span>
-          <time
-            dateTime={new Date(thread.updatedAt).toISOString()}
-            className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
-          >
-            {shortRelativeTime(thread.updatedAt, now)}
-          </time>
-        </span>
-        {unread && (
-          <span
-            className={cn(
-              "bg-foreground absolute top-3.5 size-1.5 rounded-full",
-              branch ? "right-10" : "right-3",
-            )}
-            title="Unread"
-          >
-            <span className="sr-only">Unread</span>
-          </span>
-        )}
-      </Link>
+          </Link>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-48">
+          <ThreadMenuItems
+            kind="context"
+            thread={ref}
+            onTogglePin={() => void actions.togglePin(ref)}
+            onToggleSettled={() => actions.toggleSettled(ref)}
+            onCopyLink={() => void actions.copyLink(ref)}
+            onToggleArchive={() => actions.toggleArchive(ref)}
+            onDelete={() => setConfirmDelete(true)}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+      <DeleteThreadDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        onConfirm={() => actions.remove(ref)}
+      />
       {branch && (
         <BranchCardMenu
           thread={thread}
@@ -245,6 +289,7 @@ const BranchCardMenu = ({
   onGithub: boolean;
 }) => {
   const router = useRouter();
+  const threadActions = useThreadMenuActions();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const reviewHref = agentHref(thread.projectId, { thread: thread._id });
   const actions = useBranchActions(branch._id, {
@@ -291,6 +336,20 @@ const BranchCardMenu = ({
             <FileDiffIcon />
             Review changes
           </DropdownMenuItem>
+          {(thread.settleable || thread.settled) && (
+            <DropdownMenuItem
+              onSelect={() =>
+                threadActions.toggleSettled({
+                  ...thread,
+                  archived: false,
+                  settle: thread.settled ? "unsettle" : "settle",
+                })
+              }
+            >
+              {thread.settled ? <CircleDashedIcon /> : <CircleCheckIcon />}
+              {thread.settled ? "Unsettle" : "Mark as settled"}
+            </DropdownMenuItem>
+          )}
           {branch.status === "open" && (
             <>
               <DropdownMenuItem
@@ -438,6 +497,24 @@ const Lane = ({
   children: ReactNode;
 }) => {
   const markSeen = useSeenThreads((store) => store.markSeen);
+  const setSettled = useMutation(api.conversations.setSettled);
+  const settleable = threads.filter((thread) => thread.settleable);
+  const settleAll = () => {
+    const ids = settleable.map((thread) => thread._id);
+    Promise.all(ids.map((id) => setSettled({ id, settled: true })))
+      .then(() =>
+        toast(`Settled ${ids.length} thread${ids.length === 1 ? "" : "s"}`, {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void Promise.all(
+                ids.map((id) => setSettled({ id, settled: false })),
+              ),
+          },
+        }),
+      )
+      .catch(() => toast.error("Couldn't settle the threads."));
+  };
   return (
     <section
       aria-label={label}
@@ -483,6 +560,11 @@ const Lane = ({
             >
               Mark all as read
             </DropdownMenuItem>
+            {settleable.length > 0 && (
+              <DropdownMenuItem onSelect={settleAll}>
+                Settle all {settleable.length}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </header>

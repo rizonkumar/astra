@@ -19,18 +19,24 @@ import { useRemoveProject } from "../hooks/use-projects";
 interface DeleteProjectDialogProps {
   project: Doc<"projects"> | null;
   onOpenChange: (open: boolean) => void;
+  /** Runs once the project is gone, e.g. to leave its page. */
+  onDeleted?: () => void;
 }
 
 export const DeleteProjectDialog = ({
   project,
   onOpenChange,
+  onDeleted,
 }: DeleteProjectDialogProps) => {
   const removeProject = useRemoveProject();
 
   const handleDelete = () => {
     if (!project) return;
     removeProject({ id: project._id })
-      .then(() => toast.success(`Deleted ${project.name}`))
+      .then(() => {
+        toast.success(`Deleted ${project.name}`);
+        onDeleted?.();
+      })
       .catch(() => toast.error("Couldn't delete the project"));
   };
 

@@ -4,6 +4,8 @@ import { useMutation } from "convex/react";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
   Link2Icon,
   PencilIcon,
   PinIcon,
@@ -47,14 +49,20 @@ export interface ThreadRef {
   title: string;
   pinned: boolean;
   archived: boolean;
+  /**
+   * "settle" when the thread still asks for attention (review, failed,
+   * stopped), "unsettle" once the user settled it; absent when neither fits.
+   */
+  settle?: "settle" | "unsettle";
 }
 
-/** Rename, pin, archive, copy link and delete for one thread, with toasts. */
+/** Rename, pin, settle, archive, copy link and delete for one thread, with toasts. */
 export const useThreadMenuActions = () => {
   const router = useRouter();
   const renameMutation = useMutation(api.conversations.rename);
   const setPinned = useMutation(api.conversations.setPinned);
   const setArchived = useMutation(api.conversations.setArchived);
+  const setSettled = useMutation(api.conversations.setSettled);
   const removeMutation = useMutation(api.conversations.remove);
 
   return {
@@ -71,6 +79,22 @@ export const useThreadMenuActions = () => {
       setPinned({ id: thread._id, pinned: !thread.pinned }).catch(
         (error: unknown) => toast.error(errorText(error)),
       ),
+    toggleSettled: (thread: ThreadRef) => {
+      const settling = thread.settle === "settle";
+      setSettled({ id: thread._id, settled: settling })
+        .then(() => {
+          if (!settling) return;
+          toast("Thread settled", {
+            description: "It's out of Review until its next run.",
+            action: {
+              label: "Undo",
+              onClick: () =>
+                void setSettled({ id: thread._id, settled: false }),
+            },
+          });
+        })
+        .catch((error: unknown) => toast.error(errorText(error)));
+    },
     toggleArchive: (thread: ThreadRef, activeThreadId?: string | null) => {
       const archiving = !thread.archived;
       if (archiving && activeThreadId === thread._id) {
@@ -113,9 +137,10 @@ export const useThreadMenuActions = () => {
   };
 };
 
-type MenuKind = "dropdown" | "context";
+export type MenuKind = "dropdown" | "context";
 
-const PARTS: Record<
+/** Item and separator for a dropdown (⋯) or right-click menu, same props. */
+export const MENU_PARTS: Record<
   MenuKind,
   {
     Item: ComponentType<React.ComponentProps<typeof DropdownMenuItem>>;
@@ -133,36 +158,51 @@ const PARTS: Record<
 
 /**
  * The same items for the row's ⋯ menu and its right-click menu: Rename, Pin,
- * Copy link, Archive, then Delete apart at the bottom.
+ * Settle, Copy link, Archive, then Delete apart at the bottom.
  */
 export const ThreadMenuItems = ({
   kind,
   thread,
   onRename,
   onTogglePin,
+  onToggleSettled,
   onCopyLink,
   onToggleArchive,
   onDelete,
 }: {
   kind: MenuKind;
   thread: ThreadRef;
-  onRename: () => void;
+  /** Omitted where titles can't be edited in place (Board cards). */
+  onRename?: () => void;
   onTogglePin: () => void;
+  onToggleSettled?: () => void;
   onCopyLink?: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
 }) => {
-  const { Item, Separator } = PARTS[kind];
+  const { Item, Separator } = MENU_PARTS[kind];
   return (
     <>
-      <Item onSelect={onRename}>
-        <PencilIcon />
-        Rename
-      </Item>
+      {onRename && (
+        <Item onSelect={onRename}>
+          <PencilIcon />
+          Rename
+        </Item>
+      )}
       {!thread.archived && (
         <Item onSelect={onTogglePin}>
           {thread.pinned ? <PinOffIcon /> : <PinIcon />}
           {thread.pinned ? "Unpin" : "Pin to top"}
+        </Item>
+      )}
+      {onToggleSettled && thread.settle && !thread.archived && (
+        <Item onSelect={onToggleSettled}>
+          {thread.settle === "settle" ? (
+            <CircleCheckIcon />
+          ) : (
+            <CircleDashedIcon />
+          )}
+          {thread.settle === "settle" ? "Mark as settled" : "Unsettle"}
         </Item>
       )}
       {onCopyLink && (

@@ -1,13 +1,17 @@
 "use client";
 
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import {
   ChevronRightIcon,
+  CircleCheckIcon,
+  CodeXmlIcon,
   EllipsisIcon,
   FileDiffIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
+  PencilIcon,
+  Trash2Icon,
   LayoutGridIcon,
   ListFilterIcon,
   MessagesSquareIcon,
@@ -29,6 +33,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -59,6 +64,9 @@ import {
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
+import { DeleteProjectDialog } from "@/features/projects/components/delete-project-dialog";
+import { RenameProjectDialog } from "@/features/projects/components/rename-project-dialog";
+import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -66,7 +74,7 @@ import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useIsDesktop } from "../hooks/use-media-query";
 import { useNow } from "../hooks/use-now";
 import { shortRelativeTime, timeBucket } from "../lib/relative-time";
-import { agentHref } from "../lib/routes";
+import { agentHref, editorHref } from "../lib/routes";
 import {
   useIsUnread,
   useThreadBoard,
@@ -78,12 +86,13 @@ import {
   type SidebarGrouping,
 } from "../store/use-agent-ui-store";
 import { SidebarUserRow } from "./sidebar-user-row";
-import { DASHBOARD_HREF } from "@/lib/routes";
 import {
   DeleteThreadDialog,
   InlineTitleInput,
+  MENU_PARTS,
   ThreadMenuItems,
   useThreadMenuActions,
+  type MenuKind,
   type ThreadRef,
 } from "./thread-actions";
 import { StateLine, StatusGlyph } from "./thread-status";
@@ -151,6 +160,14 @@ const NavRow = ({
 
 /* ─────────────────────────── row frame ─────────────────────────── */
 
+/** Which settle item a thread's menu offers, from its Board row. */
+const settleOption = (
+  board: Pick<BoardThread, "settled" | "settleable"> | undefined,
+): ThreadRef["settle"] => {
+  if (board?.settled) return "unsettle";
+  return board?.settleable ? "settle" : undefined;
+};
+
 /**
  * Wraps a thread row with its actions: a ⋯ button that replaces the time on
  * hover or focus, the same items on right-click (long-press on touch), inline
@@ -179,6 +196,7 @@ const ThreadRowFrame = ({
       thread={thread}
       onRename={() => setRenaming(true)}
       onTogglePin={() => void actions.togglePin(thread)}
+      onToggleSettled={() => actions.toggleSettled(thread)}
       onCopyLink={() => void actions.copyLink(thread)}
       onToggleArchive={() => actions.toggleArchive(thread, activeThreadId)}
       onDelete={() => setConfirmDelete(true)}
@@ -264,7 +282,7 @@ const TimeThreadRow = ({
   const branch = project?.git?.branch;
   return (
     <ThreadRowFrame
-      thread={{ ...thread, archived: false }}
+      thread={{ ...thread, archived: false, settle: settleOption(thread) }}
       activeThreadId={activeThreadId}
       height="h-11 pointer-coarse:h-12"
     >
@@ -448,7 +466,12 @@ const ProjectThreadRow = ({
   const archived = thread.archivedAt !== null;
   return (
     <ThreadRowFrame
-      thread={{ ...thread, pinned: thread.pinnedAt !== null, archived }}
+      thread={{
+        ...thread,
+        pinned: thread.pinnedAt !== null,
+        archived,
+        settle: settleOption(boardThread),
+      }}
       activeThreadId={activeThreadId}
       height="h-8 pointer-coarse:h-10"
     >
@@ -549,6 +572,57 @@ const ProjectThreads = ({
   );
 };
 
+/**
+ * A project's right-click and ⋯ menu: new thread, open in the Editor,
+ * rename, settle every thread that asks for attention, delete.
+ */
+const ProjectMenuItems = ({
+  kind,
+  settleCount,
+  onNewThread,
+  onOpenEditor,
+  onRename,
+  onSettleAll,
+  onDelete,
+}: {
+  kind: MenuKind;
+  settleCount: number;
+  onNewThread: () => void;
+  onOpenEditor: () => void;
+  onRename: () => void;
+  onSettleAll: () => void;
+  onDelete: () => void;
+}) => {
+  const { Item, Separator } = MENU_PARTS[kind];
+  return (
+    <>
+      <Item onSelect={onNewThread}>
+        <SquarePenIcon />
+        New thread
+      </Item>
+      <Item onSelect={onOpenEditor}>
+        <CodeXmlIcon />
+        Open in Editor
+      </Item>
+      <Item onSelect={onRename}>
+        <PencilIcon />
+        Rename…
+      </Item>
+      {settleCount > 0 && (
+        <Item onSelect={onSettleAll}>
+          <CircleCheckIcon />
+          Settle {settleCount} thread{settleCount === 1 ? "" : "s"}
+        </Item>
+      )}
+      <Separator />
+      <Item variant="destructive" onSelect={onDelete}>
+        <Trash2Icon />
+        Delete project…
+      </Item>
+    </>
+  );
+};
+
 const ProjectGroup = ({
   project,
   expanded,
@@ -566,44 +640,112 @@ const ProjectGroup = ({
   now: number;
   onNavigate: () => void;
 }) => {
+  const router = useRouter();
   const setProjectExpanded = useAgentUiStore((s) => s.setProjectExpanded);
+  const setSettled = useMutation(api.conversations.setSettled);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const Folder = expanded ? FolderOpenIcon : FolderIcon;
+
+  const settleable = [...boardById.values()].filter(
+    (thread) => thread.projectId === project._id && thread.settleable,
+  );
+  const settleAll = () => {
+    const ids = settleable.map((thread) => thread._id);
+    Promise.all(ids.map((id) => setSettled({ id, settled: true })))
+      .then(() =>
+        toast(`Settled ${ids.length} thread${ids.length === 1 ? "" : "s"}`, {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void Promise.all(
+                ids.map((id) => setSettled({ id, settled: false })),
+              ),
+          },
+        }),
+      )
+      .catch(() => toast.error("Couldn't settle the threads."));
+  };
+
+  const items = (kind: MenuKind) => (
+    <ProjectMenuItems
+      kind={kind}
+      settleCount={settleable.length}
+      onNewThread={() => {
+        router.push(agentHref(project._id));
+        onNavigate();
+      }}
+      onOpenEditor={() => router.push(editorHref(project._id))}
+      onRename={() => setRenaming(true)}
+      onSettleAll={settleAll}
+      onDelete={() => setDeleting(true)}
+    />
+  );
 
   return (
     <li className="flex flex-col">
-      <div className="group/project flex items-center">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setProjectExpanded(project._id, !expanded)}
-          className={cn(
-            rowBase,
-            "h-8 flex-1 gap-2 px-2 text-left text-[13.5px] pointer-coarse:h-10",
-            active ? "text-foreground hover:bg-muted/60" : rowIdle,
-          )}
-        >
-          <Folder aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">{project.name}</span>
-        </button>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              asChild
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 pointer-coarse:opacity-100"
+      <div
+        className="group/project relative flex items-center"
+        data-menu-open={menuOpen || undefined}
+      >
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setProjectExpanded(project._id, !expanded)}
+              className={cn(
+                rowBase,
+                "h-8 flex-1 gap-2 px-2 text-left text-[13.5px] pointer-coarse:h-10",
+                active ? "text-foreground hover:bg-muted/60" : rowIdle,
+              )}
             >
-              <Link
-                href={agentHref(project._id)}
-                aria-label={`New thread in ${project.name}`}
-                onClick={onNavigate}
+              <Folder aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{project.name}</span>
+            </button>
+          </ContextMenuTrigger>
+          <ContextMenuContent className="w-52">
+            {items("context")}
+          </ContextMenuContent>
+        </ContextMenu>
+        <div className="flex shrink-0 items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 group-data-[menu-open]/project:opacity-100 pointer-coarse:opacity-100">
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Options for ${project.name}`}
+                className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground [&_svg]:size-3.5"
               >
-                <PlusIcon />
-              </Link>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>New thread</TooltipContent>
-        </Tooltip>
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="right" className="w-52">
+              {items("dropdown")}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Link
+                  href={agentHref(project._id)}
+                  aria-label={`New thread in ${project.name}`}
+                  onClick={onNavigate}
+                >
+                  <PlusIcon />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>New thread</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
       {expanded && (
         <ProjectThreads
@@ -614,6 +756,17 @@ const ProjectGroup = ({
           onNavigate={onNavigate}
         />
       )}
+      <RenameProjectDialog
+        project={renaming ? project : null}
+        onOpenChange={(open) => !open && setRenaming(false)}
+      />
+      <DeleteProjectDialog
+        project={deleting ? project : null}
+        onOpenChange={(open) => !open && setDeleting(false)}
+        onDeleted={() => {
+          if (active) router.replace("/agent");
+        }}
+      />
     </li>
   );
 };
