@@ -1,17 +1,174 @@
 "use client";
 
-import { EditorPreferencesForm } from "@/features/workbench/components/editor-preferences";
+import { MinusIcon, PlusIcon } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 
-import { SettingsGroup } from "./settings-row";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  AUTOCOMPLETE_DELAY_RANGE,
+  FONT_SIZE_RANGE,
+  TAB_SIZES,
+  useEditorPreferences,
+} from "@/features/editor/store/use-editor-preferences";
 
-/** Editor preferences inside settings; the same form the status bar opens. */
-export const EditorSection = () => (
-  <SettingsGroup
-    title="Text and display"
-    description="Saved in this browser and applied live to every open editor."
-  >
-    <div className="px-4 py-3">
-      <EditorPreferencesForm />
+import { SettingsGroup, SettingsRow } from "./settings-row";
+
+type Toggle = "wordWrap" | "minimap" | "lineNumbers";
+
+const TOGGLES: { key: Toggle; label: string; description: string }[] = [
+  {
+    key: "wordWrap",
+    label: "Word wrap",
+    description: "Wrap long lines at the editor's edge (⌥Z).",
+  },
+  {
+    key: "minimap",
+    label: "Minimap",
+    description: "A zoomed-out overview of the file on the right.",
+  },
+  {
+    key: "lineNumbers",
+    label: "Line numbers",
+    description: "Show numbers in the gutter.",
+  },
+];
+
+/** Editor preferences, saved in this browser and applied live. */
+export const EditorSection = () => {
+  const prefs = useEditorPreferences(
+    useShallow(
+      ({
+        fontSize,
+        tabSize,
+        wordWrap,
+        minimap,
+        lineNumbers,
+        autocompleteDelay,
+      }) => ({
+        fontSize,
+        tabSize,
+        wordWrap,
+        minimap,
+        lineNumbers,
+        autocompleteDelay,
+      }),
+    ),
+  );
+  const { setPreference, togglePreference, stepFontSize, reset } =
+    useEditorPreferences.getState();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingsGroup title="Text">
+        <SettingsRow
+          label="Font size"
+          description="⌘= and ⌘− also change it."
+          inline
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Decrease font size"
+            disabled={prefs.fontSize <= FONT_SIZE_RANGE.min}
+            onClick={() => stepFontSize(-1)}
+          >
+            <MinusIcon className="size-4 stroke-[1.5]" />
+          </Button>
+          <output
+            aria-live="polite"
+            className="w-11 text-center font-mono text-xs tabular-nums"
+          >
+            {prefs.fontSize}px
+          </output>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Increase font size"
+            disabled={prefs.fontSize >= FONT_SIZE_RANGE.max}
+            onClick={() => stepFontSize(1)}
+          >
+            <PlusIcon className="size-4 stroke-[1.5]" />
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label="Tab size"
+          description="Spaces per indentation level."
+          inline
+        >
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="Tab size"
+            value={String(prefs.tabSize)}
+            onValueChange={(value) =>
+              value && setPreference("tabSize", Number(value))
+            }
+          >
+            {TAB_SIZES.map((size) => (
+              <ToggleGroupItem
+                key={size}
+                value={String(size)}
+                aria-label={`${size} spaces`}
+                className="w-9 font-mono text-xs tabular-nums pointer-coarse:h-10"
+              >
+                {size}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup title="Display">
+        {TOGGLES.map(({ key, label, description }) => (
+          <SettingsRow
+            key={key}
+            label={label}
+            description={description}
+            htmlFor={`settings-editor-${key}`}
+            inline
+          >
+            <Switch
+              id={`settings-editor-${key}`}
+              checked={prefs[key]}
+              onCheckedChange={() => togglePreference(key)}
+            />
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup title="Autocomplete">
+        <SettingsRow
+          label="Delay"
+          description="How long to wait after typing before suggesting."
+        >
+          <div className="flex w-full items-center gap-3 sm:w-56">
+            <Slider
+              aria-label="Autocomplete delay"
+              min={AUTOCOMPLETE_DELAY_RANGE.min}
+              max={AUTOCOMPLETE_DELAY_RANGE.max}
+              step={AUTOCOMPLETE_DELAY_RANGE.step}
+              value={[prefs.autocompleteDelay]}
+              onValueChange={([value]) =>
+                setPreference("autocompleteDelay", value)
+              }
+              className="flex-1 pointer-coarse:py-3"
+            />
+            <span className="text-muted-foreground w-14 text-right font-mono text-xs tabular-nums">
+              {prefs.autocompleteDelay} ms
+            </span>
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <div className="flex justify-end">
+        <Button variant="ghost" size="sm" onClick={reset}>
+          Reset editor defaults
+        </Button>
+      </div>
     </div>
-  </SettingsGroup>
-);
+  );
+};
