@@ -4,8 +4,10 @@ import { useMutation, useQuery } from "convex/react";
 import {
   CaseSensitiveIcon,
   ChevronRightIcon,
+  InfoIcon,
   RegexIcon,
   ReplaceAllIcon,
+  SearchXIcon,
   WholeWordIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -30,6 +32,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { EmptyState } from "@/components/empty-state";
+import { ListSkeleton } from "@/components/skeletons";
 import { Spinner } from "@/components/ui/spinner";
 import {
   branchFileKey,
@@ -495,17 +499,39 @@ export const SearchPanel = ({
           </p>
         ) : found ? (
           <>
-            <p
-              role="status"
-              className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
-            >
-              {found.files.length === 0
-                ? "No results."
-                : `${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
-              {found.truncated &&
-                " · showing the first matches, refine to narrow"}
-              {searchBranch && branch && ` · on ${branch.name}`}
-            </p>
+            {found.files.length === 0 ? (
+              <EmptyState
+                icon={SearchXIcon}
+                size="inline"
+                className="px-3 pt-2.5"
+              >
+                <span role="status">
+                  No results
+                  {searchBranch && branch ? ` on ${branch.name}` : ""}.{" "}
+                  {options.matchCase || options.wholeWord || options.regex
+                    ? "Try turning off case, whole word or regex."
+                    : "Check the spelling or try fewer words."}
+                </span>
+              </EmptyState>
+            ) : (
+              <p
+                role="status"
+                className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+              >
+                {`${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
+                {searchBranch && branch && ` · on ${branch.name}`}
+              </p>
+            )}
+            {found.truncated && (
+              <p className="bg-muted/50 text-muted-foreground mx-3 mb-1 flex items-start gap-1.5 rounded-sm px-2 py-1.5 text-[11.5px] leading-4">
+                <InfoIcon
+                  aria-hidden
+                  className="mt-px size-3 shrink-0 stroke-[1.5]"
+                />
+                Too many matches to show them all. These are the first; refine
+                the search to see the rest.
+              </p>
+            )}
             <ul aria-label="Search results" onKeyDown={moveFocus}>
               {found.files.map((file) => (
                 <FileGroup
@@ -521,10 +547,12 @@ export const SearchPanel = ({
           </>
         ) : (
           !error && (
-            <p className="text-muted-foreground flex items-center gap-2 p-3 text-[13px]">
-              <Spinner className="size-3.5" />
-              Searching…
-            </p>
+            <ListSkeleton
+              rows={6}
+              meta
+              className="px-3 py-1"
+              label="Searching"
+            />
           )
         )}
       </div>
