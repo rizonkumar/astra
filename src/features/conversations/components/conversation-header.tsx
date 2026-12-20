@@ -1,0 +1,128 @@
+"use client";
+
+import { EllipsisIcon, HistoryIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+const IconAction = ({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+);
+
+interface ConversationHeaderProps {
+  title: string;
+  canDelete: boolean;
+  onNew: () => void;
+  onShowHistory: () => void;
+  onDelete: () => void;
+}
+
+export const ConversationHeader = ({
+  title,
+  canDelete,
+  onNew,
+  onShowHistory,
+  onDelete,
+}: ConversationHeaderProps) => {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  return (
+    <header className="border-border flex h-10 shrink-0 items-center gap-1 border-b pr-1 pl-3">
+      <h2
+        className="min-w-0 flex-1 truncate text-[13px] font-medium"
+        title={title}
+      >
+        {title}
+      </h2>
+      <IconAction label="Past conversations" onClick={onShowHistory}>
+        <HistoryIcon />
+      </IconAction>
+      <IconAction label="New conversation" onClick={onNew}>
+        <PlusIcon />
+      </IconAction>
+      {canDelete && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Conversation options"
+            >
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setConfirmOpen(true)}
+            >
+              <Trash2Icon />
+              Delete conversation
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Its messages are removed for good. Files the agent changed stay as
+              they are.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={onDelete}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </header>
+  );
+};

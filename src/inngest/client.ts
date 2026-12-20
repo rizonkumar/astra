@@ -2,6 +2,6 @@ import { Inngest } from "inngest";
 import { sentryMiddleware } from "@inngest/middleware-sentry";
 
 export const inngest = new Inngest({
-  id: "astra",
-  middlewares: [sentryMiddleware()],
+  id: "vela",
+  middleware: [sentryMiddleware()],
 });
