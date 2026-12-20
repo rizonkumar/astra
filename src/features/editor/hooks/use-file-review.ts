@@ -8,6 +8,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   setReview,
+  setReviewClosed,
   type ReviewHandlers,
   type ReviewSource,
   type ReviewSummary,
@@ -47,7 +48,20 @@ export const useFileReview = (
   // Null until the editor has placed the hunks once.
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
 
-  const active = review && !review.running ? review : null;
+  const reopenReview = useMutation(api.checkpoints.reopenReview);
+  const current = review && !review.running ? review : null;
+  // The last review stays loaded after it closes, so an edit that brings a
+  // hunk back (⌘Z after the last Undo) can reopen it.
+  const [last, setLast] = useState(
+    current ? { fileId, review: current } : null,
+  );
+  if (current && current !== last?.review) setLast({ fileId, review: current });
+  const active =
+    current ??
+    (review === null && enabled && last?.fileId === fileId
+      ? last.review
+      : null);
+  const closed = active !== null && current === null;
   const checkpointId = active?.checkpointId ?? null;
   const keptKey = active?.keptIds.join(",");
   // A new object only when the run or its kept hunks change.
@@ -91,6 +105,20 @@ export const useFileReview = (
     [checkpointId, keepHunk, syncReview, flush, fileId, resync],
   );
 
+  useEffect(() => {
+    getEditorView(group)?.dispatch({ effects: setReviewClosed.of(closed) });
+  }, [group, closed, source]);
+
+  // A closed review whose change is back word for word (⌘Z after the last
+  // Undo): open it again. Typing over an undone hunk doesn't count.
+  const reopenCount = closed ? (summary?.untouched ?? 0) : 0;
+  useEffect(() => {
+    if (!checkpointId || reopenCount === 0) return;
+    flush(fileId)
+      .then(() => reopenReview({ checkpointId }))
+      .catch((error: unknown) => toast.error(errorText(error)));
+  }, [checkpointId, reopenCount, flush, fileId, reopenReview]);
+
   const handlersRef = useRef<ReviewHandlers | null>(handlers);
   useEffect(() => {
     handlersRef.current = handlers;
@@ -101,6 +129,6 @@ export const useFileReview = (
     review,
     source,
     handlersRef,
-    summary: source === null ? null : summary,
+    summary: source === null || closed ? null : summary,
   };
 };

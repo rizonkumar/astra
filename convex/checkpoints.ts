@@ -660,6 +660,50 @@ export const syncReview = mutation({
   },
 });
 
+/**
+ * Opens a closed review again when one of its changes is back in the file
+ * word for word, e.g. after ⌘Z brought back the last hunk the user undid.
+ * Returns whether it reopened.
+ */
+export const reopenReview = mutation({
+  args: { checkpointId: v.id("checkpoints") },
+  handler: async (ctx, args) => {
+    const original = await getOwnedCheckpoint(ctx, args.checkpointId);
+    if (original.status === "pending" || original.isFolder) return false;
+    // Reviews closed before kept hunks were recorded can't tell kept from open.
+    if (original.keptIds === undefined && original.status !== "reverted") {
+      return false;
+    }
+    const message = await getOwnedMessage(ctx, original.messageId);
+    if (message.status === "processing") return false;
+    // A later run changed this file: its review is the one that counts.
+    const later = await ctx.db
+      .query("checkpoints")
+      .withIndex("by_project_status", (q) =>
+        q.eq("projectId", original.projectId),
+      )
+      .filter((q) =>
+        q.and(
+          q.eq(q.field("path"), original.path),
+          q.gt(q.field("_creationTime"), original._creationTime),
+        ),
+      )
+      .first();
+    if (later) return false;
+    // Without the run's text there is nothing to compare with.
+    if (typeof original.finalContent !== "string") return false;
+    const review = await reviewOf(ctx, original);
+    if (!review?.hunks.some((hunk) => hunk.state === "pending")) return false;
+    await ctx.db.patch(original._id, {
+      status: "pending",
+      keptHunks: undefined,
+      undoneHunks: undefined,
+      updatedAt: Date.now(),
+    });
+    return true;
+  },
+});
+
 const filePath = async (ctx: QueryCtx, file: Doc<"files">) => {
   const names: string[] = [];
   let current: Doc<"files"> | null = file;

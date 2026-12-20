@@ -50,6 +50,8 @@ import { h, isApplePlatform } from "../dom";
 export interface ReviewSummary {
   /** Hunks still to review. */
   count: number;
+  /** Of those, hunks that read exactly as the agent left them. */
+  untouched: number;
   /** 0-based index of the hunk at or after the cursor (-1 when none). */
   active: number;
   kept: number;
@@ -77,6 +79,12 @@ export interface ReviewSource {
 /** Sets (or with null clears) the run under review. */
 export const setReview = StateEffect.define<ReviewSource | null>();
 
+/**
+ * Marks the review closed on the server (every hunk kept or undone). Only a
+ * hunk that reads exactly as the agent left it shows again, e.g. after ⌘Z.
+ */
+export const setReviewClosed = StateEffect.define<boolean>();
+
 interface ReviewState {
   source: ReviewSource | null;
   /** The run's hunks, computed once per source. */
@@ -85,9 +93,16 @@ interface ReviewState {
   all: AgentHunk[];
   /** The ones still to review, in document order. */
   hunks: AgentHunk[];
+  closed: boolean;
 }
 
-const EMPTY: ReviewState = { source: null, run: [], all: [], hunks: [] };
+const EMPTY: ReviewState = {
+  source: null,
+  run: [],
+  all: [],
+  hunks: [],
+  closed: false,
+};
 
 /** Above this many characters a file is not diffed on every keystroke. */
 const MAX_REVIEW_CHARS = 400_000;
@@ -96,32 +111,40 @@ const place = (
   source: ReviewSource,
   run: ReviewState["run"],
   doc: Text,
+  closed: boolean,
 ): ReviewState => {
   if (
     source.before.length + source.final.length + doc.length >
     MAX_REVIEW_CHARS
   ) {
-    return { source, run: [], all: [], hunks: [] };
+    return { source, run: [], all: [], hunks: [], closed };
   }
   const all = locateHunks(run, source.final, doc.toString(), source.keptIds);
-  return { source, run, all, hunks: all.filter(isOpen) };
+  const hunks = all.filter((hunk) =>
+    closed ? hunk.state === "pending" : isOpen(hunk),
+  );
+  return { source, run, all, hunks, closed };
 };
 
 const reviewField = StateField.define<ReviewState>({
   create: () => EMPTY,
   update(value, tr) {
     let source = value.source;
+    let closed = value.closed;
     for (const effect of tr.effects) {
       if (effect.is(setReview)) source = effect.value;
+      if (effect.is(setReviewClosed)) closed = effect.value;
     }
     if (source === null) return source === value.source ? value : EMPTY;
-    if (source === value.source && !tr.docChanged) return value;
+    if (source === value.source && closed === value.closed && !tr.docChanged) {
+      return value;
+    }
     const run =
       source.before === value.source?.before &&
       source.final === value.source?.final
         ? value.run
         : runHunks(source.before, source.final);
-    return place(source, run, tr.state.doc);
+    return place(source, run, tr.state.doc, closed);
   },
 });
 
@@ -441,11 +464,12 @@ const summaryPlugin = ViewPlugin.define((view) => {
     const { kept, undone } = countHunks(all);
     const summary = {
       count: hunks.length,
+      untouched: all.filter((hunk) => hunk.state === "pending").length,
       active: activeIndex(view.state, hunks),
       kept,
       undone,
     };
-    const key = `${summary.count}:${summary.active}:${kept}:${undone}`;
+    const key = `${summary.count}:${summary.untouched}:${summary.active}:${kept}:${undone}`;
     if (key === last) return;
     last = key;
     // Not during an update: the owner sets React state.
