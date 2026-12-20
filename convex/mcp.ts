@@ -21,6 +21,7 @@ import {
   MAX_MCP_URL,
   MCP_APPROVE,
   MCP_DENY,
+  MCP_PAUSE_AFTER_FAILED_RUNS,
   slugifyMcpName,
 } from "./lib/mcp";
 import { mcpToolInfo, mcpTransport } from "./schema";
@@ -67,6 +68,9 @@ const toPublic = (server: Doc<"mcpServers">) => ({
   tools: server.tools ?? null,
   lastCheckedAt: server.lastCheckedAt ?? null,
   lastError: server.lastError ?? null,
+  failedRuns: server.failedRuns ?? 0,
+  paused: server.pausedAt !== undefined,
+  useWithLocalModels: server.useWithLocalModels === true,
   createdAt: server.createdAt,
 });
 
@@ -144,6 +148,21 @@ export const setEnabled = mutation({
     const server = await getOwned(ctx, identity.subject, args.serverId);
     await ctx.db.patch(server._id, {
       enabled: args.enabled,
+      // Switching it back on gives a paused server another try.
+      ...(args.enabled && { failedRuns: undefined, pausedAt: undefined }),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Whether local (Ollama) models get this server's tools too. */
+export const setUseWithLocalModels = mutation({
+  args: { serverId: v.id("mcpServers"), use: v.boolean() },
+  handler: async (ctx, args) => {
+    const identity = await verifyAuth(ctx);
+    const server = await getOwned(ctx, identity.subject, args.serverId);
+    await ctx.db.patch(server._id, {
+      useWithLocalModels: args.use,
       updatedAt: Date.now(),
     });
   },
@@ -239,6 +258,8 @@ export const forThread = query({
           (tool) => !server.disabledTools.includes(tool.name),
         ).length,
         lastError: server.lastError ?? null,
+        paused: server.pausedAt !== undefined,
+        useWithLocalModels: server.useWithLocalModels === true,
         on: !off.includes(server._id),
       }));
   },
@@ -352,6 +373,8 @@ export const updateForServer = mutation({
         tools: undefined,
         lastCheckedAt: undefined,
         lastError: undefined,
+        failedRuns: undefined,
+        pausedAt: undefined,
       }),
       updatedAt: Date.now(),
     });
@@ -372,38 +395,56 @@ export const getForServer = query({
   },
 });
 
-/** Saves what a connection found: the tool list, or why it failed. */
+/**
+ * Saves what a connection found: the tool list, or why it failed. A success
+ * resets the failed-run count and un-pauses the server. A failure during an
+ * agent run (`fromRun`) counts toward pausing it; a test from Settings
+ * doesn't. Returns whether the server is now paused.
+ */
 export const recordCheckForServer = mutation({
   args: {
     internalKey: v.string(),
     serverId: v.id("mcpServers"),
     tools: v.optional(v.array(mcpToolInfo)),
     error: v.optional(v.string()),
+    fromRun: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     const server = await ctx.db.get(args.serverId);
-    if (!server) return;
+    if (!server) return { paused: false };
+    const now = Date.now();
+    if (args.tools) {
+      await ctx.db.patch(server._id, {
+        lastCheckedAt: now,
+        tools: args.tools.slice(0, MAX_TOOLS_KEPT).map((tool) => ({
+          ...tool,
+          description: tool.description?.slice(0, MAX_TOOL_DESCRIPTION),
+        })),
+        lastError: undefined,
+        failedRuns: undefined,
+        pausedAt: undefined,
+      });
+      return { paused: false };
+    }
+    const failedRuns = (server.failedRuns ?? 0) + (args.fromRun ? 1 : 0);
+    const pausedAt =
+      server.pausedAt ??
+      (failedRuns >= MCP_PAUSE_AFTER_FAILED_RUNS ? now : undefined);
     await ctx.db.patch(server._id, {
-      lastCheckedAt: Date.now(),
-      ...(args.tools
-        ? {
-            tools: args.tools.slice(0, MAX_TOOLS_KEPT).map((tool) => ({
-              ...tool,
-              description: tool.description?.slice(0, MAX_TOOL_DESCRIPTION),
-            })),
-            lastError: undefined,
-          }
-        : {
-            lastError: args.error?.slice(0, MAX_ERROR) ?? "Connection failed",
-          }),
+      lastCheckedAt: now,
+      lastError: args.error?.slice(0, MAX_ERROR) ?? "Connection failed",
+      failedRuns,
+      pausedAt,
     });
+    return { paused: pausedAt !== undefined };
   },
 });
 
 /**
- * The servers an agent run in this thread may use: enabled, scoped to the
- * project and not turned off for the thread. Includes encrypted headers.
+ * The servers an agent run in this thread may use: enabled, not paused,
+ * scoped to the project, not turned off for the thread and, for a local
+ * model, allowed with local models. Includes encrypted headers.
  */
 export const forRun = query({
   args: {
@@ -411,6 +452,7 @@ export const forRun = query({
     ownerId: v.string(),
     projectId: v.id("projects"),
     conversationId: v.id("conversations"),
+    localModel: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -421,6 +463,8 @@ export const forRun = query({
       .filter(
         (server) =>
           server.enabled &&
+          server.pausedAt === undefined &&
+          (!args.localModel || server.useWithLocalModels === true) &&
           appliesTo(server, args.projectId) &&
           !off.includes(server._id),
       )

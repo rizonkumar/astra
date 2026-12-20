@@ -159,14 +159,14 @@ export const connectMcp = async (
   }
 };
 
-/** Runs `use` with a connected client and always closes it. */
+/** Runs `work` with a connected client and always closes it. */
 export const withMcpClient = async <T>(
   config: McpConnectionConfig,
-  use: (client: MCPClient) => Promise<T>,
+  work: (client: MCPClient) => Promise<T>,
 ): Promise<T> => {
   const client = await connectMcp(config);
   try {
-    return await use(client);
+    return await work(client);
   } finally {
     await client.close().catch(() => {});
   }

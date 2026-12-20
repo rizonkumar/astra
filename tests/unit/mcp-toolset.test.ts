@@ -2,6 +2,8 @@ import { streamText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 
+import { busiestProject } from "../../src/features/mcp/lib/cap";
+
 import {
   MAX_AGENT_TOOLS,
   MAX_MCP_TOOLS,
@@ -256,6 +258,45 @@ describe("MCP tools in a model call", () => {
     expect(calls[0]).toMatchObject({
       toolName: "mcp_test_echo",
       input: { text: "hello" },
+    });
+  });
+});
+
+describe("busiestProject", () => {
+  const server = (
+    tools: number,
+    scope: "all" | "projects",
+    projectIds: string[] = [],
+    enabled = true,
+  ) => ({ tools, scope, projectIds, enabled });
+  const count = (s: { tools: number }) => s.tools;
+
+  it("counts servers for all projects once, not per project", () => {
+    expect(
+      busiestProject([server(10, "all"), server(10, "all")], count, ["a", "b"]),
+    ).toEqual({ count: 20, projectId: null });
+  });
+
+  it("does not add up servers limited to different projects", () => {
+    const servers = [
+      server(5, "all"),
+      server(20, "projects", ["a"]),
+      server(15, "projects", ["b"]),
+    ];
+    expect(busiestProject(servers, count, ["a", "b"])).toEqual({
+      count: 25,
+      projectId: "a",
+    });
+  });
+
+  it("skips disabled servers", () => {
+    const servers = [
+      server(30, "all", [], false),
+      server(3, "projects", ["a"]),
+    ];
+    expect(busiestProject(servers, count, ["a"])).toEqual({
+      count: 3,
+      projectId: "a",
     });
   });
 });

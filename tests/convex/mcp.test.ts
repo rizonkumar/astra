@@ -164,6 +164,37 @@ describe("servers for a run", () => {
     expect(await names(projectA, other)).toEqual(["Everywhere"]);
   });
 
+  it("creates a thread with servers already off, so its first run skips them", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const docs = await addServer(env);
+    await addServer(env, { name: "Notes" });
+    const theirs = await env.t.mutation(api.mcp.createForServer, {
+      internalKey: KEY,
+      ownerId: "someone-else",
+      name: "Theirs",
+      url: "https://mcp.example.com/mcp",
+      transport: "http",
+      headerHints: [],
+      scope: "all",
+      projectIds: [],
+    });
+    const conversationId = await env.asOwner.mutation(
+      api.conversations.create,
+      { projectId, title: "New thread", mcpOff: [docs, docs, theirs] },
+    );
+    const servers = await env.t.query(api.mcp.forRun, {
+      internalKey: KEY,
+      ownerId: OWNER,
+      projectId,
+      conversationId,
+    });
+    expect(servers.map((server) => server.name)).toEqual(["Notes"]);
+    const thread = await env.t.run((ctx) => ctx.db.get(conversationId));
+    // Duplicates and other people's servers are dropped.
+    expect(thread?.mcpOff).toEqual([docs]);
+  });
+
   it("refuses scoping to someone else's project", async () => {
     const env = setup();
     const serverId = await addServer(env);
@@ -180,6 +211,117 @@ describe("servers for a run", () => {
         projectIds: [theirs],
       }),
     ).rejects.toThrow(/Project not found/);
+  });
+});
+
+describe("unreachable servers and local models", () => {
+  const forRun = (
+    env: Env,
+    projectId: Id<"projects">,
+    conversationId: Id<"conversations">,
+    localModel = false,
+  ) =>
+    env.t.query(api.mcp.forRun, {
+      internalKey: KEY,
+      ownerId: OWNER,
+      projectId,
+      conversationId,
+      localModel,
+    });
+  const failRun = (env: Env, serverId: Id<"mcpServers">) =>
+    env.t.mutation(api.mcp.recordCheckForServer, {
+      internalKey: KEY,
+      serverId,
+      error: "Couldn't reach the server.",
+      fromRun: true,
+    });
+
+  it("pauses a server after 3 runs in a row couldn't reach it", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const thread = await seedConversation(env, projectId);
+    const serverId = await addServer(env);
+
+    expect(await failRun(env, serverId)).toEqual({ paused: false });
+    // A failed test from Settings doesn't count toward pausing.
+    await env.t.mutation(api.mcp.recordCheckForServer, {
+      internalKey: KEY,
+      serverId,
+      error: "Couldn't reach the server.",
+    });
+    expect(await failRun(env, serverId)).toEqual({ paused: false });
+    expect(await forRun(env, projectId, thread)).toHaveLength(1);
+    expect(await failRun(env, serverId)).toEqual({ paused: true });
+
+    expect(await forRun(env, projectId, thread)).toEqual([]);
+    const [listed] = await env.asOwner.query(api.mcp.list, {});
+    expect(listed).toMatchObject({ paused: true, failedRuns: 3 });
+    const [composer] = await env.asOwner.query(api.mcp.forThread, {
+      projectId,
+      conversationId: thread,
+    });
+    expect(composer).toMatchObject({ paused: true });
+
+    // Retry: a test that connects un-pauses it.
+    await env.t.mutation(api.mcp.recordCheckForServer, {
+      internalKey: KEY,
+      serverId,
+      tools: [{ name: "echo", readOnly: true }],
+    });
+    const [retried] = await env.asOwner.query(api.mcp.list, {});
+    expect(retried).toMatchObject({
+      paused: false,
+      failedRuns: 0,
+      lastError: null,
+    });
+    expect(await forRun(env, projectId, thread)).toHaveLength(1);
+  });
+
+  it("a success resets the count, and switching it back on un-pauses it", async () => {
+    const env = setup();
+    const serverId = await addServer(env);
+    await failRun(env, serverId);
+    await failRun(env, serverId);
+    await env.t.mutation(api.mcp.recordCheckForServer, {
+      internalKey: KEY,
+      serverId,
+      tools: [],
+    });
+    expect(await failRun(env, serverId)).toEqual({ paused: false });
+
+    await failRun(env, serverId);
+    expect(await failRun(env, serverId)).toEqual({ paused: true });
+    await env.asOwner.mutation(api.mcp.setEnabled, {
+      serverId,
+      enabled: false,
+    });
+    await env.asOwner.mutation(api.mcp.setEnabled, { serverId, enabled: true });
+    const [server] = await env.asOwner.query(api.mcp.list, {});
+    expect(server).toMatchObject({ paused: false, failedRuns: 0 });
+  });
+
+  it("keeps servers from local models unless allowed", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const thread = await seedConversation(env, projectId);
+    const serverId = await addServer(env);
+
+    const [fresh] = await env.asOwner.query(api.mcp.list, {});
+    expect(fresh.useWithLocalModels).toBe(false);
+    expect(await forRun(env, projectId, thread, true)).toEqual([]);
+    expect(await forRun(env, projectId, thread, false)).toHaveLength(1);
+
+    await env.asOwner.mutation(api.mcp.setUseWithLocalModels, {
+      serverId,
+      use: true,
+    });
+    expect(await forRun(env, projectId, thread, true)).toHaveLength(1);
+    await expect(
+      env.asStranger.mutation(api.mcp.setUseWithLocalModels, {
+        serverId,
+        use: false,
+      }),
+    ).rejects.toThrow(/not found/);
   });
 });
 

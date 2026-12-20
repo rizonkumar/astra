@@ -821,7 +821,11 @@ export const Composer = ({
               plain
             />
           </div>
-          <McpIndicator projectId={projectId} threadId={threadId} />
+          <McpIndicator
+            projectId={projectId}
+            threadId={threadId}
+            localModel={modelRef.startsWith("ollama:")}
+          />
           <RulesIndicator projectId={projectId} />
           {running && text && (
             <Button

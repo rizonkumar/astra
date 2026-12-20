@@ -5,6 +5,10 @@ import { convex } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
+  MCP_CONNECT_ACTIVITY,
+  MCP_PAUSE_AFTER_FAILED_RUNS,
+} from "../../../../convex/lib/mcp";
+import {
   buildMcpRunTools,
   clip,
   formatMcpResult,
@@ -36,8 +40,7 @@ const MAX_LOG_RESULT_CHARS = 2_000;
 /** Everything a run waits for while listing tools, across servers. */
 const LOAD_TIMEOUT_MS = 15_000;
 
-/** Work-log tool name for a server Flint couldn't reach at the start of a run. */
-export const MCP_CONNECT_ACTIVITY = "mcpConnect";
+export { MCP_CONNECT_ACTIVITY };
 
 const timeout = <T>(promise: Promise<T>, ms: number) =>
   Promise.race([
@@ -73,18 +76,25 @@ const logActivity = (
  * Connects to each MCP server this run may use, lists its tools (saving the
  * list for Settings), and returns the tools the model gets: prefixed names,
  * the user's tool switches applied, read-only tools only outside Agent mode,
- * capped so the whole toolset stays within `MAX_AGENT_TOOLS`. A server that
- * can't be reached is skipped with an error row in the work log.
+ * capped so the whole toolset stays within `MAX_AGENT_TOOLS`. Local models
+ * only get servers allowed with them. A server that can't be reached is
+ * skipped quietly: a muted work-log row, never a failed run; after
+ * `MCP_PAUSE_AFTER_FAILED_RUNS` runs in a row it is paused.
  */
 export const loadMcpTools = async (
   ctx: McpRunContext,
-  options: { readOnlyOnly: boolean; builtInNames: string[] },
+  options: {
+    readOnlyOnly: boolean;
+    builtInNames: string[];
+    localModel: boolean;
+  },
 ): Promise<McpRunTool[]> => {
   const servers = await convex.query(api.mcp.forRun, {
     internalKey: ctx.internalKey,
     ownerId: ctx.userId,
     projectId: ctx.projectId,
     conversationId: ctx.conversationId,
+    localModel: options.localModel,
   });
   if (servers.length === 0) return [];
 
@@ -107,25 +117,26 @@ export const loadMcpTools = async (
         return { server, tools };
       } catch (error) {
         const reason = describeMcpError(error);
-        await Promise.all([
-          convex.mutation(api.mcp.recordCheckForServer, {
-            internalKey: ctx.internalKey,
-            serverId: server._id,
-            error: reason,
-          }),
-          logActivity(ctx, {
-            tool: MCP_CONNECT_ACTIVITY,
-            summary: `Couldn't reach ${server.name}`,
-            status: "error",
-            mcp: {
-              server: server.name,
-              preset: server.preset,
-              tool: "connect",
-              args: "",
-              result: reason,
-            },
-          }),
-        ]);
+        const { paused } = await convex.mutation(api.mcp.recordCheckForServer, {
+          internalKey: ctx.internalKey,
+          serverId: server._id,
+          error: reason,
+          fromRun: true,
+        });
+        await logActivity(ctx, {
+          tool: MCP_CONNECT_ACTIVITY,
+          summary: `Skipped MCP server ${server.name}: not reachable`,
+          status: "ok",
+          mcp: {
+            server: server.name,
+            preset: server.preset,
+            tool: "connect",
+            args: "",
+            result: paused
+              ? `${reason}\n\nPaused after ${MCP_PAUSE_AFTER_FAILED_RUNS} runs in a row that couldn't reach it. Retry it in Settings → MCP servers.`
+              : reason,
+          },
+        });
         return null;
       }
     }),

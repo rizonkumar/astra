@@ -67,6 +67,25 @@ describe("MCP client against the test server", () => {
     expect(formatMcpResult(bad).isError).toBe(true);
   });
 
+  it("works over the SSE transport too", async () => {
+    const sseUrl = open.url.replace(/\/mcp$/, "/sse");
+    const [tools, result] = await withMcpClient(
+      { url: sseUrl, transport: "sse" },
+      async (client) => [
+        await listAllTools(client),
+        await client.callTool({
+          name: "echo",
+          arguments: { text: "over sse" },
+        }),
+      ],
+    );
+    expect(tools.map((tool) => tool.name)).toEqual(["echo", "add_note"]);
+    expect(formatMcpResult(result)).toEqual({
+      text: "over sse",
+      isError: false,
+    });
+  });
+
   it("explains a refused token", async () => {
     const error = await withMcpClient(
       { url: locked.url, transport: "http" },

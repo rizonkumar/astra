@@ -23,17 +23,21 @@ export const McpActivityRow = ({
   const [open, setOpen] = useState(false);
   const resultId = useId();
   const { mcp } = item;
-  const failed = item.status === "error";
   const skipped = item.summary.startsWith("Skipped");
-  // Logged when a server couldn't be reached as the run started.
+  // A server the run skipped because it couldn't be reached: a quiet note,
+  // not a failure (older runs logged it as an error).
   const unreachable = mcp.tool === "connect" && !mcp.args;
+  const failed = item.status === "error" && !unreachable;
 
   return (
     <GutterRow
       icon={
         <McpServerIcon
           preset={mcp.preset}
-          className={cn(failed && "text-destructive")}
+          className={cn(
+            failed && "text-destructive",
+            unreachable && "text-faint-foreground",
+          )}
         />
       }
     >
@@ -52,7 +56,11 @@ export const McpActivityRow = ({
           className={cn(
             "shrink-0",
             !unreachable && "font-mono text-xs",
-            failed ? "text-destructive" : "text-foreground/90",
+            failed
+              ? "text-destructive"
+              : unreachable
+                ? "text-muted-foreground"
+                : "text-foreground/90",
           )}
         >
           {unreachable ? item.summary : mcp.tool}
@@ -65,7 +73,7 @@ export const McpActivityRow = ({
             {mcp.server}
           </span>
         )}
-        {((failed && !unreachable) || skipped) && (
+        {(failed || (skipped && !unreachable)) && (
           <span className="text-faint-foreground shrink-0 text-xs">
             {failed ? "failed" : "skipped"}
           </span>

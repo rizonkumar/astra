@@ -579,6 +579,12 @@ export default defineSchema({
     lastCheckedAt: v.optional(v.number()),
     /** Why the last connection failed; cleared by the next success. */
     lastError: v.optional(v.string()),
+    /** Agent runs in a row that couldn't reach it; reset by a success. */
+    failedRuns: v.optional(v.number()),
+    /** Set after `MCP_PAUSE_AFTER_FAILED_RUNS` failed runs; runs skip it until a test succeeds. */
+    pausedAt: v.optional(v.number()),
+    /** Offer its tools to local (Ollama) models too. Off by default: small models break with many tools. */
+    useWithLocalModels: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_owner", ["ownerId"]),

@@ -74,9 +74,17 @@ export const create = mutation({
     title: v.string(),
     /** Run the thread on its own branch instead of the project's main files. */
     onBranch: v.optional(v.boolean()),
+    /** MCP servers switched off in the composer before the thread existed. */
+    mcpOff: v.optional(v.array(v.id("mcpServers"))),
   },
   handler: async (ctx, args) => {
     const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+
+    const mcpOff: Id<"mcpServers">[] = [];
+    for (const serverId of new Set(args.mcpOff ?? [])) {
+      const server = await ctx.db.get(serverId);
+      if (server?.ownerId === ownerId) mcpOff.push(serverId);
+    }
 
     return await ctx.db.insert("conversations", {
       projectId: args.projectId,
@@ -84,6 +92,7 @@ export const create = mutation({
       title: normalizeTitle(args.title),
       updatedAt: Date.now(),
       ...(args.onBranch && { onBranch: true }),
+      ...(mcpOff.length > 0 && { mcpOff }),
     });
   },
 });

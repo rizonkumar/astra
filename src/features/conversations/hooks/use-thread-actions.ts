@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -38,11 +39,15 @@ export const useThreadActions = ({
   const { chatModel, setChatModel } = useAiSettings();
 
   const startConversation = async () => {
+    const pending = usePendingMcpOff.getState();
+    const mcpOff = pending.off[projectId] ?? [];
     const id = await createConversation({
       projectId,
       title: DEFAULT_CONVERSATION_TITLE,
       ...(onBranch && { onBranch: true }),
+      ...(mcpOff.length > 0 && { mcpOff }),
     });
+    pending.take(projectId);
     onConversationCreated(id);
     return id;
   };

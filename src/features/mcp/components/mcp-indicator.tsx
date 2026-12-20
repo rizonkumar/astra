@@ -2,9 +2,8 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { CircleAlertIcon, PlugIcon, Settings2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { create } from "zustand";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,20 +17,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { usePendingMcpOff } from "../store/use-pending-mcp-off";
 import { McpServerIcon } from "./mcp-server-icon";
-
-/**
- * Servers switched off before a thread exists, per project. They are saved on
- * the thread as soon as it is created.
- */
-const usePendingOff = create<{
-  off: Record<string, Id<"mcpServers">[]>;
-  set: (projectId: string, off: Id<"mcpServers">[]) => void;
-}>((set) => ({
-  off: {},
-  set: (projectId, off) =>
-    set((state) => ({ off: { ...state.off, [projectId]: off } })),
-}));
 
 /**
  * The composer's plug button: the MCP servers active in this project, each
@@ -41,37 +28,41 @@ const usePendingOff = create<{
 export const McpIndicator = ({
   projectId,
   threadId,
+  localModel,
 }: {
   projectId: Id<"projects">;
   threadId: Id<"conversations"> | null;
+  /** The composer's model runs on Ollama: only servers allowed with local models apply. */
+  localModel: boolean;
 }) => {
   const servers = useQuery(api.mcp.forThread, {
     projectId,
     ...(threadId && { conversationId: threadId }),
   });
   const setThreadServer = useMutation(api.mcp.setThreadServer);
-  const pending = usePendingOff((state) => state.off[projectId]);
-  const setPending = usePendingOff((state) => state.set);
+  const pending = usePendingMcpOff((state) => state.off[projectId]);
+  const setPending = usePendingMcpOff((state) => state.set);
   const [open, setOpen] = useState(false);
-
-  // A new thread picks up what was switched off before it existed.
-  useEffect(() => {
-    if (!threadId || !pending?.length) return;
-    setPending(projectId, []);
-    for (const serverId of pending) {
-      void setThreadServer({
-        conversationId: threadId,
-        serverId,
-        on: false,
-      }).catch(() => {});
-    }
-  }, [threadId, pending, projectId, setPending, setThreadServer]);
 
   if (!servers || servers.length === 0) return null;
 
-  const isOn = (server: (typeof servers)[number]) =>
-    threadId ? server.on : !pending?.includes(server._id);
+  type Server = (typeof servers)[number];
+  // Paused servers and, for a local model, servers not allowed with local
+  // models are skipped by runs whatever the thread's switch says.
+  const unusable = (server: Server) =>
+    server.paused
+      ? "Paused, not reachable"
+      : localModel && !server.useWithLocalModels
+        ? "Off for local models"
+        : null;
+  const isOn = (server: Server) =>
+    !unusable(server) &&
+    (threadId ? server.on : !pending?.includes(server._id));
   const onCount = servers.filter(isOn).length;
+  // A dot on the plug when a server the agent would use can't be reached.
+  const trouble = servers.some(
+    (server) => server.paused || (isOn(server) && server.lastError),
+  );
 
   const toggle = (serverId: Id<"mcpServers">, on: boolean) => {
     if (!threadId) {
@@ -88,7 +79,8 @@ export const McpIndicator = ({
   };
 
   const label =
-    onCount === 0 ? "MCP servers: all off" : `MCP servers: ${onCount} on`;
+    (onCount === 0 ? "MCP servers: all off" : `MCP servers: ${onCount} on`) +
+    (trouble ? ", one can't be reached" : "");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -108,10 +100,13 @@ export const McpIndicator = ({
           )}
         >
           <PlugIcon />
-          {onCount > 0 && (
+          {(onCount > 0 || trouble) && (
             <span
               aria-hidden
-              className="bg-foreground/80 ring-card absolute top-1 right-1 size-1.5 rounded-full ring-2 pointer-coarse:top-2 pointer-coarse:right-2"
+              className={cn(
+                trouble ? "bg-warning" : "bg-foreground/80",
+                "ring-card absolute top-1 right-1 size-1.5 rounded-full ring-2 pointer-coarse:top-2 pointer-coarse:right-2",
+              )}
             />
           )}
         </Button>
@@ -132,12 +127,18 @@ export const McpIndicator = ({
         <ul className="flex flex-col">
           {servers.map((server) => {
             const on = isOn(server);
+            const blocked = unusable(server);
             const switchId = `mcp-thread-${server._id}`;
             return (
               <li key={server._id}>
                 <label
                   htmlFor={switchId}
-                  className="hover:bg-muted/50 flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 pointer-coarse:min-h-11"
+                  className={cn(
+                    "flex min-h-10 items-center gap-2.5 rounded-md px-1.5 py-1.5 pointer-coarse:min-h-11",
+                    blocked
+                      ? "cursor-default"
+                      : "hover:bg-muted/50 cursor-pointer",
+                  )}
                 >
                   <McpServerIcon
                     preset={server.preset}
@@ -156,13 +157,17 @@ export const McpIndicator = ({
                       {server.name}
                     </span>
                     <span className="text-faint-foreground flex min-w-0 items-center gap-1 text-[11px] tabular-nums">
-                      {server.lastError ? (
+                      {blocked === "Off for local models" ? (
+                        <span className="truncate">{blocked}</span>
+                      ) : server.paused || server.lastError ? (
                         <>
                           <CircleAlertIcon
                             aria-hidden
-                            className="text-destructive size-3 shrink-0"
+                            className="text-warning size-3 shrink-0"
                           />
-                          <span className="truncate">Can’t connect</span>
+                          <span className="truncate">
+                            {blocked ?? "Can’t connect"}
+                          </span>
                         </>
                       ) : (
                         `${server.toolCount} ${server.toolCount === 1 ? "tool" : "tools"}`
@@ -172,6 +177,7 @@ export const McpIndicator = ({
                   <Switch
                     id={switchId}
                     checked={on}
+                    disabled={blocked !== null}
                     onCheckedChange={(next) => toggle(server._id, next)}
                   />
                 </label>

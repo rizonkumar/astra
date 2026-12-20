@@ -14,6 +14,12 @@ export const MAX_AGENT_TOOLS = 40;
  */
 export const MAX_MCP_TOOLS = 25;
 
+/** Agent runs in a row that can't reach a server before it is paused. */
+export const MCP_PAUSE_AFTER_FAILED_RUNS = 3;
+
+/** Work-log tool name for a server a run skipped because it couldn't reach it. */
+export const MCP_CONNECT_ACTIVITY = "mcpConnect";
+
 export const MAX_MCP_NAME = 40;
 export const MAX_MCP_URL = 500;
 export const MAX_MCP_HEADERS = 10;

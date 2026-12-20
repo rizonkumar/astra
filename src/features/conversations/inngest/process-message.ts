@@ -473,6 +473,8 @@ export const processMessage = inngest.createFunction(
           loadMcpTools(mcpContext, {
             readOnlyOnly: mode !== "agent",
             builtInNames: Object.keys(builtInTools),
+            // Small local models break with big toolsets; each server opts in.
+            localModel: context.modelRef.startsWith("ollama:"),
           }),
         )
       : [];

@@ -38,9 +38,14 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { MAX_AGENT_TOOLS, MAX_MCP_TOOLS } from "../../../../convex/lib/mcp";
+import {
+  MAX_AGENT_TOOLS,
+  MAX_MCP_TOOLS,
+  MCP_PAUSE_AFTER_FAILED_RUNS,
+} from "../../../../convex/lib/mcp";
 import type { PublicMcpServer } from "../../../../convex/mcp";
 import { MCP_PRESETS, type McpPresetId } from "../lib/presets";
+import { busiestProject } from "../lib/cap";
 import { McpServerForm, ScopeField } from "./mcp-server-form";
 import { McpServerIcon } from "./mcp-server-icon";
 
@@ -83,11 +88,13 @@ const Status = ({ server }: { server: PublicMcpServer }) => {
   if (!server.enabled) {
     return <span className="text-faint-foreground">Off</span>;
   }
-  if (server.lastError) {
+  if (server.paused || server.lastError) {
     return (
-      <span className="text-destructive flex min-w-0 items-center gap-1">
-        <CircleAlertIcon aria-hidden className="size-3 shrink-0" />
-        <span className="truncate">Can’t connect</span>
+      <span className="flex min-w-0 items-center gap-1">
+        <CircleAlertIcon aria-hidden className="text-warning size-3 shrink-0" />
+        <span className="truncate">
+          {server.paused ? "Paused, not reachable" : "Can’t connect"}
+        </span>
       </span>
     );
   }
@@ -133,6 +140,7 @@ const ServerCard = ({
   const setAsk = useMutation(api.mcp.setAskBeforeRunning);
   const setTool = useMutation(api.mcp.setToolEnabled);
   const setScope = useMutation(api.mcp.setScope);
+  const setUseLocal = useMutation(api.mcp.setUseWithLocalModels);
   const remove = useMutation(api.mcp.remove);
 
   const fail = (message: string) => () => toast.error(message);
@@ -185,6 +193,19 @@ const ServerCard = ({
             )}
           />
         </button>
+        {server.paused && server.enabled && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onTest}
+            disabled={testing}
+            aria-label={`Retry ${server.name}`}
+            className="text-muted-foreground hover:text-foreground shrink-0"
+          >
+            {testing && <Spinner className="size-3.5" />}
+            Retry
+          </Button>
+        )}
         <Switch
           checked={server.enabled}
           aria-label={`Use ${server.name}`}
@@ -252,7 +273,10 @@ const ServerCard = ({
                 "flex items-start gap-1.5 rounded-md px-2.5 py-2 text-xs leading-relaxed",
                 result?.ok
                   ? "bg-muted/50 text-muted-foreground"
-                  : "bg-destructive/10 text-foreground",
+                  : result
+                    ? "bg-destructive/10 text-foreground"
+                    : // From an agent run: worth knowing, not an alarm.
+                      "bg-warning/10 text-foreground",
               )}
             >
               {result?.ok ? (
@@ -274,10 +298,19 @@ const ServerCard = ({
                 <>
                   <CircleAlertIcon
                     aria-hidden
-                    className="text-destructive mt-px size-3.5 shrink-0"
+                    className={cn(
+                      "mt-px size-3.5 shrink-0",
+                      result ? "text-destructive" : "text-warning",
+                    )}
                   />
                   <span className="min-w-0 break-words">
                     {result && !result.ok ? result.error : server.lastError}
+                    {server.paused && (
+                      <span className="text-muted-foreground block">
+                        Paused after {MCP_PAUSE_AFTER_FAILED_RUNS} runs in a row
+                        couldn’t reach it. Runs skip it until a test connects.
+                      </span>
+                    )}
                   </span>
                 </>
               )}
@@ -300,6 +333,27 @@ const ServerCard = ({
               onCheckedChange={(ask) =>
                 setAsk({ serverId: server._id, ask }).catch(
                   fail("Couldn't change approvals."),
+                )
+              }
+            />
+          </div>
+
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-[13px] font-medium">
+                Use with local models
+              </span>
+              <span className="text-muted-foreground text-xs leading-relaxed">
+                Small local models like Llama 3.2 get confused by many tools, so
+                they skip this server unless you turn this on.
+              </span>
+            </div>
+            <Switch
+              checked={server.useWithLocalModels}
+              aria-label="Use with local models"
+              onCheckedChange={(use) =>
+                setUseLocal({ serverId: server._id, use }).catch(
+                  fail("Couldn't change the setting."),
                 )
               }
             />
@@ -440,10 +494,16 @@ export const McpSection = () => {
     setTesting((state) => ({ ...state, [serverId]: false }));
   };
 
-  const enabledTools = (servers ?? [])
-    .filter((server) => server.enabled)
-    .reduce((sum, server) => sum + activeTools(server).length, 0);
-  const overCap = enabledTools > MAX_MCP_TOOLS;
+  // A run only sees the servers for its project, so the cap is per project.
+  const busiest = busiestProject(
+    servers ?? [],
+    (server) => activeTools(server).length,
+    (projects ?? []).map((project) => project._id),
+  );
+  const busiestName = projects?.find(
+    (project) => project._id === busiest.projectId,
+  )?.name;
+  const overCap = busiest.count > MAX_MCP_TOOLS;
   const editingServer =
     editing?.kind === "edit"
       ? servers?.find((server) => server._id === editing.id)
@@ -490,10 +550,11 @@ export const McpSection = () => {
             className="text-warning mt-px size-3.5 shrink-0"
           />
           <span>
-            <span className="tabular-nums">{enabledTools}</span> MCP tools are
-            on, but a run gets at most {MAX_MCP_TOOLS} ({MAX_AGENT_TOOLS} tools
-            with Flint’s own), so the last ones are left out. Turn off tools you
-            don’t need or limit servers to some projects.
+            <span className="tabular-nums">{busiest.count}</span> MCP tools are
+            on{busiestName ? ` in ${busiestName}` : ""}, but a run gets at most{" "}
+            {MAX_MCP_TOOLS} ({MAX_AGENT_TOOLS} tools with Flint’s own), so the
+            last ones are left out. Turn off tools you don’t need or limit
+            servers to some projects.
           </span>
         </p>
       )}

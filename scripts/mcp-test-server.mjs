@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * A tiny MCP server for trying Settings → MCP servers locally. Streamable
- * HTTP with plain JSON responses, no dependencies, two tools:
+ * A tiny MCP server for trying Settings → MCP servers locally. No
+ * dependencies, both transports, two tools:
  *
  *   echo      read-only: returns its text
  *   add_note  writes:    keeps a note in memory and returns its number
@@ -10,7 +10,9 @@
  *   MCP_TEST_TOKEN=secret node scripts/mcp-test-server.mjs
  *
  * With MCP_TEST_TOKEN set, requests need `Authorization: Bearer <token>`.
- * Connect it in Flint as http://localhost:<port>/mcp (local dev only).
+ * Connect it in Flint (local dev only) as
+ *   http://localhost:<port>/mcp   Streamable HTTP, plain JSON responses
+ *   http://localhost:<port>/sse   SSE (the older HTTP+SSE transport)
  */
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -113,9 +115,52 @@ const readBody = (request) =>
     request.on("error", reject);
   });
 
+/** Open SSE streams by session id; replies to POST /messages go out here. */
+const sseSessions = new Map();
+
+const parseError = {
+  jsonrpc: "2.0",
+  id: null,
+  error: { code: -32700, message: "Parse error" },
+};
+
+const openSse = (response) => {
+  const sessionId = randomUUID();
+  response.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+  });
+  response.write(`event: endpoint\ndata: /messages?sessionId=${sessionId}\n\n`);
+  sseSessions.set(sessionId, response);
+  response.on("close", () => sseSessions.delete(sessionId));
+};
+
+const postSse = async (request, response, sessionId) => {
+  const stream = sseSessions.get(sessionId ?? "");
+  if (!stream) {
+    response.writeHead(404).end("Unknown session");
+    return;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(await readBody(request));
+  } catch {
+    stream.write(`event: message\ndata: ${JSON.stringify(parseError)}\n\n`);
+    response.writeHead(400).end();
+    return;
+  }
+  response.writeHead(202).end();
+  for (const message of Array.isArray(payload) ? payload : [payload]) {
+    const reply = handle(message);
+    if (reply)
+      stream.write(`event: message\ndata: ${JSON.stringify(reply)}\n\n`);
+  }
+};
+
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://localhost:${port}`);
-  if (url.pathname !== "/mcp") {
+  if (!["/mcp", "/sse", "/messages"].includes(url.pathname)) {
     response.writeHead(404).end("Not found");
     return;
   }
@@ -123,6 +168,17 @@ const server = createServer(async (request, response) => {
     response
       .writeHead(401, { "Content-Type": "application/json" })
       .end(JSON.stringify({ error: "unauthorized" }));
+    return;
+  }
+  if (url.pathname === "/sse") {
+    if (request.method === "GET") openSse(response);
+    else response.writeHead(405, { Allow: "GET" }).end();
+    return;
+  }
+  if (url.pathname === "/messages") {
+    if (request.method === "POST") {
+      await postSse(request, response, url.searchParams.get("sessionId"));
+    } else response.writeHead(405, { Allow: "POST" }).end();
     return;
   }
   if (request.method === "DELETE") {
@@ -139,13 +195,9 @@ const server = createServer(async (request, response) => {
   try {
     payload = JSON.parse(await readBody(request));
   } catch {
-    response.writeHead(400, { "Content-Type": "application/json" }).end(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32700, message: "Parse error" },
-      }),
-    );
+    response
+      .writeHead(400, { "Content-Type": "application/json" })
+      .end(JSON.stringify(parseError));
     return;
   }
 

@@ -1,3 +1,4 @@
+import { MCP_CONNECT_ACTIVITY } from "../../../../convex/lib/mcp";
 import type { ToolActivityItem } from "../types";
 
 /** Tools whose calls change files; their paths make up a run's changes. */
@@ -71,6 +72,10 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Called ${plural(n, "MCP tool", "MCP tools")}`,
     byPath: false,
   },
+  [MCP_CONNECT_ACTIVITY]: {
+    label: (n) => `Skipped ${plural(n, "MCP server", "MCP servers")}`,
+    byPath: false,
+  },
 };
 
 /**
@@ -82,9 +87,16 @@ export const summarizeWorkLog = (activity: ToolActivityItem[]) => {
     string,
     { calls: number; paths: Set<string>; summary: string }
   >();
+  // A skipped MCP server is never a failure, even from older runs that
+  // logged it as one.
+  const isFailure = (item: ToolActivityItem) =>
+    item.status === "error" && item.tool !== MCP_CONNECT_ACTIVITY;
   for (const item of activity) {
-    if (item.status === "error") continue;
-    const key = item.mcp ? MCP_CALL_GROUP : item.tool;
+    if (isFailure(item)) continue;
+    const key =
+      item.mcp && item.tool !== MCP_CONNECT_ACTIVITY
+        ? MCP_CALL_GROUP
+        : item.tool;
     const tally = tallies.get(key) ?? {
       calls: 0,
       paths: new Set(),
@@ -105,7 +117,7 @@ export const summarizeWorkLog = (activity: ToolActivityItem[]) => {
     return group.label(count);
   });
 
-  const failed = activity.filter((a) => a.status === "error").length;
+  const failed = activity.filter(isFailure).length;
   if (failed > 0) parts.push(`${failed} failed`);
   return parts.join(" · ");
 };
