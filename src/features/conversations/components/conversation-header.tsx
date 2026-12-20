@@ -69,7 +69,7 @@ export const ConversationHeader = ({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   return (
-    <header className="border-border flex h-10 shrink-0 items-center gap-1 border-b pr-1 pl-3">
+    <header className="border-border flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-3 pointer-coarse:h-11">
       <h2
         className="min-w-0 flex-1 truncate text-[13px] font-medium"
         title={title}
