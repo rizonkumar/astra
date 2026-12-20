@@ -73,7 +73,7 @@ export const SegmentedControl = <T extends string>({
             className={cn(
               "focus-visible:outline-ring flex items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
               selected
-                ? "bg-background text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.25)] dark:bg-popover"
+                ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
