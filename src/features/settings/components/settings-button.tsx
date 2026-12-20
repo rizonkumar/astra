@@ -22,12 +22,23 @@ const SettingsDialog = dynamic(
   { ssr: false },
 );
 
+interface HostRegistry {
+  hosts: symbol[];
+  listeners: Set<() => void>;
+}
+
 /**
  * Several buttons can be mounted at once (dashboard header, IDE navbar). The
  * first one mounted hosts the dialog and the ⌘, shortcut so neither is duplicated.
+ *
+ * The list lives on globalThis so a Fast Refresh of this module doesn't start
+ * a new, empty one while mounted buttons still sit in the old one (that left
+ * no host, and Settings wouldn't open until a reload).
  */
-const hosts: symbol[] = [];
-const hostListeners = new Set<() => void>();
+const registry = ((
+  globalThis as { __flintSettingsHosts?: HostRegistry }
+).__flintSettingsHosts ??= { hosts: [], listeners: new Set() });
+const { hosts, listeners: hostListeners } = registry;
 const subscribeHosts = (listener: () => void) => {
   hostListeners.add(listener);
   return () => hostListeners.delete(listener);
@@ -39,7 +50,8 @@ const useIsDialogHost = (id: symbol) => {
     hosts.push(id);
     notifyHosts();
     return () => {
-      hosts.splice(hosts.indexOf(id), 1);
+      const index = hosts.indexOf(id);
+      if (index !== -1) hosts.splice(index, 1);
       notifyHosts();
     };
   }, [id]);
