@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as conversations from "../conversations.js";
 import type * as files from "../files.js";
+import type * as github from "../github.js";
 import type * as lib_guards from "../lib/guards.js";
 import type * as projects from "../projects.js";
 import type * as settings from "../settings.js";
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   conversations: typeof conversations;
   files: typeof files;
+  github: typeof github;
   "lib/guards": typeof lib_guards;
   projects: typeof projects;
   settings: typeof settings;
