@@ -129,9 +129,10 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
       {
         id: "agent",
         label: "Agent",
-        description: "Default mode, commands and project rules.",
+        description: "Default mode, commands, my rules and project rules.",
         icon: BotIcon,
-        keywords: "mode ask plan rules steps commands",
+        keywords:
+          "mode ask plan rules my rules memory instructions agents.md steps commands",
         Component: AgentSection,
       },
     ],

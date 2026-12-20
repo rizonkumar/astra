@@ -13,6 +13,7 @@ import { AGENT_MODES, type AgentMode } from "@/features/conversations/types";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FLINT_RULES_PATH } from "../../../../convex/lib/rules";
 import { useSettingsDialog } from "../store/use-settings-dialog";
+import { MyRulesField } from "./my-rules-field";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 /** Matches the agent loop's cap in the run; shown so the limit isn't a surprise. */
@@ -95,13 +96,16 @@ export const AgentSection = () => {
         </SettingsRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Project rules">
+      <SettingsGroup title="Rules">
+        <MyRulesField />
         <SettingsRow
-          label="Rules file"
+          label="Project rules"
           description={
             <>
-              Conventions the agent follows in this project, kept in{" "}
+              The agent reads the project&apos;s root{" "}
+              <code className="font-mono text-[11px]">AGENTS.md</code>, then{" "}
               <code className="font-mono text-[11px]">{FLINT_RULES_PATH}</code>.
+              Say &ldquo;remember…&rdquo; in Agent mode to add to it.
             </>
           }
         >
