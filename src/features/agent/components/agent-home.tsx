@@ -25,6 +25,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { SegmentedControl } from "@/features/conversations/components/segmented-control";
 import { cn } from "@/lib/utils";
 
@@ -118,6 +123,7 @@ const Card = ({
     <li>
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
+        title={thread.title}
         className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklch,var(--card)_60%,var(--muted))]"
       >
         <span className="text-faint-foreground truncate pr-4 text-[11.5px] leading-4">
@@ -254,17 +260,22 @@ const Lane = ({
         </span>
         <span className="flex-1" />
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`${label} options`}
-              className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted size-7"
-            >
-              <EllipsisIcon />
-            </Button>
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`${label} options`}
+                  className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted size-7 pointer-coarse:size-10"
+                >
+                  <EllipsisIcon />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Lane options</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onSelect={() => onSolo(!solo)}>
               {solo ? "Show all lanes" : `Show only ${label.toLowerCase()}`}
@@ -405,12 +416,29 @@ export const AgentHome = () => {
           </div>
 
           {board === undefined || projects === undefined ? (
-            <div className="grid gap-4 md:grid-cols-3" aria-hidden>
-              {[0, 1, 2].map((key) => (
-                <div key={key} className="flex flex-col gap-2">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-20 w-full" />
-                  <Skeleton className="h-20 w-full" />
+            <div
+              className="grid gap-3 md:min-h-0 md:flex-1 md:grid-cols-3"
+              aria-hidden
+            >
+              {[2, 1, 2].map((cards, key) => (
+                <div
+                  key={key}
+                  className="bg-sidebar flex flex-col gap-2 rounded-xl px-2 pb-2"
+                >
+                  <div className="flex h-10 items-center gap-2 px-1">
+                    <Skeleton className="size-4 rounded-full" />
+                    <Skeleton className="h-3.5 w-24" />
+                  </div>
+                  {Array.from({ length: cards }, (_, card) => (
+                    <div
+                      key={card}
+                      className="bg-card edge-paper flex min-h-24 flex-col gap-2 rounded-lg px-3 py-2.5"
+                    >
+                      <Skeleton className="h-3 w-20" />
+                      <Skeleton className="h-3.5 w-3/4" />
+                      <Skeleton className="mt-auto h-3 w-1/2" />
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>

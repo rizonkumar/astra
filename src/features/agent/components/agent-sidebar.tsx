@@ -139,6 +139,7 @@ const TimeThreadRow = ({
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
+        title={thread.title}
         className={cn(
           rowBase,
           "h-11 items-start gap-2.5 px-2 py-1 pointer-coarse:h-12",
@@ -317,7 +318,11 @@ const ProjectThreadRow = ({
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
-        title={boardThread?.activity ?? undefined}
+        title={
+          boardThread?.activity
+            ? `${thread.title} · ${boardThread.activity}`
+            : thread.title
+        }
         className={cn(
           rowBase,
           "h-8 gap-2 pr-2 pl-6 text-[13px] pointer-coarse:h-10",
@@ -551,7 +556,7 @@ const GroupingMenu = () => {
               variant="ghost"
               size="icon-xs"
               aria-label="Group threads"
-              className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground size-6 [&_svg]:size-3.5"
+              className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground size-6 pointer-coarse:size-10 [&_svg]:size-3.5"
             >
               <ListFilterIcon />
             </Button>
@@ -761,10 +766,19 @@ export const AgentSidebar = ({
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
         {projects === undefined || board === undefined ? (
-          <div className="flex flex-col gap-2.5 px-2 py-2" aria-hidden>
-            <Skeleton className="h-3.5 w-2/3" />
-            <Skeleton className="h-3.5 w-1/2" />
-            <Skeleton className="h-3.5 w-3/5" />
+          <div className="flex flex-col gap-px pt-7" aria-hidden>
+            {["w-2/3", "w-1/2", "w-3/5", "w-2/5"].map((width) => (
+              <div
+                key={width}
+                className="flex h-11 items-start gap-2.5 px-2 py-1"
+              >
+                <Skeleton className="mt-0.5 size-3.5 rounded-full" />
+                <div className="flex flex-1 flex-col gap-1.5 pt-0.5">
+                  <Skeleton className={cn("h-3", width)} />
+                  <Skeleton className="h-2.5 w-1/3" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : query ? (
           <SearchResults

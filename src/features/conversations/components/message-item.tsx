@@ -67,7 +67,7 @@ const FooterAction = ({
         disabled={disabled}
         onClick={onClick}
         className={cn(
-          "text-faint-foreground hover:text-foreground size-6 rounded-md pointer-coarse:size-9",
+          "text-faint-foreground hover:text-foreground size-6 rounded-md pointer-coarse:size-10",
           pressed && "text-foreground bg-muted",
         )}
       >
@@ -249,7 +249,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   return (
     <article
       aria-label="Flint reply"
-      className="group/msg flex min-w-0 flex-col gap-1"
+      className="group/msg relative flex min-w-0 flex-col gap-1"
     >
       <header>
         <GutterRow icon={<LogoMark className="text-foreground" />}>
@@ -339,7 +339,15 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
       )}
 
       {!running && (
-        <footer className={cn(footerClass(isLatest), "pl-[18px]")}>
+        <footer
+          className={cn(
+            footerClass(isLatest),
+            "pl-[18px]",
+            // Older turns' hover rows float in the gap to the next turn.
+            !isLatest &&
+              "pointer-fine:absolute pointer-fine:top-full pointer-fine:right-0 pointer-fine:left-0 pointer-fine:pt-0.5",
+          )}
+        >
           {message.mode === "ask" && (
             <span
               className="text-faint-foreground bg-muted/60 mr-1.5 inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px]"

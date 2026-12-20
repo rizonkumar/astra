@@ -737,7 +737,10 @@ export const OverviewPanel = ({
     >
       {sheet && (
         <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-4">
-          <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+          <h2
+            title={threadTitle}
+            className="min-w-0 flex-1 truncate text-[15px] font-semibold"
+          >
             {threadTitle ?? "New thread"}
           </h2>
           <Button

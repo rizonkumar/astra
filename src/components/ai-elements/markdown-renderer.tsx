@@ -58,7 +58,7 @@ const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
   }, [measure, wrap]);
 
   const tool =
-    "bg-muted text-muted-foreground hover:text-foreground size-6 rounded-md";
+    "bg-muted text-muted-foreground hover:text-foreground size-6 rounded-md pointer-coarse:size-10";
 
   return (
     <div className="group/code relative my-3 min-w-0 overflow-hidden rounded-lg bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))] first:mt-0 last:mb-0">

@@ -771,7 +771,7 @@ export const Composer = ({
               size="icon-sm"
               aria-label={`Project rules active: ${rules.map((rule) => rule.path).join(", ")}. Open ${activeRule.path}`}
               title={`Agent follows ${rules.map((rule) => rule.path).join(" and ")}`}
-              className="text-faint-foreground/70 hover:text-foreground size-7 rounded-full max-[22rem]:hidden [&_svg]:size-3.5!"
+              className="text-faint-foreground/70 hover:text-foreground size-7 rounded-full max-[22rem]:hidden pointer-coarse:size-10 [&_svg]:size-3.5!"
               onClick={() => void openProjectFile(activeRule.fileId)}
             >
               <BookTextIcon />
