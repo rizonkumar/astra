@@ -78,6 +78,7 @@ export const LayoutSwitch = ({
   return (
     <SegmentedControl
       label="Layout"
+      className="max-sm:[&_[data-slot=segment-label]]:sr-only"
       value={current}
       options={OPTIONS}
       onChange={select}

@@ -115,11 +115,11 @@ export const SharePopover = ({ projectId }: { projectId: Id<"projects"> }) => {
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground hover:text-foreground h-7 gap-1.5 px-2 text-xs"
+          className="text-muted-foreground hover:text-foreground h-7 gap-1.5 px-2 text-xs pointer-coarse:h-10"
           aria-label={token ? "Share (link is on)" : "Share"}
         >
           <Link2Icon className="size-3.5" aria-hidden />
-          <span>Share</span>
+          <span className="max-sm:sr-only">Share</span>
           {token ? (
             <span
               aria-hidden

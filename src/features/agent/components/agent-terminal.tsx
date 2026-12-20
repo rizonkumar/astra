@@ -57,7 +57,7 @@ const TerminalDrawer = ({ runtime }: { runtime: PreviewRuntime }) => {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2 text-[11px] transition-colors duration-(--duration-fast) focus-visible:outline-2"
+          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2 text-[11px] pointer-coarse:h-10 transition-colors duration-(--duration-fast) focus-visible:outline-2"
         >
           {busy ? (
             <Spinner className="text-ai size-3 shrink-0" />

@@ -156,7 +156,9 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       {project ? (
         <>
           <ProjectName project={project} />
-          <SaveStatus project={project} />
+          <span className="max-sm:hidden">
+            <SaveStatus project={project} />
+          </span>
         </>
       ) : (
         <Skeleton className="ml-1.5 h-3.5 w-32" />
@@ -167,7 +169,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <span className="mr-1">
           <LayoutSwitch projectId={projectId} current="editor" />
         </span>
-        <ThemeToggle />
+        <ThemeToggle className="max-sm:hidden" />
         <SettingsButton />
         <div className="flex size-8 items-center justify-center">
           <UserMenu />

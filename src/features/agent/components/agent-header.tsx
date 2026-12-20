@@ -79,7 +79,10 @@ export const AgentHeader = ({
           <>
             <Link
               href={agentHref(project._id)}
-              className="hover:bg-muted max-w-[40%] shrink-0 truncate rounded-sm px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)"
+              className={cn(
+                "hover:bg-muted truncate rounded-sm px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)",
+                threadTitle ? "max-w-[40%] shrink-0" : "min-w-0",
+              )}
             >
               {project.name}
             </Link>
