@@ -2,34 +2,32 @@
 
 import { ClerkProvider, useAuth } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
-import {
-  Authenticated,
-  AuthLoading,
-  ConvexReactClient,
-  Unauthenticated,
-} from "convex/react";
+import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 
 import { SetupRequired } from "@/components/setup-required";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthLoadingView } from "@/features/auth/components/auth-loading-view";
-import { UnauthenticatedView } from "@/features/auth/components/unauthenticated-view";
+import { AuthGate } from "@/features/auth/components/auth-gate";
+import {
+  isAuthConfigured,
+  MISSING_AUTH_ENV,
+  PUBLIC_AUTH_ENV,
+} from "@/features/auth/lib/public-env";
 
-const env = {
-  NEXT_PUBLIC_CONVEX_URL: process.env.NEXT_PUBLIC_CONVEX_URL,
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-};
+const convexUrl = PUBLIC_AUTH_ENV.NEXT_PUBLIC_CONVEX_URL;
 
-const missingEnv = Object.entries(env)
-  .filter(([, value]) => !value)
-  .map(([name]) => name);
+const convex =
+  isAuthConfigured && convexUrl ? new ConvexReactClient(convexUrl) : null;
 
-const convex = env.NEXT_PUBLIC_CONVEX_URL
-  ? new ConvexReactClient(env.NEXT_PUBLIC_CONVEX_URL)
-  : null;
+/**
+ * Routes whose page decides on the server what a signed-out visitor sees
+ * (`/` renders the marketing page or gates the dashboard itself). Every other
+ * route is wrapped in the client auth gate.
+ */
+const SELF_GATED_PATHS = new Set(["/"]);
 
 /** Clerk components read our tokens directly so they follow the active theme. */
 const clerkVariables = {
@@ -68,26 +66,34 @@ const AuthProviders = ({
       }}
     >
       <ConvexProviderWithClerk client={client} useAuth={useAuth}>
-        <Authenticated>{children}</Authenticated>
-        <Unauthenticated>
-          <UnauthenticatedView />
-        </Unauthenticated>
-        <AuthLoading>
-          <AuthLoadingView />
-        </AuthLoading>
+        {children}
       </ConvexProviderWithClerk>
     </ClerkProvider>
+  );
+};
+
+const AppContent = ({ children }: { children: React.ReactNode }) => {
+  const isSelfGated = SELF_GATED_PATHS.has(usePathname());
+
+  if (!convex) {
+    return isSelfGated ? (
+      children
+    ) : (
+      <SetupRequired missing={MISSING_AUTH_ENV} />
+    );
+  }
+
+  return (
+    <AuthProviders client={convex}>
+      {isSelfGated ? children : <AuthGate>{children}</AuthGate>}
+    </AuthProviders>
   );
 };
 
 export const Providers = ({ children }: { children: React.ReactNode }) => (
   <ThemeProvider>
     <TooltipProvider delayDuration={300}>
-      {convex && missingEnv.length === 0 ? (
-        <AuthProviders client={convex}>{children}</AuthProviders>
-      ) : (
-        <SetupRequired missing={missingEnv} />
-      )}
+      <AppContent>{children}</AppContent>
     </TooltipProvider>
   </ThemeProvider>
 );

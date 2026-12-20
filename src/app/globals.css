@@ -74,6 +74,39 @@
       background-position: -100% 0;
     }
   }
+
+  /* Marketing page: the hero entrance, the arriving suggestion, the sync pulse. */
+  --animate-rise-in: rise-in 640ms var(--ease-out) both;
+  --animate-ghost-in: ghost-in 320ms var(--ease-out) both;
+  --animate-travel: travel 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+
+  @keyframes ghost-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes travel {
+    0% {
+      opacity: 0;
+      transform: translateX(-100%);
+    }
+    15%,
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(0);
+    }
+  }
 }
 
 :root {

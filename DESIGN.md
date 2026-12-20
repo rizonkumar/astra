@@ -1,4 +1,4 @@
-# Vela — Design System
+# Flint — Design System
 
 > Single source of truth for UI. If code drifts from this file, this file wins.
 
@@ -66,9 +66,20 @@ Dark (default):
 
 ## 6. Layout
 
-- **Landing / sign-in (`UnauthenticatedView`)**: asymmetric split. Left: wordmark, one-line promise, sign-in CTA, model-provider strip (plain wordmarks in muted text: Gemini · OpenAI · Claude · Grok · Ollama · …). Right: a real-looking product shot built from live components (mini editor with a tide ghost suggestion + agent message), not an illustration. Stacks on mobile (product shot below, cropped).
+- **Landing (`/`, signed out)**: the marketing homepage below. App routes visited while signed out show `SignInRequiredView` (wordmark, one line, Sign in).
 - **Dashboard (`/`)**: left-aligned, max-w-5xl. Header row (wordmark, settings, user). Command row: `New project` (primary), `Generate from prompt`, `Import from GitHub` — each with its kbd hint. Then a dense project table/list (name, relative updated time in tabular-nums, status chips for importing/exporting). Responsive: grid → single column; kbd hints hidden on touch.
 - **IDE (`/projects/[id]`)**: navbar (40px) → [agent chat panel | file tree | editor/preview] with resizable splits → 24px status bar (model chip, autocomplete toggle, save state, cursor position). Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent.
+
+### Marketing homepage (`src/features/marketing`)
+
+Server-rendered at `/` for signed-out visitors (`src/app/page.tsx` reads Clerk `auth()`; signed in → dashboard behind `AuthGate`). Client islands only for the CTAs (Clerk modals), the header's section nav, the agent demo and copy buttons.
+
+- **Structure:** one content column (`WRAP`, max 1144px) and one split everywhere: text in columns 1–5, product UI in 6–12 (`SPLIT`, 24px gutter). Every section opens with an engraved **readout row** on a hairline: `01 / Agent` left, a mono fact right (`read · create · rename · delete`). Order: hero → agent → models → editor → preview → GitHub → keyboard → self-host → close → footer.
+- **Imagery is the product:** every picture is a static, token-styled mock of real UI (`WindowFrame` chrome, `role="img"` + label): the IDE, the agent run with a diff, the ⌘K quick-edit review bar, the preview + terminal, the import dialog, the command palette, the Generate dialog. One project (`brave-teal-otter`, a counter app) runs through all of them. Tide only marks AI-authored text (ghost text, agent replies, AI-edited lines); removed lines use `--destructive`.
+- **Real data:** the models table is built from `PROVIDER_LIST` / `FALLBACK_MODEL_REFS` (default row carries the keel); shortcuts and setup steps mirror the README.
+- **Keel:** header nav marks the section in view (`keel-bottom`, IntersectionObserver); default provider row; active tab/file/node inside mocks. No other coloured stripes.
+- **Motion (transform/opacity only, all off under reduced motion):** hero entrance (`animate-rise-in`, staggered) with the inline suggestion fading in (`animate-ghost-in`); the **agent run** — rewinds while off-screen, plays once when 45% visible (prompt → Reading/Read → Editing/Edited → diff → reply → preview updates), with a Replay button. The server renders the finished state, so no-JS and crawlers see everything. A slow pulse travels the GitHub flow connectors.
+- **Fallback:** without Clerk/Convex env the primary CTA becomes "Set up Flint" → `#self-host` and Sign in is hidden.
 
 ## 7. Components & states
 
@@ -93,7 +104,7 @@ lucide-react at **1.5 stroke**, 16px in chrome, 14px in dense rows. File icons f
 ## 10. Brand assets
 
 - **Mark:** a sail — a tall right-triangle with a diagonal cut that leaves a thin gap (the "seam"), ember on transparent. Files: `public/logo.svg` (mark), `public/logo-wordmark.svg`, `src/app/icon.svg` (mark on graphite tile, radius 22%), `src/app/apple-icon.png`, `src/app/favicon.ico`, `src/app/opengraph-image.tsx`.
-- **Wordmark:** "vela" lowercase, Bricolage Grotesque 700, -0.03em.
+- **Wordmark:** "flint" lowercase, Bricolage Grotesque 700, -0.03em.
 
 ## 11. Accessibility gate
 
@@ -103,4 +114,4 @@ WCAG 2.2 AA: text ≥ 4.5:1, UI edges ≥ 3:1 where they carry meaning, visible 
 
 Bans in this codebase: Inter/Poppins as visible faces, purple/indigo, gradient text, glassmorphism, glow shadows, pulsing dots on non-live content, feature-card grids with icon tiles, hero-3-cards-testimonials boilerplate, radius > 12px on cards.
 
-_Changelog_ — v1.0 (2026-12-20): initial system for Vela rebrand.
+_Changelog_ — v1.0 (2026-12-20): initial system for Flint rebrand.
