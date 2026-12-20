@@ -124,7 +124,7 @@ const Card = ({
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
         title={thread.title}
-        className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklch,var(--card)_60%,var(--muted))]"
+        className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))]"
       >
         <span className="text-faint-foreground truncate pr-4 text-[11.5px] leading-4">
           {project?.name ?? "Project"}

@@ -33,35 +33,35 @@ const editorTheme = EditorView.theme({
     borderLeftWidth: "2px",
   },
   ".cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 18%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)",
   },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 28%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 28%, transparent)",
   },
   ".cm-content ::selection": { backgroundColor: "transparent" },
   ".cm-activeLine": {
-    backgroundColor: "color-mix(in oklch, var(--muted) 45%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--muted) 45%, transparent)",
   },
   ".cm-selectionMatch": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 12%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 12%, transparent)",
   },
   "&.cm-focused .cm-matchingBracket": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 20%, transparent)",
-    outline: "1px solid color-mix(in oklch, var(--primary) 45%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 20%, transparent)",
+    outline: "1px solid color-mix(in oklab, var(--primary) 45%, transparent)",
   },
   ".cm-searchMatch": {
-    backgroundColor: "color-mix(in oklch, var(--foreground) 14%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 14%, transparent)",
     outline:
-      "1px solid color-mix(in oklch, var(--foreground) 30%, transparent)",
+      "1px solid color-mix(in oklab, var(--foreground) 30%, transparent)",
   },
   ".cm-searchMatch.cm-searchMatch-selected": {
-    backgroundColor: "color-mix(in oklch, var(--foreground) 28%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 28%, transparent)",
     outline:
-      "1px solid color-mix(in oklch, var(--foreground) 60%, transparent)",
+      "1px solid color-mix(in oklab, var(--foreground) 60%, transparent)",
   },
   ".cm-gutters": {
     backgroundColor: "var(--background)",
-    color: "color-mix(in oklch, var(--muted-foreground) 70%, transparent)",
+    color: "color-mix(in oklab, var(--muted-foreground) 70%, transparent)",
     border: "none",
     fontFamily: "var(--font-mono)",
   },
@@ -133,12 +133,12 @@ const editorTheme = EditorView.theme({
   },
   // ⌘K review: removed lines struck through on a red tint, added lines in tide.
   ".cm-diff-removed": {
-    backgroundColor: "color-mix(in oklch, var(--destructive) 12%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--destructive) 12%, transparent)",
   },
   ".cm-diff-removed-text": {
     textDecoration: "line-through",
     textDecorationColor:
-      "color-mix(in oklch, var(--destructive) 70%, transparent)",
+      "color-mix(in oklab, var(--destructive) 70%, transparent)",
     color: "var(--muted-foreground)",
   },
   ".cm-diff-hunk": {
@@ -146,7 +146,7 @@ const editorTheme = EditorView.theme({
     fontFamily: "var(--font-mono)",
   },
   ".cm-diff-added": {
-    backgroundColor: "color-mix(in oklch, var(--ai) 14%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--ai) 14%, transparent)",
     boxShadow: "inset 2px 0 0 0 var(--ai)",
     paddingLeft: "6px",
     whiteSpace: "pre",

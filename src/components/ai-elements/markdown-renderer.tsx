@@ -61,7 +61,7 @@ const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
     "bg-muted text-muted-foreground hover:text-foreground size-6 rounded-md pointer-coarse:size-10";
 
   return (
-    <div className="group/code relative my-3 min-w-0 overflow-hidden rounded-lg bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))] first:mt-0 last:mb-0">
+    <div className="group/code relative my-3 min-w-0 overflow-hidden rounded-lg bg-[color-mix(in_oklab,var(--muted)_45%,var(--background))] first:mt-0 last:mb-0">
       {label && (
         <div className="text-faint-foreground flex h-7 items-center px-3 font-mono text-[11px]">
           {label}
@@ -98,7 +98,7 @@ const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute top-0 right-0 bottom-0 w-8 bg-gradient-to-l from-[color-mix(in_oklch,var(--muted)_45%,var(--background))] to-transparent transition-opacity duration-(--duration-fast)",
+          "pointer-events-none absolute top-0 right-0 bottom-0 w-8 bg-gradient-to-l from-[color-mix(in_oklab,var(--muted)_45%,var(--background))] to-transparent transition-opacity duration-(--duration-fast)",
           fade ? "opacity-100" : "opacity-0",
         )}
       />

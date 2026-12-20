@@ -58,8 +58,8 @@ export const customSetup: Extension = [
   highlightSelectionMatches(),
   indentationMarkers({
     colors: {
-      light: "color-mix(in oklch, var(--border) 70%, transparent)",
-      dark: "color-mix(in oklch, var(--border) 70%, transparent)",
+      light: "color-mix(in oklab, var(--border) 70%, transparent)",
+      dark: "color-mix(in oklab, var(--border) 70%, transparent)",
       activeLight: "var(--muted-foreground)",
       activeDark: "var(--muted-foreground)",
     },
