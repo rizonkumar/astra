@@ -15,7 +15,7 @@ const ExternalLink = ({ href, label }: { href: string; label: string }) => (
     href={href}
     target="_blank"
     rel="noreferrer noopener"
-    className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2"
+    className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring -mr-2 inline-flex h-7 items-center gap-1 rounded-sm px-2 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
   >
     {label}
     <ExternalLinkIcon aria-hidden className="size-3.5 stroke-[1.5]" />

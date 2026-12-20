@@ -68,7 +68,7 @@ export const AgentSection = () => {
               <ToggleGroupItem
                 key={value}
                 value={value}
-                className="px-3 pointer-coarse:h-10"
+                className="px-3 text-[13px] font-normal pointer-coarse:h-10"
               >
                 {label}
               </ToggleGroupItem>

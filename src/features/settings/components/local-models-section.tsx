@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
 import { CopyCommand } from "./copy-command";
+import { SettingsGroup } from "./settings-row";
 
 const STATUS: Record<OllamaConnection, { label: string; dot: string }> = {
   running: { label: "Running", dot: "bg-success" },
@@ -130,8 +131,10 @@ export const OllamaUrlForm = ({
 
   return (
     <form onSubmit={submit}>
-      <Field>
-        <FieldLabel htmlFor="settings-ollama-url">Ollama URL</FieldLabel>
+      <Field className="gap-2">
+        <FieldLabel htmlFor="settings-ollama-url" className="text-[13px]">
+          Ollama URL
+        </FieldLabel>
         <div className="flex gap-2">
           <Input
             id="settings-ollama-url"
@@ -143,7 +146,7 @@ export const OllamaUrlForm = ({
             onChange={(event) => setValue(event.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "settings-ollama-url-error" : undefined}
-            className="font-mono"
+            className="h-8 font-mono"
           />
           <Button
             type="submit"
@@ -163,7 +166,7 @@ export const OllamaUrlForm = ({
             {error}
           </p>
         ) : (
-          <FieldDescription>
+          <FieldDescription className="text-xs">
             Leave empty to use the server default.
           </FieldDescription>
         )}
@@ -198,13 +201,17 @@ export const LocalModelsSection = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      {!settingsLoading && (
-        <OllamaUrlForm
-          key={ollamaBaseUrl ?? ""}
-          current={ollamaBaseUrl}
-          placeholder={data?.ollama.baseUrl ?? "http://localhost:11434"}
-        />
-      )}
+      <SettingsGroup title="Server">
+        <div className="min-h-[5.5rem] px-4 py-3">
+          {!settingsLoading && (
+            <OllamaUrlForm
+              key={ollamaBaseUrl ?? ""}
+              current={ollamaBaseUrl}
+              placeholder={data?.ollama.baseUrl ?? "http://localhost:11434"}
+            />
+          )}
+        </div>
+      </SettingsGroup>
 
       {tunnelUrl && <TunnelHint baseUrl={tunnelUrl} />}
 
@@ -212,7 +219,7 @@ export const LocalModelsSection = () => {
         aria-labelledby="settings-ollama-models"
         className="flex flex-col gap-2"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex h-7 items-center gap-2 pl-1">
           <h3 id="settings-ollama-models" className="label-micro">
             Detected models
           </h3>
@@ -228,7 +235,7 @@ export const LocalModelsSection = () => {
           <Button
             variant="ghost"
             size="icon-sm"
-            className="ml-auto"
+            className="-mr-1 ml-auto pointer-coarse:size-10"
             onClick={() => void refresh()}
             disabled={isLoading}
             aria-label="Refresh local models"
@@ -279,7 +286,7 @@ export const LocalModelsSection = () => {
         aria-labelledby="settings-ollama-setup"
         className="flex flex-col gap-2"
       >
-        <h3 id="settings-ollama-setup" className="label-micro">
+        <h3 id="settings-ollama-setup" className="label-micro px-1">
           Set up
         </h3>
         <p className="text-muted-foreground text-[13px]">

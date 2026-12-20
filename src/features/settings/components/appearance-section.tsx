@@ -55,7 +55,7 @@ export const AppearanceSection = () => {
               <ToggleGroupItem
                 key={value}
                 value={value}
-                className="gap-1.5 px-2.5 pointer-coarse:h-10"
+                className="gap-1.5 px-2.5 text-[13px] font-normal pointer-coarse:h-10"
               >
                 <Icon className="size-4 stroke-[1.5]" />
                 {label}
