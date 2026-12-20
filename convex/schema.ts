@@ -30,6 +30,8 @@ export const toolActivity = v.object({
   status: v.union(v.literal("ok"), v.literal("error")),
   /** Project paths the call touched, for grouping ("Read 4 files · Edited 2"). */
   paths: v.optional(v.array(v.string())),
+  /** runCommand calls: the command row the work log renders live. */
+  commandId: v.optional(v.id("commands")),
 });
 
 export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
@@ -104,6 +106,17 @@ export default defineSchema({
     template: v.optional(v.string()),
     /** Set while a read-only public share link is active. */
     shareToken: v.optional(v.string()),
+    /** GitHub repository this project syncs with (Source Control panel). */
+    git: v.optional(
+      v.object({
+        owner: v.string(),
+        repo: v.string(),
+        branch: v.string(),
+        /** Commit the baseline below corresponds to. */
+        headSha: v.optional(v.string()),
+        lastSyncedAt: v.optional(v.number()),
+      }),
+    ),
   })
     .index("by_owner", ["ownerId"])
     .index("by_share_token", ["shareToken"]),
@@ -217,6 +230,31 @@ export default defineSchema({
   })
     .index("by_project_status", ["projectId", "status"])
     .index("by_message", ["messageId"]),
+
+  /**
+   * Heartbeat of the browser tab whose WebContainer can run commands for a
+   * project. Kept off the project doc so beats don't re-render project queries.
+   */
+  commandRunners: defineTable({
+    projectId: v.id("projects"),
+    lastSeen: v.number(),
+  }).index("by_project", ["projectId"]),
+
+  /**
+   * The repository state at the last pull/push: one row per path. Local
+   * changes are computed by comparing files against this baseline, so file
+   * write paths don't need to know about git.
+   */
+  gitBaseline: defineTable({
+    projectId: v.id("projects"),
+    path: v.string(),
+    /** Git blob SHA-1 of the content at sync time. */
+    blobSha: v.string(),
+    /** The file's `updatedAt` at sync time; newer means "maybe changed". */
+    fileUpdatedAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_project_path", ["projectId", "path"]),
 
   /** Saved versions of a file's text, for the history panel and restore. */
   fileVersions: defineTable({

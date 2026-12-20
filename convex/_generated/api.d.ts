@@ -13,6 +13,7 @@ import type * as checkpoints from "../checkpoints.js";
 import type * as commands from "../commands.js";
 import type * as conversations from "../conversations.js";
 import type * as files from "../files.js";
+import type * as git from "../git.js";
 import type * as github from "../github.js";
 import type * as history from "../history.js";
 import type * as lib_guards from "../lib/guards.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   commands: typeof commands;
   conversations: typeof conversations;
   files: typeof files;
+  git: typeof git;
   github: typeof github;
   history: typeof history;
   "lib/guards": typeof lib_guards;
