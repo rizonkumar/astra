@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import {
+  ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
   CircleCheckIcon,
@@ -144,6 +145,11 @@ const FilterPill = ({
   );
 };
 
+type CardRef = BoardThread & {
+  archived: boolean;
+  settle?: "settle" | "unsettle";
+};
+
 const Card = ({
   thread,
   project,
@@ -158,7 +164,7 @@ const Card = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const branch = thread.branch;
   const branchOpen = branch?.status === "open";
-  const ref = {
+  const ref: CardRef = {
     ...thread,
     archived: false,
     settle: thread.settled
@@ -166,6 +172,22 @@ const Card = ({
       : thread.settleable
         ? ("settle" as const)
         : undefined,
+  };
+  const threadItems = (kind: "dropdown" | "context") => (
+    <ThreadMenuItems
+      kind={kind}
+      thread={ref}
+      onTogglePin={() => void actions.togglePin(ref)}
+      onToggleSettled={() => actions.toggleSettled(ref)}
+      onCopyLink={() => void actions.copyLink(ref)}
+      onToggleArchive={() => actions.toggleArchive(ref)}
+      onDelete={() => setConfirmDelete(true)}
+    />
+  );
+  const menuProps = {
+    thread,
+    unread,
+    threadItems: threadItems("dropdown"),
   };
   return (
     <li className="group/card relative">
@@ -179,14 +201,16 @@ const Card = ({
             <span
               className={cn(
                 "text-faint-foreground truncate text-[11.5px] leading-4",
-                branch ? "pr-8" : "pr-4",
+                // Room for the ⋯ (and the PR chip) in the top-right corner.
+                branch?.pr ? "pr-24 max-sm:pr-8" : "pr-8",
+                "pointer-coarse:pr-12",
               )}
             >
               {project?.name ?? "Project"}
             </span>
             <span
               className={cn(
-                "line-clamp-2 pr-3 text-[13.5px] leading-snug font-medium",
+                "line-clamp-2 pr-3 text-[13.5px] leading-snug font-medium pointer-coarse:pr-10",
                 unread ? "text-foreground" : "text-foreground/90",
               )}
             >
@@ -237,29 +261,10 @@ const Card = ({
                 {shortRelativeTime(thread.updatedAt, now)}
               </time>
             </span>
-            {unread && (
-              <span
-                className={cn(
-                  "bg-foreground absolute top-3.5 size-1.5 rounded-full",
-                  branch ? "right-10" : "right-3",
-                )}
-                title="Unread"
-              >
-                <span className="sr-only">Unread</span>
-              </span>
-            )}
           </Link>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-48">
-          <ThreadMenuItems
-            kind="context"
-            thread={ref}
-            onTogglePin={() => void actions.togglePin(ref)}
-            onToggleSettled={() => actions.toggleSettled(ref)}
-            onCopyLink={() => void actions.copyLink(ref)}
-            onToggleArchive={() => actions.toggleArchive(ref)}
-            onDelete={() => setConfirmDelete(true)}
-          />
+          {threadItems("context")}
         </ContextMenuContent>
       </ContextMenu>
       <DeleteThreadDialog
@@ -267,32 +272,122 @@ const Card = ({
         onOpenChange={setConfirmDelete}
         onConfirm={() => actions.remove(ref)}
       />
-      {branch && (
+      {branch ? (
         <BranchCardMenu
-          thread={thread}
+          {...menuProps}
           branch={branch}
           onGithub={Boolean(project?.git)}
         />
+      ) : (
+        <CardMenu {...menuProps} />
       )}
     </li>
   );
 };
 
 /**
- * A branch card's ⋯ menu: the PR link, and Merge / Open pull request /
- * Discard once the branch is ready (open, with changes, not running).
+ * The card's top-right corner: an unread dot and the ⋯ menu in one slot.
+ * With a mouse the ⋯ replaces the dot while the card is hovered or holds
+ * focus (so Tab reaches it); on touch both stay visible.
+ */
+const CardMenu = ({
+  thread,
+  unread,
+  busy = false,
+  before,
+  children,
+  threadItems,
+}: {
+  thread: BoardThread;
+  unread: boolean;
+  busy?: boolean;
+  /** Shown left of the slot, e.g. the PR chip. */
+  before?: ReactNode;
+  /** Items above the thread's own (Review changes, Merge, …). */
+  children?: ReactNode;
+  threadItems: ReactNode;
+}) => {
+  const dot = (
+    <span aria-hidden className="bg-foreground size-1.5 rounded-full" />
+  );
+  return (
+    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5">
+      {before}
+      {unread && (
+        <span className="flex size-7 items-center justify-center pointer-fine:hidden">
+          {dot}
+        </span>
+      )}
+      <span className="relative flex size-7 items-center justify-center pointer-coarse:size-10">
+        {unread && (
+          <span
+            title="Unread"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-(--duration-fast) group-focus-within/card:opacity-0 group-hover/card:opacity-0 pointer-coarse:hidden"
+          >
+            {dot}
+            <span className="sr-only">Unread</span>
+          </span>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Actions for ${thread.title}`}
+              className={cn(
+                "text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground absolute inset-0 size-full transition-[opacity,background-color,color] duration-(--duration-fast)",
+                // Hidden at rest with a mouse; always there on touch.
+                !busy &&
+                  "pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:data-[state=open]:opacity-100",
+              )}
+            >
+              {busy ? (
+                <LoaderCircleIcon className="animate-spin" />
+              ) : (
+                <EllipsisIcon />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {children ?? (
+              <DropdownMenuItem asChild>
+                <Link
+                  href={agentHref(thread.projectId, { thread: thread._id })}
+                >
+                  <ArrowUpRightIcon />
+                  Open thread
+                </Link>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            {threadItems}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    </div>
+  );
+};
+
+/**
+ * A branch card's ⋯ menu: Review changes, then Merge / Open pull request /
+ * Discard once the branch is ready (open, with changes, not running), then
+ * the thread's own items like every other card.
  */
 const BranchCardMenu = ({
   thread,
+  unread,
+  threadItems,
   branch,
   onGithub,
 }: {
   thread: BoardThread;
+  unread: boolean;
+  threadItems: ReactNode;
   branch: NonNullable<BoardThread["branch"]>;
   onGithub: boolean;
 }) => {
   const router = useRouter();
-  const threadActions = useThreadMenuActions();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const reviewHref = agentHref(thread.projectId, { thread: thread._id });
   const actions = useBranchActions(branch._id, {
@@ -310,93 +405,68 @@ const BranchCardMenu = ({
   const busy = actions.busy !== null;
 
   return (
-    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5">
-      {branch.pr && (
-        <PullRequestLink
-          branchId={branch._id}
-          pr={branch.pr}
-          className="bg-card max-sm:hidden"
-        />
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Actions for ${thread.title}`}
-            className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted size-7 pointer-coarse:size-10"
-          >
-            {busy ? (
-              <LoaderCircleIcon className="animate-spin" />
-            ) : (
-              <EllipsisIcon />
-            )}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem onSelect={() => router.push(reviewHref)}>
-            <FileDiffIcon />
-            Review changes
-          </DropdownMenuItem>
-          {(thread.settleable || thread.settled) && (
+    <>
+      <CardMenu
+        thread={thread}
+        unread={unread}
+        busy={busy}
+        threadItems={threadItems}
+        before={
+          branch.pr && (
+            <PullRequestLink
+              branchId={branch._id}
+              pr={branch.pr}
+              className="bg-card max-sm:hidden"
+            />
+          )
+        }
+      >
+        <DropdownMenuItem onSelect={() => router.push(reviewHref)}>
+          <FileDiffIcon />
+          Review changes
+        </DropdownMenuItem>
+        {branch.status === "open" && (
+          <>
             <DropdownMenuItem
-              onSelect={() =>
-                threadActions.toggleSettled({
-                  ...thread,
-                  archived: false,
-                  settle: thread.settled ? "unsettle" : "settle",
-                })
-              }
+              disabled={!ready || busy}
+              onSelect={() => void actions.merge()}
             >
-              {thread.settled ? <CircleDashedIcon /> : <CircleCheckIcon />}
-              {thread.settled ? "Unsettle" : "Mark as settled"}
+              <GitMergeIcon />
+              Merge to main
             </DropdownMenuItem>
-          )}
-          {branch.status === "open" && (
-            <>
+            {onGithub ? (
               <DropdownMenuItem
                 disabled={!ready || busy}
-                onSelect={() => void actions.merge()}
+                onSelect={() => void actions.openPullRequest()}
               >
-                <GitMergeIcon />
-                Merge to main
+                <GitPullRequestArrowIcon />
+                {branch.pr?.state === "open"
+                  ? "Update pull request"
+                  : "Open pull request"}
               </DropdownMenuItem>
-              {onGithub ? (
-                <DropdownMenuItem
-                  disabled={!ready || busy}
-                  onSelect={() => void actions.openPullRequest()}
-                >
-                  <GitPullRequestArrowIcon />
-                  {branch.pr?.state === "open"
-                    ? "Update pull request"
-                    : "Open pull request"}
-                </DropdownMenuItem>
-              ) : (
-                <p className="text-muted-foreground px-2 py-1.5 text-xs">
-                  {NOT_ON_GITHUB}
-                </p>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={!ready || busy}
-                onSelect={() => setConfirmDiscard(true)}
-              >
-                <Undo2Icon />
-                Discard…
-              </DropdownMenuItem>
-              {!ready && (
-                <p className="text-faint-foreground px-2 pt-1 pb-1.5 text-[11.5px]">
-                  {branch.changes === 0
-                    ? "No changes on this branch yet."
-                    : "Merge and discard unlock when the agent finishes."}
-                </p>
-              )}
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            ) : (
+              <p className="text-muted-foreground px-2 py-1.5 text-xs">
+                {NOT_ON_GITHUB}
+              </p>
+            )}
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!ready || busy}
+              onSelect={() => setConfirmDiscard(true)}
+            >
+              <Undo2Icon />
+              Discard branch…
+            </DropdownMenuItem>
+            {!ready && (
+              <p className="text-faint-foreground px-2 pt-1 pb-1.5 text-[11.5px]">
+                {branch.changes === 0
+                  ? "No changes on this branch yet."
+                  : "Merge and discard unlock when the agent finishes."}
+              </p>
+            )}
+          </>
+        )}
+      </CardMenu>
       <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -418,7 +488,7 @@ const BranchCardMenu = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 };
 
@@ -527,7 +597,14 @@ const Lane = ({
         <span className="text-muted-foreground flex size-4 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.75]">
           {LANE_ICONS[id]}
         </span>
-        <h2 className="text-[13px] font-medium">{label}</h2>
+        <h2
+          className={cn(
+            "text-[13px] font-medium",
+            threads.length === 0 && "max-md:text-muted-foreground",
+          )}
+        >
+          {label}
+        </h2>
         <span className="text-faint-foreground font-mono text-[12px] tabular-nums">
           {threads.length}
         </span>
@@ -571,15 +648,17 @@ const Lane = ({
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {threads.length === 0 ? (
-          <p className="text-faint-foreground flex h-24 items-center justify-center text-[12.5px]">
-            {LANE_EMPTY[id]}
-          </p>
-        ) : (
-          children
-        )}
-      </div>
+      {threads.length === 0 ? (
+        // Stacked on a phone an empty lane is only its header; side by side
+        // it keeps a line so the column doesn't read as broken.
+        <p className="text-faint-foreground flex h-24 items-center justify-center text-[12.5px] max-md:hidden">
+          {LANE_EMPTY[id]}
+        </p>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {children}
+        </div>
+      )}
     </section>
   );
 };
@@ -636,6 +715,26 @@ export const AgentHome = () => {
           options={LAYOUTS}
           onChange={setLayout}
         />
+        {newThreadProject && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground sm:hidden pointer-coarse:size-10"
+              >
+                <Link
+                  href={agentHref(newThreadProject)}
+                  aria-label="New thread"
+                >
+                  <PlusIcon />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>New thread</TooltipContent>
+          </Tooltip>
+        )}
       </AgentHeader>
       <main
         className={cn(
