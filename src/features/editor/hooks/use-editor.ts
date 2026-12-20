@@ -54,6 +54,7 @@ export const useGroupActions = (projectId: Id<"projects">, group: GroupIndex) =>
       togglePinnedTab: (fileId: FileId) =>
         store.togglePinnedTab(projectId, fileId, options),
       closeTab: (fileId: FileId) => store.closeTab(projectId, fileId, options),
+      forgetFile: (fileId: FileId) => store.forgetFile(projectId, fileId),
       closeOtherTabs: (fileId: FileId) =>
         store.closeOtherTabs(projectId, fileId, options),
       closeAllTabs: () => store.closeAllTabs(projectId, options),

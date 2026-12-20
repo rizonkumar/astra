@@ -274,6 +274,7 @@ export const Composer = ({
           }
         : undefined;
 
+    const sent = { value, paths, snippets, images: images.images };
     setSending(true);
     try {
       const attachments = images.attachments;
@@ -285,11 +286,16 @@ export const Composer = ({
           attachments: attachments.length > 0 ? attachments : undefined,
         })
       ) {
-        setValue("");
-        setPaths([]);
-        setSnippets([]);
+        // Keep anything added while the message was sending.
+        setValue((current) => (current === sent.value ? "" : current));
+        setPaths((current) =>
+          current.filter((path) => !sent.paths.includes(path)),
+        );
+        setSnippets((current) =>
+          current.filter((snippet) => !sent.snippets.includes(snippet)),
+        );
         setMention(null);
-        images.clear();
+        images.release(sent.images.map((image) => image.key));
       }
     } finally {
       setSending(false);

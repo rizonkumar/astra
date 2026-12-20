@@ -104,11 +104,14 @@ export const useImageAttachments = (projectId: Id<"projects">) => {
     added.forEach(({ file, image }) => void upload(image.key, file));
   };
 
-  /** Forgets the images after a send; their blobs now belong to the message. */
-  const clear = () => {
-    imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl));
-    setImages([]);
-  };
+  /** Forgets images after a send; their blobs now belong to the message. */
+  const release = (keys: string[]) =>
+    setImages((current) => {
+      current.forEach((image) => {
+        if (keys.includes(image.key)) URL.revokeObjectURL(image.previewUrl);
+      });
+      return current.filter((image) => !keys.includes(image.key));
+    });
 
   return {
     images,
@@ -118,6 +121,6 @@ export const useImageAttachments = (projectId: Id<"projects">) => {
     uploading: images.some((image) => !image.attachment),
     add,
     remove,
-    clear,
+    release,
   };
 };

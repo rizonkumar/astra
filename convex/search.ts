@@ -286,7 +286,7 @@ export const replaceInFiles = mutation({
       if (file.storageId || !file.content) continue;
 
       let count = 0;
-      const content = file.content.replace(matcher, (...match: unknown[]) => {
+      const replaceMatch = (...match: unknown[]) => {
         const [text] = match as [string];
         if (text.length === 0) return text;
         count++;
@@ -303,7 +303,14 @@ export const replaceInFiles = mutation({
             return groups[Number(ref) - 1] ?? token;
           },
         );
-      });
+      };
+      // Line by line, like `matchFile`, so only matches search showed change.
+      const content = file.content
+        .split(/(\r?\n)/)
+        .map((part, index) =>
+          index % 2 === 0 ? part.replace(matcher, replaceMatch) : part,
+        )
+        .join("");
       if (count === 0) continue;
 
       await ctx.db.patch(fileId, { content, updatedAt: now });

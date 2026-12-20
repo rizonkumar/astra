@@ -19,6 +19,9 @@ const pending = new Map<
   { content: string; failures: number; timer: ReturnType<typeof setTimeout> }
 >();
 
+/** Content being written right now, until the write settles. */
+const inFlight = new Map<FileId, string>();
+
 const setSaveState = (fileId: FileId, state: SaveState) =>
   useEditorStore.getState().setSaveState(fileId, state);
 
@@ -51,6 +54,7 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
   pending.delete(fileId);
 
   setSaveState(fileId, "saving");
+  inFlight.set(fileId, entry.content);
   try {
     await save({ id: fileId, content: entry.content });
     if (!pending.has(fileId)) setSaveState(fileId, "saved");
@@ -67,6 +71,8 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
       setSaveState(fileId, "error");
     }
     throw error;
+  } finally {
+    if (inFlight.get(fileId) === entry.content) inFlight.delete(fileId);
   }
 };
 
@@ -81,6 +87,10 @@ export const scheduleSave = (
   queueSave(fileId, content, save, 0, AUTOSAVE_DELAY_MS);
   setSaveState(fileId, "dirty");
 };
+
+/** The newest unsaved content of a file (queued or being written), if any. */
+export const getPendingContent = (fileId: FileId) =>
+  pending.get(fileId)?.content ?? inFlight.get(fileId);
 
 export const flushAllSaves = (save: SaveFile) =>
   Promise.all([...pending.keys()].map((fileId) => flushSave(fileId, save)));

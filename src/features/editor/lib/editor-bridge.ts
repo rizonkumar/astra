@@ -48,6 +48,12 @@ export const registerEditorView = (
   };
 };
 
+/** Other mounted views of `fileId` (the same file open in both groups). */
+export const getPeerViews = (fileId: FileId, view: EditorView) =>
+  [...mounted.values()].flatMap((editor) =>
+    editor.fileId === fileId && editor.view !== view ? [editor.view] : [],
+  );
+
 /** Kept in step with the editor store's focused group by the editor pane. */
 export const setFocusedEditorGroup = (group: GroupIndex) => {
   focusedGroup = group;

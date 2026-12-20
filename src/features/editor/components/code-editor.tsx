@@ -1,7 +1,7 @@
 "use client";
 
 import { Compartment, EditorState, Transaction } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -18,7 +18,8 @@ import { quickEdit } from "../extensions/quick-edit";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { flintTheme } from "../extensions/theme";
-import { registerEditorView } from "../lib/editor-bridge";
+import { getPendingContent } from "../lib/autosave";
+import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
 import {
   useEditorPreferences,
@@ -64,6 +65,28 @@ const selectPreferences = ({
   lineNumbers,
   autocompleteDelay,
 });
+
+const remoteEdit = [
+  Transaction.remote.of(true),
+  Transaction.addToHistory.of(false),
+];
+
+/** Mirrors a local edit into the other mounted views of the same file. */
+const syncPeers = (fileId: Id<"files">, update: ViewUpdate) => {
+  for (const peer of getPeerViews(fileId, update.view)) {
+    const inStep = peer.state.doc.eq(update.startState.doc);
+    peer.dispatch({
+      changes: inStep
+        ? update.changes
+        : {
+            from: 0,
+            to: peer.state.doc.length,
+            insert: update.state.doc,
+          },
+      annotations: remoteEdit,
+    });
+  }
+};
 
 /** The view whose cursor the status bar shows (the last one focused). */
 let cursorOwner: EditorView | null = null;
@@ -117,7 +140,7 @@ export const CodeEditor = ({
     const view = new EditorView({
       parent,
       state: EditorState.create({
-        doc: value,
+        doc: getPendingContent(fileId) ?? value,
         extensions: [
           flintTheme,
           preferencesCompartment.of(editorPreferences(preferences)),
@@ -133,7 +156,9 @@ export const CodeEditor = ({
             const isLocalEdit = update.transactions.some(
               (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
             );
-            if (isLocalEdit) onChangeRef.current(update.state.doc.toString());
+            if (!isLocalEdit) return;
+            onChangeRef.current(update.state.doc.toString());
+            syncPeers(fileId, update);
           }),
         ],
       }),
@@ -195,10 +220,7 @@ export const CodeEditor = ({
       selection: {
         anchor: Math.min(view.state.selection.main.anchor, value.length),
       },
-      annotations: [
-        Transaction.remote.of(true),
-        Transaction.addToHistory.of(false),
-      ],
+      annotations: remoteEdit,
     });
   }, [value, canSyncRemote]);
 

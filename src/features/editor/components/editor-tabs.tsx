@@ -75,12 +75,12 @@ const Tab = memo(function Tab({
   const [menuOpen, setMenuOpen] = useState(false);
   const segments = useFilePath(menuOpen ? fileId : null);
   const tabRef = useRef<HTMLDivElement>(null);
-  const { closeTab } = actions;
+  const { closeTab, forgetFile } = actions;
   const splitShortcut = useShortcut("editor.split");
 
   useEffect(() => {
-    if (file === null) closeTab(fileId);
-  }, [file, fileId, closeTab]);
+    if (file === null) forgetFile(fileId);
+  }, [file, fileId, forgetFile]);
 
   useEffect(() => {
     if (isActive)

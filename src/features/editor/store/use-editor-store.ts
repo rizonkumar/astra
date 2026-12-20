@@ -160,6 +160,8 @@ interface EditorStore {
   ) => void;
   closeAllTabs: (projectId: ProjectId, options?: GroupOptions) => void;
   reopenClosedTab: (projectId: ProjectId) => void;
+  /** Closes a deleted file everywhere and drops it from tab history. */
+  forgetFile: (projectId: ProjectId, fileId: FileId) => void;
   /** Opens the focused file in a second group on the right. */
   splitEditor: (projectId: ProjectId) => void;
   /** Folds the right group's tabs back into the left one. */
@@ -359,6 +361,26 @@ export const useEditorStore = create<EditorStore>()(
           get().openFile(projectId, next, { pinned: true });
         },
 
+        forgetFile: (projectId, fileId) => {
+          const { groups, activeGroup } = getTabState(get().tabs, projectId);
+          if (groups.some((group) => group.openTabs.includes(fileId)))
+            commit(
+              projectId,
+              groups.map((group) => closeIn(group, fileId)),
+              activeGroup,
+            );
+          const without = (history: Record<ProjectId, FileId[]>) => ({
+            ...history,
+            [projectId]: getFileHistory(history, projectId).filter(
+              (id) => id !== fileId,
+            ),
+          });
+          set((store) => ({
+            closedTabs: without(store.closedTabs),
+            recentFiles: without(store.recentFiles),
+          }));
+        },
+
         splitEditor: (projectId) => {
           const { groups, activeTabId } = getTabState(get().tabs, projectId);
           if (!activeTabId) return;
@@ -382,16 +404,19 @@ export const useEditorStore = create<EditorStore>()(
         joinGroups: (projectId) => {
           const { groups, activeTabId } = getTabState(get().tabs, projectId);
           if (groups.length < 2) return;
-          const merged = groups.slice(1).reduce(
-            (left, right) => ({
+          const merged = groups.slice(1).reduce((left, right) => {
+            const pinnedTabs = [
+              ...new Set([...left.pinnedTabs, ...right.pinnedTabs]),
+            ];
+            const openTabs = [
+              ...new Set([...left.openTabs, ...right.openTabs]),
+            ];
+            return {
               ...left,
-              openTabs: [
-                ...left.openTabs,
-                ...right.openTabs.filter((id) => !left.openTabs.includes(id)),
-              ],
-            }),
-            groups[0],
-          );
+              pinnedTabs,
+              openTabs: orderTabs(openTabs, pinnedTabs),
+            };
+          }, groups[0]);
           commit(projectId, [{ ...merged, activeTabId }], 0);
         },
 

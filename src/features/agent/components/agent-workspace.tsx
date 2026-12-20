@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Sheet,
@@ -87,6 +87,11 @@ export const AgentWorkspace = ({
     thread: Id<"conversations"> | null;
     run: Id<"messages"> | null;
   }>({ thread: threadId, run: runId });
+  const [linkedRun, setLinkedRun] = useState(runId);
+  if (runId !== linkedRun) {
+    setLinkedRun(runId);
+    if (runId) setReviewRun({ thread: threadId, run: runId });
+  }
 
   const project = useQuery(api.projects.getById, { id: projectId });
   const conversation = useConversation(threadId);
@@ -108,6 +113,11 @@ export const AgentWorkspace = ({
   const pending = runs?.reduce((sum, run) => sum + run.pending, 0) ?? 0;
   const panelOpen = isDesktop ? changesOpen : mobileChangesOpen;
   const setPanelOpen = isDesktop ? setChangesOpen : setMobileChangesOpen;
+
+  // A "Review" link (?run=) opens the Changes panel on that run.
+  useEffect(() => {
+    if (runId) setPanelOpen(true);
+  }, [runId, setPanelOpen]);
 
   const review = (messageId: Id<"messages">) => {
     setReviewRun({ thread: threadId, run: messageId });
@@ -166,7 +176,6 @@ export const AgentWorkspace = ({
           />
           <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 sm:px-6 sm:pb-4">
             <Composer
-              key={threadId ?? "new"}
               projectId={projectId}
               density="roomy"
               running={running}

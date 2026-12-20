@@ -344,6 +344,8 @@ export class PreviewRuntime implements TerminalSource {
     command: string,
     onOutput?: (output: string) => void,
   ): Promise<CommandResult> {
+    // Run against the latest files, not a half-applied sync.
+    await this.syncQueue;
     const container = this.container;
     if (!container || !this.state.canRunCommands) {
       return {
