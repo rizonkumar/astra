@@ -157,7 +157,7 @@ const ProviderListRow = ({
         type="button"
         onClick={onSelect}
         aria-current={selected || undefined}
-        className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2 text-left outline-none before:absolute before:inset-0 before:rounded-md focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-current/40"
+        className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2 text-left outline-none before:absolute before:inset-0 before:rounded-md focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-ring"
       >
         <span
           className={cn(
