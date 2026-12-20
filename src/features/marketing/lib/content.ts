@@ -6,6 +6,7 @@ import {
 } from "@/lib/ai/model-ref";
 
 export const REPO_URL = "https://github.com/rizonkumar/astra";
+export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
 /** The one command the self-host chapter offers to copy. */
 export const CLONE_COMMAND = `git clone ${REPO_URL}.git flint && cd flint && npm ci`;

@@ -61,7 +61,7 @@ export const Hero = ({ authEnabled }: { authEnabled: boolean }) => (
         >
           <a href={REPO_URL} target="_blank" rel="noreferrer">
             <FaGithub aria-hidden />
-            View the source
+            Open source on GitHub
           </a>
         </Button>
       </div>

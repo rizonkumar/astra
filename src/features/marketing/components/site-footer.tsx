@@ -1,7 +1,11 @@
 import { FaGithub } from "react-icons/fa";
 
 import { Wordmark } from "@/components/brand/logo";
-import { REPO_URL, SECTION_LINKS } from "@/features/marketing/lib/content";
+import {
+  LICENSE_URL,
+  REPO_URL,
+  SECTION_LINKS,
+} from "@/features/marketing/lib/content";
 import { cn } from "@/lib/utils";
 
 import { WRAP } from "./section";
@@ -26,7 +30,8 @@ export const SiteFooter = () => (
           <Wordmark className="text-2xl" />
         </a>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          An AI code editor and coding agent that runs in your browser.
+          An open source AI code editor and coding agent that runs in your
+          browser.
         </p>
       </div>
       <nav aria-label="Footer" className="grid grid-cols-2 gap-x-16 sm:flex">
@@ -59,6 +64,16 @@ export const SiteFooter = () => (
               className={LINK}
             >
               Setup guide
+            </a>
+          </li>
+          <li>
+            <a
+              href={LICENSE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={LINK}
+            >
+              MIT license
             </a>
           </li>
         </ul>

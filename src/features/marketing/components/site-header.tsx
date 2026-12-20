@@ -28,7 +28,7 @@ export const SiteHeader = ({ authEnabled }: { authEnabled: boolean }) => (
               href={REPO_URL}
               target="_blank"
               rel="noreferrer"
-              aria-label="Flint on GitHub"
+              aria-label="Flint on GitHub (open source)"
             >
               <FaGithub />
             </a>

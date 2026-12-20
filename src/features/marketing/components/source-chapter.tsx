@@ -1,7 +1,11 @@
 import { ArrowUpRightIcon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
-import { CLONE_COMMAND, REPO_URL } from "@/features/marketing/lib/content";
+import {
+  CLONE_COMMAND,
+  LICENSE_URL,
+  REPO_URL,
+} from "@/features/marketing/lib/content";
 import { cn } from "@/lib/utils";
 
 import { CopyButton } from "./copy-button";
@@ -10,13 +14,13 @@ import { Chapter, WRAP } from "./section";
 const LINK =
   "group text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 text-[15px] font-medium transition-colors duration-(--duration-fast)";
 
-/** Chapter 4: the source, and the one command that starts a self-hosted copy. */
+/** Chapter 4: the open source repo, and the one command that starts a self-hosted copy. */
 export const SourceChapter = () => (
   <Chapter
     id="self-host"
     label="Self-host"
     title="Your copy, on your server."
-    lede="Every line is on GitHub. Clone it, add a Convex project, a Clerk app and one model, and run it yourself."
+    lede="Flint is open source under the MIT license. Clone it, add a Convex project, a Clerk app and one model, and run it yourself."
     className="pb-4 md:pb-8 lg:pb-8"
   >
     <div className={WRAP}>
@@ -50,6 +54,9 @@ export const SourceChapter = () => (
         >
           <FaGithub aria-hidden className="size-4" />
           Browse the source
+        </a>
+        <a href={LICENSE_URL} target="_blank" rel="noreferrer" className={LINK}>
+          MIT license
         </a>
       </div>
     </div>
