@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import { ArrowDownIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -34,9 +34,6 @@ import { AssistantMessage, UserMessage } from "./message-item";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
 
 export type { TimelineDensity } from "./timeline-context";
-
-/** Content wider than this many viewports gets the ↑/↓ scroll buttons. */
-const LONG_THREAD_VIEWPORTS = 2.5;
 
 /**
  * One column for both layouts: the full panel in the editor's side chat,
@@ -78,81 +75,24 @@ const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
 );
 
 /**
- * Overlays on the scroll area: a centred "Jump to latest" pill while the
- * user has scrolled away from a streaming reply, and ↑/↓ buttons on long
- * threads.
+ * One overlay on the scroll area: a centred "Jump to latest" pill, only while
+ * the user is scrolled up from the bottom. At the bottom nothing floats over
+ * the last reply's buttons.
  */
 const ScrollOverlays = () => {
-  const { isAtBottom, scrollToBottom, scrollRef } = useStickToBottomContext();
-  const [long, setLong] = useState(false);
-  const [atTop, setAtTop] = useState(true);
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
-    const update = () => {
-      setLong(
-        element.scrollHeight > element.clientHeight * LONG_THREAD_VIEWPORTS,
-      );
-      setAtTop(element.scrollTop < 8);
-    };
-    update();
-    element.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
-    return () => {
-      element.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [scrollRef]);
-
-  const button =
-    "bg-popover text-muted-foreground hover:text-foreground shadow-overlay edge-paper size-8 rounded-full pointer-coarse:size-10";
-
+  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  if (isAtBottom) return null;
   return (
-    <>
-      {!isAtBottom && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => void scrollToBottom()}
-          className="bg-popover text-foreground hover:bg-muted shadow-overlay edge-paper animate-in fade-in-0 absolute bottom-3 left-1/2 h-8 -translate-x-1/2 gap-1.5 rounded-full px-3 text-xs"
-        >
-          <ArrowDownIcon className="size-3.5" />
-          Jump to latest
-        </Button>
-      )}
-      {long && (
-        <div className="absolute right-3 bottom-3 flex flex-col gap-1.5 max-sm:hidden">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Scroll to top"
-            disabled={atTop}
-            onClick={() =>
-              scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })
-            }
-            className={cn(button, atTop && "opacity-0")}
-          >
-            <ArrowUpIcon />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Scroll to bottom"
-            disabled={isAtBottom}
-            onClick={() => void scrollToBottom()}
-            className={cn(button, isAtBottom && "opacity-0")}
-          >
-            <ArrowDownIcon />
-          </Button>
-        </div>
-      )}
-    </>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => void scrollToBottom()}
+      className="bg-popover text-foreground hover:bg-muted shadow-overlay edge-paper animate-in fade-in-0 absolute bottom-3 left-1/2 h-7 -translate-x-1/2 gap-1.5 rounded-full px-3 text-xs motion-reduce:animate-none pointer-coarse:h-10"
+    >
+      <ArrowDownIcon className="size-3.5" />
+      Jump to latest
+    </Button>
   );
 };
 
