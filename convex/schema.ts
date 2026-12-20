@@ -317,6 +317,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_project_status", ["projectId", "status"])
+    .index("by_status_updated", ["status", "updatedAt"])
     .index("by_message", ["messageId"]),
 
   /**

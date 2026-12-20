@@ -72,6 +72,31 @@ const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
   );
 };
 
+/**
+ * Commands still open long after their reply ended (a reply stopped before
+ * command cleanup existed, or a browser that vanished mid-run) would spin
+ * forever in the chat, so they time out too.
+ */
+const sweepOrphanedCommands = async (ctx: MutationCtx, now: number) => {
+  const cutoff = now - (COMMAND_TIMEOUT_MS + STALE_RUN_MS);
+  let orphaned = 0;
+  for (const status of ["queued", "running"] as const) {
+    const stale = await ctx.db
+      .query("commands")
+      .withIndex("by_status_updated", (q) =>
+        q.eq("status", status).lt("updatedAt", cutoff),
+      )
+      .take(SWEEP_LIMIT);
+    for (const command of stale) {
+      const message = await ctx.db.get(command.messageId);
+      if (message?.status === "processing") continue;
+      await ctx.db.patch(command._id, { status: "timed_out", updatedAt: now });
+      orphaned += 1;
+    }
+  }
+  return orphaned;
+};
+
 /** Cron: marks running replies that went quiet as interrupted. */
 export const recoverStaleRuns = internalMutation({
   args: {},
@@ -91,6 +116,7 @@ export const recoverStaleRuns = internalMutation({
       await interrupt(ctx, message);
       interrupted += 1;
     }
-    return { checked: running.length, interrupted };
+    const orphaned = await sweepOrphanedCommands(ctx, now);
+    return { checked: running.length, interrupted, orphaned };
   },
 });
