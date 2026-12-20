@@ -24,6 +24,7 @@
     "@ai-sdk/deepseek": "^3.0.102",
     "@ai-sdk/google": "^4.0.146",
     "@ai-sdk/groq": "^4.0.99",
+    "@ai-sdk/mcp": "^2.0.119",
     "@ai-sdk/openai": "^4.0.141",
     "@ai-sdk/xai": "^5.0.67",
     "@clerk/nextjs": "^7.15.3",
