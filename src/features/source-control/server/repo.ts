@@ -3,7 +3,10 @@ import "server-only";
 import { isBinaryFile } from "isbinaryfile";
 import type { Octokit } from "octokit";
 
-import { MAX_TEXT_BYTES } from "@/features/projects/lib/file-limits";
+import {
+  MAX_IMPORTED_FILES,
+  MAX_TEXT_BYTES,
+} from "@/features/projects/lib/file-limits";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
@@ -42,7 +45,7 @@ const IGNORED_SEGMENTS = new Set([
 ]);
 
 /** Most files a pull brings into a project. */
-export const MAX_SYNCED_FILES = 1500;
+export const MAX_SYNCED_FILES = MAX_IMPORTED_FILES;
 
 export const isIgnoredPath = (path: string) =>
   path.split("/").some((segment) => IGNORED_SEGMENTS.has(segment));
