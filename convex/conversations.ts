@@ -161,6 +161,41 @@ export const listMessages = query({
   },
 });
 
+/** Replies scanned for the latest one with context numbers. */
+const THREAD_CONTEXT_SCAN = 20;
+
+/**
+ * How full the thread's context window is, for the composer's meter: from
+ * the latest assistant reply that recorded it, or null when none has (a new
+ * thread, or replies from before it was recorded).
+ */
+export const threadContext = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    if (!(await findOwnedConversation(ctx, args.conversationId))) return null;
+    const recent = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
+      )
+      .order("desc")
+      .take(THREAD_CONTEXT_SCAN);
+    const reply = recent.find(
+      (message) =>
+        message.role === "assistant" &&
+        message.contextTokens !== undefined &&
+        message.contextLimit !== undefined,
+    );
+    return reply
+      ? {
+          used: reply.contextTokens!,
+          limit: reply.contextLimit!,
+          modelId: reply.modelId ?? null,
+        }
+      : null;
+  },
+});
+
 /**
  * File paths matching `search`, for @-mentions in the composer. Uses the name
  * search index and returns paths only, never contents.

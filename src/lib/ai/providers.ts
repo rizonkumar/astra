@@ -32,7 +32,7 @@ export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
  * instructions. Every Ollama call uses the same value: a different one makes
  * Ollama reload the model. Override with OLLAMA_NUM_CTX.
  */
-const OLLAMA_NUM_CTX = (() => {
+export const OLLAMA_NUM_CTX = (() => {
   const value = Number(process.env.OLLAMA_NUM_CTX);
   return Number.isInteger(value) && value >= 2048 ? value : 16_384;
 })();
@@ -210,4 +210,18 @@ export const estimateCostUsd = (
     (usage.inputTokens * price.input + usage.outputTokens * price.output) /
     1_000_000
   );
+};
+
+/**
+ * The context window a run with `modelRef` gets, in tokens: the `num_ctx`
+ * Flint sends to Ollama, or the cloud model's window from the catalog.
+ * Undefined when unknown.
+ */
+export const getContextLimit = (modelRef: string) => {
+  const parsed = parseModelRef(modelRef);
+  if (!parsed) return undefined;
+  if (parsed.provider === "ollama") return OLLAMA_NUM_CTX;
+  return PROVIDERS[parsed.provider].models.find(
+    (model) => model.id === parsed.modelId,
+  )?.context;
 };

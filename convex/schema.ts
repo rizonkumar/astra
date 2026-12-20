@@ -337,6 +337,19 @@ export default defineSchema({
     attachments: v.optional(v.array(messageAttachment)),
     /** Assistant messages only: token usage summed over the run. */
     usage: v.optional(tokenUsage),
+    /**
+     * Assistant messages only: how full the context window was at the end of
+     * the run, the last model call's input plus output tokens (not the run's
+     * summed `usage`). Kept up to date after every call, so a stopped or
+     * failed run keeps its last value. With `contextLimit`, it drives the
+     * composer's context meter.
+     */
+    contextTokens: v.optional(v.number()),
+    /**
+     * Assistant messages only: the context window the run had, in tokens: the
+     * model's window for cloud models, the `num_ctx` sent to Ollama.
+     */
+    contextLimit: v.optional(v.number()),
     /** Assistant messages only: when the agent run started working on it. */
     startedAt: v.optional(v.number()),
     /** Assistant messages only: when the run completed, failed or was stopped. */

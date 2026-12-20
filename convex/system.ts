@@ -516,6 +516,10 @@ export const updateMessage = mutation({
     reasoning: v.optional(v.string()),
     /** Stamps `startedAt` with the server time: the run began working. */
     started: v.optional(v.boolean()),
+    /** The last model call's input + output tokens (see the schema). */
+    contextTokens: v.optional(v.number()),
+    /** The run's context window in tokens. */
+    contextLimit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -529,6 +533,12 @@ export const updateMessage = mutation({
         reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS),
       }),
       ...(args.started && { startedAt: Date.now() }),
+      ...(args.contextTokens !== undefined && {
+        contextTokens: args.contextTokens,
+      }),
+      ...(args.contextLimit !== undefined && {
+        contextLimit: args.contextLimit,
+      }),
       lastActivityAt: Date.now(),
     });
     return true;

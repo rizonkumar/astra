@@ -20,6 +20,7 @@ import {
   type ProviderId,
 } from "@/lib/ai";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { getContextLimit } from "@/lib/ai/providers";
 import { convex, getInternalKey } from "@/lib/convex-server";
 import { toMcpToolSet } from "@/features/mcp/lib/toolset";
 import {
@@ -400,6 +401,7 @@ export const processMessage = inngest.createFunction(
             runId,
             modelId: resolved.modelRef,
             started: true,
+            contextLimit: getContextLimit(resolved.modelRef),
           }),
           buildContextBlock(internalKey, projectId, latestUser?.context, {
             branchId,
@@ -794,6 +796,18 @@ export const processMessage = inngest.createFunction(
               inputTokens: usage.inputTokens ?? 0,
               outputTokens: usage.outputTokens ?? 0,
             };
+            // How full the window is now: this call's prompt plus its answer.
+            // Recorded after every call, so a run stopped later keeps it.
+            const contextTokens =
+              usageTotals.inputTokens + usageTotals.outputTokens;
+            if (contextTokens > 0) {
+              await convex.mutation(api.system.updateMessage, {
+                internalKey,
+                messageId,
+                runId,
+                contextTokens,
+              });
+            }
 
             // Small local models sometimes write the call as JSON text
             // instead of calling the tool; run those as real calls. Calls to
