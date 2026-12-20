@@ -71,7 +71,7 @@ export const getEditorView = (group: GroupIndex) =>
 
 /** Runs an editor command on the focused editor, if one is mounted. */
 export const runEditorCommand = (
-  command: "toggleComment" | "openSearchPanel",
+  command: "toggleComment" | "openSearchPanel" | "openReplacePanel",
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);

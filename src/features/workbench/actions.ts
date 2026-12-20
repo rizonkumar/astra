@@ -446,6 +446,16 @@ const ACTION_LIST = [
     run: () => runEditorCommand("openSearchPanel"),
   },
   {
+    id: "editor.replace",
+    label: "Replace in file",
+    category: "Editor",
+    keybinding: { key: "F", mod: true, alt: true },
+    keyHandledElsewhere: true,
+    keywords: ["find", "substitute"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("openReplacePanel"),
+  },
+  {
     id: "editor.toggleComment",
     label: "Toggle line comment",
     category: "Editor",

@@ -30,6 +30,7 @@ import {
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 
 import { h, svgIcon } from "./dom";
+import { findWidget } from "./find-panel";
 
 const CHEVRON_PATH = { open: "m6 9 6 6 6-6", closed: "m9 18 6-6-6-6" };
 
@@ -56,6 +57,7 @@ export const customSetup: Extension = [
   crosshairCursor(),
   highlightActiveLine(),
   highlightSelectionMatches(),
+  findWidget,
   indentationMarkers({
     colors: {
       light: "color-mix(in oklab, var(--border) 70%, transparent)",

@@ -19,7 +19,11 @@ const workbenchScope = (action: WorkbenchAction): ShortcutScope => {
 };
 
 /** CodeMirror's own keymap handles these; they are listed but can't be changed. */
-const CODE_EDITOR_KEYMAP = new Set(["editor.find", "editor.toggleComment"]);
+const CODE_EDITOR_KEYMAP = new Set([
+  "editor.find",
+  "editor.replace",
+  "editor.toggleComment",
+]);
 
 const fromAction = (action: WorkbenchAction): ShortcutCommand => ({
   id: action.id,
