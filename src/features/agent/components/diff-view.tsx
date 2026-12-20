@@ -220,18 +220,34 @@ const DiffContent = ({
     diff.after !== undefined &&
     !diff.truncated;
   const runHunks = useMemo(() => toHunks(lines), [lines]);
-  const hunks = useMemo(
-    () =>
-      reviewing
-        ? locateHunks(
-            runHunks,
-            diff.final ?? "",
-            diff.after ?? "",
-            diff.keptIds,
-          )
-        : [],
-    [reviewing, runHunks, diff],
-  );
+  const hunks = useMemo((): AgentHunk[] => {
+    if (!diff || diff.truncated) return [];
+    if (reviewing) {
+      return locateHunks(
+        runHunks,
+        diff.final ?? "",
+        diff.after ?? "",
+        diff.keptIds ?? [],
+      );
+    }
+    if (diff.status === "pending" || diff.final === undefined) return [];
+    // Closed: kept is what was recorded; the rest was undone. Reviews closed
+    // before kept hunks were recorded went one way for the whole file.
+    return runHunks.map((hunk) => ({
+      id: hunk.index,
+      before: hunk.oldLines,
+      after: hunk.newLines,
+      at: hunk.newStart,
+      current: hunk.newLines,
+      state: (
+        diff.keptIds
+          ? diff.keptIds.includes(hunk.index)
+          : diff.status === "accepted"
+      )
+        ? "kept"
+        : "undone",
+    }));
+  }, [diff, reviewing, runHunks]);
   /** The hunk whose last line each row is, for placing its actions. */
   const hunkEnds = useMemo(() => {
     const ends = new Map<DiffLine, AgentHunk>();
@@ -239,6 +255,16 @@ const DiffContent = ({
       ends.set(lines[runHunks[index].lastRow], hunk),
     );
     return ends;
+  }, [hunks, runHunks, lines]);
+  /** Rows of undone hunks, shown muted. */
+  const undoneRows = useMemo(() => {
+    const rows = new Set<DiffLine>();
+    hunks.forEach((hunk, index) => {
+      if (hunk.state !== "undone") return;
+      const { firstRow, lastRow } = runHunks[index];
+      for (let row = firstRow; row <= lastRow; row++) rows.add(lines[row]);
+    });
+    return rows;
   }, [hunks, runHunks, lines]);
   const counts = reviewing
     ? countHunks(hunks)
@@ -336,7 +362,12 @@ const DiffContent = ({
               <Fragment key={index}>
                 <div
                   role="row"
-                  className={cn("flex min-w-max", LINE_STYLES[row.line.type])}
+                  className={cn(
+                    "flex min-w-max",
+                    undoneRows.has(row.line)
+                      ? "text-muted-foreground bg-muted/40"
+                      : LINE_STYLES[row.line.type],
+                  )}
                 >
                   <span
                     role="cell"
@@ -361,8 +392,12 @@ const DiffContent = ({
                     }
                     className={cn(
                       "w-4 shrink-0 text-center select-none",
-                      row.line.type === "add" && "text-diff-add",
-                      row.line.type === "del" && "text-diff-del",
+                      !undoneRows.has(row.line) &&
+                        row.line.type === "add" &&
+                        "text-diff-add",
+                      !undoneRows.has(row.line) &&
+                        row.line.type === "del" &&
+                        "text-diff-del",
                     )}
                   >
                     {SIGN[row.line.type]}

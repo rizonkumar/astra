@@ -346,7 +346,8 @@ export const getDiff = query({
       final: final.text,
       /** The file now (undefined: it is gone). */
       after: after.text,
-      keptIds: checkpoint.keptIds ?? [],
+      /** Null for reviews closed before kept hunks were recorded. */
+      keptIds: checkpoint.keptIds ?? null,
       /** Frozen counts, once the file's review closed. */
       kept: checkpoint.keptHunks ?? 0,
       undone: checkpoint.undoneHunks ?? 0,
