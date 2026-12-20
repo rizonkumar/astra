@@ -11,8 +11,16 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { toast } from "sonner";
 import type { ComponentProps, ReactNode } from "react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
@@ -28,6 +36,10 @@ import {
   useEditorStore,
   type SaveState,
 } from "@/features/editor/store/use-editor-store";
+import {
+  convertLineEndingsOf,
+  useLineEndings,
+} from "@/features/editor/store/use-line-endings";
 import { useFile } from "@/features/projects/hooks/use-files";
 import { describeUsage, formatUsage } from "@/features/conversations/lib/usage";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
@@ -36,6 +48,7 @@ import { useSourceControlSummary } from "@/features/source-control/hooks/use-sou
 import { showSidebar } from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { detectLineEnding } from "@/lib/line-endings";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -123,6 +136,59 @@ const SaveIndicator = ({ fileId }: { fileId: Id<"files"> }) => {
   );
 };
 
+/**
+ * The file's end-of-line sequence (LF, CRLF or Mixed), like VS Code's; it
+ * converts the whole file, saved as an ordinary edit.
+ */
+const LineEndingItem = ({
+  fileId,
+  content,
+}: {
+  fileId: Id<"files">;
+  content: string;
+}) => {
+  const live = useLineEndings((store) => store.endings[fileId]);
+  // The open editor's text when it has one, else the saved file's.
+  const ending =
+    (live === undefined ? detectLineEnding(content) : live) ?? "LF";
+  const convert = (to: "LF" | "CRLF") => {
+    if (!convertLineEndingsOf(fileId, to)) {
+      toast.error("Open the file in the editor to change its line endings.");
+    }
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <StatusButton
+          title={
+            ending === "Mixed"
+              ? "End of line sequence: this file mixes LF and CRLF"
+              : "End of line sequence"
+          }
+          className="hidden lg:flex"
+        >
+          {ending}
+        </StatusButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="end" className="font-sans">
+        <DropdownMenuLabel>End of line sequence</DropdownMenuLabel>
+        {(["LF", "CRLF"] as const).map((to) => (
+          <DropdownMenuItem
+            key={to}
+            disabled={ending === to}
+            onSelect={() => convert(to)}
+          >
+            Convert to {to}
+            {ending === to && (
+              <CheckIcon className="ml-auto size-3.5" aria-label="Current" />
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
   const file = useFile(fileId);
   const cursor = useEditorStore((store) => store.cursor);
@@ -143,9 +209,7 @@ const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
       <StatusItem className="hidden lg:flex" title="File encoding">
         UTF-8
       </StatusItem>
-      <StatusItem className="hidden lg:flex" title="End of line sequence">
-        LF
-      </StatusItem>
+      <LineEndingItem fileId={fileId} content={file.content ?? ""} />
       <StatusButton
         title="Language mode: search all commands"
         className="hidden sm:flex"
