@@ -21,6 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { PreviewBranchNote } from "@/features/branches/components/preview-branch-note";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
@@ -269,6 +270,7 @@ export const PreviewView = ({
         )}
       </div>
 
+      <PreviewBranchNote projectId={projectId} />
       <div className="min-h-0 flex-1">{renderBody()}</div>
     </div>
   );
