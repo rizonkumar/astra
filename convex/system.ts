@@ -44,6 +44,7 @@ import {
 import { recordVersion } from "./lib/versions";
 import {
   agentMode,
+  agentQuestions,
   messageAttachment,
   messageContext,
   messageStatus,
@@ -55,6 +56,8 @@ import {
 const internalKey = v.string();
 
 const MAX_PLAN_STEPS = 8;
+/** Reasoning is kept for the "Thought" preview, not as a transcript. */
+const MAX_REASONING_CHARS = 24_000;
 
 const touchProject = (ctx: MutationCtx, projectId: Id<"projects">) =>
   ctx.db.patch(projectId, { updatedAt: Date.now() });
@@ -166,8 +169,11 @@ const cancelProcessing = async (
   messages: Doc<"messages">[],
 ) => {
   const processing = messages.filter((m) => m.status === "processing");
+  const now = Date.now();
   await Promise.all(
-    processing.map((m) => ctx.db.patch(m._id, { status: "cancelled" })),
+    processing.map((m) =>
+      ctx.db.patch(m._id, { status: "cancelled", completedAt: now }),
+    ),
   );
   const conversationIds = new Set(processing.map((m) => m.conversationId));
   await Promise.all(
@@ -338,6 +344,10 @@ export const resetMessageForRetry = mutation({
       plan: undefined,
       modelId: undefined,
       usage: undefined,
+      reasoning: undefined,
+      questions: undefined,
+      startedAt: Date.now(),
+      completedAt: undefined,
       runId,
     });
     await touchConversation(ctx, message.conversationId, "processing");
@@ -418,6 +428,9 @@ export const updateMessage = mutation({
     ...runArgs,
     content: v.optional(v.string()),
     modelId: v.optional(v.string()),
+    reasoning: v.optional(v.string()),
+    /** Stamps `startedAt` with the server time: the run began working. */
+    started: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -427,6 +440,10 @@ export const updateMessage = mutation({
     await ctx.db.patch(args.messageId, {
       ...(args.content !== undefined && { content: args.content }),
       ...(args.modelId !== undefined && { modelId: args.modelId }),
+      ...(args.reasoning !== undefined && {
+        reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS),
+      }),
+      ...(args.started && { startedAt: Date.now() }),
     });
     return true;
   },
@@ -451,6 +468,7 @@ export const finishMessage = mutation({
     await ctx.db.patch(args.messageId, {
       status: args.status,
       error: args.error,
+      completedAt: Date.now(),
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
     });
@@ -494,6 +512,51 @@ export const setPlan = mutation({
         status: step.status,
       })),
     });
+    return true;
+  },
+});
+
+/** Shows the agent's questions to the user; the run waits for the answers. */
+export const setQuestions = mutation({
+  args: {
+    internalKey,
+    ...runArgs,
+    items: agentQuestions.fields.items,
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    if (!(await getRunningMessage(ctx, args))) return false;
+    await ctx.db.patch(args.messageId, { questions: { items: args.items } });
+    return true;
+  },
+});
+
+/**
+ * Records the user's answers to a running reply's open questions. Returns
+ * false when there is nothing waiting (already answered, stopped or settled).
+ */
+export const answerQuestions = mutation({
+  args: {
+    internalKey,
+    messageId: v.id("messages"),
+    answers: v.array(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const message = await ctx.db.get(args.messageId);
+    const questions = message?.questions;
+    if (
+      !message ||
+      message.status !== "processing" ||
+      !questions ||
+      questions.answers
+    ) {
+      return false;
+    }
+    const answers = questions.items.map(
+      (_, index) => args.answers[index]?.slice(0, 500) ?? null,
+    );
+    await ctx.db.patch(message._id, { questions: { ...questions, answers } });
     return true;
   },
 });

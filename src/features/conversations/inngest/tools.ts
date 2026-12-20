@@ -547,6 +547,90 @@ export const queueCommand = async (
   return { commandId: queued.commandId, command };
 };
 
+/* ───────────────────────────────── askUser ───────────────────────────────── */
+
+/**
+ * Pauses the run until the user answers in the chat. Like runCommand it runs
+ * outside a step: the loop shows the questions, waits for the answer event,
+ * then reports the answers back to the model.
+ */
+export const ASK_USER_TOOL = "askUser";
+
+/** How long a run waits for answers before carrying on alone. */
+export const ASK_USER_TIMEOUT_MS = 30 * 60_000;
+
+export const askUserInput = z.object({
+  questions: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(200),
+        options: z
+          .array(z.string().trim().min(1).max(120))
+          .min(2)
+          .max(3)
+          .describe("2–3 short, distinct answers the user can pick"),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+
+const askUserTool = tool({
+  description:
+    "Ask the user up to 3 multiple-choice questions and wait for the answers. Only use it when a decision genuinely blocks the work and you can't infer it from the project (e.g. two incompatible approaches). The user may skip a question; then use your best judgment.",
+  inputSchema: askUserInput,
+});
+
+/** Shows the questions, or returns the model's answer when the input is bad. */
+export const showQuestions = async (
+  input: unknown,
+  ctx: AgentToolContext,
+): Promise<
+  { items: z.infer<typeof askUserInput>["questions"] } | { output: string }
+> => {
+  const parsed = askUserInput.safeParse(input);
+  if (!parsed.success) {
+    return {
+      output: `Error: invalid input for ${ASK_USER_TOOL}. ${z.prettifyError(parsed.error)}`,
+    };
+  }
+  const items = parsed.data.questions;
+  await convex.mutation(api.system.setQuestions, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    items,
+  });
+  await convex.mutation(api.system.appendToolActivity, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    activity: {
+      tool: ASK_USER_TOOL,
+      summary:
+        items.length === 1
+          ? `Asked ${items[0].question}`
+          : `Asked ${items.length} questions`,
+      status: "ok",
+    },
+  });
+  return { items };
+};
+
+/** The model's view of the user's answers. */
+export const describeAnswers = (
+  items: { question: string }[],
+  answers: (string | null)[] | null,
+) =>
+  answers === null
+    ? "The user did not answer in time. Continue with your best judgment and say which assumption you made."
+    : items
+        .map(
+          (item, index) =>
+            `Q: ${item.question}\nA: ${answers[index] ?? "(skipped: use your best judgment)"}`,
+        )
+        .join("\n\n");
+
 /** The model's view of a settled (or abandoned) command. */
 export const describeCommandResult = (
   command: string,
@@ -581,6 +665,7 @@ export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
     ]),
   ),
   ...(mode === "agent" && { [RUN_COMMAND_TOOL]: runCommandTool }),
+  [ASK_USER_TOOL]: askUserTool,
 });
 
 /**

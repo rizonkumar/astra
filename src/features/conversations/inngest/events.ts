@@ -20,6 +20,14 @@ export const messageCancelled = eventType("message/cancel", {
   schema: staticSchema<{ messageId: Id<"messages"> }>(),
 });
 
+/** The user answered (or skipped) the questions a waiting run asked. */
+export const questionsAnswered = eventType("message/questions-answered", {
+  schema: staticSchema<{
+    messageId: Id<"messages">;
+    answers: (string | null)[];
+  }>(),
+});
+
 /** The browser finished command `commandId` for a waiting agent run. */
 export const commandCompleted = eventType("command/completed", {
   schema: staticSchema<{

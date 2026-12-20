@@ -75,6 +75,18 @@ export const messageAttachment = v.object({
   size: v.number(),
 });
 
+/** Questions the agent asked the user mid-run (askUser), with the answers. */
+export const agentQuestions = v.object({
+  items: v.array(
+    v.object({
+      question: v.string(),
+      options: v.array(v.string()),
+    }),
+  ),
+  /** One per item once answered; null where the user skipped. */
+  answers: v.optional(v.array(v.union(v.string(), v.null()))),
+});
+
 export const tokenUsage = v.object({
   inputTokens: v.number(),
   outputTokens: v.number(),
@@ -189,6 +201,14 @@ export default defineSchema({
     attachments: v.optional(v.array(messageAttachment)),
     /** Assistant messages only: token usage summed over the run. */
     usage: v.optional(tokenUsage),
+    /** Assistant messages only: when the agent run started working on it. */
+    startedAt: v.optional(v.number()),
+    /** Assistant messages only: when the run completed, failed or was stopped. */
+    completedAt: v.optional(v.number()),
+    /** Assistant messages only: the model's streamed reasoning, capped. */
+    reasoning: v.optional(v.string()),
+    /** Assistant messages only: the agent's pending or answered questions. */
+    questions: v.optional(agentQuestions),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"]),

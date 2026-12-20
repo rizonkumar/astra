@@ -23,7 +23,12 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { COMMAND_TIMEOUT_MS } from "../../../../convex/lib/commands";
-import { commandCompleted, messageCancelled, messageSent } from "./events";
+import {
+  commandCompleted,
+  messageCancelled,
+  messageSent,
+  questionsAnswered,
+} from "./events";
 import type { MessageContext } from "../types";
 import {
   loadMessageImages,
@@ -34,11 +39,15 @@ import {
 import { loadProjectRules } from "../server/project-rules";
 import { formatProjectRules, getSystemPrompt } from "./prompts";
 import {
+  ASK_USER_TIMEOUT_MS,
+  ASK_USER_TOOL,
+  describeAnswers,
   describeCommandResult,
   executeToolCall,
   getToolDefinitions,
   queueCommand,
   RUN_COMMAND_TOOL,
+  showQuestions,
   type AgentToolContext,
 } from "./tools";
 
@@ -228,6 +237,7 @@ export const processMessage = inngest.createFunction(
           messageId,
           runId,
           modelId: resolved.modelRef,
+          started: true,
         }),
         buildContextBlock(internalKey, projectId, latestUser?.context),
         loadProjectRules(internalKey, projectId),
@@ -302,10 +312,26 @@ export const processMessage = inngest.createFunction(
       return describeCommandResult(command, expired);
     };
 
+    /** askUser: show the questions, wait for the answer event, report. */
+    const askUser = async (stepId: string, input: unknown) => {
+      const shown = await step.run(`${stepId}-show`, () =>
+        showQuestions(input, toolContext),
+      );
+      if ("output" in shown) return shown.output;
+      const answered = await step.waitForEvent(`${stepId}-wait`, {
+        event: questionsAnswered,
+        timeout: ASK_USER_TIMEOUT_MS,
+        if: `async.data.messageId == ${JSON.stringify(messageId)}`,
+      });
+      return describeAnswers(shown.items, answered?.data.answers ?? null);
+    };
+
     const tools = getToolDefinitions(mode);
     const instructions =
       getSystemPrompt(mode) + formatProjectRules(context.rules);
     const textParts: string[] = [];
+    /** Reasoning streamed by earlier model calls, for the "Thought" row. */
+    const reasoningParts: string[] = [];
     const tokens = { inputTokens: 0, outputTokens: 0 };
     /** Usage summed over the run's model calls, with a cost estimate when the price is known. */
     const runUsage = () =>
@@ -329,6 +355,7 @@ export const processMessage = inngest.createFunction(
           });
 
           let text = "";
+          let reasoning = "";
           let lastFlush = 0;
           let cancelled = false;
 
@@ -340,6 +367,9 @@ export const processMessage = inngest.createFunction(
               messageId,
               runId,
               content: joinText([...textParts, text]),
+              ...(reasoning && {
+                reasoning: joinText([...reasoningParts, reasoning]),
+              }),
             });
             if (!running) {
               cancelled = true;
@@ -350,8 +380,9 @@ export const processMessage = inngest.createFunction(
           try {
             for await (const part of stream.stream) {
               if (part.type === "error") throw part.error;
-              if (part.type !== "text-delta") continue;
-              text += part.text;
+              if (part.type === "reasoning-delta") reasoning += part.text;
+              else if (part.type === "text-delta") text += part.text;
+              else continue;
               if (Date.now() - lastFlush > CONTENT_FLUSH_MS) await flush();
             }
             if (!cancelled) await flush();
@@ -367,6 +398,7 @@ export const processMessage = inngest.createFunction(
             return {
               cancelled: false as const,
               text,
+              reasoning,
               usage: {
                 inputTokens: usage.inputTokens ?? 0,
                 outputTokens: usage.outputTokens ?? 0,
@@ -390,6 +422,7 @@ export const processMessage = inngest.createFunction(
         if (result.cancelled) return { cancelled: true };
 
         textParts.push(result.text);
+        reasoningParts.push(result.reasoning);
         tokens.inputTokens += result.usage.inputTokens;
         tokens.outputTokens += result.usage.outputTokens;
         messages.push(...(result.responseMessages as ModelMessage[]));
@@ -401,9 +434,11 @@ export const processMessage = inngest.createFunction(
           const output =
             call.toolName === RUN_COMMAND_TOOL && mode === "agent"
               ? await runCommand(stepId, call.input)
-              : await step.run(stepId, () =>
-                  executeToolCall(call, toolContext),
-                );
+              : call.toolName === ASK_USER_TOOL
+                ? await askUser(stepId, call.input)
+                : await step.run(stepId, () =>
+                    executeToolCall(call, toolContext),
+                  );
           toolMessage.content.push({
             type: "tool-result",
             toolCallId: call.toolCallId,
