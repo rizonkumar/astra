@@ -37,10 +37,8 @@ export const useFileReview = (fileId: Id<"files">, group: GroupIndex) => {
   const keepHunk = useMutation(api.checkpoints.keepHunk);
   const noteHunkUndone = useMutation(api.checkpoints.noteHunkUndone);
   const { flush } = useFileSaver();
-  const [summary, setSummary] = useState<ReviewSummary>({
-    count: 0,
-    active: -1,
-  });
+  // Null until the editor has diffed the file once.
+  const [summary, setSummary] = useState<ReviewSummary | null>(null);
 
   const active = review && !review.running ? review : null;
   const base = active?.base ?? null;
@@ -88,6 +86,6 @@ export const useFileReview = (fileId: Id<"files">, group: GroupIndex) => {
     review,
     base,
     handlersRef,
-    summary: base === null ? { count: 0, active: -1 } : summary,
+    summary: base === null ? null : summary,
   };
 };

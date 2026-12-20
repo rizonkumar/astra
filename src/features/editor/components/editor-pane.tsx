@@ -181,12 +181,12 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
 
   // "Next file" lands on the file's first change.
   useEffect(() => {
-    if (summary.count === 0 || !takeRevealFirstChange(fileId)) return;
+    if (!summary?.count || !takeRevealFirstChange(fileId)) return;
     const view = getEditorView(group);
     if (!view) return;
     view.dispatch({ selection: { anchor: 0 } });
     gotoHunk(view, 1);
-  }, [summary.count, fileId, group]);
+  }, [summary?.count, fileId, group]);
 
   // Fetch the grammar alongside the editor chunk instead of after it mounts.
   useEffect(() => {

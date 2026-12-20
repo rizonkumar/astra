@@ -334,12 +334,22 @@ const buildDecorations = (state: EditorState): DecorationSet => {
         ),
       );
     }
+    // The bar sits before the line after the hunk rather than after the
+    // hunk's last line: a block widget right after the line being typed in
+    // makes CodeMirror drop that line's break when it reads the edit.
+    const lastLine = hunk.newStart + hunk.newLines.length;
+    const barAt =
+      hunk.newLines.length === 0
+        ? { pos: from, side: atEnd ? 2 : -1 }
+        : lastLine < doc.lines
+          ? { pos: doc.line(lastLine + 1).from, side: -1 }
+          : { pos: to, side: 1 };
     ranges.push(
       Decoration.widget({
         widget: new HunkBar(hunk.index, hunk.index === active),
         block: true,
-        side: hunk.newLines.length > 0 ? 1 : atEnd ? 2 : -1,
-      }).range(hunk.newLines.length > 0 ? to : from),
+        side: barAt.side,
+      }).range(barAt.pos),
     );
   }
   return Decoration.set(ranges, true);
@@ -371,7 +381,11 @@ const decorationsField = StateField.define<DecorationSet>({
 const summaryPlugin = ViewPlugin.define((view) => {
   let last = "";
   const report = () => {
-    const { hunks } = view.state.field(reviewField);
+    const { base, hunks } = view.state.field(reviewField);
+    if (base === null) {
+      last = "";
+      return;
+    }
     const summary = {
       count: hunks.length,
       active: activeIndex(view.state, hunks),
@@ -386,6 +400,31 @@ const summaryPlugin = ViewPlugin.define((view) => {
   return { update: report };
 });
 
+/**
+ * The minimap sits over the right edge of the scroller, so the hunk bar
+ * measures it and stays to its left.
+ */
+const minimapInset = ViewPlugin.define((view) => {
+  let last = -1;
+  const measure = () =>
+    view.requestMeasure({
+      read: () =>
+        view.scrollDOM.querySelector<HTMLElement>(".cm-minimap-gutter")
+          ?.offsetWidth ?? 0,
+      write: (width) => {
+        if (width === last) return;
+        last = width;
+        view.dom.style.setProperty("--cm-review-inset", `${width}px`);
+      },
+    });
+  measure();
+  return {
+    update(update) {
+      if (update.geometryChanged) measure();
+    },
+  };
+});
+
 const reviewKeymap = Prec.highest(
   keymap.of([
     { key: "Mod-Shift-Enter", run: (view) => keepHunk(view) },
@@ -396,7 +435,7 @@ const reviewKeymap = Prec.highest(
 );
 
 const reviewTheme = EditorView.baseTheme({
-  ".cm-review-added": {
+  ".cm-review-added, .cm-review-added.cm-activeLine": {
     backgroundColor: "color-mix(in oklch, var(--diff-add) 14%, transparent)",
   },
   ".cm-review-removed": {
@@ -412,12 +451,15 @@ const reviewTheme = EditorView.baseTheme({
     textDecorationColor:
       "color-mix(in oklch, var(--diff-del) 55%, transparent)",
   },
-  ".cm-review-anchor": { position: "relative", height: "0" },
+  // A row of its own under the hunk, so the bar never covers code.
+  ".cm-review-anchor": {
+    display: "flex",
+    justifyContent: "flex-end",
+    padding: "1px 12px 3px 0",
+  },
   ".cm-review-bar": {
-    position: "absolute",
-    right: "12px",
-    bottom: "1px",
-    zIndex: "4",
+    position: "sticky",
+    right: "calc(var(--cm-review-inset, 0px) + 12px)",
     display: "flex",
     gap: "2px",
     padding: "2px",
@@ -435,7 +477,7 @@ const reviewTheme = EditorView.baseTheme({
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
-    height: "22px",
+    height: "20px",
     padding: "0 6px",
     borderRadius: "calc(var(--radius-sm) - 2px)",
     color: "var(--foreground)",
@@ -480,6 +522,7 @@ export const review = (handlers: { current: ReviewHandlers | null }) =>
     reviewField,
     decorationsField,
     summaryPlugin,
+    minimapInset,
     reviewKeymap,
     reviewTheme,
   ] satisfies Extension;

@@ -76,7 +76,8 @@ interface ReviewBarProps {
     undone: number;
     running: boolean;
   };
-  summary: ReviewSummary;
+  /** Null until the editor has diffed the file. */
+  summary: ReviewSummary | null;
 }
 
 /**
@@ -108,7 +109,7 @@ export const ReviewBar = ({
           .slice(here + 1)
           .find((file) => file.fileId !== fileId) ?? others[0]);
 
-  const { count, active } = summary;
+  const { count, active } = summary ?? { count: 0, active: -1 };
   const hasChanges = count > 0;
   const disabled = review.running || busy !== null;
 
@@ -183,8 +184,10 @@ export const ReviewBar = ({
               {count === 1 ? " change" : " changes"}
             </span>
           </span>
-        ) : (
+        ) : summary ? (
           <span className="text-muted-foreground">No changes left</span>
+        ) : (
+          <span className="text-muted-foreground">Comparing…</span>
         )}
         {resolved.length > 0 && (
           <span className="text-faint-foreground truncate text-[11.5px] tabular-nums max-sm:hidden">
