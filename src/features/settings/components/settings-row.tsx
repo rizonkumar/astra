@@ -1,6 +1,16 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
+
+import { matchesSettingsQuery } from "../lib/settings-search";
+
+/** The settings search query; rows that match it are marked. */
+export const SettingsQueryContext = createContext("");
+
+const textOf = (node: ReactNode) =>
+  typeof node === "string" || typeof node === "number" ? String(node) : "";
 
 /** A raised group of settings rows (Linear-style): one surface, hairline dividers. */
 export const SettingsGroup = ({
@@ -38,6 +48,7 @@ export const SettingsRow = ({
   htmlFor,
   children,
   inline = false,
+  keywords,
   className,
 }: {
   /** Keep the control beside the label on narrow screens (switches). */
@@ -46,31 +57,42 @@ export const SettingsRow = ({
   description?: ReactNode;
   htmlFor?: string;
   children?: ReactNode;
+  /** Extra words settings search should find this row by. */
+  keywords?: string;
   className?: string;
-}) => (
-  <div
-    className={cn(
-      "flex min-h-14 flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
-      inline && "flex-row items-center justify-between gap-4",
-      className,
-    )}
-  >
-    <div className="flex min-w-0 flex-col gap-0.5">
-      {htmlFor ? (
-        <label htmlFor={htmlFor} className="text-[13px] font-medium">
-          {label}
-        </label>
-      ) : (
-        <span className="text-[13px] font-medium">{label}</span>
+}) => {
+  const query = useContext(SettingsQueryContext);
+  const isMatch = matchesSettingsQuery(
+    `${textOf(label)} ${textOf(description)} ${keywords ?? ""}`,
+    query,
+  );
+  return (
+    <div
+      data-search-match={isMatch || undefined}
+      className={cn(
+        "flex min-h-14 flex-col gap-2.5 px-4 py-3 transition-colors duration-(--duration-fast) first:rounded-t-lg last:rounded-b-lg sm:flex-row sm:items-center sm:justify-between sm:gap-6",
+        inline && "flex-row items-center justify-between gap-4",
+        isMatch && "bg-muted",
+        className,
       )}
-      {description ? (
-        <span className="text-muted-foreground text-xs leading-relaxed">
-          {description}
-        </span>
+    >
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {htmlFor ? (
+          <label htmlFor={htmlFor} className="text-[13px] font-medium">
+            {label}
+          </label>
+        ) : (
+          <span className="text-[13px] font-medium">{label}</span>
+        )}
+        {description ? (
+          <span className="text-muted-foreground text-xs leading-relaxed">
+            {description}
+          </span>
+        ) : null}
+      </div>
+      {children ? (
+        <div className="flex shrink-0 items-center gap-1.5">{children}</div>
       ) : null}
     </div>
-    {children ? (
-      <div className="flex shrink-0 items-center gap-1.5">{children}</div>
-    ) : null}
-  </div>
-);
+  );
+};

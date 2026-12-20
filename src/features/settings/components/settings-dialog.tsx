@@ -46,6 +46,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 import { refreshAvailableModels } from "../hooks/use-ai-settings";
+import { matchesSettingsQuery } from "../lib/settings-search";
 import { useAppearance } from "../store/use-appearance";
 import {
   useSettingsDialog,
@@ -59,6 +60,7 @@ import { EditorSection } from "./editor-section";
 import { LocalModelsSection } from "./local-models-section";
 import { ModelsSection } from "./models-section";
 import { ProvidersSection } from "./providers-section";
+import { SettingsQueryContext } from "./settings-row";
 import { ShortcutsSection } from "./shortcuts-section";
 
 const DESCRIPTION =
@@ -84,7 +86,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         description: "Color theme, file icons, fonts and motion.",
         icon: SunMoonIcon,
         keywords:
-          "theme color colour dark light system sync icons font ligatures line height size motion",
+          "theme color colour dark light system sync os icons file icons font family interface editor terminal ligatures line height size zoom motion animation reduce",
         Component: AppearanceSection,
       },
       {
@@ -113,7 +115,8 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "Providers",
         description: "Keys, connection status and the models each enables.",
         icon: KeyRoundIcon,
-        keywords: "api keys openai anthropic gemini grok groq ollama byok",
+        keywords:
+          "api key keys openai anthropic claude gemini grok xai groq openrouter mistral ollama byok personal check",
         Component: ProvidersSection,
       },
       {
@@ -121,7 +124,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "Models",
         description: "Which model the agent and autocomplete use.",
         icon: CpuIcon,
-        keywords: "chat autocomplete completion default",
+        keywords: "chat autocomplete completion default model picker favorites",
         Component: ModelsSection,
       },
       {
@@ -129,7 +132,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "Local models",
         description: "Run models on your machine with Ollama.",
         icon: HardDriveIcon,
-        keywords: "ollama tunnel offline",
+        keywords: "ollama tunnel offline refresh free local",
         Component: LocalModelsSection,
       },
       {
@@ -138,7 +141,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         description: "Default mode, commands, my rules and project rules.",
         icon: BotIcon,
         keywords:
-          "mode ask plan rules my rules memory instructions agents.md steps commands",
+          "mode ask plan rules my rules memory instructions agents.md max steps commands run ask before",
         Component: AgentSection,
       },
       {
@@ -160,7 +163,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "Account",
         description: "Profile and your data.",
         icon: CircleUserIcon,
-        keywords: "profile export delete data zip",
+        keywords: "profile export delete projects data zip",
         Component: AccountSection,
       },
       {
@@ -168,7 +171,8 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "Usage",
         description: "Tokens, estimated cost and your monthly budget.",
         icon: ChartColumnIcon,
-        keywords: "cost spend tokens billing budget limit price runs",
+        keywords:
+          "cost spend tokens billing budget monthly limit price runs expensive",
         Component: UsageSection,
       },
       {
@@ -176,7 +180,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         label: "About",
         description: "Version, license and this server.",
         icon: InfoIcon,
-        keywords: "version license github local mode",
+        keywords: "version license mit github local mode server",
         Component: AboutSection,
       },
     ],
@@ -266,19 +270,36 @@ const keepOpenWhileClearingSearch = (event: KeyboardEvent) => {
   }
 };
 
-const useFilteredGroups = (query: string) =>
-  useMemo(() => {
-    const search = query.trim().toLowerCase();
-    if (!search) return GROUPS;
-    return GROUPS.map((group) => ({
-      ...group,
-      sections: group.sections.filter((section) =>
-        `${section.label} ${section.keywords} ${group.label}`
-          .toLowerCase()
-          .includes(search),
+const filterGroups = (query: string) => {
+  if (!query.trim()) return GROUPS;
+  return GROUPS.map((group) => ({
+    ...group,
+    sections: group.sections.filter((section) =>
+      matchesSettingsQuery(
+        `${section.label} ${section.description} ${section.keywords} ${group.label}`,
+        query,
       ),
-    })).filter((group) => group.sections.length > 0);
-  }, [query]);
+    ),
+  })).filter((group) => group.sections.length > 0);
+};
+
+const useFilteredGroups = (query: string) =>
+  useMemo(() => filterGroups(query), [query]);
+
+/**
+ * While searching, opens the first matching section when the open one
+ * doesn't match, so the result shows without a click.
+ */
+const useJumpToMatch = (query: string) => {
+  const { current, setSection } = useSection();
+  useEffect(() => {
+    if (!query.trim()) return;
+    const matches = filterGroups(query).flatMap((group) => group.sections);
+    if (matches.length > 0 && !matches.some(({ id }) => id === current.id)) {
+      setSection(matches[0].id);
+    }
+  }, [query, current.id, setSection]);
+};
 
 /** Grouped section list. Desktop: the open one sits on a filled row. Mobile: rows with chevrons. */
 const SectionNav = ({
@@ -352,6 +373,11 @@ const SectionNav = ({
   );
 };
 
+const JumpToMatch = ({ query }: { query: string }) => {
+  useJumpToMatch(query);
+  return null;
+};
+
 const CloseButton = () => (
   <Tooltip>
     <TooltipTrigger asChild>
@@ -373,7 +399,13 @@ const CloseButton = () => (
 );
 
 /** "Settings / Providers" with the section's one-line description under it. */
-const SectionBody = ({ header }: { header: React.ReactNode }) => {
+const SectionBody = ({
+  header,
+  query = "",
+}: {
+  header: React.ReactNode;
+  query?: string;
+}) => {
   const { current } = useSection();
   const { Component } = current;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -382,19 +414,32 @@ const SectionBody = ({ header }: { header: React.ReactNode }) => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [current.id]);
 
+  // Bring the first matching setting into view once the rows have rendered.
+  useEffect(() => {
+    if (!query.trim()) return;
+    const frame = requestAnimationFrame(() => {
+      scrollRef.current
+        ?.querySelector("[data-search-match]")
+        ?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [query, current.id]);
+
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {header}
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-10 md:px-8 md:pt-5"
-      >
-        <p className="text-muted-foreground mb-5 text-[13px]">
-          {current.description}
-        </p>
-        <Component key={current.id} />
+    <SettingsQueryContext.Provider value={query}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {header}
+        <div
+          ref={scrollRef}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-10 md:px-8 md:pt-5"
+        >
+          <p className="text-muted-foreground mb-5 text-[13px]">
+            {current.description}
+          </p>
+          <Component key={current.id} />
+        </div>
       </div>
-    </div>
+    </SettingsQueryContext.Provider>
   );
 };
 
@@ -451,6 +496,7 @@ const MobileSettings = () => {
 
   return (
     <SectionBody
+      query={query}
       header={
         <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-1">
           <Button
@@ -510,7 +556,14 @@ export const SettingsDialog = () => {
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        setOpen(open);
+        // Each visit starts with an empty search.
+        if (!open) setQuery("");
+      }}
+    >
       <DialogContent
         showCloseButton={false}
         onEscapeKeyDown={keepOpenWhileClearingSearch}
@@ -521,8 +574,9 @@ export const SettingsDialog = () => {
         <aside className="bg-sidebar flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r p-3">
           <NavSearch value={query} onChange={setQuery} />
           <SectionNav query={query} />
+          <JumpToMatch query={query} />
         </aside>
-        <SectionBody header={<DesktopHeader />} />
+        <SectionBody query={query} header={<DesktopHeader />} />
       </DialogContent>
     </Dialog>
   );
