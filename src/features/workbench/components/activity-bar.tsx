@@ -61,7 +61,7 @@ const ActivityItem = ({
           aria-label={label}
           className={cn(
             "group/activity text-muted-foreground hover:text-foreground relative flex h-11 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 [&_svg]:stroke-[1.6]",
-            "hover:before:bg-muted/60 before:absolute before:inset-x-1.5 before:inset-y-1 before:-z-0 before:rounded-sm before:transition-colors before:duration-(--duration-fast)",
+            "hover:before:bg-muted/60 before:absolute before:inset-1.5 before:-z-0 before:rounded-md before:transition-colors before:duration-(--duration-fast)",
             isActive && "text-foreground before:bg-muted",
             className,
           )}
@@ -81,8 +81,8 @@ const ActivityItem = ({
 
 /**
  * VS Code-style 44px rail. Views switch the sidebar (clicking the open one
- * collapses it, like ⌘B); Agent toggles the agent panel. The open view
- * carries the left keel.
+ * collapses it, like ⌘B); Agent toggles the agent panel. The open view's
+ * icon sits on a filled rounded square.
  */
 export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const view = useWorkbenchStore((store) => store.sidebarView);
@@ -132,7 +132,6 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
               aria-selected={isActive}
               aria-controls={`sidebar-${value}`}
               onClick={() => selectView(value)}
-              className={cn(isActive && "keel-left")}
               badge={<Badge count={counts[value] ?? 0} />}
             >
               <Icon className="size-5" />

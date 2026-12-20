@@ -207,7 +207,7 @@ export const FileHistoryPanel = ({
         <ul
           aria-label="Versions"
           className={cn(
-            "shrink-0 overflow-y-auto border-t py-1",
+            "flex shrink-0 flex-col gap-px overflow-y-auto border-t px-2 py-1",
             selectedId ? "max-h-[40%]" : "min-h-0 flex-1",
           )}
         >
@@ -224,8 +224,8 @@ export const FileHistoryPanel = ({
                     )
                   }
                   className={cn(
-                    "hover:bg-muted/60 flex h-7 w-full items-center gap-2 px-3 text-left text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10",
-                    isSelected && "keel-left bg-muted",
+                    "hover:bg-muted/60 flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10",
+                    isSelected && "bg-muted text-foreground",
                   )}
                 >
                   <SourceBadge source={version.source} />

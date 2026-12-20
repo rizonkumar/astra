@@ -42,8 +42,8 @@ import type { GroupIndex } from "../store/use-editor-store";
 interface TabProps {
   fileId: Id<"files">;
   isActive: boolean;
-  /** Active tab of the focused group: the one that carries the keel. */
-  hasKeel: boolean;
+  /** Active tab of the focused group: full-strength text; elsewhere it dims. */
+  isFocusedActive: boolean;
   isPreview: boolean;
   isPinned: boolean;
   actions: GroupActions;
@@ -65,7 +65,7 @@ const useShortcut = (id: Parameters<typeof getAction>[0]) => {
 const Tab = memo(function Tab({
   fileId,
   isActive,
-  hasKeel,
+  isFocusedActive,
   isPreview,
   isPinned,
   actions,
@@ -135,8 +135,9 @@ const Tab = memo(function Tab({
           className={cn(
             "group text-muted-foreground hover:text-foreground relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r pr-1 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
             isPinned ? "max-w-40 pl-2.5" : "max-w-56 pl-3",
-            isActive && "bg-background text-foreground",
-            hasKeel && "keel-top",
+            isActive && "bg-background",
+            isActive &&
+              (isFocusedActive ? "text-foreground" : "text-foreground/70"),
           )}
         >
           {name === undefined ? (
@@ -320,7 +321,9 @@ export const EditorTabs = ({
   const isLast = group === groupCount - 1;
 
   return (
-    <div className="bg-sidebar flex h-9 shrink-0 border-b">
+    // The bar's bottom hairline is an inset shadow, so the active tab's
+    // editor-coloured fill covers it and the tab runs into the editor.
+    <div className="bg-sidebar flex h-9 shrink-0 shadow-[inset_0_-1px_0_var(--border)]">
       <div className="relative min-w-0 flex-1">
         <div
           ref={ref}
@@ -338,7 +341,7 @@ export const EditorTabs = ({
               key={fileId}
               fileId={fileId}
               isActive={activeTabId === fileId}
-              hasKeel={isFocused && activeTabId === fileId}
+              isFocusedActive={isFocused && activeTabId === fileId}
               isPreview={previewTabId === fileId}
               isPinned={pinnedTabs.includes(fileId)}
               actions={actions}

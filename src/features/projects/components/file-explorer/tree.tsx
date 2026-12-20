@@ -179,9 +179,9 @@ const TreeRow = memo(function TreeRow({
           onDoubleClick={() => !isFolder && openFile(item._id, true)}
           onFocus={() => select(item)}
           className={cn(
-            "tree-row group/row relative flex h-7 cursor-pointer items-center gap-1 pr-2 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            "tree-row group/row relative flex h-7 cursor-pointer items-center gap-1 pr-4 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
             isFolder && isOpen && "tree-row-sticky",
-            isSelected && "tree-row-selected keel-left",
+            isSelected && "tree-row-selected",
             isActive ? "text-foreground" : "text-foreground/85",
             dragging && "opacity-50",
           )}

@@ -28,16 +28,16 @@ export const ModelChip = ({
   </span>
 );
 
-/** The Editor | Agent switch from the IDE header; the active side carries the keel. */
+/** The Editor | Agent switch from the IDE header; the active side is a raised pill. */
 export const LayoutSwitch = ({ active }: { active: Layout }) => (
-  <span className="bg-background/60 flex h-7 items-center rounded-sm border p-0.5 text-[11.5px] font-medium">
+  <span className="bg-muted/70 flex h-7 items-stretch rounded-md p-0.5 text-[11.5px] font-medium">
     {(["editor", "agent"] as const).map((layout) => (
       <span
         key={layout}
         className={cn(
-          "flex h-full items-center rounded-xs px-2.5 capitalize",
+          "flex items-center rounded-sm px-2.5 capitalize",
           layout === active
-            ? "bg-muted text-foreground"
+            ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
             : "text-muted-foreground",
         )}
       >

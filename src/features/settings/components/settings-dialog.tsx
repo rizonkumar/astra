@@ -90,7 +90,7 @@ const useSection = () => {
   return { current, setSection };
 };
 
-/** Desktop: a left rail of sections with the keel on the open one. */
+/** Desktop: a left rail of sections; the open one sits on a filled row. */
 const SectionNav = () => {
   const { current, setSection } = useSection();
   return (
@@ -104,9 +104,9 @@ const SectionNav = () => {
             aria-current={active ? "page" : undefined}
             onClick={() => setSection(id)}
             className={cn(
-              "focus-visible:outline-ring flex h-8 items-center gap-2.5 rounded-sm px-2.5 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2",
+              "focus-visible:outline-ring flex h-8 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2",
               active
-                ? "bg-muted text-foreground keel-left"
+                ? "bg-muted text-foreground"
                 : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
             )}
           >
@@ -136,10 +136,8 @@ const SectionTabs = () => {
             aria-current={active ? "page" : undefined}
             onClick={() => setSection(id)}
             className={cn(
-              "focus-visible:outline-ring flex h-10 shrink-0 items-center gap-1.5 rounded-sm px-3 text-[13px] whitespace-nowrap focus-visible:outline-2",
-              active
-                ? "bg-muted text-foreground keel-bottom"
-                : "text-muted-foreground",
+              "focus-visible:outline-ring flex h-10 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] whitespace-nowrap focus-visible:outline-2",
+              active ? "bg-muted text-foreground" : "text-muted-foreground",
             )}
           >
             <Icon aria-hidden className="size-4 stroke-[1.5]" />

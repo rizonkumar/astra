@@ -51,9 +51,7 @@ const OptionCard = ({
   <label
     className={cn(
       "has-focus-visible:outline-ring flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors duration-(--duration-fast) has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
-      checked
-        ? "keel-left bg-muted border-muted-foreground/40"
-        : "hover:bg-muted/50",
+      checked ? "bg-muted border-muted-foreground/40" : "hover:bg-muted/50",
     )}
   >
     <input

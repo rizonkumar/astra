@@ -110,7 +110,7 @@ const Sidebar = ({
       <ul className="flex flex-col gap-0.5 px-2">
         <li
           className={cn(
-            "keel-left bg-muted/70 flex h-8 items-center gap-2 px-2.5",
+            "bg-muted flex h-8 items-center gap-2 rounded-md px-2.5",
             arrive(scene.sent),
           )}
         >

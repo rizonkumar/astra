@@ -51,21 +51,12 @@ export const ModelsChapter = () => {
                   onClick={() => setSelectedId(provider.id)}
                   onMouseEnter={() => setSelectedId(provider.id)}
                   className={cn(
-                    "font-display group relative flex min-h-11 items-center text-[clamp(1.75rem,3.6vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.035em] transition-colors duration-(--duration-normal) lg:pl-6",
+                    "font-display group flex min-h-11 items-center text-[clamp(1.75rem,3.6vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.035em] transition-colors duration-(--duration-normal)",
                     active
                       ? "text-foreground"
                       : "text-foreground/45 hover:text-foreground/75",
                   )}
                 >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "bg-primary absolute top-1/2 left-0 hidden h-[0.6em] w-0.5 -translate-y-1/2 transition-[opacity,transform] duration-(--duration-normal) lg:block",
-                      active
-                        ? "scale-y-100 opacity-100"
-                        : "scale-y-0 opacity-0",
-                    )}
-                  />
                   {provider.label}
                 </button>
               </li>
@@ -102,8 +93,8 @@ export const ModelsChapter = () => {
                     key={`${selected.id}-${model.id}`}
                     style={{ animationDelay: `${index * 40}ms` }}
                     className={cn(
-                      "animate-rise-in flex h-12 items-center gap-3 rounded-sm px-3",
-                      index === 0 && "bg-muted/70 keel-left",
+                      "animate-rise-in flex h-12 items-center gap-3 rounded-md px-3",
+                      index === 0 && "bg-muted/70",
                     )}
                   >
                     <span className="flex size-4 items-center justify-center">

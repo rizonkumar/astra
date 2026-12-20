@@ -1,5 +1,5 @@
 export const ROW_HEIGHT = 28;
-export const ROW_BASE_PADDING = 8;
+export const ROW_BASE_PADDING = 16;
 export const ROW_LEVEL_PADDING = 12;
 /** Files have no chevron, so they shift right to line up with folder names. */
 const FILE_OFFSET = 16;

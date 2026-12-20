@@ -286,17 +286,6 @@
     }
   }
 
-  /* The keel: the 2px primary line that marks the one active thing. */
-  .keel-top {
-    box-shadow: inset 0 2px 0 0 var(--primary);
-  }
-  .keel-left {
-    box-shadow: inset 2px 0 0 0 var(--primary);
-  }
-  .keel-bottom {
-    box-shadow: inset 0 -2px 0 0 var(--primary);
-  }
-
   /* Agent "thinking" text: a tide sweep across the letters. */
   .text-shimmer {
     color: transparent;
@@ -548,15 +537,26 @@
 
 /* ── IDE ─────────────────────────────────────────────────────────────── */
 
-/* Tree rows: opaque fills so sticky folder headers hide what scrolls under. */
+/* Tree rows: opaque fills so sticky folder headers hide what scrolls under.
+   Hover and selection are a rounded fill inset from the panel edges, the
+   same as the Agent sidebar rows (bg-muted, rounded-md, 8px inset). */
 .tree-row {
+  isolation: isolate;
   background-color: var(--sidebar);
 }
-.tree-row:hover {
-  background-color: color-mix(in oklch, var(--muted) 60%, var(--sidebar));
+.tree-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px;
+  z-index: -1;
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
-.tree-row-selected,
-.tree-row-selected:hover {
+.tree-row:hover::before {
+  background-color: color-mix(in oklch, var(--muted) 60%, transparent);
+}
+.tree-row-selected::before,
+.tree-row-selected:hover::before {
   background-color: var(--muted);
 }
 /* Open folders stick under their ancestors while their contents scroll. */
@@ -576,7 +576,7 @@
 }
 /* The folder a drag would drop into: its whole subtree is tinted. */
 .tree-folder-drop,
-.tree-folder-drop .tree-row:not(.tree-row-selected) {
+.tree-folder-drop .tree-row {
   background-color: color-mix(in oklch, var(--primary) 8%, var(--sidebar));
 }
 
