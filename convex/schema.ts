@@ -707,4 +707,15 @@ export default defineSchema({
   })
     .index("by_owner_cost", ["ownerId", "costUsd"])
     .index("by_message", ["messageId"]),
+
+  /** Slash-command skills a user saved (Settings → Agent → Skills): /name runs the prompt. */
+  userSkills: defineTable({
+    ownerId: v.string(),
+    /** Lower-case, digits and dashes, unique per user: typed as /name. */
+    name: v.string(),
+    description: v.string(),
+    /** May hold `$ARGUMENTS`, replaced by what's typed after /name. */
+    prompt: v.string(),
+    updatedAt: v.number(),
+  }).index("by_owner_name", ["ownerId", "name"]),
 });
