@@ -118,6 +118,7 @@ export const HunkCounts = ({
   if (parts.length === 0) return null;
   return (
     <span
+      title={parts.join(" · ")}
       className={cn(
         "text-faint-foreground truncate text-[11.5px] tabular-nums",
         className,
