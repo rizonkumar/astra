@@ -46,6 +46,11 @@ interface ModelPickerProps {
   /** Controls the panel from outside, e.g. to open it from an error card. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Which trigger edge the panel lines up with. "end" for triggers on the
+   * right of a row, so the panel opens inward instead of past the container.
+   */
+  align?: "start" | "end";
 }
 
 /**
@@ -77,6 +82,7 @@ export const ModelPicker = ({
   className,
   open: openProp,
   onOpenChange,
+  align = "start",
 }: ModelPickerProps) => {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -199,7 +205,7 @@ export const ModelPicker = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
-        align="start"
+        align={align}
         collisionPadding={8}
         // Focus the search, not the first rail button (and its tooltip).
         onOpenAutoFocus={(event) => {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseParameterCount, pickOllamaDefaults } from "@/lib/ai/ollama";
+import {
+  formatParameterSize,
+  parseParameterCount,
+  pickOllamaDefaults,
+} from "@/lib/ai/ollama";
 
 describe("parseParameterCount", () => {
   it.each([
@@ -88,5 +92,24 @@ describe("pickOllamaDefaults", () => {
       chat: undefined,
       completion: undefined,
     });
+  });
+});
+
+describe("formatParameterSize", () => {
+  it.each([
+    ["268.10M", "268M"],
+    ["999.89M", "1B"],
+    ["3.2B", "3.2B"],
+    ["3.8B", "3.8B"],
+    ["4.3B", "4.3B"],
+    ["31.3B", "31B"],
+    ["1B", "1B"],
+  ])("%s → %s", (raw, label) => {
+    expect(formatParameterSize(raw)).toBe(label);
+  });
+
+  it("is undefined without a size", () => {
+    expect(formatParameterSize(undefined)).toBeUndefined();
+    expect(formatParameterSize("")).toBeUndefined();
   });
 });

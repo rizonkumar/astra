@@ -8,7 +8,9 @@ import {
   type AvailableModelsResponse,
   type ProviderAvailability,
 } from "@/lib/ai/model-ref";
-import { discoverOllama } from "@/lib/ai/ollama";
+import { discoverOllama, formatParameterSize } from "@/lib/ai/ollama";
+
+const withSize = (id: string, size?: string) => (size ? `${id} · ${size}` : id);
 import { PROVIDERS, getEnvKey } from "@/lib/ai/providers";
 import {
   loadServerAiSettings,
@@ -50,9 +52,7 @@ export const GET = handleRoute("models", async () => {
     if (id === "ollama") {
       return ollama.models.map((model) => ({
         id: model.id,
-        label: model.parameterSize
-          ? `${model.id} · ${model.parameterSize}`
-          : model.id,
+        label: withSize(model.id, formatParameterSize(model.parameterSize)),
         tier: "fast" as const,
         vision: model.capabilities
           ? model.capabilities.includes("vision")

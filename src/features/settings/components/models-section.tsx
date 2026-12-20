@@ -32,6 +32,7 @@ export const ModelsSection = () => {
         >
           <div className="w-full sm:w-64">
             <ModelPicker
+              align="end"
               purpose="chat"
               value={chatModel}
               onChange={change("chat")}
@@ -63,6 +64,7 @@ export const ModelsSection = () => {
         >
           <div className="w-full sm:w-64">
             <ModelPicker
+              align="end"
               purpose="completion"
               value={completionModel}
               onChange={change("completion")}

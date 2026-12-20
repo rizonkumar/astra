@@ -192,6 +192,20 @@ export const parseParameterCount = (size?: string) => {
 };
 
 /**
+ * A short, readable model size: "268.10M" → "268M", "999.89M" → "1B",
+ * "3.2B" → "3.2B", "31.3B" → "31B". Undefined when Ollama gave no size.
+ */
+export const formatParameterSize = (size?: string) => {
+  const count = parseParameterCount(size);
+  if (!count) return undefined;
+  const round = (value: number) =>
+    value >= 10 ? String(Math.round(value)) : String(Number(value.toFixed(1)));
+  if (count >= 0.95e9) return `${round(count / 1e9)}B`;
+  if (count >= 1e6) return `${Math.round(count / 1e6)}M`;
+  return `${Math.round(count / 1e3)}K`;
+};
+
+/**
  * Defaults for a machine with only Ollama: the largest model that can call
  * tools for chat, and the smallest one of at least 2B parameters (fast, but
  * still useful) for autocomplete. With `memoryBudget` (bytes; for an Ollama
