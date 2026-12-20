@@ -1,7 +1,5 @@
-import { ProjectsView } from "@/features/projects/components/project-view";
+import { ProjectsView } from "@/features/projects/components/projects-view";
 
-const Home = () => {
-  return <ProjectsView />;
-};
+const HomePage = () => <ProjectsView />;
 
-export default Home;
+export default HomePage;

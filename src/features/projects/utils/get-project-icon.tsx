@@ -1,22 +1,30 @@
+import { AlertCircleIcon, FolderCodeIcon, Loader2Icon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import { AlertCircleIcon, GlobeIcon, Loader2Icon } from "lucide-react";
-import { Doc } from "../../../../convex/_generated/dataModel";
+
 import { cn } from "@/lib/utils";
 
-export const getProjectIcon = (project: Doc<"projects">, className?: string) => {
-  const iconClassName = cn("text-muted-foreground", className);
+import type { Doc } from "../../../../convex/_generated/dataModel";
 
-  if (project.importStatus === "completed") {
-    return <FaGithub className={iconClassName} />;
-  }
-  if (project.importStatus === "failed") {
-    return <AlertCircleIcon className={iconClassName} />;
-  }
+/** Leading icon for a project row: where it came from, or its import state. */
+export const getProjectIcon = (
+  project: Pick<Doc<"projects">, "importStatus">,
+  className?: string,
+) => {
+  const iconClassName = cn(
+    "text-muted-foreground size-4 shrink-0 stroke-[1.5]",
+    className,
+  );
 
-  if (project.importStatus === "importing") {
-    return (
-      <Loader2Icon className={cn(iconClassName, "animate-spin")} />
-    );
+  switch (project.importStatus) {
+    case "importing":
+      return <Loader2Icon className={cn(iconClassName, "animate-spin")} />;
+    case "failed":
+      return (
+        <AlertCircleIcon className={cn(iconClassName, "text-destructive")} />
+      );
+    case "completed":
+      return <FaGithub className={iconClassName} />;
+    default:
+      return <FolderCodeIcon className={iconClassName} />;
   }
-  return <GlobeIcon className={iconClassName} />;
 };
