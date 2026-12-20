@@ -30,7 +30,7 @@ export const CopyCommand = ({ command }: { command: string }) => {
         variant="ghost"
         size="icon-xs"
         onClick={copy}
-        className="pointer-coarse:size-9"
+        className="pointer-coarse:size-10"
         aria-label={copied ? "Copied" : `Copy "${command}"`}
       >
         {copied ? (
