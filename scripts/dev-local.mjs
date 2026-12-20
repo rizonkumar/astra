@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * Runs Flint's zero-account local mode: the local Convex backend
- * (`convex dev`) and the Next.js dev server, with prefixed output. Ctrl+C
- * stops both; if either exits, the other is stopped too.
+ * (`convex dev`), the Next.js dev server and the Inngest dev server (agent
+ * runs, titles, git sync), with prefixed output. Ctrl+C stops all three; if
+ * one exits, the others are stopped too.
  *
  *   npm run dev:local            (extra args go to `next dev`, e.g. -- -p 3300)
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const isWindows = process.platform === "win32";
 const npx = isWindows ? "npx.cmd" : "npx";
@@ -20,11 +22,16 @@ if (!/^\s*FLINT_DEV_AUTH=1\s*$/m.test(envLocal)) {
     "[dev:local] FLINT_DEV_AUTH=1 isn't in .env.local. Run `npm run dev:auth-setup` first for the local sign-in.",
   );
 }
+if (!/^\s*INNGEST_DEV=1\s*$/m.test(envLocal)) {
+  console.warn(
+    "[dev:local] INNGEST_DEV=1 isn't in .env.local; setting it for this run. `npm run dev:auth-setup` adds it.",
+  );
+}
 const isAnonymous =
   /^\s*CONVEX_DEPLOYMENT=anonymous:/m.test(envLocal) ||
   !envLocal.includes("CONVEX_DEPLOYMENT=");
 
-const colors = { convex: "\x1b[35m", next: "\x1b[36m" };
+const colors = { convex: "\x1b[35m", next: "\x1b[36m", inngest: "\x1b[33m" };
 const reset = "\x1b[0m";
 
 const children = new Map();
@@ -84,8 +91,8 @@ const stopAll = (code) => {
   waitAll();
 };
 
-const start = (name, args, extraEnv = {}) => {
-  const child = spawn(npx, args, {
+const start = (name, args, extraEnv = {}, command = npx) => {
+  const child = spawn(command, args, {
     env: { ...process.env, FORCE_COLOR: "1", ...extraEnv },
     stdio: ["inherit", "pipe", "pipe"],
     detached: !isWindows,
@@ -111,7 +118,32 @@ start(
     ? { CONVEX_AGENT_MODE: "anonymous" }
     : {},
 );
-start("next", ["next", "dev", ...process.argv.slice(2)]);
+const portFlag = process.argv.findIndex(
+  (arg) => arg === "-p" || arg === "--port",
+);
+const port =
+  (portFlag !== -1 && process.argv[portFlag + 1]) || process.env.PORT || "3000";
+start("next", ["next", "dev", ...process.argv.slice(2)], { INNGEST_DEV: "1" });
+
+// The inngest-cli devDependency ships its binary through an install script
+// (allowed in package.json "allowScripts"). Without it, agent runs never start.
+const inngestBin = resolve(
+  "node_modules",
+  ".bin",
+  isWindows ? "inngest.cmd" : "inngest",
+);
+if (existsSync(inngestBin)) {
+  start(
+    "inngest",
+    ["dev", "-u", `http://localhost:${port}/api/inngest`, "--no-discovery"],
+    {},
+    inngestBin,
+  );
+} else {
+  console.warn(
+    "[dev:local] node_modules/.bin/inngest is missing, so agent runs won't start. Run `npm install` (the inngest-cli install script must be allowed).",
+  );
+}
 
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));

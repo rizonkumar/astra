@@ -17,7 +17,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### The agent
 
-- **Ask / Agent modes**: Ask mode can only read; Agent mode can create, edit, rename and delete files.
+- **Agent / Ask / Plan modes** (<kbd>⇧Tab</kbd> cycles): Agent mode can create, edit, rename and delete files; Ask mode can only read; Plan mode reads the code and proposes a plan (steps and files) with a **Build** button that hands it to Agent mode.
 - **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed (the Agent layout shows its output under **Agent terminal**).
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
 - **Context**: @-mention files, attach your editor selection, or paste screenshots and mockups. Vision models see them.
@@ -69,6 +69,8 @@ Server-wide keys in `.env.local` are optional fallbacks. Each user can add their
 Ollama requests come from the Flint **server**, not your browser. Pull a model first, e.g. `ollama pull qwen2.5-coder`.
 
 - **Flint running locally**: start `ollama serve` and it just works (default `http://localhost:11434`).
+- **Tools**: Agent and Plan mode need a model that can call tools (Ollama reports this; e.g. `qwen2.5-coder`, `llama3.2`, `gemma4`). Models without it work in Ask mode only. Small models (≈3B) call tools unreliably; Flint repairs common slips, but a 7B+ coder model works much better.
+- **Context**: Flint asks Ollama for a 16k-token context window (Ollama's own default of 4k cuts off the agent's instructions). Set `OLLAMA_NUM_CTX` to change it.
 - **Hosted Flint** (e.g. on Vercel): the server can't reach `localhost` on your laptop. Expose Ollama through a tunnel and paste the public HTTPS URL as the Ollama URL in **Settings → Local models**:
 
   ```bash
@@ -125,11 +127,13 @@ Try everything on one machine without a Clerk or Convex account. A local Convex 
 ```bash
 npm ci
 CONVEX_AGENT_MODE=anonymous npx convex dev --once   # creates the local deployment + .env.local
-npm run dev:auth-setup                               # dev sign-in keys + secrets (.env.local and Convex)
-npm run dev:local                                    # local Convex backend + Next.js together
+npm run dev:auth-setup                               # dev sign-in keys + secrets + INNGEST_DEV=1 (.env.local and Convex)
+npm run dev:local                                    # local Convex backend + Next.js + Inngest dev server
 ```
 
-Open http://localhost:3000. For models, add a key in **Settings → Models & keys** or run [Ollama](#ollama) (`ollama serve`, then `ollama pull qwen2.5-coder`). Agent runs also need `npx inngest-cli@latest dev` in another terminal.
+Open http://localhost:3000 (the Inngest dashboard is on http://localhost:8288). `dev:local` runs the Inngest dev server from the `inngest-cli` devDependency, whose binary is fetched by an install script; `package.json` allows it under `allowScripts`. If `node_modules/.bin/inngest` is missing, run `npm install-scripts approve inngest-cli && npm rebuild inngest-cli`.
+
+For models, add a key in **Settings → Models & keys** or run [Ollama](#ollama). With no cloud key, Flint picks the largest installed Ollama model that can call tools and fits in memory as the default (pull one first, e.g. `ollama pull qwen2.5-coder`).
 
 Local mode is for development only: it signs **everyone** who can reach the dev server in as the same user. It only turns on when `FLINT_DEV_AUTH=1` / `NEXT_PUBLIC_FLINT_DEV_AUTH=1` are set, Clerk keys are absent, the request is addressed to `localhost`, and `NODE_ENV` isn't `production` (production builds ignore it and `/api/dev-auth/token` returns 404). Connecting GitHub needs Clerk; public imports work with `GITHUB_TOKEN`.
 
@@ -156,7 +160,7 @@ Run it (three terminals):
 
 ```bash
 npx convex dev
-npx inngest-cli@latest dev
+npx inngest dev -u http://localhost:3000/api/inngest --no-discovery
 npm run dev
 ```
 
@@ -164,42 +168,42 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 
 ## Scripts
 
-| Script                   | What it does                         |
-| ------------------------ | ------------------------------------ |
-| `npm run dev`            | Next.js dev server                   |
-| `npm run build`          | Production build                     |
-| `npm run start`          | Serve the production build           |
-| `npm run convex`         | Convex dev deployment + codegen      |
-| `npm run dev:local`      | Local mode: local Convex + Next.js   |
-| `npm run dev:auth-setup` | Dev-only sign-in keys for local mode |
-| `npm run typecheck`      | `tsc --noEmit`                       |
-| `npm run lint`           | ESLint                               |
-| `npm run check`          | Typecheck + lint                     |
-| `npm run format`         | Prettier (with Tailwind class order) |
+| Script                   | What it does                           |
+| ------------------------ | -------------------------------------- |
+| `npm run dev`            | Next.js dev server                     |
+| `npm run build`          | Production build                       |
+| `npm run start`          | Serve the production build             |
+| `npm run convex`         | Convex dev deployment + codegen        |
+| `npm run dev:local`      | Local mode: Convex + Next.js + Inngest |
+| `npm run dev:auth-setup` | Dev-only sign-in keys for local mode   |
+| `npm run typecheck`      | `tsc --noEmit`                         |
+| `npm run lint`           | ESLint                                 |
+| `npm run check`          | Typecheck + lint                       |
+| `npm run format`         | Prettier (with Tailwind class order)   |
 
 ## Keyboard shortcuts
 
 <kbd>⌘</kbd> is <kbd>Ctrl</kbd> on Windows and Linux. <kbd>⌘/</kbd> in the IDE lists every shortcut.
 
-| Where     | Shortcut                       | Action                                |
-| --------- | ------------------------------ | ------------------------------------- |
-| Dashboard | <kbd>⌘K</kbd>                  | Jump to a project                     |
-| Dashboard | <kbd>⌘J</kbd>                  | New project (blank or template)       |
-| Dashboard | <kbd>⌘⇧J</kbd>                 | Generate a project from a prompt      |
-| Dashboard | <kbd>⌘I</kbd>                  | Import from GitHub                    |
-| Anywhere  | <kbd>⌘,</kbd>                  | Models and API keys                   |
-| IDE       | <kbd>⌘⇧E</kbd>                 | Switch Editor / Agent layout          |
-| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd> | Quick open / command palette          |
-| IDE       | <kbd>⌘⇧F</kbd>                 | Search and replace in the project     |
-| IDE       | <kbd>⌃⇧G</kbd>                 | Source Control                        |
-| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd> | Toggle sidebar / agent panel          |
-| IDE       | <kbd>⌘L</kbd>                  | Focus the agent composer              |
-| IDE       | <kbd>⌘\\</kbd>                 | Split editor                          |
-| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>     | Zen mode                              |
-| Editor    | <kbd>Tab</kbd>                 | Accept suggestion / jump to next edit |
-| Editor    | <kbd>⌘K</kbd>                  | Quick edit the selection              |
-| Editor    | <kbd>⌃G</kbd>                  | Go to line                            |
-| Agent     | <kbd>⌘.</kbd>                  | Toggle Ask / Agent mode               |
+| Where     | Shortcut                        | Action                                |
+| --------- | ------------------------------- | ------------------------------------- |
+| Dashboard | <kbd>⌘K</kbd>                   | Jump to a project                     |
+| Dashboard | <kbd>⌘J</kbd>                   | New project (blank or template)       |
+| Dashboard | <kbd>⌘⇧J</kbd>                  | Generate a project from a prompt      |
+| Dashboard | <kbd>⌘I</kbd>                   | Import from GitHub                    |
+| Anywhere  | <kbd>⌘,</kbd>                   | Models and API keys                   |
+| IDE       | <kbd>⌘⇧E</kbd>                  | Switch Editor / Agent layout          |
+| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>  | Quick open / command palette          |
+| IDE       | <kbd>⌘⇧F</kbd>                  | Search and replace in the project     |
+| IDE       | <kbd>⌃⇧G</kbd>                  | Source Control                        |
+| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>  | Toggle sidebar / agent panel          |
+| IDE       | <kbd>⌘L</kbd>                   | Focus the agent composer              |
+| IDE       | <kbd>⌘\\</kbd>                  | Split editor                          |
+| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>      | Zen mode                              |
+| Editor    | <kbd>Tab</kbd>                  | Accept suggestion / jump to next edit |
+| Editor    | <kbd>⌘K</kbd>                   | Quick edit the selection              |
+| Editor    | <kbd>⌃G</kbd>                   | Go to line                            |
+| Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
 
 ## Screenshots
 

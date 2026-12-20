@@ -112,6 +112,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
+    "inngest-cli": "^1.58.0",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
@@ -121,5 +122,8 @@
   "description": "Flint — an AI-native code editor in the browser. Bring your own model: Gemini, OpenAI, Claude, Grok, or local Ollama.",
   "engines": {
     "node": ">=20.9"
+  },
+  "allowScripts": {
+    "inngest-cli": true
   }
 }
