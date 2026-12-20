@@ -392,7 +392,7 @@ export const ProjectsList = ({
         </ul>
       )}
       {!query && remaining > 0 ? (
-        <div className="flex items-center gap-1">
+        <div className="-ml-2.5 flex items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
