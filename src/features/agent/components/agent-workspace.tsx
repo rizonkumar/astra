@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { Composer } from "@/features/conversations/components/composer";
 import { ThreadTimeline } from "@/features/conversations/components/thread-timeline";
 import {
@@ -88,19 +88,21 @@ export const AgentWorkspace = ({
     openOverview("changes", isDesktop);
   };
 
-  const panel = project && (
-    <OverviewPanel
-      project={project}
-      threadId={threadId}
-      threadTitle={conversation?.title}
-      thread={thread}
-      runs={runs}
-      runId={selectedRun}
-      onRunChange={(run) => setReviewRun({ thread: threadId, run })}
-      runtime={runtime}
-      onClose={() => setPanelOpen(false)}
-    />
-  );
+  const panel = (variant: "panel" | "sheet") =>
+    project && (
+      <OverviewPanel
+        variant={variant}
+        project={project}
+        threadId={threadId}
+        threadTitle={conversation?.title}
+        thread={thread}
+        runs={runs}
+        runId={selectedRun}
+        onRunChange={(run) => setReviewRun({ thread: threadId, run })}
+        runtime={runtime}
+        onClose={() => setPanelOpen(false)}
+      />
+    );
 
   const composer = (
     <Composer
@@ -158,26 +160,23 @@ export const AgentWorkspace = ({
           )}
         </main>
 
-        {isDesktop && panelOpen && panel && (
+        {isDesktop && panelOpen && project && (
           <aside className="w-[min(40vw,34rem)] shrink-0 border-l">
-            {panel}
+            {panel("panel")}
           </aside>
         )}
       </div>
 
-      {!isDesktop && panel && (
-        <Sheet open={mobileOverviewOpen} onOpenChange={setMobileOverviewOpen}>
-          <SheetContent
-            side="bottom"
-            className="h-[88dvh] gap-0 overflow-hidden rounded-t-[10px] p-0 [&>button:last-child]:hidden"
-          >
-            <SheetTitle className="sr-only">Overview</SheetTitle>
-            <SheetDescription className="sr-only">
+      {!isDesktop && project && (
+        <Drawer open={mobileOverviewOpen} onOpenChange={setMobileOverviewOpen}>
+          <DrawerContent className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0! [&>div:first-child]:mt-2 [&>div:first-child]:h-1 [&>div:first-child]:w-9 [&>div:first-child]:bg-[color-mix(in_oklch,var(--foreground)_22%,transparent)]">
+            <DrawerTitle className="sr-only">Overview</DrawerTitle>
+            <DrawerDescription className="sr-only">
               Summary, changes, files, terminal and preview for this thread
-            </SheetDescription>
-            {panel}
-          </SheetContent>
-        </Sheet>
+            </DrawerDescription>
+            {panel("sheet")}
+          </DrawerContent>
+        </Drawer>
       )}
     </>
   );

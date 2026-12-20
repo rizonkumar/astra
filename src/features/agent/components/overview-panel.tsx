@@ -110,9 +110,30 @@ const Section = ({
   </section>
 );
 
-const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex min-h-8 items-center gap-3 text-[13px]">
-    <dt className="text-muted-foreground w-28 shrink-0">{label}</dt>
+const Fact = ({
+  label,
+  align = "center",
+  children,
+}: {
+  label: string;
+  /** "start" for values that may wrap onto more lines. */
+  align?: "center" | "start";
+  children: ReactNode;
+}) => (
+  <div
+    className={cn(
+      "flex min-h-8 gap-3 text-[13px]",
+      align === "center" ? "items-center" : "items-start",
+    )}
+  >
+    <dt
+      className={cn(
+        "text-muted-foreground w-28 shrink-0 max-[420px]:w-24",
+        align === "start" && "py-1.5 leading-5",
+      )}
+    >
+      {label}
+    </dt>
     <dd className="flex min-w-0 flex-1 items-center gap-2">{children}</dd>
   </div>
 );
@@ -254,6 +275,7 @@ const SummaryView = ({
   project,
   threadId,
   title,
+  hideTitle = false,
   thread,
   runs,
   onTab,
@@ -262,6 +284,8 @@ const SummaryView = ({
   project: Doc<"projects">;
   threadId: Id<"conversations"> | null;
   title: string | undefined;
+  /** The phone sheet shows the title in its own header. */
+  hideTitle?: boolean;
   thread: ThreadMessages;
   runs: Run[] | undefined;
   onTab: (tab: OverviewView) => void;
@@ -300,13 +324,15 @@ const SummaryView = ({
 
   return (
     <div className="pb-6">
-      <div className="px-4 pt-5">
-        <h2 className="font-display text-[22px] leading-tight font-semibold tracking-[-0.02em] text-balance">
-          {title ?? "New thread"}
-        </h2>
-      </div>
+      {!hideTitle && (
+        <div className="px-4 pt-5">
+          <h2 className="font-display text-[22px] leading-tight font-semibold tracking-[-0.02em] text-balance">
+            {title ?? "New thread"}
+          </h2>
+        </div>
+      )}
 
-      <dl className="flex flex-col px-4 pt-3">
+      <dl className={cn("flex flex-col px-4", hideTitle ? "pt-2" : "pt-3")}>
         <Fact label="Branch">
           {project.git ? (
             <span className="flex min-w-0 items-center gap-1.5 font-mono text-[12px]">
@@ -354,18 +380,20 @@ const SummaryView = ({
             <Quiet>None</Quiet>
           )}
         </Fact>
-        <Fact label="Model">
+        <Fact label="Model" align="start">
           {lastReply?.modelId ? (
-            <span className="text-ai truncate font-mono text-[12px]">
-              {getModelLabel(lastReply.modelId)}
+            <span className="flex min-w-0 flex-col gap-0.5 py-1.5">
+              <span className="text-foreground font-mono text-[12px] leading-5 break-words">
+                {getModelLabel(lastReply.modelId)}
+              </span>
+              {usage.inputTokens + usage.outputTokens > 0 && (
+                <span className="text-faint-foreground font-mono text-[11px] leading-4 tabular-nums">
+                  {formatUsage(usage)}
+                </span>
+              )}
             </span>
           ) : (
             <Quiet>Not run yet</Quiet>
-          )}
-          {usage.inputTokens + usage.outputTokens > 0 && (
-            <span className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums">
-              {formatUsage(usage)}
-            </span>
           )}
         </Fact>
       </dl>
@@ -666,6 +694,8 @@ interface OverviewPanelProps {
   onRunChange: (runId: Id<"messages">) => void;
   runtime: PreviewRuntime | null;
   onClose: () => void;
+  /** "sheet": the phone bottom sheet, with a title row above the tabs. */
+  variant?: "panel" | "sheet";
 }
 
 /**
@@ -683,7 +713,9 @@ export const OverviewPanel = ({
   onRunChange,
   runtime,
   onClose,
+  variant = "panel",
 }: OverviewPanelProps) => {
+  const sheet = variant === "sheet";
   const view = useAgentUiStore((s) => s.overviewView);
   const setView = useAgentUiStore((s) => s.setOverviewView);
   const [openFile, setOpenFile] = useState<Id<"files"> | null>(null);
@@ -698,9 +730,34 @@ export const OverviewPanel = ({
   return (
     <section
       aria-label="Overview"
-      className="bg-sidebar flex h-full min-h-0 w-full flex-col"
+      className={cn(
+        "flex h-full min-h-0 w-full flex-col",
+        sheet ? "bg-transparent" : "bg-sidebar",
+      )}
     >
-      <header className="flex h-11 shrink-0 items-center gap-1 px-2">
+      {sheet && (
+        <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-4">
+          <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+            {threadTitle ?? "New thread"}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close overview"
+            className="text-muted-foreground bg-muted/60 size-9 rounded-full"
+            onClick={onClose}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      )}
+      <header
+        className={cn(
+          "flex h-11 shrink-0 items-center gap-1 px-2",
+          sheet && "border-b",
+        )}
+      >
         <div
           role="tablist"
           aria-label="Overview"
@@ -750,16 +807,18 @@ export const OverviewPanel = ({
             );
           })}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Close overview"
-          className="text-muted-foreground pointer-coarse:size-10"
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
+        {!sheet && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close overview"
+            className="text-muted-foreground pointer-coarse:size-10"
+            onClick={onClose}
+          >
+            <XIcon />
+          </Button>
+        )}
       </header>
 
       <div
@@ -772,6 +831,7 @@ export const OverviewPanel = ({
             project={project}
             threadId={threadId}
             title={threadTitle}
+            hideTitle={sheet}
             thread={thread}
             runs={runs}
             onTab={setView}
