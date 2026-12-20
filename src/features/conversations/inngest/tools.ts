@@ -287,16 +287,17 @@ const didYouMean = async (ctx: AgentToolContext, missing: string) => {
 
 /**
  * The one file a missing path surely meant: the only file in the project
- * with exactly that name ("src/app/README.md" → "README.md"). Small models
+ * with that name ("src/app/README.md" or "README" → "README.md"). Small models
  * often guess the folder; this saves a round of failed calls.
  */
 const onlyFileNamed = async (ctx: AgentToolContext, missing: string) => {
   const matches = await similarPaths(ctx, missing).catch(() => []);
-  const name = missing.split("/").pop()?.toLowerCase();
-  return matches.length === 1 &&
-    matches[0].split("/").pop()?.toLowerCase() === name
-    ? matches[0]
-    : undefined;
+  const name = missing.split("/").pop()?.toLowerCase() ?? "";
+  const found = matches[0]?.split("/").pop()?.toLowerCase() ?? "";
+  // The same name, or the same name with an extension ("README" → "README.md").
+  const same =
+    found === name || (!name.includes(".") && found.startsWith(`${name}.`));
+  return matches.length === 1 && same ? matches[0] : undefined;
 };
 
 const readTools = {
