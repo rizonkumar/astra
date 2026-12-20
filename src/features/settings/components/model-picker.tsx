@@ -133,6 +133,13 @@ export const ModelPicker = ({
       <PopoverContent
         align={plain ? "end" : "start"}
         collisionPadding={8}
+        // Focus the search, not the first rail button (and its tooltip).
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement)
+            .querySelector<HTMLInputElement>("[cmdk-input]")
+            ?.focus();
+        }}
         className="w-[min(40rem,calc(100vw-1rem))] overflow-hidden p-0"
       >
         <ModelPickerPanel
