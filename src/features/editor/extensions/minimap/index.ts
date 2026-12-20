@@ -66,12 +66,62 @@ interface LineData {
   codes: Uint16Array;
   /** Highlighted with an older syntax tree: drawn, but refreshed when time allows. */
   stale?: boolean;
+  /** Highlighted before the parser reached it: refreshed once it has. */
+  partial?: boolean;
+  /** One past the last inked column: painting stops there. */
+  end: number;
 }
+
+/** One RGBA pixel as the 32-bit word an ImageData buffer holds. */
+const packPixel = (() => {
+  const bytes = new Uint8ClampedArray(4);
+  const word = new Uint32Array(bytes.buffer);
+  return (r: number, g: number, b: number, a: number) => {
+    bytes[0] = r;
+    bytes[1] = g;
+    bytes[2] = b;
+    bytes[3] = a;
+    return word[0];
+  };
+})();
+/** Alpha of a packed pixel, wherever the platform keeps that byte. */
+const alphaShift = packPixel(0, 0, 0, 255) === 0xff000000 ? 24 : 0;
+
+/**
+ * The syntax nodes that run across the start of `line` + 1 (0-based), outer
+ * last, e.g. "BlockComment,Script" inside an open comment. Null when the
+ * tree doesn't reach that far yet.
+ */
+const contextAfter = (state: EditorState, line: number) => {
+  const { doc } = state;
+  if (line + 1 >= doc.lines) return "";
+  const pos = doc.line(line + 2).from;
+  const tree = syntaxTree(state);
+  if (tree.length < pos) return null;
+  const names: string[] = [];
+  for (
+    let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(
+      pos,
+      1,
+    );
+    node;
+    node = node.parent
+  ) {
+    if (node.from < pos) names.push(node.name);
+  }
+  return names.join();
+};
 
 /** Time per frame spent refreshing stale lines; the rest waits a frame. */
 const REFRESH_BUDGET_MS = 4;
 /** Extra time for lines never tokenised (the first paint of a file). */
 const MISSING_EXTRA_MS = 8;
+/**
+ * Stale lines wait for a pause in typing: an edit that briefly opens a
+ * bracket or string would otherwise recolour the rest of the file on every
+ * keystroke. Their old colours are near enough meanwhile.
+ */
+const STALE_IDLE_MS = 300;
 
 /** Frame timings, for measuring (read in dev tools as `__flintMinimap`). */
 export const minimapStats = {
@@ -220,10 +270,13 @@ class Minimap implements PluginValue {
   update(update: ViewUpdate) {
     if (update.docChanged) {
       this.applyChanges(update);
-    } else if (syntaxTree(update.startState) !== syntaxTree(update.state)) {
-      // The parser got further: any line may be coloured differently now.
-      // Only the lines on screen are tokenised again.
-      this.markStale(0);
+    } else {
+      const before = syntaxTree(update.startState);
+      const after = syntaxTree(update.state);
+      // Another language: every colour may change.
+      if (before.type !== after.type) this.markStale(0);
+      // The parser got further: lines drawn before it reached them.
+      else if (before !== after) this.refreshPartial(update.state);
     }
     if (update.geometryChanged) this.checkWidth();
     this.schedule();
@@ -238,6 +291,25 @@ class Minimap implements PluginValue {
     this.markDirty(from, Infinity);
   }
 
+  /**
+   * Partial lines the tree now covers are refreshed. The others keep their
+   * colours: the parser only moving on doesn't recolour finished lines, and
+   * edits that do (an opened comment) are caught in `applyChanges`.
+   */
+  private refreshPartial(state: EditorState) {
+    const { doc } = state;
+    const covered = syntaxTree(state).length;
+    const last = doc.lineAt(Math.min(covered, doc.length)).number - 1;
+    let first = Infinity;
+    for (let line = 0; line <= last && line < this.lines.length; line++) {
+      const data = this.lines[line];
+      if (!data?.partial) continue;
+      data.stale = true;
+      if (first === Infinity) first = line;
+    }
+    if (first < Infinity) this.markDirty(first, Infinity);
+  }
+
   private markDirty(from: number, to: number) {
     this.dirtyFrom = Math.min(this.dirtyFrom, from);
     this.dirtyTo = Math.max(this.dirtyTo, to);
@@ -248,6 +320,7 @@ class Minimap implements PluginValue {
    * after it move with the edit, and only the edited lines are dropped.
    */
   private applyChanges(update: ViewUpdate) {
+    this.lastEdit = performance.now();
     let fromA = Infinity;
     let toA = -1;
     let toB = -1;
@@ -273,14 +346,33 @@ class Minimap implements PluginValue {
     // Same line count: only the edited lines change; otherwise every row
     // below moves.
     this.markDirty(first, lastA === lastB ? lastB + 1 : Infinity);
-    // An edit can recolour what follows it (an opened comment or string).
-    if (syntaxTree(update.startState) !== syntaxTree(update.state)) {
+    const before = syntaxTree(update.startState);
+    const after = syntaxTree(update.state);
+    if (before === after) return;
+    if (before.type !== after.type) {
+      this.markStale(0);
+      return;
+    }
+    // An edit recolours what follows it only when it changes what runs
+    // across the next line break (an opened comment, string or block).
+    // Typing inside a line doesn't, so the rest keeps its colours.
+    const contextBefore = contextAfter(update.startState, lastA);
+    const contextNow = contextAfter(update.state, lastB);
+    if (contextNow === null) {
+      // Not parsed that far yet: refresh what follows once it is.
+      for (let line = lastB + 1; line < this.lines.length; line++) {
+        const data = this.lines[line];
+        if (data) data.partial = true;
+      }
+    } else if (contextBefore !== contextNow) {
       this.markStale(lastB + 1);
     }
+    this.refreshPartial(update.state);
   }
 
   destroy() {
     cancelAnimationFrame(this.frame);
+    if (this.idleTimer) clearTimeout(this.idleTimer);
     this.observer?.disconnect();
     this.unsubscribeTheme();
     this.view.scrollDOM.removeEventListener("scroll", this.schedule);
@@ -394,6 +486,10 @@ class Minimap implements PluginValue {
 
   /** First stale line left for the next frame (Infinity when none). */
   private staleLeft = Infinity;
+  /** First stale line held back until typing pauses (Infinity when none). */
+  private staleHeld = Infinity;
+  private lastEdit = -Infinity;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * Stale lines while the frame's budget lasts; missing lines get a longer
@@ -403,14 +499,28 @@ class Minimap implements PluginValue {
   private needsTokens(line: number, deadline: number) {
     const data = this.lines[line];
     if (data && !data.stale) return false;
+    const now = performance.now();
+    if (data && now - this.lastEdit < STALE_IDLE_MS) {
+      this.staleHeld = Math.min(this.staleHeld, line);
+      return false;
+    }
     const limit = data ? deadline : deadline + MISSING_EXTRA_MS;
-    if (performance.now() < limit) return true;
+    if (now < limit) return true;
     this.staleLeft = Math.min(this.staleLeft, line);
     return false;
   }
 
   /** Tokenises the given lines (ascending), in runs of consecutive lines. */
-  private tokenizeLines(state: EditorState, lines: number[], deadline: number) {
+  private tokenizeLines(
+    state: EditorState,
+    allLines: number[],
+    deadline: number,
+  ) {
+    // Most lines are ready; only missing and stale ones cost a pass.
+    const lines = allLines.filter((line) => {
+      const data = this.lines[line];
+      return !data || data.stale;
+    });
     let i = 0;
     while (i < lines.length) {
       let j = i;
@@ -448,12 +558,15 @@ class Minimap implements PluginValue {
         const data: LineData = {
           colors: new Uint8Array(maxColumns),
           codes: new Uint16Array(maxColumns),
+          partial: tree.length < info.to,
+          end: 0,
         };
         for (let i = 0; i < columns.length; i++) {
           const code = info.text.charCodeAt(i);
           if (code === 32 || code === 9 || code === 160) continue;
           data.colors[columns[i]] = 1;
           data.codes[columns[i]] = code;
+          data.end = columns[i] + 1;
         }
         this.lines[line] = data;
         pending.push({ from: info.from, to: info.to, columns });
@@ -542,6 +655,20 @@ class Minimap implements PluginValue {
       this.markDirty(this.staleLeft, Infinity);
       this.staleLeft = Infinity;
       this.schedule();
+    }
+    if (this.staleHeld < Infinity) {
+      // Typing: refresh them once it pauses.
+      const from = this.staleHeld;
+      this.staleHeld = Infinity;
+      if (this.idleTimer) clearTimeout(this.idleTimer);
+      this.idleTimer = setTimeout(
+        () => {
+          this.idleTimer = null;
+          this.markDirty(from, Infinity);
+          this.schedule();
+        },
+        Math.max(0, STALE_IDLE_MS - (performance.now() - this.lastEdit)) + 16,
+      );
     }
 
     const canScroll = this.maxScrollTop > 0;
@@ -689,6 +816,14 @@ class Minimap implements PluginValue {
       color ? Math.round(color[3] * ink) : 0,
     );
     let painted = 0;
+    const pixels = new Uint32Array(
+      data.buffer,
+      data.byteOffset,
+      width * height,
+    );
+    const packed = this.palette.map((color, index) =>
+      color ? packPixel(color[0], color[1], color[2], alphaOf[index]) : 0,
+    );
 
     for (const { y0, y1, lines } of work) {
       data.fill(0, y0 * stride, y1 * stride);
@@ -697,7 +832,29 @@ class Minimap implements PluginValue {
         if (!lineData) continue;
         const top = rowTopDev(line, layout);
         painted++;
-        for (let column = 0; column < columns; column++) {
+        const end = Math.min(lineData.end, columns);
+        if (!atlas) {
+          // Blocks: whole words per pixel, only up to the line's last ink.
+          const rowFrom = Math.max(top, y0);
+          const rowTo = Math.min(top + block, y1);
+          for (let y = rowFrom; y < rowTo; y++) {
+            const base = y * width;
+            for (let column = 0; column < end; column++) {
+              const pixel = packed[lineData.colors[column]];
+              if (!pixel) continue;
+              const alpha = (pixel >>> alphaShift) & 0xff;
+              const x0 = columnX(column, render, dpr);
+              const x1 = Math.min(x0 + cell, width);
+              for (let x = x0; x < x1; x++) {
+                const at = base + x;
+                if (((pixels[at] >>> alphaShift) & 0xff) >= alpha) continue;
+                pixels[at] = pixel;
+              }
+            }
+          }
+          continue;
+        }
+        for (let column = 0; column < end; column++) {
           const index = lineData.colors[column];
           if (!index) continue;
           const color = this.palette[index];
