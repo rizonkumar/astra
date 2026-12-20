@@ -6,6 +6,7 @@ import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { usePathname } from "next/navigation";
 
+import { ConnectionBanner } from "@/components/connection-banner";
 import { SetupRequired } from "@/components/setup-required";
 import { AppearanceController } from "@/components/appearance-controller";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -107,6 +108,7 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <AuthProviders client={convex}>
+      <ConnectionBanner />
       {isSelfGated ? children : <AuthGate>{children}</AuthGate>}
     </AuthProviders>
   );
