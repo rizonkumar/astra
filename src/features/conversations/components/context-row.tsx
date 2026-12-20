@@ -28,7 +28,7 @@ interface ContextRowProps {
 }
 
 const ROW_CHIP =
-  "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring inline-flex h-6 shrink-0 items-center rounded-md text-[12px] leading-none transition-colors duration-(--duration-fast) focus-visible:outline-2";
+  "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring inline-flex h-6 shrink-0 items-center rounded-md text-[12px] pointer-coarse:h-8 leading-none transition-colors duration-(--duration-fast) focus-visible:outline-2";
 
 /**
  * The composer's context row: "@ Add context" first, then a chip per file,
@@ -59,7 +59,9 @@ export const ContextRow = ({
       className={cn(
         ROW_CHIP,
         "border-border border",
-        compactButton ? "w-6 justify-center" : "gap-1 px-1.5",
+        compactButton
+          ? "w-6 justify-center pointer-coarse:w-8"
+          : "gap-1 px-1.5",
         pickerOpen && "bg-muted text-foreground",
       )}
     >
