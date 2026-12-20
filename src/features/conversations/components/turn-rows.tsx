@@ -10,6 +10,7 @@ import {
   InfoIcon,
   MessageCircleQuestionIcon,
   RotateCcwIcon,
+  SettingsIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -281,6 +282,8 @@ export interface ErrorActions {
   onPickModel?: () => void;
   /** Runs the reply again in Ask mode. */
   onAskMode?: () => void;
+  /** Opens the settings section that fixes it (a key, the Ollama URL). */
+  onOpenSettings?: () => void;
 }
 
 /**
@@ -296,6 +299,7 @@ export const ErrorRow = ({
   retrying,
   onPickModel,
   onAskMode,
+  onOpenSettings,
 }: {
   title?: string;
   error: string;
@@ -326,8 +330,20 @@ export const ErrorRow = ({
         )}
         <span className={cn(title && "text-muted-foreground")}>{error}</span>
       </p>
-      {(onRetry || onPickModel || onAskMode) && (
+      {(onRetry || onPickModel || onAskMode || onOpenSettings) && (
         <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenSettings && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onOpenSettings}
+              className="pointer-coarse:h-10"
+            >
+              <SettingsIcon className="size-3.5" />
+              Open settings
+            </Button>
+          )}
           {onRetry && (
             <Button
               type="button"

@@ -179,7 +179,7 @@ describe("resolveModel", () => {
         settings: null,
         modelRef: "openai:gpt-5.5",
       }),
-    ).rejects.toThrow("Add an OpenAI key in Settings → Models.");
+    ).rejects.toThrow("Add an OpenAI key in Settings → Providers.");
     await expect(
       resolveModel({
         userId: "u",
@@ -187,7 +187,7 @@ describe("resolveModel", () => {
         settings: null,
         modelRef: "groq:openai/gpt-oss-120b",
       }),
-    ).rejects.toThrow("Add a Groq key in Settings → Models.");
+    ).rejects.toThrow("Add a Groq key in Settings → Providers.");
   });
 
   it("uses the user's own key over the server's", async () => {

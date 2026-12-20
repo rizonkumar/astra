@@ -66,7 +66,7 @@ export const describeAiError = (
     if (status === 401 || status === 403) {
       return {
         status: 400,
-        message: `${label} rejected the API key. Update it in Settings → Models.`,
+        message: `${label} rejected the API key. Update it in Settings → Providers.`,
       };
     }
     if (status === 429) {

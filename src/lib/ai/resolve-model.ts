@@ -56,7 +56,7 @@ const getUserKey = (settings: ServerAiSettings, provider: ProviderId) => {
     return decryptSecret(stored.encryptedKey);
   } catch {
     throw new AiConfigError(
-      `Your saved ${PROVIDER_CATALOG[provider].label} key can't be read anymore. Add it again in Settings → Models.`,
+      `Your saved ${PROVIDER_CATALOG[provider].label} key can't be read anymore. Add it again in Settings → Providers.`,
       provider,
     );
   }
@@ -179,7 +179,7 @@ export async function resolveModel(opts: {
     );
     if (!allowed) {
       throw new AiConfigError(
-        "This Ollama URL isn't allowed on a hosted server. Use a public URL in Settings → Models.",
+        "This Ollama URL isn't allowed on a hosted server. Use a public URL in Settings → Local models.",
         provider,
       );
     }
@@ -198,7 +198,7 @@ export async function resolveModel(opts: {
   const apiKey = getUserKey(settings, provider) ?? getEnvKey(provider);
   if (!apiKey) {
     throw new AiConfigError(
-      `Add ${/^[aeiou]/i.test(info.label) ? "an" : "a"} ${info.label} key in Settings → Models.`,
+      `Add ${/^[aeiou]/i.test(info.label) ? "an" : "a"} ${info.label} key in Settings → Providers.`,
       provider,
     );
   }

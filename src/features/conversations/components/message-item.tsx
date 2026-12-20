@@ -20,8 +20,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
+import { describeFailureKind } from "../lib/failure-kind";
 import { cleanReplyText } from "../lib/reply-text";
 import { smallModelNotice } from "../lib/run-profile";
 import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
@@ -129,8 +131,17 @@ const describeFailure = (message: Message) => {
       };
     case "no_tools":
       return { error, tone: "error" as const, switchable: true };
-    default:
-      return { error, tone: "error" as const, switchable: false };
+    default: {
+      const hint = describeFailureKind(error);
+      return {
+        title: hint.title,
+        error,
+        tone: "error" as const,
+        switchable: false,
+        pickModel: hint.switchModel,
+        settings: hint.settings,
+      };
+    }
   }
 };
 
@@ -404,8 +415,13 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
             onRetry={canRetry ? () => onRetry(message._id) : undefined}
             retrying={retryingId === message._id}
             onPickModel={
-              canRetry && failure.switchable
+              canRetry && (failure.switchable || failure.pickModel)
                 ? () => setModelPickerOpen(true)
+                : undefined
+            }
+            onOpenSettings={
+              failure.settings
+                ? () => openSettings(failure.settings)
                 : undefined
             }
             onAskMode={
