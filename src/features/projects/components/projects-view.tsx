@@ -30,6 +30,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import {
+  GettingStarted,
+  useGettingStarted,
+} from "@/features/onboarding/components/getting-started";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import {
   TEMPLATE_CATALOG,
@@ -41,6 +45,7 @@ import { StarterStrip } from "@/features/templates/components/starter-gallery";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
 import { useLocalImport } from "../hooks/use-local-import";
+import { useProjects } from "../hooks/use-projects";
 import { scanEntry } from "../lib/local-folder/scan";
 import { DashboardPrompt } from "./dashboard-prompt";
 import { ImportGithubDialog } from "./import-github-dialog";
@@ -84,6 +89,8 @@ export const ProjectsView = () => {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const importer = useLocalImport();
+  const projects = useProjects();
+  const gettingStarted = useGettingStarted(projects?.length);
 
   const dialogProps = (name: DialogName) => ({
     open: openDialog === name,
@@ -195,7 +202,21 @@ export const ProjectsView = () => {
       </header>
 
       <main className="mx-auto flex max-w-5xl flex-col gap-10 px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
+        {gettingStarted.visible && (
+          <GettingStarted
+            onDismiss={gettingStarted.dismiss}
+            onPrompt={() =>
+              document
+                .querySelector<HTMLTextAreaElement>("#start-section textarea")
+                ?.focus()
+            }
+            onTemplate={() => setOpenDialog("new")}
+            onOpenLocal={() => setOpenDialog("local")}
+            onImport={() => setOpenDialog("import")}
+          />
+        )}
         <section
+          id="start-section"
           aria-labelledby="start-heading"
           className="flex flex-col gap-5"
         >
@@ -312,7 +333,10 @@ export const ProjectsView = () => {
           <StarterStrip onPick={openStarter} />
         </section>
 
-        <ProjectsList onOpenLocal={() => setOpenDialog("local")} />
+        <ProjectsList
+          onOpenLocal={() => setOpenDialog("local")}
+          onboarding={gettingStarted.visible !== false}
+        />
       </main>
 
       {dragging ? (

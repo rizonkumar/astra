@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -42,8 +43,9 @@ type Activity = FunctionReturnType<
   typeof api.dashboard.activity
 >[Id<"projects">];
 
-/** Cards shown before "Show all". */
-const COLLAPSED_COUNT = 9;
+/** Cards shown first, then each "Show more" adds a page (3 columns × 6). */
+const FIRST_PAGE = 9;
+const PAGE = 18;
 
 /** Re-renders every minute so relative times stay honest. */
 const useNow = () => {
@@ -197,7 +199,7 @@ const ProjectCard = ({
             )}
             title={line ?? undefined}
           >
-            {line ?? "No agent threads yet"}
+            {line ?? "No threads yet"}
           </span>
         )}
         <time
@@ -236,17 +238,22 @@ const GridSkeleton = () => (
 
 interface ProjectsListProps {
   onOpenLocal: () => void;
+  /** Getting started is on screen (or loading): the zero state stays out of its way. */
+  onboarding: boolean;
 }
 
 /** Recent projects as cards, with search, sort and per-card actions. */
-export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
+export const ProjectsList = ({
+  onOpenLocal,
+  onboarding,
+}: ProjectsListProps) => {
   const projects = useProjects();
   const activity = useQuery(api.dashboard.activity);
   const duplicate = useMutation(api.dashboard.duplicate);
   const now = useNow();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
-  const [showAll, setShowAll] = useState(false);
+  const [limit, setLimit] = useState(FIRST_PAGE);
   const [renaming, setRenaming] = useState<Doc<"projects"> | null>(null);
   const [deleting, setDeleting] = useState<Doc<"projects"> | null>(null);
 
@@ -263,7 +270,8 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
       : matched;
   }, [projects, query, sort]);
 
-  const shown = showAll || query ? visible : visible.slice(0, COLLAPSED_COUNT);
+  const shown = query ? visible : visible.slice(0, limit);
+  const remaining = visible.length - shown.length;
 
   const handleDuplicate = (project: Doc<"projects">) => {
     duplicate({ id: project._id })
@@ -272,25 +280,22 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
   };
 
   if (projects?.length === 0) {
+    // Getting started already offers every way in; say nothing more.
+    if (onboarding) return null;
     return (
-      <section
-        aria-labelledby="projects-heading"
-        className="bg-sidebar flex flex-col items-start gap-3 rounded-lg border px-6 py-8"
-      >
-        <h2
-          id="projects-heading"
-          className="font-display text-lg font-semibold tracking-[-0.02em]"
+      <section aria-label="Projects" className="border-t pt-2">
+        <EmptyState
+          icon={FolderOpenIcon}
+          title="No projects yet"
+          action={
+            <Button variant="outline" size="sm" onClick={onOpenLocal}>
+              <FolderOpenIcon />
+              Open a folder
+            </Button>
+          }
         >
-          No projects yet
-        </h2>
-        <p className="text-muted-foreground max-w-md text-sm leading-relaxed">
-          Describe an app above, pick a starter, or bring code you already have
-          from a folder on this computer.
-        </p>
-        <Button variant="outline" size="sm" onClick={onOpenLocal}>
-          <FolderOpenIcon />
-          Open local folder
-        </Button>
+          Describe an app above, pick a starter, or open code you already have.
+        </EmptyState>
       </section>
     );
   }
@@ -360,9 +365,17 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
       {projects === undefined ? (
         <GridSkeleton />
       ) : shown.length === 0 ? (
-        <p className="text-muted-foreground py-6 text-sm">
+        <EmptyState
+          icon={SearchIcon}
+          className="py-8"
+          action={
+            <Button variant="ghost" size="sm" onClick={() => setQuery("")}>
+              Clear filter
+            </Button>
+          }
+        >
           No projects match “{query.trim()}”.
-        </p>
+        </EmptyState>
       ) : (
         <ul className={GRID}>
           {shown.map((project) => (
@@ -378,15 +391,27 @@ export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
           ))}
         </ul>
       )}
-      {!query && !showAll && visible.length > COLLAPSED_COUNT ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground self-start"
-          onClick={() => setShowAll(true)}
-        >
-          Show all {visible.length}
-        </Button>
+      {!query && remaining > 0 ? (
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => setLimit((current) => current + PAGE)}
+          >
+            Show {Math.min(PAGE, remaining)} more
+          </Button>
+          {remaining > PAGE ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-faint-foreground hover:text-foreground"
+              onClick={() => setLimit(visible.length)}
+            >
+              Show all {visible.length}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
 
       <RenameProjectDialog

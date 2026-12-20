@@ -1,7 +1,9 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { MoonIcon, SunIcon } from "lucide-react";
+import { CompassIcon, MoonIcon, SunIcon } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -13,15 +15,32 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useReopenGettingStarted } from "@/features/onboarding/components/getting-started";
 import { toggleColorScheme } from "@/features/settings/store/use-appearance";
 import { useColorScheme } from "@/lib/appearance/runtime";
 
 import { DEV_USER } from "../lib/dev-auth-shared";
 import { isDevAuthEnabled } from "../lib/public-env";
 
+/** Reopens the dashboard's Getting started steps and goes there. */
+const useOpenGettingStarted = () => {
+  const reopen = useReopenGettingStarted();
+  const router = useRouter();
+  const pathname = usePathname();
+  return () => {
+    reopen()
+      .then(() => {
+        if (pathname !== "/") router.push("/");
+        else window.scrollTo({ top: 0, behavior: "smooth" });
+      })
+      .catch(() => toast.error("Couldn't open Getting started."));
+  };
+};
+
 /** DEV-ONLY stand-in for Clerk's `UserButton` in local mode. */
 const LocalUserMenu = () => {
   const isLight = useColorScheme() === "light";
+  const openGettingStarted = useOpenGettingStarted();
 
   return (
     <DropdownMenu>
@@ -61,10 +80,30 @@ const LocalUserMenu = () => {
           {isLight ? <MoonIcon /> : <SunIcon />}
           {isLight ? "Dark theme" : "Light theme"}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openGettingStarted}>
+          <CompassIcon />
+          Getting started
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 };
 
+/** Clerk's account menu with Getting started added. */
+const ClerkUserMenu = () => {
+  const openGettingStarted = useOpenGettingStarted();
+  return (
+    <UserButton>
+      <UserButton.MenuItems>
+        <UserButton.Action
+          label="Getting started"
+          labelIcon={<CompassIcon className="size-4" />}
+          onClick={openGettingStarted}
+        />
+      </UserButton.MenuItems>
+    </UserButton>
+  );
+};
+
 /** The account menu: Clerk's `UserButton`, or a local menu in dev-auth mode. */
-export const UserMenu = isDevAuthEnabled ? LocalUserMenu : UserButton;
+export const UserMenu = isDevAuthEnabled ? LocalUserMenu : ClerkUserMenu;
