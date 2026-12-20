@@ -13,10 +13,34 @@ interface ErrorPageProps {
   reset: () => void;
 }
 
+/**
+ * A link with a malformed id (a typo, a truncated paste) fails Convex's
+ * argument validation before any lookup: that's a missing page, not a crash.
+ */
+const isBadIdError = (error: Error) =>
+  /ArgumentValidationError|Value does not match validator|Invalid ID/i.test(
+    error.message,
+  ) && /v\.id\(/.test(error.message);
+
 const ErrorPage = ({ error, reset }: ErrorPageProps) => {
+  const badId = isBadIdError(error);
   useEffect(() => {
-    Sentry.captureException(error);
-  }, [error]);
+    if (!badId) Sentry.captureException(error);
+  }, [error, badId]);
+
+  if (badId) {
+    return (
+      <StatusScreen
+        code="404"
+        title="Page not found"
+        description="This link points to a project or thread that doesn't exist. Check the address, or open it from your projects."
+      >
+        <Button asChild>
+          <Link href={DASHBOARD_HREF}>Back to projects</Link>
+        </Button>
+      </StatusScreen>
+    );
+  }
 
   return (
     <StatusScreen
