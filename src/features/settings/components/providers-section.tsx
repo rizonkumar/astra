@@ -3,6 +3,7 @@
 import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowLeftIcon,
+  ChevronRightIcon,
   CheckIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
@@ -20,6 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useIsNarrow } from "@/hooks/use-is-narrow";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   PROVIDER_LIST,
@@ -191,11 +193,14 @@ const ProviderListRow = ({
   data,
   selected,
   onSelect,
+  opensPage = false,
 }: {
   provider: ProviderInfo;
   data: AvailableModelsResponse | null;
   selected: boolean;
   onSelect: () => void;
+  /** List-then-detail layout: a chevron says the row opens a page. */
+  opensPage?: boolean;
 }) => {
   const enabled = useModelPreferences(
     (state) => !state.disabledProviders.includes(provider.id),
@@ -244,6 +249,12 @@ const ProviderListRow = ({
         </span>
       </button>
       <PickerSwitch provider={provider} usable={usable} className="relative" />
+      {opensPage && (
+        <ChevronRightIcon
+          aria-hidden
+          className="text-faint-foreground -mr-1 size-4 shrink-0 stroke-[1.5]"
+        />
+      )}
     </li>
   );
 };
@@ -678,6 +689,10 @@ const DetailSkeleton = () => (
 export const ProvidersSection = () => {
   const { data, error, refresh, isLoading } = useAvailableModels();
   const isMobile = useIsMobile();
+  // Below ~40rem of its own width the list and detail don't fit side by side,
+  // so it works like on a phone: the list, then one provider with a back link.
+  const [layoutRef, isNarrow] = useIsNarrow<HTMLDivElement>(640);
+  const compact = isMobile || isNarrow;
   const [picked, setSelected] = useState<ProviderId | null>(null);
   const [deployTarget, setDeployTarget] = useState<DeployTargetId | null>(null);
   // Until one is picked, open the first provider that works.
@@ -690,11 +705,11 @@ export const ProvidersSection = () => {
     PROVIDER_LIST.find((entry) => entry.id === selected) ?? PROVIDER_LIST[0];
   const ready = data?.providers.filter((entry) => entry.available).length ?? 0;
 
-  const showList = !isMobile || !mobileDetail;
-  const showDetail = !isMobile || mobileDetail;
+  const showList = !compact || !mobileDetail;
+  const showDetail = !compact || mobileDetail;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={layoutRef} className="flex flex-col gap-4">
       <div className="flex min-h-7 items-center justify-between gap-3">
         <p className="text-muted-foreground text-[13px] tabular-nums">
           {data ? (
@@ -736,11 +751,17 @@ export const ProvidersSection = () => {
         </div>
       )}
 
-      <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
+      <div
+        className={cn(
+          "grid gap-5",
+          !compact &&
+            "grid-cols-[14rem_minmax(0,1fr)] gap-6 xl:grid-cols-[15rem_minmax(0,1fr)]",
+        )}
+      >
         {showList && (
           <nav
             aria-label="Providers"
-            className="min-w-0 md:sticky md:top-0 md:self-start"
+            className={cn("min-w-0", !compact && "sticky top-0 self-start")}
           >
             <ul className="flex flex-col gap-0.5">
               {PROVIDER_LIST.map((entry) => (
@@ -749,8 +770,9 @@ export const ProvidersSection = () => {
                   provider={entry}
                   data={data}
                   selected={
-                    !isMobile && !deployTarget && entry.id === provider.id
+                    !compact && !deployTarget && entry.id === provider.id
                   }
+                  opensPage={compact}
                   onSelect={() => {
                     setSelected(entry.id);
                     setDeployTarget(null);
@@ -759,7 +781,7 @@ export const ProvidersSection = () => {
                 />
               ))}
               <DeployTargetRows
-                selected={isMobile ? null : deployTarget}
+                selected={compact ? null : deployTarget}
                 onSelect={(target) => {
                   setDeployTarget(target);
                   setMobileDetail(true);
@@ -770,7 +792,7 @@ export const ProvidersSection = () => {
         )}
         {showDetail && (
           <div className="flex min-w-0 flex-col gap-3">
-            {isMobile && (
+            {compact && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

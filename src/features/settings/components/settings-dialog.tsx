@@ -431,7 +431,7 @@ const SectionBody = ({
         {header}
         <div
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-10 md:px-8 md:pt-5"
+          className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-10 md:px-8 md:pt-5 xl:px-10"
         >
           <p className="text-muted-foreground mb-5 text-[13px]">
             {current.description}
@@ -567,11 +567,11 @@ export const SettingsDialog = () => {
       <DialogContent
         showCloseButton={false}
         onEscapeKeyDown={keepOpenWhileClearingSearch}
-        className="bg-background flex h-[min(680px,88dvh)] gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        className="bg-background flex h-[min(860px,calc(100dvh-4rem))] w-[calc(100vw-4rem)] max-w-300 gap-0 overflow-hidden p-0 sm:max-w-300"
       >
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <DialogDescription className="sr-only">{DESCRIPTION}</DialogDescription>
-        <aside className="bg-sidebar flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r p-3">
+        <aside className="bg-sidebar flex w-52 shrink-0 flex-col gap-4 overflow-y-auto border-r p-3 lg:w-60">
           <NavSearch value={query} onChange={setQuery} />
           <SectionNav query={query} />
           <JumpToMatch query={query} />

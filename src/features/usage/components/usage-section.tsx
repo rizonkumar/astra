@@ -140,7 +140,7 @@ const Tile = ({
 const Tiles = ({ totals }: { totals: Summary["totals"] }) => {
   const localShare = totals.runs ? totals.localRuns / totals.runs : 0;
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
       <Tile
         label="Total cost"
         value={formatCost(totals.costUsd)}
@@ -716,7 +716,7 @@ const BudgetGroup = ({ today }: { today: string }) => {
 
 const LoadingState = () => (
   <div aria-busy aria-label="Loading usage" className="flex flex-col gap-6">
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
       {Array.from({ length: 4 }, (_, i) => (
         <div
           key={i}
