@@ -152,3 +152,29 @@ export const stripCodeFences = (text: string) => {
   const match = /^\s*```[\w+.-]*\n([\s\S]*?)\n?```\s*$/.exec(text);
   return match ? match[1] : text;
 };
+
+/** Section tags the completion prompts wrap context in. */
+const PROMPT_TAGS = [
+  "file_name",
+  "previous_lines",
+  "current_line",
+  "before_cursor",
+  "after_cursor",
+  "next_lines",
+  "selected_code",
+  "instruction",
+];
+const LEADING_TAG = new RegExp(`^\\s*<(?:${PROMPT_TAGS.join("|")})>\\n?`);
+const LEAKED_TAG = new RegExp(`</?(?:${PROMPT_TAGS.join("|")})>`);
+
+/**
+ * Code from a completion model, without code fences or prompt markup it
+ * echoed back. Small models sometimes wrap the answer in a section tag or
+ * run on into the next section ("</after_cursor>"); everything from the
+ * first leaked tag on is prompt, not code.
+ */
+export const cleanModelCode = (text: string) => {
+  const unwrapped = stripCodeFences(text).replace(LEADING_TAG, "");
+  const leak = LEAKED_TAG.exec(unwrapped);
+  return leak ? unwrapped.slice(0, leak.index).replace(/\n$/, "") : unwrapped;
+};
