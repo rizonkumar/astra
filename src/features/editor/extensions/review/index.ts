@@ -1,9 +1,9 @@
 /**
- * Inline review of an agent's edits, like Cursor: the editor's text is
- * diffed against the reviewed content ("base": the file before the run plus
- * every hunk already kept). Added lines are tinted with the diff tokens,
- * removed lines show as a block above them, and each hunk carries a small
- * Undo / Keep bar.
+ * Inline review of an agent's edits, like Cursor. The run's hunks (the file
+ * before the run → as the run left it) are placed in the editor's text as it
+ * is now, so edits made after the run never show as the agent's. Added lines
+ * are tinted with the diff tokens, removed lines show as a block above them,
+ * and each open hunk carries a small Undo / Keep bar.
  *
  * Keys while a file has changes to review:
  *   ⌘⇧↵ / Ctrl+Shift+Enter       keep the current hunk
@@ -13,8 +13,9 @@
  * (⌘Y / ⌘N are taken by the browser: ⌘N opens a window and can't be caught,
  * Ctrl+Y is redo on Windows and Linux.)
  *
- * Undo edits the document (one undoable change, saved by autosave); Keep
- * only moves the base. The owner persists both through `ReviewHandlers`.
+ * Undo edits the document (one undoable change, saved by autosave), so ⌘Z
+ * brings the hunk back and the counts follow the text. Keep only marks the
+ * hunk. The owner persists both through `ReviewHandlers`.
  */
 import {
   EditorSelection,
@@ -36,12 +37,13 @@ import {
 } from "@codemirror/view";
 
 import {
-  diffLines,
-  spliceLines,
-  splitLines,
-  toHunks,
-  type DiffHunk,
-} from "@/lib/diff";
+  countHunks,
+  EDITED_MESSAGE,
+  isOpen,
+  locateHunks,
+  runHunks,
+  type AgentHunk,
+} from "@/lib/review";
 
 import { h, isApplePlatform } from "../dom";
 
@@ -50,71 +52,102 @@ export interface ReviewSummary {
   count: number;
   /** 0-based index of the hunk at or after the cursor (-1 when none). */
   active: number;
+  kept: number;
+  undone: number;
 }
 
 export interface ReviewHandlers {
-  /** A hunk was kept; persist the new base. */
-  keep: (hunk: DiffHunk) => void;
-  /** `count` hunks were undone in the document; persist after the save. */
-  undone: (count: number) => void;
-  /** Hunk count or the current hunk changed. */
+  /** A hunk was kept; persist it. */
+  keep: (hunkId: number) => void;
+  /** Hunks were undone in the document; persist after the save. */
+  undone: () => void;
+  /** An action could not run; tell the user why. */
+  blocked: (message: string) => void;
+  /** Hunk counts or the current hunk changed. */
   summary: (summary: ReviewSummary) => void;
 }
 
-/** Sets (or with null clears) the reviewed content to diff against. */
-export const setReviewBase = StateEffect.define<string | null>();
-
-interface ReviewState {
-  base: string | null;
-  hunks: DiffHunk[];
+/** What to review: the file before the run, as the run left it, and kept hunk ids. */
+export interface ReviewSource {
+  before: string;
+  final: string;
+  keptIds: readonly number[];
 }
 
-const EMPTY: ReviewState = { base: null, hunks: [] };
+/** Sets (or with null clears) the run under review. */
+export const setReview = StateEffect.define<ReviewSource | null>();
+
+interface ReviewState {
+  source: ReviewSource | null;
+  /** The run's hunks, computed once per source. */
+  run: ReturnType<typeof runHunks>;
+  /** Every run hunk placed in the text now. */
+  all: AgentHunk[];
+  /** The ones still to review, in document order. */
+  hunks: AgentHunk[];
+}
+
+const EMPTY: ReviewState = { source: null, run: [], all: [], hunks: [] };
 
 /** Above this many characters a file is not diffed on every keystroke. */
 const MAX_REVIEW_CHARS = 400_000;
 
-const computeHunks = (base: string, doc: Text) =>
-  base.length + doc.length > MAX_REVIEW_CHARS
-    ? []
-    : toHunks(diffLines(splitLines(base), splitLines(doc.toString())));
+const place = (
+  source: ReviewSource,
+  run: ReviewState["run"],
+  doc: Text,
+): ReviewState => {
+  if (
+    source.before.length + source.final.length + doc.length >
+    MAX_REVIEW_CHARS
+  ) {
+    return { source, run: [], all: [], hunks: [] };
+  }
+  const all = locateHunks(run, source.final, doc.toString(), source.keptIds);
+  return { source, run, all, hunks: all.filter(isOpen) };
+};
 
 const reviewField = StateField.define<ReviewState>({
   create: () => EMPTY,
   update(value, tr) {
-    let base = value.base;
+    let source = value.source;
     for (const effect of tr.effects) {
-      if (effect.is(setReviewBase)) base = effect.value;
+      if (effect.is(setReview)) source = effect.value;
     }
-    if (base === null) return base === value.base ? value : EMPTY;
-    if (base === value.base && !tr.docChanged) return value;
-    return { base, hunks: computeHunks(base, tr.state.doc) };
+    if (source === null) return source === value.source ? value : EMPTY;
+    if (source === value.source && !tr.docChanged) return value;
+    const run =
+      source.before === value.source?.before &&
+      source.final === value.source?.final
+        ? value.run
+        : runHunks(source.before, source.final);
+    return place(source, run, tr.state.doc);
   },
 });
 
 /* ───────────────────────────── geometry ───────────────────────────── */
 
-/** Document range of a hunk's added lines (empty at the deletion point). */
-const hunkRange = (doc: Text, hunk: DiffHunk) => {
-  if (hunk.newLines.length > 0) {
+/** Document range of a hunk's lines now (empty at a deletion point). */
+const hunkRange = (doc: Text, hunk: AgentHunk) => {
+  if (hunk.current.length > 0) {
     return {
-      from: doc.line(hunk.newStart + 1).from,
-      to: doc.line(hunk.newStart + hunk.newLines.length).to,
+      from: doc.line(hunk.at + 1).from,
+      to: doc.line(hunk.at + hunk.current.length).to,
     };
   }
   const at =
-    hunk.newStart < doc.lines && doc.length > 0
-      ? doc.line(hunk.newStart + 1).from
+    hunk.at < doc.lines && doc.length > 0
+      ? doc.line(hunk.at + 1).from
       : doc.length;
   return { from: at, to: at };
 };
 
 /** The hunk the cursor is in, else the next one after it, else the last. */
-const activeIndex = (state: EditorState, hunks: DiffHunk[]) => {
+const activeIndex = (state: EditorState, hunks: AgentHunk[]) => {
   if (hunks.length === 0) return -1;
   const line = state.doc.lineAt(state.selection.main.head).number - 1;
   const index = hunks.findIndex(
-    (hunk) => line < hunk.newStart + Math.max(1, hunk.newLines.length),
+    (hunk) => line < hunk.at + Math.max(1, hunk.current.length),
   );
   return index === -1 ? hunks.length - 1 : index;
 };
@@ -129,20 +162,22 @@ const handlersField = StateField.define<{ current: ReviewHandlers | null }>({
 const handlersOf = (state: EditorState) =>
   state.field(handlersField, false)?.current ?? null;
 
-/** The change that puts a hunk's base lines back in the document. */
-const undoChange = (doc: Text, hunk: DiffHunk) => {
-  const old = hunk.oldLines.join("\n");
-  if (hunk.newLines.length > 0) {
+/** The change that puts a hunk's lines back as they were before the run. */
+const undoChange = (state: EditorState, hunk: AgentHunk) => {
+  // The editor's text always uses LF; the save puts the file's own back.
+  const { doc } = state;
+  const old = hunk.before.join("\n");
+  if (hunk.current.length > 0) {
     let { from, to } = hunkRange(doc, hunk);
-    if (hunk.oldLines.length > 0) return { from, to, insert: old };
+    if (hunk.before.length > 0) return { from, to, insert: old };
     // Only added lines: remove them with one of their line breaks.
     if (to < doc.length) to += 1;
     else if (from > 0) from -= 1;
     return { from, to, insert: "" };
   }
   if (doc.length === 0) return { from: 0, insert: old };
-  if (hunk.newStart < doc.lines) {
-    return { from: doc.line(hunk.newStart + 1).from, insert: `${old}\n` };
+  if (hunk.at < doc.lines) {
+    return { from: doc.line(hunk.at + 1).from, insert: `${old}\n` };
   }
   return { from: doc.length, insert: `\n${old}` };
 };
@@ -156,42 +191,49 @@ const hunkAt = (state: EditorState, index?: number) => {
 export const undoHunk = (view: EditorView, index?: number) => {
   const hunk = hunkAt(view.state, index);
   if (!hunk) return false;
+  if (hunk.state === "edited") {
+    handlersOf(view.state)?.blocked(EDITED_MESSAGE);
+    return true;
+  }
   view.dispatch({
-    changes: undoChange(view.state.doc, hunk),
+    changes: undoChange(view.state, hunk),
     userEvent: "review.undo",
     scrollIntoView: true,
   });
-  handlersOf(view.state)?.undone(1);
+  handlersOf(view.state)?.undone();
   return true;
 };
 
 /** Keeps one hunk (the current one by default). */
 export const keepHunk = (view: EditorView, index?: number) => {
   const hunk = hunkAt(view.state, index);
-  const { base } = view.state.field(reviewField);
-  if (!hunk || base === null) return false;
-  const next = spliceLines(
-    splitLines(base),
-    hunk.oldStart,
-    hunk.oldLines,
-    hunk.newLines,
-  );
-  if (!next) return false;
-  view.dispatch({ effects: setReviewBase.of(next.join("\n")) });
-  handlersOf(view.state)?.keep(hunk);
+  const { source } = view.state.field(reviewField);
+  if (!hunk || !source) return false;
+  view.dispatch({
+    effects: setReview.of({
+      ...source,
+      keptIds: [...source.keptIds, hunk.id],
+    }),
+  });
+  handlersOf(view.state)?.keep(hunk.id);
   return true;
 };
 
-/** Undoes every hunk in the file at once (one undoable change). */
+/**
+ * Undoes every open hunk at once (one undoable change). Hunks the user
+ * edited since the run stay; returns how many were undone.
+ */
 export const undoAllHunks = (view: EditorView) => {
-  const { base, hunks } = view.state.field(reviewField);
-  if (base === null || hunks.length === 0) return false;
-  view.dispatch({
-    changes: { from: 0, to: view.state.doc.length, insert: base },
-    userEvent: "review.undo",
-  });
-  handlersOf(view.state)?.undone(hunks.length);
-  return true;
+  const { hunks } = view.state.field(reviewField);
+  const pending = hunks.filter((hunk) => hunk.state === "pending");
+  if (pending.length > 0) {
+    view.dispatch({
+      changes: pending.map((hunk) => undoChange(view.state, hunk)),
+      userEvent: "review.undo",
+    });
+    handlersOf(view.state)?.undone();
+  }
+  return { undone: pending.length, edited: hunks.length - pending.length };
 };
 
 /** Moves the cursor to the next (1) or previous (-1) hunk, wrapping. */
@@ -201,9 +243,9 @@ export const gotoHunk = (view: EditorView, direction: 1 | -1) => {
   const line = view.state.doc.lineAt(view.state.selection.main.head).number - 1;
   const target =
     direction === 1
-      ? (hunks.find((hunk) => hunk.newStart > line) ?? hunks[0])
+      ? (hunks.find((hunk) => hunk.at > line) ?? hunks[0])
       : (hunks.findLast(
-          (hunk) => hunk.newStart + Math.max(1, hunk.newLines.length) <= line,
+          (hunk) => hunk.at + Math.max(1, hunk.current.length) <= line,
         ) ?? hunks[hunks.length - 1]);
   const { from } = hunkRange(view.state.doc, target);
   view.dispatch({
@@ -252,11 +294,17 @@ class HunkBar extends WidgetType {
   constructor(
     readonly index: number,
     readonly active: boolean,
+    /** The user changed these lines since the run: Undo explains why not. */
+    readonly edited: boolean,
   ) {
     super();
   }
   eq(other: HunkBar) {
-    return other.index === this.index && other.active === this.active;
+    return (
+      other.index === this.index &&
+      other.active === this.active &&
+      other.edited === this.edited
+    );
   }
   toDOM(view: EditorView) {
     const apple = isApplePlatform();
@@ -271,7 +319,11 @@ class HunkBar extends WidgetType {
         {
           type: "button",
           className: `cm-review-button ${className}`,
-          title: `${label} this change (${keys.join(apple ? "" : "+")})`,
+          title:
+            label === "Undo" && this.edited
+              ? "You edited these lines; undo them by hand"
+              : `${label} this change (${keys.join(apple ? "" : "+")})`,
+          ...(label === "Undo" && this.edited && { ariaDisabled: "true" }),
           onmousedown: (event: MouseEvent) => event.preventDefault(),
           onclick: run,
         },
@@ -315,43 +367,43 @@ const buildDecorations = (state: EditorState): DecorationSet => {
   const active = activeIndex(state, hunks);
   const ranges: Range<Decoration>[] = [];
 
-  for (const hunk of hunks) {
+  hunks.forEach((hunk, index) => {
     const { from, to } = hunkRange(doc, hunk);
-    const atEnd = hunk.newLines.length === 0 && from === doc.length;
-    if (hunk.oldLines.length > 0) {
+    const atEnd = hunk.current.length === 0 && from === doc.length;
+    if (hunk.before.length > 0) {
       ranges.push(
         Decoration.widget({
-          widget: new RemovedLines(hunk.oldLines),
+          widget: new RemovedLines(hunk.before),
           block: true,
           side: atEnd ? 1 : -2,
         }).range(from),
       );
     }
-    for (let i = 0; i < hunk.newLines.length; i++) {
+    for (let i = 0; i < hunk.current.length; i++) {
       ranges.push(
         Decoration.line({ class: "cm-review-added" }).range(
-          doc.line(hunk.newStart + 1 + i).from,
+          doc.line(hunk.at + 1 + i).from,
         ),
       );
     }
     // The bar sits before the line after the hunk rather than after the
     // hunk's last line: a block widget right after the line being typed in
     // makes CodeMirror drop that line's break when it reads the edit.
-    const lastLine = hunk.newStart + hunk.newLines.length;
+    const lastLine = hunk.at + hunk.current.length;
     const barAt =
-      hunk.newLines.length === 0
+      hunk.current.length === 0
         ? { pos: from, side: atEnd ? 2 : -1 }
         : lastLine < doc.lines
           ? { pos: doc.line(lastLine + 1).from, side: -1 }
           : { pos: to, side: 1 };
     ranges.push(
       Decoration.widget({
-        widget: new HunkBar(hunk.index, hunk.index === active),
+        widget: new HunkBar(index, index === active, hunk.state === "edited"),
         block: true,
         side: barAt.side,
       }).range(barAt.pos),
     );
-  }
+  });
   return Decoration.set(ranges, true);
 };
 
@@ -381,16 +433,19 @@ const decorationsField = StateField.define<DecorationSet>({
 const summaryPlugin = ViewPlugin.define((view) => {
   let last = "";
   const report = () => {
-    const { base, hunks } = view.state.field(reviewField);
-    if (base === null) {
+    const { source, all, hunks } = view.state.field(reviewField);
+    if (source === null) {
       last = "";
       return;
     }
+    const { kept, undone } = countHunks(all);
     const summary = {
       count: hunks.length,
       active: activeIndex(view.state, hunks),
+      kept,
+      undone,
     };
-    const key = `${summary.count}:${summary.active}`;
+    const key = `${summary.count}:${summary.active}:${kept}:${undone}`;
     if (key === last) return;
     last = key;
     // Not during an update: the owner sets React state.
@@ -488,6 +543,10 @@ const reviewTheme = EditorView.baseTheme({
     outline: "none",
   },
   ".cm-review-button:hover": { backgroundColor: "var(--muted)" },
+  ".cm-review-button[aria-disabled=true]": {
+    color: "var(--muted-foreground)",
+    cursor: "not-allowed",
+  },
   ".cm-review-keep": {
     backgroundColor: "var(--primary)",
     color: "var(--primary-foreground)",

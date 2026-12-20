@@ -18,9 +18,14 @@ import {
   splitLines,
   toHunks,
   toRows,
-  type DiffHunk,
   type DiffLine,
 } from "@/lib/diff";
+import {
+  countHunks,
+  EDITED_MESSAGE,
+  locateHunks,
+  type AgentHunk,
+} from "@/lib/review";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -40,7 +45,9 @@ const ROW_LIMIT = 1500;
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
 
-/** Undo / Keep for one hunk, under its last line. */
+const STATE_LABEL = { kept: "Kept", undone: "Undone" } as const;
+
+/** Undo / Keep for one hunk under its last line, or what was decided. */
 const HunkActions = ({
   hunk,
   total,
@@ -48,62 +55,83 @@ const HunkActions = ({
   disabled,
   onAction,
 }: {
-  hunk: DiffHunk;
+  hunk: AgentHunk;
   total: number;
   busy: "keep" | "undo" | null;
   disabled: boolean;
   onAction: (action: "keep" | "undo") => void;
-}) => (
-  <div
-    role="row"
-    className="bg-background/60 flex items-center gap-1 border-y px-2 py-1 font-sans"
-  >
-    <span
-      role="cell"
-      className="text-faint-foreground min-w-0 flex-1 truncate text-[11px] tabular-nums"
+}) => {
+  const edited = hunk.state === "edited";
+  return (
+    <div
+      role="row"
+      className="bg-background/60 flex items-center gap-1 border-y px-2 py-1 font-sans"
     >
-      Change {hunk.index + 1} of {total}
-    </span>
-    <span role="cell" className="flex shrink-0 items-center gap-1">
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        disabled={disabled}
-        aria-label={`Undo change ${hunk.index + 1}`}
-        onClick={() => onAction("undo")}
-        className="pointer-coarse:h-10"
+      <span
+        role="cell"
+        className="text-faint-foreground min-w-0 flex-1 truncate text-[11px] tabular-nums"
+        title={edited ? EDITED_MESSAGE : undefined}
       >
-        {busy === "undo" ? (
-          <LoaderCircleIcon className="size-3.5 animate-spin" />
-        ) : (
-          <Undo2Icon className="size-3.5" />
-        )}
-        Undo
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="xs"
-        disabled={disabled}
-        aria-label={`Keep change ${hunk.index + 1}`}
-        onClick={() => onAction("keep")}
-        className="pointer-coarse:h-10"
-      >
-        {busy === "keep" ? (
-          <LoaderCircleIcon className="size-3.5 animate-spin" />
-        ) : (
-          <CheckIcon className="size-3.5" />
-        )}
-        Keep
-      </Button>
-    </span>
-  </div>
-);
+        Change {hunk.id + 1} of {total}
+        {edited && " · you edited these lines"}
+      </span>
+      {hunk.state === "kept" || hunk.state === "undone" ? (
+        <span
+          role="cell"
+          className="text-muted-foreground flex h-6 shrink-0 items-center gap-1 px-2 text-[11.5px]"
+        >
+          {hunk.state === "kept" ? (
+            <CheckIcon className="size-3.5" aria-hidden />
+          ) : (
+            <Undo2Icon className="size-3.5" aria-hidden />
+          )}
+          {STATE_LABEL[hunk.state]}
+        </span>
+      ) : (
+        <span role="cell" className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={disabled || edited}
+            title={edited ? EDITED_MESSAGE : undefined}
+            aria-label={`Undo change ${hunk.id + 1}`}
+            onClick={() => onAction("undo")}
+            className="pointer-coarse:h-10"
+          >
+            {busy === "undo" ? (
+              <LoaderCircleIcon className="size-3.5 animate-spin" />
+            ) : (
+              <Undo2Icon className="size-3.5" />
+            )}
+            Undo
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            disabled={disabled}
+            aria-label={`Keep change ${hunk.id + 1}`}
+            onClick={() => onAction("keep")}
+            className="pointer-coarse:h-10"
+          >
+            {busy === "keep" ? (
+              <LoaderCircleIcon className="size-3.5 animate-spin" />
+            ) : (
+              <CheckIcon className="size-3.5" />
+            )}
+            Keep
+          </Button>
+        </span>
+      )}
+    </div>
+  );
+};
 
 /**
- * Unified diff of one changed file: the snapshot taken before the run vs. the
- * file now. Agent-added lines use the tide accent (AI-authored).
+ * Unified diff of one changed file: before the run vs. as the run left it,
+ * so edits made since are not shown as the agent's. While the file is being
+ * reviewed each change carries Undo / Keep, or what was decided.
  */
 export const DiffView = ({
   checkpointId,
@@ -124,42 +152,47 @@ export const DiffView = ({
     action: "keep" | "undo";
   } | null>(null);
 
-  // Pending files show what is left to review (from the reviewed content);
-  // reviewed ones show the whole change the run made.
-  const reviewing =
-    diff?.status === "pending" && diff.after !== undefined && !diff.truncated;
   const lines = useMemo(
     () =>
-      diff
-        ? diffLines(
-            splitLines(reviewing ? diff.base : diff.before),
-            splitLines(diff.after),
-          )
-        : [],
-    [diff, reviewing],
+      diff ? diffLines(splitLines(diff.before), splitLines(diff.final)) : [],
+    [diff],
   );
   const rows = useMemo(() => toRows(lines), [lines]);
   const stats = useMemo(() => diffStats(lines), [lines]);
+  // The run's hunks placed in the file now, while it is being reviewed.
+  const reviewing =
+    diff?.status === "pending" &&
+    diff.final !== undefined &&
+    diff.after !== undefined &&
+    !diff.truncated;
+  const runHunks = useMemo(() => toHunks(lines), [lines]);
   const hunks = useMemo(
-    () => (reviewing ? toHunks(lines) : []),
-    [lines, reviewing],
+    () =>
+      reviewing
+        ? locateHunks(
+            runHunks,
+            diff.final ?? "",
+            diff.after ?? "",
+            diff.keptIds,
+          )
+        : [],
+    [reviewing, runHunks, diff],
   );
   /** The hunk whose last line each row is, for placing its actions. */
   const hunkEnds = useMemo(() => {
-    const ends = new Map<DiffLine, DiffHunk>();
-    for (const hunk of hunks) ends.set(lines[hunk.lastRow], hunk);
+    const ends = new Map<DiffLine, AgentHunk>();
+    hunks.forEach((hunk, index) =>
+      ends.set(lines[runHunks[index].lastRow], hunk),
+    );
     return ends;
-  }, [hunks, lines]);
+  }, [hunks, runHunks, lines]);
+  const counts = reviewing
+    ? countHunks(hunks)
+    : { pending: 0, kept: diff?.kept ?? 0, undone: diff?.undone ?? 0 };
 
-  const act = (hunk: DiffHunk, action: "keep" | "undo") => {
-    setBusy({ index: hunk.index, action });
-    const args = {
-      checkpointId,
-      oldStart: hunk.oldStart,
-      oldLines: hunk.oldLines,
-      newStart: hunk.newStart,
-      newLines: hunk.newLines,
-    };
+  const act = (hunk: AgentHunk, action: "keep" | "undo") => {
+    setBusy({ index: hunk.id, action });
+    const args = { checkpointId, hunkId: hunk.id };
     (action === "keep" ? keepHunk(args) : undoHunk(args))
       .catch((error: unknown) => toast.error(errorText(error)))
       .finally(() => setBusy(null));
@@ -190,11 +223,11 @@ export const DiffView = ({
         >
           {diff.path}
         </span>
-        {reviewing && (diff.kept > 0 || diff.undone > 0) && (
+        {(counts.kept > 0 || counts.undone > 0) && (
           <span className="text-faint-foreground shrink-0 text-[11px] tabular-nums max-sm:hidden">
             {[
-              diff.kept > 0 && `${diff.kept} kept`,
-              diff.undone > 0 && `${diff.undone} undone`,
+              counts.kept > 0 && `${counts.kept} kept`,
+              counts.undone > 0 && `${counts.undone} undone`,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -225,11 +258,9 @@ export const DiffView = ({
 
       {rows.length === 0 ? (
         <p className="text-muted-foreground p-3 text-[13px]">
-          {diff.before === undefined && diff.after === undefined
+          {diff.before === undefined && diff.final === undefined
             ? "This file no longer exists."
-            : reviewing
-              ? "Every change in this file has been reviewed."
-              : "No differences."}
+            : "The agent left this file as it found it."}
         </p>
       ) : (
         <div
@@ -292,7 +323,7 @@ export const DiffView = ({
                     hunk={hunkEnds.get(row.line)!}
                     total={hunks.length}
                     busy={
-                      busy?.index === hunkEnds.get(row.line)!.index
+                      busy?.index === hunkEnds.get(row.line)!.id
                         ? busy.action
                         : null
                     }

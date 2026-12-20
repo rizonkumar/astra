@@ -1,16 +1,21 @@
 /**
  * Review and undo for agent runs. Each run's checkpoints hold every path it
- * touched as it was before the run; the current file is the "after" side.
+ * touched as it was before the run and as the run left it; the run's hunks
+ * are the difference between the two (see `src/lib/review.ts`).
  */
 import { ConvexError, v } from "convex/values";
 
+import { diffLines, diffStats, splitLines } from "../src/lib/diff";
 import {
-  diffLines,
-  diffStats,
-  hunksBetween,
-  spliceLines,
-  splitLines,
-} from "../src/lib/diff";
+  countHunks,
+  EDITED_MESSAGE,
+  isOpen,
+  locateHunks,
+  runHunks,
+  undoInText,
+  undoPendingInText,
+  type AgentHunk,
+} from "../src/lib/review";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   mutation,
@@ -68,26 +73,58 @@ const changeKind = (
 ): "added" | "modified" | "deleted" =>
   !existedBefore ? "added" : existsNow ? "modified" : "deleted";
 
-/** Line counts and hunks are only computed for files small enough to diff cheaply. */
+/** Line counts are only computed for files small enough to diff cheaply. */
 const MAX_STATS_CHARS = 60_000;
+/** Per-hunk review covers files up to this size (before, final and now together). */
+const MAX_REVIEW_CHARS = 400_000;
 
-/** What counts as reviewed: `before` plus every hunk the user kept. */
-const reviewBaseOf = (checkpoint: Doc<"checkpoints">) =>
-  checkpoint.reviewBase ?? checkpoint.before ?? "";
+/** The file's text now; undefined when it is gone (or binary). */
+const currentText = async (ctx: QueryCtx, checkpoint: Doc<"checkpoints">) => {
+  const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
+  return node?.type === "file" && !node.storageId
+    ? { node, text: node.content ?? "" }
+    : { node: null, text: undefined };
+};
 
 /**
- * Hunks still waiting for review: the diff from the reviewed content to the
- * file now. A created or deleted file is one hunk; null when too big to diff.
+ * The file as the run left it: recorded when the run stopped, or for runs
+ * from before that was recorded, the file now. Null: the run deleted it.
  */
-const pendingHunks = (
+const finalOf = (checkpoint: Doc<"checkpoints">, now: string | undefined) =>
+  checkpoint.finalContent === undefined
+    ? (now ?? null)
+    : checkpoint.finalContent;
+
+interface Review {
+  node: Doc<"files">;
+  text: string;
+  final: string;
+  hunks: AgentHunk[];
+}
+
+/**
+ * The run's hunks placed in the file now. Null when the file can't be
+ * reviewed hunk by hunk: it is gone, binary, deleted by the run, or too big.
+ */
+const reviewOf = async (
+  ctx: QueryCtx,
   checkpoint: Doc<"checkpoints">,
-  after: string | undefined,
-): number | null => {
-  if (checkpoint.status !== "pending") return 0;
-  if (after === undefined) return 1;
-  const base = reviewBaseOf(checkpoint);
-  if (base.length + after.length > MAX_STATS_CHARS) return null;
-  return hunksBetween(base, after).length;
+): Promise<Review | null> => {
+  const { node, text } = await currentText(ctx, checkpoint);
+  if (!node || text === undefined) return null;
+  const final = finalOf(checkpoint, text);
+  if (final === null) return null;
+  const before = checkpoint.before ?? "";
+  if (before.length + final.length + text.length > MAX_REVIEW_CHARS) {
+    return null;
+  }
+  const hunks = locateHunks(
+    runHunks(before, final),
+    final,
+    text,
+    checkpoint.keptIds ?? [],
+  );
+  return { node, text, final, hunks };
 };
 
 export type HunkCounts = {
@@ -97,21 +134,23 @@ export type HunkCounts = {
   undone: number;
 };
 
-const hunkCounts = (
+/** Live counts while the file is pending; the frozen ones once it closed. */
+const hunkCounts = async (
+  ctx: QueryCtx,
   checkpoint: Doc<"checkpoints">,
-  after: string | undefined,
-): HunkCounts => ({
-  pending: pendingHunks(checkpoint, after),
-  kept: checkpoint.keptHunks ?? 0,
-  undone: checkpoint.undoneHunks ?? 0,
-});
-
-/** The file's text now; undefined when it is gone (or binary). */
-const currentText = async (ctx: QueryCtx, checkpoint: Doc<"checkpoints">) => {
-  const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
-  return node?.type === "file" && !node.storageId
-    ? { node, text: node.content ?? "" }
-    : { node: null, text: undefined };
+): Promise<HunkCounts> => {
+  if (checkpoint.status !== "pending") {
+    return {
+      pending: 0,
+      kept: checkpoint.keptHunks ?? 0,
+      undone: checkpoint.undoneHunks ?? 0,
+    };
+  }
+  const review = await reviewOf(ctx, checkpoint);
+  if (review) return countHunks(review.hunks);
+  const { node } = await currentText(ctx, checkpoint);
+  // A created or deleted file is one change; a huge one is not counted.
+  return { pending: node ? null : 1, kept: 0, undone: 0 };
 };
 
 /**
@@ -132,20 +171,20 @@ export const listByMessage = query({
           checkpoint.path,
         );
         const existsNow = current?.type === "file";
+        const final = finalOf(
+          checkpoint,
+          existsNow ? (current.content ?? "") : undefined,
+        );
         return {
           _id: checkpoint._id,
           path: checkpoint.path,
           status: checkpoint.status,
-          kind: changeKind(checkpoint.existedBefore, existsNow),
-          hunks: hunkCounts(
-            checkpoint,
-            existsNow && !current.storageId
-              ? (current.content ?? "")
-              : undefined,
-          ),
+          kind: changeKind(checkpoint.existedBefore, final !== null),
+          hunks: await hunkCounts(ctx, checkpoint),
+          // The run left the file as it found it.
           unchanged:
-            checkpoint.existedBefore === existsNow &&
-            (checkpoint.before ?? "") === (current?.content ?? ""),
+            checkpoint.existedBefore === (final !== null) &&
+            (checkpoint.before ?? "") === (final ?? ""),
         };
       }),
     );
@@ -211,13 +250,16 @@ export const filesByConversation = query({
       const before = checkpoint.existedBefore
         ? (checkpoint.before ?? "")
         : undefined;
-      const after = existsNow ? (current.content ?? "") : undefined;
+      // What the run itself changed, not edits made since.
+      const after =
+        finalOf(checkpoint, existsNow ? (current.content ?? "") : undefined) ??
+        undefined;
       // A reverted file is back to `before`; nothing left to count.
       const stats =
         checkpoint.status === "reverted" ? null : lineStats(before, after);
       if (
         checkpoint.status === "pending" &&
-        checkpoint.existedBefore === existsNow &&
+        checkpoint.existedBefore === (after !== undefined) &&
         before === after
       ) {
         continue;
@@ -226,10 +268,10 @@ export const filesByConversation = query({
         _id: checkpoint._id,
         path: checkpoint.path,
         status: checkpoint.status,
-        kind: changeKind(checkpoint.existedBefore, existsNow),
+        kind: changeKind(checkpoint.existedBefore, after !== undefined),
         added: stats?.added ?? null,
         removed: stats?.removed ?? null,
-        hunks: hunkCounts(checkpoint, after),
+        hunks: await hunkCounts(ctx, checkpoint),
       });
     }
     for (const files of Object.values(byMessage)) {
@@ -281,42 +323,36 @@ const capped = (text: string | undefined) =>
       ? { text: text.slice(0, MAX_DIFF_CHARS), truncated: true }
       : { text, truncated: false };
 
-/** Before/after contents for one changed file (size-capped). */
+/**
+ * One changed file: before the run, as the run left it, and now (each
+ * size-capped). The client places the run's hunks with `locateHunks`.
+ */
 export const getDiff = query({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
     const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
-    const current = await resolvePath(
-      ctx,
-      checkpoint.projectId,
-      checkpoint.path,
-    );
+    const { text } = await currentText(ctx, checkpoint);
     const before = capped(
       checkpoint.existedBefore ? checkpoint.before : undefined,
     );
-    const after = capped(
-      current?.type === "file" && !current.storageId
-        ? (current.content ?? "")
-        : undefined,
-    );
-    const base = capped(
-      checkpoint.existedBefore || checkpoint.reviewBase !== undefined
-        ? reviewBaseOf(checkpoint)
-        : undefined,
-    );
+    const final = capped(finalOf(checkpoint, text) ?? undefined);
+    const after = capped(text);
     return {
       path: checkpoint.path,
       status: checkpoint.status,
       existedBefore: checkpoint.existedBefore,
       before: before.text,
-      /** Reviewed content: `before` plus kept hunks (pending diffs start here). */
-      base: base.text,
+      /** The file as the run left it (undefined: the run deleted it). */
+      final: final.text,
+      /** The file now (undefined: it is gone). */
       after: after.text,
+      keptIds: checkpoint.keptIds ?? [],
+      /** Frozen counts, once the file's review closed. */
       kept: checkpoint.keptHunks ?? 0,
       undone: checkpoint.undoneHunks ?? 0,
       running:
         (await ctx.db.get(checkpoint.messageId))?.status === "processing",
-      truncated: before.truncated || after.truncated || base.truncated,
+      truncated: before.truncated || final.truncated || after.truncated,
     };
   },
 });
@@ -335,46 +371,124 @@ export const findFile = query({
   },
 });
 
-/** Adds the file's still-pending hunks to its kept or undone count. */
-const countResolved = async (
-  ctx: QueryCtx,
-  checkpoint: Doc<"checkpoints">,
-  as: "keptHunks" | "undoneHunks",
-) => {
+/**
+ * Records the run's final content the first time a hunk of an older run
+ * (from before final contents were recorded) is reviewed, so its hunk ids
+ * stay put from here on.
+ */
+const sealed = async (ctx: MutationCtx, checkpoint: Doc<"checkpoints">) => {
+  if (checkpoint.finalContent !== undefined) return checkpoint;
   const { text } = await currentText(ctx, checkpoint);
-  const pending = pendingHunks(checkpoint, text) ?? 1;
-  return { [as]: (checkpoint[as] ?? 0) + pending };
+  const finalContent = text ?? null;
+  await ctx.db.patch(checkpoint._id, { finalContent });
+  return { ...checkpoint, finalContent };
 };
 
-/** Undoes every hunk of a file still pending; hunks already kept stay. */
+/**
+ * Closes the file's review once no hunk is open: accepted if any change was
+ * kept, else reverted. A created file whose every line was undone is removed,
+ * as a file-level Undo would do. Returns whether it closed.
+ */
+const settle = async (
+  ctx: MutationCtx,
+  checkpoint: Doc<"checkpoints">,
+  hunks: AgentHunk[],
+  text: string | undefined,
+) => {
+  const counts = countHunks(hunks);
+  if (counts.pending > 0) return false;
+  if (!checkpoint.existedBefore && counts.kept === 0 && text === "") {
+    await revertCheckpoints(ctx, [checkpoint]);
+    await touchProject(ctx, checkpoint.projectId);
+  }
+  await ctx.db.patch(checkpoint._id, {
+    status: counts.kept > 0 ? "accepted" : "reverted",
+    keptHunks: counts.kept,
+    undoneHunks: counts.undone,
+    updatedAt: Date.now(),
+  });
+  return true;
+};
+
+/** Saves `content` to the file the way an editor save would. */
+const writeFile = async (
+  ctx: MutationCtx,
+  node: Doc<"files">,
+  content: string,
+) => {
+  await recordVersion(ctx, node, content, "user");
+  const now = Date.now();
+  await ctx.db.patch(node._id, { content, updatedAt: now });
+  await touchProject(ctx, node.projectId, now);
+};
+
+/**
+ * Undoes every open hunk of each file. Hunks already kept, and lines the user
+ * changed since the run, stay. Files that can't be reviewed hunk by hunk
+ * (deleted by the run, gone, or huge) go back to how they were before it.
+ * Returns how many files kept edited changes that could not be undone.
+ */
 const undoPending = async (
   ctx: MutationCtx,
   checkpoints: Doc<"checkpoints">[],
 ) => {
-  const counts = await Promise.all(
-    checkpoints.map((c) => countResolved(ctx, c, "undoneHunks")),
-  );
-  await revertCheckpoints(ctx, checkpoints, { keepReviewed: true });
-  await Promise.all(
-    checkpoints.map((c, index) => ctx.db.patch(c._id, counts[index])),
-  );
+  const whole: Doc<"checkpoints">[] = [];
+  let edited = 0;
+  for (const original of checkpoints) {
+    const checkpoint = await sealed(ctx, original);
+    const review = await reviewOf(ctx, checkpoint);
+    if (!review) {
+      whole.push(checkpoint);
+      continue;
+    }
+    const { text, undone } = undoPendingInText(review.text, review.hunks);
+    if (undone > 0) await writeFile(ctx, review.node, text);
+    const hunks = locateHunks(
+      runHunks(checkpoint.before ?? "", review.final),
+      review.final,
+      text,
+      checkpoint.keptIds ?? [],
+    );
+    if (!(await settle(ctx, checkpoint, hunks, text))) edited += 1;
+  }
+  if (whole.length > 0) {
+    await revertCheckpoints(ctx, whole);
+    await Promise.all(
+      whole.map((c) => ctx.db.patch(c._id, { undoneHunks: 1 })),
+    );
+  }
+  return { edited };
 };
 
+/** Keeps every open hunk of each file and closes its review. */
 const keepPending = async (
   ctx: MutationCtx,
   checkpoints: Doc<"checkpoints">[],
 ) => {
   const now = Date.now();
-  await Promise.all(
-    checkpoints.map(async (c) =>
-      ctx.db.patch(c._id, {
-        ...(await countResolved(ctx, c, "keptHunks")),
-        status: "accepted",
-        updatedAt: now,
-      }),
-    ),
-  );
+  for (const original of checkpoints) {
+    const checkpoint = await sealed(ctx, original);
+    const review = await reviewOf(ctx, checkpoint);
+    const hunks = review?.hunks ?? [];
+    const keptIds = [
+      ...(checkpoint.keptIds ?? []),
+      ...hunks.filter(isOpen).map((hunk) => hunk.id),
+    ];
+    const counts = review ? countHunks(hunks) : null;
+    await ctx.db.patch(checkpoint._id, {
+      keptIds,
+      status: "accepted",
+      keptHunks: counts ? counts.kept + counts.pending : 1,
+      undoneHunks: counts?.undone ?? 0,
+      updatedAt: now,
+    });
+  }
 };
+
+const EDITED_FILES = (count: number) =>
+  count === 1
+    ? "One file has changes you edited after the agent; those were left as they are."
+    : `${count} files have changes you edited after the agent; those were left as they are.`;
 
 export const revertFile = mutation({
   args: { checkpointId: v.id("checkpoints") },
@@ -382,10 +496,11 @@ export const revertFile = mutation({
     const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
     const message = await getOwnedMessage(ctx, checkpoint.messageId);
     assertNotRunning(message);
-    if (checkpoint.status !== "pending") return;
+    if (checkpoint.status !== "pending") return { message: null };
 
-    await undoPending(ctx, [checkpoint]);
+    const { edited } = await undoPending(ctx, [checkpoint]);
     await touchProject(ctx, checkpoint.projectId);
+    return { message: edited > 0 ? EDITED_MESSAGE : null };
   },
 });
 
@@ -401,10 +516,17 @@ export const revertRun = mutation({
       .withIndex("by_message", (q) => q.eq("messageId", message._id))
       .take(MAX_FILES_PER_RUN)
       .then((all) => all.filter((c) => c.status === "pending"));
-    if (pending.length === 0) return;
+    if (pending.length === 0) return { message: null };
 
-    await undoPending(ctx, pending);
+    // Folder entries are restored or removed with the files, as before.
+    const folders = pending.filter((c) => c.isFolder);
+    const { edited } = await undoPending(
+      ctx,
+      pending.filter((c) => !c.isFolder),
+    );
+    if (folders.length > 0) await revertCheckpoints(ctx, folders);
     await touchProject(ctx, message.projectId);
+    return { message: edited > 0 ? EDITED_FILES(edited) : null };
   },
 });
 
@@ -443,141 +565,93 @@ export const acceptRun = mutation({
 
 /* ───────────────────────────── per-hunk review ───────────────────────────── */
 
-/** One hunk as the client saw it: base lines at `oldStart` → file lines at `newStart`. */
+/** One of the run's hunks, by its id (see `runHunks`). */
 const hunkArgs = {
   checkpointId: v.id("checkpoints"),
-  oldStart: v.number(),
-  oldLines: v.array(v.string()),
-  newStart: v.number(),
-  newLines: v.array(v.string()),
+  hunkId: v.number(),
 };
 
-const MOVED =
-  "This change no longer matches the file. The review has been refreshed; try again.";
+const REVIEWED = "This change has already been reviewed.";
 
+/** The checkpoint and its review, for a hunk action. */
 const getReviewable = async (
-  ctx: QueryCtx,
+  ctx: MutationCtx,
   checkpointId: Id<"checkpoints">,
 ) => {
-  const checkpoint = await getOwnedCheckpoint(ctx, checkpointId);
-  if (checkpoint.isFolder) throw new ConvexError("Folders have no hunks");
-  if (checkpoint.status !== "pending") {
-    throw new ConvexError("This file has already been reviewed.");
+  const original = await getOwnedCheckpoint(ctx, checkpointId);
+  if (original.isFolder) throw new ConvexError("Folders have no hunks");
+  if (original.status !== "pending") throw new ConvexError(REVIEWED);
+  assertNotRunning(await getOwnedMessage(ctx, original.messageId));
+  const checkpoint = await sealed(ctx, original);
+  const review = await reviewOf(ctx, checkpoint);
+  if (!review) {
+    throw new ConvexError(
+      "This file can't be reviewed change by change. Use Keep all or Undo all.",
+    );
   }
-  assertNotRunning(await getOwnedMessage(ctx, checkpoint.messageId));
-  return checkpoint;
-};
-
-/** Closes the file's review once no hunk is left between base and file. */
-const settledStatus = (
-  checkpoint: Doc<"checkpoints">,
-  base: string,
-  after: string | undefined,
-) =>
-  after !== undefined && hunksBetween(base, after).length === 0
-    ? {
-        status:
-          base === (checkpoint.before ?? "") && checkpoint.existedBefore
-            ? ("reverted" as const)
-            : ("accepted" as const),
-      }
-    : {};
-
-/**
- * A file the run created whose every line was undone goes away, as a
- * file-level Undo would do, instead of staying as an empty file.
- */
-const removeIfEmptied = async (
-  ctx: MutationCtx,
-  checkpoint: Doc<"checkpoints">,
-  text: string | undefined,
-  undone: number,
-) => {
-  if (checkpoint.existedBefore || checkpoint.reviewBase || text !== "") {
-    return false;
-  }
-  await revertCheckpoints(ctx, [checkpoint]);
-  await ctx.db.patch(checkpoint._id, { undoneHunks: undone });
-  await touchProject(ctx, checkpoint.projectId);
-  return true;
+  return { checkpoint, review };
 };
 
 /**
- * Keeps one hunk: it becomes part of the reviewed content, so it no longer
- * shows as a change. The file itself is not touched.
+ * Keeps one hunk. The file is not touched; the hunk stops showing as a
+ * change to review.
  */
 export const keepHunk = mutation({
   args: hunkArgs,
   handler: async (ctx, args) => {
-    const checkpoint = await getReviewable(ctx, args.checkpointId);
-    const next = spliceLines(
-      splitLines(reviewBaseOf(checkpoint)),
-      args.oldStart,
-      args.oldLines,
-      args.newLines,
+    const { checkpoint, review } = await getReviewable(ctx, args.checkpointId);
+    const hunk = review.hunks.find((h) => h.id === args.hunkId);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    const keptIds = [...(checkpoint.keptIds ?? []), hunk.id];
+    await ctx.db.patch(checkpoint._id, { keptIds, updatedAt: Date.now() });
+    const hunks = review.hunks.map((h) =>
+      h.id === hunk.id ? { ...h, state: "kept" as const } : h,
     );
-    if (!next) throw new ConvexError(MOVED);
-    const base = next.join("\n");
-    const { text } = await currentText(ctx, checkpoint);
-    await ctx.db.patch(checkpoint._id, {
-      reviewBase: base,
-      keptHunks: (checkpoint.keptHunks ?? 0) + 1,
-      ...settledStatus(checkpoint, base, text),
-      updatedAt: Date.now(),
-    });
+    await settle(ctx, { ...checkpoint, keptIds }, hunks, review.text);
   },
 });
 
 /**
- * Undoes one hunk in the file: only those lines go back to the reviewed
- * content, so edits elsewhere in the file stay. Saved like an editor save.
+ * Undoes one hunk in the file: only its lines go back to how they were
+ * before the run, so other edits stay. Refused when the user changed those
+ * lines since. Saved like an editor save.
  */
 export const undoHunk = mutation({
   args: hunkArgs,
   handler: async (ctx, args) => {
-    const checkpoint = await getReviewable(ctx, args.checkpointId);
-    const { node, text } = await currentText(ctx, checkpoint);
-    if (!node || text === undefined) throw new ConvexError(MOVED);
-    const next = spliceLines(
-      splitLines(text),
-      args.newStart,
-      args.newLines,
-      args.oldLines,
-    );
-    if (!next) throw new ConvexError(MOVED);
-    const content = next.join("\n");
+    const { checkpoint, review } = await getReviewable(ctx, args.checkpointId);
+    const hunk = review.hunks.find((h) => h.id === args.hunkId);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    if (hunk.state === "edited") throw new ConvexError(EDITED_MESSAGE);
+    const content = undoInText(review.text, hunk);
+    if (content === null) throw new ConvexError(EDITED_MESSAGE);
 
-    await recordVersion(ctx, node, content, "user");
-    const now = Date.now();
-    await ctx.db.patch(node._id, { content, updatedAt: now });
-    await touchProject(ctx, node.projectId, now);
-    const undone = (checkpoint.undoneHunks ?? 0) + 1;
-    if (await removeIfEmptied(ctx, checkpoint, content, undone)) return;
-    await ctx.db.patch(checkpoint._id, {
-      undoneHunks: undone,
-      ...settledStatus(checkpoint, reviewBaseOf(checkpoint), content),
-      updatedAt: now,
-    });
+    await writeFile(ctx, review.node, content);
+    const hunks = locateHunks(
+      runHunks(checkpoint.before ?? "", review.final),
+      review.final,
+      content,
+      checkpoint.keptIds ?? [],
+    );
+    await settle(ctx, checkpoint, hunks, content);
   },
 });
 
 /**
- * The editor undoes a hunk itself (one undoable edit, saved by autosave) and
- * then reports it here, once the save has landed, to count it.
+ * The editor undoes hunks itself (an undoable edit, saved by autosave), then
+ * calls this once the save has landed: undone hunks are read from the file,
+ * so this only closes the review when nothing is left open.
  */
-export const noteHunkUndone = mutation({
-  args: { checkpointId: v.id("checkpoints"), count: v.optional(v.number()) },
+export const syncReview = mutation({
+  args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
-    const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
-    if (checkpoint.status !== "pending") return;
-    const { text } = await currentText(ctx, checkpoint);
-    const undone = (checkpoint.undoneHunks ?? 0) + Math.max(1, args.count ?? 1);
-    if (await removeIfEmptied(ctx, checkpoint, text, undone)) return;
-    await ctx.db.patch(checkpoint._id, {
-      undoneHunks: undone,
-      ...settledStatus(checkpoint, reviewBaseOf(checkpoint), text),
-      updatedAt: Date.now(),
-    });
+    const original = await getOwnedCheckpoint(ctx, args.checkpointId);
+    if (original.status !== "pending" || original.isFolder) return;
+    const message = await getOwnedMessage(ctx, original.messageId);
+    if (message.status === "processing") return;
+    const checkpoint = await sealed(ctx, original);
+    const review = await reviewOf(ctx, checkpoint);
+    if (review) await settle(ctx, checkpoint, review.hunks, review.text);
   },
 });
 
@@ -602,8 +676,8 @@ const pendingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
     .then((all) => all.filter((c) => !c.isFolder));
 
 /**
- * The newest unreviewed agent change to a file, for the editor's inline
- * review: the reviewed content to diff the editor's text against.
+ * The newest agent run with changes still to review in a file, for the
+ * editor's inline review. The editor places the hunks in its own text.
  */
 export const reviewForFile = query({
   args: { fileId: v.id("files") },
@@ -612,27 +686,25 @@ export const reviewForFile = query({
     if (!file || file.type !== "file" || file.storageId) return null;
     await verifyProjectAccess(ctx, file.projectId);
     const path = await filePath(ctx, file);
-    // The newest run that still differs from the file (a run that rewrote
-    // the file with the same text leaves nothing to review).
-    const content = file.content ?? "";
-    const checkpoint = (await pendingInProject(ctx, file.projectId)).find(
-      (c) => c.path === path && reviewBaseOf(c) !== content,
-    );
-    if (!checkpoint) return null;
-    const base = reviewBaseOf(checkpoint);
-    if (base.length > MAX_DIFF_CHARS) return null;
-    const message = await ctx.db.get(checkpoint.messageId);
-    return {
-      checkpointId: checkpoint._id,
-      messageId: checkpoint.messageId,
-      conversationId: checkpoint.conversationId,
-      path,
-      base,
-      createdFile: !checkpoint.existedBefore,
-      kept: checkpoint.keptHunks ?? 0,
-      undone: checkpoint.undoneHunks ?? 0,
-      running: message?.status === "processing",
-    };
+    for (const checkpoint of await pendingInProject(ctx, file.projectId)) {
+      if (checkpoint.path !== path) continue;
+      const message = await ctx.db.get(checkpoint.messageId);
+      const running = message?.status === "processing";
+      const review = running ? null : await reviewOf(ctx, checkpoint);
+      if (!running && !review?.hunks.some(isOpen)) continue;
+      return {
+        checkpointId: checkpoint._id,
+        messageId: checkpoint.messageId,
+        conversationId: checkpoint.conversationId,
+        path,
+        before: checkpoint.before ?? "",
+        final: review?.final ?? "",
+        keptIds: checkpoint.keptIds ?? [],
+        createdFile: !checkpoint.existedBefore,
+        running,
+      };
+    }
+    return null;
   },
 });
 
@@ -645,10 +717,10 @@ export const pendingFiles = query({
     const files: { path: string; fileId: Id<"files"> }[] = [];
     for (const checkpoint of await pendingInProject(ctx, args.projectId)) {
       if (seen.has(checkpoint.path)) continue;
+      const review = await reviewOf(ctx, checkpoint);
+      if (!review?.hunks.some(isOpen)) continue;
       seen.add(checkpoint.path);
-      const { node, text } = await currentText(ctx, checkpoint);
-      if (!node || text === reviewBaseOf(checkpoint)) continue;
-      files.push({ path: checkpoint.path, fileId: node._id });
+      files.push({ path: checkpoint.path, fileId: review.node._id });
     }
     return files.sort((a, b) => a.path.localeCompare(b.path));
   },

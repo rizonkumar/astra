@@ -250,7 +250,11 @@ export const ChangedFilesCard = ({
 
   const undo = () =>
     revertRun({ messageId })
-      .then(() => toast.success("Restored the files from before this run"))
+      .then((result) =>
+        result.message
+          ? toast.info(result.message)
+          : toast.success("Restored the files from before this run"),
+      )
       .catch((error: unknown) => toast.error(errorText(error)));
 
   return (
@@ -346,7 +350,8 @@ export const ChangedFilesCard = ({
             <AlertDialogDescription>
               Changes still waiting for review in {pending}{" "}
               {pending === 1 ? "file are" : "files are"} undone. Changes you
-              already kept stay, and files the agent created are deleted.
+              already kept, and your own edits, stay. Files the agent created
+              are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

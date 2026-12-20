@@ -108,9 +108,17 @@ export const ChangesPanel = ({
   };
   const running = changes?.running ?? false;
 
+  /** Runs an action; an undo that left edited lines alone says so instead. */
   const run = (action: Promise<unknown>, success?: string) =>
     action
-      .then(() => success && toast.success(success))
+      .then((result) => {
+        const note =
+          result && typeof result === "object" && "message" in result
+            ? result.message
+            : null;
+        if (typeof note === "string") toast.info(note);
+        else if (success) toast.success(success);
+      })
       .catch((error: unknown) => toast.error(errorText(error)));
 
   return (
@@ -344,7 +352,8 @@ export const ChangesPanel = ({
             <AlertDialogDescription>
               Changes still waiting for review in {pending}{" "}
               {pending === 1 ? "file are" : "files are"} undone. Changes you
-              already kept stay, and files the agent created are deleted.
+              already kept, and your own edits, stay. Files the agent created
+              are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

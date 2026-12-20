@@ -21,6 +21,7 @@ import {
 } from "./_generated/server";
 import {
   requireActiveRun,
+  sealRun,
   snapshotDeletion,
   snapshotPath,
   snapshotRename,
@@ -177,6 +178,7 @@ const cancelProcessing = async (
       ctx.db.patch(m._id, { status: "cancelled", completedAt: now }),
     ),
   );
+  for (const message of processing) await sealRun(ctx, message._id);
   const conversationIds = new Set(processing.map((m) => m.conversationId));
   await Promise.all(
     [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
@@ -514,6 +516,7 @@ export const finishMessage = mutation({
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
     });
+    await sealRun(ctx, message._id);
     await touchConversation(ctx, message.conversationId, args.status);
     return true;
   },

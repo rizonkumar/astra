@@ -17,7 +17,8 @@ import { nextEdit } from "../extensions/next-edit";
 import { quickEdit } from "../extensions/quick-edit";
 import {
   review,
-  setReviewBase,
+  setReview,
+  type ReviewSource,
   type ReviewHandlers,
 } from "../extensions/review";
 import { selectionTooltip } from "../extensions/selection-tooltip";
@@ -41,8 +42,8 @@ interface CodeEditorProps {
   canSyncRemote: boolean;
   autocompleteEnabled: boolean;
   onChange: (value: string) => void;
-  /** Reviewed content to diff against for inline agent review; null for none. */
-  reviewBase?: string | null;
+  /** The agent run to review inline; null for none. */
+  reviewSource?: ReviewSource | null;
   /** Persists inline review actions; read on each action. */
   reviewHandlers?: { current: ReviewHandlers | null };
 }
@@ -108,7 +109,7 @@ export const CodeEditor = ({
   canSyncRemote,
   autocompleteEnabled,
   onChange,
-  reviewBase = null,
+  reviewSource = null,
   reviewHandlers,
 }: CodeEditorProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -223,8 +224,8 @@ export const CodeEditor = ({
   }, [preferences]);
 
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: setReviewBase.of(reviewBase) });
-  }, [reviewBase]);
+    viewRef.current?.dispatch({ effects: setReview.of(reviewSource) });
+  }, [reviewSource]);
 
   useEffect(() => {
     const view = viewRef.current;

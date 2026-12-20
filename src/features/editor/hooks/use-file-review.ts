@@ -4,13 +4,12 @@ import { useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { DiffHunk } from "@/lib/diff";
-
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
-  setReviewBase,
+  setReview,
   type ReviewHandlers,
+  type ReviewSource,
   type ReviewSummary,
 } from "../extensions/review";
 import { getEditorView } from "../lib/editor-bridge";
@@ -28,52 +27,60 @@ export const takeRevealFirstChange = (fileId: Id<"files">) =>
   revealFirstChange.delete(fileId);
 
 /**
- * The agent changes to review in one open file: the reviewed content the
- * editor diffs against, the handlers that persist Keep / Undo, and the
- * current hunk summary for the review bar.
+ * The agent changes to review in one open file: the run the editor places
+ * hunks from, the handlers that persist Keep / Undo, and the current hunk
+ * summary for the review bar.
  */
 export const useFileReview = (fileId: Id<"files">, group: GroupIndex) => {
   const review = useQuery(api.checkpoints.reviewForFile, { fileId });
   const keepHunk = useMutation(api.checkpoints.keepHunk);
-  const noteHunkUndone = useMutation(api.checkpoints.noteHunkUndone);
+  const syncReview = useMutation(api.checkpoints.syncReview);
   const { flush } = useFileSaver();
-  // Null until the editor has diffed the file once.
+  // Null until the editor has placed the hunks once.
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
 
   const active = review && !review.running ? review : null;
-  const base = active?.base ?? null;
   const checkpointId = active?.checkpointId ?? null;
+  const keptKey = active?.keptIds.join(",");
+  // A new object only when the run or its kept hunks change.
+  const source = useMemo<ReviewSource | null>(
+    () =>
+      active
+        ? {
+            before: active.before,
+            final: active.final,
+            keptIds: active.keptIds,
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [checkpointId, active?.before, active?.final, keptKey],
+  );
 
-  /** Puts the server's base back, e.g. after a Keep that failed. */
+  /** Puts the server's state back, e.g. after a Keep that failed. */
   const resync = useCallback(() => {
-    getEditorView(group)?.dispatch({ effects: setReviewBase.of(base) });
-  }, [group, base]);
+    getEditorView(group)?.dispatch({ effects: setReview.of(source) });
+  }, [group, source]);
 
   const handlers = useMemo<ReviewHandlers>(
     () => ({
-      keep: (hunk: DiffHunk) => {
+      keep: (hunkId: number) => {
         if (!checkpointId) return;
-        keepHunk({
-          checkpointId,
-          oldStart: hunk.oldStart,
-          oldLines: hunk.oldLines,
-          newStart: hunk.newStart,
-          newLines: hunk.newLines,
-        }).catch((error: unknown) => {
+        keepHunk({ checkpointId, hunkId }).catch((error: unknown) => {
           toast.error(errorText(error));
           resync();
         });
       },
-      undone: (count: number) => {
+      undone: () => {
         if (!checkpointId) return;
-        // Count it once the edit is saved, so the server sees the new text.
+        // Once the edit is saved, so the server reads the new text.
         flush(fileId)
-          .then(() => noteHunkUndone({ checkpointId, count }))
+          .then(() => syncReview({ checkpointId }))
           .catch((error: unknown) => toast.error(errorText(error)));
       },
+      blocked: (message: string) => toast.error(message),
       summary: setSummary,
     }),
-    [checkpointId, keepHunk, noteHunkUndone, flush, fileId, resync],
+    [checkpointId, keepHunk, syncReview, flush, fileId, resync],
   );
 
   const handlersRef = useRef<ReviewHandlers | null>(handlers);
@@ -84,8 +91,8 @@ export const useFileReview = (fileId: Id<"files">, group: GroupIndex) => {
   return {
     /** Undefined while loading; null when nothing in this file awaits review. */
     review,
-    base,
+    source,
     handlersRef,
-    summary: base === null ? null : summary,
+    summary: source === null ? null : summary,
   };
 };

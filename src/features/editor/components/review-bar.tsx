@@ -72,11 +72,9 @@ interface ReviewBarProps {
     checkpointId: Id<"checkpoints">;
     path: string;
     createdFile: boolean;
-    kept: number;
-    undone: number;
     running: boolean;
   };
-  /** Null until the editor has diffed the file. */
+  /** Null until the editor has placed the run's hunks. */
   summary: ReviewSummary | null;
 }
 
@@ -95,7 +93,6 @@ export const ReviewBar = ({
   const mod = useModifierKey();
   const pendingFiles = useQuery(api.checkpoints.pendingFiles, { projectId });
   const acceptFile = useMutation(api.checkpoints.acceptFile);
-  const revertFile = useMutation(api.checkpoints.revertFile);
   const { flush } = useFileSaver();
   const { openFile } = useGroupActions(projectId, group);
   const [busy, setBusy] = useState<"keep" | "undo" | null>(null);
@@ -109,7 +106,12 @@ export const ReviewBar = ({
           .slice(here + 1)
           .find((file) => file.fileId !== fileId) ?? others[0]);
 
-  const { count, active } = summary ?? { count: 0, active: -1 };
+  const { count, active, kept, undone } = summary ?? {
+    count: 0,
+    active: -1,
+    kept: 0,
+    undone: 0,
+  };
   const hasChanges = count > 0;
   const disabled = review.running || busy !== null;
 
@@ -129,21 +131,17 @@ export const ReviewBar = ({
 
   const undoAll = () => {
     const view = getEditorView(group);
-    // Edits made in the editor stay undoable with ⌘Z; a created file is
-    // removed on the server instead.
-    if (!review.createdFile && view && undoAllHunks(view)) return;
-    setBusy("undo");
-    flush(fileId)
-      .then(() => revertFile({ checkpointId: review.checkpointId }))
-      .then(() =>
-        toast.success(
-          review.createdFile
-            ? `Removed ${review.path}`
-            : `Undid the changes to ${review.path}`,
-        ),
-      )
-      .catch((error: unknown) => toast.error(errorText(error)))
-      .finally(() => setBusy(null));
+    if (!view) return;
+    // One edit in the editor, so ⌘Z brings the changes back. Lines the user
+    // changed since the run stay as they are.
+    const result = undoAllHunks(view);
+    if (result.edited > 0) {
+      toast.info(
+        result.edited === 1
+          ? "One change has lines you edited after the agent, so it was left as it is."
+          : `${result.edited} changes have lines you edited after the agent, so they were left as they are.`,
+      );
+    }
   };
 
   const goNextFile = () => {
@@ -154,8 +152,8 @@ export const ReviewBar = ({
 
   const fileCount = pendingFiles?.length ?? 0;
   const resolved = [
-    review.kept > 0 && `${review.kept} kept`,
-    review.undone > 0 && `${review.undone} undone`,
+    kept > 0 && `${kept} kept`,
+    undone > 0 && `${undone} undone`,
   ].filter(Boolean);
 
   return (
@@ -235,7 +233,7 @@ export const ReviewBar = ({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={disabled || (!hasChanges && !review.createdFile)}
+            disabled={disabled || !hasChanges}
             onClick={undoAll}
           >
             {busy === "undo" ? (

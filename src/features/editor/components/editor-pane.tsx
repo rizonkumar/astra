@@ -177,7 +177,7 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
   const { autocompleteEnabled } = useAiSettings();
   const { schedule } = useFileSaver();
   const fileName = file?.name;
-  const { review, base, handlersRef, summary } = useFileReview(fileId, group);
+  const { review, source, handlersRef, summary } = useFileReview(fileId, group);
 
   // "Next file" lands on the file's first change.
   useEffect(() => {
@@ -222,7 +222,7 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
           canSyncRemote={saveState === undefined || saveState === "saved"}
           autocompleteEnabled={autocompleteEnabled}
           onChange={handleChange}
-          reviewBase={base}
+          reviewSource={source}
           reviewHandlers={handlersRef}
         />
       </div>

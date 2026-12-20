@@ -306,14 +306,19 @@ export default defineSchema({
       v.literal("reverted"),
     ),
     /**
-     * Per-hunk review: the content counted as reviewed (`before` plus every
-     * hunk the user kept). Pending hunks are the diff from here to the file
-     * now. Undefined until the first hunk is kept, meaning `before`.
+     * The file as the run left it (null: the run deleted it), recorded when
+     * the run stops. The run's hunks are `before` → this, so later edits by
+     * the user are not counted. Undefined while running and for older runs,
+     * which compare against the file now.
      */
-    reviewBase: v.optional(v.string()),
-    /** Hunks kept / undone one by one (or by a file-level Keep all / Undo all). */
+    finalContent: v.optional(v.union(v.string(), v.null())),
+    /** Ids of the run's hunks the user kept (undone ones are read from the file). */
+    keptIds: v.optional(v.array(v.number())),
+    /** Hunk counts frozen when the file's review closes. */
     keptHunks: v.optional(v.number()),
     undoneHunks: v.optional(v.number()),
+    /** @deprecated Old per-hunk review state; no longer read. */
+    reviewBase: v.optional(v.string()),
     updatedAt: v.number(),
   })
     .index("by_message", ["messageId"])

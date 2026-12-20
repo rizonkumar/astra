@@ -6,6 +6,7 @@
  */
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
+import { sealRun } from "./lib/checkpoints";
 import { COMMAND_TIMEOUT_MS } from "./lib/commands";
 import {
   ASK_USER_TIMEOUT_MS,
@@ -57,6 +58,7 @@ const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
     error: INTERRUPTED_MESSAGE,
     completedAt: now,
   });
+  await sealRun(ctx, message._id);
   const conversation = await ctx.db.get(message.conversationId);
   if (conversation?.status === "processing") {
     await ctx.db.patch(conversation._id, { status: "failed" });

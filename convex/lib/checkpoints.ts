@@ -81,6 +81,26 @@ const recordPath = async (
   });
 };
 
+/**
+ * Records every file as the run left it, once the run stops for any reason.
+ * Review then compares the file before the run with this, so what the user
+ * types afterwards is never counted as the agent's change.
+ */
+export const sealRun = async (ctx: MutationCtx, messageId: Id<"messages">) => {
+  const checkpoints = await ctx.db
+    .query("checkpoints")
+    .withIndex("by_message", (q) => q.eq("messageId", messageId))
+    .collect();
+  for (const checkpoint of checkpoints) {
+    if (checkpoint.isFolder || checkpoint.finalContent !== undefined) continue;
+    const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
+    await ctx.db.patch(checkpoint._id, {
+      finalContent:
+        node?.type === "file" && !node.storageId ? (node.content ?? "") : null,
+    });
+  }
+};
+
 /** Snapshot before creating or editing the file/folder at `path`. */
 export const snapshotPath = async (
   ctx: MutationCtx,
@@ -160,22 +180,10 @@ const removeCreated = async (
   if (!checkpoint.isFolder) await deleteTree(ctx, node);
 };
 
-/**
- * True when the user kept some of this file's hunks, so undoing the rest
- * leaves it changed (kept) rather than back to `before`.
- */
-export const hasKeptHunks = (checkpoint: Doc<"checkpoints">) =>
-  checkpoint.reviewBase !== undefined &&
-  checkpoint.reviewBase !== (checkpoint.before ?? "");
-
-/**
- * Puts back what was at a path before the run, or with `keepReviewed` the
- * reviewed content (`before` plus the hunks the user kept).
- */
+/** Puts back what was at a path before the run. */
 const restoreExisting = async (
   ctx: MutationCtx,
   checkpoint: Doc<"checkpoints">,
-  keepReviewed: boolean,
 ) => {
   const { projectId, path } = checkpoint;
   if (checkpoint.isFolder) {
@@ -183,10 +191,7 @@ const restoreExisting = async (
     return;
   }
 
-  const content =
-    (keepReviewed ? checkpoint.reviewBase : undefined) ??
-    checkpoint.before ??
-    "";
+  const content = checkpoint.before ?? "";
   const node = await resolvePath(ctx, projectId, path);
   if (node?.type === "folder") {
     fail(`Can't restore "${path}": a folder now exists at that path.`);
@@ -214,14 +219,10 @@ const restoreExisting = async (
  * (files, then folders deepest first), then restore what existed (shallowest
  * first, recreating missing parents). Runs in one transaction, so a conflict
  * leaves everything untouched.
- *
- * `keepReviewed` (Undo from review) keeps hunks the user already kept; a
- * rewind of the conversation passes false and restores `before` exactly.
  */
 export const revertCheckpoints = async (
   ctx: MutationCtx,
   checkpoints: Doc<"checkpoints">[],
-  { keepReviewed = false }: { keepReviewed?: boolean } = {},
 ) => {
   const created = checkpoints
     .filter((c) => !c.existedBefore)
@@ -235,17 +236,12 @@ export const revertCheckpoints = async (
     .sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
 
   for (const checkpoint of created) await removeCreated(ctx, checkpoint);
-  for (const checkpoint of existed) {
-    await restoreExisting(ctx, checkpoint, keepReviewed);
-  }
+  for (const checkpoint of existed) await restoreExisting(ctx, checkpoint);
 
   const now = Date.now();
   await Promise.all(
     checkpoints.map((c) =>
-      ctx.db.patch(c._id, {
-        status: keepReviewed && hasKeptHunks(c) ? "accepted" : "reverted",
-        updatedAt: now,
-      }),
+      ctx.db.patch(c._id, { status: "reverted", updatedAt: now }),
     ),
   );
 };
