@@ -10,6 +10,7 @@ import { firecrawl, scrapeUrls } from "@/lib/firecrawl";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { AgentMode } from "../types";
 
 /** Everything a tool needs to act on the right project and message. */
 export interface AgentToolContext {
@@ -17,6 +18,7 @@ export interface AgentToolContext {
   projectId: Id<"projects">;
   messageId: Id<"messages">;
   runId: string;
+  mode: AgentMode;
 }
 
 interface ToolOutcome {
@@ -26,6 +28,8 @@ interface ToolOutcome {
   output: string;
   /** Set when the call partly failed (e.g. one of several files). */
   failed?: boolean;
+  /** Project paths the call touched, for the grouped work log. */
+  paths?: string[];
 }
 
 interface AgentTool {
@@ -33,6 +37,8 @@ interface AgentTool {
   inputSchema: z.ZodType;
   run: (input: unknown, ctx: AgentToolContext) => Promise<ToolOutcome>;
   failureSummary: (input: unknown) => string;
+  /** Not shown in the work log (e.g. plan updates, which render on their own). */
+  silent?: boolean;
 }
 
 const MAX_FILE_CHARS = 60_000;
@@ -44,9 +50,11 @@ const defineTool = <S extends z.ZodType>(definition: {
   inputSchema: S;
   run: (input: z.infer<S>, ctx: AgentToolContext) => Promise<ToolOutcome>;
   failureSummary: (input: z.infer<S>) => string;
+  silent?: boolean;
 }): AgentTool => ({
   description: definition.description,
   inputSchema: definition.inputSchema,
+  silent: definition.silent,
   run: (input, ctx) => definition.run(definition.inputSchema.parse(input), ctx),
   failureSummary: (input) =>
     definition.failureSummary(definition.inputSchema.parse(input)),
@@ -89,6 +97,7 @@ const reportBatch = (
         ),
     output: lines.join("\n"),
     failed: failed.length > 0,
+    paths: done,
   };
 };
 
@@ -100,6 +109,12 @@ const pathSchema = z
 const keyArgs = ({ internalKey, projectId }: AgentToolContext) => ({
   internalKey,
   projectId,
+});
+
+/** Writes carry the run so Convex can checkpoint them and reject stale runs. */
+const writeArgs = (ctx: AgentToolContext) => ({
+  ...keyArgs(ctx),
+  run: { messageId: ctx.messageId, runId: ctx.runId },
 });
 
 const LIST_PAGE = { numItems: 1000, maximumBytesRead: 4 * 1024 * 1024 };
@@ -137,7 +152,7 @@ const listProjectFiles = async (ctx: AgentToolContext) => {
     .sort((a, b) => a.path.localeCompare(b.path));
 };
 
-const fileTools = {
+const readTools = {
   listFiles: defineTool({
     description:
       "List every file and folder in the project. Folders end with '/'.",
@@ -189,10 +204,40 @@ const fileTools = {
           )
           .join("\n\n"),
         failed: read.length < files.length,
+        paths: read.map((f) => f.path),
       };
     },
   }),
 
+  searchFiles: defineTool({
+    description:
+      "Full-text search across the project's file contents. Returns matching files with a few matching lines each. Use it to find where something is defined or used before reading files.",
+    inputSchema: z.object({
+      query: z.string().min(1).max(200).describe("Words to search for"),
+    }),
+    failureSummary: ({ query }) => `Failed to search for "${query}"`,
+    run: async ({ query }, ctx) => {
+      const results = await convex.query(api.system.searchFiles, {
+        ...keyArgs(ctx),
+        query,
+      });
+      return {
+        summary: `Searched "${query}" (${results.length} ${results.length === 1 ? "file" : "files"})`,
+        output: results.length
+          ? results
+              .map(
+                (r) =>
+                  `=== ${r.path} ===\n${r.matches.map((m) => `${m.line}: ${m.text}`).join("\n")}`,
+              )
+              .join("\n\n")
+          : "No files matched.",
+        paths: results.map((r) => r.path),
+      };
+    },
+  }),
+} satisfies Record<string, AgentTool>;
+
+const writeTools = {
   createFiles: defineTool({
     description:
       "Create one or more new files with their full contents. Missing folders are created automatically. Fails for paths that already exist; use updateFile for those.",
@@ -210,7 +255,7 @@ const fileTools = {
     run: async ({ files }, ctx) =>
       reportBatch(
         await convex.mutation(api.system.createFiles, {
-          ...keyArgs(ctx),
+          ...writeArgs(ctx),
           files,
         }),
         "Created",
@@ -247,7 +292,7 @@ const fileTools = {
     failureSummary: ({ path }) => `Failed to edit ${path}`,
     run: async ({ path, edits, content }, ctx) => {
       const result = await convex.mutation(api.system.updateFile, {
-        ...keyArgs(ctx),
+        ...writeArgs(ctx),
         path,
         edits,
         content,
@@ -255,6 +300,7 @@ const fileTools = {
       return {
         summary: `Edited ${result.path}`,
         output: `Updated ${result.path} (${result.lines} lines)`,
+        paths: [result.path],
       };
     },
   }),
@@ -266,7 +312,7 @@ const fileTools = {
     failureSummary: ({ path }) => `Failed to create folder ${path}`,
     run: async ({ path }, ctx) => {
       const created = await convex.mutation(api.system.createFolder, {
-        ...keyArgs(ctx),
+        ...writeArgs(ctx),
         path,
       });
       return {
@@ -286,13 +332,14 @@ const fileTools = {
     failureSummary: ({ path }) => `Failed to rename ${path}`,
     run: async ({ path, newName }, ctx) => {
       const { from, to } = await convex.mutation(api.system.renameFile, {
-        ...keyArgs(ctx),
+        ...writeArgs(ctx),
         path,
         newName,
       });
       return {
         summary: `Renamed ${from} → ${to}`,
         output: `Renamed ${from} to ${to}`,
+        paths: [to],
       };
     },
   }),
@@ -305,7 +352,7 @@ const fileTools = {
     run: async ({ paths }, ctx) =>
       reportBatch(
         await convex.mutation(api.system.deleteFiles, {
-          ...keyArgs(ctx),
+          ...writeArgs(ctx),
           paths,
         }),
         "Deleted",
@@ -342,16 +389,58 @@ const scrapeUrlsTool = defineTool({
   },
 });
 
-const getAgentTools = (): Record<string, AgentTool> =>
-  firecrawl ? { ...fileTools, scrapeUrls: scrapeUrlsTool } : fileTools;
+const MAX_PLAN_STEPS = 8;
+
+const updatePlanTool = defineTool({
+  description: `Set the checklist the user sees while you work (at most ${MAX_PLAN_STEPS} short steps). Call it once you know the steps of a multi-step task, then again whenever a step starts or finishes; always send the whole list. Skip it for one-step tasks.`,
+  inputSchema: z.object({
+    steps: z
+      .array(
+        z.object({
+          title: z.string().min(1).max(120).describe("Short imperative step"),
+          status: z.enum(["pending", "in_progress", "done"]),
+        }),
+      )
+      .min(1)
+      .max(MAX_PLAN_STEPS),
+  }),
+  silent: true,
+  failureSummary: () => "Failed to update the plan",
+  run: async ({ steps }, ctx) => {
+    await convex.mutation(api.system.setPlan, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      plan: steps,
+    });
+    const done = steps.filter((step) => step.status === "done").length;
+    return {
+      summary: "Updated the plan",
+      output: `Plan saved (${done}/${steps.length} done).`,
+    };
+  },
+});
+
+/**
+ * Tools available in a mode. Ask mode only gets read-only tools, so the
+ * restriction is enforced by what the model can call, not by the prompt.
+ */
+const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
+  const web: Record<string, AgentTool> = firecrawl
+    ? { scrapeUrls: scrapeUrlsTool }
+    : {};
+  return mode === "ask"
+    ? { ...readTools, ...web }
+    : { ...readTools, ...writeTools, updatePlan: updatePlanTool, ...web };
+};
 
 /**
  * Tool schemas for the model. They intentionally have no `execute`: the
  * agent loop runs each call in its own durable Inngest step instead.
  */
-export const getToolDefinitions = (): ToolSet =>
+export const getToolDefinitions = (mode: AgentMode): ToolSet =>
   Object.fromEntries(
-    Object.entries(getAgentTools()).map(([name, definition]) => [
+    Object.entries(getAgentTools(mode)).map(([name, definition]) => [
       name,
       tool({
         description: definition.description,
@@ -369,9 +458,11 @@ export const executeToolCall = async (
   call: { toolName: string; input: unknown },
   ctx: AgentToolContext,
 ): Promise<string> => {
-  const definition = getAgentTools()[call.toolName];
+  const definition = getAgentTools(ctx.mode)[call.toolName];
   if (!definition) {
-    return `Error: unknown tool "${call.toolName}"`;
+    return ctx.mode === "ask"
+      ? `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`
+      : `Error: unknown tool "${call.toolName}"`;
   }
 
   const parsed = definition.inputSchema.safeParse(call.input);
@@ -390,16 +481,19 @@ export const executeToolCall = async (
     };
   }
 
-  await convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity: {
-      tool: call.toolName,
-      summary: outcome.summary,
-      status: outcome.failed ? "error" : "ok",
-    },
-  });
+  if (!definition.silent || outcome.failed) {
+    await convex.mutation(api.system.appendToolActivity, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      activity: {
+        tool: call.toolName,
+        summary: outcome.summary,
+        status: outcome.failed ? "error" : "ok",
+        ...(outcome.paths?.length && { paths: outcome.paths.slice(0, 50) }),
+      },
+    });
+  }
 
   return outcome.output;
 };

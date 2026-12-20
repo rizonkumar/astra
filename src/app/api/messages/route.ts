@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import {
+  MAX_CONTEXT_PATHS,
+  MAX_CONTEXT_SNIPPETS,
+  MAX_SNIPPET_CHARS,
+} from "@/features/conversations/constants";
+import {
   dispatchAgentRun,
   requireOwnedConversation,
 } from "@/features/conversations/server/agent-runs";
@@ -11,10 +16,31 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
+const pathSchema = z.string().trim().min(1).max(500);
+const lineSchema = z.number().int().min(1);
+
+const contextSchema = z.object({
+  paths: z.array(pathSchema).max(MAX_CONTEXT_PATHS).default([]),
+  snippets: z
+    .array(
+      z.object({
+        path: pathSchema,
+        fromLine: lineSchema,
+        toLine: lineSchema,
+        code: z.string().max(MAX_SNIPPET_CHARS),
+      }),
+    )
+    .max(MAX_CONTEXT_SNIPPETS)
+    .default([]),
+});
+
 const bodySchema = z.object({
   conversationId: z.string().min(1),
   message: z.string().trim().min(1, "Message cannot be empty").max(20_000),
   modelRef: z.string().min(1).optional(),
+  /** "ask" restricts the agent to read-only tools. */
+  mode: z.enum(["ask", "agent"]).default("agent"),
+  context: contextSchema.optional(),
 });
 
 /** Saves the user's message and starts the agent on a reply. */
@@ -30,6 +56,15 @@ export const POST = handleRoute("messages", async (request: Request) => {
       internalKey: getInternalKey(),
       conversationId,
       content: body.message,
+      mode: body.mode,
+      context:
+        body.context &&
+        (body.context.paths.length > 0 || body.context.snippets.length > 0)
+          ? {
+              paths: [...new Set(body.context.paths)],
+              snippets: body.context.snippets,
+            }
+          : undefined,
     });
 
   await dispatchAgentRun({

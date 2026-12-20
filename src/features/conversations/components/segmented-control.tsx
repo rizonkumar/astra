@@ -1,0 +1,87 @@
+"use client";
+
+import type { KeyboardEvent, ReactNode } from "react";
+
+import { cn } from "@/lib/utils";
+
+export interface SegmentOption<T extends string> {
+  value: T;
+  label: string;
+  icon?: ReactNode;
+  /** Tooltip-style hint, also used as the accessible description. */
+  hint?: string;
+}
+
+interface SegmentedControlProps<T extends string> {
+  /** Accessible name of the group, e.g. "Layout". */
+  label: string;
+  value: T;
+  options: SegmentOption<T>[];
+  onChange: (value: T) => void;
+  className?: string;
+}
+
+/**
+ * Two-to-four way switch (radio group). The selected segment carries the
+ * ember keel; arrow keys move between segments.
+ */
+export const SegmentedControl = <T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className,
+}: SegmentedControlProps<T>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = options.findIndex((option) => option.value === value);
+    const next = options[(index + step + options.length) % options.length];
+    onChange(next.value);
+    const buttons =
+      event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]");
+    buttons[options.indexOf(next)]?.focus();
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={cn(
+        "border-border bg-muted/40 inline-flex h-7 shrink-0 items-stretch rounded-sm border p-0.5 pointer-coarse:h-10",
+        className,
+      )}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            title={option.hint}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "focus-visible:outline-ring flex items-center gap-1.5 rounded-xs px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
+              selected
+                ? "bg-card text-foreground keel-bottom"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {option.icon}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+};

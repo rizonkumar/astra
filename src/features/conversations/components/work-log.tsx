@@ -4,6 +4,7 @@ import {
   ChevronRightIcon,
   FilePenIcon,
   FilePlusIcon,
+  FileSearchIcon,
   FileTextIcon,
   FolderPlusIcon,
   GlobeIcon,
@@ -22,13 +23,13 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
-
-type Activity = NonNullable<Doc<"messages">["toolActivity"]>[number];
+import { summarizeWorkLog } from "../lib/work-log";
+import type { ToolActivityItem } from "../types";
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
   listFiles: ListTreeIcon,
   readFiles: FileTextIcon,
+  searchFiles: FileSearchIcon,
   createFiles: FilePlusIcon,
   updateFile: FilePenIcon,
   createFolder: FolderPlusIcon,
@@ -37,41 +38,37 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   scrapeUrls: GlobeIcon,
 };
 
-const stepLabel = (count: number) =>
-  `${count} ${count === 1 ? "step" : "steps"}`;
-
 /**
- * Collapsible log of what the agent did for one reply ("Read 3 files",
- * "Edited src/app.tsx"). Opens by default while the reply is running.
+ * Grouped, collapsible log of what the agent did for one reply: the trigger
+ * reads "Read 4 files · Edited 2", the list shows each call. Opens by default
+ * while the reply is running.
  */
-export const ToolActivity = ({
+export const WorkLog = ({
   activity,
   running,
 }: {
-  activity: Activity[];
+  activity: ToolActivityItem[];
   running: boolean;
 }) => {
   if (activity.length === 0) return null;
 
-  const failures = activity.filter((item) => item.status === "error").length;
   const latest = activity[activity.length - 1];
 
   return (
     <Collapsible defaultOpen={running} className="group/activity">
-      <CollapsibleTrigger className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-6 max-w-full items-center gap-1.5 rounded-xs text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2">
+      <CollapsibleTrigger className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-h-6 max-w-full items-center gap-1.5 rounded-xs text-left text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-10">
         <ChevronRightIcon
           aria-hidden
           className="size-3.5 shrink-0 stroke-[1.5] transition-transform duration-(--duration-fast) group-data-[state=open]/activity:rotate-90"
         />
-        <span className="font-mono tabular-nums">
-          {stepLabel(activity.length)}
+        <span className="truncate font-mono tabular-nums">
+          {summarizeWorkLog(activity) || latest.summary}
         </span>
-        {failures > 0 && (
-          <span className="text-destructive">· {failures} failed</span>
+        {running && (
+          <span className="text-shimmer hidden truncate group-data-[state=closed]/activity:inline">
+            · {latest.summary}
+          </span>
         )}
-        <span className="truncate group-data-[state=open]/activity:hidden">
-          · {latest.summary}
-        </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <ol className="border-border mt-1 ml-1.5 flex flex-col border-l py-0.5 pl-2.5">

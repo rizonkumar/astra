@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { AgentMode, MessageContext } from "../types";
 
 /** POSTs JSON and throws with the route's `{ error }` message on failure. */
 const postJson = async <T>(url: string, body: unknown): Promise<T> => {
@@ -24,6 +25,8 @@ export const useAgentActions = () => {
       conversationId: Id<"conversations">;
       message: string;
       modelRef?: string;
+      mode: AgentMode;
+      context?: MessageContext;
     }) => postJson<{ messageId: Id<"messages"> }>("/api/messages", input),
     [],
   );

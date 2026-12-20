@@ -6,6 +6,7 @@ import { formatDistanceStrict } from "date-fns";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { useProjects } from "../hooks/use-projects";
@@ -40,36 +41,42 @@ interface ProjectRowProps {
   onDelete: () => void;
 }
 
-const ProjectRow = ({ project, now, onRename, onDelete }: ProjectRowProps) => (
-  <li
-    className={`group/row hover:bg-muted/60 focus-within:bg-muted/60 relative h-11 transition-colors duration-(--duration-fast) pointer-coarse:h-14 ${ROW_GRID}`}
-  >
-    <div className="flex min-w-0 items-center gap-2.5">
-      {getProjectIcon(project)}
-      <Link
-        href={`/projects/${project._id}`}
-        className="focus-visible:after:outline-ring truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
-      >
-        {project.name}
-      </Link>
-      <ProjectStatusChip project={project} className="hidden sm:inline-flex" />
-    </div>
-    <time
-      dateTime={new Date(project.updatedAt).toISOString()}
-      title={new Date(project.updatedAt).toLocaleString()}
-      className="text-muted-foreground text-right text-xs tabular-nums sm:text-[13px]"
+const ProjectRow = ({ project, now, onRename, onDelete }: ProjectRowProps) => {
+  const projectHref = useProjectHref();
+  return (
+    <li
+      className={`group/row hover:bg-muted/60 focus-within:bg-muted/60 relative h-11 transition-colors duration-(--duration-fast) pointer-coarse:h-14 ${ROW_GRID}`}
     >
-      {formatUpdated(project.updatedAt, now)}
-    </time>
-    <div className="relative z-10 flex justify-end">
-      <ProjectRowActions
-        projectName={project.name}
-        onRename={onRename}
-        onDelete={onDelete}
-      />
-    </div>
-  </li>
-);
+      <div className="flex min-w-0 items-center gap-2.5">
+        {getProjectIcon(project)}
+        <Link
+          href={projectHref(project._id)}
+          className="focus-visible:after:outline-ring truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
+        >
+          {project.name}
+        </Link>
+        <ProjectStatusChip
+          project={project}
+          className="hidden sm:inline-flex"
+        />
+      </div>
+      <time
+        dateTime={new Date(project.updatedAt).toISOString()}
+        title={new Date(project.updatedAt).toLocaleString()}
+        className="text-muted-foreground text-right text-xs tabular-nums sm:text-[13px]"
+      >
+        {formatUpdated(project.updatedAt, now)}
+      </time>
+      <div className="relative z-10 flex justify-end">
+        <ProjectRowActions
+          projectName={project.name}
+          onRename={onRename}
+          onDelete={onDelete}
+        />
+      </div>
+    </li>
+  );
+};
 
 const ListSkeleton = () => (
   <ul aria-label="Loading projects" className="divide-y">

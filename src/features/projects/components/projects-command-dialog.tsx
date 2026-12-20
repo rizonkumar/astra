@@ -15,6 +15,7 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
+import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
 import { useProjects } from "../hooks/use-projects";
@@ -41,6 +42,7 @@ export const ProjectsCommandDialog = ({
   const router = useRouter();
   const projects = useProjects();
   const modifier = useModifierKey();
+  const projectHref = useProjectHref();
 
   const run = (action: () => void) => {
     onOpenChange(false);
@@ -85,7 +87,7 @@ export const ProjectsCommandDialog = ({
                 key={project._id}
                 value={`${project.name} ${project._id}`}
                 onSelect={() =>
-                  run(() => router.push(`/projects/${project._id}`))
+                  run(() => router.push(projectHref(project._id)))
                 }
               >
                 {getProjectIcon(project)}

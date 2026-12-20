@@ -5,10 +5,12 @@
  *
  * File operations are path based ("src/app/page.tsx") because that is what
  * the coding agent reasons about. Errors the agent should see are thrown as
- * `ConvexError`s so their message survives production redaction.
+ * `ConvexError`s so their message survives production redaction. Writes made
+ * by an agent run pass `run`: they are rejected once the run was stopped, and
+ * every touched path is snapshotted into `checkpoints` before its first change.
  */
 import { paginationOptsValidator } from "convex/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -17,19 +19,47 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import {
+  requireActiveRun,
+  snapshotDeletion,
+  snapshotPath,
+  snapshotRename,
+} from "./lib/checkpoints";
 import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
-import { toolActivity } from "./schema";
+import {
+  ensureFolder,
+  fail,
+  normalizePath,
+  requirePath,
+  resolvePath,
+  splitPath,
+} from "./lib/paths";
+import {
+  agentMode,
+  messageContext,
+  messageStatus,
+  planStep,
+  toolActivity,
+} from "./schema";
 
 const internalKey = v.string();
+
+const MAX_PLAN_STEPS = 8;
 
 const touchProject = (ctx: MutationCtx, projectId: Id<"projects">) =>
   ctx.db.patch(projectId, { updatedAt: Date.now() });
 
+/** Marks the conversation active and records its latest reply's status. */
 const touchConversation = (
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
-) => ctx.db.patch(conversationId, { updatedAt: Date.now() });
+  status?: Infer<typeof messageStatus>,
+) =>
+  ctx.db.patch(conversationId, {
+    updatedAt: Date.now(),
+    ...(status && { status }),
+  });
 
 /* ────────────────────────────── Conversations ────────────────────────────── */
 
@@ -93,14 +123,17 @@ export const createProjectForServer = mutation({
     });
     const conversationId = await ctx.db.insert("conversations", {
       projectId,
+      ownerId: args.ownerId,
       title: args.conversationTitle,
       updatedAt: now,
+      status: "processing",
     });
     await ctx.db.insert("messages", {
       conversationId,
       projectId,
       role: "user",
       content: args.prompt,
+      mode: "agent",
     });
     const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
@@ -110,6 +143,7 @@ export const createProjectForServer = mutation({
       content: "",
       status: "processing",
       runId,
+      mode: "agent",
     });
 
     return { projectId, conversationId, assistantMessageId, runId };
@@ -125,6 +159,10 @@ const cancelProcessing = async (
   const processing = messages.filter((m) => m.status === "processing");
   await Promise.all(
     processing.map((m) => ctx.db.patch(m._id, { status: "cancelled" })),
+  );
+  const conversationIds = new Set(processing.map((m) => m.conversationId));
+  await Promise.all(
+    [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
   );
   return processing.map((m) => m._id);
 };
@@ -163,6 +201,8 @@ export const startExchange = mutation({
     internalKey,
     conversationId: v.id("conversations"),
     content: v.string(),
+    mode: agentMode,
+    context: v.optional(messageContext),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -183,6 +223,8 @@ export const startExchange = mutation({
       projectId,
       role: "user",
       content: args.content,
+      mode: args.mode,
+      context: args.context,
     });
     const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
@@ -192,8 +234,17 @@ export const startExchange = mutation({
       content: "",
       status: "processing",
       runId,
+      mode: args.mode,
     });
-    await touchConversation(ctx, args.conversationId);
+    await touchConversation(ctx, args.conversationId, "processing");
+
+    // Backfill threads created before conversations carried their owner.
+    if (!conversation.ownerId) {
+      const project = await ctx.db.get(projectId);
+      if (project) {
+        await ctx.db.patch(args.conversationId, { ownerId: project.ownerId });
+      }
+    }
 
     return { assistantMessageId, projectId, cancelledMessageIds, runId };
   },
@@ -224,10 +275,11 @@ export const resetMessageForRetry = mutation({
       status: "processing",
       error: undefined,
       toolActivity: undefined,
+      plan: undefined,
       modelId: undefined,
       runId,
     });
-    await touchConversation(ctx, message.conversationId);
+    await touchConversation(ctx, message.conversationId, "processing");
 
     return { cancelledMessageIds, runId };
   },
@@ -328,7 +380,7 @@ export const finishMessage = mutation({
       error: args.error,
       ...(args.content !== undefined && { content: args.content }),
     });
-    await touchConversation(ctx, message.conversationId);
+    await touchConversation(ctx, message.conversationId, args.status);
     return true;
   },
 });
@@ -348,6 +400,27 @@ export const appendToolActivity = mutation({
     await ctx.db.patch(args.messageId, {
       toolActivity: [...(message.toolActivity ?? []), args.activity],
     });
+  },
+});
+
+/** Replaces the running reply's plan checklist. */
+export const setPlan = mutation({
+  args: { internalKey, ...runArgs, plan: v.array(planStep) },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    if (args.plan.length > MAX_PLAN_STEPS) {
+      fail(`A plan can have at most ${MAX_PLAN_STEPS} steps.`);
+    }
+    if (!(await getRunningMessage(ctx, args))) return false;
+
+    await ctx.db.patch(args.messageId, {
+      plan: args.plan.map((step) => ({
+        title: step.title.trim().slice(0, 120),
+        status: step.status,
+      })),
+    });
+    return true;
   },
 });
 
@@ -377,92 +450,42 @@ export const cancelProcessingMessages = mutation({
 
 /* ────────────────────────────────── Files ───────────────────────────────── */
 
-type FileDoc = Doc<"files">;
+const errorMessage = (error: unknown) =>
+  error instanceof ConvexError
+    ? String(error.data)
+    : error instanceof Error
+      ? error.message
+      : "Unknown error";
 
-const fail = (message: string): never => {
-  throw new ConvexError(message);
-};
+const run = v.optional(
+  v.object({ messageId: v.id("messages"), runId: v.string() }),
+);
 
-/** Normalizes "./src//app/" → "src/app" and rejects traversal. */
-const normalizePath = (raw: string) => {
-  const segments = raw
-    .trim()
-    .replace(/\\/g, "/")
-    .split("/")
-    .filter((segment) => segment && segment !== ".");
+const fileOpArgs = { internalKey, projectId: v.id("projects"), run };
 
-  if (segments.length === 0) fail("Path cannot be empty");
-  if (segments.includes(".."))
-    fail(`Invalid path "${raw}": ".." is not allowed`);
-  return segments.join("/");
-};
-
-const splitPath = (path: string) => {
-  const index = path.lastIndexOf("/");
-  return index === -1
-    ? { parentPath: null, name: path }
-    : { parentPath: path.slice(0, index), name: path.slice(index + 1) };
-};
-
-/** The file or folder at a normalized path: one index lookup per segment. */
-const resolvePath = async (
-  ctx: QueryCtx,
-  projectId: Id<"projects">,
-  path: string,
-) => {
-  let current: FileDoc | null = null;
-  for (const name of path.split("/")) {
-    current = await findChild(ctx, projectId, current?._id, name);
-    if (!current) return null;
-  }
-  return current;
-};
-
-const requirePath = async (
-  ctx: QueryCtx,
-  projectId: Id<"projects">,
-  path: string,
-  type?: FileDoc["type"],
-) => {
-  const file = await resolvePath(ctx, projectId, path);
-  if (!file) {
-    return fail(`"${path}" does not exist. Call listFiles to see the project.`);
-  }
-  if (type && file.type !== type) {
-    return fail(`"${path}" is a ${file.type}, not a ${type}`);
-  }
-  return file;
-};
-
-/** Returns the id of the folder at `path`, creating missing folders. */
-const ensureFolder = async (
+/** The active run's reply for a write, or null for writes outside a run. */
+const startWrite = async (
   ctx: MutationCtx,
-  projectId: Id<"projects">,
-  path: string | null,
-): Promise<Id<"files"> | undefined> => {
-  if (path === null) return undefined;
-
-  const existing = await resolvePath(ctx, projectId, path);
-  if (existing) {
-    if (existing.type !== "folder") fail(`"${path}" is a file, not a folder`);
-    return existing._id;
-  }
-
-  const { parentPath, name } = splitPath(path);
-  return await ctx.db.insert("files", {
-    projectId,
-    parentId: await ensureFolder(ctx, projectId, parentPath),
-    name,
-    type: "folder",
-    updatedAt: Date.now(),
-  });
+  args: {
+    internalKey: string;
+    projectId: Id<"projects">;
+    run?: Infer<typeof run>;
+  },
+) => {
+  validateInternalKey(args.internalKey);
+  return args.run
+    ? await requireActiveRun(ctx, args.projectId, args.run)
+    : null;
 };
+
+type RunMessage = Doc<"messages"> | null;
 
 const writeNewFile = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
   rawPath: string,
   content: string,
+  message: RunMessage,
 ) => {
   const path = normalizePath(rawPath);
   if (await resolvePath(ctx, projectId, path)) {
@@ -470,9 +493,18 @@ const writeNewFile = async (
   }
 
   const { parentPath, name } = splitPath(path);
+  const parentId = await ensureFolder(
+    ctx,
+    projectId,
+    parentPath,
+    message
+      ? (folderPath) => snapshotPath(ctx, message, folderPath, "folder")
+      : undefined,
+  );
+  if (message) await snapshotPath(ctx, message, path, "file");
   await ctx.db.insert("files", {
     projectId,
-    parentId: await ensureFolder(ctx, projectId, parentPath),
+    parentId,
     name,
     type: "file",
     content,
@@ -481,14 +513,18 @@ const writeNewFile = async (
   return path;
 };
 
-const errorMessage = (error: unknown) =>
-  error instanceof ConvexError
-    ? String(error.data)
-    : error instanceof Error
-      ? error.message
-      : "Unknown error";
-
-const fileOpArgs = { internalKey, projectId: v.id("projects") };
+/** "src/app/page.tsx" for a file, by walking its parents. */
+const pathOf = async (ctx: QueryCtx, file: Doc<"files">) => {
+  const names = [file.name];
+  let parentId = file.parentId;
+  while (parentId) {
+    const parent = await ctx.db.get(parentId);
+    if (!parent) break;
+    names.unshift(parent.name);
+    parentId = parent.parentId;
+  }
+  return names.join("/");
+};
 
 /**
  * One page of the project's files and folders as metadata (no content), for
@@ -496,7 +532,11 @@ const fileOpArgs = { internalKey, projectId: v.id("projects") };
  * `isDone`; bound pages with `maximumBytesRead` since docs carry content.
  */
 export const listFileEntries = query({
-  args: { ...fileOpArgs, paginationOpts: paginationOptsValidator },
+  args: {
+    internalKey,
+    projectId: v.id("projects"),
+    paginationOpts: paginationOptsValidator,
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
@@ -519,7 +559,11 @@ export const listFileEntries = query({
 });
 
 export const readFiles = query({
-  args: { ...fileOpArgs, paths: v.array(v.string()) },
+  args: {
+    internalKey,
+    projectId: v.id("projects"),
+    paths: v.array(v.string()),
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
@@ -540,16 +584,58 @@ export const readFiles = query({
   },
 });
 
+const SEARCH_MAX_FILES = 15;
+const SEARCH_MAX_LINES_PER_FILE = 4;
+
+/** Full-text search over file contents; returns matching lines per file. */
+export const searchFiles = query({
+  args: {
+    internalKey,
+    projectId: v.id("projects"),
+    query: v.string(),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const needle = args.query.trim();
+    if (!needle) return [];
+
+    const files = await ctx.db
+      .query("files")
+      .withSearchIndex("search_content", (q) =>
+        q.search("content", needle).eq("projectId", args.projectId),
+      )
+      .take(SEARCH_MAX_FILES);
+
+    const terms = needle.toLowerCase().split(/\s+/).filter(Boolean);
+    return await Promise.all(
+      files.map(async (file) => {
+        const lines = (file.content ?? "").split("\n");
+        const matches: { line: number; text: string }[] = [];
+        for (const [index, text] of lines.entries()) {
+          const lower = text.toLowerCase();
+          if (terms.some((term) => lower.includes(term))) {
+            matches.push({ line: index + 1, text: text.trim().slice(0, 200) });
+            if (matches.length === SEARCH_MAX_LINES_PER_FILE) break;
+          }
+        }
+        return { path: await pathOf(ctx, file), matches };
+      }),
+    );
+  },
+});
+
 export const createFile = mutation({
   args: { ...fileOpArgs, path: v.string(), content: v.string() },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
+    const message = await startWrite(ctx, args);
 
     const path = await writeNewFile(
       ctx,
       args.projectId,
       args.path,
       args.content,
+      message,
     );
     await touchProject(ctx, args.projectId);
     return path;
@@ -563,7 +649,7 @@ export const createFiles = mutation({
     files: v.array(v.object({ path: v.string(), content: v.string() })),
   },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
+    const message = await startWrite(ctx, args);
 
     const results: { path: string; error?: string }[] = [];
 
@@ -574,6 +660,7 @@ export const createFiles = mutation({
           args.projectId,
           file.path,
           file.content,
+          message,
         );
         results.push({ path });
       } catch (error) {
@@ -602,7 +689,7 @@ export const updateFile = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
+    const message = await startWrite(ctx, args);
 
     const path = normalizePath(args.path);
     const file = await requirePath(ctx, args.projectId, path, "file");
@@ -623,6 +710,7 @@ export const updateFile = mutation({
       }
     }
 
+    if (message) await snapshotPath(ctx, message, path, "file");
     await ctx.db.patch(file._id, { content, updatedAt: Date.now() });
     await touchProject(ctx, args.projectId);
     return { path, lines: content.split("\n").length };
@@ -632,14 +720,21 @@ export const updateFile = mutation({
 export const createFolder = mutation({
   args: { ...fileOpArgs, path: v.string() },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
+    const message = await startWrite(ctx, args);
 
     const path = normalizePath(args.path);
     if (await resolvePath(ctx, args.projectId, path)) {
       fail(`"${path}" already exists`);
     }
 
-    await ensureFolder(ctx, args.projectId, path);
+    await ensureFolder(
+      ctx,
+      args.projectId,
+      path,
+      message
+        ? (folderPath) => snapshotPath(ctx, message, folderPath, "folder")
+        : undefined,
+    );
     await touchProject(ctx, args.projectId);
     return path;
   },
@@ -649,7 +744,7 @@ export const createFolder = mutation({
 export const renameFile = mutation({
   args: { ...fileOpArgs, path: v.string(), newName: v.string() },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
+    const message = await startWrite(ctx, args);
 
     const path = normalizePath(args.path);
     const file = await requirePath(ctx, args.projectId, path);
@@ -673,6 +768,9 @@ export const renameFile = mutation({
       fail(`"${newPath}" already exists`);
     }
 
+    if (message && newName !== file.name) {
+      await snapshotRename(ctx, message, file, path, newPath);
+    }
     await ctx.db.patch(file._id, { name: newName, updatedAt: Date.now() });
     await touchProject(ctx, args.projectId);
     return { from: path, to: newPath };
@@ -683,7 +781,7 @@ export const renameFile = mutation({
 export const deleteFiles = mutation({
   args: { ...fileOpArgs, paths: v.array(v.string()) },
   handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
+    const message = await startWrite(ctx, args);
 
     const deleted: string[] = [];
     const results: { path: string; error?: string }[] = [];
@@ -695,7 +793,9 @@ export const deleteFiles = mutation({
           (done) => path === done || path.startsWith(`${done}/`),
         );
         if (!insideDeleted) {
-          await deleteTree(ctx, await requirePath(ctx, args.projectId, path));
+          const file = await requirePath(ctx, args.projectId, path);
+          if (message) await snapshotDeletion(ctx, message, file, path);
+          await deleteTree(ctx, file);
           deleted.push(path);
         }
         results.push({ path });

@@ -7,3 +7,8 @@ export const STARTER_PROMPTS = [
   "Add a dark mode toggle",
   "Write a README for this project",
 ] as const;
+
+/** Composer context limits; the server enforces the same caps. */
+export const MAX_CONTEXT_PATHS = 8;
+export const MAX_CONTEXT_SNIPPETS = 4;
+export const MAX_SNIPPET_CHARS = 12_000;

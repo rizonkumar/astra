@@ -1,28 +1,70 @@
 "use client";
 
-import { CircleAlertIcon, RotateCcwIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  FileDiffIcon,
+  MessageCircleQuestionIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 
 import { CopyButton, Markdown } from "@/components/ai-elements/markdown";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { getModelLabel } from "@/lib/ai/model-ref";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
-import { ToolActivity } from "./tool-activity";
+import { changedPaths } from "../lib/work-log";
+import type { Message } from "../types";
+import { ContextChip, snippetLabel } from "./context-chip";
+import { PlanChecklist } from "./plan-checklist";
+import { WorkLog } from "./work-log";
 
-type Message = Doc<"messages">;
+export const UserMessage = ({ message }: { message: Message }) => {
+  const context = message.context;
+  const hasContext =
+    context && (context.paths.length > 0 || context.snippets.length > 0);
 
-export const UserMessage = ({ message }: { message: Message }) => (
-  <div className="border-border bg-card text-foreground rounded-sm border px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap">
-    {message.content}
-  </div>
-);
+  return (
+    <div className="flex flex-col items-stretch gap-1.5">
+      <div className="border-border bg-card text-foreground rounded-sm border px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+        {message.content}
+      </div>
+      {(hasContext || message.mode === "ask") && (
+        <ul aria-label="Attached context" className="flex flex-wrap gap-1">
+          {message.mode === "ask" && (
+            <li className="text-muted-foreground flex h-6 items-center gap-1 px-1 text-[11px]">
+              <MessageCircleQuestionIcon aria-hidden className="size-3" />
+              Ask mode
+            </li>
+          )}
+          {context?.paths.map((path) => (
+            <li key={path}>
+              <ContextChip kind="file" label={path} title={path} />
+            </li>
+          ))}
+          {context?.snippets.map((snippet, index) => (
+            <li key={index}>
+              <ContextChip
+                kind="snippet"
+                label={snippetLabel(snippet)}
+                title={`Selection in ${snippet.path}`}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 interface AssistantMessageProps {
   message: Message;
   /** Retry is offered only on the latest reply so history stays coherent. */
   onRetry?: () => void;
   retrying?: boolean;
+  /** Opens the review of the files this reply changed. */
+  onReview?: () => void;
+  /** The reply whose changes are open in the review panel. */
+  reviewing?: boolean;
 }
 
 /** An agent reply, marked with the tide AI accent. */
@@ -30,18 +72,21 @@ export const AssistantMessage = ({
   message,
   onRetry,
   retrying,
+  onReview,
+  reviewing,
 }: AssistantMessageProps) => {
   const running = message.status === "processing";
   const activity = message.toolActivity ?? [];
   const content = message.content.trim();
+  const changed = changedPaths(activity).length;
   const canRetry =
     onRetry && (message.status === "failed" || message.status === "cancelled");
 
   return (
-    <article aria-label="Vela reply" className="flex min-w-0 flex-col gap-2">
+    <article aria-label="Flint reply" className="flex min-w-0 flex-col gap-2">
       <header className="flex h-4 min-w-0 items-center gap-1.5">
         <LogoMark className="text-ai size-3" />
-        <span className="label-micro text-ai">Vela</span>
+        <span className="label-micro text-ai">Flint</span>
         {message.modelId && (
           <span className="text-muted-foreground truncate font-mono text-[11px]">
             · {getModelLabel(message.modelId)}
@@ -49,7 +94,9 @@ export const AssistantMessage = ({
         )}
       </header>
 
-      <ToolActivity activity={activity} running={running} />
+      {message.plan && <PlanChecklist plan={message.plan} running={running} />}
+
+      <WorkLog activity={activity} running={running} />
 
       {content && <Markdown streaming={running}>{content}</Markdown>}
 
@@ -73,8 +120,25 @@ export const AssistantMessage = ({
         </p>
       )}
 
-      {(canRetry || (message.status === "completed" && content)) && (
-        <div className="-ml-1 flex items-center gap-1">
+      {(canRetry ||
+        (message.status === "completed" && content) ||
+        (changed > 0 && onReview)) && (
+        <div className="-ml-1 flex flex-wrap items-center gap-1">
+          {changed > 0 && onReview && (
+            <Button
+              type="button"
+              variant={reviewing ? "secondary" : "ghost"}
+              size="xs"
+              onClick={onReview}
+              aria-pressed={reviewing}
+            >
+              <FileDiffIcon className="size-3.5" />
+              <span className="tabular-nums">
+                {changed} {changed === 1 ? "file" : "files"} changed
+              </span>
+              <span className="text-muted-foreground">· Review</span>
+            </Button>
+          )}
           {message.status === "completed" && content && (
             <CopyButton text={message.content} label="Copy reply" />
           )}

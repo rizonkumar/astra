@@ -21,6 +21,7 @@ export interface AiSettingsUpdate {
   chatModel?: string | null;
   completionModel?: string | null;
   autocompleteEnabled?: boolean;
+  preferredLayout?: "editor" | "agent";
   ollamaBaseUrl?: string | null;
 }
 

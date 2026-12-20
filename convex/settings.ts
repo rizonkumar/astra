@@ -9,7 +9,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
-import { providerId } from "./schema";
+import { providerId, workspaceLayout } from "./schema";
 
 const MAX_KEY_PAYLOAD = 4096;
 const MAX_HINT = 8;
@@ -71,6 +71,7 @@ export const get = query({
       chatModel: settings?.chatModel ?? null,
       completionModel: settings?.completionModel ?? null,
       autocompleteEnabled: settings?.autocompleteEnabled ?? true,
+      preferredLayout: settings?.preferredLayout ?? "editor",
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
       keys: (settings?.providerKeys ?? []).map(
         ({ provider, hint, updatedAt }) => ({
@@ -88,6 +89,7 @@ export const update = mutation({
     chatModel: v.optional(v.union(v.string(), v.null())),
     completionModel: v.optional(v.union(v.string(), v.null())),
     autocompleteEnabled: v.optional(v.boolean()),
+    preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
@@ -107,6 +109,9 @@ export const update = mutation({
     }
     if (args.autocompleteEnabled !== undefined) {
       patch.autocompleteEnabled = args.autocompleteEnabled;
+    }
+    if (args.preferredLayout !== undefined) {
+      patch.preferredLayout = args.preferredLayout;
     }
     if (args.ollamaBaseUrl !== undefined) {
       patch.ollamaBaseUrl =

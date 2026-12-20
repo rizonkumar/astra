@@ -28,9 +28,27 @@ export const toolActivity = v.object({
   tool: v.string(),
   summary: v.string(),
   status: v.union(v.literal("ok"), v.literal("error")),
+  /** Project paths the call touched, for grouping ("Read 4 files · Edited 2"). */
+  paths: v.optional(v.array(v.string())),
 });
 
 export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
+
+export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
+
+/** A selection the user attached to a message (e.g. from the editor). */
+export const contextSnippet = v.object({
+  path: v.string(),
+  fromLine: v.number(),
+  toLine: v.number(),
+  code: v.string(),
+});
+
+/** Files and snippets the user attached to a message; read by the agent. */
+export const messageContext = v.object({
+  paths: v.array(v.string()),
+  snippets: v.array(contextSnippet),
+});
 
 export const planStep = v.object({
   title: v.string(),
@@ -98,8 +116,11 @@ export default defineSchema({
     ownerId: v.optional(v.string()),
     title: v.string(),
     updatedAt: v.number(),
+    /** Status of the latest reply, for thread lists (running / failed / done). */
+    status: v.optional(messageStatus),
   })
     .index("by_project", ["projectId"])
+    .index("by_project_updated", ["projectId", "updatedAt"])
     .index("by_owner_updated", ["ownerId", "updatedAt"]),
 
   messages: defineTable({
@@ -118,6 +139,8 @@ export default defineSchema({
     mode: v.optional(agentMode),
     /** Live checklist the agent maintains while it works. */
     plan: v.optional(v.array(planStep)),
+    /** User messages only: files and snippets attached in the composer. */
+    context: v.optional(messageContext),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"]),
@@ -134,6 +157,8 @@ export default defineSchema({
     /** Content before the run; undefined when the file did not exist. */
     before: v.optional(v.string()),
     existedBefore: v.boolean(),
+    /** Folder entry: only recorded so created folders can be removed on revert. */
+    isFolder: v.optional(v.boolean()),
     status: v.union(
       v.literal("pending"),
       v.literal("accepted"),
@@ -153,6 +178,8 @@ export default defineSchema({
     /** "<provider>:<model>" for inline autocomplete. */
     completionModel: v.optional(v.string()),
     autocompleteEnabled: v.optional(v.boolean()),
+    /** Layout projects open in from the dashboard. Defaults to "editor". */
+    preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.string()),
     providerKeys: v.array(
       v.object({

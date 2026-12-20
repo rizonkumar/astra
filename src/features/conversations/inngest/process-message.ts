@@ -21,7 +21,8 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import { messageCancelled, messageSent } from "./events";
-import { CODING_AGENT_SYSTEM_PROMPT, TITLE_SYSTEM_PROMPT } from "./prompts";
+import type { MessageContext } from "../types";
+import { getSystemPrompt, TITLE_SYSTEM_PROMPT } from "./prompts";
 import {
   executeToolCall,
   getToolDefinitions,
@@ -32,6 +33,9 @@ const MAX_AGENT_STEPS = 20;
 const CONTEXT_MESSAGES = 12;
 const CONTENT_FLUSH_MS = 300;
 const GENERIC_ERROR = "The model request failed. Please try again.";
+/** Attached files are capped per file and in total to protect the context window. */
+const MAX_CONTEXT_FILE_CHARS = 30_000;
+const MAX_CONTEXT_TOTAL_CHARS = 100_000;
 
 /**
  * Converts a model/config failure into an error whose message is safe to show.
@@ -68,6 +72,61 @@ const toModelHistory = (messages: Doc<"messages">[]): ModelMessage[] => {
         ? { role: "user", content: m.content }
         : { role: "assistant", content: m.content },
     );
+};
+
+const fence = (path: string, code: string, range?: string) =>
+  `<file path="${path}"${range ? ` lines="${range}"` : ""}>\n${code}\n</file>`;
+
+/**
+ * Reads the files and snippets attached to the user's message into a block
+ * that is prepended to it, so the model starts with what the user pointed at.
+ */
+const buildContextBlock = async (
+  internalKey: string,
+  projectId: Id<"projects">,
+  context: MessageContext | undefined,
+) => {
+  if (!context || (!context.paths.length && !context.snippets.length)) {
+    return "";
+  }
+
+  const files = context.paths.length
+    ? await convex.query(api.system.readFiles, {
+        internalKey,
+        projectId,
+        paths: context.paths,
+      })
+    : [];
+
+  let budget = MAX_CONTEXT_TOTAL_CHARS;
+  const take = (text: string) => {
+    const limit = Math.min(MAX_CONTEXT_FILE_CHARS, Math.max(budget, 0));
+    const clipped =
+      text.length > limit
+        ? `${text.slice(0, limit)}\n… [truncated ${text.length - limit} characters]`
+        : text;
+    budget -= clipped.length;
+    return clipped;
+  };
+
+  const blocks = [
+    ...files.map((file) =>
+      file.content !== undefined
+        ? fence(file.path, take(file.content))
+        : `<file path="${file.path}">Error: ${file.error}</file>`,
+    ),
+    ...context.snippets.map((snippet) =>
+      fence(
+        snippet.path,
+        take(snippet.code),
+        snippet.fromLine === snippet.toLine
+          ? `${snippet.fromLine}`
+          : `${snippet.fromLine}-${snippet.toLine}`,
+      ),
+    ),
+  ];
+
+  return `<attached_context>\nThe user attached these files and selections to their message.\n${blocks.join("\n")}\n</attached_context>\n\n`;
 };
 
 const joinText = (parts: string[]) =>
@@ -113,12 +172,6 @@ export const processMessage = inngest.createFunction(
     const { messageId, runId, conversationId, projectId, userId, modelRef } =
       event.data;
     const internalKey = getInternalKey();
-    const toolContext: AgentToolContext = {
-      internalKey,
-      projectId,
-      messageId,
-      runId,
-    };
 
     const resolve = async () => {
       try {
@@ -129,11 +182,12 @@ export const processMessage = inngest.createFunction(
     };
 
     const context = await step.run("load-context", async () => {
-      const [found, history, resolved] = await Promise.all([
+      const [found, reply, history, resolved] = await Promise.all([
         convex.query(api.system.getConversation, {
           internalKey,
           conversationId,
         }),
+        convex.query(api.system.getMessage, { internalKey, messageId }),
         convex.query(api.system.getRecentMessages, {
           internalKey,
           conversationId,
@@ -151,8 +205,27 @@ export const processMessage = inngest.createFunction(
         modelId: resolved.modelRef,
       });
 
-      return { title: found.conversation.title, history };
+      const latestUser = history.findLast((m) => m.role === "user");
+      return {
+        title: found.conversation.title,
+        mode: reply?.message.mode ?? "agent",
+        history,
+        contextBlock: await buildContextBlock(
+          internalKey,
+          projectId,
+          latestUser?.context,
+        ),
+      };
     });
+
+    const { mode } = context;
+    const toolContext: AgentToolContext = {
+      internalKey,
+      projectId,
+      messageId,
+      runId,
+      mode,
+    };
 
     const messages = toModelHistory(context.history);
     const latest = messages.findLast((m) => m.role === "user");
@@ -160,6 +233,9 @@ export const processMessage = inngest.createFunction(
       throw new NonRetriableError("There is no message to reply to.");
     }
     const userPrompt = latest.content;
+    if (context.contextBlock) {
+      latest.content = context.contextBlock + userPrompt;
+    }
 
     if (context.title === DEFAULT_CONVERSATION_TITLE) {
       await step.run("generate-title", async () => {
@@ -187,7 +263,8 @@ export const processMessage = inngest.createFunction(
       });
     }
 
-    const tools = getToolDefinitions();
+    const tools = getToolDefinitions(mode);
+    const instructions = getSystemPrompt(mode);
     const textParts: string[] = [];
 
     try {
@@ -199,7 +276,7 @@ export const processMessage = inngest.createFunction(
           const abort = new AbortController();
           const stream = streamText({
             model,
-            instructions: CODING_AGENT_SYSTEM_PROMPT,
+            instructions,
             messages,
             tools,
             abortSignal: abort.signal,

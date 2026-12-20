@@ -12,10 +12,13 @@ import {
   CommandList,
 } from "@/components/ui/command";
 
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { ThreadSummary } from "../types";
 
 interface PastConversationsDialogProps {
-  conversations: Doc<"conversations">[];
+  threads: ThreadSummary[];
+  canLoadMore: boolean;
+  onLoadMore: () => void;
   activeId: Id<"conversations"> | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -23,7 +26,9 @@ interface PastConversationsDialogProps {
 }
 
 export const PastConversationsDialog = ({
-  conversations,
+  threads,
+  canLoadMore,
+  onLoadMore,
   activeId,
   open,
   onOpenChange,
@@ -39,24 +44,22 @@ export const PastConversationsDialog = ({
     <CommandList>
       <CommandEmpty>No conversations found.</CommandEmpty>
       <CommandGroup heading="Conversations">
-        {conversations.map((conversation) => (
+        {threads.map((thread) => (
           <CommandItem
-            key={conversation._id}
-            value={`${conversation.title} ${conversation._id}`}
+            key={thread._id}
+            value={`${thread.title} ${thread._id}`}
             onSelect={() => {
-              onSelect(conversation._id);
+              onSelect(thread._id);
               onOpenChange(false);
             }}
           >
-            <span className="min-w-0 flex-1 truncate">
-              {conversation.title}
-            </span>
+            <span className="min-w-0 flex-1 truncate">{thread.title}</span>
             <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-              {formatDistanceToNowStrict(conversation.updatedAt, {
+              {formatDistanceToNowStrict(thread.updatedAt, {
                 addSuffix: true,
               })}
             </span>
-            {conversation._id === activeId && (
+            {thread._id === activeId && (
               <CheckIcon
                 aria-label="Current"
                 className="text-primary size-3.5"
@@ -64,6 +67,13 @@ export const PastConversationsDialog = ({
             )}
           </CommandItem>
         ))}
+        {canLoadMore && (
+          <CommandItem value="load-more-conversations" onSelect={onLoadMore}>
+            <span className="text-muted-foreground">
+              Load older conversations
+            </span>
+          </CommandItem>
+        )}
       </CommandGroup>
     </CommandList>
   </CommandDialog>
