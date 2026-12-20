@@ -364,7 +364,10 @@ export const processMessage = inngest.createFunction(
 
     const messages = toModelHistory(
       context.history,
-      await toImageParts(context.images),
+      // Ollama can't fetch image URLs; send its images inline.
+      await toImageParts(context.images, {
+        inline: context.modelRef.startsWith("ollama:"),
+      }),
     );
     const latest = messages.findLast(
       (m): m is UserModelMessage => m.role === "user",

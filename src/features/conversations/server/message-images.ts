@@ -59,11 +59,16 @@ export const loadMessageImages = async (
 
 /**
  * Providers fetch https URLs themselves; anything else (a local Convex
- * deployment) is downloaded here and sent as bytes.
+ * deployment), and every image for a model that can't fetch URLs (Ollama),
+ * is downloaded here and sent inline. Inline images are base64 strings, not
+ * bytes: ollama-ai-provider-v2 fails on `Uint8Array` file data.
  */
-const toFilePart = async (image: MessageImage): Promise<FilePart> => {
+const toFilePart = async (
+  image: MessageImage,
+  inline: boolean,
+): Promise<FilePart> => {
   const url = new URL(image.url);
-  if (url.protocol === "https:") {
+  if (url.protocol === "https:" && !inline) {
     return {
       type: "file",
       mediaType: image.mimeType,
@@ -79,18 +84,23 @@ const toFilePart = async (image: MessageImage): Promise<FilePart> => {
     type: "file",
     mediaType: image.mimeType,
     filename: image.name,
-    data: new Uint8Array(await response.arrayBuffer()),
+    data: Buffer.from(await response.arrayBuffer()).toString("base64"),
   };
 };
 
+/** File parts for each message's images. `inline` sends them as base64, never as URLs. */
 export const toImageParts = async (
   images: MessageImages,
+  { inline = false }: { inline?: boolean } = {},
 ): Promise<Record<string, FilePart[]>> =>
   Object.fromEntries(
     await Promise.all(
       Object.entries(images).map(
         async ([messageId, list]) =>
-          [messageId, await Promise.all(list.map(toFilePart))] as const,
+          [
+            messageId,
+            await Promise.all(list.map((image) => toFilePart(image, inline))),
+          ] as const,
       ),
     ),
   );
