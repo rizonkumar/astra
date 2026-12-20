@@ -83,6 +83,29 @@ const ECHOED_TOOL_ERROR =
 /** A fenced block, or an unclosed one running to the end. */
 const FENCE = /```[\w-]*\n([^]*?)(?:```|$)/g;
 
+/**
+ * Drops fences with nothing inside, as a removed tool call leaves. Fences are
+ * paired in order, so the closing fence of one block and the opening fence
+ * of the next ("```\n\n```") are never taken for an empty pair.
+ */
+const dropEmptyFences = (text: string) => {
+  const lines = text.split("\n");
+  const drop = new Set<number>();
+  let open = -1;
+  lines.forEach((line, index) => {
+    if (!/^\s*```/.test(line)) return;
+    if (open === -1) {
+      open = index;
+      return;
+    }
+    if (lines.slice(open + 1, index).every((inner) => !inner.trim())) {
+      for (let i = open; i <= index; i += 1) drop.add(i);
+    }
+    open = -1;
+  });
+  return lines.filter((_, index) => !drop.has(index)).join("\n");
+};
+
 /** An unfinished `{"name": …` at the end of streaming text. */
 const PARTIAL_CALL = /\{\s*"(?:name|function)"\s*:[^]*$/;
 
@@ -102,12 +125,12 @@ export const cleanReplyText = (text: string, streaming = false) => {
     result = result.slice(0, span.start) + result.slice(span.end);
   }
   if (streaming) result = result.replace(PARTIAL_CALL, "");
-  return result
+  const kept = result
     .split("\n")
     .filter((line) => !ECHOED_TOOL_ERROR.test(line))
     .join("\n")
-    .replace(/^[\s;,]+$/gm, "")
-    .replace(/```[\w-]*\s*```/g, "")
+    .replace(/^[\s;,]+$/gm, "");
+  return dropEmptyFences(kept)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 };

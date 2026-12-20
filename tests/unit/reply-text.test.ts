@@ -129,3 +129,21 @@ describe("cleanReplyText", () => {
     expect(cleanReplyText('{"name": "x", "parameters": {}}')).toBe("");
   });
 });
+
+describe("cleanReplyText with code blocks", () => {
+  it("keeps blocks that follow each other apart", () => {
+    const reply = "```diff\n-a\n+b\n```\n\n```json\n{}\n```";
+    expect(cleanReplyText(reply)).toBe(reply);
+  });
+
+  it("keeps a bare fence that follows a block", () => {
+    const reply = "```ts\nlet a\n```\n\n```\nplain\n```";
+    expect(cleanReplyText(reply)).toBe(reply);
+  });
+
+  it("drops fences left empty", () => {
+    expect(cleanReplyText("Done.\n\n```json\n\n```\n\nBye.")).toBe(
+      "Done.\n\nBye.",
+    );
+  });
+});
