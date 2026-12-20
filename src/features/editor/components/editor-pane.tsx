@@ -51,7 +51,7 @@ const NoFileOpen = () => (
         Pick a file from the tree, or ask the agent to write one.
       </p>
     </div>
-    <dl className="grid grid-cols-[auto_auto] pointer-coarse:hidden items-center gap-x-6 gap-y-2 text-[13px]">
+    <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] pointer-coarse:hidden">
       {SHORTCUTS.map(({ id, label, keybinding }) => (
         <div key={id} className="contents">
           <dt className="text-muted-foreground text-left">{label}</dt>

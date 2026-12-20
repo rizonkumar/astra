@@ -73,11 +73,13 @@ const editorTheme = EditorView.theme({
   },
   ".cm-searchMatch": {
     backgroundColor: "color-mix(in oklch, var(--foreground) 14%, transparent)",
-    outline: "1px solid color-mix(in oklch, var(--foreground) 30%, transparent)",
+    outline:
+      "1px solid color-mix(in oklch, var(--foreground) 30%, transparent)",
   },
   ".cm-searchMatch.cm-searchMatch-selected": {
     backgroundColor: "color-mix(in oklch, var(--foreground) 28%, transparent)",
-    outline: "1px solid color-mix(in oklch, var(--foreground) 60%, transparent)",
+    outline:
+      "1px solid color-mix(in oklch, var(--foreground) 60%, transparent)",
   },
   ".cm-gutters": {
     backgroundColor: "var(--background)",
