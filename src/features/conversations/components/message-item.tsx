@@ -474,10 +474,14 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
           {message.mode === "ask" && (
             <span
               className="text-faint-foreground bg-muted/60 mr-1.5 inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px]"
-              title="Ask mode is read-only"
+              title={
+                files.length > 0
+                  ? "Ask mode is read-only; these changes came from applying its code blocks"
+                  : "Ask mode is read-only"
+              }
             >
               <MessageCircleQuestionIcon aria-hidden className="size-3" />
-              Ask · no files changed
+              {files.length > 0 ? "Ask" : "Ask · no files changed"}
             </span>
           )}
           {content && <CopyAction text={content} label="Copy reply" />}
