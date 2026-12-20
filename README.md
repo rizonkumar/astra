@@ -2,33 +2,63 @@
   <img src="public/logo-wordmark.svg" alt="Flint" height="40" />
 </p>
 
-**Flint is an AI code editor that runs in the browser and works with any model.** Open a project, edit it in a real editor, run it in a live preview, and let an agent write and change files for you. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or point it at a local Ollama.
+**Flint is an AI code editor and coding agent that runs in your browser and works with any model.** Describe a change and the agent plans it, edits your files, runs the app and fixes what breaks. Or open the editor and work alongside it. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or run fully local with Ollama.
 
 ## Features
 
-- **Editor** — CodeMirror 6 with syntax highlighting, minimap, indentation guides and tabs for open files.
-- **Inline suggestions** — ghost-text completions as you type; press <kbd>Tab</kbd> to accept.
-- **Quick edit** — select code, press <kbd>⌘K</kbd>, describe the change. Paste a URL and the model can read it (Firecrawl).
-- **Agent chat** — a conversation panel whose agent can read, create, rename and delete files in the project. Runs in the background (Inngest), so it keeps going if you close the tab. Cancel or retry any message.
-- **Live preview** — the project boots in a WebContainer with a terminal; install and dev commands are configurable per project.
-- **Any model** — pick separate models for chat and autocomplete. Keys are encrypted (AES-GCM) before they reach the database.
-- **GitHub** — import a repository into a new project, or export a project to a new repository, through your Clerk-connected GitHub account.
-- **Generate from prompt** — describe an app and the agent scaffolds the first version.
-- **Projects dashboard** — command palette, rename, delete, live import/export status.
-- **Dark and light themes**, responsive down to phone width, keyboard-first.
+### Two layouts, one project
+
+Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
+
+- **Agent layout** (`/agent`): threads across all your projects, a timeline with a live plan checklist and a collapsible work log, and a **Changes** panel with a diff of every file the run touched. Keep or revert each file, or the whole run (checkpoints).
+- **Editor layout**: a full IDE with the agent docked on the right.
+
+### The agent
+
+- **Ask / Agent modes**: Ask mode can only read; Agent mode can create, edit, rename and delete files.
+- **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass.
+- **Fix with agent**: one click on a failing command or preview error hands it to the agent.
+- **Context**: @-mention files, attach your editor selection, or paste screenshots and mockups. Vision models see them.
+- **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run.
+- **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, and each one shows its token and cost usage.
+
+### The editor
+
+- **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
+- **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
+- **Workbench**:
+  - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
+  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index)
+  - go to line, editor preferences and a shortcuts sheet
+- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, History, Agent.
+- **Live preview and terminal** in a WebContainer, with configurable install and dev commands.
+
+### Projects
+
+- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, or a GitHub repo.
+- **Source control**:
+  - connect a GitHub repo or create one
+  - see changes with diffs, then commit and push, with AI-written commit messages
+  - pull with conflict handling, switch branches and view history
+- **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
+- **Share links**: a read-only public link to a project, with "Clone to my projects".
+
+### Any model
+
+Pick separate models for the agent and for autocomplete. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
 
 ## Models
 
-| Provider   | Key                             | Notes                                     |
-| ---------- | ------------------------------- | ----------------------------------------- |
-| Gemini     | `GOOGLE_GENERATIVE_AI_API_KEY`  | Default. Free tier works for chat + completions. |
-| OpenAI     | `OPENAI_API_KEY`                |                                           |
-| Claude     | `ANTHROPIC_API_KEY`             |                                           |
-| Grok       | `XAI_API_KEY`                   |                                           |
-| Groq       | `GROQ_API_KEY`                  | Free tier, very fast open models.         |
-| DeepSeek   | `DEEPSEEK_API_KEY`              |                                           |
-| OpenRouter | `OPENROUTER_API_KEY`            | Any model on OpenRouter.                  |
-| Ollama     | `OLLAMA_BASE_URL` (no key)      | Local models, discovered at runtime.      |
+| Provider   | Key                            | Notes                                            |
+| ---------- | ------------------------------ | ------------------------------------------------ |
+| Gemini     | `GOOGLE_GENERATIVE_AI_API_KEY` | Default. Free tier works for chat + completions. |
+| OpenAI     | `OPENAI_API_KEY`               |                                                  |
+| Claude     | `ANTHROPIC_API_KEY`            |                                                  |
+| Grok       | `XAI_API_KEY`                  |                                                  |
+| Groq       | `GROQ_API_KEY`                 | Free tier, very fast open models.                |
+| DeepSeek   | `DEEPSEEK_API_KEY`             |                                                  |
+| OpenRouter | `OPENROUTER_API_KEY`           | Any model on OpenRouter.                         |
+| Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
 Server-wide keys in `.env.local` are optional fallbacks. Each user can add their own keys in **Settings → Models & keys** (<kbd>⌘,</kbd>), which take priority.
 
@@ -49,14 +79,15 @@ flowchart LR
   end
 
   Clerk[(Clerk<br/>auth + GitHub OAuth)]
-  Convex[(Convex<br/>projects · files · messages · settings)]
-  Inngest[[Inngest<br/>agent runs · import · export]]
+  Convex[(Convex<br/>projects · files · threads · checkpoints<br/>versions · commands · settings)]
+  Inngest[[Inngest<br/>agent runs · git sync · titles]]
   Models{{Gemini · OpenAI · Claude · Grok<br/>Groq · DeepSeek · OpenRouter · Ollama}}
   GitHub[(GitHub)]
 
   UI <-->|realtime queries| Convex
   UI --> API
   UI --> WC
+  WC -.->|agent commands| Convex
   UI --- Clerk
   API --> AI --> Models
   API -->|events| Inngest
@@ -67,7 +98,7 @@ flowchart LR
 ```
 
 - **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
-- **Inngest** runs long jobs (agent conversations, GitHub import/export) outside the request, with retries and cancellation.
+- **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles) outside the request, with retries and cancellation. When the agent runs a shell command, the run waits for an event that the browser sends once its WebContainer finishes the command.
 - **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
 
 ## Setup
@@ -80,7 +111,7 @@ cp .env.example .env.local
 ```
 
 1. **Convex** — `npx convex dev` logs you in, creates a deployment and fills `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL`.
-2. **Clerk** — copy the publishable and secret keys. Create a JWT template named `convex` and set `CLERK_JWT_ISSUER_DOMAIN` (in `.env.local` **and** the Convex dashboard). Enable GitHub as a social connection with the `repo` scope if you want import/export.
+2. **Clerk** — copy the publishable and secret keys. Create a JWT template named `convex` and set `CLERK_JWT_ISSUER_DOMAIN` (in `.env.local` **and** the Convex dashboard). Enable GitHub as a social connection with the `repo` scope for Source Control and imports.
 3. **Secrets** — generate both and set `FLINT_CONVEX_INTERNAL_KEY` in the Convex dashboard too:
    ```bash
    openssl rand -hex 32     # FLINT_CONVEX_INTERNAL_KEY
@@ -101,32 +132,40 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 
 ## Scripts
 
-| Script                 | What it does                         |
-| ---------------------- | ------------------------------------ |
-| `npm run dev`          | Next.js dev server                   |
-| `npm run build`        | Production build                     |
-| `npm run start`        | Serve the production build           |
-| `npm run convex`       | Convex dev deployment + codegen      |
-| `npm run typecheck`    | `tsc --noEmit`                       |
-| `npm run lint`         | ESLint                               |
-| `npm run check`        | Typecheck + lint                     |
-| `npm run format`       | Prettier (with Tailwind class order) |
+| Script              | What it does                         |
+| ------------------- | ------------------------------------ |
+| `npm run dev`       | Next.js dev server                   |
+| `npm run build`     | Production build                     |
+| `npm run start`     | Serve the production build           |
+| `npm run convex`    | Convex dev deployment + codegen      |
+| `npm run typecheck` | `tsc --noEmit`                       |
+| `npm run lint`      | ESLint                               |
+| `npm run check`     | Typecheck + lint                     |
+| `npm run format`    | Prettier (with Tailwind class order) |
 
 ## Keyboard shortcuts
 
-<kbd>⌘</kbd> is <kbd>Ctrl</kbd> on Windows and Linux.
+<kbd>⌘</kbd> is <kbd>Ctrl</kbd> on Windows and Linux. <kbd>⌘/</kbd> in the IDE lists every shortcut.
 
-| Where     | Shortcut                       | Action                          |
-| --------- | ------------------------------ | ------------------------------- |
-| Dashboard | <kbd>⌘K</kbd>                  | Command palette (jump to project) |
-| Dashboard | <kbd>⌘J</kbd>                  | New blank project               |
-| Dashboard | <kbd>⌘⇧J</kbd>                 | Generate a project from a prompt |
-| Dashboard | <kbd>⌘I</kbd>                  | Import from GitHub              |
-| Anywhere  | <kbd>⌘,</kbd>                  | Models & API keys               |
-| Editor    | <kbd>Tab</kbd>                 | Accept inline suggestion        |
-| Editor    | <kbd>⌘K</kbd>                  | Quick edit the selection        |
-| Editor    | <kbd>⌘S</kbd>                  | Save (files autosave)           |
-| IDE       | <kbd>⌘L</kbd>                  | Focus the agent chat            |
+| Where     | Shortcut                       | Action                                |
+| --------- | ------------------------------ | ------------------------------------- |
+| Dashboard | <kbd>⌘K</kbd>                  | Jump to a project                     |
+| Dashboard | <kbd>⌘J</kbd>                  | New project (blank or template)       |
+| Dashboard | <kbd>⌘⇧J</kbd>                 | Generate a project from a prompt      |
+| Dashboard | <kbd>⌘I</kbd>                  | Import from GitHub                    |
+| Anywhere  | <kbd>⌘,</kbd>                  | Models and API keys                   |
+| IDE       | <kbd>⌘⇧E</kbd>                 | Switch Editor / Agent layout          |
+| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd> | Quick open / command palette          |
+| IDE       | <kbd>⌘⇧F</kbd>                 | Search and replace in the project     |
+| IDE       | <kbd>⌃⇧G</kbd>                 | Source Control                        |
+| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd> | Toggle sidebar / agent panel          |
+| IDE       | <kbd>⌘L</kbd>                  | Focus the agent composer              |
+| IDE       | <kbd>⌘\\</kbd>                 | Split editor                          |
+| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>     | Zen mode                              |
+| Editor    | <kbd>Tab</kbd>                 | Accept suggestion / jump to next edit |
+| Editor    | <kbd>⌘K</kbd>                  | Quick edit the selection              |
+| Editor    | <kbd>⌃G</kbd>                  | Go to line                            |
+| Agent     | <kbd>⌘.</kbd>                  | Toggle Ask / Agent mode               |
 
 ## Screenshots
 
@@ -134,7 +173,7 @@ _Coming soon: dashboard, IDE with agent chat, live preview, settings._
 
 ## Design
 
-The UI follows [`DESIGN.md`](DESIGN.md): a dark graphite "instrument panel" with an ember accent for your actions and a teal accent reserved for anything the AI wrote.
+The UI follows [`DESIGN.md`](DESIGN.md): a monochrome instrument panel, so contrast and type carry the hierarchy. The only accent is a teal tint reserved for anything the AI wrote.
 
 ## Stack
 
