@@ -71,7 +71,7 @@ const useIsHostedApp = () =>
   );
 
 /** Hosted Flint + a localhost/private Ollama URL: the server can't reach it. */
-const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
+export const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
   <section
     aria-labelledby="settings-ollama-tunnel"
     className="bg-warning/10 flex flex-col gap-2 rounded-lg p-4"
@@ -97,7 +97,7 @@ const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
   </section>
 );
 
-const OllamaUrlForm = ({
+export const OllamaUrlForm = ({
   current,
   placeholder,
 }: {
@@ -172,21 +172,29 @@ const OllamaUrlForm = ({
   );
 };
 
+/** The Ollama URL the server can't reach because this Flint is hosted, if so. */
+export const useOllamaTunnelUrl = () => {
+  const { data } = useAvailableModels();
+  const isHosted = useIsHostedApp();
+  const baseUrl = data?.ollama.baseUrl;
+  const baseHost = baseUrl ? urlHost(baseUrl) : null;
+  return isHosted === true &&
+    baseUrl !== undefined &&
+    baseHost !== null &&
+    isLocalHost(baseHost) &&
+    data?.ollama.status !== "running"
+    ? baseUrl
+    : null;
+};
+
 export const LocalModelsSection = () => {
   const { ollamaBaseUrl, isLoading: settingsLoading } = useAiSettings();
   const { data, isLoading, refresh } = useAvailableModels();
   const status = data?.ollama.status;
   const localModels =
     data?.models.filter((model) => model.provider === "ollama") ?? [];
-  const isHosted = useIsHostedApp();
-  const baseUrl = data?.ollama.baseUrl;
-  const baseHost = baseUrl ? urlHost(baseUrl) : null;
-  const needsTunnel =
-    isHosted === true &&
-    baseUrl !== undefined &&
-    baseHost !== null &&
-    isLocalHost(baseHost) &&
-    status !== "running";
+  const tunnelUrl = useOllamaTunnelUrl();
+  const needsTunnel = tunnelUrl !== null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -198,7 +206,7 @@ export const LocalModelsSection = () => {
         />
       )}
 
-      {needsTunnel && <TunnelHint baseUrl={baseUrl} />}
+      {tunnelUrl && <TunnelHint baseUrl={tunnelUrl} />}
 
       <section
         aria-labelledby="settings-ollama-models"
