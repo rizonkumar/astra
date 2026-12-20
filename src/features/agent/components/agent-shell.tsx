@@ -154,13 +154,21 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
         <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
           <SheetContent
             side="left"
-            className="w-[min(20rem,85vw)] gap-0 p-0 [&>button:last-child]:hidden"
+            className="w-[min(20rem,85vw)] gap-0 p-0 outline-none [&>button:last-child]:hidden"
+            // Focus the drawer itself, not its first button: on a phone that
+            // would open the Hide sidebar tooltip as the drawer slides in.
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (event.currentTarget as HTMLElement | null)?.focus();
+            }}
           >
             <SheetTitle className="sr-only">Threads</SheetTitle>
             <SheetDescription className="sr-only">
               Projects and their agent threads
             </SheetDescription>
-            {sidebar()}
+            {/* Same Hide sidebar button as on desktop, so the drawer has a
+                visible way out besides tapping the page behind it. */}
+            {sidebar(() => setMobileSidebarOpen(false))}
           </SheetContent>
         </Sheet>
       )}
