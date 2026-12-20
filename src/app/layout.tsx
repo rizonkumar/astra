@@ -1,38 +1,83 @@
-import React from "react";
-
-import type { Metadata } from "next";
-import { IBM_Plex_Mono, Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import {
+  Bricolage_Grotesque,
+  IBM_Plex_Sans,
+  JetBrains_Mono,
+} from "next/font/google";
 
 import { Providers } from "@/components/providers";
-import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { cn } from "@/lib/utils";
 
-const inter = Inter({
-  variable: "--font-inter",
+import "./globals.css";
+
+const display = Bricolage_Grotesque({
+  variable: "--font-bricolage",
   subsets: ["latin"],
+  weight: ["600", "700"],
+  display: "swap",
 });
 
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-plex-mono",
+const sans = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
   subsets: ["latin"],
-
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
+  display: "swap",
 });
+
+const mono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  display: "swap",
+});
+
+const resolveSiteUrl = () => {
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  return "http://localhost:3000";
+};
+
+const description =
+  "Vela is an AI-native code editor in the browser. Bring your own model: Gemini, OpenAI, Claude, Grok, or local Ollama.";
 
 export const metadata: Metadata = {
-  title: "Astra — AI-First Code Editor for Modern Developers",
-  description:
-    "Astra is an AI-powered code editor designed for speed, clarity, and intelligent development workflows.",
+  metadataBase: new URL(resolveSiteUrl()),
+  title: {
+    default: "Vela — the AI code editor that runs on any model",
+    template: "%s · Vela",
+  },
+  description,
+  applicationName: "Vela",
+  openGraph: {
+    type: "website",
+    siteName: "Vela",
+    title: "Vela — the AI code editor that runs on any model",
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Vela — the AI code editor that runs on any model",
+    description,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e11" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
+  ],
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${plexMono.variable} antialiased`}>
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body className={cn(display.variable, sans.variable, mono.variable)}>
         <Providers>
           {children}
           <Toaster />

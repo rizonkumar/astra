@@ -1,0 +1,36 @@
+import { Wordmark } from "@/components/brand/logo";
+
+interface StatusScreenProps {
+  code: string;
+  title: string;
+  description: string;
+  children?: React.ReactNode;
+}
+
+/** Full-page message used by not-found and error boundaries. */
+export const StatusScreen = ({
+  code,
+  title,
+  description,
+  children,
+}: StatusScreenProps) => (
+  <main className="bg-background flex min-h-dvh flex-col px-5 md:px-10">
+    <header className="flex h-14 items-center">
+      <Wordmark className="text-xl" />
+    </header>
+    <div className="flex flex-1 items-center">
+      <div className="flex max-w-lg flex-col items-start gap-4 pb-24">
+        <p className="label-micro">{code}</p>
+        <h1 className="font-display text-[32px] leading-tight font-semibold tracking-[-0.02em] sm:text-5xl">
+          {title}
+        </h1>
+        <p className="text-muted-foreground text-[15px] leading-relaxed">
+          {description}
+        </p>
+        {children ? (
+          <div className="mt-2 flex flex-wrap gap-2">{children}</div>
+        ) : null}
+      </div>
+    </div>
+  </main>
+);
