@@ -1,39 +1,16 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useQuery } from "convex/react";
 import {
   EllipsisIcon,
-  Link2Icon,
   PanelLeftOpenIcon,
   PanelRightIcon,
-  PencilIcon,
   RocketIcon,
-  Trash2Icon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,7 +18,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -59,45 +35,34 @@ import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
 import { useAgentUiStore } from "../store/use-agent-ui-store";
 import { LayoutSwitch } from "./layout-switch";
+import {
+  DeleteThreadDialog,
+  InlineTitleInput,
+  ThreadMenuItems,
+  useThreadMenuActions,
+} from "./thread-actions";
 
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
-
-/** ⋯ menu for the open thread: rename, copy its link, delete. */
+/** ⋯ menu for the open thread: rename, pin, copy link, deploy, archive, delete. */
 const ThreadMenu = ({
   projectId,
   threadId,
   title,
+  onRename,
 }: {
   projectId: Id<"projects">;
   threadId: Id<"conversations">;
   title: string;
+  onRename: () => void;
 }) => {
-  const router = useRouter();
-  const rename = useMutation(api.conversations.rename);
-  const remove = useMutation(api.conversations.remove);
-  const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState(title);
+  const thread = useQuery(api.conversations.getById, { id: threadId });
+  const actions = useThreadMenuActions();
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        new URL(agentHref(projectId, { thread: threadId }), location.origin)
-          .href,
-      );
-      toast.success("Link copied");
-    } catch {
-      toast.error("Couldn't copy the link.");
-    }
-  };
-
-  const saveTitle = () => {
-    const next = draft.trim();
-    if (!next || next === title) return setRenaming(false);
-    rename({ id: threadId, title: next })
-      .then(() => setRenaming(false))
-      .catch((error: unknown) => toast.error(errorText(error)));
+  const ref = {
+    _id: threadId,
+    projectId,
+    title,
+    pinned: thread?.pinnedAt !== undefined && thread?.pinnedAt !== null,
+    archived: thread?.archivedAt !== undefined && thread?.archivedAt !== null,
   };
 
   return (
@@ -111,7 +76,7 @@ const ThreadMenu = ({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Thread options"
-                className="text-muted-foreground pointer-coarse:size-10"
+                className="text-muted-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground pointer-coarse:size-10"
               >
                 <EllipsisIcon />
               </Button>
@@ -119,99 +84,68 @@ const ThreadMenu = ({
           </TooltipTrigger>
           <TooltipContent>Thread options</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem
-            onSelect={() => {
-              setDraft(title);
-              setRenaming(true);
-            }}
-          >
-            <PencilIcon />
-            Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void copyLink()}>
-            <Link2Icon />
-            Copy link
-          </DropdownMenuItem>
+        <DropdownMenuContent align="end" className="w-52">
+          <ThreadMenuItems
+            kind="dropdown"
+            thread={ref}
+            onRename={onRename}
+            onTogglePin={() => void actions.togglePin(ref)}
+            onCopyLink={() => void actions.copyLink(ref)}
+            onToggleArchive={() => actions.toggleArchive(ref, threadId)}
+            onDelete={() => setConfirmDelete(true)}
+          />
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
             <RocketIcon />
             Deploy project…
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => setConfirmDelete(true)}
-          >
-            <Trash2Icon />
-            Delete thread
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <Dialog open={renaming} onOpenChange={setRenaming}>
-        <DialogContent className="sm:max-w-md">
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              saveTitle();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Rename thread</DialogTitle>
-              <DialogDescription className="sr-only">
-                Give this thread a new title
-              </DialogDescription>
-            </DialogHeader>
-            <Input
-              autoFocus
-              aria-label="Thread title"
-              value={draft}
-              maxLength={80}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setRenaming(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!draft.trim()}>
-                Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this thread?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Its messages are removed for good. Files the agent changed stay as
-              they are.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                router.replace(agentHref(projectId));
-                remove({ id: threadId }).catch((error: unknown) =>
-                  toast.error(errorText(error)),
-                );
-              }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteThreadDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        onConfirm={() => actions.remove(ref, threadId)}
+      />
     </>
+  );
+};
+
+/** The thread's title in the breadcrumb; double-click (or Rename) edits it in place. */
+const ThreadTitle = ({
+  threadId,
+  title,
+  editing,
+  onEditingChange,
+}: {
+  threadId: Id<"conversations">;
+  title: string;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+}) => {
+  const actions = useThreadMenuActions();
+  if (editing) {
+    return (
+      <InlineTitleInput
+        title={title}
+        onSave={(next) => actions.rename(threadId, next)}
+        onDone={() => onEditingChange(false)}
+        className="h-7 max-w-md px-1.5 text-[13px] font-medium"
+      />
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="hover:bg-muted/70 cursor-text truncate rounded-md px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)"
+          aria-current="page"
+          onDoubleClick={() => onEditingChange(true)}
+        >
+          {title}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{title} · double-click to rename</TooltipContent>
+    </Tooltip>
   );
 };
 
@@ -241,10 +175,10 @@ export const AgentHeader = ({
   children,
 }: AgentHeaderProps) => {
   const isDesktop = useIsDesktop();
-  const sidebarOpen = useAgentUiStore((s) => s.sidebarOpen);
-  const setSidebarOpen = useAgentUiStore((s) => s.setSidebarOpen);
   const setMobileSidebarOpen = useAgentUiStore((s) => s.setMobileSidebarOpen);
-  const showSidebarButton = !isDesktop || !sidebarOpen;
+  // On desktop the collapsed rail carries its own Show sidebar button.
+  const showSidebarButton = !isDesktop;
+  const [editingTitle, setEditingTitle] = useState(false);
 
   return (
     <header className="flex h-11 shrink-0 items-center gap-1 px-2 sm:px-3">
@@ -257,9 +191,7 @@ export const AgentHeader = ({
               size="icon-sm"
               aria-label="Show sidebar"
               className="text-muted-foreground pointer-coarse:size-10"
-              onClick={() =>
-                isDesktop ? setSidebarOpen(true) : setMobileSidebarOpen(true)
-              }
+              onClick={() => setMobileSidebarOpen(true)}
             >
               <PanelLeftOpenIcon />
             </Button>
@@ -299,13 +231,21 @@ export const AgentHeader = ({
                 >
                   /
                 </span>
-                <span
-                  className="truncate px-1.5 font-medium"
-                  aria-current="page"
-                  title={threadTitle}
-                >
-                  {threadTitle}
-                </span>
+                {threadId ? (
+                  <ThreadTitle
+                    threadId={threadId}
+                    title={threadTitle}
+                    editing={editingTitle}
+                    onEditingChange={setEditingTitle}
+                  />
+                ) : (
+                  <span
+                    className="truncate px-1.5 font-medium"
+                    aria-current="page"
+                  >
+                    {threadTitle}
+                  </span>
+                )}
               </>
             )}
           </>
@@ -349,6 +289,7 @@ export const AgentHeader = ({
             projectId={project._id}
             threadId={threadId}
             title={threadTitle}
+            onRename={() => setEditingTitle(true)}
           />
         )}
       </div>

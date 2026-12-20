@@ -24,6 +24,12 @@ interface AgentUiStore {
   mobileOverviewOpen: boolean;
   /** Projects the user collapsed or expanded in the sidebar. */
   expandedProjects: Record<string, boolean>;
+  /** Lists archived threads at the foot of the sidebar (persisted). */
+  showArchived: boolean;
+  /** Desktop sidebar width in px, dragged from its edge (persisted). */
+  sidebarWidth: number;
+  setShowArchived: (show: boolean) => void;
+  setSidebarWidth: (width: number) => void;
   setSidebarOpen: (open: boolean) => void;
   setOverviewOpen: (open: boolean) => void;
   setOverviewView: (view: OverviewView) => void;
@@ -33,6 +39,9 @@ interface AgentUiStore {
   setMobileOverviewOpen: (open: boolean) => void;
   setProjectExpanded: (projectId: string, expanded: boolean) => void;
 }
+
+/** Desktop sidebar width bounds, in px. */
+export const SIDEBAR_WIDTH = { min: 232, default: 288, max: 420 } as const;
 
 export const useAgentUiStore = create<AgentUiStore>()(
   persist(
@@ -45,6 +54,15 @@ export const useAgentUiStore = create<AgentUiStore>()(
       mobileSidebarOpen: false,
       mobileOverviewOpen: false,
       expandedProjects: {},
+      showArchived: false,
+      sidebarWidth: SIDEBAR_WIDTH.default,
+      setShowArchived: (showArchived) => set({ showArchived }),
+      setSidebarWidth: (width) =>
+        set({
+          sidebarWidth: Math.round(
+            Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)),
+          ),
+        }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
       setOverviewOpen: (overviewOpen) => set({ overviewOpen }),
       setOverviewView: (overviewView) => set({ overviewView }),
@@ -72,6 +90,8 @@ export const useAgentUiStore = create<AgentUiStore>()(
         sidebarGrouping,
         boardLayout,
         expandedProjects,
+        showArchived,
+        sidebarWidth,
       }) => ({
         sidebarOpen,
         overviewOpen,
@@ -79,6 +99,8 @@ export const useAgentUiStore = create<AgentUiStore>()(
         sidebarGrouping,
         boardLayout,
         expandedProjects,
+        showArchived,
+        sidebarWidth,
       }),
       // v1 stored `changesOpen`; carry the rest over and start the panel closed.
       migrate: (persisted) => {

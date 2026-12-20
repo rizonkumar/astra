@@ -3,13 +3,17 @@
 import { usePaginatedQuery, useQuery } from "convex/react";
 import {
   ChevronRightIcon,
+  EllipsisIcon,
   FileDiffIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
   LayoutGridIcon,
   ListFilterIcon,
+  MessagesSquareIcon,
   PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  PinIcon,
   PlusIcon,
   SearchIcon,
   SquarePenIcon,
@@ -17,18 +21,33 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/empty-state";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -36,6 +55,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { UserMenu } from "@/features/auth/components/user-menu";
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
 import { cn } from "@/lib/utils";
@@ -57,10 +77,23 @@ import {
   type SidebarGrouping,
 } from "../store/use-agent-ui-store";
 import { SidebarUserRow } from "./sidebar-user-row";
+import {
+  DeleteThreadDialog,
+  InlineTitleInput,
+  ThreadMenuItems,
+  useThreadMenuActions,
+  type ThreadRef,
+} from "./thread-actions";
 import { StateLine, StatusGlyph } from "./thread-status";
 
 const THREADS_PER_PROJECT = 6;
 const SEARCH_PAGE = 100;
+
+/** Fired by the collapsed rail's Search once the sidebar is open again. */
+const OPEN_SEARCH_EVENT = "flint:agent-sidebar-search";
+
+/** Thread links the ↑/↓ keys move between. */
+const THREAD_LINK = "data-thread-link";
 
 const rowBase =
   "focus-visible:outline-ring flex min-w-0 items-center rounded-md transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2";
@@ -114,6 +147,100 @@ const NavRow = ({
   );
 };
 
+/* ─────────────────────────── row frame ─────────────────────────── */
+
+/**
+ * Wraps a thread row with its actions: a ⋯ button that replaces the time on
+ * hover or focus, the same items on right-click (long-press on touch), inline
+ * rename and the delete confirmation.
+ */
+const ThreadRowFrame = ({
+  thread,
+  activeThreadId,
+  height,
+  children,
+}: {
+  thread: ThreadRef;
+  activeThreadId: Id<"conversations"> | null;
+  /** Row height class, so the rename field keeps the row's size. */
+  height: string;
+  children: ReactNode;
+}) => {
+  const actions = useThreadMenuActions();
+  const [renaming, setRenaming] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const items = (kind: "dropdown" | "context") => (
+    <ThreadMenuItems
+      kind={kind}
+      thread={thread}
+      onRename={() => setRenaming(true)}
+      onTogglePin={() => void actions.togglePin(thread)}
+      onCopyLink={() => void actions.copyLink(thread)}
+      onToggleArchive={() => actions.toggleArchive(thread, activeThreadId)}
+      onDelete={() => setConfirmDelete(true)}
+    />
+  );
+
+  return (
+    <li className="group/row relative" data-menu-open={menuOpen || undefined}>
+      {renaming ? (
+        <div
+          className={cn("bg-muted flex items-center rounded-md px-1.5", height)}
+        >
+          <InlineTitleInput
+            title={thread.title}
+            onSave={(title) => actions.rename(thread._id, title)}
+            onDone={() => setRenaming(false)}
+            className="h-6 text-[13px]"
+          />
+        </div>
+      ) : (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+          <ContextMenuContent className="w-48">
+            {items("context")}
+          </ContextMenuContent>
+        </ContextMenu>
+      )}
+      {!renaming && (
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Options for ${thread.title}`}
+              className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground absolute top-1 right-1 size-6 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden [&_svg]:size-3.5"
+            >
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="right" className="w-48">
+            {items("dropdown")}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <DeleteThreadDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        onConfirm={() => actions.remove(thread, activeThreadId)}
+      />
+    </li>
+  );
+};
+
+/** Time on a row; hidden while the row's ⋯ button shows in its place. */
+const RowTime = ({ at, now }: { at: number; now: number }) => (
+  <time
+    dateTime={new Date(at).toISOString()}
+    className="text-faint-foreground shrink-0 text-right font-mono text-[11px] tabular-nums group-data-[menu-open]/row:opacity-0 group-focus-within/row:pointer-fine:opacity-0 group-hover/row:pointer-fine:opacity-0"
+  >
+    {shortRelativeTime(at, now)}
+  </time>
+);
+
 /* ─────────────────────────── by time ─────────────────────────── */
 
 const TimeThreadRow = ({
@@ -134,12 +261,17 @@ const TimeThreadRow = ({
   const unread = useIsUnread(thread, activeThreadId);
   const branch = project?.git?.branch;
   return (
-    <li>
+    <ThreadRowFrame
+      thread={{ ...thread, archived: false }}
+      activeThreadId={activeThreadId}
+      height="h-11 pointer-coarse:h-12"
+    >
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
         title={thread.title}
+        {...{ [THREAD_LINK]: "" }}
         className={cn(
           rowBase,
           "h-11 items-start gap-2.5 px-2 py-1 pointer-coarse:h-12",
@@ -159,12 +291,7 @@ const TimeThreadRow = ({
             >
               {thread.title}
             </span>
-            <time
-              dateTime={new Date(thread.updatedAt).toISOString()}
-              className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
-            >
-              {shortRelativeTime(thread.updatedAt, now)}
-            </time>
+            <RowTime at={thread.updatedAt} now={now} />
           </span>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4">
             <span className="max-w-[45%] shrink-0 truncate">
@@ -186,7 +313,7 @@ const TimeThreadRow = ({
           </span>
         </span>
       </Link>
-    </li>
+    </ThreadRowFrame>
   );
 };
 
@@ -227,16 +354,17 @@ const ByTime = ({
   const [showEarlier, setShowEarlier] = useState(false);
   if (board.length === 0) {
     return (
-      <p className="text-faint-foreground px-2 py-1 text-xs">
+      <EmptyState size="inline" icon={MessagesSquareIcon}>
         No threads yet. Start one with New thread.
-      </p>
+      </EmptyState>
     );
   }
   return (
     <div className="flex flex-col gap-2">
       {BUCKETS.map((bucket) => {
         const threads = board.filter(
-          (thread) => timeBucket(thread.updatedAt, now) === bucket.id,
+          (thread) =>
+            !thread.pinned && timeBucket(thread.updatedAt, now) === bucket.id,
         );
         if (threads.length === 0) return null;
         const collapsible = bucket.id === "earlier";
@@ -296,6 +424,7 @@ const ProjectThreadRow = ({
   activeThreadId,
   now,
   showProject,
+  indent = true,
   onNavigate,
 }: {
   thread: ThreadSummary;
@@ -304,6 +433,8 @@ const ProjectThreadRow = ({
   activeThreadId: Id<"conversations"> | null;
   now: number;
   showProject?: string;
+  /** Rows under a project heading line up with its name. */
+  indent?: boolean;
   onNavigate: () => void;
 }) => {
   const state =
@@ -312,8 +443,13 @@ const ProjectThreadRow = ({
     { _id: thread._id, updatedAt: thread.updatedAt, state },
     activeThreadId,
   );
+  const archived = thread.archivedAt !== null;
   return (
-    <li>
+    <ThreadRowFrame
+      thread={{ ...thread, pinned: thread.pinnedAt !== null, archived }}
+      activeThreadId={activeThreadId}
+      height="h-8 pointer-coarse:h-10"
+    >
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
@@ -323,11 +459,14 @@ const ProjectThreadRow = ({
             ? `${thread.title} · ${boardThread.activity}`
             : thread.title
         }
+        {...{ [THREAD_LINK]: "" }}
         className={cn(
           rowBase,
-          "h-8 gap-2 pr-2 pl-6 text-[13px] pointer-coarse:h-10",
+          "h-8 gap-2 pr-2 text-[13px] pointer-coarse:h-10",
+          indent ? "pl-6" : "pl-2",
           active ? rowActive : rowIdle,
           unread && !active && "text-foreground",
+          archived && "text-faint-foreground",
         )}
       >
         <StatusGlyph state={state} unread={unread} />
@@ -337,14 +476,9 @@ const ProjectThreadRow = ({
             <span className="text-faint-foreground"> · {showProject}</span>
           )}
         </span>
-        <time
-          dateTime={new Date(thread.updatedAt).toISOString()}
-          className="text-faint-foreground shrink-0 text-right font-mono text-[11px] tabular-nums"
-        >
-          {shortRelativeTime(thread.updatedAt, now)}
-        </time>
+        <RowTime at={thread.updatedAt} now={now} />
       </Link>
-    </li>
+    </ThreadRowFrame>
   );
 };
 
@@ -368,21 +502,25 @@ const ProjectThreads = ({
 
   if (status === "LoadingFirstPage") {
     return (
-      <div className="flex flex-col gap-2 py-2 pr-2 pl-12" aria-hidden>
+      <div className="flex flex-col gap-2 py-2 pr-2 pl-8" aria-hidden>
         <Skeleton className="h-3 w-4/5" />
         <Skeleton className="h-3 w-3/5" />
       </div>
     );
   }
 
+  const visible = results.filter(
+    (thread) => thread.pinnedAt === null && thread.archivedAt === null,
+  );
+
   return (
     <ul className="flex flex-col gap-px">
-      {results.length === 0 && (
-        <li className="text-faint-foreground flex h-8 items-center pl-12 text-xs">
-          No threads yet
+      {visible.length === 0 && status === "Exhausted" && (
+        <li className="text-faint-foreground flex h-8 items-center pl-8 text-xs">
+          {results.length === 0 ? "No threads yet" : "No other threads"}
         </li>
       )}
-      {results.map((thread) => (
+      {visible.map((thread) => (
         <ProjectThreadRow
           key={thread._id}
           thread={thread}
@@ -399,7 +537,7 @@ const ProjectThreads = ({
             type="button"
             disabled={status === "LoadingMore"}
             onClick={() => loadMore(THREADS_PER_PROJECT * 2)}
-            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring h-7 w-full rounded-md pl-12 text-left text-xs focus-visible:outline-2 pointer-coarse:h-10"
+            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring h-7 w-full rounded-md pl-8 text-left text-xs focus-visible:outline-2 pointer-coarse:h-10"
           >
             {status === "LoadingMore" ? "Loading…" : "Show more"}
           </button>
@@ -503,22 +641,26 @@ const SearchResults = ({
   );
   const needle = search.toLowerCase();
   const names = new Map(projects.map((p) => [p._id, p.name]));
+  const showArchived = useAgentUiStore((s) => s.showArchived);
   const matches = results.filter(
     (thread) =>
-      thread.title.toLowerCase().includes(needle) ||
-      names.get(thread.projectId)?.toLowerCase().includes(needle),
+      (showArchived || thread.archivedAt === null) &&
+      (thread.title.toLowerCase().includes(needle) ||
+        names.get(thread.projectId)?.toLowerCase().includes(needle)),
   );
 
   if (status === "LoadingFirstPage") {
     return <Skeleton className="mx-2 h-3 w-3/4" />;
   }
+  if (matches.length === 0) {
+    return (
+      <EmptyState size="inline" icon={SearchIcon}>
+        No threads match “{search}”.
+      </EmptyState>
+    );
+  }
   return (
     <ul aria-label="Matching threads" className="flex flex-col gap-px">
-      {matches.length === 0 && (
-        <li className="text-muted-foreground px-2 py-1 text-xs">
-          No threads match “{search}”
-        </li>
-      )}
       {matches.map((thread) => (
         <ProjectThreadRow
           key={thread._id}
@@ -528,6 +670,7 @@ const SearchResults = ({
           activeThreadId={activeThreadId}
           now={now}
           showProject={names.get(thread.projectId)}
+          indent={false}
           onNavigate={onNavigate}
         />
       ))}
@@ -535,17 +678,134 @@ const SearchResults = ({
   );
 };
 
+/* ───────────────────────── pinned, archived ───────────────────────── */
+
+/** Pinned threads, above either grouping; nothing when none are pinned. */
+const PinnedThreads = ({
+  projects,
+  boardById,
+  activeThreadId,
+  now,
+  onNavigate,
+}: {
+  projects: Map<Id<"projects">, Doc<"projects">>;
+  boardById: Map<Id<"conversations">, BoardThread>;
+  activeThreadId: Id<"conversations"> | null;
+  now: number;
+  onNavigate: () => void;
+}) => {
+  const pinned = useQuery(api.conversations.listPinned);
+  if (!pinned?.length) return null;
+  return (
+    <section aria-label="Pinned" className="mb-2">
+      <GroupLabel>
+        <PinIcon aria-hidden className="size-3" />
+        Pinned
+      </GroupLabel>
+      <ul className="flex flex-col gap-px">
+        {pinned.map((thread) => (
+          <ProjectThreadRow
+            key={thread._id}
+            thread={thread}
+            boardThread={boardById.get(thread._id)}
+            active={thread._id === activeThreadId}
+            activeThreadId={activeThreadId}
+            now={now}
+            showProject={projects.get(thread.projectId)?.name}
+            indent={false}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+/** Archived threads at the foot of the list, while "Show archived" is on. */
+const ArchivedThreads = ({
+  projects,
+  activeThreadId,
+  now,
+  onNavigate,
+}: {
+  projects: Map<Id<"projects">, Doc<"projects">>;
+  activeThreadId: Id<"conversations"> | null;
+  now: number;
+  onNavigate: () => void;
+}) => {
+  const { results, status } = usePaginatedQuery(
+    api.conversations.listMine,
+    {},
+    { initialNumItems: SEARCH_PAGE },
+  );
+  const archived = results.filter((thread) => thread.archivedAt !== null);
+  if (status === "LoadingFirstPage") return null;
+  return (
+    <section aria-label="Archived" className="mt-2">
+      <GroupLabel count={archived.length}>Archived</GroupLabel>
+      {archived.length === 0 ? (
+        <EmptyState size="inline">Nothing archived.</EmptyState>
+      ) : (
+        <ul className="flex flex-col gap-px">
+          {archived.map((thread) => (
+            <ProjectThreadRow
+              key={thread._id}
+              thread={thread}
+              boardThread={undefined}
+              active={thread._id === activeThreadId}
+              activeThreadId={activeThreadId}
+              now={now}
+              showProject={projects.get(thread.projectId)?.name}
+              indent={false}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};
+
+/** ↑/↓ move between thread links, Home/End jump to the ends; Enter opens. */
+const moveThreadFocus = (event: KeyboardEvent<HTMLElement>) => {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  if (event.target instanceof HTMLInputElement) return;
+  const links = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(`[${THREAD_LINK}]`),
+  ];
+  if (links.length === 0) return;
+  event.preventDefault();
+  const current = links.indexOf(document.activeElement as HTMLElement);
+  const next =
+    event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? links.length - 1
+        : current === -1
+          ? event.key === "ArrowDown"
+            ? 0
+            : links.length - 1
+          : Math.min(
+              links.length - 1,
+              Math.max(0, current + (event.key === "ArrowDown" ? 1 : -1)),
+            );
+  links[next]?.focus();
+  links[next]?.scrollIntoView({ block: "nearest" });
+};
+
 /* ─────────────────────────── sidebar ─────────────────────────── */
 
 const GROUPINGS: { value: SidebarGrouping; label: string }[] = [
-  { value: "project", label: "By project" },
-  { value: "time", label: "By time" },
+  { value: "project", label: "Project" },
+  { value: "time", label: "Time" },
 ];
 
-/** A small icon button next to "Threads" that picks how threads group. */
+/** A small icon button next to "Threads": grouping and archived threads. */
 const GroupingMenu = () => {
   const grouping = useAgentUiStore((s) => s.sidebarGrouping);
   const setGrouping = useAgentUiStore((s) => s.setSidebarGrouping);
+  const showArchived = useAgentUiStore((s) => s.showArchived);
+  const setShowArchived = useAgentUiStore((s) => s.setShowArchived);
   return (
     <DropdownMenu>
       <Tooltip>
@@ -555,18 +815,18 @@ const GroupingMenu = () => {
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label="Group threads"
+              aria-label="Filter threads"
               className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground size-6 pointer-coarse:size-10 [&_svg]:size-3.5"
             >
               <ListFilterIcon />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Group threads</TooltipContent>
+        <TooltipContent>Filter threads</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuLabel className="text-faint-foreground text-[11.5px] font-medium">
-          Group threads
+          Group by
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={grouping}
@@ -578,6 +838,13 @@ const GroupingMenu = () => {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={showArchived}
+          onCheckedChange={(checked) => setShowArchived(checked === true)}
+        >
+          Show archived
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -609,10 +876,18 @@ export const AgentSidebar = ({
   const board = useThreadBoard();
   const grouping = useAgentUiStore((s) => s.sidebarGrouping);
   const expandedProjects = useAgentUiStore((s) => s.expandedProjects);
+  const showArchived = useAgentUiStore((s) => s.showArchived);
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const now = useNow();
+
+  // The collapsed rail's Search opens the sidebar straight into search.
+  useEffect(() => {
+    const open = () => setSearching(true);
+    window.addEventListener(OPEN_SEARCH_EVENT, open);
+    return () => window.removeEventListener(OPEN_SEARCH_EVENT, open);
+  }, []);
 
   const projectsById = useMemo(
     () => new Map((projects ?? []).map((p) => [p._id, p])),
@@ -763,6 +1038,7 @@ export const AgentSidebar = ({
       <div
         aria-label="Threads"
         role="region"
+        onKeyDown={moveThreadFocus}
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
         {projects === undefined || board === undefined ? (
@@ -790,44 +1066,199 @@ export const AgentSidebar = ({
             onNavigate={onNavigate}
           />
         ) : projects.length === 0 ? (
-          <p className="text-muted-foreground px-2 py-1 text-xs">
-            No projects yet.{" "}
-            <Link href="/" className="text-foreground underline">
-              Create one
-            </Link>
-          </p>
-        ) : grouping === "time" ? (
-          <ByTime
-            board={board}
-            projects={projectsById}
-            activeThreadId={activeThreadId}
-            now={now}
-            onNavigate={onNavigate}
-          />
+          <EmptyState
+            size="inline"
+            icon={FolderIcon}
+            action={
+              <Button asChild variant="outline" size="xs" onClick={onNavigate}>
+                <Link href="/">New project</Link>
+              </Button>
+            }
+          >
+            Threads live in projects. Create one to start.
+          </EmptyState>
         ) : (
-          <ul className="flex flex-col gap-px">
-            {projects.map((project, index) => (
-              <ProjectGroup
-                key={project._id}
-                project={project}
-                active={project._id === activeProjectId}
-                expanded={
-                  expandedProjects[project._id] ??
-                  (activeProjectId
-                    ? project._id === activeProjectId
-                    : index < 3)
-                }
-                boardById={boardById}
+          <>
+            <PinnedThreads
+              projects={projectsById}
+              boardById={boardById}
+              activeThreadId={activeThreadId}
+              now={now}
+              onNavigate={onNavigate}
+            />
+            {grouping === "time" ? (
+              <ByTime
+                board={board}
+                projects={projectsById}
                 activeThreadId={activeThreadId}
                 now={now}
                 onNavigate={onNavigate}
               />
-            ))}
-          </ul>
+            ) : (
+              <ul className="flex flex-col gap-px">
+                {projects.map((project, index) => (
+                  <ProjectGroup
+                    key={project._id}
+                    project={project}
+                    active={project._id === activeProjectId}
+                    expanded={
+                      expandedProjects[project._id] ??
+                      (activeProjectId
+                        ? project._id === activeProjectId
+                        : index < 3)
+                    }
+                    boardById={boardById}
+                    activeThreadId={activeThreadId}
+                    now={now}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </ul>
+            )}
+            {showArchived && (
+              <ArchivedThreads
+                projects={projectsById}
+                activeThreadId={activeThreadId}
+                now={now}
+                onNavigate={onNavigate}
+              />
+            )}
+          </>
         )}
       </div>
 
       <SidebarUserRow />
+    </div>
+  );
+};
+
+/* ─────────────────────────── collapsed rail ─────────────────────────── */
+
+const RailButton = ({
+  label,
+  shortcut,
+  active,
+  href,
+  onClick,
+  children,
+}: {
+  label: string;
+  shortcut?: string;
+  active?: boolean;
+  href?: string;
+  onClick?: () => void;
+  children: ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <Button
+        asChild={Boolean(href)}
+        type={href ? undefined : "button"}
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
+        aria-current={active ? "page" : undefined}
+        onClick={onClick}
+        className={cn(
+          "size-8 [&_svg.lucide]:size-4",
+          active
+            ? "bg-muted text-foreground"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        {href ? <Link href={href}>{children}</Link> : children}
+      </Button>
+    </TooltipTrigger>
+    <TooltipContent side="right">
+      {label}
+      {shortcut && <Kbd>{shortcut}</Kbd>}
+    </TooltipContent>
+  </Tooltip>
+);
+
+/**
+ * The desktop sidebar folded to a 48px rail: the same nav as icons with
+ * tooltips, so New thread, Search, Board and Review stay one click away.
+ */
+export const AgentSidebarRail = ({
+  activeProjectId,
+  activeThreadId,
+  onExpand,
+}: {
+  activeProjectId: Id<"projects"> | null;
+  activeThreadId: Id<"conversations"> | null;
+  onExpand: () => void;
+}) => {
+  const router = useRouter();
+  const pathname = usePathname();
+  const projects = useQuery(api.projects.get);
+  const board = useThreadBoard();
+  const newThreadProject = activeProjectId ?? projects?.[0]?._id;
+  const reviewCount =
+    board?.filter((t) => t.state === "review" || t.state === "needs_you")
+      .length ?? 0;
+
+  return (
+    <div className="bg-sidebar text-sidebar-foreground flex h-full w-12 flex-col items-center gap-1 py-2">
+      <Link
+        href="/"
+        aria-label="All projects"
+        className="focus-visible:outline-ring mb-1 flex size-8 items-center justify-center rounded-md focus-visible:outline-2"
+      >
+        <LogoMark className="size-4.5" />
+      </Link>
+      <RailButton label="Show sidebar" shortcut="⌘B" onClick={onExpand}>
+        <PanelLeftOpenIcon />
+      </RailButton>
+      <span aria-hidden className="bg-border my-1 h-px w-5" />
+      <RailButton
+        label={newThreadProject ? "New thread" : "New project"}
+        shortcut={newThreadProject ? "⌘⇧O" : undefined}
+        href={newThreadProject ? agentHref(newThreadProject) : "/"}
+        active={Boolean(activeProjectId && !activeThreadId)}
+      >
+        <SquarePenIcon />
+      </RailButton>
+      <RailButton
+        label="Search threads"
+        onClick={() => {
+          onExpand();
+          requestAnimationFrame(() =>
+            window.dispatchEvent(new Event(OPEN_SEARCH_EVENT)),
+          );
+        }}
+      >
+        <SearchIcon />
+      </RailButton>
+      <RailButton
+        label="Board"
+        href="/agent"
+        active={pathname === "/agent" || pathname === "/agent/board"}
+      >
+        <LayoutGridIcon />
+      </RailButton>
+      <RailButton
+        label={reviewCount > 0 ? `Review · ${reviewCount} waiting` : "Review"}
+        onClick={() =>
+          activeThreadId
+            ? openOverview("changes", true)
+            : router.push("/agent?status=review")
+        }
+      >
+        <span className="relative">
+          <FileDiffIcon />
+          {reviewCount > 0 && (
+            <span
+              aria-hidden
+              className="bg-foreground ring-sidebar absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2"
+            />
+          )}
+        </span>
+      </RailButton>
+      <span className="flex-1" />
+      <div className="flex size-8 items-center justify-center">
+        <UserMenu />
+      </div>
     </div>
   );
 };
