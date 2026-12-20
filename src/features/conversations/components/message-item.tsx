@@ -31,7 +31,15 @@ import { ContextChip, snippetLabel } from "./context-chip";
 import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { useTimeline } from "./timeline-context";
-import { ErrorRow, ReasoningRow, TurnSummary, WorkingRow } from "./turn-rows";
+import {
+  ErrorRow,
+  GutterRow,
+  ReasoningRow,
+  TURN_TEXT,
+  TurnSummary,
+  useThinkingTime,
+  WorkingRow,
+} from "./turn-rows";
 import { WorkLog } from "./work-log";
 
 /** A small icon action in a message footer, with a tooltip. */
@@ -102,7 +110,7 @@ export const UserMessage = ({ message }: { message: Message }) => {
     context && (context.paths.length > 0 || context.snippets.length > 0);
 
   return (
-    <div className="group/msg flex min-w-0 flex-col items-end gap-1.5">
+    <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
       {message.content && (
         <div className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap">
           {message.content}
@@ -135,7 +143,13 @@ export const UserMessage = ({ message }: { message: Message }) => {
           ))}
         </ul>
       )}
-      <div className={cn(footerClass(false), "justify-end")}>
+      {/* Floats in the gap to the next turn, so a hover-only row adds no space. */}
+      <div
+        className={cn(
+          footerClass(false),
+          "absolute top-full right-0 justify-end pt-0.5 pointer-coarse:static",
+        )}
+      >
         {message.mode === "ask" && (
           <span className="text-faint-foreground mr-1 flex items-center gap-1">
             <MessageCircleQuestionIcon aria-hidden className="size-3" />
@@ -207,11 +221,10 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
         onReview(message._id, fileId)
     : undefined;
 
+  const thinking = running && !content && activity.length === 0;
+  const thoughtFor = useThinkingTime(Boolean(reasoning) && thinking);
   const reasoningRow = reasoning && (
-    <ReasoningRow
-      text={reasoning}
-      live={running && !content && activity.length === 0}
-    />
+    <ReasoningRow text={reasoning} live={thinking} duration={thoughtFor} />
   );
   const planCard = plan.length > 0 && (
     <PlanChecklist plan={plan} running={running} />
@@ -236,25 +249,23 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   return (
     <article
       aria-label="Flint reply"
-      className="group/msg flex min-w-0 flex-col gap-2"
+      className="group/msg flex min-w-0 flex-col gap-1"
     >
-      <header className="flex h-6 items-center gap-2">
-        <span
-          aria-hidden
-          className="bg-card edge-paper flex size-6 items-center justify-center rounded-full"
-        >
-          <LogoMark className="text-foreground size-3.5" />
-        </span>
-        <span className="text-[13px] font-medium">Flint</span>
-        <time
-          dateTime={new Date(startedAt).toISOString()}
-          className="text-faint-foreground text-xs tabular-nums"
-        >
-          {formatClock(startedAt)}
-        </time>
+      <header>
+        <GutterRow icon={<LogoMark className="text-foreground" />}>
+          <p className="flex h-7 items-center gap-2 pointer-coarse:h-7">
+            <span className="text-[13px] font-medium">Flint</span>
+            <time
+              dateTime={new Date(startedAt).toISOString()}
+              className="text-faint-foreground text-xs tabular-nums"
+            >
+              {formatClock(startedAt)}
+            </time>
+          </p>
+        </GutterRow>
       </header>
 
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-1.5">
         {running ? (
           <>
             {reasoningRow}
@@ -295,7 +306,11 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
         {content && (
           <Markdown
             streaming={running}
-            className={density === "roomy" ? "text-[14px]" : undefined}
+            className={cn(
+              TURN_TEXT,
+              "pt-0.5",
+              density === "roomy" && "text-[14px]",
+            )}
           >
             {content}
           </Markdown>
@@ -318,11 +333,13 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
       </div>
 
       {!running && files.length > 0 && (
-        <ChangedFilesCard messageId={message._id} files={files} />
+        <div className={TURN_TEXT}>
+          <ChangedFilesCard messageId={message._id} files={files} />
+        </div>
       )}
 
       {!running && (
-        <footer className={footerClass(isLatest)}>
+        <footer className={cn(footerClass(isLatest), "pl-[18px]")}>
           {message.mode === "ask" && (
             <span
               className="text-faint-foreground bg-muted/60 mr-1.5 inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px]"

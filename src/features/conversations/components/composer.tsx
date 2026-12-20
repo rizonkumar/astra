@@ -37,6 +37,11 @@ import {
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   onAskAgent,
   takePendingAgentRequest,
   type AskAgentDetail,
@@ -766,22 +771,11 @@ export const Composer = ({
               size="icon-sm"
               aria-label={`Project rules active: ${rules.map((rule) => rule.path).join(", ")}. Open ${activeRule.path}`}
               title={`Agent follows ${rules.map((rule) => rule.path).join(" and ")}`}
-              className="text-faint-foreground hover:text-foreground rounded-full max-[22rem]:hidden"
+              className="text-faint-foreground/70 hover:text-foreground size-7 rounded-full max-[22rem]:hidden [&_svg]:size-3.5!"
               onClick={() => void openProjectFile(activeRule.fileId)}
             >
               <BookTextIcon />
             </Button>
-          )}
-          {roomy && !running && (
-            <span className="text-faint-foreground hidden items-center gap-1 px-1 text-[11px] @min-[40rem]:pointer-fine:flex">
-              <Kbd>↵</Kbd>
-              send
-              <KbdGroup className="ml-1.5">
-                <Kbd>⇧</Kbd>
-                <Kbd>↵</Kbd>
-              </KbdGroup>
-              new line
-            </span>
           )}
           {running && text && (
             <Button
@@ -806,14 +800,33 @@ export const Composer = ({
               <SquareIcon className="!size-3 fill-current" />
             </Button>
           ) : (
-            <Button
-              type="submit"
-              aria-label="Send message"
-              disabled={!canSend}
-              className={cn(roundButton, "disabled:opacity-35")}
-            >
-              <ArrowUpIcon />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {/* The span keeps the tooltip working while the button is disabled. */}
+                <span className="rounded-full">
+                  <Button
+                    type="submit"
+                    aria-label="Send message"
+                    disabled={!canSend}
+                    className={cn(
+                      roundButton,
+                      "disabled:bg-muted disabled:text-faint-foreground disabled:opacity-100",
+                    )}
+                  >
+                    <ArrowUpIcon />
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-1.5">
+                Send
+                <Kbd>↵</Kbd>
+                <span className="text-muted-foreground">New line</span>
+                <KbdGroup>
+                  <Kbd>⇧</Kbd>
+                  <Kbd>↵</Kbd>
+                </KbdGroup>
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       </form>

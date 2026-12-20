@@ -9,8 +9,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { WrapTextIcon } from "lucide-react";
 import { Streamdown, type Components } from "streamdown/core";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { CopyButton } from "./copy-button";
@@ -30,17 +32,20 @@ const UNLABELLED = new Set(["text", "plaintext", "txt", "plain"]);
 
 /**
  * A fenced code block: a quiet surface, a language label only when the
- * fence names one, copy on hover, and horizontal scroll with a fade at the
- * clipped edge instead of cutting long lines off.
+ * fence names one, horizontal scroll with a fade at the clipped edge instead
+ * of cutting long lines off, and Wrap / Copy on hover.
  */
 const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
   const [fade, setFade] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  const [overflows, setOverflows] = useState(false);
   const label = language && !UNLABELLED.has(language) ? language : null;
   const preRef = useRef<HTMLPreElement>(null);
   const measure = useCallback(() => {
     const element = preRef.current;
     if (!element) return;
     setFade(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+    if (element.scrollWidth > element.clientWidth + 1) setOverflows(true);
   }, []);
   useEffect(() => {
     const element = preRef.current;
@@ -50,7 +55,10 @@ const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
     return () => observer.disconnect();
-  }, [measure]);
+  }, [measure, wrap]);
+
+  const tool =
+    "bg-muted text-muted-foreground hover:text-foreground size-6 rounded-md";
 
   return (
     <div className="group/code relative my-3 min-w-0 overflow-hidden rounded-lg bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))] first:mt-0 last:mb-0">
@@ -59,17 +67,30 @@ const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
           {label}
         </div>
       )}
-      <CopyButton
-        text={code}
-        label="Copy code"
-        className="bg-muted absolute top-1 right-1 z-10 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100"
-      />
+      <div className="absolute top-1 right-1 z-10 flex gap-1 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100">
+        {(overflows || wrap) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={wrap ? "Scroll long lines" : "Wrap long lines"}
+            title={wrap ? "Scroll long lines" : "Wrap long lines"}
+            aria-pressed={wrap}
+            onClick={() => setWrap(!wrap)}
+            className={cn(tool, wrap && "text-foreground")}
+          >
+            <WrapTextIcon />
+          </Button>
+        )}
+        <CopyButton text={code} label="Copy code" className={tool} />
+      </div>
       <pre
         ref={preRef}
         onScroll={measure}
         className={cn(
           "max-h-96 overflow-auto px-3 font-mono text-[12px] leading-relaxed",
           label ? "pb-2.5" : "py-2.5",
+          wrap && "break-words whitespace-pre-wrap",
         )}
       >
         <code>{code}</code>

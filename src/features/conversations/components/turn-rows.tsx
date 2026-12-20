@@ -7,7 +7,7 @@ import {
   CircleAlertIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/features/agent/hooks/use-now";
@@ -17,6 +17,42 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { formatDuration } from "../lib/timeline";
 import { DiffStat } from "./changed-files";
+
+/**
+ * The assistant turn's one content column: every row with an icon puts it
+ * in a fixed 16px gutter (plus an 8px gap), so its text starts on the same
+ * edge as the answer. Blocks without an icon use `TURN_TEXT` to land there.
+ */
+export const TURN_TEXT = "pl-6";
+
+export const GutterRow = ({
+  icon,
+  className,
+  children,
+}: {
+  icon?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <div
+    className={cn(
+      "grid min-w-0 grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2",
+      className,
+    )}
+  >
+    <span
+      aria-hidden
+      className="text-faint-foreground flex h-7 items-center justify-center pointer-coarse:h-10 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg.lucide]:stroke-[1.5]"
+    >
+      {icon}
+    </span>
+    <div className="min-w-0">{children}</div>
+  </div>
+);
+
+/** Classes for a muted, clickable row label (summary, thought, work log). */
+export const rowButton =
+  "group/sum text-muted-foreground enabled:hover:text-foreground focus-visible:outline-ring flex h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-sm text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10";
 
 /** "Working for 12s" under a running reply; the timer ticks every second. */
 export const WorkingRow = ({
@@ -28,7 +64,10 @@ export const WorkingRow = ({
 }) => {
   const now = useNow(1000);
   return (
-    <p className="flex h-7 items-center gap-1.5 text-[13px]" role="status">
+    <p
+      className={cn(TURN_TEXT, "flex h-7 items-center gap-1.5 text-[13px]")}
+      role="status"
+    >
       <span className="text-shimmer">{label}</span>
       <span className="text-faint-foreground tabular-nums">
         for {formatDuration(now - startedAt)}
@@ -38,48 +77,78 @@ export const WorkingRow = ({
 };
 
 /**
- * The model's reasoning: "Thinking" (shimmering) while it streams, then
- * "Thought", with a four-line preview that expands on click.
+ * How long the model reasoned, measured while this page watched it think;
+ * unknown (null) for replies that finished before the page opened. Call it
+ * from the reply, which outlives the row as the turn folds into its summary.
+ */
+export const useThinkingTime = (live: boolean) => {
+  const startedAt = useRef<number | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
+  useEffect(() => {
+    if (live) {
+      startedAt.current ??= Date.now();
+    } else if (startedAt.current !== null) {
+      const elapsed = Date.now() - startedAt.current;
+      startedAt.current = null;
+      setDuration(elapsed);
+    }
+  }, [live]);
+  return duration;
+};
+
+/**
+ * The model's reasoning as one muted line: "Thinking" (shimmering, with a
+ * two-line preview of the newest text) while it streams, then "Thought for
+ * 4s", collapsed. Clicking opens the full text in the content column.
  */
 export const ReasoningRow = ({
   text,
   live,
+  duration,
 }: {
   text: string;
   live: boolean;
+  /** From `useThinkingTime`; null shows plain "Thought". */
+  duration: number | null;
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const label = live
+    ? "Thinking"
+    : duration !== null && duration >= 1000
+      ? `Thought for ${formatDuration(duration)}`
+      : "Thought";
   return (
-    <section aria-label="Reasoning" className="flex min-w-0 flex-col">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        className="group/sum text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-7 items-center gap-1.5 self-start rounded-sm text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
-      >
-        <BrainIcon aria-hidden className="size-4 shrink-0 stroke-[1.5]" />
-        <span className={cn(live && "text-shimmer")}>
-          {live ? "Thinking" : "Thought"}
-        </span>
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "size-3.5 stroke-[1.5] opacity-0 transition-[opacity,transform] duration-(--duration-fast) group-hover/sum:opacity-100",
-            expanded && "rotate-90",
-          )}
-        />
-      </button>
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className={cn(
-          "text-muted-foreground focus-visible:outline-ring ml-[22px] rounded-sm text-left text-[12.5px] leading-relaxed whitespace-pre-wrap focus-visible:outline-2",
-          !expanded && "line-clamp-4",
+    <GutterRow icon={<BrainIcon />}>
+      <section aria-label="Reasoning" className="flex min-w-0 flex-col">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className={rowButton}
+        >
+          <span className={cn("tabular-nums", live && "text-shimmer")}>
+            {label}
+          </span>
+          <ChevronRightIcon
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0 stroke-[1.5] opacity-0 transition-[opacity,transform] duration-(--duration-fast) group-hover/sum:opacity-100 group-focus-visible/sum:opacity-100",
+              expanded && "rotate-90 opacity-100",
+            )}
+          />
+        </button>
+        {(expanded || live) && (
+          <p
+            className={cn(
+              "text-faint-foreground pb-1 text-[12.5px] leading-relaxed whitespace-pre-wrap",
+              !expanded && "line-clamp-2",
+            )}
+          >
+            {expanded ? text.trim() : text.trim().slice(-400)}
+          </p>
         )}
-      >
-        {text.trim()}
-      </button>
-    </section>
+      </section>
+    </GutterRow>
   );
 };
 
@@ -114,7 +183,9 @@ const Dot = () => (
 
 /**
  * A settled turn's one-line header: "› Worked for 1m 05s · 5/5 steps · 18
- * tests passed · +13 −1". Expands to the turn's reasoning, plan and work log.
+ * tests passed · +13 −1". The lead and the diff stat always stay on one
+ * line; steps and commands drop out when the timeline is narrow. Expands to
+ * the turn's reasoning, plan and work log, on the same content edge.
  */
 export const TurnSummary = ({
   messageId,
@@ -145,50 +216,54 @@ export const TurnSummary = ({
       : `${verb} ${verb === "Worked" ? "for" : "after"} ${formatDuration(durationMs)}`;
   const expandable = Boolean(children);
   return (
-    <div className="flex min-w-0 flex-col">
-      <button
-        type="button"
-        aria-expanded={expandable ? open : undefined}
-        disabled={!expandable}
-        onClick={onToggle}
-        className="text-muted-foreground enabled:hover:text-foreground focus-visible:outline-ring flex min-h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-sm text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
+    <div className="flex min-w-0 flex-col gap-1">
+      <GutterRow
+        icon={
+          <ChevronRightIcon
+            className={cn(
+              "transition-transform duration-(--duration-fast)",
+              open && "rotate-90",
+              !expandable && "invisible",
+            )}
+          />
+        }
       >
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "size-4 shrink-0 stroke-[1.5] transition-transform duration-(--duration-fast)",
-            open && "rotate-90",
-            !expandable && "invisible",
-          )}
-        />
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums">
-          <span>{lead}</span>
-          {steps && (
-            <>
-              <Dot />
-              <span>
-                {steps.done}/{steps.total} steps
+        <button
+          type="button"
+          aria-expanded={expandable ? open : undefined}
+          disabled={!expandable}
+          onClick={onToggle}
+          className={cn(rowButton, "w-full")}
+        >
+          <span className="flex min-w-0 items-center gap-x-1.5 overflow-hidden whitespace-nowrap tabular-nums">
+            <span className="shrink-0">{lead}</span>
+            {steps && (
+              <span className="hidden items-center gap-x-1.5 @[26rem]/timeline:inline-flex">
+                <Dot />
+                <span>
+                  {steps.done}/{steps.total} steps
+                </span>
               </span>
-            </>
-          )}
-          {hasCommands && (
-            <>
-              <Dot />
-              <CommandSummary messageId={messageId} />
-            </>
-          )}
-          {stats && (stats.added > 0 || stats.removed > 0) && (
-            <>
-              <Dot />
-              <DiffStat added={stats.added} removed={stats.removed} />
-            </>
-          )}
-        </span>
-      </button>
+            )}
+            {hasCommands && (
+              <span className="hidden min-w-0 items-center gap-x-1.5 @[32rem]/timeline:inline-flex">
+                <Dot />
+                <span className="truncate">
+                  <CommandSummary messageId={messageId} />
+                </span>
+              </span>
+            )}
+            {stats && (stats.added > 0 || stats.removed > 0) && (
+              <>
+                <Dot />
+                <DiffStat added={stats.added} removed={stats.removed} />
+              </>
+            )}
+          </span>
+        </button>
+      </GutterRow>
       {open && expandable && (
-        <div className="flex min-w-0 flex-col gap-2 pt-1 pb-1 pl-[22px]">
-          {children}
-        </div>
+        <div className="flex min-w-0 flex-col gap-1">{children}</div>
       )}
     </div>
   );
@@ -206,7 +281,7 @@ export const ErrorRow = ({
 }) => (
   <div
     role="alert"
-    className="bg-destructive/8 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[13px]"
+    className="bg-destructive/8 ml-6 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[13px]"
   >
     <CircleAlertIcon
       aria-hidden
