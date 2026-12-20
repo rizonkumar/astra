@@ -20,7 +20,6 @@ import {
 import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
-const MAX_MENTION_RESULTS = 12;
 const MAX_PINNED = 20;
 
 const normalizeTitle = (title: string) => {
@@ -193,60 +192,6 @@ export const threadContext = query({
           modelId: reply.modelId ?? null,
         }
       : null;
-  },
-});
-
-/**
- * File paths matching `search`, for @-mentions in the composer. Uses the name
- * search index and returns paths only, never contents.
- */
-export const mentionableFiles = query({
-  args: { projectId: v.id("projects"), search: v.string() },
-  handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
-
-    const search = args.search.trim().toLowerCase();
-    const name = search.split("/").pop() ?? "";
-    if (!name) return [];
-
-    const files = await ctx.db
-      .query("files")
-      .withSearchIndex("search_name", (q) =>
-        q
-          .search("name", name)
-          .eq("projectId", args.projectId)
-          .eq("type", "file"),
-      )
-      .take(MAX_MENTION_RESULTS * 2);
-
-    // Matches usually share folders; read each ancestor once.
-    const folders = new Map<Id<"files">, Promise<Doc<"files"> | null>>();
-    const getFolder = (id: Id<"files">) => {
-      let folder = folders.get(id);
-      if (!folder) {
-        folder = ctx.db.get(id);
-        folders.set(id, folder);
-      }
-      return folder;
-    };
-
-    const paths = await Promise.all(
-      files.map(async (file) => {
-        const names = [file.name];
-        let parentId = file.parentId;
-        while (parentId) {
-          const parent = await getFolder(parentId);
-          if (!parent) break;
-          names.unshift(parent.name);
-          parentId = parent.parentId;
-        }
-        return names.join("/");
-      }),
-    );
-
-    return paths
-      .filter((path) => path.toLowerCase().includes(search))
-      .slice(0, MAX_MENTION_RESULTS);
   },
 });
 
