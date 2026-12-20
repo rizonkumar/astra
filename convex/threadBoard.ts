@@ -137,48 +137,51 @@ export const board = query({
       .take(BOARD_THREADS);
 
     return await Promise.all(
-      threads.map(async (thread) => {
-        const reply = await latestReply(ctx, thread._id);
-        const running = thread.status === "processing";
-        const pending = running
-          ? 0
-          : await ctx.db
-              .query("checkpoints")
-              .withIndex("by_conversation", (q) =>
-                q.eq("conversationId", thread._id),
-              )
-              .order("desc")
-              .take(MAX_STAT_FILES)
-              .then(
-                (all) =>
-                  all.filter((c) => !c.isFolder && c.status === "pending")
-                    .length,
-              );
-        const state: ThreadState = awaitsAnswer(reply)
-          ? "needs_you"
-          : running
-            ? "working"
-            : thread.status === "failed"
-              ? reply?.errorCode === "interrupted"
-                ? "interrupted"
-                : "failed"
-              : thread.status === "cancelled"
-                ? "stopped"
-                : pending > 0
-                  ? "review"
-                  : "done";
-        return {
-          _id: thread._id,
-          projectId: thread.projectId,
-          title: thread.title,
-          updatedAt: thread.updatedAt,
-          state,
-          pending,
-          activity: running ? await liveStatus(ctx, reply) : null,
-          summary: running ? "" : doneSummary(reply),
-          modelId: reply?.modelId ?? null,
-        };
-      }),
+      threads
+        .filter((thread) => thread.archivedAt === undefined)
+        .map(async (thread) => {
+          const reply = await latestReply(ctx, thread._id);
+          const running = thread.status === "processing";
+          const pending = running
+            ? 0
+            : await ctx.db
+                .query("checkpoints")
+                .withIndex("by_conversation", (q) =>
+                  q.eq("conversationId", thread._id),
+                )
+                .order("desc")
+                .take(MAX_STAT_FILES)
+                .then(
+                  (all) =>
+                    all.filter((c) => !c.isFolder && c.status === "pending")
+                      .length,
+                );
+          const state: ThreadState = awaitsAnswer(reply)
+            ? "needs_you"
+            : running
+              ? "working"
+              : thread.status === "failed"
+                ? reply?.errorCode === "interrupted"
+                  ? "interrupted"
+                  : "failed"
+                : thread.status === "cancelled"
+                  ? "stopped"
+                  : pending > 0
+                    ? "review"
+                    : "done";
+          return {
+            _id: thread._id,
+            projectId: thread.projectId,
+            title: thread.title,
+            updatedAt: thread.updatedAt,
+            state,
+            pending,
+            activity: running ? await liveStatus(ctx, reply) : null,
+            summary: running ? "" : doneSummary(reply),
+            modelId: reply?.modelId ?? null,
+            pinned: thread.pinnedAt !== undefined,
+          };
+        }),
     );
   },
 });

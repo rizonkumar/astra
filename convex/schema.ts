@@ -230,10 +230,15 @@ export default defineSchema({
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
     status: v.optional(messageStatus),
+    /** When the user pinned the thread to the top of the sidebar. */
+    pinnedAt: v.optional(v.number()),
+    /** When the user archived the thread; hidden from lists and the Board. */
+    archivedAt: v.optional(v.number()),
   })
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])
-    .index("by_owner_updated", ["ownerId", "updatedAt"]),
+    .index("by_owner_updated", ["ownerId", "updatedAt"])
+    .index("by_owner_pinned", ["ownerId", "pinnedAt"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),
@@ -415,6 +420,12 @@ export default defineSchema({
     reasoningEfforts: v.optional(v.record(v.string(), reasoningEffort)),
     /** "My rules": instructions the agent follows in every project. */
     myRules: v.optional(v.string()),
+    /**
+     * The dashboard's Getting started steps: unset shows them while the user
+     * has no projects, "open" shows them always (reopened from the account
+     * menu), "dismissed" hides them for good.
+     */
+    onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
     providerKeys: v.array(
       v.object({
         provider: providerId,

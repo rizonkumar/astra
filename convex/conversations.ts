@@ -19,6 +19,7 @@ import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_MENTION_RESULTS = 12;
+const MAX_PINNED = 20;
 
 const normalizeTitle = (title: string) => {
   const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
@@ -60,6 +61,8 @@ const toThread = (conversation: Doc<"conversations">) => ({
   title: conversation.title,
   updatedAt: conversation.updatedAt,
   status: conversation.status ?? null,
+  pinnedAt: conversation.pinnedAt ?? null,
+  archivedAt: conversation.archivedAt ?? null,
 });
 
 const emptyPage = { page: [], isDone: true, continueCursor: "" };
@@ -324,6 +327,47 @@ export const rename = mutation({
   handler: async (ctx, args) => {
     await getOwnedConversation(ctx, args.id);
     await ctx.db.patch(args.id, { title: normalizeTitle(args.title) });
+  },
+});
+
+/** Pins a thread to the top of the sidebar, or unpins it. */
+export const setPinned = mutation({
+  args: { id: v.id("conversations"), pinned: v.boolean() },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, {
+      pinnedAt: args.pinned ? Date.now() : undefined,
+    });
+  },
+});
+
+/** Archives a thread (hidden from the lists and the Board) or restores it. */
+export const setArchived = mutation({
+  args: { id: v.id("conversations"), archived: v.boolean() },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, {
+      archivedAt: args.archived ? Date.now() : undefined,
+      // An archived thread leaves the pinned list too.
+      ...(args.archived && { pinnedAt: undefined }),
+    });
+  },
+});
+
+/** The signed-in user's pinned threads, most recently pinned first. */
+export const listPinned = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const pinned = await ctx.db
+      .query("conversations")
+      .withIndex("by_owner_pinned", (q) =>
+        q.eq("ownerId", identity.subject).gt("pinnedAt", 0),
+      )
+      .order("desc")
+      .take(MAX_PINNED);
+    return pinned.map(toThread);
   },
 });
 

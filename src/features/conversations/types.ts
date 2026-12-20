@@ -35,4 +35,6 @@ export interface ThreadSummary {
   title: string;
   updatedAt: number;
   status: Message["status"] | null;
+  pinnedAt: number | null;
+  archivedAt: number | null;
 }

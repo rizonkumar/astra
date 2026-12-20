@@ -76,6 +76,7 @@ export const get = query({
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
       reasoningEfforts: settings?.reasoningEfforts ?? {},
       myRules: settings?.myRules ?? "",
+      onboarding: settings?.onboarding ?? null,
       keys: (settings?.providerKeys ?? []).map(
         ({ provider, hint, updatedAt }) => ({
           provider,
@@ -100,6 +101,8 @@ export const update = mutation({
     ),
     /** "My rules" for every project; "" clears them. */
     myRules: v.optional(v.string()),
+    /** Reopens ("open") or dismisses the dashboard's Getting started steps. */
+    onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
   },
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
@@ -121,6 +124,9 @@ export const update = mutation({
     }
     if (args.preferredLayout !== undefined) {
       patch.preferredLayout = args.preferredLayout;
+    }
+    if (args.onboarding !== undefined) {
+      patch.onboarding = args.onboarding;
     }
     if (args.ollamaBaseUrl !== undefined) {
       patch.ollamaBaseUrl =
