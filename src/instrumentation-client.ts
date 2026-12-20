@@ -1,13 +1,14 @@
 import * as Sentry from "@sentry/nextjs";
 
+import { baseSentryOptions } from "@/lib/sentry-options";
+
 Sentry.init({
-  dsn: "https://d0a9ce28c5238f92e1d6d1d87d60a771@o4510689943420928.ingest.us.sentry.io/4510689956003840",
-  integrations: [Sentry.replayIntegration()],
-  tracesSampleRate: 1,
-  enableLogs: true,
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
-  sendDefaultPii: true,
+  ...baseSentryOptions,
+  replaysSessionSampleRate: 0,
+  replaysOnErrorSampleRate: baseSentryOptions.enabled ? 1 : 0,
+  integrations: baseSentryOptions.enabled
+    ? [Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true })]
+    : [],
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

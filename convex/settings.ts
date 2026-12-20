@@ -1,0 +1,179 @@
+import { ConvexError, v } from "convex/values";
+
+import { parseModelRef } from "../src/lib/ai/model-ref";
+import type { Doc } from "./_generated/dataModel";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { validateInternalKey, verifyAuth } from "./lib/guards";
+import { providerId } from "./schema";
+
+const MAX_KEY_PAYLOAD = 4096;
+const MAX_HINT = 8;
+
+const findSettings = (ctx: QueryCtx | MutationCtx, ownerId: string) =>
+  ctx.db
+    .query("userSettings")
+    .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+    .unique();
+
+const getOrCreateSettings = async (
+  ctx: MutationCtx,
+  ownerId: string,
+): Promise<Doc<"userSettings">> => {
+  const existing = await findSettings(ctx, ownerId);
+  if (existing) return existing;
+  const id = await ctx.db.insert("userSettings", {
+    ownerId,
+    providerKeys: [],
+    updatedAt: Date.now(),
+  });
+  const created = await ctx.db.get(id);
+  if (!created) throw new Error("Failed to create settings");
+  return created;
+};
+
+const assertModelRef = (value: string, field: string) => {
+  if (value.length > 200 || !parseModelRef(value)) {
+    throw new ConvexError(`${field} must look like "<provider>:<model>"`);
+  }
+};
+
+/** Returns a normalized http(s) origin + path without a trailing slash. */
+const normalizeBaseUrl = (value: string) => {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new ConvexError("Ollama URL must be a valid URL");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new ConvexError("Ollama URL must start with http:// or https://");
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new ConvexError(
+      "Ollama URL must not contain credentials, a query or a hash",
+    );
+  }
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+};
+
+/** Settings for the signed-in user. Never includes encrypted keys. */
+export const get = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await verifyAuth(ctx);
+    const settings = await findSettings(ctx, identity.subject);
+    return {
+      chatModel: settings?.chatModel ?? null,
+      completionModel: settings?.completionModel ?? null,
+      autocompleteEnabled: settings?.autocompleteEnabled ?? true,
+      ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
+      keys: (settings?.providerKeys ?? []).map(
+        ({ provider, hint, updatedAt }) => ({
+          provider,
+          hint,
+          updatedAt,
+        }),
+      ),
+    };
+  },
+});
+
+export const update = mutation({
+  args: {
+    chatModel: v.optional(v.union(v.string(), v.null())),
+    completionModel: v.optional(v.union(v.string(), v.null())),
+    autocompleteEnabled: v.optional(v.boolean()),
+    ollamaBaseUrl: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const identity = await verifyAuth(ctx);
+    const settings = await getOrCreateSettings(ctx, identity.subject);
+    const patch: Partial<Doc<"userSettings">> = { updatedAt: Date.now() };
+
+    if (args.chatModel !== undefined) {
+      if (args.chatModel !== null) assertModelRef(args.chatModel, "Chat model");
+      patch.chatModel = args.chatModel ?? undefined;
+    }
+    if (args.completionModel !== undefined) {
+      if (args.completionModel !== null) {
+        assertModelRef(args.completionModel, "Autocomplete model");
+      }
+      patch.completionModel = args.completionModel ?? undefined;
+    }
+    if (args.autocompleteEnabled !== undefined) {
+      patch.autocompleteEnabled = args.autocompleteEnabled;
+    }
+    if (args.ollamaBaseUrl !== undefined) {
+      patch.ollamaBaseUrl =
+        args.ollamaBaseUrl === null || args.ollamaBaseUrl.trim() === ""
+          ? undefined
+          : normalizeBaseUrl(args.ollamaBaseUrl);
+    }
+
+    await ctx.db.patch(settings._id, patch);
+  },
+});
+
+export const removeKey = mutation({
+  args: { provider: providerId },
+  handler: async (ctx, args) => {
+    const identity = await verifyAuth(ctx);
+    const settings = await findSettings(ctx, identity.subject);
+    if (!settings) return;
+    await ctx.db.patch(settings._id, {
+      providerKeys: settings.providerKeys.filter(
+        (key) => key.provider !== args.provider,
+      ),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Full settings, including encrypted keys, for trusted server code only. */
+export const getForServer = query({
+  args: { internalKey: v.string(), ownerId: v.string() },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    return await findSettings(ctx, args.ownerId);
+  },
+});
+
+export const upsertKeyForServer = mutation({
+  args: {
+    internalKey: v.string(),
+    ownerId: v.string(),
+    provider: providerId,
+    encryptedKey: v.string(),
+    hint: v.string(),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    if (
+      args.encryptedKey.length > MAX_KEY_PAYLOAD ||
+      args.hint.length > MAX_HINT
+    ) {
+      throw new Error("Key payload too large");
+    }
+    const settings = await getOrCreateSettings(ctx, args.ownerId);
+    const now = Date.now();
+    await ctx.db.patch(settings._id, {
+      providerKeys: [
+        ...settings.providerKeys.filter(
+          (key) => key.provider !== args.provider,
+        ),
+        {
+          provider: args.provider,
+          encryptedKey: args.encryptedKey,
+          hint: args.hint,
+          updatedAt: now,
+        },
+      ],
+      updatedAt: now,
+    });
+  },
+});

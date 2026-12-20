@@ -1,0 +1,109 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { useCallback } from "react";
+
+import { api } from "../../../../convex/_generated/api";
+import {
+  FALLBACK_MODEL_REFS,
+  type ModelPurpose,
+  type ProviderId,
+} from "@/lib/ai/model-ref";
+
+import {
+  refreshAvailableModels,
+  useAvailableModels,
+} from "./use-available-models";
+
+export { refreshAvailableModels, useAvailableModels };
+
+export interface AiSettingsUpdate {
+  chatModel?: string | null;
+  completionModel?: string | null;
+  autocompleteEnabled?: boolean;
+  ollamaBaseUrl?: string | null;
+}
+
+const readError = async (response: Response) => {
+  const body = (await response.json().catch(() => null)) as {
+    error?: string;
+  } | null;
+  return body?.error ?? "Something went wrong. Please try again.";
+};
+
+/**
+ * The user's AI preferences with defaults resolved. `chatModel` and
+ * `completionModel` are always a usable "<provider>:<model>" string.
+ */
+export const useAiSettings = () => {
+  const settings = useQuery(api.settings.get);
+  const { data: available } = useAvailableModels();
+  const updateMutation = useMutation(api.settings.update);
+  const removeKeyMutation = useMutation(api.settings.removeKey);
+
+  const defaults = available?.defaults ?? FALLBACK_MODEL_REFS;
+
+  const update = useCallback(
+    async (patch: AiSettingsUpdate) => {
+      await updateMutation(patch);
+      if (patch.ollamaBaseUrl !== undefined) void refreshAvailableModels();
+    },
+    [updateMutation],
+  );
+
+  const setModel = useCallback(
+    (purpose: ModelPurpose, modelRef: string) =>
+      update(
+        purpose === "chat"
+          ? { chatModel: modelRef }
+          : { completionModel: modelRef },
+      ),
+    [update],
+  );
+
+  const setAutocompleteEnabled = useCallback(
+    (enabled: boolean) => update({ autocompleteEnabled: enabled }),
+    [update],
+  );
+
+  /** Encrypts and stores a provider key server-side. Throws with a user-facing message. */
+  const saveKey = useCallback(async (provider: ProviderId, apiKey: string) => {
+    const response = await fetch("/api/settings/keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, apiKey }),
+    });
+    if (!response.ok) throw new Error(await readError(response));
+    const result = (await response.json()) as {
+      hint: string;
+      verified: boolean;
+    };
+    await refreshAvailableModels();
+    return result;
+  }, []);
+
+  const removeKey = useCallback(
+    async (provider: ProviderId) => {
+      await removeKeyMutation({ provider });
+      await refreshAvailableModels();
+    },
+    [removeKeyMutation],
+  );
+
+  return {
+    isLoading: settings === undefined,
+    chatModel: settings?.chatModel ?? defaults.chat,
+    completionModel: settings?.completionModel ?? defaults.completion,
+    autocompleteEnabled: settings?.autocompleteEnabled ?? true,
+    ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
+    keys: settings?.keys ?? [],
+    defaults,
+    update,
+    setModel,
+    setChatModel: (modelRef: string) => setModel("chat", modelRef),
+    setCompletionModel: (modelRef: string) => setModel("completion", modelRef),
+    setAutocompleteEnabled,
+    saveKey,
+    removeKey,
+  };
+};
