@@ -3,9 +3,12 @@
 import {
   CheckIcon,
   CircleAlertIcon,
+  CircleXIcon,
   CoinsIcon,
   GitBranchIcon,
+  RefreshCwIcon,
   SparklesIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ComponentProps, ReactNode } from "react";
@@ -34,7 +37,9 @@ import { getModelLabel } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { useProblemCounts } from "../panel/problems";
 import { useLatestRun } from "./use-latest-run";
+import { useWorkspaceStore } from "./use-workspace-store";
 
 const SAVE_LABELS: Record<SaveState, string> = {
   saved: "Saved",
@@ -47,7 +52,7 @@ const StatusButton = ({ className, ...props }: ComponentProps<"button">) => (
   <button
     type="button"
     className={cn(
-      "hover:bg-muted hover:text-foreground flex h-full items-center gap-1.5 px-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+      "hover:bg-muted/70 hover:text-foreground flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:pointer-events-none",
       className,
     )}
     {...props}
@@ -83,11 +88,19 @@ const EditorPreferencesButton = () => {
 const StatusItem = ({
   children,
   className,
+  title,
 }: {
   children: ReactNode;
   className?: string;
+  title?: string;
 }) => (
-  <span className={cn("flex h-full items-center gap-1.5 px-2", className)}>
+  <span
+    title={title}
+    className={cn(
+      "flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap",
+      className,
+    )}
+  >
     {children}
   </span>
 );
@@ -116,24 +129,45 @@ const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
   return (
     <>
       {cursor && (
-        <StatusItem className="tabular-nums">
+        <StatusButton
+          title="Go to line (⌃G)"
+          className="tabular-nums"
+          onClick={() => useWorkbenchStore.getState().openOverlay("goToLine")}
+        >
           Ln {cursor.line}, Col {cursor.column}
           {cursor.selected > 0 && ` (${cursor.selected} selected)`}
-        </StatusItem>
+        </StatusButton>
       )}
-      <StatusItem className="hidden sm:flex">
-        {getLanguage(file.name).label}
+      <StatusItem className="hidden lg:flex" title="File encoding">
+        UTF-8
       </StatusItem>
+      <StatusItem className="hidden lg:flex" title="End of line sequence">
+        LF
+      </StatusItem>
+      <StatusButton
+        title="Language mode: search all commands"
+        className="hidden sm:flex"
+        onClick={() =>
+          useWorkbenchStore.getState().openOverlay("commandPalette")
+        }
+      >
+        {getLanguage(file.name).label}
+      </StatusButton>
     </>
   );
 };
 
 /** The project's branch, like VS Code's; opens Source Control. */
 const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { branch, connected } = useSourceControlSummary(projectId);
+  const { branch, connected, syncing, changedCount } =
+    useSourceControlSummary(projectId);
   return (
     <StatusButton
-      title="Source control"
+      title={
+        connected
+          ? `Source control: ${changedCount} changed file${changedCount === 1 ? "" : "s"}${syncing ? ", syncing" : ""}`
+          : "Source control: connect GitHub"
+      }
       onClick={() => {
         showSidebar(true);
         useWorkbenchStore.getState().setSidebarView("sourceControl");
@@ -144,6 +178,35 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
       <span className="truncate">
         {connected && branch ? branch : "Not on GitHub"}
       </span>
+      {connected &&
+        (syncing ? (
+          <RefreshCwIcon aria-label="Syncing" className="size-3 animate-spin" />
+        ) : changedCount > 0 ? (
+          <span className="tabular-nums">{changedCount}*</span>
+        ) : null)}
+    </StatusButton>
+  );
+};
+
+/** Errors and warnings parsed from the build output; opens Problems. */
+const ProblemsItem = () => {
+  const { errors, warnings } = useProblemCounts();
+  return (
+    <StatusButton
+      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}: show Problems (⌘J)`}
+      className="tabular-nums"
+      onClick={() => useWorkspaceStore.getState().openPanel("problems")}
+    >
+      <CircleXIcon
+        aria-hidden
+        className={cn("size-3.5", errors > 0 && "text-destructive")}
+      />
+      {errors}
+      <TriangleAlertIcon
+        aria-hidden
+        className={cn("size-3.5", warnings > 0 && "text-warning")}
+      />
+      {warnings}
     </StatusButton>
   );
 };
@@ -174,11 +237,16 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   return (
     <footer
       aria-label="Status bar"
-      className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between border-t font-mono text-[11px]"
+      className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
       <div className="flex min-w-0 items-stretch">
         <BranchItem projectId={projectId} />
-        {activeTabId && <SaveIndicator fileId={activeTabId} />}
+        <ProblemsItem />
+        {activeTabId && (
+          <span className="hidden sm:contents">
+            <SaveIndicator fileId={activeTabId} />
+          </span>
+        )}
       </div>
       <div className="flex min-w-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} />}
@@ -188,7 +256,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
           aria-pressed={autocompleteEnabled}
           disabled={isLoading}
           onClick={() => void setAutocompleteEnabled(!autocompleteEnabled)}
-          title="Toggle AI autocomplete"
+          title={`AI autocomplete is ${autocompleteEnabled ? "on" : "off"}: click to toggle`}
         >
           <span
             aria-hidden
@@ -203,7 +271,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
         </StatusButton>
         <StatusButton
           onClick={() => openSettings("models")}
-          title="Change model"
+          title="Agent model: change in Settings"
           className="max-w-48"
         >
           <SparklesIcon className="text-ai size-3 shrink-0" />
