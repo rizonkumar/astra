@@ -35,7 +35,7 @@ const useOpenGettingStarted = () => {
         if (pathname !== DASHBOARD_HREF) router.push(DASHBOARD_HREF);
         else window.scrollTo({ top: 0, behavior: "smooth" });
       })
-      .catch(() => toast.error("Couldn't open Getting started."));
+      .catch(() => toast.error("Couldn't open Getting started"));
   };
 };
 

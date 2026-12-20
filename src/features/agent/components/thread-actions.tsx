@@ -123,7 +123,7 @@ export const useThreadMenuActions = () => {
         );
         toast.success("Link copied");
       } catch {
-        toast.error("Couldn't copy the link.");
+        toast.error("Couldn't copy the link");
       }
     },
     remove: (thread: ThreadRef, activeThreadId?: string | null) => {
