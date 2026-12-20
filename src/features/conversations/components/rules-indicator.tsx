@@ -41,7 +41,7 @@ const RuleSource = ({
 }) => (
   <section className="flex min-w-0 flex-col gap-1.5">
     <div className="flex min-h-7 min-w-0 items-center gap-2">
-      <h4 className="min-w-0 flex-1 truncate font-mono text-xs">{title}</h4>
+      <h4 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h4>
       {meta && (
         <span className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums">
           {meta}
@@ -137,7 +137,14 @@ export const RulesIndicator = ({
         side="top"
         align="end"
         collisionPadding={8}
-        className="flex max-h-[min(32rem,70dvh)] w-[min(24rem,calc(100vw-1rem))] flex-col gap-3 overflow-y-auto p-3"
+        className="flex max-h-[min(32rem,70dvh)] w-[min(24rem,calc(100vw-1rem))] flex-col gap-3 overflow-y-auto p-3 focus-visible:outline-none"
+        aria-label="Rules"
+        tabIndex={-1}
+        // Focus the panel, not its first Edit button: Tab still reaches it.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         <div className="flex flex-col gap-0.5">
@@ -181,7 +188,11 @@ export const RulesIndicator = ({
             {files.map((rule) => (
               <RuleSource
                 key={rule.path}
-                title={<span title={rule.path}>{rule.path}</span>}
+                title={
+                  <span title={rule.path} className="font-mono font-normal">
+                    {rule.path}
+                  </span>
+                }
                 meta={rule.truncated ? "truncated" : undefined}
                 action={
                   <Button
