@@ -21,7 +21,7 @@ export const gitSyncState = v.object({
   startedAt: v.number(),
 });
 
-export const messageRole =v.union(v.literal("user"), v.literal("assistant"));
+export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
 
 export const messageStatus = v.union(
   v.literal("processing"),

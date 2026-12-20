@@ -24,11 +24,11 @@ Every _active_ thing gets a 2px foreground-white **keel line**: the active edito
 
 ## 3. Typography
 
-| Role               | Family                                 | Notes                                                                                        |
-| ------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Display            | **Bricolage Grotesque** (600/700)      | Landing headline, dashboard title, empty-state titles, wordmark. Tight tracking (-0.02em).   |
-| UI / body          | **IBM Plex Sans** (400/500/600)        | All app chrome. 13px base inside the IDE, 15px on landing/dashboard.                        |
-| Code / micro-label | **JetBrains Mono** (400/500)           | Editor, terminal, kbd, file paths, model ids, and `.label-micro` (10–11px, uppercase, +0.08em). |
+| Role               | Family                            | Notes                                                                                           |
+| ------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Display            | **Bricolage Grotesque** (600/700) | Landing headline, dashboard title, empty-state titles, wordmark. Tight tracking (-0.02em).      |
+| UI / body          | **IBM Plex Sans** (400/500/600)   | All app chrome. 13px base inside the IDE, 15px on landing/dashboard.                            |
+| Code / micro-label | **JetBrains Mono** (400/500)      | Editor, terminal, kbd, file paths, model ids, and `.label-micro` (10–11px, uppercase, +0.08em). |
 
 Never Inter / Poppins / Roboto / system-ui as a visible face. Load via `next/font/google` in `src/app/layout.tsx` and expose `--font-display`, `--font-sans`, `--font-mono`.
 
@@ -38,21 +38,21 @@ Never Inter / Poppins / Roboto / system-ui as a visible face. Load via `next/fon
 
 Dark (default):
 
-| Token                    | Value                     | Role                                          |
-| ------------------------ | ------------------------- | --------------------------------------------- |
-| `--background`           | `oklch(0.165 0 0)`  | app canvas (editor bg)                        |
-| `--sidebar`              | `oklch(0.185 0 0)`  | side panels, navbars (surface-1)              |
-| `--card` / `--popover`   | `oklch(0.21 0 0)`   | surface-2: cards, menus, dialogs              |
-| `--muted`                | `oklch(0.24 0 0)`   | hover fills, input bg                         |
-| `--border`               | `oklch(0.29 0 0)`   | 1px edges                                     |
-| `--foreground`           | `oklch(0.93 0 0)`   | primary text (never pure white)               |
-| `--muted-foreground`     | `oklch(0.66 0 0)`    | secondary text (≥4.5:1 on bg)                 |
-| `--primary`              | `oklch(0.96 0 0)`         | primary buttons (white on black), keel, focus |
-| `--primary-foreground`   | `oklch(0.17 0 0)`         | text on primary                               |
-| `--ai` (tide)            | `oklch(0.78 0.11 192)`    | AI-authored content only                      |
-| `--success`              | `oklch(0.74 0.15 150)`    |                                               |
-| `--warning`              | `oklch(0.82 0.15 85)`     |                                               |
-| `--destructive`          | `oklch(0.66 0.19 25)`     |                                               |
+| Token                  | Value                  | Role                                          |
+| ---------------------- | ---------------------- | --------------------------------------------- |
+| `--background`         | `oklch(0.165 0 0)`     | app canvas (editor bg)                        |
+| `--sidebar`            | `oklch(0.185 0 0)`     | side panels, navbars (surface-1)              |
+| `--card` / `--popover` | `oklch(0.21 0 0)`      | surface-2: cards, menus, dialogs              |
+| `--muted`              | `oklch(0.24 0 0)`      | hover fills, input bg                         |
+| `--border`             | `oklch(0.29 0 0)`      | 1px edges                                     |
+| `--foreground`         | `oklch(0.93 0 0)`      | primary text (never pure white)               |
+| `--muted-foreground`   | `oklch(0.66 0 0)`      | secondary text (≥4.5:1 on bg)                 |
+| `--primary`            | `oklch(0.96 0 0)`      | primary buttons (white on black), keel, focus |
+| `--primary-foreground` | `oklch(0.17 0 0)`      | text on primary                               |
+| `--ai` (tide)          | `oklch(0.78 0.11 192)` | AI-authored content only                      |
+| `--success`            | `oklch(0.74 0.15 150)` |                                               |
+| `--warning`            | `oklch(0.82 0.15 85)`  |                                               |
+| `--destructive`        | `oklch(0.66 0.19 25)`  |                                               |
 
 Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere.
 
