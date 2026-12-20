@@ -10,6 +10,7 @@ import {
   ChevronDownIcon,
   ClockIcon,
   ImageIcon,
+  ListChecksIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
   SquareIcon,
@@ -109,6 +110,7 @@ interface ComposerProps {
 const MODE_ICONS: Record<AgentMode, ReactNode> = {
   agent: <BotIcon aria-hidden />,
   ask: <MessageCircleQuestionIcon aria-hidden />,
+  plan: <ListChecksIcon aria-hidden />,
 };
 
 /** A message sent while a reply was running, sent when it settles. */
@@ -416,9 +418,11 @@ export const Composer = ({
       }
     }
 
-    if (mod && event.key === ".") {
+    // ⌘. or ⇧Tab cycles Agent → Ask → Plan.
+    if ((mod && event.key === ".") || (event.key === "Tab" && event.shiftKey)) {
       event.preventDefault();
-      setMode(mode === "agent" ? "ask" : "agent");
+      const index = AGENT_MODES.findIndex((option) => option.value === mode);
+      setMode(AGENT_MODES[(index + 1) % AGENT_MODES.length].value);
       return;
     }
     if (event.key === "Enter" && (mod || !event.shiftKey)) {
