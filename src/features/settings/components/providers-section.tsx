@@ -88,6 +88,15 @@ const describe = (
   return { text: "Not connected", tone: "off" };
 };
 
+/** True when the provider has a key (or, for Ollama, a running server). */
+const isUsable = (provider: ProviderId, data: AvailableModelsResponse | null) =>
+  Boolean(data?.providers.find((entry) => entry.id === provider)?.available);
+
+const SETUP_HINT = (provider: ProviderInfo) =>
+  provider.id === "ollama"
+    ? "Start Ollama to show its models in the picker"
+    : `Add your ${provider.label} key to show its models in the picker`;
+
 /** Relative time that re-renders every 15 seconds. */
 const useRelativeTime = (time: number | null) => {
   const [now, setNow] = useState(() => Date.now());
@@ -116,7 +125,7 @@ const CheckedButton = () => {
       onClick={() => void refresh()}
       disabled={isLoading}
       aria-label="Check providers again"
-      className="text-muted-foreground h-7 gap-1.5 px-2 text-xs font-normal"
+      className="text-muted-foreground -mr-2 h-7 gap-1.5 px-2 text-xs font-normal tabular-nums pointer-coarse:h-10"
     >
       <RefreshCwIcon
         aria-hidden
@@ -128,6 +137,49 @@ const CheckedButton = () => {
 };
 
 /* ───────────────────────────── list ───────────────────────────── */
+
+/**
+ * "Show in the model picker". Off and disabled until the provider is usable,
+ * with a tooltip saying what to do first (Cursor-style).
+ */
+const PickerSwitch = ({
+  provider,
+  usable,
+  className,
+}: {
+  provider: ProviderInfo;
+  usable: boolean;
+  className?: string;
+}) => {
+  const enabled = useModelPreferences(
+    (state) => !state.disabledProviders.includes(provider.id),
+  );
+  const setEnabled = useModelPreferences((state) => state.setProviderEnabled);
+  const control = (
+    <Switch
+      checked={usable && enabled}
+      disabled={!usable}
+      onCheckedChange={(value) => setEnabled(provider.id, value)}
+      aria-label={`Show ${provider.label} models in the picker`}
+      className={className}
+    />
+  );
+  if (usable) return control;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* Disabled buttons fire no pointer events; the span carries the tooltip. */}
+        <span
+          tabIndex={0}
+          className="focus-visible:outline-ring relative inline-flex rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {control}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{SETUP_HINT(provider)}</TooltipContent>
+    </Tooltip>
+  );
+};
 
 const ProviderListRow = ({
   provider,
@@ -143,13 +195,14 @@ const ProviderListRow = ({
   const enabled = useModelPreferences(
     (state) => !state.disabledProviders.includes(provider.id),
   );
-  const setEnabled = useModelPreferences((state) => state.setProviderEnabled);
   const status = describe(provider, data);
+  const usable = isUsable(provider.id, data);
+  const shown = usable && enabled;
 
   return (
     <li
       className={cn(
-        "relative flex min-h-14 items-center gap-3 rounded-md px-3 transition-colors duration-(--duration-fast)",
+        "relative flex min-h-13 items-center gap-3 rounded-md px-3 transition-colors duration-(--duration-fast) pointer-coarse:min-h-14",
         selected ? "bg-muted" : "hover:bg-muted/50",
       )}
     >
@@ -161,39 +214,31 @@ const ProviderListRow = ({
       >
         <span
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-md border",
-            enabled ? "text-foreground" : "text-faint-foreground",
+            "bg-background flex size-7 shrink-0 items-center justify-center rounded-md border",
+            shown ? "text-foreground" : "text-muted-foreground",
           )}
         >
           <ProviderMark provider={provider.id} />
         </span>
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 flex-col gap-0.5">
           <span
-            className={cn(
-              "truncate text-[13px] font-medium",
-              !enabled && "text-muted-foreground",
-            )}
+            className="truncate text-[13px] leading-tight font-medium"
             title={provider.label}
           >
             {provider.label}
           </span>
           <span
-            className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs"
+            className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs leading-tight"
             title={status.text}
           >
-            <StatusDot tone={enabled ? status.tone : "off"} />
+            <StatusDot tone={usable && !enabled ? "off" : status.tone} />
             <span className="truncate tabular-nums">
-              {enabled ? status.text : "Off · hidden from the picker"}
+              {usable && !enabled ? "Hidden from the picker" : status.text}
             </span>
           </span>
         </span>
       </button>
-      <Switch
-        checked={enabled}
-        onCheckedChange={(value) => setEnabled(provider.id, value)}
-        aria-label={`Show ${provider.label} models in the picker`}
-        className="relative shrink-0"
-      />
+      <PickerSwitch provider={provider} usable={usable} className="relative" />
     </li>
   );
 };
@@ -421,19 +466,26 @@ const formatContext = (tokens?: number) =>
       : `${Math.round(tokens / 1000)}K ctx`
     : null;
 
-const ModelToggles = ({ models }: { models: AvailableModel[] }) => {
+const ModelToggles = ({
+  models,
+  locked,
+}: {
+  models: AvailableModel[];
+  /** Listed without toggles: the provider can't be used or is hidden. */
+  locked?: boolean;
+}) => {
   const hidden = useModelPreferences((state) => state.hiddenModels);
   const setHidden = useModelPreferences((state) => state.setModelHidden);
 
   if (models.length === 0) {
     return (
-      <p className="text-muted-foreground px-4 py-4 text-[13px]">
+      <p className="text-muted-foreground px-4 py-3 text-[13px]">
         No models found yet.
       </p>
     );
   }
   return (
-    <ul className="divide-border/70 flex flex-col divide-y">
+    <>
       {models.map((model) => {
         const meta = [
           formatContext(model.context),
@@ -441,12 +493,18 @@ const ModelToggles = ({ models }: { models: AvailableModel[] }) => {
           model.vision && "vision",
         ].filter(Boolean);
         return (
-          <li
+          <div
             key={model.ref}
             className="flex min-h-11 items-center gap-3 px-4 py-1.5"
           >
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[13px]" title={model.label}>
+              <span
+                className={cn(
+                  "truncate text-[13px]",
+                  locked && "text-muted-foreground",
+                )}
+                title={model.label}
+              >
                 {model.label}
               </span>
               {meta.length > 0 && (
@@ -455,15 +513,17 @@ const ModelToggles = ({ models }: { models: AvailableModel[] }) => {
                 </span>
               )}
             </span>
-            <Switch
-              checked={!hidden.includes(model.ref)}
-              onCheckedChange={(shown) => setHidden(model.ref, !shown)}
-              aria-label={`Show ${model.label} in the model picker`}
-            />
-          </li>
+            {!locked && (
+              <Switch
+                checked={!hidden.includes(model.ref)}
+                onCheckedChange={(shown) => setHidden(model.ref, !shown)}
+                aria-label={`Show ${model.label} in the model picker`}
+              />
+            )}
+          </div>
         );
       })}
-    </ul>
+    </>
   );
 };
 
@@ -495,6 +555,12 @@ const ProviderDetail = ({
   const isOllama = provider.id === "ollama";
   const availability = data?.providers.find((p) => p.id === provider.id);
   const models = data?.models.filter((m) => m.provider === provider.id) ?? [];
+  const usable = isUsable(provider.id, data);
+  const enabled = useModelPreferences(
+    (state) => !state.disabledProviders.includes(provider.id),
+  );
+  // Per-model toggles only mean something once the provider shows in the picker.
+  const locked = !usable || !enabled;
 
   return (
     <div className="flex flex-col gap-5">
@@ -519,7 +585,7 @@ const ProviderDetail = ({
           href={provider.keyUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex h-7 shrink-0 items-center gap-1 rounded-sm px-2 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2"
+          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring -mr-2 inline-flex h-7 shrink-0 items-center gap-1 rounded-sm px-2 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2"
         >
           {isOllama ? "Get Ollama" : "Get a key"}
           <ExternalLinkIcon aria-hidden className="size-3.5 stroke-[1.5]" />
@@ -537,7 +603,9 @@ const ProviderDetail = ({
             </span>
           }
         >
-          <TestConnection provider={provider.id} />
+          {(isOllama || availability?.keySource) && (
+            <TestConnection provider={provider.id} />
+          )}
         </SettingsRow>
         {isOllama ? (
           <div className="px-4 py-3">
@@ -571,7 +639,18 @@ const ProviderDetail = ({
       )}
 
       <DetailBlock title={`Models · ${models.length}`}>
-        <ModelToggles models={models} />
+        <SettingsRow
+          inline
+          label="Show in the model picker"
+          description={
+            usable
+              ? "Off hides every model from this provider."
+              : `${SETUP_HINT(provider)}.`
+          }
+        >
+          <PickerSwitch provider={provider} usable={usable} />
+        </SettingsRow>
+        <ModelToggles models={models} locked={locked} />
       </DetailBlock>
     </div>
   );
@@ -594,12 +673,16 @@ const DetailSkeleton = () => (
 export const ProvidersSection = () => {
   const { data, error, refresh, isLoading } = useAvailableModels();
   const isMobile = useIsMobile();
-  const [selected, setSelected] = useState<ProviderId>("google");
+  const [picked, setSelected] = useState<ProviderId | null>(null);
+  // Until one is picked, open the first provider that works.
+  const selected =
+    picked ??
+    PROVIDER_LIST.find((entry) => isUsable(entry.id, data))?.id ??
+    "google";
   const [mobileDetail, setMobileDetail] = useState(false);
   const provider =
     PROVIDER_LIST.find((entry) => entry.id === selected) ?? PROVIDER_LIST[0];
-  const connected =
-    data?.providers.filter((entry) => entry.keySource === "user").length ?? 0;
+  const ready = data?.providers.filter((entry) => entry.available).length ?? 0;
 
   const showList = !isMobile || !mobileDetail;
   const showDetail = !isMobile || mobileDetail;
@@ -608,9 +691,14 @@ export const ProvidersSection = () => {
     <div className="flex flex-col gap-4">
       <div className="flex min-h-7 items-center justify-between gap-3">
         <p className="text-muted-foreground text-[13px] tabular-nums">
-          {data
-            ? `${connected} of ${PROVIDER_LIST.length - 1} keys connected`
-            : "Loading providers…"}
+          {data ? (
+            <>
+              <span className="text-foreground font-medium">{ready}</span> of{" "}
+              {PROVIDER_LIST.length} providers connected
+            </>
+          ) : (
+            "Loading providers…"
+          )}
         </p>
         <CheckedButton />
       </div>
@@ -644,7 +732,10 @@ export const ProvidersSection = () => {
 
       <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
         {showList && (
-          <nav aria-label="Providers" className="min-w-0">
+          <nav
+            aria-label="Providers"
+            className="min-w-0 md:sticky md:top-0 md:self-start"
+          >
             <ul className="flex flex-col gap-0.5">
               {PROVIDER_LIST.map((entry) => (
                 <ProviderListRow
