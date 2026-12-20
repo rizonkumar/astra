@@ -140,7 +140,7 @@ const NoFileOpen = ({
 }) => {
   const aiFeatures = useAiFeatures();
   return (
-    <div className="flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
+    <div className="@container flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
       <div className="flex flex-col gap-1.5">
         <h2 className="font-display text-xl font-semibold tracking-tight">
           No file open
@@ -151,11 +151,14 @@ const NoFileOpen = ({
             : "Pick a file from the tree."}
         </p>
       </div>
-      <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] pointer-coarse:hidden">
+      {/* Labels stay on one line; under 20rem the key caps give way. */}
+      <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] @max-[20rem]:grid-cols-1 pointer-coarse:hidden">
         {withoutAiWhenOff(SHORTCUTS, aiFeatures).map(({ id, label }) => (
           <div key={id} className="contents">
-            <dt className="text-muted-foreground text-left">{label}</dt>
-            <dd className="justify-self-end">
+            <dt className="text-muted-foreground text-left whitespace-nowrap">
+              {label}
+            </dt>
+            <dd className="justify-self-end @max-[20rem]:hidden">
               <CommandKbd id={id} />
             </dd>
           </div>
