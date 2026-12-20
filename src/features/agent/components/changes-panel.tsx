@@ -203,8 +203,8 @@ export const ChangesPanel = ({
                 <li
                   key={file._id}
                   className={cn(
-                    "group/file flex min-h-7 items-center gap-1 pr-1 pl-3 pointer-coarse:min-h-10",
-                    active ? "bg-muted keel-left" : "hover:bg-muted/60",
+                    "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
+                    active ? "bg-muted" : "hover:bg-muted/60",
                   )}
                 >
                   <button

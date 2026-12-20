@@ -22,8 +22,8 @@ interface SegmentedControlProps<T extends string> {
 }
 
 /**
- * Two-to-four way switch (radio group). The selected segment carries the
- * keel; arrow keys move between segments.
+ * Two-to-four way switch (radio group). The selected segment is a raised
+ * filled pill; arrow keys move between segments.
  */
 export const SegmentedControl = <T extends string>({
   label,
@@ -55,7 +55,7 @@ export const SegmentedControl = <T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cn(
-        "border-border bg-muted/40 inline-flex h-7 shrink-0 items-stretch rounded-sm border p-0.5 pointer-coarse:h-10",
+        "bg-muted/70 inline-flex h-7 shrink-0 items-stretch rounded-md p-0.5 pointer-coarse:h-10",
         className,
       )}
     >
@@ -71,9 +71,9 @@ export const SegmentedControl = <T extends string>({
             title={option.hint}
             onClick={() => onChange(option.value)}
             className={cn(
-              "focus-visible:outline-ring flex items-center gap-1.5 rounded-xs px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
+              "focus-visible:outline-ring flex items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
               selected
-                ? "bg-card text-foreground keel-bottom"
+                ? "bg-background text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.25)] dark:bg-popover"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
