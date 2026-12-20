@@ -42,6 +42,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 import { refreshAvailableModels } from "../hooks/use-ai-settings";
+import { useAppearance } from "../store/use-appearance";
 import {
   useSettingsDialog,
   type SettingsSection,
@@ -76,9 +77,10 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
       {
         id: "appearance",
         label: "Appearance",
-        description: "Theme and motion.",
+        description: "Color theme, file icons, fonts and motion.",
         icon: SunMoonIcon,
-        keywords: "theme dark light system motion",
+        keywords:
+          "theme color colour dark light system sync icons font ligatures line height size motion",
         Component: AppearanceSection,
       },
       {
@@ -222,8 +224,17 @@ const NavSearch = ({
   );
 };
 
-/** Esc clears a non-empty settings search instead of closing the dialog. */
+/**
+ * Esc first reverts a live theme preview, then clears a non-empty settings
+ * search, and only then closes the dialog.
+ */
 const keepOpenWhileClearingSearch = (event: KeyboardEvent) => {
+  const appearance = useAppearance.getState();
+  if (appearance.previewTheme) {
+    appearance.setPreviewTheme(null);
+    event.preventDefault();
+    return;
+  }
   const target = document.activeElement;
   if (
     target instanceof HTMLInputElement &&
@@ -456,6 +467,8 @@ export const SettingsDialog = () => {
 
   useEffect(() => {
     if (isOpen) void refreshAvailableModels();
+    // Closing never keeps a theme that was only being previewed.
+    else useAppearance.getState().setPreviewTheme(null);
   }, [isOpen]);
 
   if (isMobile) {
