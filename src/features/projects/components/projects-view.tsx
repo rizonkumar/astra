@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ChevronDownIcon,
+  FolderOpenIcon,
   PlusIcon,
   SearchIcon,
   SparklesIcon,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
+import { toast } from "sonner";
 
 import { Wordmark } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -16,42 +18,72 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { SettingsButton } from "@/features/settings/components/settings-button";
-import type { TemplateId } from "@/features/templates/catalog";
+import {
+  TEMPLATE_CATALOG,
+  type TemplateId,
+} from "@/features/templates/catalog";
+import { StackMark } from "@/features/templates/components/stack-mark";
 import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
-import { StarterGallery } from "@/features/templates/components/starter-gallery";
+import { StarterStrip } from "@/features/templates/components/starter-gallery";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
+import { useLocalImport } from "../hooks/use-local-import";
+import { scanEntry } from "../lib/local-folder/scan";
 import { DashboardPrompt } from "./dashboard-prompt";
 import { ImportGithubDialog } from "./import-github-dialog";
+import { ImportLocalDialog } from "./import-local-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
 
-type DialogName = "command" | "new" | "generate" | "import";
+type DialogName = "command" | "new" | "generate" | "import" | "local";
 
-const Shortcut = ({ keys }: { keys: string[] }) => (
-  <KbdGroup className="ml-1 hidden sm:pointer-fine:inline-flex">
-    {keys.map((key) => (
-      <Kbd
-        key={key}
-        className="in-data-[variant=default]:border-primary-foreground/20 in-data-[variant=default]:bg-primary-foreground/10 in-data-[variant=default]:text-primary-foreground"
-      >
-        {key}
-      </Kbd>
-    ))}
-  </KbdGroup>
+/** A button whose shortcut lives in its tooltip, not on its face. */
+const WithShortcut = ({
+  label,
+  keys,
+  children,
+}: {
+  label: string;
+  keys: string[];
+  children: ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <TooltipContent>
+      {label}
+      <KbdGroup className="pointer-coarse:hidden">
+        {keys.map((key) => (
+          <Kbd key={key}>{key}</Kbd>
+        ))}
+      </KbdGroup>
+    </TooltipContent>
+  </Tooltip>
 );
+
+const hasFiles = (event: React.DragEvent) =>
+  event.dataTransfer.types.includes("Files");
 
 export const ProjectsView = () => {
   const modifier = useModifierKey();
   const [openDialog, setOpenDialog] = useState<DialogName | null>(null);
   const [starter, setStarter] = useState<TemplateId | "blank">("blank");
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const importer = useLocalImport();
 
   const dialogProps = (name: DialogName) => ({
     open: openDialog === name,
@@ -60,6 +92,11 @@ export const ProjectsView = () => {
       if (!open) setStarter("blank");
     },
   });
+
+  const openStarter = (template: TemplateId) => {
+    setStarter(template);
+    setOpenDialog("new");
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -75,6 +112,9 @@ export const ProjectsView = () => {
       } else if (key === "j") {
         event.preventDefault();
         setOpenDialog("new");
+      } else if (key === "i" && event.shiftKey) {
+        event.preventDefault();
+        setOpenDialog("local");
       } else if (key === "i") {
         event.preventDefault();
         setOpenDialog("import");
@@ -84,8 +124,41 @@ export const ProjectsView = () => {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const handleDrop = (event: React.DragEvent) => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    const entry = [...event.dataTransfer.items]
+      .map((item) => item.webkitGetAsEntry?.())
+      .find((candidate) => candidate?.isDirectory);
+    if (!entry) {
+      toast.error("Drop a folder to import it as a project.");
+      return;
+    }
+    setOpenDialog("local");
+    void importer.run((signal) =>
+      scanEntry(entry as FileSystemDirectoryEntry, signal),
+    );
+  };
+
   return (
-    <div className="bg-background min-h-dvh">
+    <div
+      className="bg-background relative min-h-dvh"
+      onDragEnter={(event) => {
+        if (!hasFiles(event) || openDialog) return;
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (hasFiles(event) && !openDialog) event.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={handleDrop}
+    >
       <header className="bg-sidebar sticky top-0 z-20 border-b">
         <div className="mx-auto flex h-12 max-w-5xl items-center gap-2 px-4 sm:px-6">
           <Wordmark className="text-lg" />
@@ -98,9 +171,10 @@ export const ProjectsView = () => {
             >
               <SearchIcon />
               Search projects
-              <span className="ml-auto">
-                <Shortcut keys={[modifier, "K"]} />
-              </span>
+              <KbdGroup className="ml-auto hidden pointer-fine:inline-flex">
+                <Kbd>{modifier}</Kbd>
+                <Kbd>K</Kbd>
+              </KbdGroup>
             </Button>
             <Button
               variant="ghost"
@@ -120,42 +194,54 @@ export const ProjectsView = () => {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-12 px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
+      <main className="mx-auto flex max-w-5xl flex-col gap-10 px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
         <section
           aria-labelledby="start-heading"
-          className="flex flex-col gap-6"
+          className="flex flex-col gap-5"
         >
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-            <div className="flex min-w-0 flex-col gap-2">
-              <h1
-                id="start-heading"
-                className="font-display text-[27px] leading-none font-semibold tracking-[-0.02em] sm:text-[32px]"
-              >
-                What are we building?
-              </h1>
-              <p className="text-muted-foreground text-[15px]">
-                Describe it, start from a starter, or bring a repository.
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <h1
+              id="start-heading"
+              className="font-display text-[27px] leading-none font-semibold tracking-[-0.02em] sm:text-[32px]"
+            >
+              What are we building?
+            </h1>
             <div className="flex shrink-0 items-center gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setOpenDialog("import")}
-                className="max-sm:px-2.5"
+              <WithShortcut
+                label="Open local folder"
+                keys={[modifier, "⇧", "I"]}
               >
-                <FaGithub />
-                <span className="max-sm:sr-only">Import</span>
-                <Shortcut keys={[modifier, "I"]} />
-              </Button>
-              <div className="flex">
                 <Button
-                  onClick={() => setOpenDialog("new")}
-                  className="rounded-r-none"
+                  variant="ghost"
+                  onClick={() => setOpenDialog("local")}
+                  aria-label="Open local folder"
+                  className="text-muted-foreground hover:text-foreground max-sm:px-2.5"
                 >
-                  <PlusIcon />
-                  New project
-                  <Shortcut keys={[modifier, "J"]} />
+                  <FolderOpenIcon />
+                  <span className="max-sm:sr-only">Open folder</span>
                 </Button>
+              </WithShortcut>
+              <WithShortcut label="Import from GitHub" keys={[modifier, "I"]}>
+                <Button
+                  variant="outline"
+                  onClick={() => setOpenDialog("import")}
+                  aria-label="Import from GitHub"
+                  className="max-sm:px-2.5"
+                >
+                  <FaGithub />
+                  <span className="max-sm:sr-only">Import</span>
+                </Button>
+              </WithShortcut>
+              <div className="flex">
+                <WithShortcut label="New project" keys={[modifier, "J"]}>
+                  <Button
+                    onClick={() => setOpenDialog("new")}
+                    className="rounded-r-none"
+                  >
+                    <PlusIcon />
+                    New project
+                  </Button>
+                </WithShortcut>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -166,10 +252,10 @@ export const ProjectsView = () => {
                       <ChevronDownIcon />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuContent align="end" className="w-64">
                     <DropdownMenuItem onSelect={() => setOpenDialog("new")}>
                       <PlusIcon />
-                      Blank or starter
+                      Blank project
                       <DropdownMenuShortcut>{modifier}J</DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -179,52 +265,93 @@ export const ProjectsView = () => {
                       Generate from prompt
                       <DropdownMenuShortcut>{modifier}⇧J</DropdownMenuShortcut>
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
+                      <FolderOpenIcon />
+                      Open local folder
+                      <DropdownMenuShortcut>{modifier}⇧I</DropdownMenuShortcut>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setOpenDialog("import")}>
                       <FaGithub />
                       Import from GitHub
                       <DropdownMenuShortcut>{modifier}I</DropdownMenuShortcut>
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="label-micro py-1">
+                      Starters
+                    </DropdownMenuLabel>
+                    {TEMPLATE_CATALOG.map((template) => (
+                      <DropdownMenuItem
+                        key={template.id}
+                        onSelect={() => openStarter(template.id)}
+                      >
+                        <StackMark template={template.id} />
+                        {template.name}
+                      </DropdownMenuItem>
+                    ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
             </div>
           </div>
 
-          <DashboardPrompt />
+          <DashboardPrompt
+            onOpenLocal={() => setOpenDialog("local")}
+            onImport={() => setOpenDialog("import")}
+            onStarter={openStarter}
+          />
         </section>
-
-        <ProjectsList />
 
         <section
           aria-labelledby="starters-heading"
-          className="flex flex-col gap-3"
+          className="-mt-2 flex flex-col gap-2.5"
         >
           <h2 id="starters-heading" className="label-micro">
-            Start from a starter
+            Or start from
           </h2>
-          <StarterGallery
-            onPick={(template) => {
-              setStarter(template);
-              setOpenDialog("new");
-            }}
-          />
+          <StarterStrip onPick={openStarter} />
         </section>
+
+        <ProjectsList onOpenLocal={() => setOpenDialog("local")} />
       </main>
+
+      {dragging ? (
+        <div
+          aria-hidden
+          className="bg-background/85 pointer-events-none fixed inset-0 z-40 flex items-center justify-center p-6"
+        >
+          <div className="bg-popover shadow-overlay flex flex-col items-center gap-2 rounded-lg border px-10 py-8 text-center">
+            <FolderOpenIcon className="text-muted-foreground size-6 stroke-[1.5]" />
+            <p className="font-display text-lg font-semibold tracking-[-0.02em]">
+              Drop a folder to import it
+            </p>
+            <p className="text-muted-foreground text-sm">
+              It becomes a new project. node_modules and .git are skipped.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       <ProjectsCommandDialog
         {...dialogProps("command")}
         onNewProject={() => setOpenDialog("new")}
         onGenerate={() => setOpenDialog("generate")}
         onImport={() => setOpenDialog("import")}
+        onOpenLocal={() => setOpenDialog("local")}
       />
       <StartProjectDialog
         {...dialogProps("new")}
         initialChoice={starter}
         onGenerate={() => setOpenDialog("generate")}
         onImport={() => setOpenDialog("import")}
+        onOpenLocal={() => setOpenDialog("local")}
       />
       <NewProjectDialog {...dialogProps("generate")} />
-      <ImportGithubDialog {...dialogProps("import")} />
+      <ImportGithubDialog
+        {...dialogProps("import")}
+        onOpenLocal={() => setOpenDialog("local")}
+      />
+      <ImportLocalDialog {...dialogProps("local")} importer={importer} />
     </div>
   );
 };

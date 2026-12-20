@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { FilePlus2Icon, SparklesIcon } from "lucide-react";
+import { FilePlus2Icon, FolderOpenIcon, SparklesIcon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
 import {
@@ -25,6 +25,7 @@ export interface DashboardActions {
   onNewProject: () => void;
   onGenerate: () => void;
   onImport: () => void;
+  onOpenLocal: () => void;
 }
 
 interface ProjectsCommandDialogProps extends DashboardActions {
@@ -38,6 +39,7 @@ export const ProjectsCommandDialog = ({
   onNewProject,
   onGenerate,
   onImport,
+  onOpenLocal,
 }: ProjectsCommandDialogProps) => {
   const router = useRouter();
   const projects = useProjects();
@@ -67,6 +69,12 @@ export const ProjectsCommandDialog = ({
       icon: FaGithub,
       keys: `${modifier} I`,
       action: onImport,
+    },
+    {
+      label: "Open local folder",
+      icon: FolderOpenIcon,
+      keys: `${modifier} ⇧ I`,
+      action: onOpenLocal,
     },
   ];
 

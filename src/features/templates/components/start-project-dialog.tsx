@@ -1,6 +1,6 @@
 "use client";
 
-import { FileIcon, SparklesIcon } from "lucide-react";
+import { FileIcon, FolderOpenIcon, SparklesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { FaGithub } from "react-icons/fa";
@@ -75,6 +75,7 @@ interface StartProjectDialogProps {
   onOpenChange: (open: boolean) => void;
   onGenerate: () => void;
   onImport: () => void;
+  onOpenLocal?: () => void;
   /** Preselected starter, e.g. from a gallery card. */
   initialChoice?: Choice;
 }
@@ -88,6 +89,7 @@ export const StartProjectDialog = ({
   onOpenChange,
   onGenerate,
   onImport,
+  onOpenLocal,
   initialChoice = "blank",
 }: StartProjectDialogProps) => {
   const router = useRouter();
@@ -213,6 +215,18 @@ export const StartProjectDialog = ({
                 <FaGithub />
                 From GitHub
               </Button>
+              {onOpenLocal ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isCreating}
+                  onClick={() => switchTo(onOpenLocal)}
+                >
+                  <FolderOpenIcon />
+                  From a folder
+                </Button>
+              ) : null}
             </div>
             <Button
               type="button"

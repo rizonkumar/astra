@@ -1,6 +1,7 @@
 "use client";
 
 import { useConvex } from "convex/react";
+import { ConvexError } from "convex/values";
 import { useCallback, useRef, useState } from "react";
 
 import { api } from "../../../../convex/_generated/api";
@@ -39,6 +40,8 @@ export type LocalImportState =
       folder: string;
       done: number;
       total: number;
+      bytesDone: number;
+      bytesTotal: number;
       currentPath: string;
     }
   | {
@@ -48,6 +51,21 @@ export type LocalImportState =
       summary: string;
     }
   | { phase: "error"; message: string };
+
+/** A message that says what went wrong and what to try next. */
+const describeError = (error: unknown) => {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return "The browser didn't allow access to that folder. Choose it again and allow access when asked.";
+  }
+  if (name === "NotReadableError" || name === "NotFoundError") {
+    return "Some files couldn't be read (moved, or no permission). Check the folder and try again.";
+  }
+  if (error instanceof ConvexError && typeof error.data === "string") {
+    return `${error.data}. Try again, or pick a smaller folder.`;
+  }
+  return "Couldn't import that folder. Check your connection and try again.";
+};
 
 export const isAbort = (error: unknown) =>
   error instanceof DOMException && error.name === "AbortError";
@@ -63,6 +81,12 @@ export const useLocalImport = () => {
   const controller = useRef<AbortController | null>(null);
 
   const reset = useCallback(() => setState({ phase: "idle" }), []);
+
+  const fail = useCallback(
+    (error: unknown) =>
+      setState({ phase: "error", message: describeError(error) }),
+    [],
+  );
 
   const cancel = useCallback(() => {
     controller.current?.abort();
@@ -100,7 +124,10 @@ export const useLocalImport = () => {
         });
 
         const total = files.length;
+        const bytesTotal = files.reduce((sum, { file }) => sum + file.size, 0);
+        let bytesDone = 0;
         let done = 0;
+        let processed = 0;
         let batch: Entry[] = [];
         let batchBytes = 0;
         const flush = async () => {
@@ -119,11 +146,15 @@ export const useLocalImport = () => {
           setState({
             phase: "uploading",
             folder: rootName,
-            done,
+            done: processed,
             total,
+            bytesDone,
+            bytesTotal,
             currentPath: path,
           });
           const bytes = new Uint8Array(await file.arrayBuffer());
+          bytesDone += bytes.byteLength;
+          processed += 1;
           const text = readText(bytes);
           if (text !== null && bytes.byteLength > MAX_TEXT_BYTES) {
             skipped.tooLarge += 1;
@@ -184,15 +215,12 @@ export const useLocalImport = () => {
         if (isAbort(error) || signal.aborted) return;
         setState({
           phase: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Couldn't import that folder.",
+          message: describeError(error),
         });
       }
     },
     [convex],
   );
 
-  return { state, run, cancel, reset };
+  return { state, run, cancel, reset, fail };
 };

@@ -1,19 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { formatDistanceStrict } from "date-fns";
-
-import { GitBranchIcon } from "lucide-react";
-
-import { Skeleton } from "@/components/ui/skeleton";
-import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import {
-  StackMark,
-  stackLabel,
-} from "@/features/templates/components/stack-mark";
+  BotIcon,
+  CodeXmlIcon,
+  FolderOpenIcon,
+  GitBranchIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
+import { toast } from "sonner";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { agentHref, editorHref } from "@/features/agent/lib/routes";
+import { stackLabel } from "@/features/templates/components/stack-mark";
+import { cn } from "@/lib/utils";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProjects } from "../hooks/use-projects";
 import { getProjectIcon } from "../utils/get-project-icon";
 import { DeleteProjectDialog } from "./delete-project-dialog";
@@ -21,11 +37,13 @@ import { ProjectRowActions } from "./project-row-actions";
 import { ProjectStatusChip } from "./project-status-chip";
 import { RenameProjectDialog } from "./rename-project-dialog";
 
-const ROW_GRID =
-  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 md:grid-cols-[minmax(0,1fr)_7rem_8rem_auto]";
-/** With a Branch column, shown only once some project is on GitHub. */
-const ROW_GRID_BRANCH =
-  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 md:grid-cols-[minmax(0,1fr)_7rem_10rem_8rem_auto]";
+type Sort = "recent" | "name";
+type Activity = FunctionReturnType<
+  typeof api.dashboard.activity
+>[Id<"projects">];
+
+/** Cards shown before "Show all". */
+const COLLAPSED_COUNT = 9;
 
 /** Re-renders every minute so relative times stay honest. */
 const useNow = () => {
@@ -42,155 +60,334 @@ const formatUpdated = (updatedAt: number, now: number) =>
     ? "just now"
     : formatDistanceStrict(updatedAt, now, { addSuffix: true });
 
-interface ProjectRowProps {
+const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** "Agent edited App.tsx", the latest thread, or nothing yet. */
+const activityLine = (activity: Activity | undefined) => {
+  if (!activity) return null;
+  if (activity.threadStatus === "processing") {
+    return `Agent working · ${activity.threadTitle}`;
+  }
+  if (activity.editedPath) {
+    return `Agent edited ${basename(activity.editedPath)}`;
+  }
+  return activity.threadTitle;
+};
+
+const stackLine = (project: Doc<"projects">) => {
+  const stack =
+    stackLabel(project.template) ?? (project.git ? "GitHub" : "Blank");
+  return stack;
+};
+
+interface ProjectCardProps {
   project: Doc<"projects">;
-  showBranch: boolean;
+  activity: Activity | undefined;
   now: number;
   onRename: () => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }
 
-const ProjectRow = ({
+const ProjectCard = ({
   project,
-  showBranch,
+  activity,
   now,
   onRename,
+  onDuplicate,
   onDelete,
-}: ProjectRowProps) => {
+}: ProjectCardProps) => {
+  const router = useRouter();
   const projectHref = useProjectHref();
-  const stack = stackLabel(project.template);
-  const imported = project.importStatus !== undefined;
+  const line = activityLine(activity);
+  const updatedAt = Math.max(project.updatedAt, activity?.threadUpdatedAt ?? 0);
+
   return (
-    <li
-      className={`group/row hover:bg-card focus-within:bg-card relative h-12 rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:h-14 ${showBranch ? ROW_GRID_BRANCH : ROW_GRID}`}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="bg-sidebar group-hover/row:bg-muted flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast)">
-          {imported ? (
-            getProjectIcon(project, "text-foreground size-3.5")
-          ) : (
-            <StackMark
-              template={project.template}
-              className="text-foreground size-3.5"
-            />
-          )}
+    <li className="group/card bg-card edge-paper hover:bg-muted/40 focus-within:bg-muted/40 relative flex min-h-28 flex-col gap-4 rounded-lg p-3.5 transition-colors duration-(--duration-fast)">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="bg-muted/70 flex size-8 shrink-0 items-center justify-center rounded-sm">
+          {getProjectIcon(project, "text-foreground size-4")}
         </span>
-        <Link
-          href={projectHref(project._id)}
-          className="focus-visible:after:outline-ring truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
-        >
-          {project.name}
-        </Link>
-        <ProjectStatusChip
-          project={project}
-          className="hidden sm:inline-flex"
-        />
-      </div>
-      <span className="text-muted-foreground hidden truncate text-[13px] md:block">
-        {stack ?? (imported ? "GitHub" : "Blank")}
-      </span>
-      {showBranch && (
-        <span className="text-faint-foreground hidden min-w-0 items-center gap-1.5 font-mono text-[11.5px] md:flex">
-          {project.git ? (
-            <>
-              <GitBranchIcon
-                aria-hidden
-                className="size-3.5 shrink-0 stroke-[1.5]"
-              />
-              <span
-                className="truncate"
-                title={`${project.git.owner}/${project.git.repo}`}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-px">
+          <Link
+            href={projectHref(project._id)}
+            title={project.name}
+            className="focus-visible:after:outline-ring/70 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
+          >
+            {project.name}
+          </Link>
+          <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
+            <span className="shrink-0">{stackLine(project)}</span>
+            {project.git ? (
+              <>
+                <span aria-hidden>·</span>
+                <GitBranchIcon
+                  aria-hidden
+                  className="size-3 shrink-0 stroke-[1.5]"
+                />
+                <span
+                  className="truncate"
+                  title={`${project.git.owner}/${project.git.repo}`}
+                >
+                  {project.git.branch}
+                </span>
+              </>
+            ) : null}
+          </span>
+        </div>
+        <div className="relative z-10 -mt-1 -mr-1 flex shrink-0 items-center opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:has-[[data-state=open]]:opacity-100">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground hover:text-foreground max-sm:hidden"
               >
-                {project.git.branch}
-              </span>
-            </>
-          ) : (
-            <span className="opacity-0 transition-opacity duration-(--duration-fast) group-hover/row:opacity-100">
-              Not on GitHub
-            </span>
-          )}
-        </span>
-      )}
-      <time
-        dateTime={new Date(project.updatedAt).toISOString()}
-        title={new Date(project.updatedAt).toLocaleString()}
-        className="text-faint-foreground text-right text-xs tabular-nums sm:text-[13px]"
-      >
-        {formatUpdated(project.updatedAt, now)}
-      </time>
-      <div className="relative z-10 flex justify-end opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:opacity-0 pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:opacity-100 pointer-fine:has-[[data-state=open]]:opacity-100">
-        <ProjectRowActions
-          projectName={project.name}
-          onRename={onRename}
-          onDelete={onDelete}
-        />
+                <Link
+                  href={editorHref(project._id)}
+                  aria-label={`Open ${project.name} in Editor`}
+                >
+                  <CodeXmlIcon />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Open in Editor</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground hover:text-foreground max-sm:hidden"
+              >
+                <Link
+                  href={agentHref(project._id)}
+                  aria-label={`Open ${project.name} in Agent`}
+                >
+                  <BotIcon />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Open in Agent</TooltipContent>
+          </Tooltip>
+          <ProjectRowActions
+            projectName={project.name}
+            onOpenEditor={() => router.push(editorHref(project._id))}
+            onOpenAgent={() => router.push(agentHref(project._id))}
+            onRename={onRename}
+            onDuplicate={onDuplicate}
+            onDelete={onDelete}
+          />
+        </div>
+      </div>
+
+      <div className="mt-auto flex min-w-0 items-center gap-3 text-xs">
+        {project.importStatus === "importing" ||
+        project.importStatus === "failed" ||
+        (project.importStatus === "completed" && project.importError) ||
+        project.exportStatus ? (
+          <ProjectStatusChip project={project} />
+        ) : (
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate",
+              line ? "text-muted-foreground" : "text-faint-foreground",
+            )}
+            title={line ?? undefined}
+          >
+            {line ?? "No agent threads yet"}
+          </span>
+        )}
+        <time
+          dateTime={new Date(updatedAt).toISOString()}
+          title={new Date(updatedAt).toLocaleString()}
+          className="text-faint-foreground ml-auto shrink-0 tabular-nums"
+        >
+          {formatUpdated(updatedAt, now)}
+        </time>
       </div>
     </li>
   );
 };
 
-const ListSkeleton = () => (
-  <ul aria-label="Loading projects" className="flex flex-col">
-    {[44, 32, 52].map((width) => (
-      <li key={width} className={`h-12 ${ROW_GRID}`}>
+const GRID = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3";
+
+const GridSkeleton = () => (
+  <ul aria-label="Loading projects" className={GRID}>
+    {[0, 1, 2].map((key) => (
+      <li
+        key={key}
+        className="bg-card edge-paper flex h-28 flex-col gap-3 rounded-lg p-3.5"
+      >
         <div className="flex items-center gap-3">
-          <Skeleton className="size-7" />
-          <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+          <Skeleton className="size-8" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-3.5 w-1/2" />
+            <Skeleton className="h-2.5 w-1/4" />
+          </div>
         </div>
-        <Skeleton className="hidden h-3 w-14 md:block" />
-        <Skeleton className="ml-auto h-3 w-16" />
-        <span className="size-7" />
+        <Skeleton className="mt-auto h-3 w-2/3" />
       </li>
     ))}
   </ul>
 );
 
-/** Recent projects; renders nothing until there is at least one. */
-export const ProjectsList = () => {
+interface ProjectsListProps {
+  onOpenLocal: () => void;
+}
+
+/** Recent projects as cards, with search, sort and per-card actions. */
+export const ProjectsList = ({ onOpenLocal }: ProjectsListProps) => {
   const projects = useProjects();
+  const activity = useQuery(api.dashboard.activity);
+  const duplicate = useMutation(api.dashboard.duplicate);
   const now = useNow();
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>("recent");
+  const [showAll, setShowAll] = useState(false);
   const [renaming, setRenaming] = useState<Doc<"projects"> | null>(null);
   const [deleting, setDeleting] = useState<Doc<"projects"> | null>(null);
 
-  if (projects?.length === 0) return null;
-  const showBranch = projects?.some((project) => project.git) ?? false;
-  const grid = showBranch ? ROW_GRID_BRANCH : ROW_GRID;
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const matched = (projects ?? []).filter(
+      (project) =>
+        !needle ||
+        project.name.toLowerCase().includes(needle) ||
+        (stackLabel(project.template) ?? "").toLowerCase().includes(needle),
+    );
+    return sort === "name"
+      ? [...matched].sort((a, b) => a.name.localeCompare(b.name))
+      : matched;
+  }, [projects, query, sort]);
+
+  const shown = showAll || query ? visible : visible.slice(0, COLLAPSED_COUNT);
+
+  const handleDuplicate = (project: Doc<"projects">) => {
+    duplicate({ id: project._id })
+      .then(() => toast.success(`Duplicating ${project.name}`))
+      .catch(() => toast.error("Couldn't duplicate the project"));
+  };
+
+  if (projects?.length === 0) {
+    return (
+      <section
+        aria-labelledby="projects-heading"
+        className="bg-sidebar flex flex-col items-start gap-3 rounded-lg border px-6 py-8"
+      >
+        <h2
+          id="projects-heading"
+          className="font-display text-lg font-semibold tracking-[-0.02em]"
+        >
+          No projects yet
+        </h2>
+        <p className="text-muted-foreground max-w-md text-sm leading-relaxed">
+          Describe an app above, pick a starter, or bring code you already have
+          from a folder on this computer.
+        </p>
+        <Button variant="outline" size="sm" onClick={onOpenLocal}>
+          <FolderOpenIcon />
+          Open local folder
+        </Button>
+      </section>
+    );
+  }
 
   return (
-    <section aria-labelledby="projects-heading" className="flex flex-col gap-2">
-      <div className={`h-6 ${grid}`}>
+    <section aria-labelledby="projects-heading" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id="projects-heading" className="label-micro">
-          Recent projects
+          Projects
           {projects ? (
             <span className="text-faint-foreground ml-2 tabular-nums">
               {projects.length}
             </span>
           ) : null}
         </h2>
-        <span className="label-micro hidden md:block">Stack</span>
-        {showBranch && (
-          <span className="label-micro hidden md:block">Branch</span>
-        )}
-        <span className="label-micro text-right">Updated</span>
-        <span className="w-7" />
+        <div className="ml-auto flex items-center gap-2">
+          <div className="relative">
+            <SearchIcon
+              aria-hidden
+              className="text-faint-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 stroke-[1.5]"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filter projects"
+              aria-label="Filter projects"
+              className="bg-card edge-paper placeholder:text-faint-foreground focus-visible:outline-ring h-8 w-40 rounded-sm pr-7 pl-8 text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-offset-1 sm:w-52 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setQuery("")}
+                className="text-faint-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            ) : null}
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Sort projects"
+            className="bg-sidebar flex h-8 items-center rounded-sm p-0.5"
+          >
+            {(["recent", "name"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={sort === option}
+                onClick={() => setSort(option)}
+                className={cn(
+                  "h-7 rounded-xs px-2.5 text-xs transition-colors duration-(--duration-fast)",
+                  sort === option
+                    ? "bg-card text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.12)]"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {option === "recent" ? "Recent" : "Name"}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {projects === undefined ? (
-        <ListSkeleton />
+        <GridSkeleton />
+      ) : shown.length === 0 ? (
+        <p className="text-muted-foreground py-6 text-sm">
+          No projects match “{query.trim()}”.
+        </p>
       ) : (
-        <ul className="-mx-0 flex flex-col">
-          {projects.map((project) => (
-            <ProjectRow
+        <ul className={GRID}>
+          {shown.map((project) => (
+            <ProjectCard
               key={project._id}
               project={project}
-              showBranch={showBranch}
+              activity={activity?.[project._id]}
               now={now}
               onRename={() => setRenaming(project)}
+              onDuplicate={() => handleDuplicate(project)}
               onDelete={() => setDeleting(project)}
             />
           ))}
         </ul>
       )}
+      {!query && !showAll && visible.length > COLLAPSED_COUNT ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground self-start"
+          onClick={() => setShowAll(true)}
+        >
+          Show all {visible.length}
+        </Button>
+      ) : null}
 
       <RenameProjectDialog
         project={renaming}

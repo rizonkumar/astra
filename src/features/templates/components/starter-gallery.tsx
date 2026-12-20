@@ -44,6 +44,38 @@ interface StarterGalleryProps {
   className?: string;
 }
 
+/** One row of small starter tiles, for the dashboard's first screen. */
+export const StarterStrip = ({ onPick, className }: StarterGalleryProps) => (
+  <ul className={cn("grid grid-cols-2 gap-2 lg:grid-cols-4", className)}>
+    {TEMPLATE_CATALOG.map((template) => (
+      <li key={template.id}>
+        <button
+          type="button"
+          onClick={() => onPick(template.id)}
+          className="group/card bg-sidebar hover:bg-muted/70 focus-visible:outline-ring flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:py-3"
+        >
+          <StackMark
+            template={template.id}
+            className="text-foreground size-4"
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[13px] font-medium">
+              {template.name}
+            </span>
+            <span className="text-faint-foreground truncate font-mono text-[10.5px]">
+              {template.stack}
+            </span>
+          </span>
+          <ArrowUpRightIcon
+            aria-hidden
+            className="text-faint-foreground group-hover/card:text-foreground size-3.5 shrink-0 stroke-[1.5] transition-colors duration-(--duration-fast) max-sm:hidden"
+          />
+        </button>
+      </li>
+    ))}
+  </ul>
+);
+
 /** Starter templates as cards with a peek at their entry file. */
 export const StarterGallery = ({ onPick, className }: StarterGalleryProps) => (
   <ul

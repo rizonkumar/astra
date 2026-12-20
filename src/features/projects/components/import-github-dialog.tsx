@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import ky from "ky";
+import { FolderOpenIcon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -29,11 +30,14 @@ const isGithubNotConnected = (message: string) =>
 interface ImportGithubDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Switches to "Open local folder". */
+  onOpenLocal?: () => void;
 }
 
 export const ImportGithubDialog = ({
   open,
   onOpenChange,
+  onOpenLocal,
 }: ImportGithubDialogProps) => {
   const router = useRouter();
   const openUserProfile = useOpenAccountSettings();
@@ -145,7 +149,23 @@ export const ImportGithubDialog = ({
             </div>
           ) : null}
 
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:items-center">
+            {onOpenLocal ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isSubmitting}
+                className="sm:mr-auto"
+                onClick={() => {
+                  handleOpenChange(false);
+                  onOpenLocal();
+                }}
+              >
+                <FolderOpenIcon />
+                Open a local folder
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
