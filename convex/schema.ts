@@ -216,7 +216,8 @@ export default defineSchema({
   })
     .index("by_message", ["messageId"])
     .index("by_message_path", ["messageId", "path"])
-    .index("by_conversation", ["conversationId"]),
+    .index("by_conversation", ["conversationId"])
+    .index("by_project", ["projectId"]),
 
   /**
    * Shell commands the agent asks to run in the user's browser WebContainer.
@@ -278,7 +279,9 @@ export default defineSchema({
       v.literal("restore"),
     ),
     createdAt: v.number(),
-  }).index("by_file_created", ["fileId", "createdAt"]),
+  })
+    .index("by_file_created", ["fileId", "createdAt"])
+    .index("by_project", ["projectId"]),
 
   /** Per-user AI preferences. API keys are AES-GCM encrypted on the Next.js server before they get here. */
   userSettings: defineTable({

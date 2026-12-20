@@ -94,6 +94,11 @@ export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
   if (file.storageId) {
     await ctx.storage.delete(file.storageId);
   }
+  const versions = await ctx.db
+    .query("fileVersions")
+    .withIndex("by_file_created", (q) => q.eq("fileId", file._id))
+    .collect();
+  await Promise.all(versions.map((version) => ctx.db.delete(version._id)));
   await ctx.db.delete(file._id);
 };
 

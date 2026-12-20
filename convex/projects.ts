@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Id, TableNames } from "./_generated/dataModel";
 import {
   internalMutation,
   mutation,
@@ -152,33 +152,74 @@ const CONTENT_BATCH = 200;
 /** Deletes one batch of a removed project's contents, rescheduling until none are left. */
 export const removeContents = internalMutation({
   args: { projectId: v.id("projects") },
-  handler: async (ctx, args): Promise<void> => {
-    const deleteBatch = async (
-      docs: { _id: Id<"messages"> | Id<"conversations"> }[],
-    ) => {
+  handler: async (ctx, { projectId }): Promise<void> => {
+    const deleteAll = async (docs: { _id: Id<TableNames> }[]) => {
       await Promise.all(docs.map((doc) => ctx.db.delete(doc._id)));
       return docs.length < CONTENT_BATCH;
     };
 
-    const done =
-      (await deleteProjectFilesBatch(ctx, args.projectId)) &&
-      (await deleteBatch(
-        await ctx.db
-          .query("messages")
-          .withIndex("by_project_status", (q) =>
-            q.eq("projectId", args.projectId),
-          )
-          .take(CONTENT_BATCH),
-      )) &&
-      (await deleteBatch(
-        await ctx.db
-          .query("conversations")
-          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-          .take(CONTENT_BATCH),
-      ));
+    // Each step runs only once the previous table is empty, so one batch
+    // never mixes tables and the work splits evenly across reschedules.
+    const steps = [
+      () => deleteProjectFilesBatch(ctx, projectId),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("fileVersions")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("checkpoints")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("commands")
+            .withIndex("by_project_status", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("commandRunners")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("gitBaseline")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("messages")
+            .withIndex("by_project_status", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("conversations")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+    ];
 
-    if (!done) {
-      await ctx.scheduler.runAfter(0, internal.projects.removeContents, args);
+    for (const step of steps) {
+      if (!(await step())) {
+        await ctx.scheduler.runAfter(0, internal.projects.removeContents, {
+          projectId,
+        });
+        return;
+      }
     }
   },
 });
