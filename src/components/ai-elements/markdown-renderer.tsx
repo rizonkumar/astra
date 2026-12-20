@@ -4,6 +4,8 @@ import {
   isValidElement,
   memo,
   useCallback,
+  useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -34,13 +36,24 @@ const UNLABELLED = new Set(["text", "plaintext", "txt", "plain"]);
 const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
   const [fade, setFade] = useState(false);
   const label = language && !UNLABELLED.has(language) ? language : null;
-  const measure = useCallback((element: HTMLElement | null) => {
+  const preRef = useRef<HTMLPreElement>(null);
+  const measure = useCallback(() => {
+    const element = preRef.current;
     if (!element) return;
     setFade(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
   }, []);
+  useEffect(() => {
+    const element = preRef.current;
+    if (!element) return;
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    return () => observer.disconnect();
+  }, [measure]);
 
   return (
-    <div className="group/code bg-muted/45 relative my-3 min-w-0 overflow-hidden rounded-lg first:mt-0 last:mb-0">
+    <div className="group/code relative my-3 min-w-0 overflow-hidden rounded-lg bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))] first:mt-0 last:mb-0">
       {label && (
         <div className="text-faint-foreground flex h-7 items-center px-3 font-mono text-[11px]">
           {label}
@@ -49,11 +62,11 @@ const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
       <CopyButton
         text={code}
         label="Copy code"
-        className="bg-muted/80 absolute top-1 right-1 z-10 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100"
+        className="bg-muted absolute top-1 right-1 z-10 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100"
       />
       <pre
-        ref={measure}
-        onScroll={(event) => measure(event.currentTarget)}
+        ref={preRef}
+        onScroll={measure}
         className={cn(
           "max-h-96 overflow-auto px-3 font-mono text-[12px] leading-relaxed",
           label ? "pb-2.5" : "py-2.5",

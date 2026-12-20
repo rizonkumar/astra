@@ -151,7 +151,7 @@ export const TurnSummary = ({
         aria-expanded={expandable ? open : undefined}
         disabled={!expandable}
         onClick={onToggle}
-        className="text-muted-foreground enabled:hover:text-foreground focus-visible:outline-ring flex h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-sm text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
+        className="text-muted-foreground enabled:hover:text-foreground focus-visible:outline-ring flex min-h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-sm text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
       >
         <ChevronRightIcon
           aria-hidden
@@ -161,7 +161,7 @@ export const TurnSummary = ({
             !expandable && "invisible",
           )}
         />
-        <span className="flex min-w-0 items-center gap-1.5 truncate tabular-nums">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums">
           <span>{lead}</span>
           {steps && (
             <>

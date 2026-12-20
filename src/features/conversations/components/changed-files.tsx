@@ -242,6 +242,7 @@ export const ChangedFilesCard = ({
           aria-label={collapsed ? "Show files" : "Hide files"}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
+          className="text-muted-foreground aria-expanded:bg-transparent"
         >
           <ChevronDownIcon
             className={cn(
