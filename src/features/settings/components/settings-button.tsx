@@ -70,6 +70,18 @@ const useSettingsShortcut = (enabled: boolean) => {
   }, [enabled, open]);
 };
 
+/**
+ * Hosts the dialog without a button, for layouts where no Settings button is
+ * mounted (the agent view on phones keeps its sidebar in a closed sheet), so
+ * `openSettings()` from the composer or a toast still opens it.
+ */
+export const SettingsDialogHost = () => {
+  const [id] = useState(() => Symbol("settings-host"));
+  const isHost = useIsDialogHost(id);
+  useSettingsShortcut(isHost);
+  return isHost ? <SettingsDialog /> : null;
+};
+
 export const SettingsButton = ({ className }: { className?: string }) => {
   const [id] = useState(() => Symbol("settings-button"));
   const isHost = useIsDialogHost(id);

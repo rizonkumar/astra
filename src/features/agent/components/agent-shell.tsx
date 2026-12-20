@@ -9,6 +9,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { SettingsDialogHost } from "@/features/settings/components/settings-button";
 
 import { useAgentRoute } from "../hooks/use-agent-route";
 import { useIsDesktop } from "../hooks/use-media-query";
@@ -169,6 +170,7 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
         </Sheet>
       )}
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <SettingsDialogHost />
     </div>
   );
 };
