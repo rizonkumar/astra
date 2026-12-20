@@ -8,7 +8,11 @@ import { useEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 
 import { getWebContainer } from "../lib/webcontainer";
-import { themeFromTokens, useTerminalTheme } from "./preview-terminal";
+import {
+  fitToElement,
+  themeFromTokens,
+  useTerminalTheme,
+} from "./preview-terminal";
 
 export interface ShellControls {
   clear: () => void;
@@ -62,14 +66,17 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
     let process: WebContainerProcess | null = null;
     let writer: WritableStreamDefaultWriter<string> | null = null;
 
-    const fit = () => {
-      if (element.clientWidth === 0 || element.clientHeight === 0) return;
-      fitAddon.fit();
-      process?.resize({ cols: terminal.cols, rows: terminal.rows });
-    };
-    fit();
-    const resizeObserver = new ResizeObserver(fit);
-    resizeObserver.observe(element);
+    // Refit whenever the panel takes its real size (it can mount while still
+    // opening, a few pixels wide), and once the code font has loaded.
+    const { observer: resizeObserver, dispose: stopFitting } = fitToElement(
+      element,
+      fitAddon,
+    );
+    // The shell wraps its own output at the size it was last told, so it
+    // hears every change, including ones made while it was starting.
+    const resize = terminal.onResize(({ cols, rows }) =>
+      process?.resize({ cols, rows }),
+    );
 
     terminal.write(dim("Starting shell…"));
     void getWebContainer()
@@ -83,6 +90,8 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
           return;
         }
         process = shell;
+        // The panel may have reached its size after the spawn began.
+        shell.resize({ cols: terminal.cols, rows: terminal.rows });
         terminal.write("\r\u001b[2K");
         void shell.output
           .pipeTo(new WritableStream({ write: (data) => terminal.write(data) }))
@@ -120,7 +129,9 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
       disposed = true;
       onControlsRef.current(null);
       input.dispose();
+      resize.dispose();
       resizeObserver.disconnect();
+      stopFitting();
       process?.kill();
       terminal.dispose();
       terminalRef.current = null;

@@ -104,6 +104,41 @@ export const useTerminalTheme = (
   }, [terminalRef, elementRef]);
 };
 
+/**
+ * Keeps a terminal fitted to its element: on every size change (one fit per
+ * frame), skipping sizes too small to hold a line (a panel still opening or
+ * hidden), and again once web fonts have loaded and the cell width is known.
+ */
+export const fitToElement = (element: HTMLElement, fitAddon: FitAddon) => {
+  let frame = 0;
+  let disposed = false;
+  const fit = () => {
+    if (disposed) return;
+    // Under ~10 columns is a layout in motion, not a real terminal size.
+    if (element.clientWidth < 80 || element.clientHeight < 20) return;
+    try {
+      fitAddon.fit();
+    } catch {
+      // The terminal was disposed or isn't rendered yet.
+    }
+  };
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fit);
+  };
+  fit();
+  const observer = new ResizeObserver(schedule);
+  observer.observe(element);
+  void document.fonts?.ready.then(schedule);
+  return {
+    observer,
+    dispose: () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+    },
+  };
+};
+
 /** Read-only output of the project's runtime: install, dev server and agent commands. */
 export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -129,12 +164,10 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
     terminal.open(element);
     terminalRef.current = terminal;
 
-    const fit = () => {
-      if (element.clientWidth > 0 && element.clientHeight > 0) fitAddon.fit();
-    };
-    fit();
-    const resizeObserver = new ResizeObserver(fit);
-    resizeObserver.observe(element);
+    const { observer: resizeObserver, dispose: stopFitting } = fitToElement(
+      element,
+      fitAddon,
+    );
 
     const detach = source.attachTerminal({
       write: (data) => terminal.write(data),
@@ -144,6 +177,7 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
     return () => {
       detach();
       resizeObserver.disconnect();
+      stopFitting();
       terminal.dispose();
       terminalRef.current = null;
     };
