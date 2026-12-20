@@ -5,6 +5,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -23,6 +24,10 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  useEditorBranchPath,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction } from "@/features/workbench/actions";
@@ -305,7 +310,24 @@ export const EditorTabs = ({
 }: EditorTabsProps) => {
   const { openTabs, activeTabId, previewTabId, pinnedTabs, isFocused } =
     useEditorGroup(projectId, group);
-  const actions = useGroupActions(projectId, group);
+  const groupActions = useGroupActions(projectId, group);
+  // A branch-only file open by path covers the first group's active tab:
+  // no tab shows as selected, and picking one puts the tabs back in view.
+  const branchPathOpen = useEditorBranchPath(projectId) !== null && group === 0;
+  const actions = useMemo(
+    () =>
+      branchPathOpen
+        ? {
+            ...groupActions,
+            setActiveTab: (fileId: Id<"files">) => {
+              useEditorBranchStore.getState().openPath(projectId, null);
+              groupActions.setActiveTab(fileId);
+            },
+          }
+        : groupActions,
+    [branchPathOpen, groupActions, projectId],
+  );
+  const shownTabId = branchPathOpen ? null : activeTabId;
   const { edges, ref, measure } = useOverflowEdges();
   const splitShortcut = useShortcut("editor.split");
 
@@ -356,8 +378,8 @@ export const EditorTabs = ({
             <Tab
               key={fileId}
               fileId={fileId}
-              isActive={activeTabId === fileId}
-              isFocusedActive={isFocused && activeTabId === fileId}
+              isActive={shownTabId === fileId}
+              isFocusedActive={isFocused && shownTabId === fileId}
               isPreview={previewTabId === fileId}
               isPinned={pinnedTabs.includes(fileId)}
               isLast={index === openTabs.length - 1}
