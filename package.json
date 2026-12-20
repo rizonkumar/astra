@@ -16,7 +16,8 @@
     "convex": "convex dev",
     "check": "npm run typecheck && npm run lint",
     "dev:local": "node scripts/dev-local.mjs",
-    "dev:auth-setup": "node scripts/dev-auth-setup.mjs"
+    "dev:auth-setup": "node scripts/dev-auth-setup.mjs",
+    "check:themes": "jiti scripts/check-theme-contrast.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.125",
