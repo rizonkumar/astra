@@ -1,73 +1,389 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { FolderIcon, PlusIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  LayoutGridIcon,
+  ListIcon,
+  PlusIcon,
+  SearchIcon,
+} from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SegmentedControl } from "@/features/conversations/components/segmented-control";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useNow } from "../hooks/use-now";
 import { shortRelativeTime } from "../lib/relative-time";
 import { agentHref } from "../lib/routes";
+import {
+  COLUMNS,
+  useIsUnread,
+  useThreadBoard,
+  type BoardThread,
+} from "../lib/thread-state";
+import { useAgentUiStore, type BoardLayout } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
+import { StateLine, StatusGlyph, UnreadDot } from "./thread-status";
 
-/** `/agent` with no project picked: choose a project to start a thread in. */
+type ColumnId = (typeof COLUMNS)[number]["id"];
+
+const columnOf = (thread: BoardThread): ColumnId =>
+  COLUMNS.find((column) =>
+    (column.states as readonly string[]).includes(thread.state),
+  )?.id ?? "done";
+
+const LAYOUTS = [
+  {
+    value: "board" as const,
+    label: "Board",
+    icon: <LayoutGridIcon aria-hidden />,
+  },
+  { value: "list" as const, label: "List", icon: <ListIcon aria-hidden /> },
+];
+
+const FilterPill = ({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) => {
+  const current = options.find((option) => option.value === value);
+  const active = value !== "all";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={cn(
+          "focus-visible:outline-ring flex h-7 max-w-[14rem] items-center gap-1 rounded-full border px-3 text-[12.5px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10",
+          active
+            ? "bg-muted text-foreground"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <span className="shrink-0">{label}</span>
+        {active && (
+          <span className="truncate font-medium">: {current?.label}</span>
+        )}
+        <ChevronDownIcon className="size-3.5 shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-52">
+        {options.map((option) => (
+          <DropdownMenuItem
+            key={option.value}
+            onSelect={() => onChange(option.value)}
+          >
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            {option.value === value && <CheckIcon />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+const Card = ({
+  thread,
+  project,
+  now,
+}: {
+  thread: BoardThread;
+  project: Doc<"projects"> | undefined;
+  now: number;
+}) => {
+  const unread = useIsUnread(thread, null);
+  return (
+    <li>
+      <Link
+        href={agentHref(thread.projectId, { thread: thread._id })}
+        className="bg-card edge-paper hover:bg-muted/70 focus-visible:outline-ring flex flex-col gap-1.5 rounded-lg p-3 transition-colors duration-(--duration-fast) focus-visible:outline-2"
+      >
+        <span className="text-faint-foreground flex items-center gap-1.5 text-[11.5px]">
+          <StatusGlyph state={thread.state} template={project?.template} />
+          <span className="truncate">{project?.name ?? "Project"}</span>
+        </span>
+        <span className="line-clamp-2 text-[13.5px] leading-snug font-medium">
+          {thread.title}
+        </span>
+        <span className="text-faint-foreground flex min-w-0 items-center gap-2 pt-0.5 text-[12px]">
+          <span className="flex min-w-0 flex-1 items-center">
+            <StateLine
+              threadId={thread._id}
+              state={thread.state}
+              activity={thread.state === "working" ? thread.activity : null}
+              summary={thread.summary}
+            />
+          </span>
+          <UnreadDot unread={unread} />
+          <time
+            dateTime={new Date(thread.updatedAt).toISOString()}
+            className="shrink-0 font-mono text-[11px] tabular-nums"
+          >
+            {shortRelativeTime(thread.updatedAt, now)}
+          </time>
+        </span>
+      </Link>
+    </li>
+  );
+};
+
+const ListRow = ({
+  thread,
+  project,
+  now,
+}: {
+  thread: BoardThread;
+  project: Doc<"projects"> | undefined;
+  now: number;
+}) => {
+  const unread = useIsUnread(thread, null);
+  return (
+    <li>
+      <Link
+        href={agentHref(thread.projectId, { thread: thread._id })}
+        className="hover:bg-muted/60 focus-visible:outline-ring flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+      >
+        <StatusGlyph state={thread.state} template={project?.template} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+          <span className="min-w-0 truncate font-medium sm:flex-1">
+            {thread.title}
+          </span>
+          <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[12px] sm:w-[45%]">
+            <span className="max-w-[40%] shrink-0 truncate">
+              {project?.name}
+            </span>
+            <span aria-hidden>·</span>
+            <StateLine
+              threadId={thread._id}
+              state={thread.state}
+              activity={thread.activity}
+              summary={thread.summary}
+            />
+          </span>
+        </span>
+        <UnreadDot unread={unread} />
+        <time
+          dateTime={new Date(thread.updatedAt).toISOString()}
+          className="text-faint-foreground w-9 shrink-0 text-right font-mono text-[11px] tabular-nums"
+        >
+          {shortRelativeTime(thread.updatedAt, now)}
+        </time>
+      </Link>
+    </li>
+  );
+};
+
+const Column = ({
+  label,
+  count,
+  children,
+}: {
+  label: string;
+  count: number;
+  children: ReactNode;
+}) => (
+  <section aria-label={label} className="flex min-w-0 flex-col gap-2">
+    <h2 className="flex h-7 items-center gap-2 px-1 text-[13px] font-medium">
+      {label}
+      <span className="text-faint-foreground font-mono text-[12px] tabular-nums">
+        {count}
+      </span>
+    </h2>
+    {children}
+  </section>
+);
+
+/**
+ * `/agent`: every thread across projects as a Board (Running · Waiting for
+ * review · Done) or a List, with Status / Project filters and search.
+ */
 export const AgentHome = () => {
+  const router = useRouter();
+  const params = useSearchParams();
   const projects = useQuery(api.projects.get);
+  const board = useThreadBoard();
+  const layout = useAgentUiStore((s) => s.boardLayout);
+  const setLayout = useAgentUiStore((s) => s.setBoardLayout);
+  const [search, setSearch] = useState("");
+  const [projectFilter, setProjectFilter] = useState("all");
+  const status = params.get("status") ?? "all";
   const now = useNow();
+
+  const projectsById = useMemo(
+    () => new Map((projects ?? []).map((p) => [p._id, p])),
+    [projects],
+  );
+
+  const needle = search.trim().toLowerCase();
+  const threads = (board ?? []).filter(
+    (thread) =>
+      (status === "all" || columnOf(thread) === status) &&
+      (projectFilter === "all" || thread.projectId === projectFilter) &&
+      (!needle ||
+        thread.title.toLowerCase().includes(needle) ||
+        projectsById
+          .get(thread.projectId)
+          ?.name.toLowerCase()
+          .includes(needle)),
+  );
+
+  const setStatus = (value: string) =>
+    router.replace(value === "all" ? "/agent" : `/agent?status=${value}`);
+
+  const newThreadProject = projects?.[0]?._id as Id<"projects"> | undefined;
+  const columns = COLUMNS.filter(
+    (column) => status === "all" || column.id === status,
+  );
 
   return (
     <>
-      <AgentHeader project={null} />
+      <AgentHeader project={null} title="All threads">
+        <SegmentedControl<BoardLayout>
+          label="View"
+          className="max-sm:[&_[data-slot=segment-label]]:sr-only"
+          value={layout}
+          options={LAYOUTS}
+          onChange={setLayout}
+        />
+      </AgentHeader>
       <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-12 sm:px-6">
-          <div className="flex flex-col gap-2">
-            <h1 className="font-display text-[27px] font-semibold tracking-[-0.02em]">
-              Pick a project
-            </h1>
-            <p className="text-muted-foreground text-[15px]">
-              Threads run against one project. Choose where the agent should
-              work, or open a thread from the sidebar.
-            </p>
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3 pt-4 pb-10 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterPill
+              label="Status"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "all", label: "All" },
+                ...COLUMNS.map((c) => ({ value: c.id, label: c.label })),
+              ]}
+            />
+            <FilterPill
+              label="Project"
+              value={projectFilter}
+              onChange={setProjectFilter}
+              options={[
+                { value: "all", label: "All projects" },
+                ...(projects ?? []).map((p) => ({
+                  value: p._id,
+                  label: p.name,
+                })),
+              ]}
+            />
+            <label className="focus-within:border-ring text-muted-foreground flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-full border px-3 sm:max-w-64 sm:flex-none pointer-coarse:h-10">
+              <SearchIcon aria-hidden className="size-3.5 shrink-0" />
+              <span className="sr-only">Search threads</span>
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search"
+                className="placeholder:text-faint-foreground text-foreground min-w-0 flex-1 bg-transparent text-[12.5px] outline-none"
+              />
+            </label>
+            <span className="flex-1 max-sm:hidden" />
+            {newThreadProject && (
+              <Button asChild size="sm" className="max-sm:hidden">
+                <Link href={agentHref(newThreadProject)}>
+                  <PlusIcon />
+                  New thread
+                </Link>
+              </Button>
+            )}
           </div>
 
-          {projects === undefined ? (
-            <div className="flex flex-col gap-2" aria-hidden>
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-full" />
+          {board === undefined || projects === undefined ? (
+            <div className="grid gap-4 md:grid-cols-3" aria-hidden>
+              {[0, 1, 2].map((key) => (
+                <div key={key} className="flex flex-col gap-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-20 w-full" />
+                  <Skeleton className="h-20 w-full" />
+                </div>
+              ))}
             </div>
-          ) : projects.length === 0 ? (
-            <Button asChild className="self-start">
-              <Link href="/">
-                <PlusIcon />
-                Create a project
-              </Link>
-            </Button>
-          ) : (
-            <ul className="border-border divide-border flex flex-col divide-y rounded-lg border">
-              {projects.map((project) => (
-                <li key={project._id}>
-                  <Link
-                    href={agentHref(project._id)}
-                    className="hover:bg-muted focus-visible:outline-ring flex min-h-10 items-center gap-2.5 px-3 py-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2"
+          ) : board.length === 0 ? (
+            <div className="flex flex-col items-start gap-2 py-10">
+              <p className="font-display text-[22px] font-semibold tracking-[-0.02em]">
+                No threads yet
+              </p>
+              <p className="text-muted-foreground text-[15px]">
+                Start a thread and the agent&apos;s work shows up here.
+              </p>
+              <Button asChild className="mt-2">
+                <Link
+                  href={newThreadProject ? agentHref(newThreadProject) : "/"}
+                >
+                  <PlusIcon />
+                  {newThreadProject ? "New thread" : "Create a project"}
+                </Link>
+              </Button>
+            </div>
+          ) : layout === "board" ? (
+            <div
+              className={cn(
+                "grid items-start gap-4",
+                columns.length === 3 && "md:grid-cols-3",
+              )}
+            >
+              {columns.map((column) => {
+                const items = threads.filter((t) => columnOf(t) === column.id);
+                return (
+                  <Column
+                    key={column.id}
+                    label={column.label}
+                    count={items.length}
                   >
-                    <FolderIcon
-                      aria-hidden
-                      className="text-muted-foreground size-4"
-                    />
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {project.name}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      New thread
-                    </span>
-                    <span className="text-muted-foreground w-12 text-right font-mono text-[11px] tabular-nums">
-                      {shortRelativeTime(project.updatedAt, now)}
-                    </span>
-                  </Link>
-                </li>
+                    {items.length === 0 ? (
+                      <p className="text-faint-foreground rounded-lg border border-dashed px-3 py-6 text-center text-[12.5px]">
+                        Nothing here
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-2">
+                        {items.map((thread) => (
+                          <Card
+                            key={thread._id}
+                            thread={thread}
+                            project={projectsById.get(thread.projectId)}
+                            now={now}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </Column>
+                );
+              })}
+            </div>
+          ) : threads.length === 0 ? (
+            <p className="text-muted-foreground py-6 text-[13px]">
+              No threads match these filters.
+            </p>
+          ) : (
+            <ul className="-mx-3 flex flex-col">
+              {threads.map((thread) => (
+                <ListRow
+                  key={thread._id}
+                  thread={thread}
+                  project={projectsById.get(thread.projectId)}
+                  now={now}
+                />
               ))}
             </ul>
           )}

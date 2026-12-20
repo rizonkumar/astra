@@ -60,7 +60,8 @@ interface ChangesPanelProps {
   runs: Run[] | undefined;
   runId: Id<"messages"> | null;
   onRunChange: (runId: Id<"messages">) => void;
-  onClose: () => void;
+  /** Shows a close button and the "Changes" label (standalone use). */
+  onClose?: () => void;
 }
 
 /**
@@ -107,8 +108,22 @@ export const ChangesPanel = ({
       aria-label="Changes"
       className="bg-sidebar flex h-full min-h-0 w-full flex-col"
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
-        <h2 className="label-micro">Changes</h2>
+      <header
+        className={cn(
+          "flex h-10 shrink-0 items-center gap-2 border-b px-3",
+          !onClose &&
+            files.length === 0 &&
+            (runs?.length ?? 0) <= 1 &&
+            "hidden",
+        )}
+      >
+        {onClose ? (
+          <h2 className="label-micro">Changes</h2>
+        ) : (
+          <h2 className="text-muted-foreground text-[12px]">
+            {files.length} {files.length === 1 ? "file" : "files"} changed
+          </h2>
+        )}
         {runs && runs.length > 1 && selectedRun && (
           <label className="min-w-0">
             <span className="sr-only">Agent run</span>
@@ -158,15 +173,17 @@ export const ChangesPanel = ({
               </Button>
             </>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close changes"
-            onClick={onClose}
-          >
-            <XIcon />
-          </Button>
+          {onClose && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close changes"
+              onClick={onClose}
+            >
+              <XIcon />
+            </Button>
+          )}
         </div>
       </header>
 

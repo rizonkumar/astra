@@ -1,197 +1,208 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { PlayIcon } from "lucide-react";
-import Link from "next/link";
-
-import { FileTypeIcon } from "@/components/file-type-icon";
-import { Skeleton } from "@/components/ui/skeleton";
-import { StarterPrompts } from "@/features/conversations/components/starter-prompts";
-import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import {
-  StackMark,
-  stackLabel,
-} from "@/features/templates/components/stack-mark";
+  CheckIcon,
+  ChevronDownIcon,
+  FolderIcon,
+  GitBranchIcon,
+  GlobeIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { KeyboardEvent, ReactNode } from "react";
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
+import { prefillAgent } from "@/features/editor/lib/agent-bridge";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { useNow } from "../hooks/use-now";
-import { useOpenInEditor } from "../hooks/use-open-in-editor";
-import { shortRelativeTime } from "../lib/relative-time";
+import type { Doc } from "../../../../convex/_generated/dataModel";
 import { agentHref, editorHref } from "../lib/routes";
 
-const Card = ({
-  title,
+const PLAN_PROMPT =
+  "Plan this before changing anything: ask me what's unclear, then write the steps. The idea: ";
+const REVIEW_PROMPT =
+  "Review the latest changes in this project: look for bugs, missed edge cases and anything that doesn't match the rest of the code. List what to fix, most important first.";
+const EXPLAIN_PROMPT =
+  "Explain this project: what it does, how it is structured, the main files and how to run it.";
+
+const pickerClass =
+  "text-muted-foreground hover:text-foreground data-[state=open]:text-foreground focus-visible:outline-ring flex h-7 max-w-[14rem] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10 [&_svg]:size-3.5 [&_svg]:shrink-0";
+
+const Picker = ({
+  label,
+  icon,
+  value,
   children,
-  className,
 }: {
-  title: string;
-  children: React.ReactNode;
-  className?: string;
+  label: string;
+  icon: ReactNode;
+  value: string;
+  children: ReactNode;
 }) => (
-  <section
-    aria-label={title}
-    className={cn(
-      "bg-sidebar edge-paper flex flex-col gap-1 rounded-lg p-1.5",
-      className,
-    )}
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      className={pickerClass}
+      aria-label={`${label}: ${value}`}
+    >
+      {icon}
+      <span className="truncate">{value}</span>
+      <ChevronDownIcon className="text-faint-foreground" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuLabel className="text-faint-foreground text-[11.5px] font-medium">
+        {label}
+      </DropdownMenuLabel>
+      {children}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const Chip = ({
+  children,
+  onClick,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:outline-ring flex h-8 items-center gap-2 rounded-full border px-3.5 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
   >
-    <h2 className="label-micro px-2 pt-1.5 pb-1">{title}</h2>
     {children}
-  </section>
+  </button>
 );
-
-const rowClass =
-  "hover:bg-muted focus-visible:outline-ring flex h-8 min-w-0 items-center gap-2 rounded-sm px-2 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10";
-
-const Muted = ({ children }: { children: React.ReactNode }) => (
-  <p className="text-faint-foreground flex h-8 items-center px-2 text-xs">
-    {children}
-  </p>
-);
-
-const RecentFiles = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const files = useQuery(api.files.recentFiles, { projectId });
-  const openInEditor = useOpenInEditor();
-  const now = useNow();
-
-  return (
-    <Card title="Recent files">
-      {files === undefined ? (
-        <Skeleton className="mx-2 my-2.5 h-3 w-3/4" />
-      ) : files.length === 0 ? (
-        <Muted>No files yet. The agent can write the first ones.</Muted>
-      ) : (
-        <ul className="flex flex-col">
-          {files.map((file) => (
-            <li key={file._id}>
-              <button
-                type="button"
-                onClick={() => void openInEditor(projectId, file.path)}
-                className={cn(rowClass, "w-full")}
-              >
-                <FileTypeIcon
-                  fileName={file.name}
-                  className="size-3.5 shrink-0"
-                />
-                <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
-                  {file.path}
-                </span>
-                <span className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums">
-                  {shortRelativeTime(file.updatedAt, now)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-};
-
-const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { results, status } = useProjectThreads(projectId, 4);
-  const now = useNow();
-
-  return (
-    <Card title="Recent threads">
-      {status === "LoadingFirstPage" ? (
-        <Skeleton className="mx-2 my-2.5 h-3 w-2/3" />
-      ) : results.length === 0 ? (
-        <Muted>This is the first thread in this project.</Muted>
-      ) : (
-        <ul className="flex flex-col">
-          {results.slice(0, 4).map((thread) => (
-            <li key={thread._id}>
-              <Link
-                href={agentHref(projectId, { thread: thread._id })}
-                className={rowClass}
-              >
-                <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                  {thread.title}
-                </span>
-                <span className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums">
-                  {shortRelativeTime(thread.updatedAt, now)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-};
-
-const PreviewCard = ({ project }: { project: Doc<"projects"> }) => {
-  const command = project.settings?.devCommand;
-  const stack = stackLabel(project.template);
-  return (
-    <Card title="Preview">
-      <Link href={editorHref(project._id)} className={cn(rowClass, "group")}>
-        <StackMark template={project.template} className="size-3.5" />
-        <span className="text-muted-foreground min-w-0 flex-1 truncate">
-          {command ? (
-            <>
-              {stack ? `${stack} · ` : ""}
-              <span className="font-mono text-[12px]">{command}</span>
-            </>
-          ) : (
-            "No dev command yet"
-          )}
-        </span>
-        <span className="text-faint-foreground group-hover:text-foreground flex shrink-0 items-center gap-1 text-xs transition-colors duration-(--duration-fast)">
-          <PlayIcon aria-hidden className="size-3 stroke-[1.5]" />
-          Open
-        </span>
-      </Link>
-    </Card>
-  );
-};
 
 /**
- * A new thread: the question, starter prompts, and what the agent will work
- * with (recent files, threads, the preview).
+ * A new thread (Grok Build style): project / branch / environment pickers
+ * above the composer, quick starts below, all centred in the page.
  */
 export const NewThreadState = ({
   project,
-  onPick,
+  composer,
+  onSend,
 }: {
   project: Doc<"projects"> | null | undefined;
-  onPick: (prompt: string) => void;
-}) => (
-  <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-8 px-4 py-10 sm:px-6">
-    <div className="flex flex-col gap-2">
-      <p className="label-micro flex items-center gap-3">
-        <span aria-hidden className="bg-primary h-0.5 w-6" />
-        New thread
-      </p>
-      <h1 className="font-display text-[27px] leading-tight font-semibold tracking-[-0.02em] text-balance">
-        What should we build
-        {project ? (
-          <>
-            {" "}
-            in <span className="text-muted-foreground">{project.name}</span>
-          </>
-        ) : null}
-        ?
-      </h1>
-      <p className="text-muted-foreground max-w-xl text-[15px] leading-relaxed">
-        Agent mode plans and edits files; Ask mode only reads. Every change
-        lands in Changes for review.
-      </p>
-    </div>
+  /** The composer, placed by the workspace. */
+  composer: ReactNode;
+  /** Sends a prompt right away (read-only "Ask" mode). */
+  onSend: (prompt: string) => void;
+}) => {
+  const router = useRouter();
+  const projects = useQuery(api.projects.get);
+  const plan = () => prefillAgent(PLAN_PROMPT);
 
-    <StarterPrompts onPick={onPick} layout="grid" />
+  // ⇧Tab in an empty composer starts a plan instead of moving focus back.
+  const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (
+      event.key === "Tab" &&
+      event.shiftKey &&
+      target instanceof HTMLTextAreaElement &&
+      !target.value
+    ) {
+      event.preventDefault();
+      plan();
+    }
+  };
 
-    {project ? (
-      <div className="grid gap-2 md:grid-cols-2">
-        <RecentFiles projectId={project._id} />
-        <div className="flex flex-col gap-2">
-          <PreviewCard project={project} />
-          <RecentThreads projectId={project._id} />
+  return (
+    <div className="flex min-h-full w-full flex-col items-center justify-center px-3 py-10 sm:px-6">
+      <div
+        className="flex w-full max-w-3xl flex-col gap-2"
+        onKeyDownCapture={onKeyDownCapture}
+      >
+        <h1 className="sr-only">
+          New thread{project ? ` in ${project.name}` : ""}
+        </h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 px-1">
+          <Picker
+            label="Project"
+            icon={<FolderIcon />}
+            value={project?.name ?? "Project"}
+          >
+            {(projects ?? []).map((item) => (
+              <DropdownMenuItem
+                key={item._id}
+                onSelect={() => router.push(agentHref(item._id))}
+              >
+                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                {item._id === project?._id && <CheckIcon />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/">New project…</Link>
+            </DropdownMenuItem>
+          </Picker>
+          <Picker
+            label="Branch"
+            icon={<GitBranchIcon />}
+            value={project?.git?.branch ?? "No repo"}
+          >
+            {project?.git ? (
+              <DropdownMenuItem disabled>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                  {project.git.owner}/{project.git.repo} · {project.git.branch}
+                </span>
+                <CheckIcon />
+              </DropdownMenuItem>
+            ) : (
+              <p className="text-muted-foreground px-2 pb-1.5 text-xs">
+                This project isn&apos;t linked to a GitHub repo.
+              </p>
+            )}
+            {project && (
+              <DropdownMenuItem asChild>
+                <Link href={editorHref(project._id)}>
+                  Source control in the Editor
+                </Link>
+              </DropdownMenuItem>
+            )}
+          </Picker>
+          <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
+            <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
+              <span className="flex w-full items-center gap-2">
+                <span className="flex-1">Browser</span>
+                <CheckIcon />
+              </span>
+              <span className="text-muted-foreground text-xs">
+                Commands and the dev server run in this tab (WebContainer).
+              </span>
+            </DropdownMenuItem>
+          </Picker>
+        </div>
+
+        {composer}
+
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2 px-1 pt-1",
+            !project && "pointer-events-none opacity-50",
+          )}
+        >
+          <Chip onClick={plan}>
+            Plan new idea
+            <Kbd className="max-sm:hidden">⇧Tab</Kbd>
+          </Chip>
+          <Chip onClick={() => prefillAgent(REVIEW_PROMPT)}>
+            Review changes
+          </Chip>
+          <Chip onClick={() => onSend(EXPLAIN_PROMPT)}>
+            Explain this project
+          </Chip>
         </div>
       </div>
-    ) : null}
-  </div>
-);
+    </div>
+  );
+};

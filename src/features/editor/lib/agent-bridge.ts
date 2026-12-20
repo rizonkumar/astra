@@ -44,6 +44,15 @@ export const askAgent = (detail: AskAgentDetail) => {
   );
 };
 
+/**
+ * Puts `text` in the composer if it is empty and focuses it (e.g. the Agent
+ * layout's "Plan new idea" chip). A composer mounted later picks it up too.
+ */
+export const prefillAgent = (text: string) => {
+  pending = { focus: true, prefill: text };
+  window.dispatchEvent(new CustomEvent(ASK_AGENT_EVENT, { detail: null }));
+};
+
 /** Lines of failure output sent along; the end usually holds the error. */
 const MAX_FIX_LINES = 120;
 
