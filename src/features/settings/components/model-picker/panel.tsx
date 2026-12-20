@@ -58,13 +58,11 @@ const sortForPurpose = (models: AvailableModel[], purpose: ModelPurpose) => {
 const RailButton = ({
   label,
   active,
-  dimmed,
   onClick,
   children,
 }: {
   label: string;
   active?: boolean;
-  dimmed?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) => (
@@ -80,7 +78,6 @@ const RailButton = ({
           active
             ? "bg-muted text-foreground"
             : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-          dimmed && "opacity-45 hover:opacity-100",
         )}
       >
         {children}
@@ -102,8 +99,8 @@ interface ModelPickerPanelProps {
 
 /**
  * Provider rail · searchable model list · reasoning effort. Unavailable,
- * hidden and switched-off models never show; unconfigured providers sit
- * dimmed at the foot of the rail and open Settings → Providers.
+ * hidden and switched-off models never show; the + at the foot of the rail
+ * opens Settings → Providers to connect more.
  */
 export const ModelPickerPanel = ({
   purpose,
@@ -122,7 +119,7 @@ export const ModelPickerPanel = ({
   const toggleFavorite = useModelPreferences((state) => state.toggleFavorite);
   const modifier = useModifierKey();
 
-  const { byProvider, configured, unconfigured } = useMemo(() => {
+  const { byProvider, configured } = useMemo(() => {
     const usable = (data?.models ?? []).filter(
       (model) =>
         model.available &&
@@ -139,9 +136,6 @@ export const ModelPickerPanel = ({
     return {
       byProvider: grouped,
       configured: PROVIDER_IDS.filter((id) => grouped.has(id)),
-      unconfigured: PROVIDER_IDS.filter(
-        (id) => !grouped.has(id) && !disabledProviders.includes(id),
-      ),
     };
   }, [data, hiddenModels, disabledProviders, purpose]);
 
@@ -216,47 +210,39 @@ export const ModelPickerPanel = ({
   const loading = isLoading && !data;
 
   return (
-    <div className="flex max-h-[min(420px,70dvh)] min-h-0 sm:h-[360px]">
+    <div className="flex h-[min(420px,70dvh)] min-h-0 sm:h-[360px]">
       <nav
         aria-label="Providers"
-        className="bg-sidebar flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-2 [scrollbar-width:none] pointer-coarse:w-14"
+        className="bg-sidebar flex w-12 shrink-0 flex-col items-center border-r pointer-coarse:w-14"
       >
-        <RailButton
-          label="Favorites"
-          active={!search && rail === "favorites"}
-          onClick={() => {
-            setQuery("");
-            setRail("favorites");
-          }}
-        >
-          <StarIcon className="size-4 stroke-[1.5]" />
-        </RailButton>
-        <span aria-hidden className="bg-border my-1 h-px w-5 shrink-0" />
-        {configured.map((id) => (
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
           <RailButton
-            key={id}
-            label={PROVIDER_CATALOG[id].label}
-            active={!search && rail === id}
+            label="Favorites"
+            active={!search && rail === "favorites"}
             onClick={() => {
               setQuery("");
-              setRail(id);
+              setRail("favorites");
             }}
           >
-            <ProviderMark provider={id} />
+            <StarIcon className="size-4 stroke-[1.5]" />
           </RailButton>
-        ))}
-        <div className="mt-auto flex flex-col items-center gap-1 pt-2">
-          {unconfigured.map((id) => (
+          <span aria-hidden className="bg-border my-1 h-px w-5 shrink-0" />
+          {configured.map((id) => (
             <RailButton
               key={id}
-              label={`Set up ${PROVIDER_CATALOG[id].label}`}
-              dimmed
-              onClick={onManageProviders}
+              label={PROVIDER_CATALOG[id].label}
+              active={!search && rail === id}
+              onClick={() => {
+                setQuery("");
+                setRail(id);
+              }}
             >
               <ProviderMark provider={id} />
             </RailButton>
           ))}
-          <RailButton label="Manage providers" onClick={onManageProviders}>
+        </div>
+        <div className="flex w-full shrink-0 flex-col items-center border-t pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <RailButton label="Connect providers" onClick={onManageProviders}>
             <PlusIcon className="size-4 stroke-[1.5]" />
           </RailButton>
         </div>

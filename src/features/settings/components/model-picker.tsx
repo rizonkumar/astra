@@ -6,10 +6,18 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   REASONING_EFFORT_LABEL,
   getModelLabel,
@@ -35,7 +43,20 @@ interface ModelPickerProps {
   plain?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Controls the panel from outside, e.g. to open it from an error card. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
+
+/**
+ * A short model name for tight toolbars: "llama3.2:latest" → "llama3.2",
+ * "meta-llama/llama-4" → "llama-4", "Gemini 3.1 Pro (preview)" → "Gemini 3.1 Pro".
+ */
+const shortModelLabel = (label: string) =>
+  label
+    .replace(/:latest$/, "")
+    .replace(/^[\w.-]+\//, "")
+    .replace(/\s*\(preview\)$/i, "");
 
 const PURPOSE_LABEL: Record<ModelPurpose, string> = {
   chat: "Chat model",
@@ -54,8 +75,19 @@ export const ModelPicker = ({
   plain = false,
   disabled,
   className,
+  open: openProp,
+  onOpenChange,
 }: ModelPickerProps) => {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const isMobile = useIsMobile();
   const openSettings = useSettingsDialog((state) => state.open);
   const { getReasoningEffort, setReasoningEffort } = useAiSettings();
 
@@ -71,7 +103,7 @@ export const ModelPicker = ({
       if (ref !== value) onChange(ref);
       setOpen(false);
     },
-    [onChange, value],
+    [onChange, setOpen, value],
   );
 
   const changeEffort = useCallback(
@@ -82,56 +114,92 @@ export const ModelPicker = ({
     [setReasoningEffort],
   );
 
+  const trigger = (
+    <Button
+      type="button"
+      variant={compact || plain ? "ghost" : "outline"}
+      size={compact || plain ? "sm" : "default"}
+      role="combobox"
+      aria-expanded={open}
+      aria-label={`${PURPOSE_LABEL[purpose]}: ${label}${effort ? `, ${effort} reasoning` : ""}`}
+      disabled={disabled}
+      className={cn(
+        "justify-between gap-2 font-normal",
+        plain
+          ? "text-muted-foreground hover:text-foreground h-7 max-w-full min-w-0 gap-1.5 rounded-full px-2 text-[12.5px] pointer-coarse:h-10"
+          : compact
+            ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
+            : "h-9 w-full px-3 text-[13px]",
+        className,
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        {!compact && provider && (
+          <ProviderMark
+            provider={provider}
+            className={cn(
+              "text-muted-foreground",
+              // In a narrow composer the name gets the room, not the mark.
+              plain ? "size-3.5 @max-[18rem]:hidden" : "size-4",
+            )}
+          />
+        )}
+        <span className="truncate" title={plain ? label : undefined}>
+          {plain ? shortModelLabel(label) : label}
+        </span>
+        {effort && !compact && (
+          <span className="text-faint-foreground shrink-0">· {effort}</span>
+        )}
+      </span>
+      {plain ? (
+        <ChevronDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-70" />
+      ) : (
+        <ChevronsUpDownIcon
+          className={cn(
+            "shrink-0 stroke-[1.5] opacity-60",
+            compact ? "size-3" : "size-3.5",
+          )}
+        />
+      )}
+    </Button>
+  );
+
+  const panel = (
+    <ModelPickerPanel
+      purpose={purpose}
+      value={value}
+      onSelect={select}
+      getEffort={getReasoningEffort}
+      onEffort={changeEffort}
+      onManageProviders={() => {
+        setOpen(false);
+        openSettings("providers");
+      }}
+    />
+  );
+
+  if (isMobile) {
+    return (
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+        <DrawerContent className="bg-popover">
+          <DrawerTitle className="sr-only">
+            {PURPOSE_LABEL[purpose]}
+          </DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Pick a model. Star one to keep it in favourites.
+          </DrawerDescription>
+          <div className="mt-2 min-h-0 border-t">{panel}</div>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant={compact || plain ? "ghost" : "outline"}
-          size={compact || plain ? "sm" : "default"}
-          role="combobox"
-          aria-expanded={open}
-          aria-label={`${PURPOSE_LABEL[purpose]}: ${label}${effort ? `, ${effort} reasoning` : ""}`}
-          disabled={disabled}
-          className={cn(
-            "justify-between gap-2 font-normal",
-            plain
-              ? "text-muted-foreground hover:text-foreground h-7 max-w-full min-w-0 gap-1.5 rounded-full px-2 text-[12.5px] pointer-coarse:h-10"
-              : compact
-                ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
-                : "h-9 w-full px-3 text-[13px]",
-            className,
-          )}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            {!compact && provider && (
-              <ProviderMark
-                provider={provider}
-                className={cn(
-                  "text-muted-foreground",
-                  plain ? "size-3.5" : "size-4",
-                )}
-              />
-            )}
-            <span className="truncate">{label}</span>
-            {effort && !compact && (
-              <span className="text-faint-foreground shrink-0">· {effort}</span>
-            )}
-          </span>
-          {plain ? (
-            <ChevronDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-70" />
-          ) : (
-            <ChevronsUpDownIcon
-              className={cn(
-                "shrink-0 stroke-[1.5] opacity-60",
-                compact ? "size-3" : "size-3.5",
-              )}
-            />
-          )}
-        </Button>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
-        align={plain ? "end" : "start"}
+        align="start"
         collisionPadding={8}
         // Focus the search, not the first rail button (and its tooltip).
         onOpenAutoFocus={(event) => {
@@ -142,17 +210,7 @@ export const ModelPicker = ({
         }}
         className="w-[min(40rem,calc(100vw-1rem))] overflow-hidden p-0"
       >
-        <ModelPickerPanel
-          purpose={purpose}
-          value={value}
-          onSelect={select}
-          getEffort={getReasoningEffort}
-          onEffort={changeEffort}
-          onManageProviders={() => {
-            setOpen(false);
-            openSettings("providers");
-          }}
-        />
+        {panel}
       </PopoverContent>
     </Popover>
   );
