@@ -139,7 +139,9 @@ const ProjectCard = ({
             ) : null}
           </span>
         </div>
-        <div className="relative z-10 -mt-1 -mr-1 flex shrink-0 items-center opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:has-[[data-state=open]]:opacity-100">
+        {/* With a mouse the actions float over the name's end on hover, so the
+            name gets the card's full width at rest. */}
+        <div className="relative z-10 -mt-1 -mr-1 flex shrink-0 items-center rounded-md opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:absolute pointer-fine:top-3.5 pointer-fine:right-3.5 pointer-fine:m-0 pointer-fine:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:-left-6 pointer-fine:before:w-6 pointer-fine:before:bg-linear-to-r pointer-fine:before:from-transparent pointer-fine:before:to-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:has-[[data-state=open]]:opacity-100">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
