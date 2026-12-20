@@ -82,7 +82,7 @@ const Section = ({
         aria-expanded={!collapsed}
         aria-controls="branch-changes"
         onClick={() => setCollapsed(!collapsed)}
-        className="flex h-7 w-full min-w-0 items-center gap-1 pr-2 pl-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="flex h-7 w-full min-w-0 items-center gap-1 pr-2 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         <ChevronRightIcon
           aria-hidden
@@ -107,11 +107,11 @@ const Section = ({
           style={{ maxHeight: VISIBLE_ROWS * 28 }}
         >
           {changes === undefined ? (
-            <li className="text-faint-foreground px-6 py-1 text-xs">
+            <li className="text-faint-foreground py-1 pr-4 pl-[34px] text-xs">
               Loading…
             </li>
           ) : files.length === 0 ? (
-            <li className="text-muted-foreground px-6 py-1 text-xs">
+            <li className="text-muted-foreground py-1 pr-4 pl-[34px] text-xs">
               No changes on this branch yet.
             </li>
           ) : (
@@ -127,7 +127,7 @@ const Section = ({
                     aria-current={active ? "true" : undefined}
                     title={`${file.path} · ${KIND_LABEL[file.kind]}`}
                     className={cn(
-                      "tree-row flex h-7 w-full min-w-0 items-center gap-1.5 pr-2 pl-6 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10",
+                      "tree-row flex h-7 w-full min-w-0 items-center gap-1 pr-4 pl-[34px] text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10",
                       active ? "text-foreground" : "text-foreground/85",
                     )}
                   >
@@ -142,7 +142,7 @@ const Section = ({
                       {name}
                     </span>
                     {folder && (
-                      <span className="text-faint-foreground min-w-0 truncate font-mono text-[11px]">
+                      <span className="text-faint-foreground min-w-0 truncate pl-1 font-mono text-[11px]">
                         {folder}
                       </span>
                     )}

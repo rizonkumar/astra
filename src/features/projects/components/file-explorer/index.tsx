@@ -368,7 +368,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           aria-label="Explorer"
           className="bg-sidebar flex size-full flex-col"
         >
-          <header className="flex h-9 shrink-0 items-center px-3">
+          <header className="flex h-9 shrink-0 items-center px-4">
             <h2 className="label-micro">Explorer</h2>
           </header>
           <OpenEditors projectId={projectId} />
@@ -379,7 +379,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
               aria-expanded={!treeCollapsed}
               aria-controls="explorer-tree"
               onClick={() => setTreeCollapsed(!treeCollapsed)}
-              className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className="flex h-full min-w-0 flex-1 items-center gap-1 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
               <ChevronRightIcon
                 aria-hidden

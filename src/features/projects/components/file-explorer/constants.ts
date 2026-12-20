@@ -1,8 +1,8 @@
 export const ROW_HEIGHT = 28;
 export const ROW_BASE_PADDING = 16;
 export const ROW_LEVEL_PADDING = 12;
-/** Files have no chevron, so they shift right to line up with folder names. */
-const FILE_OFFSET = 16;
+/** Files have no chevron, so they shift right by its width plus gap (14 + 4) to line up with folders. */
+const FILE_OFFSET = 18;
 /** Indent guides sit under the parent folder's chevron. */
 const GUIDE_OFFSET = 7;
 
