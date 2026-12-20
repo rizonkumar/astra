@@ -529,7 +529,7 @@ const FileViewer = ({
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto text-[12px]">
+      <div className="min-h-0 flex-1 overflow-auto font-mono text-[12px]">
         {file === undefined ? (
           <Skeleton className="m-3 h-3 w-2/3" />
         ) : !file ? (
