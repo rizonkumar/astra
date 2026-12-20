@@ -2,7 +2,7 @@
 
 import { ConvexError } from "convex/values";
 import { RefreshCwIcon } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,82 @@ const STATUS: Record<OllamaConnection, { label: string; className: string }> = {
     className: "text-warning",
   },
 };
+
+const TUNNEL_COMMANDS = [
+  "ollama serve",
+  "cloudflared tunnel --url http://localhost:11434 --http-host-header localhost:11434",
+];
+const NGROK_COMMAND = "ngrok http 11434 --host-header=localhost:11434";
+
+/**
+ * Loopback, private-network and `.local`-style hosts, checked by name only.
+ * Good enough to tell "this server can't reach your laptop" apart; the
+ * server does the real (DNS-resolving) check.
+ */
+const isLocalHost = (hostname: string) => {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    /^f[cd]/.test(host) ||
+    /^fe[89ab]/.test(host) ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+  );
+};
+
+const urlHost = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+};
+
+const subscribeNoop = () => () => {};
+
+/** True when this Flint is served from a public host (null during SSR). */
+const useIsHostedApp = () =>
+  useSyncExternalStore(
+    subscribeNoop,
+    () => !isLocalHost(window.location.hostname),
+    () => null,
+  );
+
+/** Hosted Flint + a localhost/private Ollama URL: the server can't reach it. */
+const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
+  <section
+    aria-labelledby="settings-ollama-tunnel"
+    className="border-warning/40 bg-warning/5 flex flex-col gap-2 rounded-md border p-3"
+  >
+    <h3 id="settings-ollama-tunnel" className="text-[13px] font-medium">
+      This Flint can&apos;t reach Ollama on your computer
+    </h3>
+    <p className="text-muted-foreground text-[13px]">
+      Flint runs on a server, and{" "}
+      <code className="font-mono text-[12px]">{baseUrl}</code> points to a local
+      or private address that server can&apos;t see. Expose Ollama through a
+      tunnel, then paste the public HTTPS URL it prints as the Ollama URL above:
+    </p>
+    {TUNNEL_COMMANDS.map((command) => (
+      <CopyCommand key={command} command={command} />
+    ))}
+    <p className="text-muted-foreground text-[13px]">Or with ngrok:</p>
+    <CopyCommand command={NGROK_COMMAND} />
+    <p className="text-muted-foreground text-[12px]">
+      Anyone with the tunnel URL can use your Ollama, so stop the tunnel when
+      you&apos;re done.
+    </p>
+  </section>
+);
 
 const OllamaUrlForm = ({
   current,
@@ -105,6 +181,15 @@ export const LocalModelsSection = () => {
   const status = data?.ollama.status;
   const localModels =
     data?.models.filter((model) => model.provider === "ollama") ?? [];
+  const isHosted = useIsHostedApp();
+  const baseUrl = data?.ollama.baseUrl;
+  const baseHost = baseUrl ? urlHost(baseUrl) : null;
+  const needsTunnel =
+    isHosted === true &&
+    baseUrl !== undefined &&
+    baseHost !== null &&
+    isLocalHost(baseHost) &&
+    status !== "running";
 
   return (
     <div className="flex flex-col gap-6">
@@ -115,6 +200,8 @@ export const LocalModelsSection = () => {
           placeholder={data?.ollama.baseUrl ?? "http://localhost:11434"}
         />
       )}
+
+      {needsTunnel && <TunnelHint baseUrl={baseUrl} />}
 
       <section
         aria-labelledby="settings-ollama-models"
@@ -176,11 +263,21 @@ export const LocalModelsSection = () => {
         </p>
         <CopyCommand command="ollama pull qwen2.5-coder:7b" />
         <p className="text-muted-foreground text-[13px]">
-          Requests to Ollama come from the Flint server, so local models work
-          when Flint runs on the same machine. If you expose Ollama to another
-          origin, allow it first:
+          Requests to Ollama come from the Flint server, not your browser. When
+          Flint runs on your machine, start{" "}
+          <code className="font-mono text-[12px]">ollama serve</code> and it
+          just works.
+          {needsTunnel
+            ? " On a hosted Flint, use a tunnel as shown above."
+            : " On a hosted Flint, expose Ollama through a tunnel and paste its public HTTPS URL above:"}
         </p>
-        <CopyCommand command='OLLAMA_ORIGINS="*" ollama serve' />
+        {!needsTunnel && (
+          <>
+            <CopyCommand command={TUNNEL_COMMANDS[1]} />
+            <p className="text-muted-foreground text-[13px]">Or with ngrok:</p>
+            <CopyCommand command={NGROK_COMMAND} />
+          </>
+        )}
       </section>
     </div>
   );

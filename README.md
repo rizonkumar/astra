@@ -2,7 +2,9 @@
   <img src="public/logo-wordmark.svg" alt="Flint" height="40" />
 </p>
 
-**Flint is an AI code editor and coding agent that runs in your browser and works with any model.** Describe a change and the agent plans it, edits your files, runs the app and fixes what breaks. Or open the editor and work alongside it. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or run fully local with Ollama.
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE) [![GitHub](https://img.shields.io/badge/GitHub-rizonkumar%2Fastra-black?logo=github)](https://github.com/rizonkumar/astra)
+
+**Flint is an open source AI code editor and coding agent that runs in your browser and works with any model.** Describe a change and the agent plans it, edits your files, runs the app and fixes what breaks. Or open the editor and work alongside it. Start free on Gemini, bring your own OpenAI / Claude / Grok / Groq / DeepSeek / OpenRouter key, or run fully local with Ollama.
 
 ## Features
 
@@ -16,7 +18,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### The agent
 
 - **Ask / Agent modes**: Ask mode can only read; Agent mode can create, edit, rename and delete files.
-- **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass.
+- **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed (the Agent layout shows its output under **Agent terminal**).
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
 - **Context**: @-mention files, attach your editor selection, or paste screenshots and mockups. Vision models see them.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run.
@@ -62,7 +64,20 @@ Pick separate models for the agent and for autocomplete. Keys you add are encryp
 
 Server-wide keys in `.env.local` are optional fallbacks. Each user can add their own keys in **Settings → Models & keys** (<kbd>⌘,</kbd>), which take priority.
 
-**Ollama** works when the Next.js server can reach it, so run Flint locally next to `ollama serve` (default `http://localhost:11434`) and pull a model first, e.g. `ollama pull qwen2.5-coder`.
+### Ollama
+
+Ollama requests come from the Flint **server**, not your browser. Pull a model first, e.g. `ollama pull qwen2.5-coder`.
+
+- **Flint running locally**: start `ollama serve` and it just works (default `http://localhost:11434`).
+- **Hosted Flint** (e.g. on Vercel): the server can't reach `localhost` on your laptop. Expose Ollama through a tunnel and paste the public HTTPS URL as the Ollama URL in **Settings → Local models**:
+
+  ```bash
+  ollama serve
+  cloudflared tunnel --url http://localhost:11434 --http-host-header localhost:11434
+  # or: ngrok http 11434 --host-header=localhost:11434
+  ```
+
+  Anyone with the tunnel URL can use your Ollama, so stop the tunnel when you're done.
 
 ## Architecture
 
@@ -103,6 +118,23 @@ flowchart LR
 
 ## Setup
 
+### Run locally with no accounts
+
+Try everything on one machine without a Clerk or Convex account. A local Convex backend stores your data, and a **dev-only** sign-in makes you "Local developer":
+
+```bash
+npm ci
+CONVEX_AGENT_MODE=anonymous npx convex dev --once   # creates the local deployment + .env.local
+npm run dev:auth-setup                               # dev sign-in keys + secrets (.env.local and Convex)
+npm run dev:local                                    # local Convex backend + Next.js together
+```
+
+Open http://localhost:3000. For models, add a key in **Settings → Models & keys** or run [Ollama](#ollama) (`ollama serve`, then `ollama pull qwen2.5-coder`). Agent runs also need `npx inngest-cli@latest dev` in another terminal.
+
+Local mode is for development only: it signs **everyone** who can reach the dev server in as the same user. It only turns on when `FLINT_DEV_AUTH=1` / `NEXT_PUBLIC_FLINT_DEV_AUTH=1` are set, Clerk keys are absent, the request is addressed to `localhost`, and `NODE_ENV` isn't `production` (production builds ignore it and `/api/dev-auth/token` returns 404). Connecting GitHub needs Clerk; public imports work with `GITHUB_TOKEN`.
+
+### Full setup (Clerk + Convex cloud)
+
 Requirements: Node.js 20.9+, a [Convex](https://dashboard.convex.dev) project, a [Clerk](https://dashboard.clerk.com) app, and at least one model (a free [Gemini key](https://aistudio.google.com/apikey) or Ollama).
 
 ```bash
@@ -138,6 +170,8 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 | `npm run build`     | Production build                     |
 | `npm run start`     | Serve the production build           |
 | `npm run convex`    | Convex dev deployment + codegen      |
+| `npm run dev:local` | Local mode: local Convex + Next.js   |
+| `npm run dev:auth-setup` | Dev-only sign-in keys for local mode |
 | `npm run typecheck` | `tsc --noEmit`                       |
 | `npm run lint`      | ESLint                               |
 | `npm run check`     | Typecheck + lint                     |
@@ -178,3 +212,7 @@ The UI follows [`DESIGN.md`](DESIGN.md): a monochrome instrument panel, so contr
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui · Convex · Clerk · Inngest · Vercel AI SDK · CodeMirror 6 · WebContainers · xterm.js · Sentry
+
+## License
+
+[MIT](LICENSE) © 2026 Rizon Kumar
