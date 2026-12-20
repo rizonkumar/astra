@@ -2,7 +2,7 @@
 
 import { FileIcon } from "@react-symbols/icons/utils";
 import { XIcon } from "lucide-react";
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type WheelEvent } from "react";
 
 import {
   ContextMenu,
@@ -34,6 +34,7 @@ const Tab = ({ projectId, fileId }: TabProps) => {
     closeTab,
     closeOtherTabs,
     closeAllTabs,
+    reopenClosedTab,
   } = useEditor(projectId);
 
   const tabRef = useRef<HTMLDivElement>(null);
@@ -44,7 +45,8 @@ const Tab = ({ projectId, fileId }: TabProps) => {
   }, [file, fileId, closeTab]);
 
   useEffect(() => {
-    if (isActive) tabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (isActive)
+      tabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [isActive]);
 
   const isPreview = previewTabId === fileId;
@@ -90,8 +92,14 @@ const Tab = ({ projectId, fileId }: TabProps) => {
             <Skeleton className="h-3 w-20" />
           ) : (
             <>
-              <FileIcon fileName={name} autoAssign className="size-4 shrink-0" />
-              <span className={cn("truncate", isPreview && "italic")}>{name}</span>
+              <FileIcon
+                fileName={name}
+                autoAssign
+                className="size-4 shrink-0"
+              />
+              <span className={cn("truncate", isPreview && "italic")}>
+                {name}
+              </span>
             </>
           )}
           <button
@@ -104,7 +112,10 @@ const Tab = ({ projectId, fileId }: TabProps) => {
             }}
             className={cn(
               "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs",
-              !isActive && !isDirty && !hasError && "opacity-0 group-hover:opacity-100",
+              !isActive &&
+                !isDirty &&
+                !hasError &&
+                "opacity-0 group-hover:opacity-100",
             )}
           >
             {(isDirty || hasError) && (
@@ -117,16 +128,27 @@ const Tab = ({ projectId, fileId }: TabProps) => {
               />
             )}
             <XIcon
-              className={cn("size-3.5", (isDirty || hasError) && "hidden group-hover:block")}
+              className={cn(
+                "size-3.5",
+                (isDirty || hasError) && "hidden group-hover:block",
+              )}
             />
           </button>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-48">
-        <ContextMenuItem onSelect={() => closeTab(fileId)}>Close</ContextMenuItem>
-        <ContextMenuItem onSelect={() => closeOtherTabs(fileId)}>Close others</ContextMenuItem>
+        <ContextMenuItem onSelect={() => closeTab(fileId)}>
+          Close
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => closeOtherTabs(fileId)}>
+          Close others
+        </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={closeAllTabs}>Close all</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={reopenClosedTab}>
+          Reopen closed tab
+        </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -151,6 +173,12 @@ export const EditorTabs = ({ projectId }: { projectId: Id<"projects"> }) => {
     );
   };
 
+  // A vertical wheel scrolls the overflowing tab strip sideways.
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    event.currentTarget.scrollLeft += event.deltaY;
+  };
+
   if (openTabs.length === 0) return null;
 
   return (
@@ -158,7 +186,8 @@ export const EditorTabs = ({ projectId }: { projectId: Id<"projects"> }) => {
       role="tablist"
       aria-label="Open files"
       onKeyDown={handleArrowKeys}
-      className="bg-sidebar flex h-9 shrink-0 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none]"
+      onWheel={handleWheel}
+      className="bg-sidebar flex h-9 shrink-0 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b [scrollbar-width:none] hover:[scrollbar-width:thin]"
     >
       {openTabs.map((fileId) => (
         <Tab key={fileId} projectId={projectId} fileId={fileId} />

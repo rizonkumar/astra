@@ -23,10 +23,8 @@ import {
   drawSelection,
   dropCursor,
   highlightActiveLine,
-  highlightActiveLineGutter,
   highlightSpecialChars,
   keymap,
-  lineNumbers,
   rectangularSelection,
 } from "@codemirror/view";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
@@ -42,9 +40,8 @@ const foldMarker = (open: boolean) =>
     svgIcon(open ? CHEVRON_PATH.open : CHEVRON_PATH.closed, "size-3.5"),
   );
 
+/** Base editing behaviour; user-adjustable parts live in `editorPreferences`. */
 export const customSetup: Extension = [
-  lineNumbers(),
-  highlightActiveLineGutter(),
   highlightSpecialChars(),
   history(),
   foldGutter({ markerDOM: foldMarker }),

@@ -1,4 +1,8 @@
-import { StateField, type EditorState, type Extension } from "@codemirror/state";
+import {
+  StateField,
+  type EditorState,
+  type Extension,
+} from "@codemirror/state";
 import {
   EditorView,
   showTooltip,

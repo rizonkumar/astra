@@ -52,7 +52,9 @@ export const BinaryFileView = ({ file }: { file: Doc<"files"> }) => {
             className="object-contain"
           />
         </div>
-        <figcaption className="text-muted-foreground font-mono text-xs">{file.name}</figcaption>
+        <figcaption className="text-muted-foreground font-mono text-xs">
+          {file.name}
+        </figcaption>
       </figure>
     );
   }
@@ -65,7 +67,8 @@ export const BinaryFileView = ({ file }: { file: Doc<"files"> }) => {
         </EmptyMedia>
         <EmptyTitle className="font-display">Binary file</EmptyTitle>
         <EmptyDescription>
-          {file.name} can&apos;t be shown as text. Download it to open it locally.
+          {file.name} can&apos;t be shown as text. Download it to open it
+          locally.
         </EmptyDescription>
       </EmptyHeader>
       {url && (

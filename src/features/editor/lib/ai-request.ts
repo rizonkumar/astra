@@ -31,8 +31,7 @@ export const reportAiError = (error: unknown, fallback: string) => {
   const message = isTimeoutError(error)
     ? "The model took too long to respond."
     : getApiErrorMessage(error, fallback);
-  const pointsToSettings =
-    isHTTPError(error) && /settings/i.test(message);
+  const pointsToSettings = isHTTPError(error) && /settings/i.test(message);
 
   toast.error(message, {
     id: "ai-request-error",

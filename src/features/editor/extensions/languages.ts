@@ -32,8 +32,14 @@ const BY_EXTENSION: Record<string, LanguageInfo> = {
   mjs: { label: "JavaScript", extension: () => javascript() },
   cjs: { label: "JavaScript", extension: () => javascript() },
   jsx: { label: "JavaScript JSX", extension: () => javascript({ jsx: true }) },
-  ts: { label: "TypeScript", extension: () => javascript({ typescript: true }) },
-  mts: { label: "TypeScript", extension: () => javascript({ typescript: true }) },
+  ts: {
+    label: "TypeScript",
+    extension: () => javascript({ typescript: true }),
+  },
+  mts: {
+    label: "TypeScript",
+    extension: () => javascript({ typescript: true }),
+  },
   tsx: {
     label: "TypeScript JSX",
     extension: () => javascript({ typescript: true, jsx: true }),

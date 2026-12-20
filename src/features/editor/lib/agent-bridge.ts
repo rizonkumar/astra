@@ -43,7 +43,12 @@ export const onAskAgent = (listener: (detail: AskAgentDetail) => void) => {
 };
 
 /** Formats a selection as a fenced snippet the agent can reference. */
-export const formatSnippet = ({ fileName, code, fromLine, toLine }: AskAgentDetail) => {
+export const formatSnippet = ({
+  fileName,
+  code,
+  fromLine,
+  toLine,
+}: AskAgentDetail) => {
   const range = fromLine === toLine ? `L${fromLine}` : `L${fromLine}-${toLine}`;
   return `${fileName} (${range}):\n\`\`\`\n${code}\n\`\`\`\n\n`;
 };

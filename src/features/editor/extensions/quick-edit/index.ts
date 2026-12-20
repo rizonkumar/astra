@@ -63,14 +63,20 @@ const quickEditField = StateField.define<Phase | null>({
   provide: (field) => [
     showTooltip.from(field, (phase): Tooltip | null =>
       phase
-        ? { pos: phase.to, above: false, strictSide: false, create: phase.create }
+        ? {
+            pos: phase.to,
+            above: false,
+            strictSide: false,
+            create: phase.create,
+          }
         : null,
     ),
     EditorView.decorations.from(field, (phase) =>
       phase && phase.to > phase.from
         ? Decoration.set([
             Decoration.mark({
-              class: phase.kind === "review" ? "cm-ai-edit" : "cm-selectionMatch",
+              class:
+                phase.kind === "review" ? "cm-ai-edit" : "cm-selectionMatch",
             }).range(phase.from, phase.to),
           ])
         : Decoration.none,
@@ -145,7 +151,10 @@ const reviewTooltip: CreateTooltip = (view) => {
     },
     h(
       "span",
-      { className: "px-1 font-mono text-[11px] uppercase tracking-[0.08em] text-ai" },
+      {
+        className:
+          "px-1 font-mono text-[11px] uppercase tracking-[0.08em] text-ai",
+      },
       "AI edit",
     ),
     h("span", { className: "flex-1" }),
@@ -161,10 +170,18 @@ const loadingTooltip =
     const dom = h(
       "div",
       { className: `${PANEL} flex-row items-center`, role: "status" },
-      h("span", { className: "text-shimmer flex-1 truncate" }, `Editing: ${instruction}`),
+      h(
+        "span",
+        { className: "text-shimmer flex-1 truncate" },
+        `Editing: ${instruction}`,
+      ),
       h(
         "button",
-        { type: "button", className: TOOLBAR_BUTTON, onclick: () => close(view) },
+        {
+          type: "button",
+          className: TOOLBAR_BUTTON,
+          onclick: () => close(view),
+        },
         "Cancel",
         kbd("Esc"),
       ),
@@ -201,7 +218,8 @@ const run = async (view: EditorView, fileName: string, instruction: string) => {
       { signal: controller.signal, timeout: 60_000 },
     );
     const current = view.state.field(quickEditField);
-    if (current?.kind !== "loading" || current.controller !== controller) return;
+    if (current?.kind !== "loading" || current.controller !== controller)
+      return;
 
     const original = view.state.sliceDoc(current.from, current.to);
     view.dispatch({
@@ -244,8 +262,18 @@ const promptTooltip =
       h(
         "div",
         { className: "flex items-center gap-2 text-xs text-muted-foreground" },
-        h("span", { className: "flex items-center gap-1" }, kbd("↵"), "to edit"),
-        h("span", { className: "flex items-center gap-1" }, kbd("Esc"), "to cancel"),
+        h(
+          "span",
+          { className: "flex items-center gap-1" },
+          kbd("↵"),
+          "to edit",
+        ),
+        h(
+          "span",
+          { className: "flex items-center gap-1" },
+          kbd("Esc"),
+          "to cancel",
+        ),
       ),
     );
     form.onsubmit = (event) => {
@@ -267,7 +295,12 @@ export const openQuickEdit = (view: EditorView, fileName: string) => {
   const { from, to, empty } = view.state.selection.main;
   if (empty || view.state.readOnly) return false;
   view.dispatch({
-    effects: setPhase.of({ kind: "prompt", from, to, create: promptTooltip(fileName) }),
+    effects: setPhase.of({
+      kind: "prompt",
+      from,
+      to,
+      create: promptTooltip(fileName),
+    }),
   });
   return true;
 };

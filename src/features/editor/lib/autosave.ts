@@ -8,7 +8,10 @@ const RETRY_BASE_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
 
 type FileId = Id<"files">;
-export type SaveFile = (args: { id: FileId; content: string }) => Promise<unknown>;
+export type SaveFile = (args: {
+  id: FileId;
+  content: string;
+}) => Promise<unknown>;
 
 /** Unsaved content per file; `failures` counts failed attempts for backoff. */
 const pending = new Map<
@@ -55,7 +58,10 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
     if (!pending.has(fileId)) {
       if (!(error instanceof ConvexError)) {
         const failures = entry.failures + 1;
-        const delay = Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+        const delay = Math.min(
+          RETRY_BASE_MS * 2 ** (failures - 1),
+          RETRY_MAX_MS,
+        );
         queueSave(fileId, entry.content, save, failures, delay);
       }
       setSaveState(fileId, "error");
@@ -65,7 +71,11 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
 };
 
 /** Debounces a write of `content`; the newest content always wins. */
-export const scheduleSave = (fileId: FileId, content: string, save: SaveFile) => {
+export const scheduleSave = (
+  fileId: FileId,
+  content: string,
+  save: SaveFile,
+) => {
   const existing = pending.get(fileId);
   if (existing) clearTimeout(existing.timer);
   queueSave(fileId, content, save, 0, AUTOSAVE_DELAY_MS);

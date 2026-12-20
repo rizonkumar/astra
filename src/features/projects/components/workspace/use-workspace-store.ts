@@ -27,7 +27,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       showAgent: true,
       showFiles: true,
       agentSize: 360,
-      filesSize: 240,
+      filesSize: 280,
       mainView: "code",
       mobilePane: "code",
       setShowAgent: (showAgent) => set({ showAgent }),
@@ -46,7 +46,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         filesSize,
       }),
       skipHydration: true,
-      onRehydrateStorage: () => () => useWorkspaceStore.setState({ hydrated: true }),
+      onRehydrateStorage: () => () =>
+        useWorkspaceStore.setState({ hydrated: true }),
     },
   ),
 );

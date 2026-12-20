@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 
+import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -18,6 +19,7 @@ export const ProjectIdLayout = ({
 }) => {
   useEffect(() => {
     void useEditorStore.persist.rehydrate();
+    void useEditorPreferences.persist.rehydrate();
     void useWorkspaceStore.persist.rehydrate();
   }, []);
 

@@ -21,6 +21,13 @@ export interface CursorPosition {
   selected: number;
 }
 
+const HISTORY_LIMIT = 30;
+const EMPTY_HISTORY: FileId[] = [];
+
+/** Moves `fileId` to the front of `list`, capped at `HISTORY_LIMIT`. */
+const pushFront = (list: FileId[], fileId: FileId) =>
+  [fileId, ...list.filter((id) => id !== fileId)].slice(0, HISTORY_LIMIT);
+
 const EMPTY_TABS: TabState = {
   openTabs: [],
   activeTabId: null,
@@ -29,6 +36,10 @@ const EMPTY_TABS: TabState = {
 
 interface EditorStore {
   tabs: Record<ProjectId, TabState>;
+  /** Most recently focused files per project, newest first. */
+  recentFiles: Record<ProjectId, FileId[]>;
+  /** Closed tabs per project, newest first, for "Reopen closed tab". */
+  closedTabs: Record<ProjectId, FileId[]>;
   saveStates: Record<FileId, SaveState>;
   cursor: CursorPosition | null;
   openFile: (
@@ -41,6 +52,7 @@ interface EditorStore {
   closeTab: (projectId: ProjectId, fileId: FileId) => void;
   closeOtherTabs: (projectId: ProjectId, fileId: FileId) => void;
   closeAllTabs: (projectId: ProjectId) => void;
+  reopenClosedTab: (projectId: ProjectId) => void;
   setSaveState: (fileId: FileId, state: SaveState) => void;
   setCursor: (cursor: CursorPosition | null) => void;
 }
@@ -50,19 +62,47 @@ export const getTabState = (
   projectId: ProjectId,
 ) => tabs[projectId] ?? EMPTY_TABS;
 
+export const getFileHistory = (
+  history: Record<ProjectId, FileId[]>,
+  projectId: ProjectId,
+) => history[projectId] ?? EMPTY_HISTORY;
+
 export const useEditorStore = create<EditorStore>()(
   persist(
     (set, get) => {
+      /** Applies tab changes and records the newly active file as recent. */
       const update = (projectId: ProjectId, next: Partial<TabState>) =>
+        set((store) => {
+          const recent = getFileHistory(store.recentFiles, projectId);
+          return {
+            tabs: {
+              ...store.tabs,
+              [projectId]: { ...getTabState(store.tabs, projectId), ...next },
+            },
+            recentFiles: next.activeTabId
+              ? {
+                  ...store.recentFiles,
+                  [projectId]: pushFront(recent, next.activeTabId),
+                }
+              : store.recentFiles,
+          };
+        });
+
+      const rememberClosed = (projectId: ProjectId, fileIds: FileId[]) =>
         set((store) => ({
-          tabs: {
-            ...store.tabs,
-            [projectId]: { ...getTabState(store.tabs, projectId), ...next },
+          closedTabs: {
+            ...store.closedTabs,
+            [projectId]: fileIds.reduceRight(
+              pushFront,
+              getFileHistory(store.closedTabs, projectId),
+            ),
           },
         }));
 
       return {
         tabs: {},
+        recentFiles: {},
+        closedTabs: {},
         saveStates: {},
         cursor: null,
 
@@ -97,7 +137,8 @@ export const useEditorStore = create<EditorStore>()(
 
         pinTab: (projectId, fileId) => {
           const { previewTabId } = getTabState(get().tabs, projectId);
-          if (previewTabId === fileId) update(projectId, { previewTabId: null });
+          if (previewTabId === fileId)
+            update(projectId, { previewTabId: null });
         },
 
         setActiveTab: (projectId, fileId) =>
@@ -112,6 +153,7 @@ export const useEditorStore = create<EditorStore>()(
           if (index === -1) return;
 
           const remaining = openTabs.filter((id) => id !== fileId);
+          rememberClosed(projectId, [fileId]);
           update(projectId, {
             openTabs: remaining,
             activeTabId:
@@ -123,7 +165,11 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         closeOtherTabs: (projectId, fileId) => {
-          const { previewTabId } = getTabState(get().tabs, projectId);
+          const { openTabs, previewTabId } = getTabState(get().tabs, projectId);
+          rememberClosed(
+            projectId,
+            openTabs.filter((id) => id !== fileId),
+          );
           update(projectId, {
             openTabs: [fileId],
             activeTabId: fileId,
@@ -131,7 +177,26 @@ export const useEditorStore = create<EditorStore>()(
           });
         },
 
-        closeAllTabs: (projectId) => update(projectId, EMPTY_TABS),
+        closeAllTabs: (projectId) => {
+          rememberClosed(
+            projectId,
+            getTabState(get().tabs, projectId).openTabs,
+          );
+          update(projectId, EMPTY_TABS);
+        },
+
+        reopenClosedTab: (projectId) => {
+          const { openTabs } = getTabState(get().tabs, projectId);
+          const [next, ...rest] = getFileHistory(
+            get().closedTabs,
+            projectId,
+          ).filter((id) => !openTabs.includes(id));
+          if (!next) return;
+          set((store) => ({
+            closedTabs: { ...store.closedTabs, [projectId]: rest },
+          }));
+          get().openFile(projectId, next, { pinned: true });
+        },
 
         setSaveState: (fileId, state) =>
           set((store) => ({
@@ -144,7 +209,11 @@ export const useEditorStore = create<EditorStore>()(
     {
       name: "vela-editor-tabs",
       storage: createJSONStorage(() => localStorage),
-      partialize: (store) => ({ tabs: store.tabs }),
+      partialize: ({ tabs, recentFiles, closedTabs }) => ({
+        tabs,
+        recentFiles,
+        closedTabs,
+      }),
       skipHydration: true,
     },
   ),

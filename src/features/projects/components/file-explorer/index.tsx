@@ -6,11 +6,19 @@ import {
   ListCollapseIcon,
   UploadIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
 
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
@@ -37,15 +45,19 @@ import { useUpload } from "./use-upload";
 
 type FileId = Id<"files">;
 
-const rowsIn = (tree: HTMLElement) =>
-  [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+const rowsIn = (tree: HTMLElement) => [
+  ...tree.querySelectorAll<HTMLElement>('[role="treeitem"]'),
+];
 
 const RootDropZone = ({ children }: { children: React.ReactNode }) => {
   const { isOver, handlers } = useDropTarget(undefined);
   return (
     <div
       {...handlers}
-      className={cn("min-h-0 flex-1 overflow-auto pb-6", isOver && "bg-primary/5")}
+      className={cn(
+        "min-h-0 flex-1 overflow-auto pb-6",
+        isOver && "bg-primary/5",
+      )}
     >
       {children}
     </div>
@@ -109,6 +121,17 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     [setExpanded],
   );
 
+  // "New file" / "New folder" from the command palette.
+  useEffect(
+    () =>
+      useWorkbenchStore.subscribe(({ createRequest, clearCreateRequest }) => {
+        if (!createRequest) return;
+        clearCreateRequest();
+        startCreating(createRequest.value, targetFolder(selected));
+      }),
+    [startCreating, targetFolder, selected],
+  );
+
   const finishCreating = useCallback(
     (name: string | null) => {
       setCreating(null);
@@ -116,10 +139,17 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       const args = { projectId, parentId: creating.parentId, name };
       const request =
         creating.type === "file"
-          ? createFile({ ...args, content: "" }).then((id) => openFile(id, { pinned: true }))
+          ? createFile({ ...args, content: "" }).then((id) =>
+              openFile(id, { pinned: true }),
+            )
           : createFolder(args).then((id) => setExpanded(id, true));
       request.catch((error: unknown) =>
-        toast.error(getMutationErrorMessage(error, `Couldn't create the ${creating.type}`)),
+        toast.error(
+          getMutationErrorMessage(
+            error,
+            `Couldn't create the ${creating.type}`,
+          ),
+        ),
       );
     },
     [creating, projectId, createFile, createFolder, openFile, setExpanded],
@@ -176,7 +206,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const tree = treeRef.current;
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+    const row = (event.target as HTMLElement).closest<HTMLElement>(
+      '[role="treeitem"]',
+    );
     if (!tree || !row) return;
 
     const rows = rowsIn(tree);
@@ -205,7 +237,12 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         break;
       case "ArrowLeft":
         if (isFolder && isOpen) setExpanded(id, false);
-        else focusRow(rows.find((candidate) => candidate.dataset.id === row.dataset.parentId));
+        else
+          focusRow(
+            rows.find(
+              (candidate) => candidate.dataset.id === row.dataset.parentId,
+            ),
+          );
         break;
       case "Enter":
         if (isFolder) setExpanded(id, !isOpen);
@@ -216,7 +253,8 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         break;
       case "Delete":
       case "Backspace":
-        if (event.key === "Backspace" && !(event.metaKey || event.ctrlKey)) return;
+        if (event.key === "Backspace" && !(event.metaKey || event.ctrlKey))
+          return;
         if (selected) setDeleteTarget(selected);
         break;
       default:
@@ -225,16 +263,26 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     event.preventDefault();
   };
 
-  const isEmpty = rootFiles !== undefined && rootFiles.length === 0 && !creating;
+  const isEmpty =
+    rootFiles !== undefined && rootFiles.length === 0 && !creating;
 
   return (
     <ExplorerContext.Provider value={context}>
-      <section aria-label="Files" className="bg-sidebar flex size-full flex-col">
+      <section
+        aria-label="Files"
+        className="bg-sidebar flex size-full flex-col"
+      >
         <header className="flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-3">
-          <h2 className="label-micro min-w-0 flex-1 truncate" title={project?.name}>
+          <h2
+            className="label-micro min-w-0 flex-1 truncate"
+            title={project?.name}
+          >
             {project?.name ?? "Files"}
           </h2>
-          <IconButton label="New file" onClick={() => startCreating("file", targetFolder(selected))}>
+          <IconButton
+            label="New file"
+            onClick={() => startCreating("file", targetFolder(selected))}
+          >
             <FilePlusIcon />
           </IconButton>
           <IconButton
@@ -243,10 +291,16 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           >
             <FolderPlusIcon />
           </IconButton>
-          <IconButton label="Upload files" onClick={() => uploadInputRef.current?.click()}>
+          <IconButton
+            label="Upload files"
+            onClick={() => uploadInputRef.current?.click()}
+          >
             <UploadIcon />
           </IconButton>
-          <IconButton label="Collapse all" onClick={() => setExpandedSet(new Set())}>
+          <IconButton
+            label="Collapse all"
+            onClick={() => setExpandedSet(new Set())}
+          >
             <ListCollapseIcon />
           </IconButton>
           <input
@@ -265,10 +319,14 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           {isEmpty ? (
             <div className="flex flex-col items-start gap-3 p-4">
               <p className="text-muted-foreground text-[13px]">
-                No files yet. Create one, drop files here, or ask the agent to scaffold a
-                project.
+                No files yet. Create one, drop files here, or ask the agent to
+                scaffold a project.
               </p>
-              <Button size="sm" variant="outline" onClick={() => startCreating("file", undefined)}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => startCreating("file", undefined)}
+              >
                 <FilePlusIcon />
                 New file
               </Button>

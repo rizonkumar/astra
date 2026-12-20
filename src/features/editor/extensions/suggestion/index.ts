@@ -1,4 +1,9 @@
-import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
+import {
+  Prec,
+  StateEffect,
+  StateField,
+  type Extension,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -12,7 +17,6 @@ import { z } from "zod";
 
 import { isAbort, postAi, reportAiError } from "../../lib/ai-request";
 
-const DEBOUNCE_MS = 350;
 const CONTEXT_LINES = 5;
 
 const responseSchema = z.object({ suggestion: z.string() });
@@ -88,7 +92,7 @@ const buildPayload = (view: EditorView, fileName: string) => {
   };
 };
 
-const requestPlugin = (fileName: string) =>
+const requestPlugin = (fileName: string, delay: number) =>
   ViewPlugin.fromClass(
     class {
       private timer: number | undefined;
@@ -109,7 +113,7 @@ const requestPlugin = (fileName: string) =>
 
       private schedule() {
         this.cancel();
-        this.timer = window.setTimeout(() => void this.request(), DEBOUNCE_MS);
+        this.timer = window.setTimeout(() => void this.request(), delay);
       }
 
       private cancel() {
@@ -170,10 +174,13 @@ const dismissSuggestion = (view: EditorView) => {
   return true;
 };
 
-/** Inline AI completions rendered as tide ghost text; Tab accepts, Esc dismisses. */
-export const suggestion = (fileName: string): Extension => [
+/**
+ * Inline AI completions rendered as tide ghost text, requested `delay` ms after
+ * typing stops; Tab accepts, Esc dismisses.
+ */
+export const suggestion = (fileName: string, delay: number): Extension => [
   suggestionField,
-  requestPlugin(fileName),
+  requestPlugin(fileName, delay),
   Prec.highest(
     keymap.of([
       { key: "Tab", run: acceptSuggestion },

@@ -1,11 +1,22 @@
 "use client";
 
 import { CheckIcon, CircleAlertIcon, SparklesIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import type { ComponentProps, ReactNode } from "react";
+
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 
 import { getLanguage } from "@/features/editor/extensions/languages";
 import { useEditor, useSaveState } from "@/features/editor/hooks/use-editor";
-import { useEditorStore, type SaveState } from "@/features/editor/store/use-editor-store";
+import {
+  useEditorStore,
+  type SaveState,
+} from "@/features/editor/store/use-editor-store";
 import { useFile } from "@/features/projects/hooks/use-files";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
@@ -32,8 +43,42 @@ const StatusButton = ({ className, ...props }: ComponentProps<"button">) => (
   />
 );
 
-const StatusItem = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <span className={cn("flex h-full items-center gap-1.5 px-2", className)}>{children}</span>
+const EditorPreferencesForm = dynamic(
+  () =>
+    import("@/features/workbench/components/editor-preferences").then(
+      (mod) => mod.EditorPreferencesForm,
+    ),
+  { ssr: false },
+);
+
+/** "Spaces: 2" opens the editor preferences, like VS Code's indentation item. */
+const EditorPreferencesButton = () => {
+  const tabSize = useEditorPreferences((store) => store.tabSize);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <StatusButton title="Editor preferences" className="tabular-nums">
+          Spaces: {tabSize}
+        </StatusButton>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end" className="w-72 font-sans">
+        <h2 className="label-micro mb-3">Editor</h2>
+        <EditorPreferencesForm />
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const StatusItem = ({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) => (
+  <span className={cn("flex h-full items-center gap-1.5 px-2", className)}>
+    {children}
+  </span>
 );
 
 const SaveIndicator = ({ fileId }: { fileId: Id<"files"> }) => {
@@ -65,7 +110,9 @@ const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
           {cursor.selected > 0 && ` (${cursor.selected} selected)`}
         </StatusItem>
       )}
-      <StatusItem className="hidden sm:flex">{getLanguage(file.name).label}</StatusItem>
+      <StatusItem className="hidden sm:flex">
+        {getLanguage(file.name).label}
+      </StatusItem>
     </>
   );
 };
@@ -86,6 +133,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       </div>
       <div className="flex min-w-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} />}
+        <EditorPreferencesButton />
         <StatusButton
           aria-pressed={autocompleteEnabled}
           disabled={isLoading}

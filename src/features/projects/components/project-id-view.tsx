@@ -4,6 +4,8 @@ import { Allotment } from "allotment";
 import {
   BotIcon,
   CodeIcon,
+  CommandIcon,
+  FileSearchIcon,
   FolderTreeIcon,
   PanelLeftIcon,
   PlayIcon,
@@ -15,18 +17,25 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConversationSidebar } from "@/features/conversations/components/conversation-sidebar";
 import { EditorPane } from "@/features/editor/components/editor-pane";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { getAction } from "@/features/workbench/actions";
+import { Workbench } from "@/features/workbench/components/workbench";
+import { WorkbenchSidebar } from "@/features/workbench/components/workbench-sidebar";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
+import { formatKeybinding } from "@/features/workbench/keybindings";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ExportPopover } from "./export-popover";
-import { FileExplorer } from "./file-explorer";
 import { PreviewView } from "./preview-view";
 import { IconButton } from "./workspace/icon-button";
 import { MainViewSwitch } from "./workspace/main-view-switch";
 import { useIsDesktop } from "./workspace/use-is-desktop";
-import { useWorkspaceShortcuts } from "./workspace/use-workspace-shortcuts";
-import { useWorkspaceStore, type MobilePane } from "./workspace/use-workspace-store";
+import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
+import {
+  useWorkspaceStore,
+  type MobilePane,
+} from "./workspace/use-workspace-store";
 
 import "allotment/dist/style.css";
 
@@ -35,7 +44,15 @@ interface ProjectIdViewProps {
 }
 
 /** Keeps a pane mounted (editor state, running preview) while it is hidden. */
-const Layer = ({ id, active, children }: { id?: string; active: boolean; children: ReactNode }) => (
+const Layer = ({
+  id,
+  active,
+  children,
+}: {
+  id?: string;
+  active: boolean;
+  children: ReactNode;
+}) => (
   <div
     id={id}
     role={id ? "tabpanel" : undefined}
@@ -47,7 +64,11 @@ const Layer = ({ id, active, children }: { id?: string; active: boolean; childre
 );
 
 const WorkspaceSkeleton = () => (
-  <div className="flex size-full" aria-busy="true" aria-label="Loading workspace">
+  <div
+    className="flex size-full"
+    aria-busy="true"
+    aria-label="Loading workspace"
+  >
     <div className="bg-sidebar hidden w-80 flex-col gap-3 border-r p-4 md:flex">
       <Skeleton className="h-4 w-32" />
       <Skeleton className="h-16 w-full" />
@@ -61,8 +82,16 @@ const WorkspaceSkeleton = () => (
   </div>
 );
 
+/** Tooltip text for a registry action's key, e.g. "⌘B" / "Ctrl+B". */
+const useShortcutLabel = (id: Parameters<typeof getAction>[0]) => {
+  const apple = useModifierKey() === "⌘";
+  const { keybinding } = getAction(id);
+  return keybinding && formatKeybinding(keybinding, apple);
+};
+
 const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
-  const mod = useModifierKey();
+  const toggleAgentShortcut = useShortcutLabel("view.toggleAgent");
+  const toggleFilesShortcut = useShortcutLabel("view.toggleFiles");
   const {
     showAgent,
     showFiles,
@@ -99,8 +128,14 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           <ConversationSidebar projectId={projectId} />
         </aside>
       </Allotment.Pane>
-      <Allotment.Pane visible={showFiles} snap minSize={180} maxSize={480} preferredSize={filesSize}>
-        <FileExplorer projectId={projectId} />
+      <Allotment.Pane
+        visible={showFiles}
+        snap
+        minSize={220}
+        maxSize={520}
+        preferredSize={filesSize}
+      >
+        <WorkbenchSidebar projectId={projectId} isDesktop />
       </Allotment.Pane>
       <Allotment.Pane minSize={360}>
         <div className="flex size-full flex-col">
@@ -108,7 +143,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             <div className="flex items-center gap-0.5 pr-1">
               <IconButton
                 label={showAgent ? "Hide agent" : "Show agent"}
-                shortcut={`${mod}⌥B`}
+                shortcut={toggleAgentShortcut}
                 aria-pressed={showAgent}
                 onClick={() => setShowAgent(!showAgent)}
               >
@@ -116,7 +151,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
               </IconButton>
               <IconButton
                 label={showFiles ? "Hide files" : "Show files"}
-                shortcut={`${mod}B`}
+                shortcut={toggleFilesShortcut}
                 aria-pressed={showFiles}
                 onClick={() => setShowFiles(!showFiles)}
               >
@@ -133,7 +168,10 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
               <EditorPane projectId={projectId} />
             </Layer>
             <Layer id="workspace-preview" active={mainView === "preview"}>
-              <PreviewView projectId={projectId} active={mainView === "preview"} />
+              <PreviewView
+                projectId={projectId}
+                active={mainView === "preview"}
+              />
             </Layer>
           </div>
         </div>
@@ -152,6 +190,7 @@ const MOBILE_PANES: { value: MobilePane; label: string; icon: LucideIcon }[] = [
 const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
   const mobilePane = useWorkspaceStore((store) => store.mobilePane);
   const setMobilePane = useWorkspaceStore((store) => store.setMobilePane);
+  const openOverlay = useWorkbenchStore((store) => store.openOverlay);
   const { activeTabId } = useEditor(projectId);
 
   useEffect(() => {
@@ -164,10 +203,26 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
         <Layer id="mobile-files" active={mobilePane === "files"}>
           <div className="flex size-full flex-col">
             <div className="min-h-0 flex-1">
-              <FileExplorer projectId={projectId} />
+              <WorkbenchSidebar projectId={projectId} isDesktop={false} />
             </div>
-            <div className="bg-sidebar flex h-10 shrink-0 items-center justify-end border-t px-2">
-              <ExportPopover projectId={projectId} />
+            <div className="bg-sidebar flex h-10 shrink-0 items-center gap-1 border-t px-2">
+              <IconButton
+                label="Go to file"
+                className="size-10"
+                onClick={() => openOverlay("quickOpen")}
+              >
+                <FileSearchIcon />
+              </IconButton>
+              <IconButton
+                label="All commands"
+                className="size-10"
+                onClick={() => openOverlay("commandPalette")}
+              >
+                <CommandIcon />
+              </IconButton>
+              <div className="ml-auto">
+                <ExportPopover projectId={projectId} />
+              </div>
             </div>
           </div>
         </Layer>
@@ -175,7 +230,10 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
           <EditorPane projectId={projectId} />
         </Layer>
         <Layer id="mobile-preview" active={mobilePane === "preview"}>
-          <PreviewView projectId={projectId} active={mobilePane === "preview"} />
+          <PreviewView
+            projectId={projectId}
+            active={mobilePane === "preview"}
+          />
         </Layer>
         <Layer id="mobile-agent" active={mobilePane === "agent"}>
           <ConversationSidebar projectId={projectId} />
@@ -201,7 +259,12 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
                 isActive && "bg-muted text-foreground",
               )}
             >
-              <Icon className={cn("size-4", isActive && value === "agent" && "text-ai")} />
+              <Icon
+                className={cn(
+                  "size-4",
+                  isActive && value === "agent" && "text-ai",
+                )}
+              />
               {label}
             </button>
           );
@@ -216,13 +279,18 @@ export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
   const isDesktop = useIsDesktop();
   const hydrated = useWorkspaceStore((store) => store.hydrated);
 
-  useWorkspaceShortcuts(isDesktop ?? true);
+  useAskAgentReveal(isDesktop ?? true);
 
   if (isDesktop === null || !hydrated) return <WorkspaceSkeleton />;
 
-  return isDesktop ? (
-    <DesktopWorkspace projectId={projectId} />
-  ) : (
-    <MobileWorkspace projectId={projectId} />
+  return (
+    <>
+      <Workbench projectId={projectId} isDesktop={isDesktop} />
+      {isDesktop ? (
+        <DesktopWorkspace projectId={projectId} />
+      ) : (
+        <MobileWorkspace projectId={projectId} />
+      )}
+    </>
   );
 };

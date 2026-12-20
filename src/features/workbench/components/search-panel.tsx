@@ -1,0 +1,517 @@
+"use client";
+
+import { FileIcon } from "@react-symbols/icons/utils";
+import { useMutation, useQuery } from "convex/react";
+import {
+  CaseSensitiveIcon,
+  ChevronRightIcon,
+  RegexIcon,
+  ReplaceAllIcon,
+  WholeWordIcon,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
+import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { cn } from "@/lib/utils";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { MAX_REPLACE_BATCH } from "../../../../convex/lib/search-limits";
+import type {
+  FileMatches,
+  LineMatch,
+  SearchOptions,
+  SearchResult,
+} from "../../../../convex/search";
+import { useDebouncedValue } from "../hooks/use-debounced-value";
+import { openFileAt } from "../lib/workspace";
+import { useWorkbenchStore } from "../store/use-workbench-store";
+
+const SEARCH_DEBOUNCE_MS = 200;
+
+const OPTION_TOGGLES: {
+  key: keyof SearchOptions;
+  label: string;
+  icon: LucideIcon;
+}[] = [
+  { key: "matchCase", label: "Match case", icon: CaseSensitiveIcon },
+  { key: "wholeWord", label: "Match whole word", icon: WholeWordIcon },
+  { key: "regex", label: "Use regular expression", icon: RegexIcon },
+];
+
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
+
+const chunk = <T,>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size),
+  );
+
+/** A file with unsaved, in-flight or failed edits that a replace must not overwrite. */
+const hasLocalEdits = (fileId: Id<"files">) => {
+  const state = useEditorStore.getState().saveStates[fileId];
+  return state === "dirty" || state === "saving" || state === "error";
+};
+
+interface ShownResult {
+  query: string;
+  options: SearchOptions;
+  result: SearchResult;
+}
+
+const FieldShell = ({
+  invalid,
+  children,
+}: {
+  invalid?: boolean;
+  children: ReactNode;
+}) => (
+  <div
+    className={cn(
+      "bg-muted focus-within:outline-ring flex h-7 items-center rounded-sm border pr-0.5 focus-within:outline-2 focus-within:outline-offset-1 pointer-coarse:h-10",
+      invalid && "border-destructive",
+    )}
+  >
+    {children}
+  </div>
+);
+
+const fieldClass =
+  "placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent px-2 text-[13px] outline-hidden";
+
+/** The preview line with matches marked; in replace mode, shows the replacement too. */
+const Preview = ({
+  match,
+  replacement,
+}: {
+  match: LineMatch;
+  replacement: string | null;
+}) => {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  match.ranges.forEach(([start, end], index) => {
+    parts.push(match.preview.slice(cursor, start));
+    const text = match.preview.slice(start, end);
+    if (replacement === null) {
+      parts.push(
+        <mark
+          key={index}
+          className="bg-warning/30 text-foreground rounded-[2px]"
+        >
+          {text}
+        </mark>,
+      );
+    } else {
+      parts.push(
+        <del
+          key={`d${index}`}
+          className="bg-destructive/20 text-foreground rounded-[2px]"
+        >
+          {text}
+        </del>,
+        <ins
+          key={`i${index}`}
+          className="bg-success/20 text-foreground rounded-[2px] no-underline"
+        >
+          {replacement}
+        </ins>,
+      );
+    }
+    cursor = end;
+  });
+  parts.push(match.preview.slice(cursor));
+  return (
+    <span className="truncate font-mono text-[12px] whitespace-pre">
+      {parts}
+    </span>
+  );
+};
+
+const FileGroup = ({
+  file,
+  collapsed,
+  onToggle,
+  onOpen,
+  replacement,
+}: {
+  file: FileMatches;
+  collapsed: boolean;
+  onToggle: () => void;
+  onOpen: (match: LineMatch) => void;
+  replacement: string | null;
+}) => {
+  const directory = file.path.slice(0, -file.name.length - 1);
+  return (
+    <li className="[contain-intrinsic-size:auto_28px] [content-visibility:auto]">
+      <button
+        type="button"
+        data-search-row
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+        title={file.path}
+        className="hover:bg-muted flex h-7 w-full items-center gap-1.5 pr-2 pl-1 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "text-muted-foreground size-3.5 shrink-0",
+            !collapsed && "rotate-90",
+          )}
+        />
+        <FileIcon fileName={file.name} autoAssign className="size-4 shrink-0" />
+        <span className="shrink-0 truncate">{file.name}</span>
+        <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[11px]">
+          {directory}
+        </span>
+        <span className="bg-muted text-muted-foreground rounded-sm px-1.5 font-mono text-[10.5px] tabular-nums">
+          {file.matchCount}
+        </span>
+      </button>
+      {!collapsed && (
+        <ul>
+          {file.matches.map((match) => (
+            <li key={match.line}>
+              <button
+                type="button"
+                data-search-row
+                onClick={() => onOpen(match)}
+                aria-label={`${file.path}, line ${match.line}: ${match.preview}`}
+                className="hover:bg-muted flex h-7 w-full items-center gap-2 pr-2 pl-7 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10"
+              >
+                <span className="text-muted-foreground w-8 shrink-0 text-right font-mono text-[11px] tabular-nums">
+                  {match.line}
+                </span>
+                <Preview match={match} replacement={replacement} />
+              </button>
+            </li>
+          ))}
+          {file.matchCount > file.matches.length && (
+            <li className="text-muted-foreground pl-17 text-[11px] tabular-nums">
+              {plural(file.matchCount - file.matches.length, "more match")} in
+              this file
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
+  );
+};
+
+/** Arrow keys move between result rows. */
+const moveFocus = (event: KeyboardEvent<HTMLElement>) => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const rows = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[data-search-row]"),
+  ];
+  const index = rows.indexOf(document.activeElement as HTMLElement);
+  const next = rows[index + (event.key === "ArrowDown" ? 1 : -1)];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+};
+
+/** ⌘⇧F: project-wide search and replace, computed server-side. */
+export const SearchPanel = ({
+  projectId,
+  isDesktop,
+}: {
+  projectId: Id<"projects">;
+  isDesktop: boolean;
+}) => {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  const [query, setQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [showReplace, setShowReplace] = useState(false);
+  const [options, setOptions] = useState<SearchOptions>({
+    matchCase: false,
+    wholeWord: false,
+    regex: false,
+  });
+  const [collapsed, setCollapsed] = useState<ReadonlySet<Id<"files">>>(
+    new Set(),
+  );
+  const [confirming, setConfirming] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+
+  const replaceInFiles = useMutation(api.search.replaceInFiles);
+  const { flushAll } = useFileSaver();
+
+  // Focus (and optionally seed) on ⌘⇧F.
+  const request = useWorkbenchStore((store) => store.searchRequest);
+  const [handledRequest, setHandledRequest] = useState<number | null>(null);
+  if (request && request.nonce !== handledRequest) {
+    setHandledRequest(request.nonce);
+    if (request.value) setQuery(request.value);
+  }
+  useEffect(() => {
+    if (!request) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [request]);
+
+  const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
+  const result = useQuery(
+    api.search.searchContent,
+    debouncedQuery ? { projectId, query: debouncedQuery, options } : "skip",
+  );
+
+  // Keep the previous results on screen while a new search loads.
+  const [shown, setShown] = useState<ShownResult | null>(null);
+  if (result !== undefined && shown?.result !== result) {
+    setShown({ query: debouncedQuery, options, result });
+  }
+  const visible = query ? shown : null;
+  const isLoading =
+    Boolean(query) && (result === undefined || query !== debouncedQuery);
+  const found = visible?.result.ok ? visible.result : null;
+  const error = visible && !visible.result.ok ? visible.result.error : null;
+  const previewReplacement = showReplace && replacement ? replacement : null;
+
+  const toggleOption = (key: keyof SearchOptions) =>
+    setOptions((current) => ({ ...current, [key]: !current[key] }));
+
+  const toggleCollapsed = (fileId: Id<"files">) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(fileId)) next.add(fileId);
+      return next;
+    });
+
+  const openMatch = (fileId: Id<"files">, match: LineMatch) =>
+    openFileAt(projectId, fileId, {
+      isDesktop,
+      target: { line: match.line, column: match.column, length: match.length },
+    });
+
+  const replaceAll = async () => {
+    if (!visible || !found) return;
+    setReplacing(true);
+    try {
+      // Persist pending edits first; files that still have local changes are skipped.
+      await flushAll().catch(() => undefined);
+      const targets = found.files
+        .map((file) => file.fileId)
+        .filter((id) => !hasLocalEdits(id));
+      const skipped = found.files.length - targets.length;
+
+      let replacements = 0;
+      let filesChanged = 0;
+      for (const fileIds of chunk(targets, MAX_REPLACE_BATCH)) {
+        const outcome = await replaceInFiles({
+          projectId,
+          fileIds,
+          query: visible.query,
+          replacement,
+          options: visible.options,
+        });
+        replacements += outcome.replacements;
+        filesChanged += outcome.filesChanged;
+      }
+
+      const notes = [
+        skipped > 0 &&
+          `Skipped ${plural(skipped, "file")} with unsaved changes.`,
+        found.truncated &&
+          "Only the files shown were changed; search again for more.",
+      ].filter(Boolean);
+      toast.success(
+        `Replaced ${plural(replacements, "occurrence")} in ${plural(filesChanged, "file")}.`,
+        { description: notes.join(" ") || undefined },
+      );
+    } catch {
+      toast.error(
+        "Couldn't replace. Some files may already be updated; search again to check.",
+      );
+    } finally {
+      setReplacing(false);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <section aria-label="Search" className="bg-sidebar flex size-full flex-col">
+      <header className="flex h-9 shrink-0 items-center border-b px-3">
+        <h2 className="label-micro">Search</h2>
+      </header>
+      <div className="flex shrink-0 gap-1 border-b p-2">
+        <button
+          type="button"
+          aria-label={showReplace ? "Hide replace" : "Show replace"}
+          aria-expanded={showReplace}
+          onClick={() => setShowReplace(!showReplace)}
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex w-5 shrink-0 items-start justify-center rounded-sm pt-1.5 outline-none focus-visible:outline-2 pointer-coarse:w-8 pointer-coarse:pt-3"
+        >
+          <ChevronRightIcon
+            className={cn("size-3.5", showReplace && "rotate-90")}
+          />
+        </button>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <FieldShell invalid={Boolean(error)}>
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search"
+              aria-label="Search in files"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
+              spellCheck={false}
+              className={fieldClass}
+            />
+            {OPTION_TOGGLES.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                title={label}
+                aria-label={label}
+                aria-pressed={options[key]}
+                onClick={() => toggleOption(key)}
+                className={cn(
+                  "text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 pointer-coarse:size-9",
+                  options[key] &&
+                    "bg-primary/15 text-foreground ring-primary/60 ring-1 ring-inset",
+                )}
+              >
+                <Icon className="size-3.5" />
+              </button>
+            ))}
+          </FieldShell>
+          {showReplace && (
+            <FieldShell>
+              <input
+                value={replacement}
+                onChange={(event) => setReplacement(event.target.value)}
+                placeholder={
+                  options.regex ? "Replace ($1 for groups)" : "Replace"
+                }
+                aria-label="Replace with"
+                spellCheck={false}
+                className={fieldClass}
+              />
+              <button
+                type="button"
+                title="Replace all"
+                aria-label="Replace all"
+                disabled={
+                  !found || found.files.length === 0 || isLoading || replacing
+                }
+                onClick={() => setConfirming(true)}
+                className="text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 disabled:opacity-40 pointer-coarse:size-9"
+              >
+                {replacing ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <ReplaceAllIcon className="size-3.5" />
+                )}
+              </button>
+            </FieldShell>
+          )}
+          {error && (
+            <p id={errorId} role="alert" className="text-destructive text-xs">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div
+        aria-busy={isLoading}
+        className={cn(
+          "min-h-0 flex-1 overflow-auto pb-6 transition-opacity duration-(--duration-fast)",
+          isLoading && found && "opacity-60",
+        )}
+      >
+        {!query ? (
+          <p className="text-muted-foreground p-3 text-[13px]">
+            Search every file in the project. Toggle case, whole word or regex
+            on the right.
+          </p>
+        ) : found ? (
+          <>
+            <p
+              role="status"
+              className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+            >
+              {found.files.length === 0
+                ? "No results."
+                : `${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
+              {found.truncated &&
+                " · showing the first matches, refine to narrow"}
+            </p>
+            <ul aria-label="Search results" onKeyDown={moveFocus}>
+              {found.files.map((file) => (
+                <FileGroup
+                  key={file.fileId}
+                  file={file}
+                  collapsed={collapsed.has(file.fileId)}
+                  onToggle={() => toggleCollapsed(file.fileId)}
+                  onOpen={(match) => openMatch(file.fileId, match)}
+                  replacement={previewReplacement}
+                />
+              ))}
+            </ul>
+          </>
+        ) : (
+          !error && (
+            <p className="text-muted-foreground flex items-center gap-2 p-3 text-[13px]">
+              <Spinner className="size-3.5" />
+              Searching…
+            </p>
+          )
+        )}
+      </div>
+
+      <AlertDialog
+        open={confirming}
+        onOpenChange={(open) => !replacing && setConfirming(open)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace all?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {found &&
+                `Replace ${plural(found.totalMatches, "occurrence")} of “${visible?.query}” in ${plural(found.files.length, "file")} with “${replacement}”. `}
+              Files with unsaved changes are skipped. This can&apos;t be undone
+              from here.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={replacing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={replacing}
+              onClick={(event) => {
+                event.preventDefault();
+                void replaceAll();
+              }}
+            >
+              {replacing && <Spinner />}
+              Replace all
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+};

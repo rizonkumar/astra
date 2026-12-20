@@ -17,7 +17,11 @@ export const MainViewSwitch = () => {
   const setMainView = useWorkspaceStore((store) => store.setMainView);
 
   return (
-    <div role="tablist" aria-label="Main view" className="flex h-full items-stretch">
+    <div
+      role="tablist"
+      aria-label="Main view"
+      className="flex h-full items-stretch"
+    >
       {VIEWS.map(({ value, label, icon: Icon }) => {
         const isActive = mainView === value;
         return (

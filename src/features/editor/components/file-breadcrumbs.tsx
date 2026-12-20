@@ -29,13 +29,22 @@ export const FileBreadcrumbs = ({ fileId }: { fileId: Id<"files"> }) => {
               }
             >
               {isLast ? (
-                <FileIcon fileName={segment.name} autoAssign className="size-3.5 shrink-0" />
+                <FileIcon
+                  fileName={segment.name}
+                  autoAssign
+                  className="size-3.5 shrink-0"
+                />
               ) : (
-                <FolderIcon folderName={segment.name} className="size-3.5 shrink-0" />
+                <FolderIcon
+                  folderName={segment.name}
+                  className="size-3.5 shrink-0"
+                />
               )}
               <span className="truncate">{segment.name}</span>
             </span>
-            {!isLast && <ChevronRightIcon aria-hidden className="size-3 shrink-0" />}
+            {!isLast && (
+              <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
+            )}
           </Fragment>
         );
       })}

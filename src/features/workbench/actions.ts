@@ -1,0 +1,410 @@
+import { toggleComment } from "@codemirror/commands";
+import { openSearchPanel } from "@codemirror/search";
+import { toast } from "sonner";
+
+import { requestAgentFocus } from "@/features/editor/lib/agent-bridge";
+import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
+import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import {
+  getTabState,
+  useEditorStore,
+} from "@/features/editor/store/use-editor-store";
+import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
+import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
+
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { Keybinding } from "./keybindings";
+import { showMainView, showSidebar } from "./lib/workspace";
+import { useWorkbenchStore } from "./store/use-workbench-store";
+
+export type ThemeChoice = "dark" | "light" | "system";
+
+/** What an action may touch beyond the global stores. */
+export interface ActionContext {
+  projectId: Id<"projects">;
+  isDesktop: boolean;
+  navigate: (href: string) => void;
+  saveAll: () => Promise<unknown>;
+  setTheme: (theme: ThemeChoice) => void;
+}
+
+export type ActionCategory =
+  "General" | "File" | "View" | "Editor" | "Agent" | "Theme";
+
+export interface WorkbenchAction {
+  id: string;
+  label: string;
+  category: ActionCategory;
+  keybinding?: Keybinding;
+  /** Extra words the palette matches on. */
+  keywords?: string[];
+  /**
+   * The key is handled by someone else (CodeMirror, the settings button); it
+   * is listed in the palette and shortcuts sheet but not dispatched here.
+   */
+  keyHandledElsewhere?: boolean;
+  /** Leave the key to the code editor while it has focus (e.g. ⌘/ comments there). */
+  outsideEditorOnly?: boolean;
+  /** Let other listeners see the key too (⌘L also focuses the agent composer). */
+  propagate?: boolean;
+  isEnabled?: (context: ActionContext) => boolean;
+  /** Omitted for keys that only exist as documentation (e.g. quick edit's ⌘K). */
+  run?: (context: ActionContext) => void;
+}
+
+const workspace = () => useWorkspaceStore.getState();
+const workbench = () => useWorkbenchStore.getState();
+const editor = () => useEditorStore.getState();
+const preferences = () => useEditorPreferences.getState();
+const tabsOf = ({ projectId }: ActionContext) =>
+  getTabState(editor().tabs, projectId);
+const hasEditor = () => getActiveEditorView() !== null;
+
+/** A short single-line editor selection, used to seed project search. */
+const selectedText = () => {
+  const view = getActiveEditorView();
+  if (!view) return undefined;
+  const { from, to } = view.state.selection.main;
+  const text = view.state.sliceDoc(from, to);
+  return text && text.length <= 200 && !text.includes("\n") ? text : undefined;
+};
+
+const withEditor =
+  (
+    command: (
+      view: NonNullable<ReturnType<typeof getActiveEditorView>>,
+    ) => void,
+  ) =>
+  () => {
+    const view = getActiveEditorView();
+    if (view) command(view);
+  };
+
+/**
+ * Every IDE command, its label and its key. The command palette, the keyboard
+ * shortcut handler and the shortcuts sheet all read this one list.
+ */
+const ACTION_LIST = [
+  {
+    id: "workbench.commandPalette",
+    label: "Show all commands",
+    category: "General",
+    keybinding: { key: "P", mod: true, shift: true },
+    keywords: ["command palette"],
+    run: () => workbench().openOverlay("commandPalette"),
+  },
+  {
+    id: "workbench.quickOpen",
+    label: "Go to file…",
+    category: "General",
+    keybinding: { key: "P", mod: true },
+    keywords: ["quick open", "find file"],
+    run: () => workbench().openOverlay("quickOpen"),
+  },
+  {
+    id: "workbench.shortcuts",
+    label: "Keyboard shortcuts",
+    category: "General",
+    keybinding: { key: "/", mod: true },
+    outsideEditorOnly: true,
+    keywords: ["keybindings", "help"],
+    run: () => workbench().openOverlay("shortcuts"),
+  },
+  {
+    id: "workbench.settings",
+    label: "Open settings",
+    category: "General",
+    keybinding: { key: ",", mod: true },
+    keyHandledElsewhere: true,
+    keywords: ["models", "api keys", "providers"],
+    run: () => openSettings(),
+  },
+  {
+    id: "workbench.agentLayout",
+    label: "Switch to Agent layout",
+    category: "General",
+    keywords: ["agent workspace", "threads"],
+    run: ({ projectId, navigate }) => navigate(`/agent/${projectId}`),
+  },
+  {
+    id: "file.newFile",
+    label: "New file",
+    category: "File",
+    keywords: ["create"],
+    run: (context) => {
+      showSidebar(context.isDesktop);
+      workbench().requestCreate("file");
+    },
+  },
+  {
+    id: "file.newFolder",
+    label: "New folder",
+    category: "File",
+    keywords: ["create", "directory"],
+    run: (context) => {
+      showSidebar(context.isDesktop);
+      workbench().requestCreate("folder");
+    },
+  },
+  {
+    id: "file.save",
+    label: "Save all",
+    category: "File",
+    keybinding: { key: "S", mod: true },
+    run: ({ saveAll }) =>
+      void saveAll().then(
+        () => toast.success("All changes saved", { id: "save" }),
+        () =>
+          toast.error("Couldn't save. Check your connection and try again.", {
+            id: "save",
+          }),
+      ),
+  },
+  {
+    id: "file.closeTab",
+    label: "Close tab",
+    category: "File",
+    keybinding: { key: "W", alt: true },
+    isEnabled: (context) => tabsOf(context).activeTabId !== null,
+    run: (context) => {
+      const { activeTabId } = tabsOf(context);
+      if (activeTabId) editor().closeTab(context.projectId, activeTabId);
+    },
+  },
+  {
+    id: "file.closeOtherTabs",
+    label: "Close other tabs",
+    category: "File",
+    isEnabled: (context) => tabsOf(context).openTabs.length > 1,
+    run: (context) => {
+      const { activeTabId } = tabsOf(context);
+      if (activeTabId) editor().closeOtherTabs(context.projectId, activeTabId);
+    },
+  },
+  {
+    id: "file.closeAllTabs",
+    label: "Close all tabs",
+    category: "File",
+    isEnabled: (context) => tabsOf(context).openTabs.length > 0,
+    run: ({ projectId }) => editor().closeAllTabs(projectId),
+  },
+  {
+    id: "file.reopenClosedTab",
+    label: "Reopen closed tab",
+    category: "File",
+    keybinding: { key: "T", mod: true, shift: true },
+    run: (context) => {
+      showMainView(context.isDesktop, "code");
+      editor().reopenClosedTab(context.projectId);
+    },
+  },
+  {
+    id: "view.explorer",
+    label: "Show explorer",
+    category: "View",
+    keybinding: { key: "E", mod: true, shift: true },
+    keywords: ["files", "tree"],
+    run: (context) => {
+      showSidebar(context.isDesktop);
+      workbench().setSidebarView("explorer");
+    },
+  },
+  {
+    id: "view.search",
+    label: "Search in files",
+    category: "View",
+    keybinding: { key: "F", mod: true, shift: true },
+    keywords: ["find", "replace", "grep"],
+    run: (context) => {
+      showSidebar(context.isDesktop);
+      workbench().requestSearch(selectedText());
+    },
+  },
+  {
+    id: "view.toggleFiles",
+    label: "Toggle file tree",
+    category: "View",
+    keybinding: { key: "B", mod: true },
+    keywords: ["sidebar", "explorer"],
+    run: ({ isDesktop }) => {
+      const store = workspace();
+      if (isDesktop) store.setShowFiles(!store.showFiles);
+      else store.setMobilePane(store.mobilePane === "files" ? "code" : "files");
+    },
+  },
+  {
+    id: "view.toggleAgent",
+    label: "Toggle agent panel",
+    category: "View",
+    keybinding: { key: "B", mod: true, alt: true },
+    run: ({ isDesktop }) => {
+      const store = workspace();
+      if (isDesktop) store.setShowAgent(!store.showAgent);
+      else store.setMobilePane(store.mobilePane === "agent" ? "code" : "agent");
+    },
+  },
+  {
+    id: "view.code",
+    label: "Show code",
+    category: "View",
+    keywords: ["editor"],
+    run: ({ isDesktop }) => showMainView(isDesktop, "code"),
+  },
+  {
+    id: "view.preview",
+    label: "Show preview",
+    category: "View",
+    keywords: ["run", "browser"],
+    run: ({ isDesktop }) => showMainView(isDesktop, "preview"),
+  },
+  {
+    id: "editor.goToLine",
+    label: "Go to line…",
+    category: "Editor",
+    keybinding: { key: "G", ctrl: true },
+    isEnabled: hasEditor,
+    run: () => workbench().openOverlay("goToLine"),
+  },
+  {
+    id: "editor.find",
+    label: "Find in file",
+    category: "Editor",
+    keybinding: { key: "F", mod: true },
+    keyHandledElsewhere: true,
+    isEnabled: hasEditor,
+    run: withEditor((view) => openSearchPanel(view)),
+  },
+  {
+    id: "editor.toggleComment",
+    label: "Toggle line comment",
+    category: "Editor",
+    keybinding: { key: "/", mod: true },
+    keyHandledElsewhere: true,
+    isEnabled: hasEditor,
+    run: withEditor((view) => toggleComment(view)),
+  },
+  {
+    id: "editor.quickEdit",
+    label: "Edit selection with AI",
+    category: "Editor",
+    keybinding: { key: "K", mod: true },
+    keyHandledElsewhere: true,
+  },
+  {
+    id: "editor.toggleWordWrap",
+    label: "Toggle word wrap",
+    category: "Editor",
+    keybinding: { key: "Z", alt: true },
+    run: () => preferences().togglePreference("wordWrap"),
+  },
+  {
+    id: "editor.toggleMinimap",
+    label: "Toggle minimap",
+    category: "Editor",
+    run: () => preferences().togglePreference("minimap"),
+  },
+  {
+    id: "editor.toggleLineNumbers",
+    label: "Toggle line numbers",
+    category: "Editor",
+    run: () => preferences().togglePreference("lineNumbers"),
+  },
+  {
+    id: "editor.fontSizeUp",
+    label: "Increase font size",
+    category: "Editor",
+    keybinding: { key: "=", mod: true },
+    keywords: ["zoom in"],
+    run: () => preferences().stepFontSize(1),
+  },
+  {
+    id: "editor.fontSizeDown",
+    label: "Decrease font size",
+    category: "Editor",
+    keybinding: { key: "-", mod: true },
+    keywords: ["zoom out"],
+    run: () => preferences().stepFontSize(-1),
+  },
+  {
+    id: "editor.fontSizeReset",
+    label: "Reset font size",
+    category: "Editor",
+    keybinding: { key: "0", mod: true },
+    keywords: ["zoom reset"],
+    run: () => preferences().stepFontSize(0),
+  },
+  {
+    id: "editor.preferences",
+    label: "Editor preferences…",
+    category: "Editor",
+    keywords: [
+      "tab size",
+      "font",
+      "minimap",
+      "word wrap",
+      "autocomplete delay",
+    ],
+    run: () => workbench().openOverlay("editorPreferences"),
+  },
+  {
+    id: "agent.focus",
+    label: "Ask the agent",
+    category: "Agent",
+    keybinding: { key: "L", mod: true },
+    propagate: true,
+    keywords: ["chat", "ai"],
+    run: ({ isDesktop }) => {
+      requestAgentFocus();
+      revealAgent(isDesktop);
+    },
+  },
+  {
+    id: "theme.dark",
+    label: "Color theme: Dark",
+    category: "Theme",
+    run: ({ setTheme }) => setTheme("dark"),
+  },
+  {
+    id: "theme.light",
+    label: "Color theme: Light",
+    category: "Theme",
+    run: ({ setTheme }) => setTheme("light"),
+  },
+  {
+    id: "theme.system",
+    label: "Color theme: Match system",
+    category: "Theme",
+    run: ({ setTheme }) => setTheme("system"),
+  },
+] as const satisfies readonly WorkbenchAction[];
+
+export type ActionId = (typeof ACTION_LIST)[number]["id"];
+
+export const ACTIONS: readonly WorkbenchAction[] = ACTION_LIST;
+
+const ACTIONS_BY_ID = Object.fromEntries(
+  ACTIONS.map((action) => [action.id, action]),
+) as Record<ActionId, WorkbenchAction>;
+
+export const getAction = (id: ActionId) => ACTIONS_BY_ID[id];
+
+export const ACTION_CATEGORIES: readonly ActionCategory[] = [
+  "General",
+  "File",
+  "View",
+  "Editor",
+  "Agent",
+  "Theme",
+];
+
+/** Actions the palette can run right now. */
+export const runnableActions = (context: ActionContext): WorkbenchAction[] =>
+  ACTIONS.filter(
+    (action) => action.run && (action.isEnabled?.(context) ?? true),
+  );
+
+export const runAction = (action: WorkbenchAction, context: ActionContext) => {
+  if (action.isEnabled?.(context) === false) return;
+  action.run?.(context);
+};

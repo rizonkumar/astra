@@ -5,7 +5,9 @@ import { getTabState, useEditorStore } from "../store/use-editor-store";
 
 /** Tab state and tab actions bound to one project. */
 export const useEditor = (projectId: Id<"projects">) => {
-  const tabState = useEditorStore((store) => getTabState(store.tabs, projectId));
+  const tabState = useEditorStore((store) =>
+    getTabState(store.tabs, projectId),
+  );
   const actions = useMemo(() => {
     const store = useEditorStore.getState();
     return {
@@ -18,6 +20,7 @@ export const useEditor = (projectId: Id<"projects">) => {
       closeOtherTabs: (fileId: Id<"files">) =>
         store.closeOtherTabs(projectId, fileId),
       closeAllTabs: () => store.closeAllTabs(projectId),
+      reopenClosedTab: () => store.reopenClosedTab(projectId),
     };
   }, [projectId]);
 
