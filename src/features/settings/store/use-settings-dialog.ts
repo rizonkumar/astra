@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-export type SettingsSection = "models" | "providers" | "local";
+export type SettingsSection =
+  "models" | "providers" | "local" | "editor" | "account";
 
 interface SettingsDialogState {
   isOpen: boolean;

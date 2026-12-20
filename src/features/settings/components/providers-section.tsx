@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
+import { SettingsGroup } from "./settings-row";
 
 const KEYED_PROVIDERS = PROVIDER_LIST.filter(
   (provider) => provider.requiresKey,
@@ -25,22 +26,33 @@ const KeyStatus = ({
 }: {
   availability?: ProviderAvailability;
 }) => {
-  if (availability?.keySource === "user") {
-    return (
-      <span className="text-success font-mono text-[11px]">
-        Connected ••••{availability.hint}
-      </span>
-    );
-  }
-  if (availability?.keySource === "server") {
-    return (
-      <span className="text-muted-foreground font-mono text-[11px]">
-        Server key
-      </span>
-    );
-  }
+  const source = availability?.keySource;
   return (
-    <span className="text-muted-foreground font-mono text-[11px]">Not set</span>
+    <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+      <span
+        aria-hidden
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          source === "user"
+            ? "bg-success"
+            : source === "server"
+              ? "bg-muted-foreground"
+              : "border-faint-foreground border",
+        )}
+      />
+      {source === "user" ? (
+        <>
+          Connected
+          <span className="text-faint-foreground font-mono text-[11px]">
+            ••••{availability?.hint}
+          </span>
+        </>
+      ) : source === "server" ? (
+        "Using the server's key"
+      ) : (
+        "Not connected"
+      )}
+    </span>
   );
 };
 
@@ -101,13 +113,13 @@ const ProviderRow = ({
   };
 
   return (
-    <li className="flex flex-col gap-3 py-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <li className="flex flex-col gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-center gap-2">
             <span className="text-[13px] font-medium">{provider.label}</span>
             {provider.note && (
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-faint-foreground bg-muted rounded-xs px-1.5 py-px text-[10.5px]">
                 {provider.note}
               </span>
             )}
@@ -115,12 +127,23 @@ const ProviderRow = ({
           <KeyStatus availability={availability} />
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" asChild>
-            <a href={provider.keyUrl} target="_blank" rel="noreferrer noopener">
-              Get a key
-              <ExternalLinkIcon className="size-3 stroke-[1.5]" />
-            </a>
-          </Button>
+          {!hasUserKey && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              asChild
+            >
+              <a
+                href={provider.keyUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                Get a key
+                <ExternalLinkIcon className="size-3 stroke-[1.5]" />
+              </a>
+            </Button>
+          )}
           {hasUserKey && !editing && (
             <Button
               variant="ghost"
@@ -128,6 +151,7 @@ const ProviderRow = ({
               onClick={remove}
               disabled={pending !== null}
               aria-label={`Remove ${provider.label} key`}
+              className="text-muted-foreground"
             >
               {pending === "remove" && <Spinner className="size-3.5" />}
               Remove
@@ -135,7 +159,7 @@ const ProviderRow = ({
           )}
           {!editing && (
             <Button
-              variant="outline"
+              variant={hasUserKey ? "outline" : "secondary"}
               size="sm"
               onClick={() => setEditing(true)}
               disabled={!canStoreKeys || pending !== null}
@@ -191,32 +215,40 @@ const ProviderRow = ({
 export const ProvidersSection = () => {
   const { data, error } = useAvailableModels();
   const canStoreKeys = data?.canStoreKeys ?? true;
+  const connected =
+    data?.providers.filter((entry) => entry.keySource === "user").length ?? 0;
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-muted-foreground text-[13px]">
-        Keys are encrypted on the server (AES-256-GCM) and never sent back to
-        your browser. Your key always takes priority over a server key.
-      </p>
+    <div className="flex flex-col gap-4">
       {!canStoreKeys && (
-        <p className="border-warning/40 text-warning rounded-sm border px-3 py-2 text-[12px]">
+        <p className="bg-warning/10 text-foreground rounded-md px-3 py-2 text-[12px]">
           This server has no FLINT_ENCRYPTION_KEY, so personal keys can’t be
           saved.
         </p>
       )}
       {error && <p className="text-destructive text-[12px]">{error}</p>}
-      <ul className={cn("divide-y", !data && "opacity-60")}>
-        {KEYED_PROVIDERS.map((provider) => (
-          <ProviderRow
-            key={provider.id}
-            provider={provider}
-            availability={data?.providers.find(
-              (entry) => entry.id === provider.id,
-            )}
-            canStoreKeys={canStoreKeys}
-          />
-        ))}
-      </ul>
+      <SettingsGroup
+        title={`Providers${data ? ` · ${connected} connected` : ""}`}
+        description="Keys are encrypted on the server (AES-256-GCM) and never sent back to your browser. Your key always wins over a server key."
+      >
+        <ul
+          className={cn(
+            "divide-border/70 flex flex-col divide-y",
+            !data && "opacity-60",
+          )}
+        >
+          {KEYED_PROVIDERS.map((provider) => (
+            <ProviderRow
+              key={provider.id}
+              provider={provider}
+              availability={data?.providers.find(
+                (entry) => entry.id === provider.id,
+              )}
+              canStoreKeys={canStoreKeys}
+            />
+          ))}
+        </ul>
+      </SettingsGroup>
     </div>
   );
 };

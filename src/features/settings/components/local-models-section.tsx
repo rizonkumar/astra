@@ -15,13 +15,10 @@ import { cn } from "@/lib/utils";
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
 import { CopyCommand } from "./copy-command";
 
-const STATUS: Record<OllamaConnection, { label: string; className: string }> = {
-  running: { label: "Running", className: "text-success" },
-  unreachable: { label: "Not running", className: "text-muted-foreground" },
-  blocked: {
-    label: "URL not allowed on this server",
-    className: "text-warning",
-  },
+const STATUS: Record<OllamaConnection, { label: string; dot: string }> = {
+  running: { label: "Running", dot: "bg-success" },
+  unreachable: { label: "Not running", dot: "border-faint-foreground border" },
+  blocked: { label: "URL not allowed on this server", dot: "bg-warning" },
 };
 
 const TUNNEL_COMMANDS = [
@@ -77,7 +74,7 @@ const useIsHostedApp = () =>
 const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
   <section
     aria-labelledby="settings-ollama-tunnel"
-    className="border-warning/40 bg-warning/5 flex flex-col gap-2 rounded-md border p-3"
+    className="bg-warning/10 flex flex-col gap-2 rounded-lg p-4"
   >
     <h3 id="settings-ollama-tunnel" className="text-[13px] font-medium">
       This Flint can&apos;t reach Ollama on your computer
@@ -212,8 +209,12 @@ export const LocalModelsSection = () => {
             Detected models
           </h3>
           {status && (
-            <span className={cn("text-[11px]", STATUS[status].className)}>
-              · {STATUS[status].label}
+            <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+              <span
+                aria-hidden
+                className={cn("size-1.5 rounded-full", STATUS[status].dot)}
+              />
+              {STATUS[status].label}
             </span>
           )}
           <Button
@@ -232,22 +233,37 @@ export const LocalModelsSection = () => {
           </Button>
         </div>
         {localModels.length > 0 ? (
-          <ul className="divide-y rounded-md border">
-            {localModels.map((model) => (
-              <li
-                key={model.ref}
-                className="flex h-8 items-center px-3 font-mono text-[12px]"
-              >
-                {model.label}
-              </li>
-            ))}
+          <ul className="bg-card divide-border/70 flex flex-col divide-y rounded-lg">
+            {localModels.map((model) => {
+              const [name, size] = model.label.split(" · ");
+              return (
+                <li
+                  key={model.ref}
+                  className="flex h-10 items-center gap-3 px-4 font-mono text-[12px]"
+                >
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {size ? (
+                    <span className="text-faint-foreground tabular-nums">
+                      {size}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         ) : (
-          <p className="text-muted-foreground text-[13px]">
-            {status === "running"
-              ? "Ollama is running but has no models yet."
-              : "No local models found."}
-          </p>
+          <div className="bg-card flex flex-col gap-1 rounded-lg px-4 py-3.5">
+            <p className="text-[13px] font-medium">
+              {status === "running"
+                ? "Ollama is running, with no models yet"
+                : "No local models found"}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {status === "running"
+                ? "Pull one below, then refresh."
+                : "Start Ollama and pull a model with the commands below."}
+            </p>
+          </div>
         )}
       </section>
 
