@@ -104,6 +104,8 @@ class FindPanel implements Panel {
   private readonly count: HTMLElement;
   private matches = { from: [] as number[], to: [] as number[], capped: false };
   private frame = 0;
+  /** One tooltip for the widget, hung below it so it never covers a field. */
+  private readonly tipEl = h("div", { className: "cm-find-tip" });
 
   constructor(private readonly view: EditorView) {
     this.query = getSearchQuery(view.state);
@@ -170,7 +172,17 @@ class FindPanel implements Panel {
         findRow,
         ...(readOnly ? [] : [this.replaceRow]),
       ),
+      this.tipEl,
     );
+    this.tipEl.setAttribute("aria-hidden", "true");
+    this.dom.addEventListener("pointerover", (event) =>
+      this.showTip(event.target),
+    );
+    this.dom.addEventListener("pointerleave", () => this.hideTip());
+    this.dom.addEventListener("focusin", (event) =>
+      this.showTip(event.target, true),
+    );
+    this.dom.addEventListener("focusout", () => this.hideTip());
     this.syncToggles();
     this.showReplace(replaceShown && !readOnly, false);
     panels.set(view, this);
@@ -341,6 +353,30 @@ class FindPanel implements Panel {
     );
   }
 
+  /** Shows the hovered (or keyboard-focused) control's tip under the widget,
+   *  lined up with the control and kept inside the widget's width. */
+  private showTip(target: EventTarget | null, fromFocus = false) {
+    const control =
+      target instanceof Element
+        ? target.closest<HTMLElement>("[data-tip]")
+        : null;
+    if (!control || !this.dom.contains(control)) {
+      if (!fromFocus) this.hideTip();
+      return;
+    }
+    if (fromFocus && !control.matches(":focus-visible")) return;
+    const tip = this.tipEl;
+    tip.textContent = control.dataset.tip ?? "";
+    const panel = this.dom.getBoundingClientRect();
+    const left = control.getBoundingClientRect().left - panel.left;
+    tip.style.left = `${Math.max(0, Math.min(left, panel.width - tip.offsetWidth))}px`;
+    tip.classList.add("cm-find-tip-shown");
+  }
+
+  private hideTip() {
+    this.tipEl.classList.remove("cm-find-tip-shown");
+  }
+
   private keydown(event: KeyboardEvent) {
     const { view } = this;
     if (runScopeHandlers(view, event, "search-panel")) {
@@ -383,26 +419,6 @@ export const openReplacePanel: Command = (view) => {
   openSearchPanel(view);
   panels.get(view)?.showReplace(true, true);
   return true;
-};
-
-const tooltip = {
-  content: "attr(data-tip)",
-  position: "absolute",
-  top: "calc(100% + 6px)",
-  right: "0",
-  zIndex: "20",
-  whiteSpace: "nowrap",
-  padding: "3px 7px",
-  borderRadius: "6px",
-  border: "1px solid var(--border)",
-  backgroundColor: "var(--popover)",
-  color: "var(--popover-foreground)",
-  boxShadow: "var(--shadow-overlay)",
-  font: "500 11px/16px var(--font-sans)",
-  pointerEvents: "none",
-  opacity: "0",
-  visibility: "hidden",
-  transition: "opacity 120ms ease, visibility 0s linear 120ms",
 };
 
 const findTheme = EditorView.theme({
@@ -453,12 +469,18 @@ const findTheme = EditorView.theme({
     paddingRight: "2px",
     marginRight: "2px",
     borderRadius: "6px",
-    border: "1px solid var(--border)",
-    backgroundColor: "var(--background)",
+    border: "1px solid var(--input)",
+    backgroundColor: "color-mix(in oklab, var(--muted) 40%, transparent)",
+    transition: "border-color 120ms ease, background-color 120ms ease",
+  },
+  // Same as the app's Input: a quiet border that takes the ring colour.
+  ".cm-find-field:hover": {
+    borderColor:
+      "color-mix(in oklab, var(--muted-foreground) 40%, transparent)",
   },
   ".cm-find-field:focus-within": {
-    outline: "2px solid var(--ring)",
-    outlineOffset: "-1px",
+    borderColor: "var(--ring)",
+    backgroundColor: "var(--background)",
   },
   ".cm-find-empty .cm-find-row:first-child .cm-find-field": {
     borderColor: "var(--destructive)",
@@ -536,20 +558,36 @@ const findTheme = EditorView.theme({
     textAlign: "center",
   },
   ".cm-find-empty .cm-find-count": { color: "var(--foreground)" },
-  "[data-tip]::after": tooltip,
-  "[data-tip]:hover::after, [data-tip]:focus-visible::after": {
+  ".cm-find-tip": {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    left: "0",
+    zIndex: "20",
+    whiteSpace: "nowrap",
+    padding: "3px 7px",
+    borderRadius: "6px",
+    border: "1px solid var(--border)",
+    backgroundColor: "var(--popover)",
+    color: "var(--popover-foreground)",
+    boxShadow: "var(--shadow-overlay)",
+    font: "500 11px/16px var(--font-sans)",
+    pointerEvents: "none",
+    opacity: "0",
+    visibility: "hidden",
+    transition: "opacity 120ms ease, visibility 0s linear 120ms",
+  },
+  ".cm-find-tip-shown": {
     opacity: "1",
     visibility: "visible",
     transition: "opacity 120ms ease 400ms, visibility 0s linear 400ms",
   },
-  ".cm-find-expand[data-tip]::after": { right: "auto", left: "0" },
   // Narrow editors: the count gives way before the query does.
   "@container (max-width: 300px)": {
     ".cm-find-count": { display: "none" },
   },
   "@media (prefers-reduced-motion: reduce)": {
     ".cm-find-expand .cm-find-svg": { transition: "none" },
-    "[data-tip]::after": { transition: "none" },
+    ".cm-find-tip, .cm-find-tip-shown": { transition: "none" },
   },
 });
 
