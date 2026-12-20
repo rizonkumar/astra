@@ -10,6 +10,9 @@ export const WRITE_TOOLS = new Set([
   "updateRules",
 ]);
 
+/** Every MCP tool call shares one tally, whatever the server or tool. */
+const MCP_CALL_GROUP = "mcpCall";
+
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -64,6 +67,10 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Asked ${plural(n, "question", "questions")}`,
     byPath: false,
   },
+  [MCP_CALL_GROUP]: {
+    label: (n) => `Called ${plural(n, "MCP tool", "MCP tools")}`,
+    byPath: false,
+  },
 };
 
 /**
@@ -77,14 +84,15 @@ export const summarizeWorkLog = (activity: ToolActivityItem[]) => {
   >();
   for (const item of activity) {
     if (item.status === "error") continue;
-    const tally = tallies.get(item.tool) ?? {
+    const key = item.mcp ? MCP_CALL_GROUP : item.tool;
+    const tally = tallies.get(key) ?? {
       calls: 0,
       paths: new Set(),
       summary: item.summary,
     };
     tally.calls += 1;
     item.paths?.forEach((path) => tally.paths.add(path));
-    tallies.set(item.tool, tally);
+    tallies.set(key, tally);
   }
 
   const parts = [...tallies].map(([tool, tally]) => {

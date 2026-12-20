@@ -31,8 +31,16 @@ export const takeRevealFirstChange = (fileId: Id<"files">) =>
  * hunks from, the handlers that persist Keep / Undo, and the current hunk
  * summary for the review bar.
  */
-export const useFileReview = (fileId: Id<"files">, group: GroupIndex) => {
-  const review = useQuery(api.checkpoints.reviewForFile, { fileId });
+export const useFileReview = (
+  fileId: Id<"files">,
+  group: GroupIndex,
+  /** Off while the editor views a branch: runs' hunks are on main's text. */
+  enabled = true,
+) => {
+  const review = useQuery(
+    api.checkpoints.reviewForFile,
+    enabled ? { fileId } : "skip",
+  );
   const keepHunk = useMutation(api.checkpoints.keepHunk);
   const syncReview = useMutation(api.checkpoints.syncReview);
   const { flush } = useFileSaver();

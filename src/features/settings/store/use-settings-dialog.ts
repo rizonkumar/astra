@@ -8,6 +8,7 @@ export type SettingsSection =
   | "models"
   | "local"
   | "agent"
+  | "mcp"
   | "account"
   | "usage"
   | "about";

@@ -11,6 +11,7 @@ import {
   InfoIcon,
   KeyboardIcon,
   KeyRoundIcon,
+  PlugIcon,
   SearchIcon,
   SquareCodeIcon,
   SunMoonIcon,
@@ -40,6 +41,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { UsageSection } from "@/features/usage/components/usage-section";
+import { McpSection } from "@/features/mcp/components/mcp-section";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
@@ -138,6 +140,15 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         keywords:
           "mode ask plan rules my rules memory instructions agents.md steps commands",
         Component: AgentSection,
+      },
+      {
+        id: "mcp",
+        label: "MCP servers",
+        description: "Outside tools for the agent: GitHub, Linear, docs.",
+        icon: PlugIcon,
+        keywords:
+          "mcp model context protocol tools servers github linear context7 integrations connectors",
+        Component: McpSection,
       },
     ],
   },

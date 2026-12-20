@@ -18,6 +18,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { EditorBranchItem } from "@/features/branches/components/editor-branch-item";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { FolderSyncStatusItem } from "@/features/folder-sync/components/folder-sync-status";
 
@@ -242,6 +243,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
     >
       <div className="flex min-w-0 items-stretch">
         <BranchItem projectId={projectId} />
+        <EditorBranchItem projectId={projectId} />
         <FolderSyncStatusItem projectId={projectId} />
         <ProblemsItem />
         {activeTabId && (

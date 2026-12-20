@@ -1,6 +1,7 @@
 "use client";
 
 import { Allotment } from "allotment";
+import { useQuery } from "convex/react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, type ReactNode } from "react";
 
@@ -8,11 +9,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { FileTypeIcon } from "@/components/file-type-icon";
+import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { getLanguage, loadLanguage } from "../extensions/languages";
 import {
@@ -167,17 +170,29 @@ const CodeEditor = dynamic(
 );
 
 interface ActiveFileProps {
+  projectId: Id<"projects">;
   group: GroupIndex;
   fileId: Id<"files">;
 }
 
-const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
-  const file = useFile(fileId);
+const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
+  // Viewing a thread branch: its text, and saves go to the branch.
+  const branchId = useEditorBranch(projectId);
+  const mainFile = useFile(branchId ? null : fileId);
+  const branchFile = useQuery(
+    api.branches.fileOnBranch,
+    branchId ? { branchId, fileId } : "skip",
+  );
+  const file = branchId ? branchFile : mainFile;
   const saveState = useSaveState(fileId);
   const { autocompleteEnabled } = useAiSettings();
-  const { schedule } = useFileSaver();
+  const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
-  const { review, source, handlersRef, summary } = useFileReview(fileId, group);
+  const { review, source, handlersRef, summary } = useFileReview(
+    fileId,
+    group,
+    !branchId,
+  );
 
   // "Next file" lands on the file's first change.
   useEffect(() => {
@@ -198,6 +213,13 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
     [schedule, fileId],
   );
 
+  if (branchId && branchFile === null) {
+    return (
+      <div className="text-muted-foreground flex size-full items-center justify-center p-6 text-center text-[13px]">
+        This file is deleted on the branch the editor is viewing.
+      </div>
+    );
+  }
   if (!file) return <EditorSkeleton />;
   if (file.storageId) return <BinaryFileView file={file} />;
 
@@ -214,7 +236,7 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
       )}
       <div className="min-h-0 flex-1">
         <CodeEditor
-          key={file._id}
+          key={`${branchId ?? "main"}:${file._id}`}
           group={group}
           fileId={file._id}
           fileName={file.name}
@@ -273,7 +295,12 @@ const EditorGroupView = ({
       )}
       <div className="relative min-h-0 flex-1">
         {activeTabId ? (
-          <ActiveFile key={activeTabId} group={group} fileId={activeTabId} />
+          <ActiveFile
+            key={activeTabId}
+            projectId={projectId}
+            group={group}
+            fileId={activeTabId}
+          />
         ) : (
           <NoFileOpen projectId={projectId} group={group} />
         )}

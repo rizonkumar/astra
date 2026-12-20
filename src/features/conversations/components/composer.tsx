@@ -82,6 +82,8 @@ import {
 import { ContextChip, snippetLabel } from "./context-chip";
 import { QuestionsCard } from "./questions-card";
 import { RulesIndicator } from "./rules-indicator";
+import { McpApprovalCard } from "@/features/mcp/components/mcp-approval-card";
+import { McpIndicator } from "@/features/mcp/components/mcp-indicator";
 
 export interface ComposerSubmission {
   text: string;
@@ -480,12 +482,20 @@ export const Composer = ({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <BudgetBanner />
-      {pendingQuestions?.questions && (
-        <QuestionsCard
-          key={pendingQuestions._id}
+      {pendingQuestions?.questions?.approval ? (
+        <McpApprovalCard
+          key={`${pendingQuestions._id}-${pendingQuestions.questions.approval.tool}-${pendingQuestions.questions.approval.args}`}
           message={pendingQuestions}
-          questions={pendingQuestions.questions}
+          approval={pendingQuestions.questions.approval}
         />
+      ) : (
+        pendingQuestions?.questions && (
+          <QuestionsCard
+            key={pendingQuestions._id}
+            message={pendingQuestions}
+            questions={pendingQuestions.questions}
+          />
+        )
       )}
       {queue.length > 0 && (
         <ul aria-label="Queued messages" className="flex flex-col gap-1 px-1">
@@ -811,6 +821,7 @@ export const Composer = ({
               plain
             />
           </div>
+          <McpIndicator projectId={projectId} threadId={threadId} />
           <RulesIndicator projectId={projectId} />
           {running && text && (
             <Button

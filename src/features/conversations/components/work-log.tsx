@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { McpActivityRow } from "@/features/mcp/components/mcp-activity-row";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -71,6 +72,9 @@ const ActivityRow = ({
   files: ChangedFile[];
   onOpenFile?: (fileId: Id<"checkpoints">) => void;
 }) => {
+  if (item.mcp) {
+    return <McpActivityRow item={{ ...item, mcp: item.mcp }} live={live} />;
+  }
   const Icon = TOOL_ICONS[item.tool] ?? WrenchIcon;
   if (item.commandId) {
     return (
