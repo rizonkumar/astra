@@ -7,7 +7,7 @@ import {
 
 import { cn } from "@/lib/utils";
 
-import { AppWindow, Bar, ModelChip } from "./chrome";
+import { AppWindow, ModelChip } from "./chrome";
 
 type Tone = "kw" | "str" | "fn" | "tag" | undefined;
 
@@ -122,10 +122,9 @@ export const EditorWindow = ({
           <span className="text-ai">StrictMode</span> runs effects twice in
           development. Move the increment into the click handler.
         </p>
-        <div className="mt-1 flex flex-col gap-2">
-          <Bar className="w-[85%]" />
-          <Bar className="w-[60%]" />
-        </div>
+        <p className="text-muted-foreground bg-muted/60 rounded-sm px-2 py-1.5 font-mono text-[11.5px] leading-relaxed">
+          useEffect(() =&gt; setCount(…)) → onClick
+        </p>
       </div>
       <div className="p-3">
         <div className="bg-card text-muted-foreground rounded-lg border px-3 py-2.5">

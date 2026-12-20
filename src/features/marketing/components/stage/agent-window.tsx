@@ -1,17 +1,15 @@
 import {
   CheckIcon,
-  CircleIcon,
   FileCodeIcon,
   GitCompareIcon,
   HistoryIcon,
-  LoaderIcon,
   PlusIcon,
   SquarePenIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { AppWindow, Bar, ModelChip } from "./chrome";
+import { AppWindow, ModelChip } from "./chrome";
 
 /** One line of a diff: `+` added, `-` removed, ` ` context. */
 export interface DiffLine {
@@ -19,6 +17,9 @@ export interface DiffLine {
   n: number;
   text: string;
 }
+
+/** Older threads under the scripted ones, so the list reads like a real project. */
+const OLDER_THREADS = ["Add an about page", "Set up ESLint", "Tidy the README"];
 
 export interface AgentScript {
   label: string;
@@ -113,26 +114,32 @@ const Sidebar = ({
             arrive(scene.sent),
           )}
         >
-          {running ? (
-            <LoaderIcon className="text-ai size-3.5 shrink-0 animate-spin stroke-[1.5] [animation-duration:1.4s]" />
-          ) : (
-            <CheckIcon className="text-muted-foreground size-3.5 shrink-0" />
-          )}
+          <span className="flex size-3.5 shrink-0 items-center justify-center">
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                running
+                  ? "bg-ai motion-safe:animate-pulse"
+                  : "bg-muted-foreground",
+              )}
+            />
+          </span>
           <span className="truncate">{script.threadTitle}</span>
         </li>
-        {script.pastThreads.map((title) => (
+        {[...script.pastThreads, ...OLDER_THREADS].map((title, index) => (
           <li
             key={title}
-            className="text-muted-foreground flex h-8 items-center gap-2 px-2.5"
+            className={cn(
+              "flex h-8 items-center gap-2 px-2.5",
+              index < script.pastThreads.length
+                ? "text-muted-foreground"
+                : "text-faint-foreground",
+            )}
           >
-            <CheckIcon className="size-3.5 shrink-0" />
+            <span className="flex size-3.5 shrink-0 items-center justify-center">
+              <span className="bg-faint-foreground/70 size-1.5 rounded-full" />
+            </span>
             <span className="truncate">{title}</span>
-          </li>
-        ))}
-        {["w-24", "w-32", "w-20"].map((width) => (
-          <li key={width} className="flex h-8 items-center gap-2 px-2.5">
-            <CircleIcon className="text-foreground/15 size-3.5 shrink-0" />
-            <Bar className={width} />
           </li>
         ))}
       </ul>
@@ -160,7 +167,9 @@ const Thread = ({
           <span className="font-display text-foreground/90 text-lg font-semibold tracking-[-0.02em]">
             What should we build?
           </span>
-          <Bar className="w-40" />
+          <span className="text-muted-foreground text-[13px]">
+            Describe a feature, a fix, or a question.
+          </span>
         </div>
 
         <div className="relative flex flex-col gap-4">
@@ -355,7 +364,7 @@ const Changes = ({
         )}
       >
         <GitCompareIcon className="text-foreground/20 size-5 stroke-[1.5]" />
-        <Bar className="w-28" />
+        <span className="text-faint-foreground text-xs">No changes yet</span>
       </div>
       <div
         className={cn(

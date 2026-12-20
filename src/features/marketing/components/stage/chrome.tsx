@@ -9,14 +9,6 @@ import { cn } from "@/lib/utils";
 
 export type Layout = "agent" | "editor";
 
-/** A placeholder line standing in for text the story doesn't need. */
-export const Bar = ({ className }: { className?: string }) => (
-  <span
-    aria-hidden
-    className={cn("bg-foreground/8 block h-2 rounded-full", className)}
-  />
-);
-
 /** The tide model chip: AI context, so it uses `--ai`. */
 export const ModelChip = ({
   model,
@@ -87,7 +79,7 @@ export const AppWindow = ({
     >
       <LogoMark className="size-4" />
       <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 truncate font-mono text-[11px]">
-        <span className="text-foreground/90">brave-teal-otter</span>
+        <span className="text-foreground/90">swift-forge</span>
         <span className="hidden sm:inline">/ main</span>
       </span>
       <span className="absolute left-1/2 hidden -translate-x-1/2 sm:block">

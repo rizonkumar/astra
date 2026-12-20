@@ -11,7 +11,6 @@ import {
 import { cn } from "@/lib/utils";
 
 import { Chapter, WRAP } from "./section";
-import { Bar } from "./stage/chrome";
 
 const ACCESS: Record<
   ProviderAccess,
@@ -138,10 +137,19 @@ export const ModelsChapter = () => {
                 <p className="bg-card text-muted-foreground w-fit rounded-sm border px-3 py-2 font-mono text-[12px]">
                   http://localhost:11434
                 </p>
-                <div className="mt-2 flex flex-col gap-3">
-                  <Bar className="w-44" />
-                  <Bar className="w-32" />
-                </div>
+                <ul className="mt-1 flex flex-col font-mono text-[12px]">
+                  {["qwen2.5-coder:7b · 4.7B", "llama3.2:latest · 3.2B"].map(
+                    (model) => (
+                      <li
+                        key={model}
+                        className="text-muted-foreground flex h-8 items-center gap-2"
+                      >
+                        <span className="bg-success size-1.5 rounded-full" />
+                        {model}
+                      </li>
+                    ),
+                  )}
+                </ul>
               </div>
             )}
 
