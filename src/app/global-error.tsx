@@ -37,7 +37,7 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
             viewBox="0 0 32 32"
             width="28"
             height="28"
-            fill="#f69835"
+            fill="#f2f2f2"
             aria-hidden
           >
             {MARK_PATHS.map((d) => (
@@ -54,8 +54,8 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
             type="button"
             onClick={reset}
             style={{
-              background: "#f69835",
-              color: "#1f1308",
+              background: "#f2f2f2",
+              color: "#111111",
               border: 0,
               borderRadius: 6,
               padding: "8px 14px",

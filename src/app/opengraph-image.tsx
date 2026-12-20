@@ -14,7 +14,7 @@ const COLORS = {
   foreground: "#e6e8ea",
   muted: "#8e9398",
   border: "#292c2f",
-  ember: "#f69835",
+  spark: "#f2f2f2",
 };
 
 /** Fetches a subset of a Google font as TTF; returns null offline so the image still renders. */
@@ -62,7 +62,7 @@ const OpengraphImage = async () => {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <svg viewBox="0 0 32 32" width="56" height="56" fill={COLORS.ember}>
+        <svg viewBox="0 0 32 32" width="56" height="56" fill={COLORS.spark}>
           {MARK_PATHS.map((d) => (
             <path key={d} d={d} />
           ))}
@@ -101,7 +101,7 @@ const OpengraphImage = async () => {
           letterSpacing: "0.08em",
         }}
       >
-        <span style={{ color: COLORS.ember }}>Runs on</span>
+        <span style={{ color: COLORS.spark }}>Runs on</span>
         <span>{providers}</span>
       </div>
     </div>,

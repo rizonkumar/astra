@@ -13,7 +13,7 @@ interface LogoMarkProps {
   title?: string;
 }
 
-/** The Flint mark: a faceted shard split by a seam, with a spark. Ember by default. */
+/** The Flint mark: a faceted shard split by a seam, with a spark. Uses the foreground colour by default. */
 export const LogoMark = ({ className, title }: LogoMarkProps) => (
   <svg
     viewBox="0 0 32 32"
