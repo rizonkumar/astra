@@ -14,6 +14,11 @@ import {
   COMMAND_TIMEOUT_MS,
   MAX_COMMANDS_PER_RUN,
 } from "../../../../convex/lib/commands";
+import {
+  FLINT_RULES_PATH,
+  MAX_REMEMBERED_RULE_CHARS,
+  appendRememberedRule,
+} from "../../../../convex/lib/rules";
 import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
 import type { AgentMode } from "../types";
 import { coerceToSchema } from "./tool-repair";
@@ -413,6 +418,48 @@ const writeTools = {
   }),
 } satisfies Record<string, AgentTool>;
 
+/** Work-log row for the rule files a run read; not a tool the model calls. */
+export const READ_RULES_ACTIVITY = "readRules";
+
+const updateRulesTool = defineTool({
+  description: `Remember something for this project: appends one rule to ${FLINT_RULES_PATH} (created if missing), which you and future runs read before every reply. Call it when the user says "remember…", "from now on…", "always…" or "never…". Send the rule as one short, self-contained sentence.`,
+  inputSchema: z.object({
+    rule: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_REMEMBERED_RULE_CHARS)
+      .describe('The rule, e.g. "Use pnpm, never npm."'),
+  }),
+  failureSummary: () => `Failed to update ${FLINT_RULES_PATH}`,
+  run: async ({ rule }, ctx) => {
+    const [current] = await convex.query(api.system.readFiles, {
+      ...keyArgs(ctx),
+      paths: [FLINT_RULES_PATH],
+    });
+    const exists = current?.content !== undefined;
+    const content = appendRememberedRule(current?.content ?? null, rule);
+    if (exists) {
+      await convex.mutation(api.system.updateFile, {
+        ...writeArgs(ctx),
+        path: FLINT_RULES_PATH,
+        content,
+      });
+    } else {
+      const [created] = await convex.mutation(api.system.createFiles, {
+        ...writeArgs(ctx),
+        files: [{ path: FLINT_RULES_PATH, content }],
+      });
+      if (created?.error) throw new Error(created.error);
+    }
+    return {
+      summary: `${exists ? "Edited" : "Created"} ${FLINT_RULES_PATH}`,
+      output: `Saved to ${FLINT_RULES_PATH}: "${rule}". It applies from the next reply on.`,
+      paths: [FLINT_RULES_PATH],
+    };
+  },
+});
+
 const scrapeUrlsTool = defineTool({
   description:
     "Fetch web pages (docs, references, examples) as Markdown. Use when the user shares a URL or you need current documentation.",
@@ -554,6 +601,7 @@ const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
       return {
         ...readTools,
         ...writeTools,
+        updateRules: updateRulesTool,
         updatePlan: updatePlanTool,
         ...web,
       };

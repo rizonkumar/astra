@@ -401,6 +401,8 @@ export default defineSchema({
     ollamaBaseUrl: v.optional(v.string()),
     /** Reasoning effort per "<provider>:<model>" ref; unset means medium. */
     reasoningEfforts: v.optional(v.record(v.string(), reasoningEffort)),
+    /** "My rules": instructions the agent follows in every project. */
+    myRules: v.optional(v.string()),
     providerKeys: v.array(
       v.object({
         provider: providerId,

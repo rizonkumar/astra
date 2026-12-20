@@ -12,6 +12,7 @@ import {
   FLINT_RULES_PATH,
   RULES_PATHS,
   RULES_TEMPLATE,
+  capRules,
   pickActiveRules,
 } from "./lib/rules";
 import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
@@ -260,12 +261,28 @@ export const projectRules = query({
     const found = await Promise.all(
       RULES_PATHS.map(async (path) => {
         const file = await resolvePath(ctx, args.projectId, path);
-        return file?.type === "file" ? { path, fileId: file._id } : null;
+        return file?.type === "file"
+          ? { path, fileId: file._id, content: file.content ?? "" }
+          : null;
       }),
     );
-    return pickActiveRules(
+    const active = pickActiveRules(
       found.filter((rule): rule is NonNullable<typeof rule> => rule !== null),
     );
+    // What the agent reads: the same cap and truncation note as the run.
+    const capped = capRules(
+      active.filter((rule) => rule.content.trim().length > 0),
+    );
+    return active.map((rule) => {
+      const read = capped.find((entry) => entry.path === rule.path);
+      return {
+        path: rule.path,
+        fileId: rule.fileId,
+        /** Empty files are skipped by the agent. */
+        content: read?.content ?? "",
+        truncated: read?.truncated ?? false,
+      };
+    });
   },
 });
 

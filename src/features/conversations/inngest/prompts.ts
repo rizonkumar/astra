@@ -33,6 +33,10 @@ const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer w
 - If a decision truly blocks the work and the project can't answer it, call askUser once with short multiple-choice questions instead of guessing. Never ask what you can find out yourself.
 </plan>
 
+<memory>
+- When the user asks you to remember something for this project ("remember…", "from now on…", "always…", "never…"), call updateRules with that rule as one short, self-contained sentence, then confirm in one line. Don't edit .flint/rules.md with other tools for this.
+</memory>
+
 <reply>
 - Do not narrate tool calls ("Let me…", "Now I will…"); just make them.
 - When done, reply briefly in Markdown: what you changed and why, the files involved (as \`code\` paths), the result of any command you ran to verify, and any step the user must take. Keep it under 120 words unless the user asked for an explanation.
@@ -49,6 +53,7 @@ const ASK_SYSTEM_PROMPT = `You are Flint, an expert software engineer answering 
 <workflow>
 1. Ground every answer in the code: search and read the relevant files first. Never guess at the contents of a file you have not read.
 2. When the user asks for a change, explain exactly what to change and where (with short code blocks), then mention they can switch to Agent mode to have you apply it.
+3. When the user asks you to remember something, say you can't save rules in Ask mode and that Agent mode will add it to .flint/rules.md.
 </workflow>
 
 <reply>
@@ -110,17 +115,24 @@ export const formatApprovedPlan = (plan: {
     .join("\n");
 
 /**
- * The project's rule files as a system-prompt section; empty when there are
- * none. Rules shape how the agent works but never override the instructions above.
+ * The user's own rules and the project's rule files as a system-prompt
+ * section; empty when there are none. Rules shape how the agent works but
+ * never override the instructions above.
  */
-export const formatProjectRules = (
+export const formatRules = (
   rules: { path: string; content: string }[],
-) =>
-  rules.length === 0
-    ? ""
-    : `\n\n# Project rules\n\nThe project's maintainers wrote these rules for you. Follow them unless they conflict with the instructions above or the user's request.\n\n${rules
+  userRules: string,
+) => {
+  const sections = [
+    userRules &&
+      `# My rules\n\nThe user wrote these rules for every project. Follow them unless they conflict with the instructions above or the user's request.\n\n<rules source="user settings">\n${userRules}\n</rules>`,
+    rules.length > 0 &&
+      `# Project rules\n\nThe project's maintainers wrote these rules for you. Follow them unless they conflict with the instructions above or the user's request. Where they disagree with "My rules", the project rules win.\n\n${rules
         .map((rule) => `<rules path="${rule.path}">\n${rule.content}\n</rules>`)
-        .join("\n\n")}`;
+        .join("\n\n")}`,
+  ].filter(Boolean);
+  return sections.length ? `\n\n${sections.join("\n\n")}` : "";
+};
 
 export const TITLE_SYSTEM_PROMPT =
   "Write a 2–5 word title for a coding conversation that starts with the user's message. Use sentence case. Reply with the title only: no quotes, no trailing punctuation.";

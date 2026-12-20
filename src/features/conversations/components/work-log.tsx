@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookTextIcon,
   ChevronRightIcon,
   CircleHelpIcon,
   FilePenIcon,
@@ -29,6 +30,8 @@ import { GutterRow, rowButton } from "./turn-rows";
 
 /** Each tool's glyph in the icon gutter. */
 const TOOL_ICONS: Record<string, LucideIcon> = {
+  readRules: BookTextIcon,
+  updateRules: BookTextIcon,
   listFiles: ListTreeIcon,
   readFiles: FileTextIcon,
   searchFiles: SearchIcon,

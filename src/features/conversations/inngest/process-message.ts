@@ -42,10 +42,10 @@ import {
   toImageParts,
   toUserModelMessage,
 } from "../server/message-images";
-import { loadProjectRules } from "../server/project-rules";
+import { loadProjectRules, loadUserRules } from "../server/project-rules";
 import {
   formatApprovedPlan,
-  formatProjectRules,
+  formatRules,
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
@@ -63,6 +63,7 @@ import {
   executeToolCall,
   getToolDefinitions,
   queueCommand,
+  READ_RULES_ACTIVITY,
   RUN_COMMAND_TOOL,
   showQuestions,
   type AgentToolContext,
@@ -293,21 +294,29 @@ export const processMessage = inngest.createFunction(
           })
         : null;
       const vision = supportsVision(resolved.modelRef);
-      const [, contextBlock, rules, images, overview] = await Promise.all([
-        convex.mutation(api.system.updateMessage, {
-          internalKey,
-          messageId,
-          runId,
-          modelId: resolved.modelRef,
-          started: true,
-        }),
-        buildContextBlock(internalKey, projectId, latestUser?.context),
-        loadProjectRules(internalKey, projectId),
-        vision ? loadMessageImages(internalKey, history) : {},
-        supportsTools
-          ? ""
-          : describeProject({ internalKey, projectId, messageId, runId, mode }),
-      ]);
+      const [, contextBlock, rules, userRules, images, overview] =
+        await Promise.all([
+          convex.mutation(api.system.updateMessage, {
+            internalKey,
+            messageId,
+            runId,
+            modelId: resolved.modelRef,
+            started: true,
+          }),
+          buildContextBlock(internalKey, projectId, latestUser?.context),
+          loadProjectRules(internalKey, projectId),
+          loadUserRules(internalKey, userId),
+          vision ? loadMessageImages(internalKey, history) : {},
+          supportsTools
+            ? ""
+            : describeProject({
+                internalKey,
+                projectId,
+                messageId,
+                runId,
+                mode,
+              }),
+        ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
         : "";
@@ -319,9 +328,30 @@ export const processMessage = inngest.createFunction(
         contextBlock:
           approvedPlan + (overview ? `${overview}\n\n` : "") + contextBlock,
         rules,
+        userRules,
         images,
       };
     });
+
+    // One work-log row for the rules this run follows.
+    if (context.rules.length > 0 || context.userRules) {
+      await step.run("log-rules", () =>
+        convex.mutation(api.system.appendToolActivity, {
+          internalKey,
+          messageId,
+          runId,
+          activity: {
+            tool: READ_RULES_ACTIVITY,
+            summary:
+              context.rules.length > 0 ? "Read project rules" : "Read my rules",
+            status: "ok",
+            ...(context.rules.length > 0 && {
+              paths: context.rules.map((rule) => rule.path),
+            }),
+          },
+        }),
+      );
+    }
 
     const { mode } = context;
     const toolContext: AgentToolContext = {
@@ -401,7 +431,7 @@ export const processMessage = inngest.createFunction(
     const instructions =
       getSystemPrompt(mode) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
-      formatProjectRules(context.rules);
+      formatRules(context.rules, context.userRules);
     const textParts: string[] = [];
     /** Reasoning streamed by earlier model calls, for the "Thought" row. */
     const reasoningParts: string[] = [];

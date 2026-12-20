@@ -7,6 +7,7 @@ export const WRITE_TOOLS = new Set([
   "renameFile",
   "deleteFiles",
   "createFolder",
+  "updateRules",
 ]);
 
 const plural = (n: number, one: string, many: string) =>
@@ -55,6 +56,10 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Added ${plural(n, "folder", "folders")}`,
     byPath: false,
   },
+  updateRules: {
+    label: (n) => `Saved ${plural(n, "rule", "rules")}`,
+    byPath: false,
+  },
   askUser: {
     label: (n) => `Asked ${plural(n, "question", "questions")}`,
     byPath: false,
@@ -66,16 +71,25 @@ const GROUPS: Record<string, Group> = {
  * Edited 2 files · Ran 1 command", in the order each kind first happened.
  */
 export const summarizeWorkLog = (activity: ToolActivityItem[]) => {
-  const tallies = new Map<string, { calls: number; paths: Set<string> }>();
+  const tallies = new Map<
+    string,
+    { calls: number; paths: Set<string>; summary: string }
+  >();
   for (const item of activity) {
     if (item.status === "error") continue;
-    const tally = tallies.get(item.tool) ?? { calls: 0, paths: new Set() };
+    const tally = tallies.get(item.tool) ?? {
+      calls: 0,
+      paths: new Set(),
+      summary: item.summary,
+    };
     tally.calls += 1;
     item.paths?.forEach((path) => tally.paths.add(path));
     tallies.set(item.tool, tally);
   }
 
   const parts = [...tallies].map(([tool, tally]) => {
+    // Logged once per run: "Read project rules" or "Read my rules".
+    if (tool === "readRules") return tally.summary;
     const group = GROUPS[tool];
     if (!group) return `Used ${tool} ${times(tally.calls)}`;
     const count =

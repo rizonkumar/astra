@@ -9,6 +9,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
+import { MAX_USER_RULES_CHARS } from "./lib/rules";
 import { providerId, reasoningEffort, workspaceLayout } from "./schema";
 
 const MAX_KEY_PAYLOAD = 4096;
@@ -74,6 +75,7 @@ export const get = query({
       preferredLayout: settings?.preferredLayout ?? "editor",
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
       reasoningEfforts: settings?.reasoningEfforts ?? {},
+      myRules: settings?.myRules ?? "",
       keys: (settings?.providerKeys ?? []).map(
         ({ provider, hint, updatedAt }) => ({
           provider,
@@ -96,6 +98,8 @@ export const update = mutation({
     reasoningEffort: v.optional(
       v.object({ modelRef: v.string(), effort: reasoningEffort }),
     ),
+    /** "My rules" for every project; "" clears them. */
+    myRules: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
@@ -123,6 +127,16 @@ export const update = mutation({
         args.ollamaBaseUrl === null || args.ollamaBaseUrl.trim() === ""
           ? undefined
           : normalizeBaseUrl(args.ollamaBaseUrl);
+    }
+
+    if (args.myRules !== undefined) {
+      const rules = args.myRules.trim();
+      if (rules.length > MAX_USER_RULES_CHARS) {
+        throw new ConvexError(
+          `My rules must be at most ${MAX_USER_RULES_CHARS.toLocaleString("en-US")} characters`,
+        );
+      }
+      patch.myRules = rules || undefined;
     }
 
     if (args.reasoningEffort !== undefined) {
