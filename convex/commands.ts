@@ -225,3 +225,43 @@ export const get = query({
     return identity && project?.ownerId === identity.subject ? command : null;
   },
 });
+
+/** "18 passed", "2 failed" style counts from a test runner's output tail. */
+const parseTestCounts = (output: string) => {
+  const last = (pattern: RegExp) => {
+    const matches = [...output.matchAll(pattern)];
+    const match = matches[matches.length - 1];
+    return match ? Number(match[1]) : null;
+  };
+  const passed = last(/(\d+)\s+(?:tests?\s+)?(?:passed|passing)\b/gi);
+  const failed = last(/(\d+)\s+(?:tests?\s+)?(?:failed|failing)\b/gi);
+  return passed === null && failed === null
+    ? null
+    : { passed: passed ?? 0, failed: failed ?? 0 };
+};
+
+/**
+ * What a reply's commands amount to, for its settled summary line: how many
+ * ran and, when one looks like a test run, its passed/failed counts.
+ */
+export const summaryByMessage = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    const message = await ctx.db.get(args.messageId);
+    const project = message && (await ctx.db.get(message.projectId));
+    if (!identity || project?.ownerId !== identity.subject) return null;
+
+    const commands = await ctx.db
+      .query("commands")
+      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
+      .take(MAX_COMMANDS_PER_RUN * 2);
+    let tests: { passed: number; failed: number } | null = null;
+    for (const command of commands) {
+      if (!/\btest\b|vitest|jest|mocha/.test(command.command)) continue;
+      const counts = parseTestCounts(command.output ?? "");
+      if (counts) tests = counts;
+    }
+    return { commands: commands.length, tests };
+  },
+});

@@ -1,5 +1,6 @@
-import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
+import { CheckIcon, CircleDashedIcon, CircleDotIcon } from "lucide-react";
 
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import type { PlanStep } from "../types";
@@ -10,7 +11,12 @@ const STATUS_LABEL: Record<PlanStep["status"], string> = {
   done: "Done",
 };
 
-/** The agent's live checklist for a reply. */
+/**
+ * The agent's checklist for a reply, as an outlined card (the user's
+ * message is a filled bubble, so the two never read alike). Done steps are
+ * checked and muted, the current step is bright with a spinner, pending
+ * steps are dim.
+ */
 export const PlanChecklist = ({
   plan,
   running,
@@ -24,41 +30,42 @@ export const PlanChecklist = ({
   return (
     <section
       aria-label="Plan"
-      className="border-border bg-card/60 flex flex-col gap-1.5 rounded-sm border px-2.5 py-2"
+      className="border-border flex flex-col gap-1 rounded-xl border px-3 pt-2.5 pb-2"
     >
       <header className="flex items-center justify-between gap-2">
-        <span className="label-micro text-muted-foreground">Plan</span>
-        <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
-          {done}/{plan.length}
+        <span className="text-muted-foreground text-xs font-medium">Plan</span>
+        <span className="text-faint-foreground text-xs tabular-nums">
+          {done} of {plan.length} done
         </span>
       </header>
       <ol className="flex flex-col">
         {plan.map((step, index) => {
-          const active = step.status === "in_progress";
-          const Icon =
-            step.status === "done"
-              ? CircleCheckIcon
-              : active
-                ? CircleDotIcon
-                : CircleIcon;
+          const current = step.status === "in_progress";
           return (
             <li
               key={index}
               className={cn(
-                "flex min-h-6 items-start gap-2 py-0.5 text-[13px] leading-snug",
+                "flex min-h-7 items-start gap-2 py-1 text-[13px] leading-snug",
                 step.status === "done" && "text-muted-foreground",
+                current && "text-foreground font-medium",
+                step.status === "pending" && "text-faint-foreground",
               )}
             >
-              <Icon
+              <span
                 aria-hidden
-                className={cn(
-                  "mt-0.5 size-3.5 shrink-0 stroke-[1.5]",
-                  active ? "text-ai" : "text-muted-foreground",
+                className="flex size-4 shrink-0 items-center justify-center"
+              >
+                {step.status === "done" ? (
+                  <CheckIcon className="size-3.5 stroke-2" />
+                ) : current && running ? (
+                  <Spinner className="size-3.5" />
+                ) : current ? (
+                  <CircleDotIcon className="size-3.5 stroke-[1.5]" />
+                ) : (
+                  <CircleDashedIcon className="size-3.5 stroke-[1.5]" />
                 )}
-              />
-              <span className={cn(active && running && "text-shimmer")}>
-                {step.title}
               </span>
+              <span className="min-w-0">{step.title}</span>
               <span className="sr-only">({STATUS_LABEL[step.status]})</span>
             </li>
           );

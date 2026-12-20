@@ -1,6 +1,12 @@
 "use client";
 
-import { isValidElement, memo, type ReactNode } from "react";
+import {
+  isValidElement,
+  memo,
+  useCallback,
+  useState,
+  type ReactNode,
+} from "react";
 import { Streamdown, type Components } from "streamdown/core";
 
 import { cn } from "@/lib/utils";
@@ -17,17 +23,54 @@ const textOf = (node: ReactNode): string => {
   return "";
 };
 
-const CodeBlock = ({ language, code }: { language?: string; code: string }) => (
-  <div className="border-border bg-background my-3 overflow-hidden rounded-sm border first:mt-0 last:mb-0">
-    <div className="border-border flex h-7 items-center justify-between border-b pr-1 pl-2.5">
-      <span className="label-micro">{language ?? "code"}</span>
-      <CopyButton text={code} label="Copy code" />
+/** Fences whose language is plain text get no label. */
+const UNLABELLED = new Set(["text", "plaintext", "txt", "plain"]);
+
+/**
+ * A fenced code block: a quiet surface, a language label only when the
+ * fence names one, copy on hover, and horizontal scroll with a fade at the
+ * clipped edge instead of cutting long lines off.
+ */
+const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
+  const [fade, setFade] = useState(false);
+  const label = language && !UNLABELLED.has(language) ? language : null;
+  const measure = useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    setFade(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+  }, []);
+
+  return (
+    <div className="group/code bg-muted/45 relative my-3 min-w-0 overflow-hidden rounded-lg first:mt-0 last:mb-0">
+      {label && (
+        <div className="text-faint-foreground flex h-7 items-center px-3 font-mono text-[11px]">
+          {label}
+        </div>
+      )}
+      <CopyButton
+        text={code}
+        label="Copy code"
+        className="bg-muted/80 absolute top-1 right-1 z-10 opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100"
+      />
+      <pre
+        ref={measure}
+        onScroll={(event) => measure(event.currentTarget)}
+        className={cn(
+          "max-h-96 overflow-auto px-3 font-mono text-[12px] leading-relaxed",
+          label ? "pb-2.5" : "py-2.5",
+        )}
+      >
+        <code>{code}</code>
+      </pre>
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute top-0 right-0 bottom-0 w-8 bg-gradient-to-l from-[color-mix(in_oklch,var(--muted)_45%,var(--background))] to-transparent transition-opacity duration-(--duration-fast)",
+          fade ? "opacity-100" : "opacity-0",
+        )}
+      />
     </div>
-    <pre className="max-h-96 overflow-auto p-2.5 font-mono text-[12px] leading-relaxed">
-      <code>{code}</code>
-    </pre>
-  </div>
-);
+  );
+};
 
 const components: Components = {
   code: ({ className, children }) => (
@@ -37,7 +80,7 @@ const components: Components = {
     />
   ),
   inlineCode: ({ children }) => (
-    <code className="bg-muted rounded-xs px-1 py-px font-mono text-[0.88em]">
+    <code className="bg-muted/70 rounded-xs px-1 py-px font-mono text-[0.88em]">
       {children}
     </code>
   ),
@@ -73,8 +116,8 @@ export const MarkdownRenderer = memo(
       isAnimating={streaming}
       className={cn(
         "text-foreground min-w-0 text-[13px] leading-relaxed break-words",
-        "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
-        "[&_li]:my-0.5 [&_li]:pl-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5",
+        "[&_p]:my-2.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
+        "[&_li::marker]:text-faint-foreground [&_li]:my-0.5 [&_li]:pl-0.5 [&_li>p]:my-0 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5",
         "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-[14px] [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:font-semibold",
         "[&_blockquote]:border-border [&_blockquote]:text-muted-foreground [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:pl-3",
         "[&_hr]:border-border [&_hr]:my-4",

@@ -1,0 +1,43 @@
+"use client";
+
+import type { FunctionReturnType } from "convex/server";
+import { createContext, useContext } from "react";
+
+import type { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Message } from "../types";
+
+export type TimelineDensity = "compact" | "roomy";
+
+/** Files one reply changed, with line counts (see `checkpoints.filesByConversation`). */
+export type ChangedFile = FunctionReturnType<
+  typeof api.checkpoints.filesByConversation
+>[string][number];
+
+interface TimelineContextValue {
+  density: TimelineDensity;
+  /** Changed files per reply id; undefined while loading. */
+  filesByMessage: Record<string, ChangedFile[]> | undefined;
+  /** The newest reply: the only one offered Retry, and its footer stays visible. */
+  latestReplyId: Id<"messages"> | null;
+  /** A reply is running in this thread. */
+  running: boolean;
+  retryingId: Id<"messages"> | null;
+  onRetry: (messageId: Id<"messages">) => void;
+  /** Opens the review of a reply's changes, optionally on one file. */
+  onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
+  /** The reply whose changes are open in the review panel. */
+  reviewingId?: Id<"messages"> | null;
+  /** Restores the project to before a user message and refills the composer. */
+  onEditFrom?: (message: Message) => void;
+}
+
+const TimelineContext = createContext<TimelineContextValue | null>(null);
+
+export const TimelineProvider = TimelineContext.Provider;
+
+export const useTimeline = () => {
+  const value = useContext(TimelineContext);
+  if (!value) throw new Error("useTimeline must be used in a ThreadTimeline");
+  return value;
+};

@@ -9,6 +9,11 @@ export const WRITE_TOOLS = new Set([
   "createFolder",
 ]);
 
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+const times = (n: number) => (n === 1 ? "once" : `${n} times`);
+
 interface Group {
   label: (count: number) => string;
   /** Count distinct paths instead of calls. */
@@ -16,36 +21,49 @@ interface Group {
 }
 
 const GROUPS: Record<string, Group> = {
-  listFiles: { label: () => "Listed files", byPath: false },
+  listFiles: { label: (n) => `Listed files ${times(n)}`, byPath: false },
   readFiles: {
-    label: (n) => `Read ${n} ${n === 1 ? "file" : "files"}`,
+    label: (n) => `Read ${plural(n, "file", "files")}`,
     byPath: true,
   },
-  searchFiles: {
-    label: (n) => `Searched ${n === 1 ? "once" : `${n}×`}`,
-    byPath: false,
-  },
+  searchFiles: { label: (n) => `Searched code ${times(n)}`, byPath: false },
   scrapeUrls: {
-    label: (n) => `Fetched ${n} ${n === 1 ? "page" : "pages"}`,
+    label: (n) => `Fetched ${plural(n, "page", "pages")}`,
     byPath: false,
   },
   runCommand: {
-    label: (n) => `Ran ${n} ${n === 1 ? "command" : "commands"}`,
+    label: (n) => `Ran ${plural(n, "command", "commands")}`,
     byPath: false,
   },
-  createFiles: { label: (n) => `Created ${n}`, byPath: true },
-  updateFile: { label: (n) => `Edited ${n}`, byPath: true },
-  renameFile: { label: (n) => `Renamed ${n}`, byPath: true },
-  deleteFiles: { label: (n) => `Deleted ${n}`, byPath: true },
+  createFiles: {
+    label: (n) => `Created ${plural(n, "file", "files")}`,
+    byPath: true,
+  },
+  updateFile: {
+    label: (n) => `Edited ${plural(n, "file", "files")}`,
+    byPath: true,
+  },
+  renameFile: {
+    label: (n) => `Renamed ${plural(n, "file", "files")}`,
+    byPath: true,
+  },
+  deleteFiles: {
+    label: (n) => `Deleted ${plural(n, "file", "files")}`,
+    byPath: true,
+  },
   createFolder: {
-    label: (n) => `Added ${n} ${n === 1 ? "folder" : "folders"}`,
+    label: (n) => `Added ${plural(n, "folder", "folders")}`,
+    byPath: false,
+  },
+  askUser: {
+    label: (n) => `Asked ${plural(n, "question", "questions")}`,
     byPath: false,
   },
 };
 
 /**
- * One line for a reply's tool activity, e.g. "Read 4 files · Edited 2 ·
- * Created 1", in the order the agent first did each kind of thing.
+ * One line for a reply's tool activity with real units, e.g. "Read 3 files ·
+ * Edited 2 files · Ran 1 command", in the order each kind first happened.
  */
 export const summarizeWorkLog = (activity: ToolActivityItem[]) => {
   const tallies = new Map<string, { calls: number; paths: Set<string> }>();
@@ -59,16 +77,23 @@ export const summarizeWorkLog = (activity: ToolActivityItem[]) => {
 
   const parts = [...tallies].map(([tool, tally]) => {
     const group = GROUPS[tool];
-    if (!group) return `${tool} ×${tally.calls}`;
+    if (!group) return `Used ${tool} ${times(tally.calls)}`;
     const count =
       group.byPath && tally.paths.size > 0 ? tally.paths.size : tally.calls;
     return group.label(count);
   });
 
-  const failed =
-    activity.length - activity.filter((a) => a.status !== "error").length;
+  const failed = activity.filter((a) => a.status === "error").length;
   if (failed > 0) parts.push(`${failed} failed`);
   return parts.join(" · ");
+};
+
+/** Splits "Edited src/App.tsx" into a verb and its object for a work-log row. */
+export const splitSummary = (summary: string) => {
+  const match = /^(\S+(?: to| folder)?)\s+(.+)$/.exec(summary);
+  return match
+    ? { verb: match[1], object: match[2] }
+    : { verb: summary, object: "" };
 };
 
 /** Distinct paths a reply's write tools touched, in first-touched order. */

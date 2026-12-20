@@ -6,10 +6,14 @@ import {
   AtSignIcon,
   BookTextIcon,
   BotIcon,
-  GitBranchIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
   ImageIcon,
   MessageCircleQuestionIcon,
+  PlusIcon,
   SquareIcon,
+  XIcon,
 } from "lucide-react";
 import {
   useDeferredValue,
@@ -23,6 +27,13 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -56,12 +67,13 @@ import {
   AGENT_MODES,
   type AgentMode,
   type ContextSnippet,
+  type Message,
   type MessageAttachment,
   type MessageContext,
 } from "../types";
 import { ComposerImages, VisionWarning } from "./composer-attachments";
 import { ContextChip, snippetLabel } from "./context-chip";
-import { SegmentedControl } from "./segmented-control";
+import { QuestionsCard } from "./questions-card";
 
 export interface ComposerSubmission {
   text: string;
@@ -74,8 +86,12 @@ interface ComposerProps {
   projectId: Id<"projects">;
   /** "compact" for the editor's side panel, "roomy" for the Agent layout. */
   density: "compact" | "roomy";
-  /** A reply is running: show Stop. Sending still works and replaces it. */
+  /** A reply is running: show Stop; messages sent now wait in a queue. */
   running: boolean;
+  /** The open thread; the queue is cleared when it changes. */
+  threadId?: Id<"conversations"> | null;
+  /** The open thread's messages: drive the placeholder and agent questions. */
+  messages?: Message[];
   modelRef: string;
   onModelChange: (modelRef: string) => void;
   /** Resolves `true` when the message was accepted, which clears the input. */
@@ -89,6 +105,12 @@ const MODE_ICONS: Record<AgentMode, ReactNode> = {
   agent: <BotIcon aria-hidden />,
   ask: <MessageCircleQuestionIcon aria-hidden />,
 };
+
+/** A message sent while a reply was running, sent when it settles. */
+interface QueuedMessage {
+  id: number;
+  submission: ComposerSubmission;
+}
 
 /** "@que" right before the caret, if the user is typing a mention. */
 const MENTION_PATTERN = /(^|\s)@([^\s@]*)$/;
@@ -129,16 +151,20 @@ const splitPath = (path: string) => {
 };
 
 /**
- * The prompt input shared by both layouts: Ask/Agent mode, model picker,
- * @-mentions of project files, context chips (current file, editor
- * selections), images (paste, drop or pick), the project-rules indicator,
- * Enter or ⌘Enter to send, Shift+Enter for a newline, ⌘L to focus from
- * anywhere and ⌘. to flip the mode.
+ * The prompt input shared by both layouts: a raised box with the context
+ * chips, the auto-growing input, and a bottom row of + (files, images), the
+ * Agent/Ask pill, the model name and a round send button that becomes Stop
+ * while a reply runs. Messages sent during a run are queued above it and go
+ * out when the run settles; the agent's open questions show above it too.
+ * Enter or ⌘Enter sends, Shift+Enter is a newline, ⌘L focuses from anywhere
+ * and ⌘. flips the mode.
  */
 export const Composer = ({
   projectId,
   density,
   running,
+  threadId = null,
+  messages = [],
   modelRef,
   onModelChange,
   onSubmit,
@@ -156,6 +182,12 @@ export const Composer = ({
   } | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [queue, setQueue] = useState<QueuedMessage[]>([]);
+  const [queueThread, setQueueThread] = useState(threadId);
+  if (queueThread !== threadId) {
+    setQueueThread(threadId);
+    setQueue([]);
+  }
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const images = useImageAttachments(projectId);
@@ -167,6 +199,51 @@ export const Composer = ({
 
   const mode = useComposerStore((store) => store.mode);
   const setMode = useComposerStore((store) => store.setMode);
+  const draft = useComposerStore((store) => store.draft);
+  const setDraft = useComposerStore((store) => store.setDraft);
+
+  // "Edit from here" puts a message back to be changed and resent.
+  const [draftNonce, setDraftNonce] = useState<number | null>(null);
+  if (draft && draft.nonce !== draftNonce) {
+    setDraftNonce(draft.nonce);
+    setValue(draft.text);
+  }
+  useEffect(() => {
+    if (!draft) return;
+    setMode(draft.mode);
+    setDraft(null);
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      textarea?.focus();
+      textarea?.setSelectionRange(draft.text.length, draft.text.length);
+    });
+  }, [draft, setDraft, setMode]);
+
+  // Queued messages go out one at a time, once the running reply settles.
+  const dispatching = useRef(false);
+  useEffect(() => {
+    if (running || queue.length === 0 || dispatching.current) return;
+    const [next, ...rest] = queue;
+    dispatching.current = true;
+    setQueue(rest);
+    void onSubmit(next.submission)
+      .then((sent) => {
+        if (!sent) {
+          setValue((current) => current || next.submission.text);
+        }
+      })
+      .finally(() => {
+        dispatching.current = false;
+      });
+  }, [running, queue, onSubmit]);
+
+  const pendingQuestions = messages.findLast(
+    (message) =>
+      message.role === "assistant" &&
+      message.status === "processing" &&
+      message.questions &&
+      !message.questions.answers,
+  );
 
   const search = useDeferredValue(mention?.query ?? "");
   const matches = useQuery(
@@ -276,17 +353,22 @@ export const Composer = ({
         : undefined;
 
     const sent = { value, paths, snippets, images: images.images };
+    const attachments = images.attachments;
+    const submission: ComposerSubmission = {
+      text,
+      mode,
+      context,
+      attachments: attachments.length > 0 ? attachments : undefined,
+    };
     setSending(true);
     try {
-      const attachments = images.attachments;
-      if (
-        await onSubmit({
-          text,
-          mode,
-          context,
-          attachments: attachments.length > 0 ? attachments : undefined,
-        })
-      ) {
+      let accepted = true;
+      if (running) {
+        setQueue((current) => [...current, { id: Date.now(), submission }]);
+      } else {
+        accepted = await onSubmit(submission);
+      }
+      if (accepted) {
         // Keep anything added while the message was sending.
         setValue((current) => (current === sent.value ? "" : current));
         setPaths((current) =>
@@ -340,11 +422,6 @@ export const Composer = ({
     }
   };
 
-  const project = useQuery(
-    api.projects.getById,
-    density === "roomy" ? { id: projectId } : "skip",
-  );
-
   const handleDrop = (event: DragEvent<HTMLFormElement>) => {
     if (!hasFiles(event)) return;
     event.preventDefault();
@@ -353,322 +430,393 @@ export const Composer = ({
   };
 
   const roomy = density === "roomy";
-  const branch = project?.git?.branch;
   const activeRule = rules?.[0];
   const hasChips =
     activeFile !== null || paths.length > 0 || snippets.length > 0;
 
-  return (
-    <form
-      className={cn(
-        "border-input bg-muted/40 focus-within:border-ring focus-within:bg-background @container relative flex flex-col rounded-sm border transition-[border-color,background-color] duration-(--duration-fast)",
-        roomy &&
-          "bg-card focus-within:bg-card border-border/70 rounded-lg shadow-[0_8px_24px_-16px_oklch(0_0_0/0.5)]",
-        dragging && "border-ring bg-background",
-      )}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-      onDragOver={(event) => {
-        if (!hasFiles(event)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
-        setDragging(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setDragging(false);
-        }
-      }}
-      onDrop={handleDrop}
-    >
-      {dragging && (
-        <div
-          aria-hidden
-          className="bg-background/85 text-muted-foreground pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 rounded-[inherit] text-[13px]"
-        >
-          <ImageIcon className="size-4 stroke-[1.5]" />
-          Drop images to attach
-        </div>
-      )}
-      {menuOpen && (
-        <div
-          id={listId}
-          role="listbox"
-          aria-label="Files to attach"
-          className="bg-popover border-border shadow-overlay absolute right-0 bottom-full left-0 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border p-1"
-        >
-          {!search ? (
-            <p className="text-muted-foreground px-2 py-1.5 text-xs">
-              Type to search files in this project
-            </p>
-          ) : matches === undefined ? (
-            <p className="text-muted-foreground px-2 py-1.5 text-xs">
-              Searching…
-            </p>
-          ) : options.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-1.5 text-xs">
-              No matching files
-            </p>
-          ) : (
-            options.map((path, index) => {
-              const { dir, name } = splitPath(path);
-              return (
-                <div
-                  key={path}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={index === highlight}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    pickMention(path);
-                  }}
-                  onMouseEnter={() => setHighlight(index)}
-                  className={cn(
-                    "flex min-h-7 cursor-default items-center gap-1 truncate rounded-xs px-2 font-mono text-xs pointer-coarse:min-h-10",
-                    index === highlight && "bg-muted",
-                  )}
-                >
-                  <span className="text-foreground">{name}</span>
-                  <span className="text-muted-foreground truncate">{dir}</span>
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
+  const placeholder = running
+    ? "Queue a follow-up…"
+    : messages.length > 0
+      ? "Add follow-up…"
+      : mode === "ask"
+        ? "Ask about this project, @ for context"
+        : "Plan, build, @ for context";
+  const currentMode =
+    AGENT_MODES.find((option) => option.value === mode) ?? AGENT_MODES[0];
+  const roundButton =
+    "size-8 shrink-0 rounded-full pointer-coarse:size-10 [&_svg]:size-4";
 
-      {(hasChips || roomy) && (
-        <ul
-          aria-label="Attached context"
-          className={cn(
-            "flex flex-wrap items-center gap-1 px-2 pt-2",
-            roomy && "px-2.5 pt-2.5",
-          )}
-        >
-          {roomy && (
-            <li>
-              <button
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {pendingQuestions?.questions && (
+        <QuestionsCard
+          key={pendingQuestions._id}
+          message={pendingQuestions}
+          questions={pendingQuestions.questions}
+        />
+      )}
+      {queue.length > 0 && (
+        <ul aria-label="Queued messages" className="flex flex-col gap-1 px-1">
+          {queue.map((item) => (
+            <li
+              key={item.id}
+              className="bg-muted/50 flex h-8 min-w-0 items-center gap-2 rounded-lg pr-1 pl-2.5 text-[13px]"
+            >
+              <ClockIcon
+                aria-hidden
+                className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
+              />
+              <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                {item.submission.text || "Images"}
+              </span>
+              <span className="text-faint-foreground shrink-0 text-[11px] max-sm:hidden">
+                Sends when Flint finishes
+              </span>
+              <Button
                 type="button"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={openMention}
-                className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex h-6 items-center gap-1 rounded-sm border border-dashed px-1.5 text-[11px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-8"
-              >
-                <AtSignIcon aria-hidden className="size-3" />
-                Add context
-              </button>
-            </li>
-          )}
-          {activeFile && (
-            <li>
-              <ContextChip
-                kind="file"
-                label={splitPath(activeFile).name}
-                title={activeFile}
-                note="current"
-                onRemove={() => setDismissedActive(activeFile)}
-              />
-            </li>
-          )}
-          {paths.map((path) => (
-            <li key={path}>
-              <ContextChip
-                kind="file"
-                label={splitPath(path).name}
-                title={path}
-                onRemove={() =>
-                  setPaths((current) => current.filter((p) => p !== path))
-                }
-              />
-            </li>
-          ))}
-          {snippets.map((snippet, index) => (
-            <li key={`${snippet.path}-${index}`}>
-              <ContextChip
-                kind="snippet"
-                label={snippetLabel(snippet)}
-                title={`Selection in ${snippet.path}`}
-                onRemove={() =>
-                  setSnippets((current) =>
-                    current.filter((_, i) => i !== index),
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Remove queued message"
+                onClick={() =>
+                  setQueue((current) =>
+                    current.filter((queued) => queued.id !== item.id),
                   )
                 }
-              />
+              >
+                <XIcon />
+              </Button>
             </li>
           ))}
-          {roomy && branch && (
-            <li className="ml-auto">
-              <span
-                title={`Branch ${branch}`}
-                className="text-faint-foreground inline-flex h-6 items-center gap-1 font-mono text-[11px]"
-              >
-                <GitBranchIcon aria-hidden className="size-3" />
-                {branch}
-              </span>
-            </li>
-          )}
         </ul>
       )}
-
-      {images.images.length > 0 && (
-        <ComposerImages images={images.images} onRemove={images.remove} />
-      )}
-      {visionBlocked && (
-        <VisionWarning
-          fallbackRef={pickVisionModel(availableModels)}
-          onSwitch={onModelChange}
-        />
-      )}
-
-      <label htmlFor={inputId} className="sr-only">
-        Message the Flint agent
-      </label>
-      <Textarea
-        id={inputId}
-        ref={textareaRef}
-        value={value}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={menuOpen}
-        aria-controls={menuOpen ? listId : undefined}
-        aria-activedescendant={
-          menuOpen && options.length > 0
-            ? `${listId}-${Math.min(highlight, options.length - 1)}`
-            : undefined
-        }
-        onChange={(event) => {
-          setValue(event.target.value);
-          updateMention(event.target.value, event.target.selectionStart);
-        }}
-        onSelect={(event) =>
-          updateMention(value, event.currentTarget.selectionStart)
-        }
-        onBlur={() => setMention(null)}
-        onKeyDown={handleKeyDown}
-        onPaste={(event) => {
-          const pasted = [...event.clipboardData.files].filter((file) =>
-            file.type.startsWith("image/"),
-          );
-          if (pasted.length === 0) return;
-          if (!event.clipboardData.getData("text/plain"))
-            event.preventDefault();
-          images.add(pasted);
-        }}
-        placeholder={
-          running
-            ? "Send to replace the current reply…"
-            : mode === "ask"
-              ? "Ask about this project… (@ to attach files)"
-              : "Ask Flint to build, fix, or explain… (@ to attach files)"
-        }
-        rows={roomy ? 3 : 2}
+      <form
         className={cn(
-          "resize-none border-0 bg-transparent px-3 pt-2.5 shadow-none hover:border-0 focus-visible:bg-transparent focus-visible:outline-none",
-          roomy
-            ? "max-h-72 min-h-24 px-3.5 pt-2 text-[15px] leading-relaxed"
-            : "max-h-52 min-h-14",
+          "bg-card edge-paper @container relative flex flex-col rounded-2xl shadow-[0_10px_30px_-14px_oklch(0_0_0/0.45)] transition-shadow duration-(--duration-fast) focus-within:shadow-[0_0_0_1px_var(--ring),0_10px_30px_-14px_oklch(0_0_0/0.45)]",
+          dragging && "shadow-[0_0_0_1px_var(--ring)]",
         )}
-      />
-      <div className="flex items-center gap-1 px-1.5 pb-1.5">
-        <SegmentedControl
-          label="Mode"
-          className="@max-[26rem]:[&_[data-slot=segment-label]]:sr-only"
-          value={mode}
-          onChange={setMode}
-          options={AGENT_MODES.map((option) => ({
-            ...option,
-            icon: MODE_ICONS[option.value],
-            hint: `${option.hint} (⌘.)`,
-          }))}
-        />
-        <div className="min-w-0 flex-1">
-          <ModelPicker
-            purpose="chat"
-            value={modelRef}
-            onChange={onModelChange}
-            compact
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        onDragOver={(event) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (
+            !event.currentTarget.contains(event.relatedTarget as Node | null)
+          ) {
+            setDragging(false);
+          }
+        }}
+        onDrop={handleDrop}
+      >
+        {dragging && (
+          <div
+            aria-hidden
+            className="bg-card/90 text-muted-foreground pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 rounded-[inherit] text-[13px]"
+          >
+            <ImageIcon className="size-4 stroke-[1.5]" />
+            Drop images to attach
+          </div>
+        )}
+        {menuOpen && (
+          <div
+            id={listId}
+            role="listbox"
+            aria-label="Files to attach"
+            className="bg-popover border-border shadow-overlay absolute right-0 bottom-full left-0 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border p-1"
+          >
+            {!search ? (
+              <p className="text-muted-foreground px-2 py-1.5 text-xs">
+                Type to search files in this project
+              </p>
+            ) : matches === undefined ? (
+              <p className="text-muted-foreground px-2 py-1.5 text-xs">
+                Searching…
+              </p>
+            ) : options.length === 0 ? (
+              <p className="text-muted-foreground px-2 py-1.5 text-xs">
+                No matching files
+              </p>
+            ) : (
+              options.map((path, index) => {
+                const { dir, name } = splitPath(path);
+                return (
+                  <div
+                    key={path}
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={index === highlight}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      pickMention(path);
+                    }}
+                    onMouseEnter={() => setHighlight(index)}
+                    className={cn(
+                      "flex min-h-7 cursor-default items-center gap-1 truncate rounded-xs px-2 font-mono text-xs pointer-coarse:min-h-10",
+                      index === highlight && "bg-muted",
+                    )}
+                  >
+                    <span className="text-foreground">{name}</span>
+                    <span className="text-muted-foreground truncate">
+                      {dir}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {hasChips && (
+          <ul
+            aria-label="Attached context"
+            className="flex flex-wrap items-center gap-1 px-2.5 pt-2.5"
+          >
+            {activeFile && (
+              <li>
+                <ContextChip
+                  kind="file"
+                  label={splitPath(activeFile).name}
+                  title={activeFile}
+                  note="current"
+                  onRemove={() => setDismissedActive(activeFile)}
+                />
+              </li>
+            )}
+            {paths.map((path) => (
+              <li key={path}>
+                <ContextChip
+                  kind="file"
+                  label={splitPath(path).name}
+                  title={path}
+                  onRemove={() =>
+                    setPaths((current) => current.filter((p) => p !== path))
+                  }
+                />
+              </li>
+            ))}
+            {snippets.map((snippet, index) => (
+              <li key={`${snippet.path}-${index}`}>
+                <ContextChip
+                  kind="snippet"
+                  label={snippetLabel(snippet)}
+                  title={`Selection in ${snippet.path}`}
+                  onRemove={() =>
+                    setSnippets((current) =>
+                      current.filter((_, i) => i !== index),
+                    )
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {images.images.length > 0 && (
+          <ComposerImages images={images.images} onRemove={images.remove} />
+        )}
+        {visionBlocked && (
+          <VisionWarning
+            fallbackRef={pickVisionModel(availableModels)}
+            onSwitch={onModelChange}
           />
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Attach a file"
-          title="Attach a file (@)"
-          className={cn("@max-[26rem]:hidden", roomy && "hidden")}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={openMention}
-        >
-          <AtSignIcon />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Attach images"
-          title="Attach images (or paste / drop them)"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <ImageIcon />
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ACCEPT_IMAGES}
-          multiple
-          hidden
+        )}
+
+        <label htmlFor={inputId} className="sr-only">
+          Message the Flint agent
+        </label>
+        <Textarea
+          id={inputId}
+          ref={textareaRef}
+          value={value}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? listId : undefined}
+          aria-activedescendant={
+            menuOpen && options.length > 0
+              ? `${listId}-${Math.min(highlight, options.length - 1)}`
+              : undefined
+          }
           onChange={(event) => {
-            images.add([...(event.target.files ?? [])]);
-            event.target.value = "";
+            setValue(event.target.value);
+            updateMention(event.target.value, event.target.selectionStart);
           }}
+          onSelect={(event) =>
+            updateMention(value, event.currentTarget.selectionStart)
+          }
+          onBlur={() => setMention(null)}
+          onKeyDown={handleKeyDown}
+          onPaste={(event) => {
+            const pasted = [...event.clipboardData.files].filter((file) =>
+              file.type.startsWith("image/"),
+            );
+            if (pasted.length === 0) return;
+            if (!event.clipboardData.getData("text/plain"))
+              event.preventDefault();
+            images.add(pasted);
+          }}
+          placeholder={placeholder}
+          rows={1}
+          className={cn(
+            "placeholder:text-faint-foreground resize-none border-0 bg-transparent px-3.5 pt-3 pb-1 shadow-none hover:border-0 focus-visible:bg-transparent focus-visible:outline-none dark:bg-transparent",
+            roomy
+              ? "max-h-72 min-h-16 text-[14px] leading-relaxed max-sm:min-h-11"
+              : "max-h-52 min-h-11 text-[13px]",
+          )}
         />
-        {activeRule && (
-          <Button
-            type="button"
-            variant="ghost"
-            size={roomy ? "sm" : "icon-sm"}
-            aria-label={`Project rules active: ${rules.map((rule) => rule.path).join(", ")}. Open ${activeRule.path}`}
-            title={`Agent follows ${rules.map((rule) => rule.path).join(" and ")}`}
-            onClick={() => void openProjectFile(activeRule.fileId)}
-          >
-            <BookTextIcon />
-            {roomy && <span className="@max-[30rem]:sr-only">Rules</span>}
-          </Button>
-        )}
-        {roomy && (
-          <span className="text-faint-foreground hidden items-center gap-1 px-1 text-[11px] @min-[34rem]:pointer-fine:flex">
-            <Kbd>↵</Kbd>
-            send
-            <KbdGroup className="ml-1.5">
-              <Kbd>⇧</Kbd>
+        <div className="flex items-center gap-1 px-2 pb-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Add context"
+                className="text-muted-foreground hover:text-foreground rounded-full"
+              >
+                <PlusIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              side="top"
+              className="w-56"
+              onCloseAutoFocus={(event) => event.preventDefault()}
+            >
+              <DropdownMenuItem onSelect={() => openMention()}>
+                <AtSignIcon />
+                Files and folders
+                <DropdownMenuShortcut>@</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
+                <ImageIcon />
+                Images
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPT_IMAGES}
+            multiple
+            hidden
+            onChange={(event) => {
+              images.add([...(event.target.files ?? [])]);
+              event.target.value = "";
+            }}
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Mode: ${currentMode.label}`}
+                title={`${currentMode.hint} (⌘. to switch)`}
+                className="bg-muted/70 hover:bg-muted text-foreground h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
+              >
+                {MODE_ICONS[mode]}
+                {currentMode.label}
+                <ChevronDownIcon className="text-muted-foreground -mr-0.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              side="top"
+              className="w-60"
+              onCloseAutoFocus={(event) => event.preventDefault()}
+            >
+              {AGENT_MODES.map((option) => (
+                <DropdownMenuItem
+                  key={option.value}
+                  onSelect={() => setMode(option.value)}
+                  className="items-start py-2"
+                >
+                  <span className="mt-0.5">{MODE_ICONS[option.value]}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span>{option.label}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {option.hint}
+                    </span>
+                  </span>
+                  {option.value === mode && (
+                    <CheckIcon className="mt-0.5" aria-label="Selected" />
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="min-w-0 flex-1">
+            <ModelPicker
+              purpose="chat"
+              value={modelRef}
+              onChange={onModelChange}
+              plain
+            />
+          </div>
+          {activeRule && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Project rules active: ${rules.map((rule) => rule.path).join(", ")}. Open ${activeRule.path}`}
+              title={`Agent follows ${rules.map((rule) => rule.path).join(" and ")}`}
+              className="text-faint-foreground hover:text-foreground rounded-full max-[22rem]:hidden"
+              onClick={() => void openProjectFile(activeRule.fileId)}
+            >
+              <BookTextIcon />
+            </Button>
+          )}
+          {roomy && !running && (
+            <span className="text-faint-foreground hidden items-center gap-1 px-1 text-[11px] @min-[40rem]:pointer-fine:flex">
               <Kbd>↵</Kbd>
-            </KbdGroup>
-            new line
-          </span>
-        )}
-        {running && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon-sm"
-            aria-label="Stop reply"
-            onClick={onStop}
-          >
-            <SquareIcon className="size-3 fill-current" />
-          </Button>
-        )}
-        {(!running || text) && (
-          <Button
-            type="submit"
-            size="icon-sm"
-            aria-label="Send message"
-            disabled={!canSend}
-          >
-            <ArrowUpIcon />
-          </Button>
-        )}
-      </div>
-    </form>
+              send
+              <KbdGroup className="ml-1.5">
+                <Kbd>⇧</Kbd>
+                <Kbd>↵</Kbd>
+              </KbdGroup>
+              new line
+            </span>
+          )}
+          {running && text && (
+            <Button
+              type="submit"
+              variant="secondary"
+              aria-label="Queue message"
+              title="Queue: sends when Flint finishes"
+              disabled={!canSend}
+              className={roundButton}
+            >
+              <ArrowUpIcon />
+            </Button>
+          )}
+          {running ? (
+            <Button
+              type="button"
+              aria-label="Stop"
+              title="Stop the agent"
+              onClick={onStop}
+              className={roundButton}
+            >
+              <SquareIcon className="!size-3 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              aria-label="Send message"
+              disabled={!canSend}
+              className={cn(roundButton, "disabled:opacity-35")}
+            >
+              <ArrowUpIcon />
+            </Button>
+          )}
+        </div>
+      </form>
+    </div>
   );
 };

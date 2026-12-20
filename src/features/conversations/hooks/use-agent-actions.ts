@@ -47,5 +47,11 @@ export const useAgentActions = () => {
     [],
   );
 
-  return { sendMessage, retryMessage, cancelProject };
+  const answerQuestions = useCallback(
+    (input: { messageId: Id<"messages">; answers: (string | null)[] }) =>
+      postJson<{ ok: true }>("/api/messages/answer", input),
+    [],
+  );
+
+  return { sendMessage, retryMessage, cancelProject, answerQuestions };
 };

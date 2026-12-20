@@ -30,9 +30,12 @@ const ROW_LIMIT = 1500;
 export const DiffView = ({
   checkpointId,
   onOpenInEditor,
+  bare = false,
 }: {
   checkpointId: Id<"checkpoints">;
   onOpenInEditor?: () => void;
+  /** Lines only, without the path header (e.g. inline in the chat). */
+  bare?: boolean;
 }) => {
   const diff = useQuery(api.checkpoints.getDiff, { checkpointId });
   const [showAll, setShowAll] = useState(false);
@@ -60,7 +63,10 @@ export const DiffView = ({
       aria-label={`Diff of ${diff.path}`}
       className="flex min-h-0 flex-col"
     >
-      <header className="bg-sidebar sticky top-0 z-10 flex h-9 shrink-0 items-center gap-2 border-b px-3">
+      <header
+        hidden={bare}
+        className="bg-sidebar sticky top-0 z-10 flex h-9 shrink-0 items-center gap-2 border-b px-3"
+      >
         <span
           className="min-w-0 flex-1 truncate font-mono text-xs"
           title={diff.path}

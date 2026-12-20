@@ -2,6 +2,7 @@
 
 import {
   CheckIcon,
+  ChevronDownIcon,
   ChevronsUpDownIcon,
   EyeIcon,
   KeyRoundIcon,
@@ -43,6 +44,8 @@ interface ModelPickerProps {
   onChange: (modelRef: string) => void;
   /** Slim trigger for toolbars and the status bar. */
   compact?: boolean;
+  /** The model name as quiet text with a chevron, e.g. in the composer. */
+  plain?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -67,6 +70,7 @@ export const ModelPicker = ({
   value,
   onChange,
   compact = false,
+  plain = false,
   disabled,
   className,
 }: ModelPickerProps) => {
@@ -100,34 +104,40 @@ export const ModelPicker = ({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant={compact ? "ghost" : "outline"}
-          size={compact ? "sm" : "default"}
+          variant={compact || plain ? "ghost" : "outline"}
+          size={compact || plain ? "sm" : "default"}
           role="combobox"
           aria-expanded={open}
           aria-label={`${PURPOSE_LABEL[purpose]}: ${label}`}
           disabled={disabled}
           className={cn(
             "justify-between gap-2 font-normal",
-            compact
-              ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
-              : "h-9 w-full px-3 text-[13px]",
+            plain
+              ? "text-muted-foreground hover:text-foreground h-7 max-w-full min-w-0 gap-1 rounded-full px-2 text-[12.5px] pointer-coarse:h-10"
+              : compact
+                ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
+                : "h-9 w-full px-3 text-[13px]",
             className,
           )}
         >
           <span className="flex min-w-0 items-baseline gap-2">
-            {!compact && providerLabel && (
+            {!compact && !plain && providerLabel && (
               <span className="text-muted-foreground shrink-0">
                 {providerLabel}
               </span>
             )}
             <span className="truncate">{label}</span>
           </span>
-          <ChevronsUpDownIcon
-            className={cn(
-              "shrink-0 stroke-[1.5] opacity-60",
-              compact ? "size-3" : "size-3.5",
-            )}
-          />
+          {plain ? (
+            <ChevronDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-70" />
+          ) : (
+            <ChevronsUpDownIcon
+              className={cn(
+                "shrink-0 stroke-[1.5] opacity-60",
+                compact ? "size-3" : "size-3.5",
+              )}
+            />
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent
