@@ -101,6 +101,10 @@ const syncPeers = (fileId: Id<"files">, update: ViewUpdate) => {
 /** The view whose cursor the status bar shows (the last one focused). */
 let cursorOwner: EditorView | null = null;
 
+/** CRLF for a file written with CRLF throughout, else LF. */
+const lineBreakOf = (text: string) =>
+  text.includes("\r\n") && !/(^|[^\r])\n/.test(text) ? "\r\n" : "\n";
+
 export const CodeEditor = ({
   group,
   fileId,
@@ -117,6 +121,7 @@ export const CodeEditor = ({
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
   const { autocompleteDelay } = preferences;
+  const lineBreakRef = useRef("\n");
   const compartments = useRef({
     language: new Compartment(),
     ai: new Compartment(),
@@ -149,10 +154,12 @@ export const CodeEditor = ({
       });
     };
 
+    const doc = getPendingContent(fileId) ?? value;
+    lineBreakRef.current = lineBreakOf(doc);
     const view = new EditorView({
       parent,
       state: EditorState.create({
-        doc: getPendingContent(fileId) ?? value,
+        doc,
         extensions: [
           themeExtensions(),
           preferencesCompartment.of(editorPreferences(preferences)),
@@ -170,7 +177,11 @@ export const CodeEditor = ({
               (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
             );
             if (!isLocalEdit) return;
-            onChangeRef.current(update.state.doc.toString());
+            const { doc } = update.state;
+            // Saved with the file's own line breaks (the editor uses LF).
+            onChangeRef.current(
+              doc.sliceString(0, doc.length, lineBreakRef.current),
+            );
             syncPeers(fileId, update);
           }),
         ],
@@ -230,10 +241,11 @@ export const CodeEditor = ({
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !canSyncRemote) return;
-    const current = view.state.doc.toString();
-    if (current === value) return;
+    const { doc } = view.state;
+    lineBreakRef.current = lineBreakOf(value);
+    if (doc.sliceString(0, doc.length, lineBreakRef.current) === value) return;
     view.dispatch({
-      changes: { from: 0, to: current.length, insert: value },
+      changes: { from: 0, to: doc.length, insert: value },
       selection: {
         anchor: Math.min(view.state.selection.main.anchor, value.length),
       },
