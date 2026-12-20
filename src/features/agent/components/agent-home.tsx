@@ -4,6 +4,10 @@ import { useQuery } from "convex/react";
 import {
   CheckIcon,
   ChevronDownIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleDotIcon,
+  EllipsisIcon,
   LayoutGridIcon,
   ListIcon,
   PlusIcon,
@@ -32,12 +36,13 @@ import { agentHref } from "../lib/routes";
 import {
   COLUMNS,
   useIsUnread,
+  useSeenThreads,
   useThreadBoard,
   type BoardThread,
 } from "../lib/thread-state";
 import { useAgentUiStore, type BoardLayout } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
-import { StateLine, StatusGlyph, UnreadDot } from "./thread-status";
+import { StateLine, StatusGlyph } from "./thread-status";
 
 type ColumnId = (typeof COLUMNS)[number]["id"];
 
@@ -113,32 +118,44 @@ const Card = ({
     <li>
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
-        className="bg-card edge-paper hover:bg-muted/70 focus-visible:outline-ring flex flex-col gap-1.5 rounded-lg p-3 transition-colors duration-(--duration-fast) focus-visible:outline-2"
+        className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklch,var(--card)_60%,var(--muted))]"
       >
-        <span className="text-faint-foreground flex items-center gap-1.5 text-[11.5px]">
-          <StatusGlyph state={thread.state} template={project?.template} />
-          <span className="truncate">{project?.name ?? "Project"}</span>
+        <span className="text-faint-foreground truncate pr-4 text-[11.5px] leading-4">
+          {project?.name ?? "Project"}
         </span>
-        <span className="line-clamp-2 text-[13.5px] leading-snug font-medium">
+        <span
+          className={cn(
+            "line-clamp-2 pr-3 text-[13.5px] leading-snug font-medium",
+            unread ? "text-foreground" : "text-foreground/90",
+          )}
+        >
           {thread.title}
         </span>
-        <span className="text-faint-foreground flex min-w-0 items-center gap-2 pt-0.5 text-[12px]">
+        <span className="text-muted-foreground mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-[12px]">
+          <StatusGlyph state={thread.state} />
           <span className="flex min-w-0 flex-1 items-center">
             <StateLine
               threadId={thread._id}
               state={thread.state}
               activity={thread.state === "working" ? thread.activity : null}
-              summary={thread.summary}
+              summary={thread.state === "done" ? "Done" : thread.summary}
             />
           </span>
-          <UnreadDot unread={unread} />
           <time
             dateTime={new Date(thread.updatedAt).toISOString()}
-            className="shrink-0 font-mono text-[11px] tabular-nums"
+            className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
           >
             {shortRelativeTime(thread.updatedAt, now)}
           </time>
         </span>
+        {unread && (
+          <span
+            className="bg-foreground absolute top-3.5 right-3 size-1.5 rounded-full"
+            title="Unread"
+          >
+            <span className="sr-only">Unread</span>
+          </span>
+        )}
       </Link>
     </li>
   );
@@ -160,7 +177,7 @@ const ListRow = ({
         href={agentHref(thread.projectId, { thread: thread._id })}
         className="hover:bg-muted/60 focus-visible:outline-ring flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
-        <StatusGlyph state={thread.state} template={project?.template} />
+        <StatusGlyph state={thread.state} unread={unread} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
           <span className="min-w-0 truncate font-medium sm:flex-1">
             {thread.title}
@@ -178,7 +195,6 @@ const ListRow = ({
             />
           </span>
         </span>
-        <UnreadDot unread={unread} />
         <time
           dateTime={new Date(thread.updatedAt).toISOString()}
           className="text-faint-foreground w-9 shrink-0 text-right font-mono text-[11px] tabular-nums"
@@ -190,25 +206,94 @@ const ListRow = ({
   );
 };
 
-const Column = ({
+const LANE_ICONS: Record<ColumnId, ReactNode> = {
+  running: <CircleDashedIcon aria-hidden />,
+  review: <CircleDotIcon aria-hidden />,
+  done: <CircleCheckIcon aria-hidden />,
+};
+
+const LANE_EMPTY: Record<ColumnId, string> = {
+  running: "Nothing running",
+  review: "Nothing waiting for review",
+  done: "Nothing done yet",
+};
+
+/**
+ * One board lane: a quiet rounded surface with its own scroll, a header with
+ * the lane's icon, count and ⋯ menu, then its cards.
+ */
+const Lane = ({
+  id,
   label,
-  count,
+  threads,
+  solo,
+  onSolo,
   children,
 }: {
+  id: ColumnId;
   label: string;
-  count: number;
+  threads: BoardThread[];
+  /** The board shows only this lane. */
+  solo: boolean;
+  onSolo: (solo: boolean) => void;
   children: ReactNode;
-}) => (
-  <section aria-label={label} className="flex min-w-0 flex-col gap-2">
-    <h2 className="flex h-7 items-center gap-2 px-1 text-[13px] font-medium">
-      {label}
-      <span className="text-faint-foreground font-mono text-[12px] tabular-nums">
-        {count}
-      </span>
-    </h2>
-    {children}
-  </section>
-);
+}) => {
+  const markSeen = useSeenThreads((store) => store.markSeen);
+  return (
+    <section
+      aria-label={label}
+      className="bg-sidebar flex min-h-0 min-w-0 flex-col rounded-xl md:max-h-full"
+    >
+      <header className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3">
+        <span className="text-muted-foreground flex size-4 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.75]">
+          {LANE_ICONS[id]}
+        </span>
+        <h2 className="text-[13px] font-medium">{label}</h2>
+        <span className="text-faint-foreground font-mono text-[12px] tabular-nums">
+          {threads.length}
+        </span>
+        <span className="flex-1" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`${label} options`}
+              className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted size-7"
+            >
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onSelect={() => onSolo(!solo)}>
+              {solo ? "Show all lanes" : `Show only ${label.toLowerCase()}`}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={threads.length === 0}
+              onSelect={() =>
+                threads.forEach((thread) =>
+                  markSeen(thread._id, thread.updatedAt),
+                )
+              }
+            >
+              Mark all as read
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        {threads.length === 0 ? (
+          <p className="text-faint-foreground flex h-24 items-center justify-center text-[12.5px]">
+            {LANE_EMPTY[id]}
+          </p>
+        ) : (
+          children
+        )}
+      </div>
+    </section>
+  );
+};
 
 /**
  * `/agent`: every thread across projects as a Board (Running · Waiting for
@@ -254,7 +339,7 @@ export const AgentHome = () => {
 
   return (
     <>
-      <AgentHeader project={null} title="All threads">
+      <AgentHeader project={null} title="Threads">
         <SegmentedControl<BoardLayout>
           label="View"
           className="max-sm:[&_[data-slot=segment-label]]:sr-only"
@@ -263,8 +348,18 @@ export const AgentHome = () => {
           onChange={setLayout}
         />
       </AgentHeader>
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3 pt-4 pb-10 sm:px-6">
+      <main
+        className={cn(
+          "flex min-h-0 flex-1 flex-col overflow-y-auto",
+          layout === "board" && "md:overflow-hidden",
+        )}
+      >
+        <div
+          className={cn(
+            "mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pt-3 sm:px-6",
+            layout === "board" ? "pb-4 md:min-h-0 md:flex-1" : "pb-10",
+          )}
+        >
           <div className="flex flex-wrap items-center gap-2">
             <FilterPill
               label="Status"
@@ -339,35 +434,32 @@ export const AgentHome = () => {
           ) : layout === "board" ? (
             <div
               className={cn(
-                "grid items-start gap-4",
+                "grid gap-3 md:min-h-0 md:flex-1",
                 columns.length === 3 && "md:grid-cols-3",
               )}
             >
               {columns.map((column) => {
                 const items = threads.filter((t) => columnOf(t) === column.id);
                 return (
-                  <Column
+                  <Lane
                     key={column.id}
+                    id={column.id}
                     label={column.label}
-                    count={items.length}
+                    threads={items}
+                    solo={status === column.id}
+                    onSolo={(solo) => setStatus(solo ? column.id : "all")}
                   >
-                    {items.length === 0 ? (
-                      <p className="text-faint-foreground rounded-lg border border-dashed px-3 py-6 text-center text-[12.5px]">
-                        Nothing here
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {items.map((thread) => (
-                          <Card
-                            key={thread._id}
-                            thread={thread}
-                            project={projectsById.get(thread.projectId)}
-                            now={now}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </Column>
+                    <ul className="flex flex-col gap-2">
+                      {items.map((thread) => (
+                        <Card
+                          key={thread._id}
+                          thread={thread}
+                          project={projectsById.get(thread.projectId)}
+                          now={now}
+                        />
+                      ))}
+                    </ul>
+                  </Lane>
                 );
               })}
             </div>

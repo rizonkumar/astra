@@ -8,6 +8,7 @@ import {
   FolderOpenIcon,
   GitBranchIcon,
   LayoutGridIcon,
+  ListFilterIcon,
   PanelLeftCloseIcon,
   PlusIcon,
   SearchIcon,
@@ -20,6 +21,14 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -48,7 +57,7 @@ import {
   type SidebarGrouping,
 } from "../store/use-agent-ui-store";
 import { SidebarUserRow } from "./sidebar-user-row";
-import { StateLine, StatusGlyph, UnreadDot } from "./thread-status";
+import { StateLine, StatusGlyph } from "./thread-status";
 
 const THREADS_PER_PROJECT = 6;
 const SEARCH_PAGE = 100;
@@ -77,7 +86,7 @@ const NavRow = ({
 }) => {
   const className = cn(
     rowBase,
-    "h-8 w-full gap-2.5 px-2 text-left text-[13.5px] pointer-coarse:h-10 [&_svg.lucide]:size-4",
+    "group/nav h-8 w-full gap-2.5 px-2 text-left text-[13.5px] pointer-coarse:h-10 [&_svg.lucide]:size-4",
     active ? rowActive : rowIdle,
   );
   const body = (
@@ -132,24 +141,23 @@ const TimeThreadRow = ({
         onClick={onNavigate}
         className={cn(
           rowBase,
-          "items-start gap-2.5 px-2 py-1.5",
+          "h-11 items-start gap-2.5 px-2 py-1 pointer-coarse:h-12",
           active ? rowActive : rowIdle,
         )}
       >
-        <span className="pt-0.5">
-          <StatusGlyph state={thread.state} template={project?.template} />
+        <span className="flex h-[18px] items-center">
+          <StatusGlyph state={thread.state} unread={unread} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span
               className={cn(
-                "min-w-0 flex-1 truncate text-[13px]",
-                (active || unread) && "text-foreground",
+                "min-w-0 flex-1 truncate text-[13px] leading-[18px] font-medium",
+                active || unread ? "text-foreground" : "text-foreground/85",
               )}
             >
               {thread.title}
             </span>
-            <UnreadDot unread={unread} />
             <time
               dateTime={new Date(thread.updatedAt).toISOString()}
               className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
@@ -157,7 +165,7 @@ const TimeThreadRow = ({
               {shortRelativeTime(thread.updatedAt, now)}
             </time>
           </span>
-          <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]">
+          <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4">
             <span className="max-w-[45%] shrink-0 truncate">
               {project?.name ?? "Project"}
             </span>
@@ -317,14 +325,13 @@ const ProjectThreadRow = ({
           unread && !active && "text-foreground",
         )}
       >
-        <StatusGlyph state={state} dotOnly />
+        <StatusGlyph state={state} unread={unread} />
         <span className="min-w-0 flex-1 truncate">
           {thread.title}
           {showProject && (
             <span className="text-faint-foreground"> · {showProject}</span>
           )}
         </span>
-        <UnreadDot unread={unread} />
         <time
           dateTime={new Date(thread.updatedAt).toISOString()}
           className="text-faint-foreground shrink-0 text-right font-mono text-[11px] tabular-nums"
@@ -530,37 +537,44 @@ const GROUPINGS: { value: SidebarGrouping; label: string }[] = [
   { value: "time", label: "By time" },
 ];
 
-/** Two-way "By project | By time" switch; the active option is a raised pill. */
-const GroupingSwitch = () => {
+/** A small icon button next to "Threads" that picks how threads group. */
+const GroupingMenu = () => {
   const grouping = useAgentUiStore((s) => s.sidebarGrouping);
   const setGrouping = useAgentUiStore((s) => s.setSidebarGrouping);
   return (
-    <div
-      role="radiogroup"
-      aria-label="Group threads"
-      className="bg-muted/70 flex h-6 items-stretch rounded-md p-0.5"
-    >
-      {GROUPINGS.map((option) => {
-        const selected = option.value === grouping;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => setGrouping(option.value)}
-            className={cn(
-              "focus-visible:outline-ring rounded-sm px-1.5 text-[11px] transition-colors duration-(--duration-fast) focus-visible:outline-2",
-              selected
-                ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Group threads"
+              className="text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground size-6 [&_svg]:size-3.5"
+            >
+              <ListFilterIcon />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Group threads</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuLabel className="text-faint-foreground text-[11.5px] font-medium">
+          Group threads
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={grouping}
+          onValueChange={(value) => setGrouping(value as SidebarGrouping)}
+        >
+          {GROUPINGS.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
+              {option.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
@@ -672,7 +686,7 @@ export const AgentSidebar = ({
           active={Boolean(activeProjectId && !activeThreadId)}
           onClick={onNavigate}
           trailing={
-            <KbdGroup className="hidden opacity-70 pointer-fine:inline-flex">
+            <KbdGroup className="hidden opacity-0 transition-opacity duration-(--duration-fast) group-hover/nav:opacity-70 group-focus-visible/nav:opacity-70 pointer-fine:inline-flex">
               <Kbd>⌘</Kbd>
               <Kbd>⇧</Kbd>
               <Kbd>O</Kbd>
@@ -733,11 +747,12 @@ export const AgentSidebar = ({
         />
       </nav>
 
-      <div className="flex shrink-0 items-center gap-2 px-4 pb-1">
-        <span className="text-faint-foreground flex-1 text-[11.5px] font-medium">
-          {query ? "Results" : grouping === "project" ? "Projects" : "Threads"}
+      <div className="flex h-7 shrink-0 items-center gap-1 pr-3 pl-4">
+        <span className="text-faint-foreground text-[11.5px] font-medium">
+          {query ? "Results" : "Threads"}
         </span>
-        {!query && <GroupingSwitch />}
+        <span className="flex-1" />
+        {!query && <GroupingMenu />}
       </div>
 
       <div

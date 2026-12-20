@@ -2,8 +2,14 @@
 
 import { useQuery } from "convex/react";
 
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  CircleHelpIcon,
+  CircleMinusIcon,
+} from "lucide-react";
+
 import { Spinner } from "@/components/ui/spinner";
-import { StackMark } from "@/features/templates/components/stack-mark";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -31,50 +37,60 @@ export const DiffStat = ({
   );
 };
 
+const GLYPH_LABEL: Record<ThreadState, string> = {
+  working: "Working",
+  needs_you: "Needs you",
+  review: "Ready for review",
+  done: "Done",
+  failed: "Failed",
+  stopped: "Stopped",
+};
+
 /**
- * Leading glyph of a thread row: a spinner while the agent works, otherwise
- * the project's stack mark (or a small state dot where the project is
- * already shown, e.g. under its folder).
+ * Leading glyph of a thread row, by state: a spinner while the agent works,
+ * a filled dot when a result waits to be read or reviewed, a check when
+ * done, "!" when it failed, "?" when it needs the user, a dash when stopped.
  */
 export const StatusGlyph = ({
   state,
-  template,
-  dotOnly,
+  unread = false,
+  className,
 }: {
   state: ThreadState | undefined;
-  template?: string;
-  dotOnly?: boolean;
+  unread?: boolean;
+  className?: string;
 }) => {
+  const box = cn(
+    "flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.75]",
+    className,
+  );
+  const label = state ? GLYPH_LABEL[state] : undefined;
   if (state === "working") {
     return (
-      <span className="flex size-4 shrink-0 items-center justify-center">
-        <Spinner
-          aria-label="Working"
-          className="text-muted-foreground size-3.5"
-        />
+      <span className={box}>
+        <Spinner aria-label="Working" className="text-muted-foreground" />
       </span>
     );
   }
-  if (dotOnly) {
-    return (
-      <span className="flex size-4 shrink-0 items-center justify-center">
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 rounded-full",
-            state === "failed"
-              ? "bg-destructive"
-              : state === "needs_you"
-                ? "bg-warning"
-                : "bg-faint-foreground/50",
-          )}
-        />
-      </span>
+  const glyph =
+    state === "failed" ? (
+      <CircleAlertIcon className="text-destructive" />
+    ) : state === "needs_you" ? (
+      <CircleHelpIcon className="text-warning" />
+    ) : state === "review" || unread ? (
+      <span className="bg-foreground size-2 rounded-full" />
+    ) : state === "stopped" ? (
+      <CircleMinusIcon className="text-faint-foreground" />
+    ) : (
+      <CheckIcon className="text-faint-foreground" />
     );
-  }
   return (
-    <span className="flex size-4 shrink-0 items-center justify-center">
-      <StackMark template={template} className="size-3.5" />
+    <span
+      className={box}
+      role="img"
+      aria-label={unread ? `${label}, unread` : label}
+    >
+      {glyph}
     </span>
   );
 };
@@ -114,14 +130,3 @@ export const StateLine = ({
       return <span className="truncate">{summary || STATE_LABEL[state]}</span>;
   }
 };
-
-/** Small dot for threads that finished since the user last opened them. */
-export const UnreadDot = ({ unread }: { unread: boolean }) =>
-  unread ? (
-    <span
-      className="bg-foreground size-1.5 shrink-0 rounded-full"
-      title="Unread"
-    >
-      <span className="sr-only">Unread</span>
-    </span>
-  ) : null;
