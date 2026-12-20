@@ -17,7 +17,7 @@ import {
   type ActionContext,
 } from "../actions";
 import { useWorkbenchStore } from "../store/use-workbench-store";
-import { KeybindingKbd } from "./keybinding-kbd";
+import { CommandKbd } from "./keybinding-kbd";
 import {
   useCloseOverlay,
   WorkbenchCommand,
@@ -58,12 +58,7 @@ const PaletteContent = ({ context }: { context: ActionContext }) => {
                 onSelect={() => close(() => runAction(action, context))}
               >
                 <span className="truncate">{action.label}</span>
-                {action.keybinding && (
-                  <KeybindingKbd
-                    binding={action.keybinding}
-                    className="ml-auto"
-                  />
-                )}
+                <CommandKbd id={action.id} className="ml-auto" />
               </CommandItem>
             ))}
           </CommandGroup>

@@ -30,8 +30,7 @@ import { ActivityBar } from "@/features/workbench/components/activity-bar";
 import { Workbench } from "@/features/workbench/components/workbench";
 import { WorkbenchSidebar } from "@/features/workbench/components/workbench-sidebar";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
-import { formatKeybinding } from "@/features/workbench/keybindings";
-import { useModifierKey } from "@/hooks/use-modifier-key";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -146,11 +145,8 @@ const WorkspaceSkeleton = () => (
 );
 
 /** Tooltip text for a registry action's key, e.g. "⌘B" / "Ctrl+B". */
-const useShortcutLabel = (id: Parameters<typeof getAction>[0]) => {
-  const apple = useModifierKey() === "⌘";
-  const { keybinding } = getAction(id);
-  return keybinding && formatKeybinding(keybinding, apple);
-};
+const useShortcutLabel = (id: Parameters<typeof getAction>[0]) =>
+  useShortcutText(id);
 
 /**
  * Code / Preview switch plus the zen and agent toggles. They sit at the right

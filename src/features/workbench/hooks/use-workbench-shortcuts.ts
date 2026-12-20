@@ -1,66 +1,88 @@
 import { useEffect } from "react";
 
 import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
-
-import { ACTIONS, runAction, type ActionContext } from "../actions";
 import {
-  codeFor,
   isApplePlatform,
   matchesKeybinding,
+  matchesThen,
   usesCommandModifier,
-} from "../keybindings";
+  type Keybinding,
+} from "@/features/keybindings/core";
+import {
+  CHORD_TIMEOUT_MS,
+  matchesCommand,
+} from "@/features/keybindings/use-shortcuts";
+import { getKeybinding, isRecordingKeys } from "@/features/keybindings/store";
 
-const BOUND_ACTIONS = ACTIONS.filter(
-  (action) => action.keybinding && action.run && !action.keyHandledElsewhere,
+import {
+  ACTIONS,
+  runAction,
+  type ActionContext,
+  type WorkbenchAction,
+} from "../actions";
+
+const DISPATCHED = ACTIONS.filter(
+  (action) => action.run && !action.keyHandledElsewhere,
 );
-const SINGLE_KEY = BOUND_ACTIONS.filter((action) => !action.keybinding?.then);
-const CHORDS = BOUND_ACTIONS.filter((action) => action.keybinding?.then);
-
-/** How long the second key of a chord (⌘K Z) is waited for. */
-const CHORD_TIMEOUT_MS = 1_500;
 
 const isTextField = (element: Element) =>
   element.matches("input, textarea, select, [contenteditable='true']");
 
-const hasModifier = (event: KeyboardEvent) =>
-  event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+/** Actions with their binding in effect now (the user's, else the default). */
+const boundActions = () =>
+  DISPATCHED.flatMap((action) => {
+    const binding = getKeybinding(action.id);
+    return binding ? [[action, binding] as [WorkbenchAction, Keybinding]] : [];
+  });
 
 /**
- * Dispatches every registry keybinding; one capture-phase listener for the IDE.
- * Chords start on their first key only when nothing else wants it (⌘K over an
- * editor selection stays quick edit).
+ * Dispatches every workbench keybinding; one capture-phase listener for the
+ * IDE. Bindings come from the keybinding registry, so custom keys apply at
+ * once. Chords start on their first key only when nothing else wants it
+ * (quick edit's key over an editor selection stays quick edit).
  */
 export const useWorkbenchShortcuts = (context: ActionContext) => {
   useEffect(() => {
     const apple = isApplePlatform();
-    let chord: { actions: typeof CHORDS; expires: number } | null = null;
+    let chord: {
+      actions: [WorkbenchAction, Keybinding][];
+      expires: number;
+    } | null = null;
 
     const finishChord = (event: KeyboardEvent) => {
       const pending = chord;
       chord = null;
-      if (!pending || Date.now() > pending.expires || hasModifier(event)) {
-        return false;
-      }
-      const action = pending.actions.find(
-        ({ keybinding }) =>
-          keybinding?.then && event.code === codeFor(keybinding.then),
+      if (!pending || Date.now() > pending.expires) return false;
+      const match = pending.actions.find(([, binding]) =>
+        matchesThen(event, binding, apple),
       );
-      if (!action) return false;
+      if (!match) return false;
       event.preventDefault();
       event.stopPropagation();
-      runAction(action, context);
+      runAction(match[0], context);
       return true;
     };
 
-    const startChord = (event: KeyboardEvent, target: Element | null) => {
-      const actions = CHORDS.filter(
-        ({ keybinding }) =>
-          keybinding && matchesKeybinding(event, keybinding, apple),
+    const startChord = (
+      event: KeyboardEvent,
+      target: Element | null,
+      bound: [WorkbenchAction, Keybinding][],
+    ) => {
+      const actions = bound.filter(
+        ([, binding]) =>
+          binding.then && matchesKeybinding(event, binding, apple),
       );
       if (actions.length === 0) return false;
       const inEditor = Boolean(target?.closest(".cm-editor"));
       const editorSelection = getActiveEditorView()?.state.selection.main;
-      if (inEditor && editorSelection && !editorSelection.empty) return false;
+      if (
+        inEditor &&
+        editorSelection &&
+        !editorSelection.empty &&
+        matchesCommand(event, "editor.quickEdit", apple)
+      ) {
+        return false;
+      }
       if (target && !inEditor && isTextField(target)) return false;
       event.preventDefault();
       chord = { actions, expires: Date.now() + CHORD_TIMEOUT_MS };
@@ -69,26 +91,27 @@ export const useWorkbenchShortcuts = (context: ActionContext) => {
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (["Meta", "Control", "Shift", "Alt"].includes(event.key)) return;
+      if (isRecordingKeys()) return;
       if (finishChord(event)) return;
 
       const target = event.target instanceof Element ? event.target : null;
-      if (startChord(event, target)) return;
+      const bound = boundActions();
+      if (startChord(event, target, bound)) return;
 
-      const action = SINGLE_KEY.find(
-        ({ keybinding }) =>
-          keybinding && matchesKeybinding(event, keybinding, apple),
+      const match = bound.find(
+        ([, binding]) =>
+          !binding.then && matchesKeybinding(event, binding, apple),
       );
-      if (!action?.keybinding) return;
+      if (!match) return;
+      const [action, binding] = match;
 
       const inEditor = Boolean(target?.closest(".cm-editor"));
       if (action.outsideEditorOnly && inEditor) return;
-      if (
-        !usesCommandModifier(action.keybinding) &&
-        target &&
-        !inEditor &&
-        isTextField(target)
-      ) {
-        return;
+      // Keys without ⌘/Ctrl type text: never in fields, and in the code
+      // editor only with ⌥ (⌥W, ⌥Z), so a plain-letter binding can't eat typing.
+      if (!usesCommandModifier(binding)) {
+        if (inEditor && !binding.alt) return;
+        if (target && !inEditor && isTextField(target)) return;
       }
 
       event.preventDefault();

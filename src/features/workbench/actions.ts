@@ -26,7 +26,7 @@ import {
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { Keybinding } from "./keybindings";
+import type { Keybinding } from "@/features/keybindings/core";
 import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
 import {
   useWorkbenchStore,
@@ -363,7 +363,7 @@ const ACTION_LIST = [
     id: "view.zen",
     label: "Toggle zen mode",
     category: "View",
-    keybinding: { key: "K", mod: true, then: "Z" },
+    keybinding: { key: "K", mod: true, then: { key: "Z" } },
     keywords: ["focus", "distraction free", "fullscreen"],
     isEnabled: ({ isDesktop }) => isDesktop,
     run: () => {
@@ -542,7 +542,7 @@ const ACTION_LIST = [
     id: "theme.pick",
     label: "Preferences: Color Theme",
     category: "Theme",
-    keybinding: { key: "K", mod: true, then: "T" },
+    keybinding: { key: "K", mod: true, then: { key: "T" } },
     keywords: ["theme", "colour", "color scheme", "dark", "light"],
     run: () => openThemePicker(),
   },

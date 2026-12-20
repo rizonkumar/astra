@@ -15,12 +15,12 @@ import { useSourceControlSummary } from "@/features/source-control/hooks/use-sou
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { getAction, type ActionId } from "../actions";
+import type { ActionId } from "../actions";
 import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
-import { KeybindingKbd } from "./keybinding-kbd";
+import { CommandKbd } from "./keybinding-kbd";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 
 const MAX_BADGE = 99;
@@ -52,7 +52,6 @@ const ActivityItem = ({
   children,
   ...props
 }: ActivityItemProps) => {
-  const keybinding = action ? getAction(action).keybinding : undefined;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -73,7 +72,7 @@ const ActivityItem = ({
       </TooltipTrigger>
       <TooltipContent side="right">
         {label}
-        {keybinding && <KeybindingKbd binding={keybinding} />}
+        {action && <CommandKbd id={action} />}
       </TooltipContent>
     </Tooltip>
   );

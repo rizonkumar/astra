@@ -16,22 +16,33 @@ import {
   runAction,
   type ActionContext,
 } from "../actions";
-import { KeybindingKbd } from "./keybinding-kbd";
+import {
+  resolveKeybinding,
+  useKeybindingStore,
+} from "@/features/keybindings/store";
+
+import { CommandKbd } from "./keybinding-kbd";
 import {
   useCloseOverlay,
   WorkbenchCommand,
   WorkbenchDialog,
 } from "./workbench-dialog";
 
-const SHORTCUT_GROUPS = ACTION_CATEGORIES.map((category) => ({
-  category,
-  actions: ACTIONS.filter(
-    (action) => action.category === category && action.keybinding,
-  ),
-})).filter((group) => group.actions.length > 0);
-
 const ShortcutsContent = ({ context }: { context: ActionContext }) => {
   const close = useCloseOverlay();
+  const overrides = useKeybindingStore((state) => state.overrides);
+  const groups = useMemo(
+    () =>
+      ACTION_CATEGORIES.map((category) => ({
+        category,
+        actions: ACTIONS.filter(
+          (action) =>
+            action.category === category &&
+            resolveKeybinding(action.id, overrides),
+        ),
+      })).filter((group) => group.actions.length > 0),
+    [overrides],
+  );
   const enabled = useMemo(
     () =>
       new Set(
@@ -51,7 +62,7 @@ const ShortcutsContent = ({ context }: { context: ActionContext }) => {
       />
       <CommandList>
         <CommandEmpty>No matching shortcuts.</CommandEmpty>
-        {SHORTCUT_GROUPS.map(({ category, actions }) => (
+        {groups.map(({ category, actions }) => (
           <CommandGroup key={category} heading={category}>
             {actions.map((action) => (
               <CommandItem
@@ -66,12 +77,10 @@ const ShortcutsContent = ({ context }: { context: ActionContext }) => {
                 {action.keyHandledElsewhere && action.category === "Editor" && (
                   <span className="label-micro">in editor</span>
                 )}
-                {action.keybinding && (
-                  <KeybindingKbd
-                    binding={action.keybinding}
-                    className="ml-auto pointer-coarse:inline-flex"
-                  />
-                )}
+                <CommandKbd
+                  id={action.id}
+                  className="ml-auto pointer-coarse:inline-flex"
+                />
               </CommandItem>
             ))}
           </CommandGroup>

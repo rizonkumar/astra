@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { diffLines } from "@/lib/diff";
 
 import { postAi, reportAiError } from "../../lib/ai-request";
@@ -545,11 +546,9 @@ export const openQuickEdit = (view: EditorView, fileName: string) => {
   return true;
 };
 
-const isModK = (event: KeyboardEvent) =>
-  (event.metaKey || event.ctrlKey) &&
-  !event.altKey &&
-  !event.shiftKey &&
-  event.key.toLowerCase() === "k";
+/** Quick edit's key: ⌘K by default, or the user's binding. */
+const isQuickEditKey = (event: KeyboardEvent) =>
+  matchesCommand(event, "editor.quickEdit");
 
 /**
  * ⌘K on a selection → inline instruction → POST /api/quick-edit → the edit is
@@ -561,7 +560,8 @@ export const quickEdit = (fileName: string): Extension => [
   quickEditField,
   EditorView.domEventHandlers({
     keydown(event, view) {
-      if (!isModK(event) || view.state.selection.main.empty) return false;
+      if (!isQuickEditKey(event) || view.state.selection.main.empty)
+        return false;
       event.preventDefault();
       event.stopPropagation();
       return openQuickEdit(view, fileName);

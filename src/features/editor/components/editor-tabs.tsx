@@ -26,9 +26,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction } from "@/features/workbench/actions";
-import { formatKeybinding } from "@/features/workbench/keybindings";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { revealInExplorer } from "@/features/workbench/lib/workspace";
-import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -59,11 +58,8 @@ const copyPath = (path: string) =>
   );
 
 /** "⌘\" style label for a registry action. */
-const useShortcut = (id: Parameters<typeof getAction>[0]) => {
-  const apple = useModifierKey() === "⌘";
-  const { keybinding } = getAction(id);
-  return keybinding && formatKeybinding(keybinding, apple);
-};
+const useShortcut = (id: Parameters<typeof getAction>[0]) =>
+  useShortcutText(id);
 
 const Tab = memo(function Tab({
   fileId,

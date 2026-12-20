@@ -18,7 +18,7 @@ import {
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { getAction, type ActionId } from "@/features/workbench/actions";
-import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -143,11 +143,11 @@ const NoFileOpen = ({
       </p>
     </div>
     <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] pointer-coarse:hidden">
-      {SHORTCUTS.map(({ id, label, keybinding }) => (
+      {SHORTCUTS.map(({ id, label }) => (
         <div key={id} className="contents">
           <dt className="text-muted-foreground text-left">{label}</dt>
           <dd className="justify-self-end">
-            {keybinding && <KeybindingKbd binding={keybinding} />}
+            <CommandKbd id={id} />
           </dd>
         </div>
       ))}

@@ -17,6 +17,7 @@ import {
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
+import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
 import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
 import { useColorScheme } from "@/lib/appearance/runtime";
 
@@ -115,6 +116,7 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
 export const Providers = ({ children }: { children: React.ReactNode }) => (
   <TooltipProvider delayDuration={300}>
     <AppearanceController />
+    <KeybindingsController />
     <AppContent>{children}</AppContent>
     <ThemeQuickPick />
   </TooltipProvider>

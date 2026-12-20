@@ -41,11 +41,9 @@ import {
   getSharedRuntime,
   retainSharedRuntime,
 } from "@/features/preview/lib/shared-runtime";
-import { getAction } from "@/features/workbench/actions";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
-import { formatKeybinding } from "@/features/workbench/keybindings";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { openFileAt } from "@/features/workbench/lib/workspace";
-import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -366,10 +364,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
       })),
     );
   const { errors, warnings } = useProblemCounts();
-  const apple = useModifierKey() === "⌘";
-  const toggleBinding = getAction("view.togglePanel").keybinding;
-  const toggleShortcut =
-    toggleBinding && formatKeybinding(toggleBinding, apple);
+  const toggleShortcut = useShortcutText("view.togglePanel");
 
   const nextId = useRef(2);
   const [sessions, setSessions] = useState<Session[]>([
