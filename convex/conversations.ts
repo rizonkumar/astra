@@ -401,8 +401,19 @@ export const rewindTo = mutation({
         later.flatMap((m) => m.attachments ?? []),
       ),
     ]);
+    // The thread list shows the latest remaining reply's status.
+    const previousReply = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q
+          .eq("conversationId", conversation._id)
+          .lt("_creationTime", message._creationTime),
+      )
+      .order("desc")
+      .filter((q) => q.eq(q.field("role"), "assistant"))
+      .first();
     await ctx.db.patch(conversation._id, {
-      status: undefined,
+      status: previousReply?.status,
       updatedAt: Date.now(),
     });
     if (reverted) await touchProject(ctx, conversation.projectId);
