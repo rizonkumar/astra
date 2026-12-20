@@ -9,8 +9,6 @@ import {
   type ProviderAvailability,
 } from "@/lib/ai/model-ref";
 import { discoverOllama, formatParameterSize } from "@/lib/ai/ollama";
-
-const withSize = (id: string, size?: string) => (size ? `${id} · ${size}` : id);
 import { PROVIDERS, getEnvKey } from "@/lib/ai/providers";
 import {
   loadServerAiSettings,
@@ -21,6 +19,12 @@ import { handleRoute, requireUserId } from "@/lib/api/route";
 import { isEncryptionConfigured } from "@/lib/crypto";
 
 const limit = createRateLimiter({ limit: 30, windowMs: 60_000 });
+
+/** "llama3.2:latest" + "3.2B" → "llama3.2 · 3.2B"; other tags stay. */
+const withSize = (id: string, size?: string) => {
+  const name = id.replace(/:latest$/, "");
+  return size ? `${name} · ${size}` : name;
+};
 
 export const GET = handleRoute("models", async () => {
   const userId = await requireUserId();

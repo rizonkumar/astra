@@ -175,6 +175,9 @@ export const ModelPickerPanel = ({
       ? favoriteModels
       : (byProvider.get(rail) ?? []);
   const showMarks = Boolean(search) || rail === "favorites";
+  // With one provider and no favourites the rail is just noise; the list
+  // carries a "Connect a provider" row instead.
+  const showRail = configured.length > 1 || favoriteModels.length > 0;
 
   // ⌘1–⌘9 pick a favourite while the picker is open.
   useEffect(() => {
@@ -210,43 +213,45 @@ export const ModelPickerPanel = ({
   const loading = isLoading && !data;
 
   return (
-    <div className="flex h-[min(420px,70dvh)] min-h-0 sm:h-[360px]">
-      <nav
-        aria-label="Providers"
-        className="bg-sidebar flex w-12 shrink-0 flex-col items-center border-r pointer-coarse:w-14"
-      >
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
-          <RailButton
-            label="Favorites"
-            active={!search && rail === "favorites"}
-            onClick={() => {
-              setQuery("");
-              setRail("favorites");
-            }}
-          >
-            <StarIcon className="size-4 stroke-[1.5]" />
-          </RailButton>
-          <span aria-hidden className="bg-border my-1 h-px w-5 shrink-0" />
-          {configured.map((id) => (
+    <div className="flex max-h-[min(400px,70dvh)] min-h-0">
+      {showRail && (
+        <nav
+          aria-label="Providers"
+          className="bg-sidebar flex w-12 shrink-0 flex-col items-center border-r pointer-coarse:w-14"
+        >
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
             <RailButton
-              key={id}
-              label={PROVIDER_CATALOG[id].label}
-              active={!search && rail === id}
+              label="Favorites"
+              active={!search && rail === "favorites"}
               onClick={() => {
                 setQuery("");
-                setRail(id);
+                setRail("favorites");
               }}
             >
-              <ProviderMark provider={id} />
+              <StarIcon className="size-4 stroke-[1.5]" />
             </RailButton>
-          ))}
-        </div>
-        <div className="flex w-full shrink-0 flex-col items-center border-t pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <RailButton label="Connect providers" onClick={onManageProviders}>
-            <PlusIcon className="size-4 stroke-[1.5]" />
-          </RailButton>
-        </div>
-      </nav>
+            <span aria-hidden className="bg-border my-1 h-px w-5 shrink-0" />
+            {configured.map((id) => (
+              <RailButton
+                key={id}
+                label={PROVIDER_CATALOG[id].label}
+                active={!search && rail === id}
+                onClick={() => {
+                  setQuery("");
+                  setRail(id);
+                }}
+              >
+                <ProviderMark provider={id} />
+              </RailButton>
+            ))}
+          </div>
+          <div className="flex w-full shrink-0 flex-col items-center border-t pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <RailButton label="Connect providers" onClick={onManageProviders}>
+              <PlusIcon className="size-4 stroke-[1.5]" />
+            </RailButton>
+          </div>
+        </nav>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col sm:flex-row">
         <Command
@@ -254,7 +259,7 @@ export const ModelPickerPanel = ({
           loop
           value={highlighted}
           onValueChange={setHighlighted}
-          className="min-h-0 min-w-0 flex-1 rounded-none bg-transparent"
+          className="min-h-0 w-full min-w-0 rounded-none bg-transparent sm:w-[21rem]"
         >
           <CommandInput
             value={query}
@@ -262,7 +267,7 @@ export const ModelPickerPanel = ({
             placeholder="Search models…"
             aria-label="Search models"
           />
-          <CommandList className="max-h-none min-h-0 flex-1 p-1">
+          <CommandList className="max-h-none min-h-0 flex-1 overflow-y-auto p-1">
             {loading ? (
               <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-[13px]">
                 <Spinner className="size-3.5" />
@@ -311,7 +316,10 @@ export const ModelPickerPanel = ({
                         className="size-3 stroke-[1.5]"
                       />
                     )}
-                    {model.free && <span>free</span>}
+                    {/* Every local model is free; the label only tells cloud tiers apart. */}
+                    {model.free && model.provider !== "ollama" && (
+                      <span>free</span>
+                    )}
                     {model.context && (
                       <span>{formatContext(model.context)} ctx</span>
                     )}
@@ -352,6 +360,16 @@ export const ModelPickerPanel = ({
               );
             })}
           </CommandList>
+          {!showRail && (
+            <button
+              type="button"
+              onClick={onManageProviders}
+              className="text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-ring flex h-9 shrink-0 items-center gap-2 border-t px-3 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-11"
+            >
+              <PlusIcon className="size-3.5 stroke-[1.5]" />
+              Connect a provider
+            </button>
+          )}
         </Command>
 
         {reasoningRef && reasoningEffort && (

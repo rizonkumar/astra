@@ -98,7 +98,8 @@ export const ModelPicker = ({
   const { getReasoningEffort, setReasoningEffort } = useAiSettings();
 
   const provider = parseModelRef(value)?.provider;
-  const label = getModelLabel(value);
+  // Ollama's ":latest" tag says nothing; every trigger drops it.
+  const label = getModelLabel(value).replace(/:latest$/, "");
   const effort =
     purpose === "chat" && supportsReasoning(value)
       ? REASONING_EFFORT_LABEL[getReasoningEffort(value)]
@@ -214,7 +215,7 @@ export const ModelPicker = ({
             .querySelector<HTMLInputElement>("[cmdk-input]")
             ?.focus();
         }}
-        className="w-[min(40rem,calc(100vw-1rem))] overflow-hidden p-0"
+        className="w-auto max-w-[calc(100vw-1rem)] overflow-hidden p-0"
       >
         {panel}
       </PopoverContent>
