@@ -30,6 +30,17 @@ export const toolActivity = v.object({
   status: v.union(v.literal("ok"), v.literal("error")),
 });
 
+export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
+
+export const planStep = v.object({
+  title: v.string(),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("in_progress"),
+    v.literal("done"),
+  ),
+});
+
 /** Provider ids — keep in sync with `src/lib/ai/providers.ts`. */
 export const providerId = v.union(
   v.literal("google"),
@@ -71,13 +82,25 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_parent", ["parentId"])
     .index("by_project_parent", ["projectId", "parentId"])
-    .index("by_project_parent_name", ["projectId", "parentId", "name"]),
+    .index("by_project_parent_name", ["projectId", "parentId", "name"])
+    .searchIndex("search_content", {
+      searchField: "content",
+      filterFields: ["projectId"],
+    })
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["projectId", "type"],
+    }),
 
   conversations: defineTable({
     projectId: v.id("projects"),
+    /** Denormalized for the cross-project thread list in the Agent workspace. */
+    ownerId: v.optional(v.string()),
     title: v.string(),
     updatedAt: v.number(),
-  }).index("by_project", ["projectId"]),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_owner_updated", ["ownerId", "updatedAt"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),
@@ -91,9 +114,36 @@ export default defineSchema({
     error: v.optional(v.string()),
     /** Identifies the agent run allowed to write to a processing reply; renewed on retry. */
     runId: v.optional(v.string()),
+    /** "ask" = read-only tools, "agent" = may edit files. Defaults to agent. */
+    mode: v.optional(agentMode),
+    /** Live checklist the agent maintains while it works. */
+    plan: v.optional(v.array(planStep)),
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"]),
+
+  /**
+   * File snapshots taken before an agent run changed a file, so the run's
+   * edits can be reviewed as diffs and reverted (per file or as a whole).
+   */
+  checkpoints: defineTable({
+    projectId: v.id("projects"),
+    conversationId: v.id("conversations"),
+    messageId: v.id("messages"),
+    path: v.string(),
+    /** Content before the run; undefined when the file did not exist. */
+    before: v.optional(v.string()),
+    existedBefore: v.boolean(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("accepted"),
+      v.literal("reverted"),
+    ),
+    updatedAt: v.number(),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_message_path", ["messageId", "path"])
+    .index("by_conversation", ["conversationId"]),
 
   /** Per-user AI preferences. API keys are AES-GCM encrypted on the Next.js server before they get here. */
   userSettings: defineTable({
