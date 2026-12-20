@@ -18,6 +18,11 @@ import {
   toggleColorScheme,
   useAppearance,
 } from "@/features/settings/store/use-appearance";
+import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import {
+  findFolderSyncEngine,
+  useFolderSyncStore,
+} from "@/features/folder-sync/lib/engine";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -63,6 +68,8 @@ export interface WorkbenchAction {
 }
 
 const workspace = () => useWorkspaceStore.getState();
+const folderSyncView = (projectId: string) =>
+  useFolderSyncStore.getState().views[projectId];
 const workbench = () => useWorkbenchStore.getState();
 const editor = () => useEditorStore.getState();
 const preferences = () => useEditorPreferences.getState();
@@ -132,6 +139,43 @@ const ACTION_LIST = [
     category: "General",
     keywords: ["agent workspace", "threads"],
     run: ({ projectId, navigate }) => navigate(`/agent/${projectId}`),
+  },
+  {
+    id: "workbench.deploy",
+    label: "Deploy…",
+    category: "General",
+    keywords: ["publish", "vercel", "netlify", "hosting", "ship"],
+    run: ({ projectId }) => openDeployDialog(projectId),
+  },
+  {
+    id: "file.syncToFolder",
+    label: "Sync to folder…",
+    category: "File",
+    keywords: ["local", "disk", "folder sync", "reconnect", "write back"],
+    isEnabled: ({ projectId }) =>
+      folderSyncView(projectId)?.status !== "unsupported",
+    run: ({ projectId }) => {
+      const engine = findFolderSyncEngine(projectId);
+      const view = folderSyncView(projectId);
+      if (!engine || !view) return;
+      const action =
+        view.status === "off" && !view.folderName
+          ? engine.chooseFolder()
+          : engine.turnOn();
+      void action.catch(() => toast.error("Couldn't open the folder."));
+    },
+  },
+  {
+    id: "file.pullFromDisk",
+    label: "Pull from disk",
+    category: "File",
+    keywords: ["local", "folder", "sync", "refresh"],
+    isEnabled: ({ projectId }) =>
+      Boolean(folderSyncView(projectId)?.folderName),
+    run: ({ projectId }) =>
+      void findFolderSyncEngine(projectId)
+        ?.pullNow()
+        .catch(() => toast.error("Couldn't read the folder.")),
   },
   {
     id: "file.newFile",
