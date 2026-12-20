@@ -23,6 +23,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  HunkCounts,
+  totalHunks,
+} from "@/features/conversations/components/changed-files";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -96,6 +100,12 @@ export const ChangesPanel = ({
   const activeFile =
     files.find((file) => file._id === selectedFile) ?? files[0] ?? null;
   const pending = files.filter((file) => file.status === "pending").length;
+  const hunkTotals = {
+    pending: totalHunks(files.filter((file) => file.status === "pending"))
+      .pending,
+    kept: totalHunks(files).kept,
+    undone: totalHunks(files).undone,
+  };
   const running = changes?.running ?? false;
 
   const run = (action: Promise<unknown>, success?: string) =>
@@ -120,8 +130,9 @@ export const ChangesPanel = ({
         {onClose ? (
           <h2 className="label-micro">Changes</h2>
         ) : (
-          <h2 className="text-muted-foreground text-[12px]">
+          <h2 className="text-muted-foreground min-w-0 truncate text-[12px]">
             {files.length} {files.length === 1 ? "file" : "files"} changed
+            <HunkCounts {...hunkTotals} className="ml-2 max-sm:hidden" />
           </h2>
         )}
         {runs && runs.length > 1 && selectedRun && (
@@ -250,10 +261,23 @@ export const ChangesPanel = ({
                     >
                       {file.path}
                     </span>
-                    {file.status !== "pending" && (
+                    {file.status !== "pending" ? (
                       <span className="text-muted-foreground shrink-0 text-[11px]">
                         {STATUS_LABEL[file.status]}
                       </span>
+                    ) : (
+                      file.hunks.pending !== null && (
+                        <span
+                          className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
+                          title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
+                        >
+                          {file.hunks.pending}
+                          <span className="max-sm:hidden">
+                            {" "}
+                            {file.hunks.pending === 1 ? "change" : "changes"}
+                          </span>
+                        </span>
+                      )
                     )}
                   </button>
                   {file.status === "pending" && (
@@ -318,8 +342,9 @@ export const ChangesPanel = ({
               Revert all changes from this run?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {pending} {pending === 1 ? "file goes" : "files go"} back to how
-              they were before the agent started. Files it created are deleted.
+              Changes still waiting for review in {pending}{" "}
+              {pending === 1 ? "file are" : "files are"} undone. Changes you
+              already kept stay, and files the agent created are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

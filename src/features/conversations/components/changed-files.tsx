@@ -80,6 +80,54 @@ export const totalStats = (files: ChangedFile[]) =>
     { added: 0, removed: 0 },
   );
 
+type Hunks = ChangedFile["hunks"];
+
+/** Hunk review totals of a set of files (unknown pending counts as one). */
+export const totalHunks = (files: { hunks: Hunks }[]) =>
+  files.reduce(
+    (sum, { hunks }) => ({
+      pending: sum.pending + (hunks.pending ?? 1),
+      kept: sum.kept + hunks.kept,
+      undone: sum.undone + hunks.undone,
+    }),
+    { pending: 0, kept: 0, undone: 0 },
+  );
+
+/**
+ * "3 to review · 2 kept · 1 undone" for per-hunk review; nothing when no
+ * hunk has been looked at and nothing is pending.
+ */
+export const HunkCounts = ({
+  pending,
+  kept,
+  undone,
+  className,
+}: {
+  pending: number | null;
+  kept: number;
+  undone: number;
+  className?: string;
+}) => {
+  const parts = [
+    pending !== null &&
+      pending > 0 &&
+      `${pending} ${pending === 1 ? "change" : "changes"} to review`,
+    kept > 0 && `${kept} kept`,
+    undone > 0 && `${undone} undone`,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return (
+    <span
+      className={cn(
+        "text-faint-foreground truncate text-[11.5px] tabular-nums",
+        className,
+      )}
+    >
+      {parts.join(" · ")}
+    </span>
+  );
+};
+
 /** The small inline form: "▢ notes.md +68", opening that file's diff. */
 export const FileChip = ({
   file,
@@ -138,10 +186,20 @@ const FileRow = ({ file }: { file: ChangedFile }) => {
           )}
           {file.path.slice(slash + 1)}
         </span>
-        {file.status !== "pending" && (
+        {file.status !== "pending" ? (
           <span className="text-faint-foreground shrink-0 text-[11px]">
             {STATUS_LABEL[file.status]}
           </span>
+        ) : (
+          (file.hunks.kept > 0 || file.hunks.undone > 0) &&
+          file.hunks.pending !== null && (
+            <span
+              className="text-faint-foreground shrink-0 text-[11px] tabular-nums max-sm:hidden"
+              title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
+            >
+              {file.hunks.pending} left
+            </span>
+          )
         )}
         {!reverted && <DiffStat added={file.added} removed={file.removed} />}
         <ChevronRightIcon
@@ -183,6 +241,8 @@ export const ChangedFilesCard = ({
   const live = files.filter((file) => file.status !== "reverted");
   const pending = files.filter((file) => file.status === "pending").length;
   const stats = totalStats(live);
+  const hunks = totalHunks(files.filter((file) => file.status === "pending"));
+  const resolved = totalHunks(files);
   const visible = showAll ? files : files.slice(0, VISIBLE_FILES);
   const hidden = files.length - visible.length;
   const allReverted = live.length === 0;
@@ -203,9 +263,16 @@ export const ChangedFilesCard = ({
             {allReverted ? "Reverted" : "Edited"} {files.length}{" "}
             {files.length === 1 ? "file" : "files"}
           </span>
-          {!allReverted && (
-            <DiffStat added={stats.added} removed={stats.removed} />
-          )}
+          <span className="flex min-w-0 items-baseline gap-2">
+            {!allReverted && (
+              <DiffStat added={stats.added} removed={stats.removed} />
+            )}
+            <HunkCounts
+              pending={hunks.pending}
+              kept={resolved.kept}
+              undone={resolved.undone}
+            />
+          </span>
         </div>
         {pending > 0 && (
           <Button
@@ -276,8 +343,9 @@ export const ChangedFilesCard = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Undo this run&apos;s changes?</AlertDialogTitle>
             <AlertDialogDescription>
-              {pending} {pending === 1 ? "file goes" : "files go"} back to how
-              they were before the agent started. Files it created are deleted.
+              Changes still waiting for review in {pending}{" "}
+              {pending === 1 ? "file are" : "files are"} undone. Changes you
+              already kept stay, and files the agent created are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
