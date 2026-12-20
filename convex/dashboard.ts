@@ -35,6 +35,7 @@ export const activity = query({
 
     const latest = new Map<Id<"projects">, (typeof threads)[number]>();
     for (const thread of threads) {
+      if (thread.archivedAt !== undefined) continue;
       if (!latest.has(thread.projectId)) latest.set(thread.projectId, thread);
     }
 

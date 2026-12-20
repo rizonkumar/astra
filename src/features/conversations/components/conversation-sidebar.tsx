@@ -61,7 +61,9 @@ export const ConversationSidebar = ({
   const activeFilePath = useActiveFilePath(projectId);
 
   const active =
-    threads.results.find((c) => c._id === selectedId) ?? threads.results[0];
+    threads.results.find((c) => c._id === selectedId) ??
+    // Opening the panel lands on the latest thread that isn't archived.
+    threads.results.find((c) => c.archivedAt === null);
   const activeId = selectedId ?? active?._id ?? null;
   const thread = useThreadMessages(activeId);
   const actions = useThreadActions({
