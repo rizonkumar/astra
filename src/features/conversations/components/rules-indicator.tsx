@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { BookTextIcon, FilePlusIcon, PencilIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -75,6 +75,12 @@ const editButton =
  * reads on every run (My rules, the root AGENTS.md, `.flint/rules.md`), with
  * links to edit each one or to create `.flint/rules.md` from a template.
  */
+const OPEN_RULES_EVENT = "flint:open-rules";
+
+/** Opens the composer's rules popover (the /rules command). */
+export const requestRulesPopover = () =>
+  !window.dispatchEvent(new Event(OPEN_RULES_EVENT, { cancelable: true }));
+
 export const RulesIndicator = ({
   projectId,
 }: {
@@ -86,6 +92,15 @@ export const RulesIndicator = ({
   const createRulesFile = useCreateRulesFile(projectId);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    const handle = (event: Event) => {
+      event.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_RULES_EVENT, handle);
+    return () => window.removeEventListener(OPEN_RULES_EVENT, handle);
+  }, []);
 
   const myRules = settings?.myRules ?? "";
   const loading = rules === undefined || settings === undefined;

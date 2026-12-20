@@ -146,12 +146,20 @@ export const ModelPicker = ({
             provider={provider}
             className={cn(
               "text-muted-foreground",
-              // In a narrow composer the name gets the room, not the mark.
-              plain ? "size-3.5 @max-[18rem]:hidden" : "size-4",
+              plain ? "size-3.5" : "size-4",
             )}
           />
         )}
-        <span className="truncate" title={plain ? label : undefined}>
+        <span
+          className={cn(
+            "truncate",
+            // A narrow composer (the editor's panel, a phone with its
+            // larger touch targets) shows the provider mark alone rather
+            // than a name cut to a few letters.
+            plain && "@max-[22rem]:hidden pointer-coarse:@max-[24rem]:hidden",
+          )}
+          title={plain ? label : undefined}
+        >
           {plain ? shortModelLabel(label) : label}
         </span>
         {effort && !compact && (

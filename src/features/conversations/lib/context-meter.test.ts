@@ -35,24 +35,36 @@ describe("formatTokens", () => {
 });
 
 describe("meterFor", () => {
-  const windows: Record<string, number> = { "google:big": 1_000_000 };
+  const windows: Record<string, number> = {
+    "google:big": 1_000_000,
+    "ollama:qwen3": 16_384,
+  };
   const windowOf = (ref: string) => windows[ref];
-  const usage = { used: 8_000, limit: 32_768, modelId: "ollama:llama3.2" };
+  const usage = { used: 8_000, limit: 16_384, modelId: "ollama:llama3.2" };
 
-  it("keeps the thread's window for the same or an unknown model", () => {
+  it("uses the thread's window for the same model", () => {
     expect(meterFor(usage, "ollama:llama3.2", windowOf)).toEqual({
       used: 8_000,
-      limit: 32_768,
-      switched: false,
+      limit: 16_384,
+      basis: "thread",
     });
-    expect(meterFor(usage, "ollama:qwen3", windowOf).switched).toBe(false);
+    // Another local model: same num_ctx, but named as the new model's.
+    expect(meterFor(usage, "ollama:qwen3", windowOf).basis).toBe("current");
   });
 
   it("measures against a switched model's known window", () => {
     expect(meterFor(usage, "google:big", windowOf)).toEqual({
       used: 8_000,
       limit: 1_000_000,
-      switched: true,
+      basis: "current",
+    });
+  });
+
+  it("says the window is the last reply's when the new one is unknown", () => {
+    expect(meterFor(usage, "openrouter:mystery", windowOf)).toEqual({
+      used: 8_000,
+      limit: 16_384,
+      basis: "lastReply",
     });
   });
 });

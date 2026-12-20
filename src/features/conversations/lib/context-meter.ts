@@ -36,22 +36,22 @@ export interface ThreadContextUsage {
 }
 
 /**
- * The meter's numbers for the model about to be used. Switching to a model
- * with a known, different window measures against that window; an unknown
- * window (a local model) keeps the thread's, unless the thread ran on a
- * local model too. `switched` says the limit is the new model's.
+ * The meter's numbers for the model about to be used. `basis` says which
+ * window the share is of: the thread's ("thread", same model), the newly
+ * chosen model's ("current"), or, when the chosen model's
+ * window is unknown, the last reply's model ("lastReply"), so the number is
+ * never presented as the new model's.
  */
 export const meterFor = (
   usage: ThreadContextUsage,
   modelRef: string,
   windowOf: (modelRef: string) => number | undefined,
 ) => {
+  const thread = { used: usage.used, limit: usage.limit };
   if (!usage.modelId || usage.modelId === modelRef) {
-    return { used: usage.used, limit: usage.limit, switched: false };
+    return { ...thread, basis: "thread" as const };
   }
   const limit = windowOf(modelRef);
-  if (!limit || limit === usage.limit) {
-    return { used: usage.used, limit: usage.limit, switched: false };
-  }
-  return { used: usage.used, limit, switched: true };
+  if (!limit) return { ...thread, basis: "lastReply" as const };
+  return { used: usage.used, limit, basis: "current" as const };
 };

@@ -95,9 +95,13 @@ export const ContextMeter = ({
   const meter = meterFor(usage, modelRef, windowOf);
   const percent = contextPercent(meter.used, meter.limit);
   const level = contextLevel(percent);
-  const model = shortLabel(
-    meter.switched ? modelRef : (usage.modelId ?? modelRef),
-  );
+  const lastModel = shortLabel(usage.modelId ?? modelRef);
+  const model =
+    meter.basis === "current"
+      ? `for ${shortLabel(modelRef)}`
+      : meter.basis === "lastReply"
+        ? `${lastModel} (last reply's model)`
+        : lastModel;
 
   const show = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -146,7 +150,7 @@ export const ContextMeter = ({
           context used{" "}
           <span className="text-muted-foreground tabular-nums">
             · {formatTokens(meter.used)} of {formatTokens(meter.limit)} tokens ·{" "}
-            {meter.switched ? `for ${model}` : model}
+            {model}
           </span>
         </p>
         <p className="text-muted-foreground">

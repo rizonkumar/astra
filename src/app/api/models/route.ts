@@ -9,7 +9,7 @@ import {
   type ProviderAvailability,
 } from "@/lib/ai/model-ref";
 import { discoverOllama, formatParameterSize } from "@/lib/ai/ollama";
-import { PROVIDERS, getEnvKey } from "@/lib/ai/providers";
+import { OLLAMA_NUM_CTX, PROVIDERS, getEnvKey } from "@/lib/ai/providers";
 import {
   loadServerAiSettings,
   resolveDefaultModelRefs,
@@ -65,6 +65,8 @@ export const GET = handleRoute("models", async () => {
           tools: model.capabilities.includes("tools"),
         }),
         free: true,
+        // Every Ollama run asks for this window (num_ctx), whatever the model.
+        context: OLLAMA_NUM_CTX,
         ref: formatModelRef(id, model.id),
         provider: id,
         available: true,

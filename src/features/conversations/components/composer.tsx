@@ -103,7 +103,7 @@ import {
   useSlashCommands,
 } from "./slash-menu";
 import { QuestionsCard } from "./questions-card";
-import { RulesIndicator } from "./rules-indicator";
+import { RulesIndicator, requestRulesPopover } from "./rules-indicator";
 import { McpApprovalCard } from "@/features/mcp/components/mcp-approval-card";
 import {
   McpIndicator,
@@ -528,13 +528,18 @@ export const Composer = ({
       setValue(command.name === "clear" ? "" : rest);
       if (command.name === "new") onNewThread?.();
       if (command.name === "model") setModelPickerOpen(true);
-      if (command.name === "rules") openSettings("agent");
+      if (command.name === "rules" && !requestRulesPopover()) {
+        openSettings("agent");
+      }
       if (command.name === "mcp" && !requestMcpPopover()) openSettings("mcp");
       if (command.name === "clear") {
         setPaths([]);
         setSnippets([]);
       }
-      focusAt(command.name === "clear" ? 0 : at);
+      // A popover that just opened keeps focus; refocusing the input would close it.
+      if (!["model", "rules", "mcp"].includes(command.name)) {
+        focusAt(command.name === "clear" ? 0 : at);
+      }
       return;
     }
     // Skills: one that takes input waits for it ("/fix " + what to fix);
