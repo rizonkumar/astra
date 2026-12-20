@@ -55,7 +55,11 @@ const collectEntry = async (
   }
   const reader = (entry as FileSystemDirectoryEntry).createReader();
   const children: FileSystemEntry[] = [];
-  for (let batch = await readEntries(reader); batch.length; batch = await readEntries(reader)) {
+  for (
+    let batch = await readEntries(reader);
+    batch.length;
+    batch = await readEntries(reader)
+  ) {
     children.push(...batch);
   }
   const nested = await Promise.all(
@@ -77,7 +81,9 @@ const collectUploads = async (
   if (entries.length === 0) {
     return [...source.files].map((file) => ({ segments: [file.name], file }));
   }
-  const nested = await Promise.all(entries.map((entry) => collectEntry(entry, [])));
+  const nested = await Promise.all(
+    entries.map((entry) => collectEntry(entry, [])),
+  );
   return nested.flat();
 };
 
@@ -90,12 +96,19 @@ export const useUpload = (projectId: Id<"projects">) => {
   const generateUploadUrl = useGenerateUploadUrl();
 
   return useCallback(
-    async (source: DataTransfer | FileList, parentId: Id<"files"> | undefined) => {
+    async (
+      source: DataTransfer | FileList,
+      parentId: Id<"files"> | undefined,
+    ) => {
       const uploads = await collectUploads(source);
       if (uploads.length === 0) return;
 
-      const folderIds = new Map<string, Id<"files"> | undefined>([["", parentId]]);
-      const ensureFolder = async (segments: string[]): Promise<Id<"files"> | undefined> => {
+      const folderIds = new Map<string, Id<"files"> | undefined>([
+        ["", parentId],
+      ]);
+      const ensureFolder = async (
+        segments: string[],
+      ): Promise<Id<"files"> | undefined> => {
         const key = segments.join("/");
         if (folderIds.has(key)) return folderIds.get(key);
         const parent = await ensureFolder(segments.slice(0, -1));
@@ -104,8 +117,12 @@ export const useUpload = (projectId: Id<"projects">) => {
           projectId,
           parentId: parent,
         });
-        const existing = siblings.find((entry) => entry.name === name && entry.type === "folder");
-        const id = existing?._id ?? (await createFolder({ projectId, parentId: parent, name }));
+        const existing = siblings.find(
+          (entry) => entry.name === name && entry.type === "folder",
+        );
+        const id =
+          existing?._id ??
+          (await createFolder({ projectId, parentId: parent, name }));
         folderIds.set(key, id);
         return id;
       };
@@ -119,7 +136,12 @@ export const useUpload = (projectId: Id<"projects">) => {
         const text = asText(new Uint8Array(await file.arrayBuffer()));
 
         if (text !== null) {
-          await createFile({ projectId, parentId: folderId, name, content: text });
+          await createFile({
+            projectId,
+            parentId: folderId,
+            name,
+            content: text,
+          });
           return;
         }
         const uploadUrl = await generateUploadUrl({ projectId });
@@ -129,12 +151,21 @@ export const useUpload = (projectId: Id<"projects">) => {
           body: file,
         });
         if (!response.ok) throw new Error(`Upload of ${file.name} failed`);
-        const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
-        await createBinaryFile({ projectId, parentId: folderId, name, storageId });
+        const { storageId } = (await response.json()) as {
+          storageId: Id<"_storage">;
+        };
+        await createBinaryFile({
+          projectId,
+          parentId: folderId,
+          name,
+          storageId,
+        });
       };
 
       const toastId = toast.loading(
-        uploads.length === 1 ? `Uploading ${uploads[0].file.name}…` : `Uploading ${uploads.length} files…`,
+        uploads.length === 1
+          ? `Uploading ${uploads[0].file.name}…`
+          : `Uploading ${uploads.length} files…`,
       );
       const failures: string[] = [];
       for (const upload of uploads) {
@@ -144,7 +175,9 @@ export const useUpload = (projectId: Id<"projects">) => {
           failures.push(
             getMutationErrorMessage(
               error,
-              error instanceof Error ? error.message : `Couldn't upload ${upload.file.name}`,
+              error instanceof Error
+                ? error.message
+                : `Couldn't upload ${upload.file.name}`,
             ),
           );
         }
@@ -152,16 +185,30 @@ export const useUpload = (projectId: Id<"projects">) => {
 
       if (failures.length === 0) {
         toast.success(
-          uploads.length === 1 ? `Uploaded ${uploads[0].file.name}` : `Uploaded ${uploads.length} files`,
+          uploads.length === 1
+            ? `Uploaded ${uploads[0].file.name}`
+            : `Uploaded ${uploads.length} files`,
           { id: toastId },
         );
       } else {
         toast.error(
-          failures.length === 1 ? failures[0] : `${failures.length} uploads failed`,
-          { id: toastId, description: failures.length > 1 ? failures[0] : undefined },
+          failures.length === 1
+            ? failures[0]
+            : `${failures.length} uploads failed`,
+          {
+            id: toastId,
+            description: failures.length > 1 ? failures[0] : undefined,
+          },
         );
       }
     },
-    [convex, projectId, createFile, createFolder, createBinaryFile, generateUploadUrl],
+    [
+      convex,
+      projectId,
+      createFile,
+      createFolder,
+      createBinaryFile,
+      generateUploadUrl,
+    ],
   );
 };

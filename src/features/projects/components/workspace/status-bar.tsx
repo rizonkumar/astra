@@ -1,6 +1,12 @@
 "use client";
 
-import { CheckIcon, CircleAlertIcon, SparklesIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  CoinsIcon,
+  GitBranchIcon,
+  SparklesIcon,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -18,12 +24,17 @@ import {
   type SaveState,
 } from "@/features/editor/store/use-editor-store";
 import { useFile } from "@/features/projects/hooks/use-files";
+import { describeUsage, formatUsage } from "@/features/conversations/lib/usage";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { useSourceControlSummary } from "@/features/source-control/hooks/use-source-control-summary";
+import { showSidebar } from "@/features/workbench/lib/workspace";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { useLatestRun } from "./use-latest-run";
 
 const SAVE_LABELS: Record<SaveState, string> = {
   saved: "Saved",
@@ -117,7 +128,44 @@ const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
   );
 };
 
-/** 24px bar under the IDE: save state, cursor, language, autocomplete and model. */
+/** The project's branch, like VS Code's; opens Source Control. */
+const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { branch, connected } = useSourceControlSummary(projectId);
+  return (
+    <StatusButton
+      title="Source control"
+      onClick={() => {
+        showSidebar(true);
+        useWorkbenchStore.getState().setSidebarView("sourceControl");
+      }}
+      className="max-w-48"
+    >
+      <GitBranchIcon className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {connected && branch ? branch : "Not on GitHub"}
+      </span>
+    </StatusButton>
+  );
+};
+
+/** Tokens and estimated cost of the agent's latest reply. */
+const UsageMeter = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { usage } = useLatestRun(projectId);
+  if (!usage) return null;
+  return (
+    <StatusItem className="hidden tabular-nums lg:flex">
+      <span
+        className="flex items-center gap-1.5"
+        title={`Latest agent run: ${describeUsage(usage)}`}
+      >
+        <CoinsIcon className="size-3 shrink-0" aria-hidden />
+        {formatUsage(usage)}
+      </span>
+    </StatusItem>
+  );
+};
+
+/** 24px bar under the IDE: branch, save state, cursor, language, usage, autocomplete and model. */
 export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
   const { chatModel, autocompleteEnabled, setAutocompleteEnabled, isLoading } =
@@ -129,11 +177,13 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between border-t font-mono text-[11px]"
     >
       <div className="flex min-w-0 items-stretch">
+        <BranchItem projectId={projectId} />
         {activeTabId && <SaveIndicator fileId={activeTabId} />}
       </div>
       <div className="flex min-w-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} />}
         <EditorPreferencesButton />
+        <UsageMeter projectId={projectId} />
         <StatusButton
           aria-pressed={autocompleteEnabled}
           disabled={isLoading}

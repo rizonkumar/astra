@@ -12,31 +12,54 @@ export interface CreatingState {
   type: EntryType;
 }
 
-export interface ExplorerContextValue {
+/** What a selection needs to know to target "new file" and "delete". */
+export type SelectedEntry = Pick<
+  FileEntry,
+  "_id" | "type" | "parentId" | "name"
+>;
+
+/** Stable callbacks: rows read these without re-rendering on tree changes. */
+export interface ExplorerActions {
   projectId: Id<"projects">;
-  expanded: ReadonlySet<Id<"files">>;
   setExpanded: (folderId: Id<"files">, open: boolean) => void;
-  selectedId: Id<"files"> | null;
-  select: (item: FileEntry) => void;
-  renamingId: Id<"files"> | null;
+  select: (item: SelectedEntry) => void;
+  openFile: (fileId: Id<"files">, pinned?: boolean) => void;
   setRenamingId: (id: Id<"files"> | null) => void;
-  creating: CreatingState | null;
   startCreating: (type: EntryType, parentId: Id<"files"> | undefined) => void;
   finishCreating: (name: string | null) => void;
-  requestDelete: (item: FileEntry) => void;
+  requestDelete: (item: SelectedEntry) => void;
   moveInto: (fileId: Id<"files">, parentId: Id<"files"> | undefined) => void;
   uploadInto: (
-    dataTransfer: DataTransfer,
+    source: DataTransfer | FileList,
     parentId: Id<"files"> | undefined,
   ) => void;
 }
 
-export const ExplorerContext = createContext<ExplorerContextValue | null>(null);
+/** Tree-wide state; read by nodes, which pass plain props to memoized rows. */
+export interface ExplorerState {
+  expanded: ReadonlySet<Id<"files">>;
+  selectedId: Id<"files"> | null;
+  activeFileId: Id<"files"> | null;
+  renamingId: Id<"files"> | null;
+  creating: CreatingState | null;
+  /** Paths the agent's latest run created or modified. */
+  changedPaths: ReadonlySet<string>;
+  /** Folders holding at least one of `changedPaths`. */
+  changedFolders: ReadonlySet<string>;
+}
 
-export const useExplorer = () => {
-  const context = useContext(ExplorerContext);
-  if (!context) {
-    throw new Error("useExplorer must be used inside <FileExplorer>");
-  }
-  return context;
+export const ExplorerActionsContext = createContext<ExplorerActions | null>(
+  null,
+);
+export const ExplorerStateContext = createContext<ExplorerState | null>(null);
+
+const required = <T,>(value: T | null, name: string): T => {
+  if (!value) throw new Error(`${name} must be used inside <FileExplorer>`);
+  return value;
 };
+
+export const useExplorerActions = () =>
+  required(useContext(ExplorerActionsContext), "useExplorerActions");
+
+export const useExplorerState = () =>
+  required(useContext(ExplorerStateContext), "useExplorerState");

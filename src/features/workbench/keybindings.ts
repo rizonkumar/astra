@@ -27,7 +27,7 @@ type Letter =
   | "Y"
   | "Z";
 type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
-export type BindingKey = Letter | Digit | "/" | "=" | "-" | ",";
+export type BindingKey = Letter | Digit | "/" | "=" | "-" | "," | "\\";
 
 export interface Keybinding {
   key: BindingKey;
@@ -37,6 +37,8 @@ export interface Keybinding {
   ctrl?: boolean;
   shift?: boolean;
   alt?: boolean;
+  /** A second, unmodified key that completes a chord (⌘K Z). */
+  then?: BindingKey;
 }
 
 const SYMBOL_CODES: Partial<Record<BindingKey, string>> = {
@@ -44,10 +46,11 @@ const SYMBOL_CODES: Partial<Record<BindingKey, string>> = {
   "=": "Equal",
   "-": "Minus",
   ",": "Comma",
+  "\\": "Backslash",
 };
 
 /** Physical key code, so bindings work with ⌥ held and on any layout. */
-const codeFor = (key: BindingKey) =>
+export const codeFor = (key: BindingKey) =>
   SYMBOL_CODES[key] ?? (/\d/.test(key) ? `Digit${key}` : `Key${key}`);
 
 export const isApplePlatform = () =>
@@ -88,8 +91,13 @@ export const keybindingParts = (binding: Keybinding, apple: boolean) => {
     if (binding.shift) parts.push("Shift");
   }
   parts.push(binding.key);
+  if (binding.then) parts.push(binding.then);
   return parts;
 };
 
-export const formatKeybinding = (binding: Keybinding, apple: boolean) =>
-  keybindingParts(binding, apple).join(apple ? "" : "+");
+export const formatKeybinding = (binding: Keybinding, apple: boolean) => {
+  const parts = keybindingParts(binding, apple);
+  const chord = binding.then ? parts.slice(0, -1) : parts;
+  const first = chord.join(apple ? "" : "+");
+  return binding.then ? `${first} ${binding.then}` : first;
+};

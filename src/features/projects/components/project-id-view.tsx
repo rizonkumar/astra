@@ -5,10 +5,14 @@ import {
   BotIcon,
   CodeIcon,
   CommandIcon,
+  ExpandIcon,
   FileSearchIcon,
   FolderTreeIcon,
-  PanelLeftIcon,
+  GitBranchIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
   PlayIcon,
+  ShrinkIcon,
   type LucideIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -21,6 +25,7 @@ import { ConversationSidebar } from "@/features/conversations/components/convers
 import { EditorPane } from "@/features/editor/components/editor-pane";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { getAction } from "@/features/workbench/actions";
+import { ActivityBar } from "@/features/workbench/components/activity-bar";
 import { Workbench } from "@/features/workbench/components/workbench";
 import { WorkbenchSidebar } from "@/features/workbench/components/workbench-sidebar";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
@@ -29,7 +34,6 @@ import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { ExportPopover } from "./export-popover";
 import { IconButton } from "./workspace/icon-button";
 import { MainViewSwitch } from "./workspace/main-view-switch";
 import { useIsDesktop } from "./workspace/use-is-desktop";
@@ -103,16 +107,17 @@ const WorkspaceSkeleton = () => (
     aria-busy="true"
     aria-label="Loading workspace"
   >
-    <div className="bg-sidebar hidden w-80 flex-col gap-3 border-r p-4 md:flex">
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-16 w-full" />
-    </div>
+    <div className="bg-sidebar hidden w-11 border-r md:block" />
     <div className="bg-sidebar hidden w-60 flex-col gap-2 border-r p-3 md:flex">
       {[60, 75, 50, 66, 40].map((width, index) => (
         <Skeleton key={index} className="h-3" style={{ width: `${width}%` }} />
       ))}
     </div>
     <div className="flex-1" />
+    <div className="bg-sidebar hidden w-80 flex-col gap-3 border-l p-4 md:flex">
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-16 w-full" />
+    </div>
   </div>
 );
 
@@ -123,15 +128,63 @@ const useShortcutLabel = (id: Parameters<typeof getAction>[0]) => {
   return keybinding && formatKeybinding(keybinding, apple);
 };
 
+/** Code / Preview switch plus the zen and agent toggles above the editor. */
+const MainToolbar = () => {
+  const zenShortcut = useShortcutLabel("view.zen");
+  const agentShortcut = useShortcutLabel("view.toggleAgent");
+  const { showAgent, zen, setShowAgent, setZen, setMainView } =
+    useWorkspaceStore(
+      useShallow((store) => ({
+        showAgent: store.showAgent,
+        zen: store.zen,
+        setShowAgent: store.setShowAgent,
+        setZen: store.setZen,
+        setMainView: store.setMainView,
+      })),
+    );
+
+  return (
+    <div className="bg-sidebar flex h-9 shrink-0 items-stretch border-b pr-1 pl-1">
+      <MainViewSwitch />
+      <div className="ml-auto flex items-center gap-0.5">
+        <IconButton
+          label={zen ? "Exit zen mode" : "Zen mode"}
+          shortcut={zenShortcut}
+          aria-pressed={zen}
+          onClick={() => {
+            if (!zen) setMainView("code");
+            setZen(!zen);
+          }}
+        >
+          {zen ? <ShrinkIcon /> : <ExpandIcon />}
+        </IconButton>
+        {!zen && (
+          <IconButton
+            label={showAgent ? "Hide agent" : "Show agent"}
+            shortcut={agentShortcut}
+            aria-pressed={showAgent}
+            onClick={() => setShowAgent(!showAgent)}
+          >
+            {showAgent ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+          </IconButton>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Activity bar · sidebar · editor/preview · agent. Zen mode hides everything
+ * but the editor without touching the remembered panel sizes.
+ */
 const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
-  const toggleAgentShortcut = useShortcutLabel("view.toggleAgent");
-  const toggleFilesShortcut = useShortcutLabel("view.toggleFiles");
   const {
     showAgent,
     showFiles,
     agentSize,
     filesSize,
     mainView,
+    zen,
     setShowAgent,
     setShowFiles,
     setPaneSizes,
@@ -142,6 +195,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
       agentSize: store.agentSize,
       filesSize: store.filesSize,
       mainView: store.mainView,
+      zen: store.zen,
       setShowAgent: store.setShowAgent,
       setShowFiles: store.setShowFiles,
       setPaneSizes: store.setPaneSizes,
@@ -149,79 +203,64 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
   );
 
   return (
-    <Allotment
-      proportionalLayout={false}
-      onChange={([agent, files]) =>
-        setPaneSizes({
-          ...(showAgent && agent > 0 ? { agentSize: agent } : {}),
-          ...(showFiles && files > 0 ? { filesSize: files } : {}),
-        })
-      }
-      onVisibleChange={(index, visible) => {
-        if (index === 0) setShowAgent(visible);
-        if (index === 1) setShowFiles(visible);
-      }}
-    >
-      <Allotment.Pane
-        visible={showAgent}
-        snap
-        minSize={280}
-        maxSize={640}
-        preferredSize={agentSize}
-      >
-        <aside aria-label="Agent" className="bg-sidebar size-full">
-          <ConversationSidebar projectId={projectId} />
-        </aside>
-      </Allotment.Pane>
-      <Allotment.Pane
-        visible={showFiles}
-        snap
-        minSize={220}
-        maxSize={520}
-        preferredSize={filesSize}
-      >
-        <WorkbenchSidebar projectId={projectId} isDesktop />
-      </Allotment.Pane>
-      <Allotment.Pane minSize={360}>
-        <div className="flex size-full flex-col">
-          <div className="bg-sidebar flex h-9 shrink-0 items-stretch border-b pr-2 pl-1">
-            <div className="flex items-center gap-0.5 pr-1">
-              <IconButton
-                label={showAgent ? "Hide agent" : "Show agent"}
-                shortcut={toggleAgentShortcut}
-                aria-pressed={showAgent}
-                onClick={() => setShowAgent(!showAgent)}
-              >
-                <BotIcon />
-              </IconButton>
-              <IconButton
-                label={showFiles ? "Hide files" : "Show files"}
-                shortcut={toggleFilesShortcut}
-                aria-pressed={showFiles}
-                onClick={() => setShowFiles(!showFiles)}
-              >
-                <PanelLeftIcon />
-              </IconButton>
+    <div className="flex size-full">
+      {!zen && <ActivityBar projectId={projectId} />}
+      <div className="min-w-0 flex-1">
+        <Allotment
+          proportionalLayout={false}
+          onChange={([files, , agent]) =>
+            setPaneSizes({
+              ...(showFiles && !zen && files > 0 ? { filesSize: files } : {}),
+              ...(showAgent && !zen && agent > 0 ? { agentSize: agent } : {}),
+            })
+          }
+          onVisibleChange={(index, visible) => {
+            if (zen) return;
+            if (index === 0) setShowFiles(visible);
+            if (index === 2) setShowAgent(visible);
+          }}
+        >
+          <Allotment.Pane
+            visible={showFiles && !zen}
+            snap
+            minSize={200}
+            maxSize={520}
+            preferredSize={filesSize}
+          >
+            <aside aria-label="Sidebar" className="size-full">
+              <WorkbenchSidebar projectId={projectId} isDesktop />
+            </aside>
+          </Allotment.Pane>
+          <Allotment.Pane minSize={360}>
+            <div className="flex size-full flex-col">
+              <MainToolbar />
+              <div className="relative min-h-0 flex-1">
+                <Layer id="workspace-code" active={mainView === "code"}>
+                  <EditorPane projectId={projectId} />
+                </Layer>
+                <Layer id="workspace-preview" active={mainView === "preview"}>
+                  <DeferredPreview
+                    projectId={projectId}
+                    active={mainView === "preview"}
+                  />
+                </Layer>
+              </div>
             </div>
-            <MainViewSwitch />
-            <div className="ml-auto flex items-center">
-              <ExportPopover projectId={projectId} />
-            </div>
-          </div>
-          <div className="relative min-h-0 flex-1">
-            <Layer id="workspace-code" active={mainView === "code"}>
-              <EditorPane projectId={projectId} />
-            </Layer>
-            <Layer id="workspace-preview" active={mainView === "preview"}>
-              <DeferredPreview
-                projectId={projectId}
-                active={mainView === "preview"}
-              />
-            </Layer>
-          </div>
-        </div>
-      </Allotment.Pane>
-    </Allotment>
+          </Allotment.Pane>
+          <Allotment.Pane
+            visible={showAgent && !zen}
+            snap
+            minSize={280}
+            maxSize={640}
+            preferredSize={agentSize}
+          >
+            <aside aria-label="Agent" className="bg-sidebar size-full border-l">
+              <ConversationSidebar projectId={projectId} />
+            </aside>
+          </Allotment.Pane>
+        </Allotment>
+      </div>
+    </div>
   );
 };
 
@@ -265,9 +304,15 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
               >
                 <CommandIcon />
               </IconButton>
-              <div className="ml-auto">
-                <ExportPopover projectId={projectId} />
-              </div>
+              <IconButton
+                label="Source control"
+                className="ml-auto size-10"
+                onClick={() =>
+                  useWorkbenchStore.getState().setSidebarView("sourceControl")
+                }
+              >
+                <GitBranchIcon />
+              </IconButton>
             </div>
           </div>
         </Layer>
@@ -319,7 +364,7 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
   );
 };
 
-/** The IDE: agent · files · editor/preview on desktop, one pane at a time on mobile. */
+/** The IDE: activity bar · sidebar · editor/preview · agent on desktop, one pane at a time on mobile. */
 export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
   const isDesktop = useIsDesktop();
   const hydrated = useWorkspaceStore((store) => store.hydrated);

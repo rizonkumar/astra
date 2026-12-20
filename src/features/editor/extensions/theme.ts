@@ -149,8 +149,70 @@ const editorTheme = EditorView.theme({
     fontStyle: "italic",
     pointerEvents: "none",
   },
-  ".cm-ai-edit": {
+  // ⌘K review: removed lines struck through on a red tint, added lines in tide.
+  ".cm-diff-removed": {
+    backgroundColor: "color-mix(in oklch, var(--destructive) 12%, transparent)",
+  },
+  ".cm-diff-removed-text": {
+    textDecoration: "line-through",
+    textDecorationColor:
+      "color-mix(in oklch, var(--destructive) 70%, transparent)",
+    color: "var(--muted-foreground)",
+  },
+  ".cm-diff-hunk": {
+    position: "relative",
+    fontFamily: "var(--font-mono)",
+  },
+  ".cm-diff-added": {
     backgroundColor: "color-mix(in oklch, var(--ai) 14%, transparent)",
+    boxShadow: "inset 2px 0 0 0 var(--ai)",
+    paddingLeft: "6px",
+    whiteSpace: "pre",
+  },
+  ".cm-diff-hunk-actions": {
+    position: "absolute",
+    right: "8px",
+    top: "-22px",
+    display: "flex",
+    gap: "2px",
+    zIndex: "5",
+  },
+  ".cm-diff-hunk-button": {
+    height: "20px",
+    padding: "0 6px",
+    borderRadius: "var(--radius-sm)",
+    border: "1px solid var(--border)",
+    backgroundColor: "var(--popover)",
+    color: "var(--foreground)",
+    fontFamily: "var(--font-sans)",
+    fontSize: "11px",
+    cursor: "pointer",
+  },
+  ".cm-diff-hunk-button:hover": { backgroundColor: "var(--muted)" },
+  ".cm-diff-hunk-button:focus-visible": {
+    outline: "2px solid var(--ring)",
+    outlineOffset: "1px",
+  },
+  // Tab-to-jump: the next occurrence of a renamed identifier.
+  ".cm-next-edit-target": {
+    textDecoration: "line-through",
+    textDecorationColor: "var(--muted-foreground)",
+  },
+  ".cm-next-edit-widget": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    marginLeft: "6px",
+    fontFamily: "var(--font-sans)",
+    fontSize: "11px",
+    color: "var(--muted-foreground)",
+    verticalAlign: "middle",
+    pointerEvents: "none",
+  },
+  ".cm-next-edit-replacement": {
+    color: "var(--ai)",
+    fontFamily: "var(--font-mono)",
+    fontSize: "inherit",
   },
   ".cm-minimap-gutter": { borderLeft: "1px solid var(--border)" },
   ".cm-minimap-gutter .cm-minimap-inner": {

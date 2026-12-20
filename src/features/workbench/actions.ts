@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { requestAgentFocus } from "@/features/editor/lib/agent-bridge";
 import {
   getActiveEditorView,
+  revealInEditor,
   runEditorCommand,
 } from "@/features/editor/lib/editor-bridge";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
@@ -16,8 +17,11 @@ import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Keybinding } from "./keybindings";
-import { showMainView, showSidebar } from "./lib/workspace";
-import { useWorkbenchStore } from "./store/use-workbench-store";
+import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
+import {
+  useWorkbenchStore,
+  type SidebarView,
+} from "./store/use-workbench-store";
 
 export type ThemeChoice = "dark" | "light" | "system";
 
@@ -28,6 +32,8 @@ export interface ActionContext {
   navigate: (href: string) => void;
   saveAll: () => Promise<unknown>;
   setTheme: (theme: ThemeChoice) => void;
+  /** Creates (or opens) the project's agent rules file. */
+  createRulesFile: () => Promise<void>;
 }
 
 export type ActionCategory =
@@ -61,6 +67,14 @@ const preferences = () => useEditorPreferences.getState();
 const tabsOf = ({ projectId }: ActionContext) =>
   getTabState(editor().tabs, projectId);
 const hasEditor = () => getActiveEditorView() !== null;
+const hasActiveFile = (context: ActionContext) =>
+  tabsOf(context).activeTabId !== null;
+
+/** Shows a sidebar view (the Files pane on mobile). */
+const showView = (context: ActionContext, view: SidebarView) => {
+  showSidebar(context.isDesktop);
+  workbench().setSidebarView(view);
+};
 
 /** A short single-line editor selection, used to seed project search. */
 const selectedText = () => {
@@ -195,9 +209,32 @@ const ACTION_LIST = [
     category: "View",
     keybinding: { key: "E", mod: true, shift: true },
     keywords: ["files", "tree"],
+    run: (context) => showView(context, "explorer"),
+  },
+  {
+    id: "view.sourceControl",
+    label: "Source Control: Focus",
+    category: "View",
+    keybinding: { key: "G", ctrl: true, shift: true },
+    keywords: ["git", "github", "commit", "branch", "changes"],
+    run: (context) => showView(context, "sourceControl"),
+  },
+  {
+    id: "view.history",
+    label: "Show file history",
+    category: "View",
+    keywords: ["timeline", "versions", "restore"],
+    run: (context) => showView(context, "history"),
+  },
+  {
+    id: "view.revealActiveFile",
+    label: "Reveal active file in explorer",
+    category: "View",
+    keywords: ["locate", "find in tree"],
+    isEnabled: hasActiveFile,
     run: (context) => {
-      showSidebar(context.isDesktop);
-      workbench().setSidebarView("explorer");
+      const { activeTabId } = tabsOf(context);
+      if (activeTabId) revealInExplorer(activeTabId);
     },
   },
   {
@@ -213,10 +250,10 @@ const ACTION_LIST = [
   },
   {
     id: "view.toggleFiles",
-    label: "Toggle file tree",
+    label: "Toggle sidebar",
     category: "View",
     keybinding: { key: "B", mod: true },
-    keywords: ["sidebar", "explorer"],
+    keywords: ["file tree", "explorer", "collapse"],
     run: ({ isDesktop }) => {
       const store = workspace();
       if (isDesktop) store.setShowFiles(!store.showFiles);
@@ -232,6 +269,19 @@ const ACTION_LIST = [
       const store = workspace();
       if (isDesktop) store.setShowAgent(!store.showAgent);
       else store.setMobilePane(store.mobilePane === "agent" ? "code" : "agent");
+    },
+  },
+  {
+    id: "view.zen",
+    label: "Toggle zen mode",
+    category: "View",
+    keybinding: { key: "K", mod: true, then: "Z" },
+    keywords: ["focus", "distraction free", "fullscreen"],
+    isEnabled: ({ isDesktop }) => isDesktop,
+    run: () => {
+      const store = workspace();
+      if (!store.zen) store.setMainView("code");
+      store.setZen(!store.zen);
     },
   },
   {
@@ -280,6 +330,50 @@ const ACTION_LIST = [
     category: "Editor",
     keybinding: { key: "K", mod: true },
     keyHandledElsewhere: true,
+  },
+  {
+    id: "editor.split",
+    label: "Split editor right",
+    category: "Editor",
+    keybinding: { key: "\\", mod: true },
+    keywords: ["side by side", "group", "columns"],
+    isEnabled: (context) => context.isDesktop && hasActiveFile(context),
+    run: (context) => {
+      showMainView(context.isDesktop, "code");
+      editor().splitEditor(context.projectId);
+    },
+  },
+  {
+    id: "editor.joinGroups",
+    label: "Close split (join editor groups)",
+    category: "Editor",
+    keywords: ["merge", "single"],
+    isEnabled: (context) => tabsOf(context).groups.length > 1,
+    run: ({ projectId }) => editor().joinGroups(projectId),
+  },
+  {
+    id: "editor.focusOtherGroup",
+    label: "Focus other editor group",
+    category: "Editor",
+    isEnabled: (context) => tabsOf(context).groups.length > 1,
+    run: (context) => {
+      const { activeGroup, groups } = tabsOf(context);
+      const target = activeGroup === 0 ? 1 : 0;
+      editor().focusGroup(context.projectId, target);
+      const fileId = groups[target]?.activeTabId;
+      if (fileId) revealInEditor(fileId);
+    },
+  },
+  {
+    id: "editor.togglePinTab",
+    label: "Pin / unpin tab",
+    category: "Editor",
+    keywords: ["sticky", "keep"],
+    isEnabled: hasActiveFile,
+    run: (context) => {
+      const { activeTabId } = tabsOf(context);
+      if (activeTabId) editor().togglePinnedTab(context.projectId, activeTabId);
+    },
   },
   {
     id: "editor.toggleWordWrap",
@@ -348,6 +442,13 @@ const ACTION_LIST = [
       requestAgentFocus();
       revealAgent(isDesktop);
     },
+  },
+  {
+    id: "agent.createRulesFile",
+    label: "Create rules file",
+    category: "Agent",
+    keywords: ["flint rules", "instructions", "agents.md", "conventions"],
+    run: ({ createRulesFile }) => void createRulesFile(),
   },
   {
     id: "theme.dark",

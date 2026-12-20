@@ -13,12 +13,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import type { FileEntry } from "../../../../../convex/lib/files";
+import type { SelectedEntry } from "./explorer-context";
 import { useDeleteFile } from "../../hooks/use-files";
 import { getMutationErrorMessage } from "./errors";
 
 interface DeleteDialogProps {
-  item: FileEntry | null;
+  item: SelectedEntry | null;
   onClose: () => void;
 }
 

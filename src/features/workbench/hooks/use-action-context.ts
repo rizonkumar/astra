@@ -2,6 +2,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";
 
+import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-rules";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -14,6 +15,7 @@ export const useActionContext = (
   const router = useRouter();
   const { setTheme } = useTheme();
   const { flushAll } = useFileSaver();
+  const createRulesFile = useCreateRulesFile(projectId);
 
   return useMemo<ActionContext>(
     () => ({
@@ -22,7 +24,8 @@ export const useActionContext = (
       navigate: router.push,
       saveAll: flushAll,
       setTheme,
+      createRulesFile,
     }),
-    [projectId, isDesktop, router, flushAll, setTheme],
+    [projectId, isDesktop, router, flushAll, setTheme, createRulesFile],
   );
 };

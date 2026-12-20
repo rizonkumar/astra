@@ -9,6 +9,7 @@ import {
 } from "@/features/projects/components/workspace/use-workspace-store";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useWorkbenchStore } from "../store/use-workbench-store";
 
 /** Brings the files/search sidebar into view (the Files pane on mobile). */
 export const showSidebar = (isDesktop: boolean) => {
@@ -39,4 +40,12 @@ export const openFileAt = (
   showMainView(isDesktop, "code");
   useEditorStore.getState().openFile(projectId, fileId, { pinned });
   revealInEditor(fileId, target);
+};
+
+const isDesktopViewport = () => window.matchMedia("(min-width: 768px)").matches;
+
+/** Shows the explorer and expands it to `fileId` (a file or folder). */
+export const revealInExplorer = (fileId: Id<"files">) => {
+  showSidebar(isDesktopViewport());
+  useWorkbenchStore.getState().requestReveal(fileId);
 };

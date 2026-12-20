@@ -1,51 +1,91 @@
 "use client";
 
-import { FilesIcon, SearchIcon, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useEditor } from "@/features/editor/hooks/use-editor";
 import { FileExplorer } from "@/features/projects/components/file-explorer";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { getAction, type ActionId } from "../actions";
 import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
-import { KeybindingKbd } from "./keybinding-kbd";
+import { SIDEBAR_VIEWS } from "./sidebar-views";
+
+const PanelSkeleton = () => (
+  <div className="flex flex-col gap-2 p-3" aria-busy="true">
+    {[70, 50, 60].map((width) => (
+      <Skeleton key={width} className="h-3" style={{ width: `${width}%` }} />
+    ))}
+  </div>
+);
 
 const SearchPanel = dynamic(
   () => import("./search-panel").then((mod) => mod.SearchPanel),
-  {
-    ssr: false,
-  },
+  { ssr: false, loading: PanelSkeleton },
 );
 
-const VIEWS: {
-  value: SidebarView;
-  label: string;
-  icon: LucideIcon;
-  action: ActionId;
-}[] = [
-  {
-    value: "explorer",
-    label: "Explorer",
-    icon: FilesIcon,
-    action: "view.explorer",
-  },
-  { value: "search", label: "Search", icon: SearchIcon, action: "view.search" },
-];
+const SourceControlPanel = dynamic(
+  () =>
+    import("@/features/source-control/components/source-control-panel").then(
+      (mod) => mod.SourceControlPanel,
+    ),
+  { ssr: false, loading: PanelSkeleton },
+);
+
+const FileHistoryPanel = dynamic(
+  () =>
+    import("@/features/history/components/file-history-panel").then(
+      (mod) => mod.FileHistoryPanel,
+    ),
+  { ssr: false, loading: PanelSkeleton },
+);
+
+const HistoryView = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { activeTabId } = useEditor(projectId);
+  return <FileHistoryPanel projectId={projectId} fileId={activeTabId} />;
+};
+
+/** Mobile replacement for the activity bar: a 40px segmented row. */
+const MobileViewSwitch = ({
+  view,
+  onChange,
+}: {
+  view: SidebarView;
+  onChange: (view: SidebarView) => void;
+}) => (
+  <div
+    role="tablist"
+    aria-label="Sidebar"
+    className="grid shrink-0 grid-cols-4 gap-1 border-b p-1"
+  >
+    {SIDEBAR_VIEWS.map(({ value, label, icon: Icon }) => (
+      <button
+        key={value}
+        type="button"
+        role="tab"
+        aria-label={label}
+        aria-selected={view === value}
+        aria-controls={`sidebar-${value}`}
+        onClick={() => onChange(value)}
+        className={cn(
+          "text-muted-foreground flex h-10 items-center justify-center rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+          view === value && "bg-muted text-foreground",
+        )}
+      >
+        <Icon className="size-[18px]" />
+      </button>
+    ))}
+  </div>
+);
 
 /**
- * VS Code-style sidebar: a slim activity bar switching between the file
- * explorer and project search. Both stay mounted once shown so the tree's
- * expansion and the last search survive switching.
+ * The sidebar's views (explorer, search, source control, file history). Each
+ * loads on first show and then stays mounted, so tree expansion and the last
+ * search survive switching. On desktop the activity bar switches views.
  */
 export const WorkbenchSidebar = ({
   projectId,
@@ -56,64 +96,35 @@ export const WorkbenchSidebar = ({
 }) => {
   const view = useWorkbenchStore((store) => store.sidebarView);
   const setView = useWorkbenchStore((store) => store.setSidebarView);
-  const [searchMounted, setSearchMounted] = useState(view === "search");
-  if (view === "search" && !searchMounted) setSearchMounted(true);
+  const [mounted, setMounted] = useState<ReadonlySet<SidebarView>>(
+    () => new Set([view]),
+  );
+  if (!mounted.has(view)) setMounted(new Set([...mounted, view]));
+
+  const panels: Record<SidebarView, ReactNode> = {
+    explorer: <FileExplorer projectId={projectId} />,
+    search: <SearchPanel projectId={projectId} isDesktop={isDesktop} />,
+    sourceControl: <SourceControlPanel projectId={projectId} />,
+    history: <HistoryView projectId={projectId} />,
+  };
 
   return (
-    <div className="bg-sidebar flex size-full">
-      <div
-        role="tablist"
-        aria-label="Sidebar"
-        aria-orientation="vertical"
-        className="flex w-10 shrink-0 flex-col border-r"
-      >
-        {VIEWS.map(({ value, label, icon: Icon, action }) => {
-          const isActive = view === value;
-          const { keybinding } = getAction(action);
-          return (
-            <Tooltip key={value}>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-label={label}
-                  aria-selected={isActive}
-                  aria-controls={`sidebar-${value}`}
-                  onClick={() => setView(value)}
-                  className={cn(
-                    "text-muted-foreground hover:text-foreground flex h-10 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-                    isActive && "text-foreground keel-left",
-                  )}
-                >
-                  <Icon className="size-[18px]" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">
-                {label}
-                {keybinding && <KeybindingKbd binding={keybinding} />}
-              </TooltipContent>
-            </Tooltip>
-          );
-        })}
-      </div>
-      <div className="relative min-w-0 flex-1">
-        <div
-          id="sidebar-explorer"
-          role="tabpanel"
-          hidden={view !== "explorer"}
-          className="size-full"
-        >
-          <FileExplorer projectId={projectId} />
-        </div>
-        {searchMounted && (
-          <div
-            id="sidebar-search"
-            role="tabpanel"
-            hidden={view !== "search"}
-            className="size-full"
-          >
-            <SearchPanel projectId={projectId} isDesktop={isDesktop} />
-          </div>
+    <div className="bg-sidebar flex size-full flex-col">
+      {!isDesktop && <MobileViewSwitch view={view} onChange={setView} />}
+      <div className="relative min-h-0 flex-1">
+        {SIDEBAR_VIEWS.map(({ value, label }) =>
+          mounted.has(value) ? (
+            <div
+              key={value}
+              id={`sidebar-${value}`}
+              role="tabpanel"
+              aria-label={label}
+              hidden={view !== value}
+              className="size-full"
+            >
+              {panels[value]}
+            </div>
+          ) : null,
         )}
       </div>
     </div>

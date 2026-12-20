@@ -12,11 +12,14 @@ interface WorkspaceStore {
   filesSize: number;
   mainView: MainView;
   mobilePane: MobilePane;
+  /** Zen mode: only the editor; not persisted. */
+  zen: boolean;
   setShowAgent: (show: boolean) => void;
   setShowFiles: (show: boolean) => void;
   setPaneSizes: (sizes: { agentSize?: number; filesSize?: number }) => void;
   setMainView: (view: MainView) => void;
   setMobilePane: (pane: MobilePane) => void;
+  setZen: (zen: boolean) => void;
 }
 
 /** IDE layout preferences, persisted per browser. */
@@ -30,11 +33,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       filesSize: 280,
       mainView: "code",
       mobilePane: "code",
+      zen: false,
       setShowAgent: (showAgent) => set({ showAgent }),
       setShowFiles: (showFiles) => set({ showFiles }),
       setPaneSizes: (sizes) => set(sizes),
       setMainView: (mainView) => set({ mainView }),
       setMobilePane: (mobilePane) => set({ mobilePane }),
+      setZen: (zen) => set({ zen }),
     }),
     {
       name: "flint-workspace",

@@ -1,7 +1,8 @@
 import type { EditorView } from "@codemirror/view";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { EditorCommands } from "./editor-commands";
+import type { GroupIndex } from "../store/use-editor-store";
+import type { EditorCommands, OutlineItem } from "./editor-commands";
 
 type FileId = Id<"files">;
 
@@ -12,52 +13,82 @@ export interface RevealTarget {
   length?: number;
 }
 
-let active: {
+interface MountedEditor {
   fileId: FileId;
   view: EditorView;
   commands: EditorCommands;
-} | null = null;
+}
+
+/** The mounted CodeMirror view of each editor group. */
+const mounted = new Map<GroupIndex, MountedEditor>();
+let focusedGroup: GroupIndex = 0;
 /**
  * Reveals requested before the file's editor mounted (e.g. from search
  * results); `null` only focuses the editor.
  */
 const pendingReveals = new Map<FileId, RevealTarget | null>();
 
-/** Called by the mounted CodeMirror view; returns its unregister function. */
+const active = () => mounted.get(focusedGroup) ?? mounted.get(0) ?? null;
+
+/** Called by a mounted CodeMirror view; returns its unregister function. */
 export const registerEditorView = (
+  group: GroupIndex,
   fileId: FileId,
   view: EditorView,
   commands: EditorCommands,
 ) => {
-  active = { fileId, view, commands };
+  const entry = { fileId, view, commands };
+  mounted.set(group, entry);
   if (pendingReveals.has(fileId)) {
     commands.reveal(view, pendingReveals.get(fileId) ?? null);
     pendingReveals.delete(fileId);
   }
   return () => {
-    if (active?.view === view) active = null;
+    if (mounted.get(group) === entry) mounted.delete(group);
   };
 };
 
-export const getActiveEditorView = () => active?.view ?? null;
+/** Kept in step with the editor store's focused group by the editor pane. */
+export const setFocusedEditorGroup = (group: GroupIndex) => {
+  focusedGroup = group;
+};
 
-/** Runs an editor command on the active editor, if one is mounted. */
+export const getActiveEditorView = () => active()?.view ?? null;
+
+export const getEditorView = (group: GroupIndex) =>
+  mounted.get(group)?.view ?? null;
+
+/** Runs an editor command on the focused editor, if one is mounted. */
 export const runEditorCommand = (
-  command: Exclude<keyof EditorCommands, "reveal">,
+  command: "toggleComment" | "openSearchPanel",
 ) => {
-  if (active) active.commands[command](active.view);
+  const editor = active();
+  if (editor) editor.commands[command](editor.view);
+};
+
+/** Symbols of the file shown in `group` (empty until its editor mounts). */
+export const getOutline = (group: GroupIndex): OutlineItem[] => {
+  const editor = mounted.get(group);
+  return editor ? editor.commands.outline(editor.view.state) : [];
+};
+
+/** Moves `group`'s editor to a 1-based line and focuses it. */
+export const revealLine = (group: GroupIndex, line: number) => {
+  const editor = mounted.get(group);
+  editor?.commands.reveal(editor.view, { line });
 };
 
 /**
- * Focuses `fileId`'s editor and selects `target` in it, now if the editor is
- * mounted or as soon as it mounts.
+ * Focuses `fileId`'s editor and selects `target` in it, now if the focused
+ * group shows it or as soon as it mounts there.
  */
 export const revealInEditor = (
   fileId: FileId,
   target: RevealTarget | null = null,
 ) => {
-  if (active?.fileId === fileId) {
-    active.commands.reveal(active.view, target);
+  const editor = active();
+  if (editor?.fileId === fileId) {
+    editor.commands.reveal(editor.view, target);
     return;
   }
   pendingReveals.set(fileId, target);

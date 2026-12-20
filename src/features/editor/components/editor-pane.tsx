@@ -1,9 +1,12 @@
 "use client";
 
+import { Allotment } from "allotment";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
+import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { useFile } from "@/features/projects/hooks/use-files";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { getAction, type ActionId } from "@/features/workbench/actions";
@@ -11,9 +14,16 @@ import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { getLanguage, loadLanguage } from "../extensions/languages";
-import { useEditor, useSaveState } from "../hooks/use-editor";
+import {
+  useEditor,
+  useEditorGroup,
+  useGroupActions,
+  useSaveState,
+} from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
 import { hasPendingSaves } from "../lib/autosave";
+import { setFocusedEditorGroup } from "../lib/editor-bridge";
+import type { GroupIndex } from "../store/use-editor-store";
 import { BinaryFileView } from "./binary-file-view";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
@@ -28,6 +38,8 @@ const SHORTCUTS = (
     "workbench.shortcuts",
   ] satisfies ActionId[]
 ).map(getAction);
+
+const GROUPS: GroupIndex[] = [0, 1];
 
 const NoFileOpen = () => (
   <div className="flex size-full flex-col items-center justify-center gap-6 p-6 text-center">
@@ -70,7 +82,12 @@ const CodeEditor = dynamic(
   { ssr: false, loading: EditorSkeleton },
 );
 
-const ActiveFile = ({ fileId }: { fileId: Id<"files"> }) => {
+interface ActiveFileProps {
+  group: GroupIndex;
+  fileId: Id<"files">;
+}
+
+const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
   const file = useFile(fileId);
   const saveState = useSaveState(fileId);
   const { autocompleteEnabled } = useAiSettings();
@@ -93,6 +110,7 @@ const ActiveFile = ({ fileId }: { fileId: Id<"files"> }) => {
   return (
     <CodeEditor
       key={file._id}
+      group={group}
       fileId={file._id}
       fileName={file.name}
       value={file.content ?? ""}
@@ -103,10 +121,65 @@ const ActiveFile = ({ fileId }: { fileId: Id<"files"> }) => {
   );
 };
 
-/** Tabs, breadcrumbs and the active file; owns the unsaved-changes guards (⌘S is a workbench action). */
+interface EditorGroupViewProps {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+  groupCount: number;
+  canSplit: boolean;
+}
+
+/** One editor group: its tabs, breadcrumbs and file. Clicking in it focuses it. */
+const EditorGroupView = ({
+  projectId,
+  group,
+  groupCount,
+  canSplit,
+}: EditorGroupViewProps) => {
+  const { activeTabId } = useEditorGroup(projectId, group);
+  const { focus } = useGroupActions(projectId, group);
+  const zen = useWorkspaceStore((store) => store.zen);
+
+  return (
+    <section
+      aria-label={groupCount > 1 ? `Editor group ${group + 1}` : "Editor"}
+      onPointerDownCapture={focus}
+      onFocusCapture={focus}
+      className="bg-background flex size-full min-w-0 flex-col"
+    >
+      <EditorTabs
+        projectId={projectId}
+        group={group}
+        groupCount={groupCount}
+        canSplit={canSplit}
+      />
+      {activeTabId && !zen && (
+        <FileBreadcrumbs
+          projectId={projectId}
+          group={group}
+          fileId={activeTabId}
+        />
+      )}
+      <div className="relative min-h-0 flex-1">
+        {activeTabId ? (
+          <ActiveFile key={activeTabId} group={group} fileId={activeTabId} />
+        ) : (
+          <NoFileOpen />
+        )}
+      </div>
+    </section>
+  );
+};
+
+/**
+ * Editor groups (one, or two side by side after ⌘\ on desktop); owns the
+ * unsaved-changes guards (⌘S is a workbench action).
+ */
 export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { activeTabId } = useEditor(projectId);
+  const { groups, activeGroup } = useEditor(projectId);
   const { flushAll } = useFileSaver();
+  const isDesktop = useIsDesktop() ?? true;
+
+  useEffect(() => setFocusedEditorGroup(activeGroup), [activeGroup]);
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -121,17 +194,29 @@ export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
     };
   }, [flushAll]);
 
+  if (!isDesktop || groups.length < 2) {
+    return (
+      <EditorGroupView
+        projectId={projectId}
+        group={isDesktop ? 0 : activeGroup}
+        groupCount={1}
+        canSplit={isDesktop}
+      />
+    );
+  }
+
   return (
-    <div className="bg-background flex size-full flex-col">
-      <EditorTabs projectId={projectId} />
-      {activeTabId && <FileBreadcrumbs fileId={activeTabId} />}
-      <div className="relative min-h-0 flex-1">
-        {activeTabId ? (
-          <ActiveFile key={activeTabId} fileId={activeTabId} />
-        ) : (
-          <NoFileOpen />
-        )}
-      </div>
-    </div>
+    <Allotment>
+      {GROUPS.map((group) => (
+        <Allotment.Pane key={group} minSize={240}>
+          <EditorGroupView
+            projectId={projectId}
+            group={group}
+            groupCount={groups.length}
+            canSplit
+          />
+        </Allotment.Pane>
+      ))}
+    </Allotment>
   );
 };

@@ -67,7 +67,8 @@ Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5
 
 - **Landing (`/`, signed out)**: the marketing homepage below. App routes visited while signed out show `SignInRequiredView` (wordmark, one line, Sign in).
 - **Dashboard (`/`)**: left-aligned, max-w-5xl. Header row (wordmark, settings, user). Command row: `New project` (primary), `Generate from prompt`, `Import from GitHub` — each with its kbd hint. Then a dense project table/list (name, relative updated time in tabular-nums, status chips for importing/exporting). Responsive: grid → single column; kbd hints hidden on touch.
-- **IDE (`/projects/[id]`)**: navbar (40px) → [agent chat panel | file tree | editor/preview] with resizable splits → 24px status bar (model chip, autocomplete toggle, save state, cursor position). Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent.
+- **IDE (`/projects/[id]`)**: navbar (40px) → [44px activity bar | sidebar (Explorer · Search · Source Control · History) | editor/preview (one or two editor groups, ⌘\\) | agent panel] with resizable splits → 24px status bar (branch, save state, cursor, spaces, language, latest-run token/cost meter, autocomplete toggle, model chip). The activity bar's open view carries the left keel; the focused group's active tab carries the top keel. Zen mode (⌘K Z) hides everything but the editor. Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent; the activity bar becomes a 40px view row at the top of Files.
+- **Editor review states:** ⌘K proposals render inline before anything changes: removed lines struck through on a `--destructive` tint, added lines in tide with a 2px tide edge; each hunk has Accept / Reject, ⌘↵ / Esc resolve the rest. Tab-to-jump hints (rename the next occurrence) show the new name in tide plus a Tab key cap.
 
 ### Marketing homepage (`src/features/marketing`)
 

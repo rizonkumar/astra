@@ -3,7 +3,10 @@ import { openSearchPanel } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
+import { getOutline } from "../extensions/outline";
 import type { RevealTarget } from "./editor-bridge";
+
+export type { OutlineItem } from "../extensions/outline";
 
 /**
  * Commands that need CodeMirror's runtime. They ship with the editor chunk and
@@ -33,6 +36,7 @@ export const editorCommands = {
   openSearchPanel: (view: EditorView) => {
     openSearchPanel(view);
   },
+  outline: getOutline,
 };
 
 export type EditorCommands = typeof editorCommands;

@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import type { Id } from "../../../../convex/_generated/dataModel";
+
 export type WorkbenchOverlay =
   | "commandPalette"
   | "quickOpen"
@@ -7,7 +9,7 @@ export type WorkbenchOverlay =
   | "shortcuts"
   | "editorPreferences";
 
-export type SidebarView = "explorer" | "search";
+export type SidebarView = "explorer" | "search" | "sourceControl" | "history";
 
 /** A one-shot request; `nonce` changes each time so repeats are noticed. */
 interface Request<T> {
@@ -24,12 +26,15 @@ interface WorkbenchStore {
   searchRequest: Request<string | undefined> | null;
   /** Ask the file explorer to start creating a file or folder. */
   createRequest: Request<"file" | "folder"> | null;
+  /** Ask the file explorer to expand to and select a file or folder. */
+  revealRequest: Request<Id<"files">> | null;
   openOverlay: (overlay: WorkbenchOverlay, query?: string) => void;
   closeOverlay: () => void;
   setSidebarView: (view: SidebarView) => void;
   requestSearch: (seed?: string) => void;
   requestCreate: (type: "file" | "folder") => void;
   clearCreateRequest: () => void;
+  requestReveal: (fileId: Id<"files">) => void;
 }
 
 let nonce = 0;
@@ -41,6 +46,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
   sidebarView: "explorer",
   searchRequest: null,
   createRequest: null,
+  revealRequest: null,
   openOverlay: (overlay, query = "") => set({ overlay, overlayQuery: query }),
   closeOverlay: () => set({ overlay: null, overlayQuery: "" }),
   setSidebarView: (sidebarView) => set({ sidebarView }),
@@ -55,4 +61,9 @@ export const useWorkbenchStore = create<WorkbenchStore>((set) => ({
       createRequest: { nonce: ++nonce, value: type },
     }),
   clearCreateRequest: () => set({ createRequest: null }),
+  requestReveal: (fileId) =>
+    set({
+      sidebarView: "explorer",
+      revealRequest: { nonce: ++nonce, value: fileId },
+    }),
 }));

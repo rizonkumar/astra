@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChevronRightIcon,
   FilePlusIcon,
   FolderPlusIcon,
   ListCollapseIcon,
@@ -13,16 +14,17 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import type { FileEntry } from "../../../../../convex/lib/files";
 import {
   useCreateFile,
   useCreateFolder,
@@ -33,31 +35,39 @@ import {
 } from "../../hooks/use-files";
 import { useProject } from "../../hooks/use-projects";
 import { IconButton } from "../workspace/icon-button";
+import { useLatestRun } from "../workspace/use-latest-run";
 import { DeleteDialog } from "./delete-dialog";
 import { getMutationErrorMessage } from "./errors";
 import {
-  ExplorerContext,
+  ExplorerActionsContext,
+  ExplorerStateContext,
   type CreatingState,
   type EntryType,
-  type ExplorerContextValue,
+  type ExplorerActions,
+  type ExplorerState,
+  type SelectedEntry,
 } from "./explorer-context";
+import { OpenEditors } from "./open-editors";
 import { TreeChildren, useDropTarget } from "./tree";
 import { useUpload } from "./use-upload";
 
 type FileId = Id<"files">;
 
+/** How long a reveal waits for lazily loaded folders to render the row. */
+const REVEAL_FRAMES = 60;
+
 const rowsIn = (tree: HTMLElement) => [
   ...tree.querySelectorAll<HTMLElement>('[role="treeitem"]'),
 ];
 
-const RootDropZone = ({ children }: { children: React.ReactNode }) => {
+const RootDropZone = ({ children }: { children: ReactNode }) => {
   const { isOver, handlers } = useDropTarget(undefined);
   return (
     <div
       {...handlers}
       className={cn(
-        "min-h-0 flex-1 overflow-auto pb-6",
-        isOver && "bg-primary/5",
+        "relative min-h-0 flex-1 overflow-auto pb-6",
+        isOver && "tree-folder-drop",
       )}
     >
       {children}
@@ -65,12 +75,45 @@ const RootDropZone = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
+/** Every folder that holds one of `paths`, as "a", "a/b", … */
+const foldersOf = (paths: ReadonlySet<string>) => {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    const segments = path.split("/");
+    for (let index = 1; index < segments.length; index++) {
+      folders.add(segments.slice(0, index).join("/"));
+    }
+  }
+  return folders;
+};
+
+/** Focuses the row for `fileId` once its folders have rendered it. */
+const focusRowWhenRendered = (
+  getTree: () => HTMLElement | null,
+  fileId: FileId,
+) => {
+  let frames = 0;
+  const attempt = () => {
+    const row = getTree()?.querySelector<HTMLElement>(
+      `[role="treeitem"][data-id="${fileId}"]`,
+    );
+    if (row) {
+      row.scrollIntoView({ block: "nearest" });
+      row.focus({ preventScroll: true });
+      return;
+    }
+    if (++frames < REVEAL_FRAMES) requestAnimationFrame(attempt);
+  };
+  requestAnimationFrame(attempt);
+};
+
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const project = useProject(projectId);
   const rootFiles = useFolderContents({ projectId });
-  const { activeTabId, openFile } = useEditor(projectId);
+  const { activeTabId } = useEditor(projectId);
   const activeFile = useFile(activeTabId);
   const activePath = useFilePath(activeTabId);
+  const { changedPaths } = useLatestRun(projectId);
 
   const createFile = useCreateFile();
   const createFolder = useCreateFolder();
@@ -80,30 +123,44 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const treeRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [expanded, setExpandedSet] = useState<ReadonlySet<FileId>>(new Set());
-  const [selectedItem, setSelectedItem] = useState<FileEntry | null>(null);
+  const [selectedItem, setSelectedItem] = useState<SelectedEntry | null>(null);
   const [renamingId, setRenamingId] = useState<FileId | null>(null);
   const [creating, setCreating] = useState<CreatingState | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<FileEntry | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SelectedEntry | null>(null);
   const [revealedPath, setRevealedPath] = useState(activePath);
+  const [revealId, setRevealId] = useState<FileId | null>(null);
+  const [treeCollapsed, setTreeCollapsed] = useState(false);
+  const revealPath = useFilePath(revealId);
+
+  const expandAncestors = (path: { _id: FileId }[], includeLast: boolean) => {
+    const ids = (includeLast ? path : path.slice(0, -1)).map(
+      (segment) => segment._id,
+    );
+    if (ids.length > 0) {
+      setExpandedSet((current) => new Set([...current, ...ids]));
+    }
+  };
 
   // Opening a file elsewhere (tabs, agent) moves the selection to it and
   // expands its ancestors.
   if (activePath !== revealedPath) {
     setRevealedPath(activePath);
     setSelectedItem(null);
-    if (activePath && activePath.length > 1) {
-      const ancestors = activePath.slice(0, -1).map((segment) => segment._id);
-      setExpandedSet((current) => new Set([...current, ...ancestors]));
-    }
+    if (activePath) expandAncestors(activePath, false);
+  }
+
+  // "Reveal in explorer": expand down to the entry once its path loads.
+  if (revealId && revealPath) {
+    setRevealId(null);
+    expandAncestors(revealPath, false);
   }
 
   const selected = selectedItem ?? activeFile ?? null;
-  // Rows only need the id; keying the context on it keeps autosaves of the
-  // active file (a new `activeFile` object each time) from re-rendering the tree.
   const selectedId = selected?._id ?? null;
 
   const setExpanded = useCallback((folderId: FileId, open: boolean) => {
     setExpandedSet((current) => {
+      if (current.has(folderId) === open) return current;
       const next = new Set(current);
       if (open) next.add(folderId);
       else next.delete(folderId);
@@ -112,7 +169,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   }, []);
 
   const targetFolder = useCallback(
-    (item: FileEntry | null) =>
+    (item: SelectedEntry | null) =>
       item ? (item.type === "folder" ? item._id : item.parentId) : undefined,
     [],
   );
@@ -125,38 +182,52 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     [setExpanded],
   );
 
-  // "New file" / "New folder" from the command palette.
+  const selectedRef = useRef(selected);
+  const creatingRef = useRef(creating);
+  useEffect(() => {
+    selectedRef.current = selected;
+    creatingRef.current = creating;
+  });
+
+  // "New file" / "New folder" and "Reveal" requests from the workbench.
   useEffect(
     () =>
-      useWorkbenchStore.subscribe(({ createRequest, clearCreateRequest }) => {
-        if (!createRequest) return;
-        clearCreateRequest();
-        startCreating(createRequest.value, targetFolder(selected));
+      useWorkbenchStore.subscribe((state, previous) => {
+        const { createRequest, revealRequest, clearCreateRequest } = state;
+        if (createRequest) {
+          clearCreateRequest();
+          startCreating(createRequest.value, targetFolder(selectedRef.current));
+        }
+        if (revealRequest && revealRequest !== previous.revealRequest) {
+          setRevealId(revealRequest.value);
+          setTreeCollapsed(false);
+          focusRowWhenRendered(() => treeRef.current, revealRequest.value);
+        }
       }),
-    [startCreating, targetFolder, selected],
+    [startCreating, targetFolder],
   );
 
   const finishCreating = useCallback(
     (name: string | null) => {
+      const pending = creatingRef.current;
       setCreating(null);
-      if (!name || !creating) return;
-      const args = { projectId, parentId: creating.parentId, name };
+      if (!name || !pending) return;
+      const args = { projectId, parentId: pending.parentId, name };
       const request =
-        creating.type === "file"
+        pending.type === "file"
           ? createFile({ ...args, content: "" }).then((id) =>
-              openFile(id, { pinned: true }),
+              useEditorStore
+                .getState()
+                .openFile(projectId, id, { pinned: true }),
             )
           : createFolder(args).then((id) => setExpanded(id, true));
       request.catch((error: unknown) =>
         toast.error(
-          getMutationErrorMessage(
-            error,
-            `Couldn't create the ${creating.type}`,
-          ),
+          getMutationErrorMessage(error, `Couldn't create the ${pending.type}`),
         ),
       );
     },
-    [creating, projectId, createFile, createFolder, openFile, setExpanded],
+    [projectId, createFile, createFolder, setExpanded],
   );
 
   const moveInto = useCallback(
@@ -178,16 +249,14 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     [upload, setExpanded],
   );
 
-  const context = useMemo<ExplorerContextValue>(
+  const actions = useMemo<ExplorerActions>(
     () => ({
       projectId,
-      expanded,
       setExpanded,
-      selectedId,
       select: setSelectedItem,
-      renamingId,
+      openFile: (fileId, pinned) =>
+        useEditorStore.getState().openFile(projectId, fileId, { pinned }),
       setRenamingId,
-      creating,
       startCreating,
       finishCreating,
       requestDelete: setDeleteTarget,
@@ -196,15 +265,34 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     }),
     [
       projectId,
-      expanded,
       setExpanded,
-      selectedId,
-      renamingId,
-      creating,
       startCreating,
       finishCreating,
       moveInto,
       uploadInto,
+    ],
+  );
+
+  const changedFolders = useMemo(() => foldersOf(changedPaths), [changedPaths]);
+
+  const state = useMemo<ExplorerState>(
+    () => ({
+      expanded,
+      selectedId,
+      activeFileId: activeTabId,
+      renamingId,
+      creating,
+      changedPaths,
+      changedFolders,
+    }),
+    [
+      expanded,
+      selectedId,
+      activeTabId,
+      renamingId,
+      creating,
+      changedPaths,
+      changedFolders,
     ],
   );
 
@@ -218,6 +306,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     const rows = rowsIn(tree);
     const index = rows.indexOf(row);
     const id = row.dataset.id as FileId;
+    const toggleId = (row.dataset.toggleId ?? id) as FileId;
     const isFolder = row.dataset.type === "folder";
     const isOpen = row.dataset.open === "true";
     const focusRow = (target: HTMLElement | undefined) => target?.focus();
@@ -236,11 +325,11 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         focusRow(rows[rows.length - 1]);
         break;
       case "ArrowRight":
-        if (isFolder && !isOpen) setExpanded(id, true);
+        if (isFolder && !isOpen) setExpanded(toggleId, true);
         else if (isFolder) focusRow(rows[index + 1]);
         break;
       case "ArrowLeft":
-        if (isFolder && isOpen) setExpanded(id, false);
+        if (isFolder && isOpen) setExpanded(toggleId, false);
         else
           focusRow(
             rows.find(
@@ -249,8 +338,8 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           );
         break;
       case "Enter":
-        if (isFolder) setExpanded(id, !isOpen);
-        else openFile(id, { pinned: true });
+        if (isFolder) setExpanded(toggleId, !isOpen);
+        else actions.openFile(id, true);
         break;
       case "F2":
         setRenamingId(id);
@@ -271,84 +360,117 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     rootFiles !== undefined && rootFiles.length === 0 && !creating;
 
   return (
-    <ExplorerContext.Provider value={context}>
-      <section
-        aria-label="Files"
-        className="bg-sidebar flex size-full flex-col"
-      >
-        <header className="flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-3">
-          <h2
-            className="label-micro min-w-0 flex-1 truncate"
-            title={project?.name}
-          >
-            {project?.name ?? "Files"}
-          </h2>
-          <IconButton
-            label="New file"
-            onClick={() => startCreating("file", targetFolder(selected))}
-          >
-            <FilePlusIcon />
-          </IconButton>
-          <IconButton
-            label="New folder"
-            onClick={() => startCreating("folder", targetFolder(selected))}
-          >
-            <FolderPlusIcon />
-          </IconButton>
-          <IconButton
-            label="Upload files"
-            onClick={() => uploadInputRef.current?.click()}
-          >
-            <UploadIcon />
-          </IconButton>
-          <IconButton
-            label="Collapse all"
-            onClick={() => setExpandedSet(new Set())}
-          >
-            <ListCollapseIcon />
-          </IconButton>
-          <input
-            ref={uploadInputRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(event) => {
-              const { files } = event.currentTarget;
-              if (files?.length) uploadInto(files, targetFolder(selected));
-              event.currentTarget.value = "";
-            }}
-          />
-        </header>
-        <RootDropZone>
-          {isEmpty ? (
-            <div className="flex flex-col items-start gap-3 p-4">
-              <p className="text-muted-foreground text-[13px]">
-                No files yet. Create one, drop files here, or ask the agent to
-                scaffold a project.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => startCreating("file", undefined)}
+    <ExplorerActionsContext.Provider value={actions}>
+      <ExplorerStateContext.Provider value={state}>
+        <section
+          aria-label="Explorer"
+          className="bg-sidebar flex size-full flex-col"
+        >
+          <header className="flex h-9 shrink-0 items-center px-3">
+            <h2 className="label-micro">Explorer</h2>
+          </header>
+          <OpenEditors projectId={projectId} />
+          <div className="group/section flex h-7 shrink-0 items-center gap-0.5 border-t pr-1">
+            <button
+              type="button"
+              aria-expanded={!treeCollapsed}
+              aria-controls="explorer-tree"
+              onClick={() => setTreeCollapsed(!treeCollapsed)}
+              className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+            >
+              <ChevronRightIcon
+                aria-hidden
+                className={cn(
+                  "text-muted-foreground size-3.5 shrink-0",
+                  !treeCollapsed && "rotate-90",
+                )}
+              />
+              <span
+                className="label-micro text-foreground/85 truncate"
+                title={project?.name}
+              >
+                {project?.name ?? "Files"}
+              </span>
+            </button>
+            <div className="section-actions flex items-center">
+              <IconButton
+                label="New file"
+                className="size-6"
+                onClick={() => startCreating("file", targetFolder(selected))}
               >
                 <FilePlusIcon />
-                New file
-              </Button>
+              </IconButton>
+              <IconButton
+                label="New folder"
+                className="size-6"
+                onClick={() => startCreating("folder", targetFolder(selected))}
+              >
+                <FolderPlusIcon />
+              </IconButton>
+              <IconButton
+                label="Upload files"
+                className="size-6"
+                onClick={() => uploadInputRef.current?.click()}
+              >
+                <UploadIcon />
+              </IconButton>
+              <IconButton
+                label="Collapse folders"
+                className="size-6"
+                onClick={() => setExpandedSet(new Set())}
+              >
+                <ListCollapseIcon />
+              </IconButton>
             </div>
-          ) : (
-            <div
-              ref={treeRef}
-              role="tree"
-              aria-label="Project files"
-              onKeyDown={handleKeyDown}
-              className="py-1"
-            >
-              <TreeChildren parentId={undefined} level={0} parentPath="" />
-            </div>
+            <input
+              ref={uploadInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const { files } = event.currentTarget;
+                if (files?.length) uploadInto(files, targetFolder(selected));
+                event.currentTarget.value = "";
+              }}
+            />
+          </div>
+          {!treeCollapsed && (
+            <RootDropZone>
+              {isEmpty ? (
+                <div className="flex flex-col items-start gap-3 p-4">
+                  <p className="text-muted-foreground text-[13px]">
+                    No files yet. Create one, drop files here, or ask the agent
+                    to scaffold a project.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => startCreating("file", undefined)}
+                  >
+                    <FilePlusIcon />
+                    New file
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  ref={treeRef}
+                  id="explorer-tree"
+                  role="tree"
+                  aria-label="Project files"
+                  onKeyDown={handleKeyDown}
+                  className="pb-1"
+                >
+                  <TreeChildren parentId={undefined} level={0} parentPath="" />
+                </div>
+              )}
+            </RootDropZone>
           )}
-        </RootDropZone>
-      </section>
-      <DeleteDialog item={deleteTarget} onClose={() => setDeleteTarget(null)} />
-    </ExplorerContext.Provider>
+        </section>
+        <DeleteDialog
+          item={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+        />
+      </ExplorerStateContext.Provider>
+    </ExplorerActionsContext.Provider>
   );
 };

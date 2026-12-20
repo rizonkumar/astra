@@ -1,7 +1,16 @@
 "use client";
 
-import { XIcon } from "lucide-react";
-import { useEffect, useRef, type KeyboardEvent, type WheelEvent } from "react";
+import { Columns2Icon, PinIcon, XIcon } from "lucide-react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type WheelEvent,
+} from "react";
+import { toast } from "sonner";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
 import {
@@ -9,36 +18,65 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFile } from "@/features/projects/hooks/use-files";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
+import { getAction } from "@/features/workbench/actions";
+import { formatKeybinding } from "@/features/workbench/keybindings";
+import { revealInExplorer } from "@/features/workbench/lib/workspace";
+import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { useEditor, useSaveState } from "../hooks/use-editor";
+import {
+  useEditorGroup,
+  useGroupActions,
+  useSaveState,
+  type GroupActions,
+} from "../hooks/use-editor";
+import type { GroupIndex } from "../store/use-editor-store";
 
 interface TabProps {
-  projectId: Id<"projects">;
   fileId: Id<"files">;
+  isActive: boolean;
+  /** Active tab of the focused group: the one that carries the keel. */
+  hasKeel: boolean;
+  isPreview: boolean;
+  isPinned: boolean;
+  actions: GroupActions;
 }
 
-const Tab = ({ projectId, fileId }: TabProps) => {
+const copyPath = (path: string) =>
+  navigator.clipboard.writeText(path).then(
+    () => toast.success("Path copied"),
+    () => toast.error("Couldn't copy the path"),
+  );
+
+/** "⌘\" style label for a registry action. */
+const useShortcut = (id: Parameters<typeof getAction>[0]) => {
+  const apple = useModifierKey() === "⌘";
+  const { keybinding } = getAction(id);
+  return keybinding && formatKeybinding(keybinding, apple);
+};
+
+const Tab = memo(function Tab({
+  fileId,
+  isActive,
+  hasKeel,
+  isPreview,
+  isPinned,
+  actions,
+}: TabProps) {
   const file = useFile(fileId);
   const saveState = useSaveState(fileId);
-  const {
-    activeTabId,
-    previewTabId,
-    setActiveTab,
-    pinTab,
-    closeTab,
-    closeOtherTabs,
-    closeAllTabs,
-    reopenClosedTab,
-  } = useEditor(projectId);
-
+  const [menuOpen, setMenuOpen] = useState(false);
+  const segments = useFilePath(menuOpen ? fileId : null);
   const tabRef = useRef<HTMLDivElement>(null);
-  const isActive = activeTabId === fileId;
+  const { closeTab } = actions;
+  const splitShortcut = useShortcut("editor.split");
 
   useEffect(() => {
     if (file === null) closeTab(fileId);
@@ -49,15 +87,15 @@ const Tab = ({ projectId, fileId }: TabProps) => {
       tabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [isActive]);
 
-  const isPreview = previewTabId === fileId;
   const isDirty = saveState === "dirty" || saveState === "saving";
   const hasError = saveState === "error";
   const name = file?.name;
+  const path = segments?.map((segment) => segment.name).join("/");
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      setActiveTab(fileId);
+      actions.setActiveTab(fileId);
     }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
@@ -65,8 +103,18 @@ const Tab = ({ projectId, fileId }: TabProps) => {
     }
   };
 
+  const marker = (isDirty || hasError) && (
+    <span
+      aria-hidden
+      className={cn(
+        "absolute size-2 rounded-full group-hover:hidden",
+        hasError ? "bg-destructive" : "bg-foreground/70",
+      )}
+    />
+  );
+
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>
         <div
           ref={tabRef}
@@ -74,8 +122,9 @@ const Tab = ({ projectId, fileId }: TabProps) => {
           tabIndex={isActive ? 0 : -1}
           aria-selected={isActive}
           title={name}
-          onClick={() => setActiveTab(fileId)}
-          onDoubleClick={() => pinTab(fileId)}
+          data-pinned={isPinned || undefined}
+          onClick={() => actions.setActiveTab(fileId)}
+          onDoubleClick={() => actions.keepTab(fileId)}
           onAuxClick={(event) => {
             if (event.button === 1) {
               event.preventDefault();
@@ -84,8 +133,10 @@ const Tab = ({ projectId, fileId }: TabProps) => {
           }}
           onKeyDown={handleKeyDown}
           className={cn(
-            "group text-muted-foreground hover:text-foreground relative flex h-full max-w-56 shrink-0 cursor-pointer items-center gap-1.5 border-r pr-1 pl-3 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-            isActive && "bg-background text-foreground keel-top",
+            "group text-muted-foreground hover:text-foreground relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r pr-1 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            isPinned ? "max-w-40 pl-2.5" : "max-w-56 pl-3",
+            isActive && "bg-background text-foreground",
+            hasKeel && "keel-top",
           )}
         >
           {name === undefined ? (
@@ -98,60 +149,149 @@ const Tab = ({ projectId, fileId }: TabProps) => {
               </span>
             </>
           )}
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={`Close ${name ?? "tab"}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              closeTab(fileId);
-            }}
-            className={cn(
-              "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs",
-              !isActive &&
-                !isDirty &&
-                !hasError &&
-                "opacity-0 group-hover:opacity-100",
-            )}
-          >
-            {(isDirty || hasError) && (
-              <span
-                aria-hidden
+          {isPinned ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Unpin ${name ?? "tab"}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.togglePinnedTab(fileId);
+              }}
+              className="hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs"
+            >
+              {marker}
+              <PinIcon
                 className={cn(
-                  "absolute size-2 rounded-full group-hover:hidden",
-                  hasError ? "bg-destructive" : "bg-foreground/70",
+                  "size-3",
+                  (isDirty || hasError) && "hidden group-hover:block",
                 )}
               />
-            )}
-            <XIcon
+            </button>
+          ) : (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Close ${name ?? "tab"}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                closeTab(fileId);
+              }}
               className={cn(
-                "size-3.5",
-                (isDirty || hasError) && "hidden group-hover:block",
+                "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs",
+                !isActive &&
+                  !isDirty &&
+                  !hasError &&
+                  "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
               )}
-            />
-          </button>
+            >
+              {marker}
+              <XIcon
+                className={cn(
+                  "size-3.5",
+                  (isDirty || hasError) && "hidden group-hover:block",
+                )}
+              />
+            </button>
+          )}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-48">
+      <ContextMenuContent className="w-52">
         <ContextMenuItem onSelect={() => closeTab(fileId)}>
           Close
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => closeOtherTabs(fileId)}>
+        <ContextMenuItem onSelect={() => actions.closeOtherTabs(fileId)}>
           Close others
         </ContextMenuItem>
+        <ContextMenuItem onSelect={actions.closeAllTabs}>
+          Close all
+        </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onSelect={closeAllTabs}>Close all</ContextMenuItem>
+        <ContextMenuItem onSelect={() => actions.togglePinnedTab(fileId)}>
+          {isPinned ? "Unpin" : "Pin"}
+        </ContextMenuItem>
+        {isPreview && (
+          <ContextMenuItem onSelect={() => actions.keepTab(fileId)}>
+            Keep open
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem
+          className="hidden md:flex"
+          onSelect={() => {
+            actions.setActiveTab(fileId);
+            actions.splitEditor();
+          }}
+        >
+          Split right
+          {splitShortcut && (
+            <ContextMenuShortcut>{splitShortcut}</ContextMenuShortcut>
+          )}
+        </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onSelect={reopenClosedTab}>
+        <ContextMenuItem
+          disabled={!path}
+          onSelect={() => path && void copyPath(path)}
+        >
+          Copy path
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => revealInExplorer(fileId)}>
+          Reveal in explorer
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={actions.reopenClosedTab}>
           Reopen closed tab
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );
+});
+
+/** Which edges of the strip have hidden tabs behind them. */
+const useOverflowEdges = () => {
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const observerRef = useRef<ResizeObserver | null>(null);
+
+  const measure = useCallback((element: HTMLElement) => {
+    const { scrollLeft, scrollWidth, clientWidth } = element;
+    const start = scrollLeft > 1;
+    const end = scrollLeft + clientWidth < scrollWidth - 1;
+    setEdges((current) =>
+      current.start === start && current.end === end ? current : { start, end },
+    );
+  }, []);
+
+  const ref = useCallback(
+    (element: HTMLDivElement | null) => {
+      observerRef.current?.disconnect();
+      if (!element) return;
+      const observer = new ResizeObserver(() => measure(element));
+      observer.observe(element);
+      observerRef.current = observer;
+    },
+    [measure],
+  );
+
+  return { edges, ref, measure };
 };
 
-export const EditorTabs = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { openTabs, activeTabId, setActiveTab } = useEditor(projectId);
+interface EditorTabsProps {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+  groupCount: number;
+  canSplit: boolean;
+}
+
+export const EditorTabs = ({
+  projectId,
+  group,
+  groupCount,
+  canSplit,
+}: EditorTabsProps) => {
+  const { openTabs, activeTabId, previewTabId, pinnedTabs, isFocused } =
+    useEditorGroup(projectId, group);
+  const actions = useGroupActions(projectId, group);
+  const { edges, ref, measure } = useOverflowEdges();
+  const splitShortcut = useShortcut("editor.split");
 
   const handleArrowKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
@@ -161,7 +301,7 @@ export const EditorTabs = ({ projectId }: { projectId: Id<"projects"> }) => {
     if (!next) return;
     event.preventDefault();
     const list = event.currentTarget;
-    setActiveTab(next);
+    actions.setActiveTab(next);
     requestAnimationFrame(() =>
       list
         .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
@@ -177,17 +317,62 @@ export const EditorTabs = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   if (openTabs.length === 0) return null;
 
+  const isLast = group === groupCount - 1;
+
   return (
-    <div
-      role="tablist"
-      aria-label="Open files"
-      onKeyDown={handleArrowKeys}
-      onWheel={handleWheel}
-      className="bg-sidebar flex h-9 shrink-0 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b [scrollbar-width:none] hover:[scrollbar-width:thin]"
-    >
-      {openTabs.map((fileId) => (
-        <Tab key={fileId} projectId={projectId} fileId={fileId} />
-      ))}
+    <div className="bg-sidebar flex h-9 shrink-0 border-b">
+      <div className="relative min-w-0 flex-1">
+        <div
+          ref={ref}
+          role="tablist"
+          aria-label={
+            groupCount > 1 ? `Open files, group ${group + 1}` : "Open files"
+          }
+          onKeyDown={handleArrowKeys}
+          onWheel={handleWheel}
+          onScroll={(event) => measure(event.currentTarget)}
+          className="flex h-full overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] hover:[scrollbar-width:thin]"
+        >
+          {openTabs.map((fileId) => (
+            <Tab
+              key={fileId}
+              fileId={fileId}
+              isActive={activeTabId === fileId}
+              hasKeel={isFocused && activeTabId === fileId}
+              isPreview={previewTabId === fileId}
+              isPinned={pinnedTabs.includes(fileId)}
+              actions={actions}
+            />
+          ))}
+        </div>
+        <span
+          aria-hidden
+          data-visible={edges.start}
+          className="tab-fade tab-fade-start"
+        />
+        <span
+          aria-hidden
+          data-visible={edges.end}
+          className="tab-fade tab-fade-end"
+        />
+      </div>
+      {canSplit && isLast && (
+        <div className="flex shrink-0 items-center gap-0.5 border-l px-1">
+          {groupCount > 1 ? (
+            <IconButton label="Close split" onClick={actions.joinGroups}>
+              <XIcon />
+            </IconButton>
+          ) : (
+            <IconButton
+              label="Split editor right"
+              shortcut={splitShortcut}
+              onClick={actions.splitEditor}
+            >
+              <Columns2Icon />
+            </IconButton>
+          )}
+        </div>
+      )}
     </div>
   );
 };

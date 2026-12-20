@@ -13,6 +13,7 @@ import {
   loadLanguage,
 } from "../extensions/languages";
 import { editorPreferences } from "../extensions/preferences";
+import { nextEdit } from "../extensions/next-edit";
 import { quickEdit } from "../extensions/quick-edit";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
@@ -23,9 +24,10 @@ import {
   useEditorPreferences,
   type EditorPreferences,
 } from "../store/use-editor-preferences";
-import { useEditorStore } from "../store/use-editor-store";
+import { useEditorStore, type GroupIndex } from "../store/use-editor-store";
 
 interface CodeEditorProps {
+  group: GroupIndex;
   fileId: Id<"files">;
   fileName: string;
   /** Latest content from the server; applied when the user has no unsaved edits. */
@@ -42,7 +44,9 @@ const aiExtensions = (
 ) => [
   quickEdit(fileName),
   selectionTooltip(fileName),
-  autocompleteEnabled ? suggestion(fileName, autocompleteDelay) : [],
+  autocompleteEnabled
+    ? [suggestion(fileName, autocompleteDelay), nextEdit]
+    : [],
 ];
 
 const selectPreferences = ({
@@ -61,7 +65,11 @@ const selectPreferences = ({
   autocompleteDelay,
 });
 
+/** The view whose cursor the status bar shows (the last one focused). */
+let cursorOwner: EditorView | null = null;
+
 export const CodeEditor = ({
+  group,
   fileId,
   fileName,
   value,
@@ -94,7 +102,9 @@ export const CodeEditor = ({
       preferences: preferencesCompartment,
     } = compartments.current;
 
-    const reportCursor = (state: EditorState) => {
+    const reportCursor = (view: EditorView, state: EditorState) => {
+      if (cursorOwner && cursorOwner !== view && !view.hasFocus) return;
+      cursorOwner = view;
       const { head, from, to } = state.selection.main;
       const line = state.doc.lineAt(head);
       setCursor({
@@ -118,8 +128,8 @@ export const CodeEditor = ({
             "aria-label": `Editor: ${fileName}`,
           }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged || update.selectionSet)
-              reportCursor(update.state);
+            if (update.docChanged || update.selectionSet || update.focusChanged)
+              reportCursor(update.view, update.state);
             const isLocalEdit = update.transactions.some(
               (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
             );
@@ -129,14 +139,17 @@ export const CodeEditor = ({
       }),
     });
     viewRef.current = view;
-    reportCursor(view.state);
-    const unregister = registerEditorView(fileId, view, editorCommands);
+    reportCursor(view, view.state);
+    const unregister = registerEditorView(group, fileId, view, editorCommands);
 
     return () => {
       unregister();
       view.destroy();
       viewRef.current = null;
-      setCursor(null);
+      if (cursorOwner === view) {
+        cursorOwner = null;
+        setCursor(null);
+      }
     };
     // The view is created once per mounted file (the parent keys by file id);
     // later prop changes are applied through compartments and remote sync below.

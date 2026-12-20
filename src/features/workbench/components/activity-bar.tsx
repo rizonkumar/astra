@@ -1,0 +1,175 @@
+"use client";
+
+import { BotIcon, KeyboardIcon, SettingsIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useLatestRun } from "@/features/projects/components/workspace/use-latest-run";
+import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { useSourceControlSummary } from "@/features/source-control/hooks/use-source-control-summary";
+import { cn } from "@/lib/utils";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { getAction, type ActionId } from "../actions";
+import {
+  useWorkbenchStore,
+  type SidebarView,
+} from "../store/use-workbench-store";
+import { KeybindingKbd } from "./keybinding-kbd";
+import { SIDEBAR_VIEWS } from "./sidebar-views";
+
+const MAX_BADGE = 99;
+
+const Badge = ({ count }: { count: number }) =>
+  count > 0 ? (
+    <span
+      aria-hidden
+      className="bg-foreground text-background absolute right-1.5 bottom-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 font-mono text-[9.5px] leading-none font-medium tabular-nums"
+    >
+      {count > MAX_BADGE ? `${MAX_BADGE}+` : count}
+    </span>
+  ) : null;
+
+interface ActivityItemProps extends ComponentProps<"button"> {
+  label: string;
+  action?: ActionId;
+  isActive?: boolean;
+  badge?: ReactNode;
+  children: ReactNode;
+}
+
+const ActivityItem = ({
+  label,
+  action,
+  isActive = false,
+  badge,
+  className,
+  children,
+  ...props
+}: ActivityItemProps) => {
+  const keybinding = action ? getAction(action).keybinding : undefined;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className={cn(
+            "text-muted-foreground hover:text-foreground relative flex h-11 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            isActive && "text-foreground",
+            className,
+          )}
+          {...props}
+        >
+          {children}
+          {badge}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        {label}
+        {keybinding && <KeybindingKbd binding={keybinding} />}
+      </TooltipContent>
+    </Tooltip>
+  );
+};
+
+/**
+ * VS Code-style 44px rail. Views switch the sidebar (clicking the open one
+ * collapses it, like ⌘B); Agent toggles the agent panel. The open view
+ * carries the left keel.
+ */
+export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const view = useWorkbenchStore((store) => store.sidebarView);
+  const setView = useWorkbenchStore((store) => store.setSidebarView);
+  const openOverlay = useWorkbenchStore((store) => store.openOverlay);
+  const showFiles = useWorkspaceStore((store) => store.showFiles);
+  const showAgent = useWorkspaceStore((store) => store.showAgent);
+  const setShowFiles = useWorkspaceStore((store) => store.setShowFiles);
+  const setShowAgent = useWorkspaceStore((store) => store.setShowAgent);
+  const latestRun = useLatestRun(projectId);
+  const sourceControl = useSourceControlSummary(projectId);
+
+  const selectView = (value: SidebarView) => {
+    if (showFiles && view === value) {
+      setShowFiles(false);
+      return;
+    }
+    setView(value);
+    setShowFiles(true);
+  };
+
+  const counts: Partial<Record<SidebarView, number>> = {
+    sourceControl: sourceControl.changedCount,
+  };
+  const withCount = (label: string, count = 0) =>
+    count > 0 ? `${label} (${count} changed)` : label;
+
+  return (
+    <nav
+      aria-label="Activity bar"
+      className="bg-sidebar flex w-11 shrink-0 flex-col border-r"
+    >
+      <div
+        role="tablist"
+        aria-orientation="vertical"
+        aria-label="Sidebar views"
+      >
+        {SIDEBAR_VIEWS.map(({ value, label, icon: Icon, action }) => {
+          const isActive = showFiles && view === value;
+          return (
+            <ActivityItem
+              key={value}
+              role="tab"
+              label={withCount(label, counts[value])}
+              action={action}
+              isActive={isActive}
+              aria-selected={isActive}
+              aria-controls={`sidebar-${value}`}
+              onClick={() => selectView(value)}
+              className={cn(isActive && "keel-left")}
+              badge={<Badge count={counts[value] ?? 0} />}
+            >
+              <Icon className="size-[18px]" />
+            </ActivityItem>
+          );
+        })}
+      </div>
+      <ActivityItem
+        label={withCount(
+          showAgent ? "Hide agent" : "Show agent",
+          latestRun.changedCount,
+        )}
+        action="view.toggleAgent"
+        isActive={showAgent}
+        aria-pressed={showAgent}
+        onClick={() => setShowAgent(!showAgent)}
+        badge={<Badge count={latestRun.changedCount} />}
+      >
+        <BotIcon
+          className={cn("size-[18px]", latestRun.running && "text-ai")}
+        />
+      </ActivityItem>
+      <div className="mt-auto">
+        <ActivityItem
+          label="Keyboard shortcuts"
+          action="workbench.shortcuts"
+          onClick={() => openOverlay("shortcuts")}
+        >
+          <KeyboardIcon className="size-[18px]" />
+        </ActivityItem>
+        <ActivityItem
+          label="Settings"
+          action="workbench.settings"
+          onClick={() => openSettings()}
+        >
+          <SettingsIcon className="size-[18px]" />
+        </ActivityItem>
+      </div>
+    </nav>
+  );
+};

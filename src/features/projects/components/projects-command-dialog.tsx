@@ -51,7 +51,7 @@ export const ProjectsCommandDialog = ({
 
   const actions = [
     {
-      label: "New blank project",
+      label: "New project…",
       icon: FilePlus2Icon,
       keys: `${modifier} J`,
       action: onNewProject,
