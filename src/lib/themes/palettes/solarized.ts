@@ -110,7 +110,7 @@ export const solarizedLight: ThemeDefinition = {
     warning: "#b03c0f",
     destructive: "#c0221f",
     destructiveForeground: "#fdf6e3",
-    message: "#eee8d5",
+    message: "#e4dcc3",
     diffAdd: "#5f6e00",
     diffDel: "#c0221f",
   },

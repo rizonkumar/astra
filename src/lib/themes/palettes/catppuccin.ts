@@ -92,7 +92,7 @@ export const catppuccinLatte: ThemeDefinition = {
     warning: "#b34604",
     destructive: "#d20f39",
     destructiveForeground: "#eff1f5",
-    message: "#e6e9ef",
+    message: "#dce0e8",
     diffAdd: "#2e7420",
     diffDel: "#c40d35",
   },
