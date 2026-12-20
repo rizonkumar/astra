@@ -42,7 +42,8 @@ import {
   type AgentToolContext,
 } from "./tools";
 
-const MAX_AGENT_STEPS = 20;
+/** Room for plan → edit → run tests → fix cycles (3 attempts) on a mid-size task. */
+const MAX_AGENT_STEPS = 40;
 const CONTEXT_MESSAGES = 12;
 const CONTENT_FLUSH_MS = 300;
 /**
