@@ -1,76 +1,67 @@
 import { cn } from "@/lib/utils";
 
-/** The page's one content column: every section shares these left and right edges. */
+/** The page's text column: every chapter shares these left and right edges. */
 export const WRAP =
-  "mx-auto w-[min(calc(100%_-_2.5rem),1144px)] sm:w-[min(calc(100%_-_4rem),1144px)] lg:w-[min(calc(100%_-_6rem),1144px)]";
+  "mx-auto w-[min(calc(100%_-_2.5rem),1280px)] sm:w-[min(calc(100%_-_4rem),1280px)] lg:w-[min(calc(100%_-_6rem),1280px)] xl:w-[min(calc(100%_-_10rem),1280px)]";
 
-/** A two-column split: text in the first five columns, the picture in the last seven. */
-export const SPLIT = "grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-x-6";
-export const SPLIT_TEXT = "flex flex-col lg:col-span-5 lg:pr-8";
-export const SPLIT_PICTURE = "min-w-0 lg:col-span-7";
+/** Product shots share the text column's edges, as on every page they sit on. */
+export const STAGE_WRAP = WRAP;
 
-/** Every section heading, the closing one included, shares one size. */
+/** Every chapter heading shares one size. */
 export const H2 =
-  "font-display max-w-3xl text-[clamp(1.75rem,3.6vw,3rem)] leading-[1.04] font-semibold tracking-[-0.025em] text-balance";
+  "font-display text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-balance";
 
-interface SectionProps {
+interface ChapterProps {
   id: string;
-  /** Panel number shown in the readout row, e.g. "02". */
-  index: string;
-  /** Panel name shown next to the number. */
-  name: string;
-  /** Right side of the readout row: a short fact in mono. */
-  readout?: string;
+  /** Mono label on the keel rule, e.g. "Agent & Editor". */
+  label: string;
   title: React.ReactNode;
-  lede?: React.ReactNode;
+  /** At most two sentences. */
+  lede: React.ReactNode;
+  /** Sits opposite the heading on wide screens: a toggle or a link. */
+  aside?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }
 
 /**
- * A marketing section: an engraved readout row on a hairline (like a labelled
- * instrument panel), the heading, one or two lines, then the section's picture.
+ * One chapter, one idea: a keel rule with its label, a large heading, a line
+ * or two, then one large picture.
  */
-export const Section = ({
+export const Chapter = ({
   id,
-  index,
-  name,
-  readout,
+  label,
   title,
   lede,
+  aside,
   className,
   children,
-}: SectionProps) => (
+}: ChapterProps) => (
   <section
     id={id}
     aria-labelledby={`${id}-title`}
-    className={cn(
-      "flex scroll-mt-14 flex-col justify-center py-16 md:py-20 lg:min-h-[calc(100svh_-_3.5rem)]",
-      className,
-    )}
+    className={cn("scroll-mt-14 py-20 md:py-28 lg:py-32", className)}
   >
     <div className={WRAP}>
-      <div className="flex items-center justify-between gap-6 border-t pt-4">
-        <p className="label-micro">
-          <span className="text-foreground tabular-nums">{index}</span>
-          <span aria-hidden className="mx-2">
-            /
-          </span>
-          {name}
-        </p>
-        {readout ? (
-          <p className="label-micro hidden text-right md:block">{readout}</p>
-        ) : null}
+      <div className="relative border-t pt-5">
+        <span
+          aria-hidden
+          className="bg-primary absolute -top-px left-0 h-0.5 w-8"
+        />
+        <p className="label-micro">{label}</p>
       </div>
-      <h2 id={`${id}-title`} className={cn(H2, "mt-8 md:mt-10")}>
-        {title}
-      </h2>
-      {lede ? (
-        <p className="text-foreground/80 mt-5 max-w-2xl text-[15px] leading-relaxed text-pretty md:text-base">
-          {lede}
-        </p>
-      ) : null}
-      <div className="mt-10 md:mt-14">{children}</div>
+      <div className="mt-8 grid gap-6 md:mt-10 lg:grid-cols-12 lg:gap-x-6">
+        <h2 id={`${id}-title`} className={cn(H2, "lg:col-span-7")}>
+          {title}
+        </h2>
+        <div className="flex flex-col gap-7 lg:col-span-4 lg:col-start-9 lg:pt-3">
+          <p className="text-muted-foreground max-w-md text-[17px] leading-relaxed text-pretty">
+            {lede}
+          </p>
+          {aside}
+        </div>
+      </div>
     </div>
+    <div className="mt-12 md:mt-16">{children}</div>
   </section>
 );

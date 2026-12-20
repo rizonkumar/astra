@@ -12,16 +12,15 @@
 
 ## 2. Aesthetic commitment
 
-Dark graphite instrument panel. Surfaces are near-black with a faint cool cast; hierarchy comes from lightness steps and 1px edges, not shadows. Copy is short and plain. Micro-labels are uppercase monospace, like the engraved labels on a device. Color is scarce and therefore meaningful:
+Dark graphite instrument panel. Surfaces are near-black with a faint cool cast; hierarchy comes from lightness steps and 1px edges, not shadows. Copy is short and plain. Micro-labels are uppercase monospace, like the engraved labels on a device. Color is almost absent: Flint is **monochrome** (neutral greys, white primary in dark mode, near-black in light mode), like a precision instrument. The only hue in the chrome is:
 
-- **Ember** (warm amber-orange) = _you / primary action / active state_.
 - **Tide** (teal) = _AI authored_ — ghost-text suggestions, agent messages, AI-edited lines, the model chip. Never used for generic buttons.
 
 Light mode exists (paper-grey, same roles) but dark is the default and the hero.
 
 ### Signature move — "the keel"
 
-Every _active_ thing gets a 2px ember **keel line**: the active editor tab (top edge), the selected file-tree row (left edge), the focused pane header (bottom edge), the primary nav item. Nothing else in the UI uses a colored stripe. Combined with the sail logo mark, this is the one thing people remember.
+Every _active_ thing gets a 2px foreground-white **keel line**: the active editor tab (top edge), the selected file-tree row (left edge), the focused pane header (bottom edge), the primary nav item. Nothing else in the UI uses a colored stripe. Combined with the flint-and-spark mark, this is the one thing people remember.
 
 ## 3. Typography
 
@@ -41,21 +40,21 @@ Dark (default):
 
 | Token                    | Value                     | Role                                          |
 | ------------------------ | ------------------------- | --------------------------------------------- |
-| `--background`           | `oklch(0.165 0.006 255)`  | app canvas (editor bg)                        |
-| `--sidebar`              | `oklch(0.185 0.006 255)`  | side panels, navbars (surface-1)              |
-| `--card` / `--popover`   | `oklch(0.21 0.007 255)`   | surface-2: cards, menus, dialogs              |
-| `--muted`                | `oklch(0.24 0.008 255)`   | hover fills, input bg                         |
-| `--border`               | `oklch(0.29 0.008 255)`   | 1px edges                                     |
-| `--foreground`           | `oklch(0.93 0.004 255)`   | primary text (never pure white)               |
-| `--muted-foreground`     | `oklch(0.66 0.01 255)`    | secondary text (≥4.5:1 on bg)                 |
-| `--primary` (ember)      | `oklch(0.76 0.155 62)`    | primary buttons, keel, focus ring             |
-| `--primary-foreground`   | `oklch(0.2 0.03 62)`      | text on ember                                 |
+| `--background`           | `oklch(0.165 0 0)`  | app canvas (editor bg)                        |
+| `--sidebar`              | `oklch(0.185 0 0)`  | side panels, navbars (surface-1)              |
+| `--card` / `--popover`   | `oklch(0.21 0 0)`   | surface-2: cards, menus, dialogs              |
+| `--muted`                | `oklch(0.24 0 0)`   | hover fills, input bg                         |
+| `--border`               | `oklch(0.29 0 0)`   | 1px edges                                     |
+| `--foreground`           | `oklch(0.93 0 0)`   | primary text (never pure white)               |
+| `--muted-foreground`     | `oklch(0.66 0 0)`    | secondary text (≥4.5:1 on bg)                 |
+| `--primary`              | `oklch(0.96 0 0)`         | primary buttons (white on black), keel, focus |
+| `--primary-foreground`   | `oklch(0.17 0 0)`         | text on primary                               |
 | `--ai` (tide)            | `oklch(0.78 0.11 192)`    | AI-authored content only                      |
 | `--success`              | `oklch(0.74 0.15 150)`    |                                               |
 | `--warning`              | `oklch(0.82 0.15 85)`     |                                               |
 | `--destructive`          | `oklch(0.66 0.19 25)`     |                                               |
 
-60-30-10: graphite neutrals 60+, surfaces/borders 30, ember+tide ≤10 combined. No gradients on text. No indigo/violet anywhere.
+Neutrals carry everything; tide (AI) and semantic states are the only hues, ≤5% of any screen. No gradients on text. No indigo/violet anywhere.
 
 ## 5. Shape, depth, spacing
 
@@ -72,21 +71,25 @@ Dark (default):
 
 ### Marketing homepage (`src/features/marketing`)
 
-Server-rendered at `/` for signed-out visitors (`src/app/page.tsx` reads Clerk `auth()`; signed in → dashboard behind `AuthGate`). Client islands only for the CTAs (Clerk modals), the header's section nav, the agent demo and copy buttons.
+Server-rendered at `/` for signed-out visitors (`src/app/page.tsx` reads Clerk `auth()`; signed in → dashboard behind `AuthGate`). Benchmarked against cursor.com, devin.ai and grok.com/product/build: one huge line, a product window that owns the first screen, few chapters, very little copy. Client islands: CTAs (Clerk modals), header nav, the hero demo, the layout toggle, the model picker, the runtime moment, the copy button, two spark canvases.
 
-- **Structure:** one content column (`WRAP`, max 1144px) and one split everywhere: text in columns 1–5, product UI in 6–12 (`SPLIT`, 24px gutter). Every section opens with an engraved **readout row** on a hairline: `01 / Agent` left, a mono fact right (`read · create · rename · delete`). Order: hero → agent → models → editor → preview → GitHub → keyboard → self-host → close → footer.
-- **Imagery is the product:** every picture is a static, token-styled mock of real UI (`WindowFrame` chrome, `role="img"` + label): the IDE, the agent run with a diff, the ⌘K quick-edit review bar, the preview + terminal, the import dialog, the command palette, the Generate dialog. One project (`brave-teal-otter`, a counter app) runs through all of them. Tide only marks AI-authored text (ghost text, agent replies, AI-edited lines); removed lines use `--destructive`.
-- **Real data:** the models table is built from `PROVIDER_LIST` / `FALLBACK_MODEL_REFS` (default row carries the keel); shortcuts and setup steps mirror the README.
-- **Keel:** header nav marks the section in view (`keel-bottom`, IntersectionObserver); default provider row; active tab/file/node inside mocks. No other coloured stripes.
-- **Motion (transform/opacity only, all off under reduced motion):** hero entrance (`animate-rise-in`, staggered) with the inline suggestion fading in (`animate-ghost-in`); the **agent run** — rewinds while off-screen, plays once when 45% visible (prompt → Reading/Read → Editing/Edited → diff → reply → preview updates), with a Replay button. The server renders the finished state, so no-JS and crawlers see everything. A slow pulse travels the GitHub flow connectors.
-- **Fallback:** without Clerk/Convex env the primary CTA becomes "Set up Flint" → `#self-host` and Sign in is hidden.
+- **Ground and light (monochrome):** the page sits on `.mk-ground` (background mixed 48% toward black) with a static grain (`.mk-grain`, under every window, never over UI). Drama comes from light, not hue: a full-width **strike line** (`.mk-strike`) on the hero window's top edge, light pooling above it (`.mk-pool`), and greyscale **sparks** drifting up off it (`SparkField`, 2D canvas). The close mirrors it: sparks rising from a strike line at the foot (`.mk-pool-up`). Windows are lifted with `.mk-window` (1px foreground edge, lit top lip, deep shade). Tide marks AI content only (model chips, plan ticks, added diff lines, ghost text).
+- **Structure:** one column (`WRAP`, max 1280px; text and product windows share its edges). Hero → 4 chapters → close → footer. Each chapter (`Chapter`) is one idea: a hairline with the **keel** (2px primary, 32px) and a mono label, a large heading (cols 1–7) with ≤2 sentences opposite (cols 9–12), then one large picture.
+  1. **Hero:** eyebrow, H1 "The agent that builds in your browser." (`clamp(3rem,7.2vw,6.5rem)`), one sentence, Start/Set up + View the source; then the Agent layout at full column width (threads · run · Changes) with the live preview card as a satellite over the sidebar.
+  2. **Agent & Editor** (`#layouts`): a real toggle cross-fades the Editor layout (chat, tree, inline suggestion + Tab) and the Agent layout on a different finished task.
+  3. **Models** (`#models`): every provider from `PROVIDER_LIST` set as a large typographic index; hover/click drives a model-picker window built from the real catalog (Ollama shows its local server).
+  4. **Preview** (`#runtime`): terminal + live preview; the visitor's app is a light page (`.mk-paper`) inside the dark window, the page's one bright moment.
+  5. **Self-host** (`#self-host`): one copyable clone command and two links.
+  6. **Close:** "Strike once. Ship the rest." with the mark, one line, the primary CTA.
+- **Motion (transform/opacity only):** hero entrance (`animate-rise-in`, staggered; the H1 is not delayed). The hero demo loops while on screen (`usePlayInView`): a cursor clicks New thread (the visible reset), types the prompt, sends; the plan ticks, Read/Edited log rows land, the diff fills Changes, the reply streams, the preview gains Reset and the cursor tries it. The runtime terminal plays once in view. Sparks start in `requestIdleCallback` after first paint, pause off screen and in hidden tabs. Under `prefers-reduced-motion` nothing plays and the server-rendered finished frames stay; crawlers and no-JS see every word.
+- **Fallback:** without Clerk/Convex env the primary CTA reads "Set up Flint" → `#self-host` and Sign in is hidden.
 
 ## 7. Components & states
 
 Every interactive component specifies default / hover / active / focus-visible / disabled / loading / error / selected.
 
-- Buttons ranked by importance: `default` (ember, one per view), `secondary`/`outline` (graphite), `ghost` (icons, toolbars). Never color a button by meaning except destructive confirmations.
-- Focus: `outline: 2px solid var(--ring); outline-offset: 2px` — ring is ember. Never removed without replacement.
+- Buttons ranked by importance: `default` (white primary, one per view), `secondary`/`outline` (graphite), `ghost` (icons, toolbars). Never color a button by meaning except destructive confirmations.
+- Focus: `outline: 2px solid var(--ring); outline-offset: 2px` — ring is neutral grey. Never removed without replacement.
 - Forms: real `<Label>`, inline errors under the field in `--destructive`, input keeps the value.
 - Empty states: display-font title + one sentence + one action. No illustrations.
 - Loading: skeleton rows matching final layout; spinners only inside buttons.
@@ -103,7 +106,7 @@ lucide-react at **1.5 stroke**, 16px in chrome, 14px in dense rows. File icons f
 
 ## 10. Brand assets
 
-- **Mark:** a sail — a tall right-triangle with a diagonal cut that leaves a thin gap (the "seam"), ember on transparent. Files: `public/logo.svg` (mark), `public/logo-wordmark.svg`, `src/app/icon.svg` (mark on graphite tile, radius 22%), `src/app/apple-icon.png`, `src/app/favicon.ico`, `src/app/opengraph-image.tsx`.
+- **Mark:** a knapped flint shard split by a facet seam, with a four-point spark, in near-white (`#F2F2F2`) on transparent; app icon is the mark on a near-black tile (`#0E0E0E`, radius 22%). Files: `public/logo.svg`, `public/logo-wordmark.svg`, `src/app/icon.svg`, `src/app/apple-icon.png`, `src/app/favicon.ico`, `src/app/opengraph-image.tsx`.
 - **Wordmark:** "flint" lowercase, Bricolage Grotesque 700, -0.03em.
 
 ## 11. Accessibility gate

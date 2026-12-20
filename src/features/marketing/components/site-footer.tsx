@@ -2,33 +2,34 @@ import { FaGithub } from "react-icons/fa";
 
 import { Wordmark } from "@/components/brand/logo";
 import { REPO_URL, SECTION_LINKS } from "@/features/marketing/lib/content";
-import { PROVIDER_LIST } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { WRAP } from "./section";
 
-const PROVIDER_NAMES = new Intl.ListFormat("en", {
-  type: "conjunction",
-}).format(PROVIDER_LIST.map((provider) => provider.label));
-
 const LINK =
-  "text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center rounded-sm text-sm underline-offset-4 transition-colors duration-(--duration-fast) hover:underline md:min-h-8";
+  "text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 rounded-sm text-sm transition-colors duration-(--duration-fast) md:min-h-9";
 
 export const SiteFooter = () => (
   <footer className="border-t">
     <div
       className={cn(
         WRAP,
-        "flex flex-col gap-10 py-12 md:flex-row md:items-start md:justify-between",
+        "flex flex-col gap-10 py-14 md:flex-row md:items-start md:justify-between",
       )}
     >
-      <div className="flex max-w-sm flex-col gap-3">
-        <Wordmark className="text-xl" />
-        <p className="text-foreground/80 text-sm leading-relaxed">
-          An AI code editor in the browser that works with {PROVIDER_NAMES}.
+      <div className="flex max-w-xs flex-col gap-4">
+        <a
+          href="#top"
+          aria-label="Flint, back to top"
+          className="inline-flex min-h-11 w-fit items-center rounded-sm"
+        >
+          <Wordmark className="text-2xl" />
+        </a>
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          An AI code editor and coding agent that runs in your browser.
         </p>
       </div>
-      <nav aria-label="Footer" className="flex gap-16">
+      <nav aria-label="Footer" className="grid grid-cols-2 gap-x-16 sm:flex">
         <ul className="flex flex-col">
           {SECTION_LINKS.map(({ id, label }) => (
             <li key={id}>
@@ -44,20 +45,20 @@ export const SiteFooter = () => (
               href={REPO_URL}
               target="_blank"
               rel="noreferrer"
-              className={cn(LINK, "gap-2")}
+              className={LINK}
             >
               <FaGithub aria-hidden />
-              Source on GitHub
+              GitHub
             </a>
           </li>
           <li>
-            <a href="#keyboard" className={LINK}>
-              Shortcuts
-            </a>
-          </li>
-          <li>
-            <a href="#github" className={LINK}>
-              GitHub sync
+            <a
+              href={`${REPO_URL}#setup`}
+              target="_blank"
+              rel="noreferrer"
+              className={LINK}
+            >
+              Setup guide
             </a>
           </li>
         </ul>

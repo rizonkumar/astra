@@ -1,84 +1,88 @@
 import { FaGithub } from "react-icons/fa";
 
 import { Button } from "@/components/ui/button";
-import { PROVIDER_COUNT, REPO_URL } from "@/features/marketing/lib/content";
+import { REPO_URL } from "@/features/marketing/lib/content";
 import { cn } from "@/lib/utils";
 
 import { StartCta } from "./auth-cta";
-import { ProductShot } from "./product-shot";
-import { SPLIT, SPLIT_PICTURE, SPLIT_TEXT, WRAP } from "./section";
+import { STAGE_WRAP, WRAP } from "./section";
+import { SparkField } from "./spark-field";
+import { HeroDemo } from "./stage/hero-demo";
 
-const FACTS = [
-  { label: "Models", value: `${PROVIDER_COUNT} providers` },
-  { label: "Default", value: "Gemini free tier" },
-  { label: "Preview", value: "WebContainers" },
-  { label: "Saved keys", value: "AES-GCM at rest" },
-];
-
-const enter = (delay: number) => ({ animationDelay: `${delay}ms` });
+/** Staggered entrance, once on load (`animate-rise-in`). Transform and opacity only. */
+const delay = (ms: number) => ({ animationDelay: `${ms}ms` });
 
 export const Hero = ({ authEnabled }: { authEnabled: boolean }) => (
   <section
     id="top"
     aria-labelledby="hero-title"
-    className="flex min-h-[calc(100svh-3.5rem)] items-center py-14 md:py-20"
+    className="relative isolate overflow-x-clip pt-14 pb-6 md:pt-20"
   >
-    <div className={cn(WRAP, SPLIT)}>
-      <div className={SPLIT_TEXT}>
-        <p className="label-micro animate-rise-in">
-          AI code editor <span aria-hidden>·</span> runs in the browser
-        </p>
-        <h1
-          id="hero-title"
-          className="font-display animate-rise-in mt-5 text-[clamp(2.5rem,5.6vw,4.5rem)] leading-[0.98] font-bold tracking-[-0.03em] text-balance"
-          style={enter(60)}
-        >
-          An AI code editor that runs in your browser
-        </h1>
-        <p
-          className="text-foreground/80 animate-rise-in mt-6 max-w-md text-base leading-relaxed text-pretty"
-          style={enter(140)}
-        >
-          Edit with inline suggestions, run the app in a live preview, and hand
-          tasks to an agent that changes your files. Start free on Gemini or
-          bring your own model.
-        </p>
-        <div
-          className="animate-rise-in mt-9 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
-          style={enter(220)}
-        >
-          <StartCta authEnabled={authEnabled} />
-          <Button size="lg" variant="outline" asChild>
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              <FaGithub />
-              View the source
-            </a>
-          </Button>
-        </div>
-        <dl
-          className="animate-rise-in bg-border mt-12 grid grid-cols-2 gap-px overflow-hidden rounded-lg border"
-          style={enter(300)}
-        >
-          {FACTS.map(({ label, value }) => (
-            <div
-              key={label}
-              className="bg-background flex flex-col gap-2 px-4 py-3"
-            >
-              <dt className="label-micro">{label}</dt>
-              <dd className="font-mono text-[12.5px]">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      <div
-        className={cn(
-          SPLIT_PICTURE,
-          "animate-rise-in h-[360px] sm:h-[460px] lg:h-[560px]",
-        )}
-        style={enter(180)}
+    <div className={cn(WRAP, "flex flex-col items-center text-center")}>
+      <p className="animate-rise-in">
+        <span className="text-muted-foreground inline-flex items-center gap-2 font-mono text-[11.5px] tracking-[0.04em]">
+          <span className="text-foreground">Flint</span>
+          <span aria-hidden className="bg-border h-3 w-px" />
+          <span>
+            AI code editor and agent
+            <span className="hidden sm:inline">, in the browser</span>
+          </span>
+        </span>
+      </p>
+      <h1
+        id="hero-title"
+        className="font-display mt-6 max-w-[14ch] text-[clamp(3rem,7.2vw,6.5rem)] leading-[0.94] font-semibold tracking-[-0.045em] text-balance"
       >
-        <ProductShot className="h-full w-full" />
+        The agent that builds in your browser.
+      </h1>
+      <p
+        style={delay(120)}
+        className={cn(
+          "animate-rise-in",
+          "text-muted-foreground mt-7 max-w-[34rem] text-[17px] leading-relaxed text-pretty md:text-lg",
+        )}
+      >
+        Describe the change. Flint plans it, edits your files and runs the app,
+        on free Gemini, your own key, or a model on your laptop.
+      </p>
+      <div
+        style={delay(200)}
+        className={cn(
+          "animate-rise-in",
+          "mt-9 flex w-full flex-col gap-3 sm:w-auto sm:flex-row",
+        )}
+      >
+        <StartCta authEnabled={authEnabled} className="h-11 px-6 text-[15px]" />
+        <Button
+          variant="outline"
+          size="lg"
+          className="h-11 bg-transparent px-6 text-[15px]"
+          asChild
+        >
+          <a href={REPO_URL} target="_blank" rel="noreferrer">
+            <FaGithub aria-hidden />
+            View the source
+          </a>
+        </Button>
+      </div>
+    </div>
+
+    <div
+      style={delay(320)}
+      className="animate-rise-in relative mt-16 md:mt-[4.5rem]"
+    >
+      {/* Light field: a strike line across the window's top edge, light pooling
+          above it, and sparks drifting up. Greyscale; drama from light, not hue. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-[calc(100%-24px)] h-[min(560px,70vh)]"
+      >
+        <div className="mk-pool absolute inset-0" />
+        <SparkField />
+      </div>
+      <div aria-hidden className="mk-strike absolute inset-x-0 top-0 h-px" />
+      <div className={cn(STAGE_WRAP, "relative")}>
+        <HeroDemo />
       </div>
     </div>
   </section>

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Header links to the page's sections. The section in view gets the keel,
- * the same ember line that marks the active tab inside the IDE.
+ * the same keel line that marks the active tab inside the IDE.
  */
 export const SectionNav = ({ links }: { links: SectionLink[] }) => {
   const [activeId, setActiveId] = useState<string | null>(null);
