@@ -190,14 +190,26 @@ const dropEmptyFences = (text: string) => {
   return lines.filter((_, index) => !drop.has(index)).join("\n");
 };
 
-/** An unfinished `{"name": …` (or `{"type": "function", …`) at the end of streaming text. */
-const PARTIAL_CALL = /\{\s*"(?:name|function|type"\s*:\s*"function)"\s*:?[^]*$/;
+/** Where a tool call may start: `{"name"`, `{"function"` or `{"type": "function"`. */
+const CALL_START = /\{\s*"(?:name|function|type"\s*:\s*"function)"/g;
+
+/**
+ * Where an unfinished tool call starts at the end of the text (one whose
+ * braces never close: still streaming, or cut off), or -1. A complete
+ * object, like a package.json in a code block, is not one.
+ */
+const unfinishedCallAt = (text: string) => {
+  for (const match of text.matchAll(CALL_START)) {
+    if (balancedObject(text, match.index) === null) return match.index;
+  }
+  return -1;
+};
 
 /**
  * The reply as the user should see it: tool calls the model wrote as JSON
  * (including ones for tools that don't exist), tool errors it echoed back,
  * and the empty code fences and stray separators they leave behind are cut.
- * With `streaming`, an unfinished call at the end is hidden too.
+ * An unfinished call at the end (still streaming, or cut off) is hidden too.
  */
 export const cleanReplyText = (text: string, streaming = false) => {
   // A code fence (closed or not) that wraps a tool call held the model's
@@ -213,7 +225,14 @@ export const cleanReplyText = (text: string, streaming = false) => {
   for (const span of toolCallSpans(result).reverse()) {
     result = result.slice(0, span.start) + result.slice(span.end);
   }
-  if (streaming) result = result.replace(PARTIAL_CALL, "");
+  // An unfinished call at the end: still streaming, or cut off (a model
+  // that ran out of tokens or got stuck mid-call). Its open fence goes too.
+  const partial = unfinishedCallAt(result);
+  if (partial !== -1) {
+    result = result.slice(0, partial);
+    // The fence the call was opened in, now empty.
+    if (!streaming) result = result.replace(/\n?```[\w-]*\s*$/, "");
+  }
   const kept = stripToolTalk(result)
     .split("\n")
     .filter((line) => !ECHOED_TOOL_ERROR.test(line) && !JSON_DEBRIS.test(line))

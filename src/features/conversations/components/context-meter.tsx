@@ -23,12 +23,8 @@ import {
   formatTokens,
   meterFor,
 } from "../lib/context-meter";
+import { CONTEXT_MESSAGES } from "../constants";
 
-/**
- * Messages of history a run sends (`CONTEXT_MESSAGES` in the agent run);
- * older ones are left out, whatever their size.
- */
-const HISTORY_MESSAGES = 12;
 const CLOSE_DELAY = 150;
 
 const shortLabel = (ref: string) =>
@@ -155,7 +151,7 @@ export const ContextMeter = ({
         </p>
         <p className="text-muted-foreground">
           {level === "ok"
-            ? `Each reply reads the last ${HISTORY_MESSAGES} messages; older ones are left out.`
+            ? `Each reply reads the last ${CONTEXT_MESSAGES} messages; older ones are left out.`
             : "Start a new thread for a fresh context."}
         </p>
         {level === "full" && onNewThread && (

@@ -119,10 +119,10 @@ describe("cleanReplyText", () => {
     ).toBe("One.\n\nTwo.");
   });
 
-  it("hides an unfinished call at the end only while streaming", () => {
+  it("hides an unfinished call at the end, streaming or cut off", () => {
     const text = 'Working.\n{"name": "readFi';
     expect(cleanReplyText(text, true)).toBe("Working.");
-    expect(cleanReplyText(text)).toBe(text);
+    expect(cleanReplyText(text)).toBe("Working.");
   });
 
   it("returns an empty string for a reply that was only a call", () => {

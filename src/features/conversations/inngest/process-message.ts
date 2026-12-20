@@ -45,6 +45,7 @@ import {
   messageSent,
   questionsAnswered,
 } from "./events";
+import { CONTEXT_MESSAGES } from "../constants";
 import type { MessageContext } from "../types";
 import {
   loadMessageImages,
@@ -114,7 +115,6 @@ const MAX_REPEATED_CALLS = 3;
  */
 const LOCAL_MAX_OUTPUT_TOKENS = 8_192;
 const SMALL_MAX_OUTPUT_TOKENS = 4_096;
-const CONTEXT_MESSAGES = 12;
 const CONTENT_FLUSH_MS = 300;
 /**
  * A runCommand call waits for the browser in slices; between slices the

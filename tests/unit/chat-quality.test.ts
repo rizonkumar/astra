@@ -271,6 +271,20 @@ describe("reply cleaning", () => {
     expect(cleanReplyText(reply)).toBe("Sure.");
   });
 
+  it("drops a tool call cut off at the end, with its open fence", () => {
+    expect(
+      cleanReplyText(
+        'Adding it now.\n```json\n{"name": "createFiles", "parameters": {"files": "[{\\"path\\": \\"src/app/layout.tsx\\", \\"content\\": \\"\\n\\n',
+      ),
+    ).toBe("Adding it now.");
+  });
+
+  it("keeps a complete JSON object with a name in a code block", () => {
+    const reply =
+      'Your package.json:\n\n```json\n{"name": "chatq", "version": "0.1.0"}\n```\n\nThat is all.';
+    expect(cleanReplyText(reply)).toBe(reply);
+  });
+
   it("drops the debris of a botched tool call", () => {
     expect(cleanReplyText('md"}]"}}')).toBe("");
     expect(cleanReplyText('Fixed it.\n"}]}')).toBe("Fixed it.");
