@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-import { SAIL_PATHS } from "@/components/brand/logo";
+import { MARK_PATHS } from "@/components/brand/logo";
 import { PROVIDER_LIST } from "@/lib/ai/model-ref";
 
 export const alt = "Vela — the AI code editor that runs on any model";
@@ -63,7 +63,7 @@ const OpengraphImage = async () => {
     >
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <svg viewBox="0 0 32 32" width="56" height="56" fill={COLORS.ember}>
-          {SAIL_PATHS.map((d) => (
+          {MARK_PATHS.map((d) => (
             <path key={d} d={d} />
           ))}
         </svg>

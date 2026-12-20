@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
 
-import { SAIL_PATHS } from "@/components/brand/logo";
+import { MARK_PATHS } from "@/components/brand/logo";
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
@@ -40,7 +40,7 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
             fill="#f69835"
             aria-hidden
           >
-            {SAIL_PATHS.map((d) => (
+            {MARK_PATHS.map((d) => (
               <path key={d} d={d} />
             ))}
           </svg>

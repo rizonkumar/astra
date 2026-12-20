@@ -1,18 +1,19 @@
 import { cn } from "@/lib/utils";
 
-/** Path data for the sail mark on a 32×32 grid. Shared with the OG image. */
-export const SAIL_PATHS = [
-  "M8.5 3.5V19l8.46-3.55L8.5 3.5Z",
-  "M8.5 22.25l10.24-4.3 6.76 9.55H8.5v-5.25Z",
+/** Path data for the flint mark on a 32×32 grid: two facets of a knapped shard and a spark. Shared with the OG image. */
+export const MARK_PATHS = [
+  "M20.70 4.00 L25.22 13.03 L10.42 19.37 L11.70 12.00Z",
+  "M26.07 14.73 L26.20 15.00 L18.70 28.00 L9.70 23.50 L10.03 21.61Z",
+  "M8.20 3.50 L9.10 6.10 L11.70 7.00 L9.10 7.90 L8.20 10.50 L7.30 7.90 L4.70 7.00 L7.30 6.10Z",
 ] as const;
 
 interface LogoMarkProps {
   className?: string;
-  /** Accessible name. Omit when the mark sits next to visible "vela" text. */
+  /** Accessible name. Omit when the mark sits next to visible "flint" text. */
   title?: string;
 }
 
-/** The Vela sail: a right triangle split by a thin seam. Ember by default. */
+/** The Flint mark: a faceted shard split by a seam, with a spark. Ember by default. */
 export const LogoMark = ({ className, title }: LogoMarkProps) => (
   <svg
     viewBox="0 0 32 32"
@@ -25,7 +26,7 @@ export const LogoMark = ({ className, title }: LogoMarkProps) => (
     aria-hidden={title ? undefined : true}
   >
     {title ? <title>{title}</title> : null}
-    {SAIL_PATHS.map((d) => (
+    {MARK_PATHS.map((d) => (
       <path key={d} d={d} />
     ))}
   </svg>
@@ -36,7 +37,7 @@ interface WordmarkProps {
   markClassName?: string;
 }
 
-/** Sail mark plus the lowercase "vela" wordmark in the display face. */
+/** Flint mark plus the lowercase "flint" wordmark in the display face. */
 export const Wordmark = ({ className, markClassName }: WordmarkProps) => (
   <span
     className={cn(
@@ -45,6 +46,6 @@ export const Wordmark = ({ className, markClassName }: WordmarkProps) => (
     )}
   >
     <LogoMark className={cn("size-[1.15em]", markClassName)} />
-    <span>vela</span>
+    <span>flint</span>
   </span>
 );
