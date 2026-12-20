@@ -82,6 +82,10 @@ export const getSystemPrompt = (mode: AgentMode) =>
       ? PLAN_SYSTEM_PROMPT
       : CODING_AGENT_SYSTEM_PROMPT;
 
+/** For runs on a thread branch: where the edits go, and what doesn't work there. */
+export const BRANCH_NOTE =
+  "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand isn't available on a branch (commands run against the main files).";
+
 /** Instructions for a model that can't call tools: answer from what is in the message. */
 export const NO_TOOLS_NOTE =
   "\n\n# No tools\n\nThe selected model can't call tools in this conversation, so ignore any tool mentioned above. Answer from the project files listed and attached below, and say so when you would need to read a file that isn't included.";

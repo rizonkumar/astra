@@ -23,10 +23,12 @@ export interface ProjectRule {
 export const loadProjectRules = async (
   internalKey: string,
   projectId: Id<"projects">,
+  branchId?: Id<"branches">,
 ): Promise<ProjectRule[]> => {
   const files = await convex.query(api.system.readFiles, {
     internalKey,
     projectId,
+    branchId,
     paths: [...RULES_PATHS],
   });
   const found = files.flatMap((file) =>

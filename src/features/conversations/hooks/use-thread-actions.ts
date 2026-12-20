@@ -23,20 +23,25 @@ export const useThreadActions = ({
   projectId,
   conversationId,
   onConversationCreated,
+  onBranch = false,
 }: {
   projectId: Id<"projects">;
   conversationId: Id<"conversations"> | null;
   onConversationCreated: (id: Id<"conversations">) => void;
+  /** New threads run on their own branch (the Agent layout's default). */
+  onBranch?: boolean;
 }) => {
   const [retryingId, setRetryingId] = useState<Id<"messages"> | null>(null);
   const createConversation = useCreateConversation();
-  const { sendMessage, retryMessage, cancelProject } = useAgentActions();
+  const { sendMessage, retryMessage, cancelProject, cancelConversation } =
+    useAgentActions();
   const { chatModel, setChatModel } = useAiSettings();
 
   const startConversation = async () => {
     const id = await createConversation({
       projectId,
       title: DEFAULT_CONVERSATION_TITLE,
+      ...(onBranch && { onBranch: true }),
     });
     onConversationCreated(id);
     return id;
@@ -86,9 +91,12 @@ export const useThreadActions = ({
     }
   };
 
+  /** Stops this thread's run only; other threads keep running. */
   const stop = async () => {
     try {
-      await cancelProject(projectId);
+      await (conversationId
+        ? cancelConversation(conversationId)
+        : cancelProject(projectId));
     } catch (error) {
       toast.error(errorText(error));
     }

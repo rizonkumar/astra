@@ -30,6 +30,8 @@ export interface AgentToolContext {
   messageId: Id<"messages">;
   runId: string;
   mode: AgentMode;
+  /** Set on branch threads: files are read and written on this branch. */
+  branchId?: Id<"branches">;
 }
 
 interface ToolOutcome {
@@ -169,9 +171,15 @@ const keyArgs = ({ internalKey, projectId }: AgentToolContext) => ({
   projectId,
 });
 
+/** File reads go through the thread's branch when it has one. */
+const readArgs = (ctx: AgentToolContext) => ({
+  ...keyArgs(ctx),
+  branchId: ctx.branchId,
+});
+
 /** Writes carry the run so Convex can checkpoint them and reject stale runs. */
 const writeArgs = (ctx: AgentToolContext) => ({
-  ...keyArgs(ctx),
+  ...readArgs(ctx),
   run: { messageId: ctx.messageId, runId: ctx.runId },
 });
 
@@ -193,6 +201,12 @@ const listProjectFiles = async (ctx: AgentToolContext) => {
     if (page.isDone) break;
     cursor = page.continueCursor;
   }
+  const layer = ctx.branchId
+    ? await convex.query(api.system.listBranchLayer, {
+        ...keyArgs(ctx),
+        branchId: ctx.branchId,
+      })
+    : [];
 
   const byId = new Map(entries.map((entry) => [entry._id, entry]));
   const paths = new Map<Id<"files">, string>();
@@ -205,9 +219,29 @@ const listProjectFiles = async (ctx: AgentToolContext) => {
     return path;
   };
 
-  return entries
-    .map((entry) => ({ ...entry, path: pathOf(entry) }))
-    .sort((a, b) => a.path.localeCompare(b.path));
+  const files = new Map(
+    entries.map((entry) => {
+      const path = pathOf(entry);
+      return [path, { path, type: entry.type, binary: entry.binary }];
+    }),
+  );
+  // A branch lays its changes over main: deletions hide paths, its files
+  // (and the folders they imply) are added.
+  for (const row of layer) {
+    if (row.kind === "deleted") {
+      files.delete(row.path);
+      continue;
+    }
+    files.set(row.path, { path: row.path, type: row.kind, binary: false });
+    const segments = row.path.split("/");
+    for (let i = 1; i < segments.length; i++) {
+      const folder = segments.slice(0, i).join("/");
+      if (!files.has(folder)) {
+        files.set(folder, { path: folder, type: "folder", binary: false });
+      }
+    }
+  }
+  return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
 };
 
 const readTools = {
@@ -243,7 +277,7 @@ const readTools = {
     failureSummary: ({ paths }) => summarize("Failed to read", paths),
     run: async ({ paths }, ctx) => {
       const files = await convex.query(api.system.readFiles, {
-        ...keyArgs(ctx),
+        ...readArgs(ctx),
         paths,
       });
       const read = files.filter((f) => f.content !== undefined);
@@ -276,7 +310,7 @@ const readTools = {
     failureSummary: ({ query }) => `Failed to search for "${query}"`,
     run: async ({ query }, ctx) => {
       const results = await convex.query(api.system.searchFiles, {
-        ...keyArgs(ctx),
+        ...readArgs(ctx),
         query,
       });
       return {
@@ -434,7 +468,7 @@ const updateRulesTool = defineTool({
   failureSummary: () => `Failed to update ${FLINT_RULES_PATH}`,
   run: async ({ rule }, ctx) => {
     const [current] = await convex.query(api.system.readFiles, {
-      ...keyArgs(ctx),
+      ...readArgs(ctx),
       paths: [FLINT_RULES_PATH],
     });
     const exists = current?.content !== undefined;
@@ -621,7 +655,7 @@ export const describeProject = async (ctx: AgentToolContext) => {
     .join("\n");
   const [manifest] = files.some((file) => file.path === "package.json")
     ? await convex.query(api.system.readFiles, {
-        ...keyArgs(ctx),
+        ...readArgs(ctx),
         paths: ["package.json"],
       })
     : [];
@@ -849,7 +883,10 @@ export const describeCommandResult = (
  * Tool schemas for the model. They intentionally have no `execute`: the
  * agent loop runs each call in its own durable Inngest step instead.
  */
-export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
+export const getToolDefinitions = (
+  mode: AgentMode,
+  { onBranch = false }: { onBranch?: boolean } = {},
+): ToolSet => ({
   ...Object.fromEntries(
     Object.entries(getAgentTools(mode)).map(([name, definition]) => [
       name,
@@ -859,7 +896,8 @@ export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
       }),
     ]),
   ),
-  ...(mode === "agent" && { [RUN_COMMAND_TOOL]: runCommandTool }),
+  // Commands run in the browser against main's files, so not on a branch.
+  ...(mode === "agent" && !onBranch && { [RUN_COMMAND_TOOL]: runCommandTool }),
   [ASK_USER_TOOL]: askUserTool,
 });
 
@@ -873,6 +911,9 @@ export const executeToolCall = async (
   ctx: AgentToolContext,
 ): Promise<string> => {
   const definition = getAgentTools(ctx.mode)[call.toolName];
+  if (!definition && ctx.branchId && call.toolName === RUN_COMMAND_TOOL) {
+    return `Error: ${RUN_COMMAND_TOOL} isn't available on a branch: commands run against the main files, not this branch. Finish the change with the file tools; the user runs it after merging.`;
+  }
   if (!definition) {
     if (ctx.mode === "ask") {
       return `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`;

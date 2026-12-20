@@ -52,11 +52,27 @@ export const useAgentActions = () => {
     [],
   );
 
+  /** Stops one thread's run; other threads keep running. */
+  const cancelConversation = useCallback(
+    (conversationId: Id<"conversations">) =>
+      postJson<{ cancelledMessageIds: Id<"messages">[] }>(
+        "/api/messages/cancel",
+        { conversationId },
+      ),
+    [],
+  );
+
   const answerQuestions = useCallback(
     (input: { messageId: Id<"messages">; answers: (string | null)[] }) =>
       postJson<{ ok: true }>("/api/messages/answer", input),
     [],
   );
 
-  return { sendMessage, retryMessage, cancelProject, answerQuestions };
+  return {
+    sendMessage,
+    retryMessage,
+    cancelProject,
+    cancelConversation,
+    answerQuestions,
+  };
 };

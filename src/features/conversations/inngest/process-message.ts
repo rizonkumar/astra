@@ -55,6 +55,7 @@ import { loadProjectRules, loadUserRules } from "../server/project-rules";
 import {
   formatApprovedPlan,
   formatRules,
+  BRANCH_NOTE,
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
@@ -174,6 +175,7 @@ const buildContextBlock = async (
   internalKey: string,
   projectId: Id<"projects">,
   context: MessageContext | undefined,
+  branchId?: Id<"branches">,
 ) => {
   if (!context || (!context.paths.length && !context.snippets.length)) {
     return "";
@@ -183,6 +185,7 @@ const buildContextBlock = async (
     ? await convex.query(api.system.readFiles, {
         internalKey,
         projectId,
+        branchId,
         paths: context.paths,
       })
     : [];
@@ -229,6 +232,8 @@ export const processMessage = inngest.createFunction(
     id: "process-message",
     triggers: messageSent,
     retries: 2,
+    // Threads run in parallel; only one run at a time within a thread.
+    concurrency: [{ key: "event.data.conversationId", limit: 1 }],
     cancelOn: [
       {
         event: messageCancelled,
@@ -286,6 +291,10 @@ export const processMessage = inngest.createFunction(
         resolve(true),
       ]);
       if (!found) throw new NonRetriableError("Conversation not found.");
+      // A branch thread's run reads and writes its branch, never main.
+      const branchId = found.conversation.onBranch
+        ? found.conversation.branchId
+        : undefined;
 
       const mode = reply?.message.mode ?? "agent";
       const supportsTools = resolved.supportsTools !== false;
@@ -312,8 +321,13 @@ export const processMessage = inngest.createFunction(
             modelId: resolved.modelRef,
             started: true,
           }),
-          buildContextBlock(internalKey, projectId, latestUser?.context),
-          loadProjectRules(internalKey, projectId),
+          buildContextBlock(
+            internalKey,
+            projectId,
+            latestUser?.context,
+            branchId,
+          ),
+          loadProjectRules(internalKey, projectId, branchId),
           loadUserRules(internalKey, userId),
           vision ? loadMessageImages(internalKey, history) : {},
           supportsTools
@@ -324,6 +338,7 @@ export const processMessage = inngest.createFunction(
                 messageId,
                 runId,
                 mode,
+                branchId,
               }),
         ]);
       const approvedPlan = plan?.message.proposal
@@ -331,6 +346,7 @@ export const processMessage = inngest.createFunction(
         : "";
       return {
         mode,
+        branchId,
         supportsTools,
         modelRef: resolved.modelRef,
         history,
@@ -369,6 +385,7 @@ export const processMessage = inngest.createFunction(
       messageId,
       runId,
       mode,
+      branchId: context.branchId,
     };
 
     const messages = toModelHistory(
@@ -447,7 +464,7 @@ export const processMessage = inngest.createFunction(
       runId,
     };
     const builtInTools = context.supportsTools
-      ? getToolDefinitions(mode)
+      ? getToolDefinitions(mode, { onBranch: Boolean(context.branchId) })
       : undefined;
     // The user's MCP servers add their tools; outside Agent mode only the
     // ones the server marks read-only.
@@ -503,6 +520,7 @@ export const processMessage = inngest.createFunction(
     const instructions =
       getSystemPrompt(mode) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
+      (context.branchId ? BRANCH_NOTE : "") +
       formatRules(context.rules, context.userRules);
     const textParts: string[] = [];
     /** Reasoning streamed by earlier model calls, for the "Thought" row. */
@@ -679,7 +697,9 @@ export const processMessage = inngest.createFunction(
           const mcpTool = mcpByName.get(call.toolName);
           const output = mcpTool
             ? await runMcpTool(stepId, mcpTool, call.input)
-            : call.toolName === RUN_COMMAND_TOOL && mode === "agent"
+            : call.toolName === RUN_COMMAND_TOOL &&
+                mode === "agent" &&
+                !context.branchId
               ? await runCommand(stepId, call.input)
               : call.toolName === ASK_USER_TOOL
                 ? await askUser(stepId, call.input)
