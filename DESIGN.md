@@ -18,9 +18,9 @@ Dark graphite instrument panel. Surfaces are near-black with a faint cool cast; 
 
 Light mode exists (paper-grey, same roles) but dark is the default and the hero.
 
-### Signature move — "the keel"
+### Active state — quiet fills, no stripes
 
-Every _active_ thing gets a 2px foreground-white **keel line**: the active editor tab (top edge), the selected file-tree row (left edge), the focused pane header (bottom edge), the primary nav item. Nothing else in the UI uses a colored stripe. Combined with the flint-and-spark mark, this is the one thing people remember.
+Active and selected things (sidebar rows, file-tree rows, editor tabs, activity-bar items, segmented-control segments, nav items) are shown with a **filled surface step** — one tone lighter than their container, `rounded-md`, optionally a faint shadow on raised pills. **No accent lines**: no left borders, no underlines, no top/bottom stripes on active items, and no decorative short rules on cards or section headings. (The earlier "keel" line was dropped in v1.2 — the owner found it read as AI-generated.)
 
 ## 3. Typography
 
@@ -49,7 +49,7 @@ Dark (default):
 | `--foreground`         | `oklch(0.94 0 0)`      | primary text (never pure white)               |
 | `--muted-foreground`   | `oklch(0.7 0 0)`       | secondary text                                |
 | `--faint-foreground`   | `oklch(0.58 0 0)`      | tertiary: meta, counts, hints (≥4.5:1 on bg)  |
-| `--primary`            | `oklch(0.96 0 0)`      | primary buttons (white on black), keel, focus |
+| `--primary`            | `oklch(0.96 0 0)`      | primary buttons (white on black), focus |
 | `--primary-foreground` | `oklch(0.17 0 0)`      | text on primary                               |
 | `--ai` (tide)          | `oklch(0.78 0.11 192)` | AI-authored content only                      |
 | `--success`            | `oklch(0.74 0.15 150)` |                                               |
@@ -69,7 +69,7 @@ Hierarchy is tonal: canvas → panel → raised → overlay, each a visible ligh
 
 - **Landing (`/`, signed out)**: the marketing homepage below. App routes visited while signed out show `SignInRequiredView` (wordmark, one line, Sign in).
 - **Dashboard (`/`)**: left-aligned, max-w-5xl. Header row (wordmark, settings, user). Command row: `New project` (primary), `Generate from prompt`, `Import from GitHub` — each with its kbd hint. Then a dense project table/list (name, relative updated time in tabular-nums, status chips for importing/exporting). Responsive: grid → single column; kbd hints hidden on touch.
-- **IDE (`/projects/[id]`)**: navbar (40px) → [44px activity bar | sidebar (Explorer · Search · Source Control · History) | editor/preview (one or two editor groups, ⌘\\) | agent panel] with resizable splits → 24px status bar (branch, save state, cursor, spaces, language, latest-run token/cost meter, autocomplete toggle, model chip). The activity bar's open view carries the left keel; the focused group's active tab carries the top keel. Zen mode (⌘K Z) hides everything but the editor. Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent; the activity bar becomes a 40px view row at the top of Files.
+- **IDE (`/projects/[id]`)**: navbar (40px) → [44px activity bar | sidebar (Explorer · Search · Source Control · History) | editor/preview (one or two editor groups, ⌘\\) | agent panel] with resizable splits → 24px status bar (branch, save state, cursor, spaces, language, latest-run token/cost meter, autocomplete toggle, model chip). The activity bar's open view and the focused group's active tab are shown with a filled surface step, never a line. Zen mode (⌘K Z) hides everything but the editor. Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent; the activity bar becomes a 40px view row at the top of Files.
 - **Editor review states:** ⌘K proposals render inline before anything changes: removed lines struck through on a `--destructive` tint, added lines in tide with a 2px tide edge; each hunk has Accept / Reject, ⌘↵ / Esc resolve the rest. Tab-to-jump hints (rename the next occurrence) show the new name in tide plus a Tab key cap.
 
 ### Marketing homepage (`src/features/marketing`)
@@ -77,7 +77,7 @@ Hierarchy is tonal: canvas → panel → raised → overlay, each a visible ligh
 Server-rendered at `/` for signed-out visitors (`src/app/page.tsx` reads Clerk `auth()`; signed in → dashboard behind `AuthGate`). Benchmarked against cursor.com, devin.ai and grok.com/product/build: one huge line, a product window that owns the first screen, few chapters, very little copy. Client islands: CTAs (Clerk modals), header nav, the hero demo, the layout toggle, the model picker, the runtime moment, the copy button, two spark canvases.
 
 - **Ground and light (monochrome):** the page sits on `.mk-ground` (background mixed 48% toward black) with a static grain (`.mk-grain`, under every window, never over UI). Drama comes from light, not hue: a full-width **strike line** (`.mk-strike`) on the hero window's top edge, light pooling above it (`.mk-pool`), and greyscale **sparks** drifting up off it (`SparkField`, 2D canvas). The close mirrors it: sparks rising from a strike line at the foot (`.mk-pool-up`). Windows are lifted with `.mk-window` (1px foreground edge, lit top lip, deep shade). Tide marks AI content only (model chips, plan ticks, added diff lines, ghost text).
-- **Structure:** one column (`WRAP`, max 1280px; text and product windows share its edges). Hero → 4 chapters → close → footer. Each chapter (`Chapter`) is one idea: a hairline with the **keel** (2px primary, 32px) and a mono label, a large heading (cols 1–7) with ≤2 sentences opposite (cols 9–12), then one large picture.
+- **Structure:** one column (`WRAP`, max 1280px; text and product windows share its edges). Hero → 4 chapters → close → footer. Each chapter (`Chapter`) is one idea: a mono label, a large heading (cols 1–7) with ≤2 sentences opposite (cols 9–12), then one large picture.
   1. **Hero:** eyebrow, H1 "The agent that builds in your browser." (`clamp(3rem,7.2vw,6.5rem)`), one sentence, Start/Set up + View the source; then the Agent layout at full column width (threads · run · Changes) with the live preview card as a satellite over the sidebar.
   2. **Agent & Editor** (`#layouts`): a real toggle cross-fades the Editor layout (chat, tree, inline suggestion + Tab) and the Agent layout on a different finished task.
   3. **Models** (`#models`): every provider from `PROVIDER_LIST` set as a large typographic index; hover/click drives a model-picker window built from the real catalog (Ollama shows its local server).
@@ -120,4 +120,4 @@ WCAG 2.2 AA: text ≥ 4.5:1, UI edges ≥ 3:1 where they carry meaning, visible 
 
 Bans in this codebase: Inter/Poppins as visible faces, purple/indigo, gradient text, glassmorphism, glow shadows, pulsing dots on non-live content, feature-card grids with icon tiles, hero-3-cards-testimonials boilerplate, radius > 12px on cards.
 
-_Changelog_ — v1.0 (2026-12-20): initial system for Flint rebrand.
+_Changelog_ — v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.
