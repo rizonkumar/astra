@@ -15,6 +15,12 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  ATTACHMENT_MIME_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_NAME_LENGTH,
+  MAX_ATTACHMENTS,
+} from "../../../../convex/lib/attachments";
 
 const pathSchema = z.string().trim().min(1).max(500);
 const lineSchema = z.number().int().min(1);
@@ -34,14 +40,28 @@ const contextSchema = z.object({
     .default([]),
 });
 
-const bodySchema = z.object({
-  conversationId: z.string().min(1),
-  message: z.string().trim().min(1, "Message cannot be empty").max(20_000),
-  modelRef: z.string().min(1).optional(),
-  /** "ask" restricts the agent to read-only tools. */
-  mode: z.enum(["ask", "agent"]).default("agent"),
-  context: contextSchema.optional(),
+const attachmentSchema = z.object({
+  storageId: z.string().min(1),
+  mimeType: z.enum(ATTACHMENT_MIME_TYPES),
+  name: z.string().trim().min(1).max(MAX_ATTACHMENT_NAME_LENGTH),
+  size: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
 });
+
+const bodySchema = z
+  .object({
+    conversationId: z.string().min(1),
+    message: z.string().trim().max(20_000),
+    modelRef: z.string().min(1).optional(),
+    /** "ask" restricts the agent to read-only tools. */
+    mode: z.enum(["ask", "agent"]).default("agent"),
+    context: contextSchema.optional(),
+    /** Images uploaded via `conversations.generateAttachmentUploadUrl`; Convex verifies each blob. */
+    attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS).default([]),
+  })
+  .refine((body) => body.message || body.attachments.length > 0, {
+    message: "Message cannot be empty",
+    path: ["message"],
+  });
 
 /** Saves the user's message and starts the agent on a reply. */
 export const POST = handleRoute("messages", async (request: Request) => {
@@ -65,6 +85,10 @@ export const POST = handleRoute("messages", async (request: Request) => {
               snippets: body.context.snippets,
             }
           : undefined,
+      attachments: body.attachments.map((attachment) => ({
+        ...attachment,
+        storageId: attachment.storageId as Id<"_storage">,
+      })),
     });
 
   await dispatchAgentRun({

@@ -11,6 +11,8 @@ import {
   RotateCcwIcon,
   TriangleAlertIcon,
   EraserIcon,
+  WrenchIcon,
+  XIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,12 +30,17 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
+import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
-import type { PreviewStatus } from "@/features/preview/lib/preview-runtime";
+import type {
+  PreviewIssue,
+  PreviewStatus,
+} from "@/features/preview/lib/preview-runtime";
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +94,32 @@ const PreviewMessage = ({
   </Empty>
 );
 
+const FixWithAgentButton = ({
+  issue,
+  size,
+}: {
+  issue: PreviewIssue;
+  size: "xs" | "sm";
+}) => (
+  <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
+    <WrenchIcon strokeWidth={1.5} />
+    Fix with agent
+  </Button>
+);
+
+/** Shown in the terminal header while the agent's command runs here. */
+const AgentCommandIndicator = ({ command }: { command: string }) => (
+  <span
+    role="status"
+    className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]"
+  >
+    <Spinner className="text-ai size-3 shrink-0" />
+    <span className="truncate">
+      Agent is running <code className="text-ai font-mono">{command}</code>
+    </span>
+  </span>
+);
+
 interface PreviewViewProps {
   projectId: Id<"projects">;
   /** Whether the preview pane is visible. The container boots on first activation and keeps running when hidden. */
@@ -110,11 +143,23 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
     files?.some((file) => !file.parentId && file.name === "package.json") ??
     false;
 
-  const { status, previewUrl, error, restart, terminal } = useWebContainer({
+  const {
+    status,
+    previewUrl,
+    error,
+    canRunCommands,
+    agentCommand,
+    issue,
+    restart,
+    dismissIssue,
+    runtime,
+  } = useWebContainer({
     files,
     settings: project?.settings,
     enabled: activated && isIsolated && hasPackageJson && project !== undefined,
   });
+
+  useCommandRunner({ projectId, runtime, enabled: canRunCommands });
 
   const isBusy =
     status === "booting" || status === "installing" || status === "starting";
@@ -146,10 +191,13 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
             <span className="font-mono text-xs break-words">{error}</span>
           }
           action={
-            <Button variant="outline" size="sm" onClick={() => restart()}>
-              <RotateCcwIcon strokeWidth={1.5} />
-              Restart
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => restart()}>
+                <RotateCcwIcon strokeWidth={1.5} />
+                Restart
+              </Button>
+              {issue && <FixWithAgentButton issue={issue} size="sm" />}
+            </div>
           }
         />
       );
@@ -211,6 +259,18 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
             <ExternalLinkIcon strokeWidth={1.5} />
           </ToolbarButton>
         )}
+        {issue && status !== "error" && (
+          <div className="flex shrink-0 items-center">
+            <FixWithAgentButton issue={issue} size="xs" />
+            <ToolbarButton
+              label="Dismiss error"
+              className="size-6"
+              onClick={dismissIssue}
+            >
+              <XIcon className="size-3.5" strokeWidth={1.5} />
+            </ToolbarButton>
+          </div>
+        )}
         <ToolbarButton
           label={showTerminal ? "Hide terminal" : "Show terminal"}
           aria-pressed={showTerminal}
@@ -238,19 +298,22 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
               aria-label="Terminal"
               className="flex h-full flex-col border-t"
             >
-              <header className="bg-sidebar flex h-7 shrink-0 items-center justify-between border-b pr-1 pl-3">
-                <span className="label-micro">Terminal</span>
-                <div className="flex items-center">
+              <header className="bg-sidebar flex h-7 shrink-0 items-center gap-3 border-b pr-1 pl-3">
+                <span className="label-micro shrink-0">Terminal</span>
+                {agentCommand && (
+                  <AgentCommandIndicator command={agentCommand} />
+                )}
+                <div className="ml-auto flex shrink-0 items-center">
                   <ToolbarButton
                     label="Clear terminal"
                     className="size-6"
-                    onClick={terminal.clearOutput}
+                    onClick={runtime.clearOutput}
                   >
                     <EraserIcon className="size-3.5" strokeWidth={1.5} />
                   </ToolbarButton>
                 </div>
               </header>
-              <PreviewTerminal source={terminal} />
+              <PreviewTerminal source={runtime} />
             </section>
           </Allotment.Pane>
         </Allotment>

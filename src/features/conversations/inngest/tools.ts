@@ -9,7 +9,11 @@ import { convex } from "@/lib/convex-server";
 import { firecrawl, scrapeUrls } from "@/lib/firecrawl";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import {
+  COMMAND_TIMEOUT_MS,
+  MAX_COMMANDS_PER_RUN,
+} from "../../../../convex/lib/commands";
 import type { AgentMode } from "../types";
 
 /** Everything a tool needs to act on the right project and message. */
@@ -434,12 +438,140 @@ const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
     : { ...readTools, ...writeTools, updatePlan: updatePlanTool, ...web };
 };
 
+/* ──────────────────────────────── runCommand ──────────────────────────────── */
+
+/**
+ * Runs in the user's browser WebContainer rather than in a step, so the agent
+ * loop drives it in three parts: `queueCommand` → wait for the browser →
+ * `describeCommandResult`.
+ */
+export const RUN_COMMAND_TOOL = "runCommand";
+
+const runCommandInput = z.object({
+  command: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .describe('Shell command, e.g. "npm install", "npm test", "npm run build"'),
+});
+
+const runCommandTool = tool({
+  description: `Run a shell command in the project's browser container (Node.js, npm; jsh shell) and get its exit code and the tail of its output. Use it to install dependencies, build, type-check, lint and run tests. Commands must finish on their own: no dev servers (the preview already runs one) and no watch mode (use e.g. "vitest run"). Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes; at most ${MAX_COMMANDS_PER_RUN} per reply.`,
+  inputSchema: runCommandInput,
+});
+
+/** Dev servers and watchers never exit; the preview already runs the app. */
+const LONG_RUNNING_PATTERNS = [
+  /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b/,
+  /(?:^|[\s;&|])(?:vite(?!\s+build)|next\s+dev|nodemon|http-server|live-server|webpack-dev-server)(?:\s|$)/,
+  /--watch\b/,
+];
+
+export type QueuedCommand =
+  { commandId: Id<"commands">; command: string } | { output: string };
+
+const recordCommandActivity = (
+  ctx: AgentToolContext,
+  activity: { summary: string; failed?: boolean; commandId?: Id<"commands"> },
+) =>
+  convex.mutation(api.system.appendToolActivity, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    activity: {
+      tool: RUN_COMMAND_TOOL,
+      summary: activity.summary,
+      status: activity.failed ? "error" : "ok",
+      ...(activity.commandId && { commandId: activity.commandId }),
+    },
+  });
+
+/**
+ * Queues a runCommand call for the browser, or returns the model's answer
+ * right away when it can't run (bad input, dev server, no open preview, over
+ * budget). Never throws.
+ */
+export const queueCommand = async (
+  input: unknown,
+  ctx: AgentToolContext,
+): Promise<QueuedCommand> => {
+  const parsed = runCommandInput.safeParse(input);
+  if (!parsed.success) {
+    return {
+      output: `Error: invalid input for ${RUN_COMMAND_TOOL}. ${z.prettifyError(parsed.error)}`,
+    };
+  }
+  const { command } = parsed.data;
+  const refuse = async (output: string) => {
+    await recordCommandActivity(ctx, {
+      summary: `Couldn't run ${command}`,
+      failed: true,
+    });
+    return { output };
+  };
+
+  if (LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))) {
+    return refuse(
+      "Error: this command keeps running (dev server or watch mode). The Preview tab already runs the dev server and reloads on file changes. Run a command that exits, e.g. a build, a type-check or tests in run mode.",
+    );
+  }
+
+  let queued: FunctionReturnType<typeof api.commands.enqueue>;
+  try {
+    queued = await convex.mutation(api.commands.enqueue, {
+      ...keyArgs(ctx),
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      command,
+    });
+  } catch (error) {
+    return refuse(`Error: ${describeError(error)}`);
+  }
+
+  if (queued.status === "no_runner") {
+    return refuse(
+      'Error: no browser is running this project. Tell the user: "Open the Preview tab so I can run commands." Do not retry until they reply.',
+    );
+  }
+  if (queued.status === "limit") {
+    return refuse(
+      `Error: you already ran ${MAX_COMMANDS_PER_RUN} commands in this reply. Stop running commands and summarise what is left for the user.`,
+    );
+  }
+
+  await recordCommandActivity(ctx, {
+    summary: `Ran ${command}`,
+    commandId: queued.commandId,
+  });
+  return { commandId: queued.commandId, command };
+};
+
+/** The model's view of a settled (or abandoned) command. */
+export const describeCommandResult = (
+  command: string,
+  result: Pick<Doc<"commands">, "status" | "exitCode" | "output">,
+) => {
+  const output = result.output?.trim()
+    ? `\nOutput (tail):\n${result.output.trim()}`
+    : "\n(no output)";
+  switch (result.status) {
+    case "completed":
+    case "failed":
+      return `$ ${command}\nExit code: ${result.exitCode ?? "unknown"}${output}`;
+    case "timed_out":
+      return `$ ${command}\nThe command did not finish in time and was abandoned. If it is a server or watcher, do not run it.${output}`;
+    default:
+      return `$ ${command}\nThe command is still ${result.status}.`;
+  }
+};
+
 /**
  * Tool schemas for the model. They intentionally have no `execute`: the
  * agent loop runs each call in its own durable Inngest step instead.
  */
-export const getToolDefinitions = (mode: AgentMode): ToolSet =>
-  Object.fromEntries(
+export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
+  ...Object.fromEntries(
     Object.entries(getAgentTools(mode)).map(([name, definition]) => [
       name,
       tool({
@@ -447,7 +579,9 @@ export const getToolDefinitions = (mode: AgentMode): ToolSet =>
         inputSchema: definition.inputSchema,
       }),
     ]),
-  );
+  ),
+  ...(mode === "agent" && { [RUN_COMMAND_TOOL]: runCommandTool }),
+});
 
 /**
  * Runs one tool call, records a summary in the message's activity log, and

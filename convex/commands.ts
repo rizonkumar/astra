@@ -1,1 +1,227 @@
-export {};
+/**
+ * Shell commands the agent runs in the user's browser WebContainer.
+ *
+ * The agent queues a command (`enqueue`, internal key) only while a tab with a
+ * booted container is heart-beating for the project. That tab watches
+ * `listQueued`, `claim`s each command atomically, streams its output with
+ * `reportOutput` and finishes it through `/api/commands/complete`, which calls
+ * `complete` and wakes the waiting agent run. A run that stops waiting marks
+ * the command `timed_out` with `expire`.
+ */
+import { ConvexError, v } from "convex/values";
+
+import type { Id } from "./_generated/dataModel";
+import { mutation, query, type QueryCtx } from "./_generated/server";
+import { requireActiveRun } from "./lib/checkpoints";
+import {
+  MAX_COMMANDS_PER_RUN,
+  RUNNER_STALE_MS,
+  tailOutput,
+} from "./lib/commands";
+import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
+
+const internalKey = v.string();
+
+const getOwnedCommand = async (ctx: QueryCtx, commandId: Id<"commands">) => {
+  const command = await ctx.db.get(commandId);
+  if (!command) throw new ConvexError("Command not found");
+  await verifyProjectAccess(ctx, command.projectId);
+  return command;
+};
+
+const findRunner = (ctx: QueryCtx, projectId: Id<"projects">) =>
+  ctx.db
+    .query("commandRunners")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .unique();
+
+/* ─────────────────────────────── Agent (server) ─────────────────────────────── */
+
+/**
+ * Queues a command for an agent run. Returns `no_runner` when no tab can run
+ * it and `limit` once the run used its command budget.
+ */
+export const enqueue = mutation({
+  args: {
+    internalKey,
+    projectId: v.id("projects"),
+    messageId: v.id("messages"),
+    runId: v.string(),
+    command: v.string(),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    await requireActiveRun(ctx, args.projectId, args);
+
+    const runner = await findRunner(ctx, args.projectId);
+    if (!runner || Date.now() - runner.lastSeen > RUNNER_STALE_MS) {
+      return { status: "no_runner" as const };
+    }
+
+    const previous = await ctx.db
+      .query("commands")
+      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
+      .collect();
+    if (
+      previous.filter((c) => c.runId === args.runId).length >=
+      MAX_COMMANDS_PER_RUN
+    ) {
+      return { status: "limit" as const };
+    }
+
+    const commandId = await ctx.db.insert("commands", {
+      projectId: args.projectId,
+      messageId: args.messageId,
+      runId: args.runId,
+      command: args.command,
+      status: "queued",
+      updatedAt: Date.now(),
+    });
+    return { status: "queued" as const, commandId };
+  },
+});
+
+/** A command's current state, for the agent's fallback check between waits. */
+export const getForServer = query({
+  args: { internalKey, commandId: v.id("commands") },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    return ctx.db.get(args.commandId);
+  },
+});
+
+/** Gives up on a command the agent stopped waiting for; returns its final row. */
+export const expire = mutation({
+  args: { internalKey, commandId: v.id("commands") },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const command = await ctx.db.get(args.commandId);
+    if (!command) throw new ConvexError("Command not found");
+    if (command.status !== "queued" && command.status !== "running") {
+      return command;
+    }
+    const patch = { status: "timed_out" as const, updatedAt: Date.now() };
+    await ctx.db.patch(args.commandId, patch);
+    return { ...command, ...patch };
+  },
+});
+
+/**
+ * Settles a running command for its project owner (called by the completion
+ * route). `not_running` means it already settled, e.g. it timed out.
+ */
+export const complete = mutation({
+  args: {
+    internalKey,
+    ownerId: v.string(),
+    commandId: v.id("commands"),
+    exitCode: v.number(),
+    output: v.string(),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const command = await ctx.db.get(args.commandId);
+    const project = command && (await ctx.db.get(command.projectId));
+    if (!command || project?.ownerId !== args.ownerId) {
+      return { result: "not_found" as const };
+    }
+    if (command.status !== "running") return { result: "not_running" as const };
+
+    const status: "completed" | "failed" =
+      args.exitCode === 0 ? "completed" : "failed";
+    const output = tailOutput(args.output);
+    await ctx.db.patch(args.commandId, {
+      status,
+      exitCode: args.exitCode,
+      output,
+      updatedAt: Date.now(),
+    });
+    return { result: "settled" as const, status, output };
+  },
+});
+
+/* ─────────────────────────────── Runner (browser) ─────────────────────────────── */
+
+/** Reports that this tab's container can run commands for the project. */
+export const heartbeat = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const runner = await findRunner(ctx, args.projectId);
+    if (runner) {
+      await ctx.db.patch(runner._id, { lastSeen: Date.now() });
+    } else {
+      await ctx.db.insert("commandRunners", {
+        projectId: args.projectId,
+        lastSeen: Date.now(),
+      });
+    }
+  },
+});
+
+/** Commands waiting for a runner, oldest first. */
+export const listQueued = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return ctx.db
+      .query("commands")
+      .withIndex("by_project_status", (q) =>
+        q.eq("projectId", args.projectId).eq("status", "queued"),
+      )
+      .take(MAX_COMMANDS_PER_RUN);
+  },
+});
+
+/**
+ * Claims a queued command for this tab. Returns false if another tab got it
+ * first or its agent run stopped (the command is then marked failed).
+ */
+export const claim = mutation({
+  args: { commandId: v.id("commands") },
+  handler: async (ctx, args) => {
+    const command = await getOwnedCommand(ctx, args.commandId);
+    if (command.status !== "queued") return false;
+
+    const message = await ctx.db.get(command.messageId);
+    if (message?.status !== "processing" || message.runId !== command.runId) {
+      await ctx.db.patch(args.commandId, {
+        status: "failed",
+        output: "The agent run stopped before this command started.",
+        updatedAt: Date.now(),
+      });
+      return false;
+    }
+
+    await ctx.db.patch(args.commandId, {
+      status: "running",
+      updatedAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** Streams the output tail of a running command to the work log. */
+export const reportOutput = mutation({
+  args: { commandId: v.id("commands"), output: v.string() },
+  handler: async (ctx, args) => {
+    const command = await getOwnedCommand(ctx, args.commandId);
+    if (command.status !== "running") return;
+    await ctx.db.patch(args.commandId, {
+      output: tailOutput(args.output),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** One command for the work log; null if it is gone or not the caller's. */
+export const get = query({
+  args: { commandId: v.id("commands") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    const command = await ctx.db.get(args.commandId);
+    const project = command && (await ctx.db.get(command.projectId));
+    return identity && project?.ownerId === identity.subject ? command : null;
+  },
+});

@@ -4,6 +4,13 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { verifyProjectAccess } from "./lib/guards";
+import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
+import {
+  FLINT_RULES_PATH,
+  RULES_PATHS,
+  RULES_TEMPLATE,
+  pickActiveRules,
+} from "./lib/rules";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_MENTION_RESULTS = 12;
@@ -186,6 +193,81 @@ export const mentionableFiles = query({
   },
 });
 
+/** Signed URLs for a message's images, keyed by storage id. */
+export const attachmentUrls = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message?.attachments) return {};
+    await verifyProjectAccess(ctx, message.projectId);
+
+    const entries = await Promise.all(
+      message.attachments.map(
+        async ({ storageId }) =>
+          [storageId, await ctx.storage.getUrl(storageId)] as const,
+      ),
+    );
+    return Object.fromEntries(entries);
+  },
+});
+
+/** Step 1 of an image attachment: a short-lived URL to POST the bytes to. */
+export const generateAttachmentUploadUrl = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Rule files the agent will read on its next run, in prompt order. */
+export const projectRules = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+
+    const found = await Promise.all(
+      RULES_PATHS.map(async (path) => {
+        const file = await resolvePath(ctx, args.projectId, path);
+        return file?.type === "file" ? { path, fileId: file._id } : null;
+      }),
+    );
+    return pickActiveRules(
+      found.filter((rule): rule is NonNullable<typeof rule> => rule !== null),
+    );
+  },
+});
+
+/** Creates `.flint/rules.md` from a starter template; returns the existing file if present. */
+export const createRulesFile = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+
+    const existing = await resolvePath(ctx, args.projectId, FLINT_RULES_PATH);
+    if (existing) {
+      if (existing.type !== "file") {
+        throw new Error(`"${FLINT_RULES_PATH}" is a folder`);
+      }
+      return existing._id;
+    }
+
+    const { parentPath, name } = splitPath(FLINT_RULES_PATH);
+    const parentId = await ensureFolder(ctx, args.projectId, parentPath);
+    const now = Date.now();
+    const fileId = await ctx.db.insert("files", {
+      projectId: args.projectId,
+      parentId,
+      name,
+      type: "file",
+      content: RULES_TEMPLATE,
+      updatedAt: now,
+    });
+    await ctx.db.patch(args.projectId, { updatedAt: now });
+    return fileId;
+  },
+});
+
 export const rename = mutation({
   args: {
     id: v.id("conversations"),
@@ -197,7 +279,7 @@ export const rename = mutation({
   },
 });
 
-/** Deletes a conversation with its messages and review checkpoints. */
+/** Deletes a conversation with its messages, their images and review checkpoints. */
 export const remove = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, args) => {
@@ -216,6 +298,11 @@ export const remove = mutation({
 
     await Promise.all([
       ...messages.map((message) => ctx.db.delete(message._id)),
+      ...messages.flatMap((message) =>
+        (message.attachments ?? []).map((attachment) =>
+          ctx.storage.delete(attachment.storageId),
+        ),
+      ),
       ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
     ]);
     await ctx.db.delete(args.id);

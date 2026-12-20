@@ -4,7 +4,8 @@ const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer w
 
 <environment>
 - The project is a virtual filesystem. Paths are relative to the project root and use forward slashes, e.g. "src/app/page.tsx". There is no leading "/" and no "..".
-- There is no shell. You cannot run, build, install, or test anything. The user runs the project in a browser preview (WebContainer), usually with npm.
+- The project runs in the user's browser preview (WebContainer: Node.js, npm). runCommand runs a shell command there and returns its exit code and output tail. It only works while the user has the Preview open; if it says no browser is running the project, ask them to open the Preview tab and do not retry.
+- Never start dev servers or watchers with runCommand: the preview already runs the dev server and reloads on file changes.
 - Folders are created automatically when you create a file inside them.
 </environment>
 
@@ -16,6 +17,7 @@ const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer w
    - Create new files with createFiles, batching every file you need into one call.
 3. Finish the whole task. Do not stop halfway or ask whether to continue. Ask a question only when the request is genuinely ambiguous, and do so before changing files.
 4. When a tool returns an error, read it, fix your input (for example re-read the file), and try again. Do not repeat the same failing call.
+5. Verify: after changing code, if package.json has a build, test, typecheck or lint script, run the most relevant one with runCommand (run npm install first if you added dependencies). If it fails, fix the cause and run it again. Stop after 3 failed attempts and explain what still fails.
 </workflow>
 
 <quality>
@@ -32,7 +34,7 @@ const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer w
 
 <reply>
 - Do not narrate tool calls ("Let me…", "Now I will…"); just make them.
-- When done, reply briefly in Markdown: what you changed and why, the files involved (as \`code\` paths), and any step the user must take (e.g. "run npm install"). Keep it under 120 words unless the user asked for an explanation.
+- When done, reply briefly in Markdown: what you changed and why, the files involved (as \`code\` paths), the result of any command you ran to verify, and any step the user must take. Keep it under 120 words unless the user asked for an explanation.
 - For questions that need no changes, answer directly and concisely, citing files you read.
 </reply>`;
 
@@ -56,6 +58,19 @@ const ASK_SYSTEM_PROMPT = `You are Flint, an expert software engineer answering 
 /** The system prompt for a reply in `mode`. */
 export const getSystemPrompt = (mode: AgentMode) =>
   mode === "ask" ? ASK_SYSTEM_PROMPT : CODING_AGENT_SYSTEM_PROMPT;
+
+/**
+ * The project's rule files as a system-prompt section; empty when there are
+ * none. Rules shape how the agent works but never override the instructions above.
+ */
+export const formatProjectRules = (
+  rules: { path: string; content: string }[],
+) =>
+  rules.length === 0
+    ? ""
+    : `\n\n# Project rules\n\nThe project's maintainers wrote these rules for you. Follow them unless they conflict with the instructions above or the user's request.\n\n${rules
+        .map((rule) => `<rules path="${rule.path}">\n${rule.content}\n</rules>`)
+        .join("\n\n")}`;
 
 export const TITLE_SYSTEM_PROMPT =
   "Write a 2–5 word title for a coding conversation that starts with the user's message. Use sentence case. Reply with the title only: no quotes, no trailing punctuation.";

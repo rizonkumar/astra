@@ -1,0 +1,25 @@
+/**
+ * Limits for agent commands run in the browser WebContainer, shared by the
+ * Convex functions, the agent and the runner tab.
+ */
+
+/** Output kept per command (the tail; errors are usually at the end). */
+export const MAX_COMMAND_OUTPUT_CHARS = 16_000;
+
+/** Commands one agent run may queue. */
+export const MAX_COMMANDS_PER_RUN = 15;
+
+/** How often a tab that can run commands reports in. */
+export const RUNNER_HEARTBEAT_MS = 10_000;
+
+/** A runner that has not reported in this long is considered gone. */
+export const RUNNER_STALE_MS = 30_000;
+
+/** Keeps the last `MAX_COMMAND_OUTPUT_CHARS` of `output`. */
+export const tailOutput = (output: string) =>
+  output.length > MAX_COMMAND_OUTPUT_CHARS
+    ? `… [earlier output trimmed]\n${output.slice(-MAX_COMMAND_OUTPUT_CHARS)}`
+    : output;
+
+/** The runner stops a command after this long and reports what it printed. */
+export const COMMAND_TIMEOUT_MS = 4 * 60_000;

@@ -1,6 +1,11 @@
 "use client";
 
-import { CheckIcon, ChevronsUpDownIcon, KeyRoundIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronsUpDownIcon,
+  EyeIcon,
+  KeyRoundIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -148,7 +153,7 @@ export const ModelPicker = ({
                   return (
                     <CommandItem
                       key={model.ref}
-                      value={`${model.ref} ${model.label}`}
+                      value={`${model.ref} ${model.label}${model.vision ? " vision" : ""}`}
                       disabled={!model.available}
                       onSelect={() => select(model.ref)}
                       className="pointer-coarse:min-h-10"
@@ -163,7 +168,14 @@ export const ModelPicker = ({
                         {model.label}
                       </span>
                       {model.available ? (
-                        <span className="text-muted-foreground flex shrink-0 gap-1.5 font-mono text-[10.5px] uppercase">
+                        <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] uppercase">
+                          {model.vision && (
+                            <EyeIcon
+                              role="img"
+                              aria-label="Sees images"
+                              className="size-3 stroke-[1.5]"
+                            />
+                          )}
                           {model.free && <span>free</span>}
                           <span>{model.tier}</span>
                         </span>

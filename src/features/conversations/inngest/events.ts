@@ -19,3 +19,13 @@ export const messageSent = eventType("message/sent", {
 export const messageCancelled = eventType("message/cancel", {
   schema: staticSchema<{ messageId: Id<"messages"> }>(),
 });
+
+/** The browser finished command `commandId` for a waiting agent run. */
+export const commandCompleted = eventType("command/completed", {
+  schema: staticSchema<{
+    commandId: Id<"commands">;
+    status: "completed" | "failed";
+    exitCode: number;
+    output: string;
+  }>(),
+});

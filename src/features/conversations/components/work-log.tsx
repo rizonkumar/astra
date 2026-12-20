@@ -10,6 +10,7 @@ import {
   GlobeIcon,
   ListTreeIcon,
   PencilLineIcon,
+  TerminalIcon,
   Trash2Icon,
   TriangleAlertIcon,
   WrenchIcon,
@@ -25,6 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { summarizeWorkLog } from "../lib/work-log";
 import type { ToolActivityItem } from "../types";
+import { CommandBlock } from "./command-block";
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
   listFiles: ListTreeIcon,
@@ -36,6 +38,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   renameFile: PencilLineIcon,
   deleteFiles: Trash2Icon,
   scrapeUrls: GlobeIcon,
+  runCommand: TerminalIcon,
 };
 
 /**
@@ -73,6 +76,16 @@ export const WorkLog = ({
       <CollapsibleContent>
         <ol className="border-border mt-1 ml-1.5 flex flex-col border-l py-0.5 pl-2.5">
           {activity.map((item, index) => {
+            if (item.commandId) {
+              return (
+                <li key={index}>
+                  <CommandBlock
+                    commandId={item.commandId}
+                    fallback={item.summary}
+                  />
+                </li>
+              );
+            }
             const failed = item.status === "error";
             const Icon = failed
               ? TriangleAlertIcon

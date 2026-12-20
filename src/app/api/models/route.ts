@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import {
   PROVIDER_IDS,
   formatModelRef,
+  isOllamaVisionModel,
   type AvailableModel,
   type AvailableModelsResponse,
   type ProviderAvailability,
@@ -50,6 +51,7 @@ export const GET = handleRoute("models", async () => {
           ? `${model.id} · ${model.parameterSize}`
           : model.id,
         tier: "fast" as const,
+        vision: isOllamaVisionModel(model.id),
         free: true,
         ref: formatModelRef(id, model.id),
         provider: id,

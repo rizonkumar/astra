@@ -25,6 +25,11 @@ import {
   snapshotPath,
   snapshotRename,
 } from "./lib/checkpoints";
+import {
+  ATTACHMENT_UPLOAD_TTL_MS,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS,
+} from "./lib/attachments";
 import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import {
@@ -35,11 +40,14 @@ import {
   resolvePath,
   splitPath,
 } from "./lib/paths";
+import { recordVersion } from "./lib/versions";
 import {
   agentMode,
+  messageAttachment,
   messageContext,
   messageStatus,
   planStep,
+  tokenUsage,
   toolActivity,
 } from "./schema";
 
@@ -192,6 +200,38 @@ export const getMessage = query({
 });
 
 /**
+ * Checks that every attachment is a fresh upload whose stored type and size
+ * match the claim and the limits; returns them with the stored values.
+ */
+const verifyAttachments = async (
+  ctx: QueryCtx,
+  attachments: Infer<typeof messageAttachment>[],
+) => {
+  if (attachments.length > MAX_ATTACHMENTS) {
+    throw new ConvexError(`Attach at most ${MAX_ATTACHMENTS} images`);
+  }
+  if (new Set(attachments.map((a) => a.storageId)).size < attachments.length) {
+    throw new ConvexError("The same image is attached twice");
+  }
+  return await Promise.all(
+    attachments.map(async (attachment) => {
+      const stored = await ctx.db.system.get(attachment.storageId);
+      if (
+        !stored ||
+        Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
+        stored.contentType !== attachment.mimeType ||
+        stored.size > MAX_ATTACHMENT_BYTES
+      ) {
+        throw new ConvexError(
+          `"${attachment.name}" didn't upload correctly. Attach it again.`,
+        );
+      }
+      return { ...attachment, size: stored.size };
+    }),
+  );
+};
+
+/**
  * Starts a new user → assistant exchange. Any reply still running in the
  * project is cancelled first; its ids are returned so the caller can stop the
  * matching background runs.
@@ -203,6 +243,7 @@ export const startExchange = mutation({
     content: v.string(),
     mode: agentMode,
     context: v.optional(messageContext),
+    attachments: v.optional(v.array(messageAttachment)),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -212,6 +253,7 @@ export const startExchange = mutation({
       throw new ConvexError("Conversation not found");
     }
     const { projectId } = conversation;
+    const attachments = await verifyAttachments(ctx, args.attachments ?? []);
 
     const cancelledMessageIds = await cancelProcessing(
       ctx,
@@ -225,6 +267,7 @@ export const startExchange = mutation({
       content: args.content,
       mode: args.mode,
       context: args.context,
+      ...(attachments.length > 0 && { attachments }),
     });
     const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
@@ -277,11 +320,23 @@ export const resetMessageForRetry = mutation({
       toolActivity: undefined,
       plan: undefined,
       modelId: undefined,
+      usage: undefined,
       runId,
     });
     await touchConversation(ctx, message.conversationId, "processing");
 
     return { cancelledMessageIds, runId };
+  },
+});
+
+/** Signed URLs of message images, in order; null where the blob is gone. */
+export const getAttachmentUrls = query({
+  args: { internalKey, storageIds: v.array(v.id("_storage")) },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    return await Promise.all(
+      args.storageIds.map((id) => ctx.storage.getUrl(id)),
+    );
   },
 });
 
@@ -368,6 +423,7 @@ export const finishMessage = mutation({
     status: v.union(v.literal("completed"), v.literal("failed")),
     content: v.optional(v.string()),
     error: v.optional(v.string()),
+    usage: v.optional(tokenUsage),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -379,6 +435,7 @@ export const finishMessage = mutation({
       status: args.status,
       error: args.error,
       ...(args.content !== undefined && { content: args.content }),
+      ...(args.usage && { usage: args.usage }),
     });
     await touchConversation(ctx, message.conversationId, args.status);
     return true;
@@ -502,7 +559,7 @@ const writeNewFile = async (
       : undefined,
   );
   if (message) await snapshotPath(ctx, message, path, "file");
-  await ctx.db.insert("files", {
+  const fileId = await ctx.db.insert("files", {
     projectId,
     parentId,
     name,
@@ -510,6 +567,10 @@ const writeNewFile = async (
     content,
     updatedAt: Date.now(),
   });
+  if (message) {
+    const created = await ctx.db.get(fileId);
+    if (created) await recordVersion(ctx, created, content, "agent");
+  }
   return path;
 };
 
@@ -710,7 +771,10 @@ export const updateFile = mutation({
       }
     }
 
-    if (message) await snapshotPath(ctx, message, path, "file");
+    if (message) {
+      await snapshotPath(ctx, message, path, "file");
+      await recordVersion(ctx, file, content, "agent");
+    }
     await ctx.db.patch(file._id, { content, updatedAt: Date.now() });
     await touchProject(ctx, args.projectId);
     return { path, lines: content.split("\n").length };

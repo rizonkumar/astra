@@ -1,16 +1,23 @@
-import type {
-  Unsubscribe,
-  WebContainer,
-  WebContainerProcess,
+import {
+  PreviewMessageType,
+  type Unsubscribe,
+  type WebContainer,
+  type WebContainerProcess,
 } from "@webcontainer/api";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import {
+  COMMAND_TIMEOUT_MS,
+  MAX_COMMAND_OUTPUT_CHARS,
+  tailOutput,
+} from "../../../../convex/lib/commands";
 import {
   buildFileTree,
   parentPath,
   snapshotFiles,
   type MountedEntry,
 } from "./file-tree";
+import { toPlainText } from "./terminal-text";
 import { getWebContainer, teardownWebContainer } from "./webcontainer";
 
 export const DEFAULT_INSTALL_COMMAND = "npm install";
@@ -18,14 +25,40 @@ export const DEFAULT_DEV_COMMAND = "npm run dev";
 
 /** Keep the replay buffer bounded; long dev sessions can print a lot. */
 const MAX_OUTPUT_LENGTH = 200_000;
+/** Raw output kept per agent command, before escape codes are stripped. */
+const MAX_COMMAND_RAW_LENGTH = MAX_COMMAND_OUTPUT_CHARS * 4;
+/** Terminal output attached to a failure for "Fix with agent". */
+const MAX_ISSUE_OUTPUT = 8_000;
+/** Exit codes the shell convention uses for "timed out" and "not runnable". */
+const EXIT_TIMED_OUT = 124;
+const EXIT_NOT_RUNNABLE = 127;
 
 export type PreviewStatus =
   "idle" | "booting" | "installing" | "starting" | "running" | "error";
+
+/** A failure the user can hand to the agent ("Fix with agent"). */
+export interface PreviewIssue {
+  /** What failed, e.g. "$ npm install" or "Preview error". */
+  title: string;
+  /** Plain-text output or stack that shows the error. */
+  output: string;
+}
 
 export interface PreviewState {
   status: PreviewStatus;
   previewUrl: string | null;
   error: string | null;
+  /** True once the install step settled; agent commands can run from then on. */
+  canRunCommands: boolean;
+  /** The agent command running right now, if any. */
+  agentCommand: string | null;
+  issue: PreviewIssue | null;
+}
+
+export interface CommandResult {
+  exitCode: number;
+  /** Plain-text tail of the command's output. */
+  output: string;
 }
 
 export interface PreviewSettings {
@@ -47,6 +80,9 @@ const INITIAL_STATE: PreviewState = {
   status: "idle",
   previewUrl: null,
   error: null,
+  canRunCommands: false,
+  agentCommand: null,
+  issue: null,
 };
 
 const unquote = (token: string) => token.replace(/^(["'])(.*)\1$/, "$2");
@@ -82,6 +118,9 @@ export class PreviewRuntime implements TerminalSource {
   private syncQueue: Promise<void> = Promise.resolve();
   private files: Doc<"files">[] = [];
   private settings: PreviewSettings = {};
+  /** Agent commands run one at a time, in order. */
+  private commandQueue: Promise<unknown> = Promise.resolve();
+  private lastCommand: string | null = null;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -126,6 +165,20 @@ export class PreviewRuntime implements TerminalSource {
     void this.boot(this.run);
   };
 
+  dismissIssue = () => this.setState({ issue: null });
+
+  /**
+   * Runs an agent command after any earlier one, echoing it to the terminal.
+   * `onOutput` receives the plain-text tail as it grows. Never rejects.
+   */
+  runCommand = (command: string, onOutput?: (output: string) => void) => {
+    const result = this.commandQueue.then(() =>
+      this.executeCommand(command, onOutput),
+    );
+    this.commandQueue = result;
+    return result;
+  };
+
   /** Kills processes, tears the container down and returns to `idle`. */
   reset = () => {
     this.run++;
@@ -147,7 +200,9 @@ export class PreviewRuntime implements TerminalSource {
     this.syncQueue = this.syncQueue
       .then(() => this.applyDiff(container, files))
       .catch((error) =>
-        this.writeOutput(`\n[flint] File sync failed: ${errorMessage(error)}\n`),
+        this.writeOutput(
+          `\n[flint] File sync failed: ${errorMessage(error)}\n`,
+        ),
       );
   };
 
@@ -157,8 +212,16 @@ export class PreviewRuntime implements TerminalSource {
   }
 
   private fail(message: string) {
-    this.setState({ status: "error", error: message, previewUrl: null });
     this.writeOutput(`\n[flint] ${message}\n`);
+    this.setState({
+      status: "error",
+      error: message,
+      previewUrl: null,
+      issue: {
+        title: this.lastCommand ? `$ ${this.lastCommand}` : "Preview error",
+        output: toPlainText(this.output).slice(-MAX_ISSUE_OUTPUT),
+      },
+    });
   }
 
   private writeOutput(data: string) {
@@ -191,6 +254,22 @@ export class PreviewRuntime implements TerminalSource {
         container.on("error", ({ message }) => {
           if (isCurrent()) this.fail(message);
         }),
+        container.on("preview-message", (message) => {
+          if (
+            !isCurrent() ||
+            message.type === PreviewMessageType.ConsoleError
+          ) {
+            return;
+          }
+          this.setState({
+            issue: {
+              title: "Preview error",
+              output: [message.message, message.stack]
+                .filter(Boolean)
+                .join("\n"),
+            },
+          });
+        }),
       );
 
       const snapshot = snapshotFiles(this.files);
@@ -202,7 +281,12 @@ export class PreviewRuntime implements TerminalSource {
 
       this.setState({ status: "installing" });
       const install = this.settings.installCommand || DEFAULT_INSTALL_COMMAND;
-      await this.runToCompletion(run, container, parseCommand(install));
+      // The agent may run commands even if install failed, e.g. to fix it.
+      await this.runToCompletion(run, container, parseCommand(install)).finally(
+        () => {
+          if (isCurrent()) this.setState({ canRunCommands: true });
+        },
+      );
       if (!isCurrent()) return;
 
       this.setState({ status: "starting" });
@@ -240,7 +324,8 @@ export class PreviewRuntime implements TerminalSource {
     container: WebContainer,
     [command, ...args]: string[],
   ) {
-    this.writeOutput(`\n$ ${[command, ...args].join(" ")}\n`);
+    this.lastCommand = [command, ...args].join(" ");
+    this.writeOutput(`\n$ ${this.lastCommand}\n`);
     const process = await container.spawn(command, args);
     this.processes.push(process);
     process.output
@@ -253,6 +338,63 @@ export class PreviewRuntime implements TerminalSource {
       )
       .catch(() => undefined);
     return process;
+  }
+
+  private async executeCommand(
+    command: string,
+    onOutput?: (output: string) => void,
+  ): Promise<CommandResult> {
+    const container = this.container;
+    if (!container || !this.state.canRunCommands) {
+      return {
+        exitCode: EXIT_NOT_RUNNABLE,
+        output: "The preview container is not running.",
+      };
+    }
+
+    const run = this.run;
+    let raw = "";
+    let timedOut = false;
+    const plain = () => tailOutput(toPlainText(raw));
+
+    this.setState({ agentCommand: command });
+    this.writeOutput(`\n\u001b[2m[agent]\u001b[22m $ ${command}\n`);
+    try {
+      const process = await container.spawn("jsh", ["-c", command]);
+      this.processes.push(process);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        process.kill();
+      }, COMMAND_TIMEOUT_MS);
+
+      process.output
+        .pipeTo(
+          new WritableStream({
+            write: (chunk) => {
+              if (run !== this.run) return;
+              this.writeOutput(chunk);
+              raw = (raw + chunk).slice(-MAX_COMMAND_RAW_LENGTH);
+              onOutput?.(plain());
+            },
+          }),
+        )
+        .catch(() => undefined);
+
+      const exitCode = await process.exit;
+      clearTimeout(timer);
+      this.processes = this.processes.filter((p) => p !== process);
+
+      if (timedOut) {
+        const notice = `Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes.`;
+        this.writeOutput(`\n[flint] ${notice}\n`);
+        return { exitCode: EXIT_TIMED_OUT, output: `${plain()}\n${notice}` };
+      }
+      return { exitCode, output: plain() };
+    } catch (error) {
+      return { exitCode: EXIT_NOT_RUNNABLE, output: errorMessage(error) };
+    } finally {
+      if (run === this.run) this.setState({ agentCommand: null });
+    }
   }
 
   private async applyDiff(container: WebContainer, files: Doc<"files">[]) {

@@ -4,7 +4,9 @@ import { useQuery } from "convex/react";
 import {
   ArrowUpIcon,
   AtSignIcon,
+  BookTextIcon,
   BotIcon,
+  ImageIcon,
   MessageCircleQuestionIcon,
   SquareIcon,
 } from "lucide-react";
@@ -14,6 +16,7 @@ import {
   useId,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -27,6 +30,11 @@ import {
   type AskAgentDetail,
 } from "@/features/editor/lib/agent-bridge";
 import { ModelPicker } from "@/features/settings/components/model-picker";
+import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
+import {
+  supportsVision,
+  type AvailableModelsResponse,
+} from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -36,13 +44,21 @@ import {
   MAX_CONTEXT_SNIPPETS,
   MAX_SNIPPET_CHARS,
 } from "../constants";
+import { useImageAttachments } from "../hooks/use-image-attachments";
+import {
+  useOpenProjectFile,
+  useProjectRules,
+} from "../hooks/use-project-rules";
+import { ACCEPT_IMAGES } from "../lib/attachments";
 import { useComposerStore } from "../store/use-composer-store";
 import {
   AGENT_MODES,
   type AgentMode,
   type ContextSnippet,
+  type MessageAttachment,
   type MessageContext,
 } from "../types";
+import { ComposerImages, VisionWarning } from "./composer-attachments";
 import { ContextChip, snippetLabel } from "./context-chip";
 import { SegmentedControl } from "./segmented-control";
 
@@ -50,6 +66,7 @@ export interface ComposerSubmission {
   text: string;
   mode: AgentMode;
   context?: MessageContext;
+  attachments?: MessageAttachment[];
 }
 
 interface ComposerProps {
@@ -87,6 +104,22 @@ const toSnippet = (detail: AskAgentDetail): ContextSnippet => ({
   code: detail.code.slice(0, MAX_SNIPPET_CHARS),
 });
 
+/** The server's default chat model if it sees images, else the first available model that does. */
+const pickVisionModel = (models: AvailableModelsResponse | null) => {
+  if (!models) return null;
+  const usable = models.models.filter(
+    (model) => model.available && model.vision,
+  );
+  return (
+    usable.find((model) => model.ref === models.defaults.chat)?.ref ??
+    usable[0]?.ref ??
+    null
+  );
+};
+
+const hasFiles = (event: DragEvent) =>
+  event.dataTransfer.types.includes("Files");
+
 const splitPath = (path: string) => {
   const index = path.lastIndexOf("/");
   return index === -1
@@ -97,8 +130,9 @@ const splitPath = (path: string) => {
 /**
  * The prompt input shared by both layouts: Ask/Agent mode, model picker,
  * @-mentions of project files, context chips (current file, editor
- * selections), Enter or ⌘Enter to send, Shift+Enter for a newline, ⌘L to
- * focus from anywhere and ⌘. to flip the mode.
+ * selections), images (paste, drop or pick), the project-rules indicator,
+ * Enter or ⌘Enter to send, Shift+Enter for a newline, ⌘L to focus from
+ * anywhere and ⌘. to flip the mode.
  */
 export const Composer = ({
   projectId,
@@ -120,7 +154,13 @@ export const Composer = ({
     query: string;
   } | null>(null);
   const [highlight, setHighlight] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const images = useImageAttachments(projectId);
+  const rules = useProjectRules(projectId);
+  const openProjectFile = useOpenProjectFile(projectId);
+  const { data: availableModels } = useAvailableModels();
   const listId = useId();
   const inputId = useId();
 
@@ -143,12 +183,13 @@ export const Composer = ({
     const consumePending = () => {
       const request = takePendingAgentRequest();
       if (!request) return;
-      const { snippet } = request;
+      const { snippet, prefill } = request;
       if (snippet) {
         setSnippets((current) =>
           [...current, toSnippet(snippet)].slice(-MAX_CONTEXT_SNIPPETS),
         );
       }
+      if (prefill) setValue((current) => current || prefill);
       textareaRef.current?.focus();
     };
     // The panel may have been revealed (⌘L / "Ask agent") just before mount.
@@ -177,7 +218,12 @@ export const Composer = ({
       : null;
 
   const text = value.trim();
-  const canSend = text.length > 0 && !sending;
+  const visionBlocked = images.images.length > 0 && !supportsVision(modelRef);
+  const canSend =
+    (text.length > 0 || images.images.length > 0) &&
+    !sending &&
+    !images.uploading &&
+    !visionBlocked;
 
   const updateMention = (next: string, caret: number) => {
     const found = findMention(next, caret);
@@ -230,11 +276,20 @@ export const Composer = ({
 
     setSending(true);
     try {
-      if (await onSubmit({ text, mode, context })) {
+      const attachments = images.attachments;
+      if (
+        await onSubmit({
+          text,
+          mode,
+          context,
+          attachments: attachments.length > 0 ? attachments : undefined,
+        })
+      ) {
         setValue("");
         setPaths([]);
         setSnippets([]);
         setMention(null);
+        images.clear();
       }
     } finally {
       setSending(false);
@@ -278,7 +333,15 @@ export const Composer = ({
     }
   };
 
+  const handleDrop = (event: DragEvent<HTMLFormElement>) => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    setDragging(false);
+    images.add([...event.dataTransfer.files]);
+  };
+
   const roomy = density === "roomy";
+  const activeRule = rules?.[0];
   const hasChips =
     activeFile !== null || paths.length > 0 || snippets.length > 0;
 
@@ -287,12 +350,34 @@ export const Composer = ({
       className={cn(
         "border-input bg-muted/40 focus-within:border-ring focus-within:bg-background relative flex flex-col rounded-sm border transition-[border-color,background-color] duration-(--duration-fast)",
         roomy && "rounded-lg",
+        dragging && "border-ring bg-background",
       )}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
+      onDragOver={(event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={handleDrop}
     >
+      {dragging && (
+        <div
+          aria-hidden
+          className="bg-background/85 text-muted-foreground pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 rounded-[inherit] text-[13px]"
+        >
+          <ImageIcon className="size-4 stroke-[1.5]" />
+          Drop images to attach
+        </div>
+      )}
       {menuOpen && (
         <div
           id={listId}
@@ -385,6 +470,16 @@ export const Composer = ({
         </ul>
       )}
 
+      {images.images.length > 0 && (
+        <ComposerImages images={images.images} onRemove={images.remove} />
+      )}
+      {visionBlocked && (
+        <VisionWarning
+          fallbackRef={pickVisionModel(availableModels)}
+          onSwitch={onModelChange}
+        />
+      )}
+
       <label htmlFor={inputId} className="sr-only">
         Message the Flint agent
       </label>
@@ -410,6 +505,15 @@ export const Composer = ({
         }
         onBlur={() => setMention(null)}
         onKeyDown={handleKeyDown}
+        onPaste={(event) => {
+          const pasted = [...event.clipboardData.files].filter((file) =>
+            file.type.startsWith("image/"),
+          );
+          if (pasted.length === 0) return;
+          if (!event.clipboardData.getData("text/plain"))
+            event.preventDefault();
+          images.add(pasted);
+        }}
         placeholder={
           running
             ? "Send to replace the current reply…"
@@ -453,6 +557,40 @@ export const Composer = ({
         >
           <AtSignIcon />
         </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Attach images"
+          title="Attach images (or paste / drop them)"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <ImageIcon />
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPT_IMAGES}
+          multiple
+          hidden
+          onChange={(event) => {
+            images.add([...(event.target.files ?? [])]);
+            event.target.value = "";
+          }}
+        />
+        {activeRule && (
+          <Button
+            type="button"
+            variant="ghost"
+            size={roomy ? "sm" : "icon-sm"}
+            aria-label={`Project rules active: ${rules.map((rule) => rule.path).join(", ")}. Open ${activeRule.path}`}
+            title={`Agent follows ${rules.map((rule) => rule.path).join(" and ")}`}
+            onClick={() => void openProjectFile(activeRule.fileId)}
+          >
+            <BookTextIcon />
+            {roomy && <span>Rules</span>}
+          </Button>
+        )}
         {roomy && (
           <span className="text-muted-foreground hidden items-center gap-1 text-[11px] pointer-fine:flex">
             <Kbd>⌘L</Kbd>

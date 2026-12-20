@@ -28,6 +28,8 @@ export interface CatalogModel {
   id: string;
   label: string;
   tier: ModelTier;
+  /** Accepts image input. */
+  vision: boolean;
   /** Usable on the provider's free tier. */
   free?: boolean;
   /** Context window in tokens. */
@@ -60,6 +62,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "gemini-3.8-flash",
         label: "Gemini 3.8 Flash",
         tier: "smart",
+        vision: true,
         free: true,
         context: 1_048_576,
       },
@@ -67,6 +70,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "gemini-3.5-flash-lite",
         label: "Gemini 3.5 Flash-Lite",
         tier: "fast",
+        vision: true,
         free: true,
         context: 1_048_576,
       },
@@ -74,6 +78,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "gemini-3.5-flash",
         label: "Gemini 3.5 Flash",
         tier: "smart",
+        vision: true,
         free: true,
         context: 1_048_576,
       },
@@ -81,12 +86,14 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "gemini-3.1-pro-preview",
         label: "Gemini 3.1 Pro (preview)",
         tier: "smart",
+        vision: true,
         context: 1_048_576,
       },
       {
         id: "gemini-2.5-pro",
         label: "Gemini 2.5 Pro",
         tier: "smart",
+        vision: true,
         context: 1_048_576,
       },
     ],
@@ -98,24 +105,39 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
     requiresKey: true,
     keyPlaceholder: "sk-…",
     models: [
-      { id: "gpt-5.5", label: "GPT-5.5", tier: "smart", context: 400_000 },
-      { id: "gpt-5.4", label: "GPT-5.4", tier: "smart", context: 400_000 },
+      {
+        id: "gpt-5.5",
+        label: "GPT-5.5",
+        tier: "smart",
+        vision: true,
+        context: 400_000,
+      },
+      {
+        id: "gpt-5.4",
+        label: "GPT-5.4",
+        tier: "smart",
+        vision: true,
+        context: 400_000,
+      },
       {
         id: "gpt-5.4-mini",
         label: "GPT-5.4 mini",
         tier: "fast",
+        vision: true,
         context: 400_000,
       },
       {
         id: "gpt-5.4-nano",
         label: "GPT-5.4 nano",
         tier: "fast",
+        vision: true,
         context: 400_000,
       },
       {
         id: "gpt-5.3-codex",
         label: "GPT-5.3 Codex",
         tier: "smart",
+        vision: true,
         context: 400_000,
       },
     ],
@@ -131,18 +153,21 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "claude-opus-5-5",
         label: "Claude Opus 5.5",
         tier: "smart",
+        vision: true,
         context: 200_000,
       },
       {
         id: "claude-sonnet-5-5",
         label: "Claude Sonnet 5.5",
         tier: "smart",
+        vision: true,
         context: 200_000,
       },
       {
         id: "claude-haiku-5-5",
         label: "Claude Haiku 5.5",
         tier: "fast",
+        vision: true,
         context: 200_000,
       },
     ],
@@ -154,13 +179,14 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
     requiresKey: true,
     keyPlaceholder: "xai-…",
     models: [
-      { id: "grok-4.7", label: "Grok 4.7", tier: "smart" },
+      { id: "grok-4.7", label: "Grok 4.7", tier: "smart", vision: true },
       {
         id: "grok-4.20-non-reasoning",
         label: "Grok 4.20 (fast)",
         tier: "fast",
+        vision: true,
       },
-      { id: "grok-3-mini", label: "Grok 3 mini", tier: "fast" },
+      { id: "grok-3-mini", label: "Grok 3 mini", tier: "fast", vision: false },
     ],
   },
   groq: {
@@ -175,6 +201,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "openai/gpt-oss-120b",
         label: "GPT-OSS 120B",
         tier: "smart",
+        vision: false,
         free: true,
         context: 131_072,
       },
@@ -182,6 +209,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "moonshotai/kimi-k2-instruct-0905",
         label: "Kimi K2",
         tier: "smart",
+        vision: false,
         free: true,
         context: 262_144,
       },
@@ -189,6 +217,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "qwen/qwen3.6-27b",
         label: "Qwen 3.6 27B",
         tier: "fast",
+        vision: false,
         free: true,
         context: 131_072,
       },
@@ -196,6 +225,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "llama-3.1-8b-instant",
         label: "Llama 3.1 8B Instant",
         tier: "fast",
+        vision: false,
         free: true,
         context: 131_072,
       },
@@ -208,8 +238,18 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
     requiresKey: true,
     keyPlaceholder: "sk-…",
     models: [
-      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", tier: "smart" },
-      { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash", tier: "fast" },
+      {
+        id: "deepseek-v4-pro",
+        label: "DeepSeek V4 Pro",
+        tier: "smart",
+        vision: false,
+      },
+      {
+        id: "deepseek-v4-flash",
+        label: "DeepSeek V4 Flash",
+        tier: "fast",
+        vision: false,
+      },
     ],
   },
   openrouter: {
@@ -219,22 +259,30 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
     requiresKey: true,
     keyPlaceholder: "sk-or-…",
     models: [
-      { id: "openrouter/auto", label: "Auto router", tier: "smart" },
+      {
+        id: "openrouter/auto",
+        label: "Auto router",
+        tier: "smart",
+        vision: true,
+      },
       {
         id: "anthropic/claude-sonnet-5.5",
         label: "Claude Sonnet 5.5",
         tier: "smart",
+        vision: true,
       },
-      { id: "openai/gpt-5.5", label: "GPT-5.5", tier: "smart" },
+      { id: "openai/gpt-5.5", label: "GPT-5.5", tier: "smart", vision: true },
       {
         id: "google/gemini-3.8-flash",
         label: "Gemini 3.8 Flash",
         tier: "fast",
+        vision: true,
       },
       {
         id: "deepseek/deepseek-v4-flash",
         label: "DeepSeek V4 Flash",
         tier: "fast",
+        vision: false,
       },
     ],
   },
@@ -288,6 +336,28 @@ export const getModelLabel = (ref: string) => {
     (m) => m.id === parsed.modelId,
   );
   return model?.label ?? parsed.modelId;
+};
+
+/** Ollama doesn't report capabilities, so vision is inferred from the model name. */
+const OLLAMA_VISION_PATTERN =
+  /llava|vision|qwen2\.5-?vl|qwen3-?vl|gemma3|minicpm-v|moondream|granite3\.2-vision/i;
+
+export const isOllamaVisionModel = (modelId: string) =>
+  OLLAMA_VISION_PATTERN.test(modelId);
+
+/**
+ * Whether a model accepts images. Curated models use the catalog flag;
+ * models outside the catalog (e.g. a deployment's env override) are assumed
+ * to, so they are never blocked on a guess.
+ */
+export const supportsVision = (ref: string) => {
+  const parsed = parseModelRef(ref);
+  if (!parsed) return false;
+  if (parsed.provider === "ollama") return isOllamaVisionModel(parsed.modelId);
+  const model = PROVIDER_CATALOG[parsed.provider].models.find(
+    (m) => m.id === parsed.modelId,
+  );
+  return model?.vision ?? true;
 };
 
 export type KeySource = "user" | "server" | null;

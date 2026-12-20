@@ -14,6 +14,9 @@ export type MessageContext = NonNullable<Message["context"]>;
 
 export type ContextSnippet = MessageContext["snippets"][number];
 
+/** An image pasted, dropped or picked in the composer. */
+export type MessageAttachment = NonNullable<Message["attachments"]>[number];
+
 export const AGENT_MODES: { value: AgentMode; label: string; hint: string }[] =
   [
     { value: "agent", label: "Agent", hint: "Plans and edits files" },

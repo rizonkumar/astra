@@ -38,6 +38,7 @@ export const useWebContainer = ({
   return {
     ...state,
     restart: runtime.restart,
-    terminal: runtime,
+    dismissIssue: runtime.dismissIssue,
+    runtime,
   };
 };

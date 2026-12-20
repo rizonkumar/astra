@@ -12,6 +12,7 @@ export {
   PROVIDER_IDS,
   formatModelRef,
   parseModelRef,
+  supportsVision,
   type ModelPurpose,
   type ProviderId,
 } from "./model-ref";
@@ -29,6 +30,7 @@ export {
 } from "./prompts";
 export {
   PROVIDERS,
+  estimateCostUsd,
   getDefaultModelRef,
   getDefaultModelRefs,
   getEnvKey,

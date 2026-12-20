@@ -50,7 +50,12 @@ export const useThreadActions = ({
     }
   };
 
-  const send = async ({ text, mode, context }: ComposerSubmission) => {
+  const send = async ({
+    text,
+    mode,
+    context,
+    attachments,
+  }: ComposerSubmission) => {
     try {
       const id = conversationId ?? (await startConversation());
       await sendMessage({
@@ -59,6 +64,7 @@ export const useThreadActions = ({
         modelRef: chatModel,
         mode,
         context,
+        attachments,
       });
       return true;
     } catch (error) {

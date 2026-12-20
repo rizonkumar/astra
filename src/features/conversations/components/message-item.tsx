@@ -13,9 +13,11 @@ import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { getModelLabel } from "@/lib/ai/model-ref";
 
+import { describeUsage, formatUsage } from "../lib/usage";
 import { changedPaths } from "../lib/work-log";
 import type { Message } from "../types";
 import { ContextChip, snippetLabel } from "./context-chip";
+import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { WorkLog } from "./work-log";
 
@@ -26,9 +28,17 @@ export const UserMessage = ({ message }: { message: Message }) => {
 
   return (
     <div className="flex flex-col items-stretch gap-1.5">
-      <div className="border-border bg-card text-foreground rounded-sm border px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap">
-        {message.content}
-      </div>
+      {message.content && (
+        <div className="border-border bg-card text-foreground rounded-sm border px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+          {message.content}
+        </div>
+      )}
+      {message.attachments && message.attachments.length > 0 && (
+        <MessageImages
+          messageId={message._id}
+          attachments={message.attachments}
+        />
+      )}
       {(hasContext || message.mode === "ask") && (
         <ul aria-label="Attached context" className="flex flex-wrap gap-1">
           {message.mode === "ask" && (
@@ -82,6 +92,7 @@ export const AssistantMessage = ({
   const changed = changedPaths(activity).length;
   const canRetry =
     onRetry && (message.status === "failed" || message.status === "cancelled");
+  const usage = running ? undefined : message.usage;
 
   return (
     <article aria-label="Flint reply" className="flex min-w-0 flex-col gap-2">
@@ -122,6 +133,7 @@ export const AssistantMessage = ({
       )}
 
       {(canRetry ||
+        usage ||
         (message.status === "completed" && content) ||
         (changed > 0 && onReview)) && (
         <div className="-ml-1 flex flex-wrap items-center gap-1">
@@ -154,6 +166,14 @@ export const AssistantMessage = ({
               <RotateCcwIcon className="size-3.5" />
               Retry
             </Button>
+          )}
+          {usage && (
+            <span
+              title={describeUsage(usage)}
+              className="text-muted-foreground/80 px-1 font-mono text-[11px] tabular-nums"
+            >
+              {formatUsage(usage)}
+            </span>
           )}
         </div>
       )}

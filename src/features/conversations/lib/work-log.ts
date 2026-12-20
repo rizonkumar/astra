@@ -29,6 +29,10 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Fetched ${n} ${n === 1 ? "page" : "pages"}`,
     byPath: false,
   },
+  runCommand: {
+    label: (n) => `Ran ${n} ${n === 1 ? "command" : "commands"}`,
+    byPath: false,
+  },
   createFiles: { label: (n) => `Created ${n}`, byPath: true },
   updateFile: { label: (n) => `Edited ${n}`, byPath: true },
   renameFile: { label: (n) => `Renamed ${n}`, byPath: true },

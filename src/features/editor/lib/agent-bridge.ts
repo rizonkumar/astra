@@ -13,13 +13,22 @@ export interface AskAgentDetail {
   toLine: number;
 }
 
-type PendingRequest = { focus: true; snippet?: AskAgentDetail };
+type PendingRequest = {
+  focus: true;
+  snippet?: AskAgentDetail;
+  /** Text to put in an empty composer, e.g. "Fix this error". */
+  prefill?: string;
+};
 
 let pending: PendingRequest | null = null;
 
 /** Asks the composer to take focus (and optionally prefill a snippet). */
 export const requestAgentFocus = (snippet?: AskAgentDetail) => {
-  pending = { focus: true, snippet: snippet ?? pending?.snippet };
+  pending = {
+    focus: true,
+    snippet: snippet ?? pending?.snippet,
+    prefill: pending?.prefill,
+  };
 };
 
 export const takePendingAgentRequest = () => {
@@ -33,6 +42,34 @@ export const askAgent = (detail: AskAgentDetail) => {
   window.dispatchEvent(
     new CustomEvent<AskAgentDetail>(ASK_AGENT_EVENT, { detail }),
   );
+};
+
+/** Lines of failure output sent along; the end usually holds the error. */
+const MAX_FIX_LINES = 120;
+
+/**
+ * "Fix with agent": opens the agent with the failure attached as a snippet
+ * (labelled with `title`, e.g. "$ npm run build") and a prefilled request.
+ */
+export const askAgentToFix = ({
+  title,
+  output,
+}: {
+  title: string;
+  output: string;
+}) => {
+  const lines = output.trimEnd().split("\n").slice(-MAX_FIX_LINES);
+  // Set before `askAgent`: a mounted composer consumes the request synchronously.
+  pending = {
+    focus: true,
+    prefill: `Fix this error (${title}). Find the cause, change the code, then run the failing command again to check it passes.`,
+  };
+  askAgent({
+    fileName: title,
+    code: lines.join("\n"),
+    fromLine: 1,
+    toLine: Math.max(lines.length, 1),
+  });
 };
 
 export const onAskAgent = (listener: (detail: AskAgentDetail) => void) => {

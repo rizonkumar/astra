@@ -11,7 +11,11 @@ let teardownPromise: Promise<void> = Promise.resolve();
 export const getWebContainer = () => {
   if (!bootPromise) {
     const pending = teardownPromise.then(() =>
-      WebContainer.boot({ coep: "credentialless", workdirName: "project" }),
+      WebContainer.boot({
+        coep: "credentialless",
+        workdirName: "project",
+        forwardPreviewErrors: "exceptions-only",
+      }),
     );
     pending.catch(() => {
       if (bootPromise === pending) bootPromise = null;

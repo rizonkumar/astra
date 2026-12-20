@@ -1,12 +1,20 @@
 import "server-only";
 
-import { streamText, type ModelMessage, type ToolModelMessage } from "ai";
+import {
+  streamText,
+  type FilePart,
+  type ModelMessage,
+  type ToolModelMessage,
+  type UserModelMessage,
+} from "ai";
 import { NonRetriableError } from "inngest";
 
 import { inngest } from "@/inngest/client";
 import {
   describeAiError,
+  estimateCostUsd,
   resolveModel,
+  supportsVision,
   toFriendlyAiMessage,
   type ProviderId,
 } from "@/lib/ai";
@@ -14,18 +22,38 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { messageCancelled, messageSent } from "./events";
+import { COMMAND_TIMEOUT_MS } from "../../../../convex/lib/commands";
+import { commandCompleted, messageCancelled, messageSent } from "./events";
 import type { MessageContext } from "../types";
-import { getSystemPrompt } from "./prompts";
 import {
+  loadMessageImages,
+  prependUserText,
+  toImageParts,
+  toUserModelMessage,
+} from "../server/message-images";
+import { loadProjectRules } from "../server/project-rules";
+import { formatProjectRules, getSystemPrompt } from "./prompts";
+import {
+  describeCommandResult,
   executeToolCall,
   getToolDefinitions,
+  queueCommand,
+  RUN_COMMAND_TOOL,
   type AgentToolContext,
 } from "./tools";
 
 const MAX_AGENT_STEPS = 20;
 const CONTEXT_MESSAGES = 12;
 const CONTENT_FLUSH_MS = 300;
+/**
+ * A runCommand call waits for the browser in slices; between slices the
+ * command row is checked in case its completion event arrived before the
+ * wait was registered. The total leaves the runner's own timeout room to report.
+ */
+const COMMAND_WAIT_SLICE_MS = 30_000;
+const COMMAND_WAIT_SLICES = Math.ceil(
+  (COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS,
+);
 const GENERIC_ERROR = "The model request failed. Please try again.";
 /** Attached files are capped per file and in total to protect the context window. */
 const MAX_CONTEXT_FILE_CHARS = 30_000;
@@ -52,9 +80,14 @@ const errorMessage = (error: unknown) =>
   error instanceof Error && error.message ? error.message : GENERIC_ERROR;
 
 /** Previous messages as model input, starting with a user turn. */
-const toModelHistory = (messages: Doc<"messages">[]): ModelMessage[] => {
-  const usable = messages.filter(
-    (m) => m.content.trim() && (m.role === "user" || m.status === "completed"),
+const toModelHistory = (
+  messages: Doc<"messages">[],
+  imageParts: Record<string, FilePart[]>,
+): ModelMessage[] => {
+  const usable = messages.filter((m) =>
+    m.role === "user"
+      ? m.content.trim() || m.attachments?.length
+      : m.content.trim() && m.status === "completed",
   );
   const firstUser = usable.findIndex((m) => m.role === "user");
   if (firstUser === -1) return [];
@@ -63,7 +96,7 @@ const toModelHistory = (messages: Doc<"messages">[]): ModelMessage[] => {
     .slice(firstUser)
     .map((m) =>
       m.role === "user"
-        ? { role: "user", content: m.content }
+        ? toUserModelMessage(m, imageParts[m._id])
         : { role: "assistant", content: m.content },
     );
 };
@@ -187,7 +220,8 @@ export const processMessage = inngest.createFunction(
       if (!found) throw new NonRetriableError("Conversation not found.");
 
       const latestUser = history.findLast((m) => m.role === "user");
-      const [, contextBlock] = await Promise.all([
+      const vision = supportsVision(resolved.modelRef);
+      const [, contextBlock, rules, images] = await Promise.all([
         convex.mutation(api.system.updateMessage, {
           internalKey,
           messageId,
@@ -195,11 +229,16 @@ export const processMessage = inngest.createFunction(
           modelId: resolved.modelRef,
         }),
         buildContextBlock(internalKey, projectId, latestUser?.context),
+        loadProjectRules(internalKey, projectId),
+        vision ? loadMessageImages(internalKey, history) : {},
       ]);
       return {
         mode: reply?.message.mode ?? "agent",
+        modelRef: resolved.modelRef,
         history,
         contextBlock,
+        rules,
+        images,
       };
     });
 
@@ -212,18 +251,66 @@ export const processMessage = inngest.createFunction(
       mode,
     };
 
-    const messages = toModelHistory(context.history);
-    const latest = messages.findLast((m) => m.role === "user");
-    if (!latest || typeof latest.content !== "string") {
+    const messages = toModelHistory(
+      context.history,
+      await toImageParts(context.images),
+    );
+    const latest = messages.findLast(
+      (m): m is UserModelMessage => m.role === "user",
+    );
+    if (!latest) {
       throw new NonRetriableError("There is no message to reply to.");
     }
-    if (context.contextBlock) {
-      latest.content = context.contextBlock + latest.content;
-    }
+    if (context.contextBlock) prependUserText(latest, context.contextBlock);
+
+    /**
+     * runCommand executes in the user's browser, so it can't run inside a
+     * step: queue it in one step, wait for the browser's completion event at
+     * the function level, then report. Step ids derive from the tool call id.
+     */
+    const runCommand = async (stepId: string, input: unknown) => {
+      const queued = await step.run(`${stepId}-queue`, () =>
+        queueCommand(input, toolContext),
+      );
+      if ("output" in queued) return queued.output;
+      const { commandId, command } = queued;
+
+      for (let slice = 0; slice < COMMAND_WAIT_SLICES; slice++) {
+        const completed = await step.waitForEvent(`${stepId}-wait-${slice}`, {
+          event: commandCompleted,
+          timeout: COMMAND_WAIT_SLICE_MS,
+          if: `async.data.commandId == ${JSON.stringify(commandId)}`,
+        });
+        if (completed) return describeCommandResult(command, completed.data);
+
+        const current = await step.run(`${stepId}-check-${slice}`, () =>
+          convex.query(api.commands.getForServer, { internalKey, commandId }),
+        );
+        if (
+          current &&
+          current.status !== "queued" &&
+          current.status !== "running"
+        ) {
+          return describeCommandResult(command, current);
+        }
+      }
+
+      const expired = await step.run(`${stepId}-expire`, () =>
+        convex.mutation(api.commands.expire, { internalKey, commandId }),
+      );
+      return describeCommandResult(command, expired);
+    };
 
     const tools = getToolDefinitions(mode);
-    const instructions = getSystemPrompt(mode);
+    const instructions =
+      getSystemPrompt(mode) + formatProjectRules(context.rules);
     const textParts: string[] = [];
+    const tokens = { inputTokens: 0, outputTokens: 0 };
+    /** Usage summed over the run's model calls, with a cost estimate when the price is known. */
+    const runUsage = () =>
+      tokens.inputTokens + tokens.outputTokens > 0
+        ? { ...tokens, costUsd: estimateCostUsd(context.modelRef, tokens) }
+        : undefined;
 
     try {
       for (let turn = 0; turn < MAX_AGENT_STEPS; turn++) {
@@ -272,10 +359,17 @@ export const processMessage = inngest.createFunction(
             // Invalid calls (unknown tool, bad JSON) already carry an error
             // result in `responseMessages`, so only valid ones run; the turn
             // still continues so the model sees those errors.
-            const toolCalls = await stream.toolCalls;
+            const [toolCalls, usage] = await Promise.all([
+              stream.toolCalls,
+              stream.usage,
+            ]);
             return {
               cancelled: false as const,
               text,
+              usage: {
+                inputTokens: usage.inputTokens ?? 0,
+                outputTokens: usage.outputTokens ?? 0,
+              },
               responseMessages: await stream.responseMessages,
               madeToolCalls: toolCalls.length > 0,
               toolCalls: toolCalls
@@ -295,14 +389,20 @@ export const processMessage = inngest.createFunction(
         if (result.cancelled) return { cancelled: true };
 
         textParts.push(result.text);
+        tokens.inputTokens += result.usage.inputTokens;
+        tokens.outputTokens += result.usage.outputTokens;
         messages.push(...(result.responseMessages as ModelMessage[]));
         if (!result.madeToolCalls) break;
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
         for (const call of result.toolCalls) {
-          const output = await step.run(`tool-${turn}-${call.toolCallId}`, () =>
-            executeToolCall(call, toolContext),
-          );
+          const stepId = `tool-${turn}-${call.toolCallId}`;
+          const output =
+            call.toolName === RUN_COMMAND_TOOL && mode === "agent"
+              ? await runCommand(stepId, call.input)
+              : await step.run(stepId, () =>
+                  executeToolCall(call, toolContext),
+                );
           toolMessage.content.push({
             type: "tool-result",
             toolCallId: call.toolCallId,
@@ -327,6 +427,7 @@ export const processMessage = inngest.createFunction(
           status: "failed",
           content: joinText(textParts),
           error: errorMessage(error),
+          usage: runUsage(),
         }),
       );
       return { status: "failed" };
@@ -339,6 +440,7 @@ export const processMessage = inngest.createFunction(
         runId,
         status: "completed",
         content: joinText(textParts) || "Done.",
+        usage: runUsage(),
       }),
     );
     return { status: "completed" };

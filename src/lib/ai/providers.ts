@@ -134,3 +134,56 @@ export const getDefaultModelRefs = (): Record<ModelPurpose, string> => ({
   chat: getDefaultModelRef("chat"),
   completion: getDefaultModelRef("completion"),
 });
+
+export interface ModelPrice {
+  /** USD per 1M input tokens. */
+  input: number;
+  /** USD per 1M output tokens. */
+  output: number;
+}
+
+/**
+ * List prices of the curated models, keyed by model ref, for cost estimates.
+ * Ollama and models outside the catalog have none.
+ */
+export const MODEL_PRICES: Partial<Record<string, ModelPrice>> = {
+  "google:gemini-3.8-flash": { input: 0.3, output: 2.5 },
+  "google:gemini-3.5-flash-lite": { input: 0.1, output: 0.4 },
+  "google:gemini-3.5-flash": { input: 0.3, output: 2.5 },
+  "google:gemini-3.1-pro-preview": { input: 2, output: 12 },
+  "google:gemini-2.5-pro": { input: 1.25, output: 10 },
+  "openai:gpt-5.5": { input: 1.25, output: 10 },
+  "openai:gpt-5.4": { input: 1.25, output: 10 },
+  "openai:gpt-5.4-mini": { input: 0.25, output: 2 },
+  "openai:gpt-5.4-nano": { input: 0.05, output: 0.4 },
+  "openai:gpt-5.3-codex": { input: 1.25, output: 10 },
+  "anthropic:claude-opus-5-5": { input: 5, output: 25 },
+  "anthropic:claude-sonnet-5-5": { input: 3, output: 15 },
+  "anthropic:claude-haiku-5-5": { input: 1, output: 5 },
+  "xai:grok-4.7": { input: 3, output: 15 },
+  "xai:grok-4.20-non-reasoning": { input: 0.2, output: 0.5 },
+  "xai:grok-3-mini": { input: 0.3, output: 0.5 },
+  "groq:openai/gpt-oss-120b": { input: 0.15, output: 0.75 },
+  "groq:moonshotai/kimi-k2-instruct-0905": { input: 1, output: 3 },
+  "groq:qwen/qwen3.6-27b": { input: 0.29, output: 0.59 },
+  "groq:llama-3.1-8b-instant": { input: 0.05, output: 0.08 },
+  "deepseek:deepseek-v4-pro": { input: 0.55, output: 2.19 },
+  "deepseek:deepseek-v4-flash": { input: 0.28, output: 0.42 },
+  "openrouter:anthropic/claude-sonnet-5.5": { input: 3, output: 15 },
+  "openrouter:openai/gpt-5.5": { input: 1.25, output: 10 },
+  "openrouter:google/gemini-3.8-flash": { input: 0.3, output: 2.5 },
+  "openrouter:deepseek/deepseek-v4-flash": { input: 0.28, output: 0.42 },
+};
+
+/** Estimated USD cost of a run; undefined when the model has no known price. */
+export const estimateCostUsd = (
+  modelRef: string,
+  usage: { inputTokens: number; outputTokens: number },
+) => {
+  const price = MODEL_PRICES[modelRef];
+  if (!price) return undefined;
+  return (
+    (usage.inputTokens * price.input + usage.outputTokens * price.output) /
+    1_000_000
+  );
+};
