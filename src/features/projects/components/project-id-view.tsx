@@ -32,6 +32,7 @@ import { Workbench } from "@/features/workbench/components/workbench";
 import { WorkbenchSidebar } from "@/features/workbench/components/workbench-sidebar";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -238,6 +239,11 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
     })),
   );
 
+  // Between md and ~900px the 44px activity bar, sidebar (200), editor and
+  // agent (280) minimums would add up past the window and push the agent
+  // off screen, so the editor's floor drops there.
+  const roomy = useMediaQuery("(min-width: 960px)", true);
+
   return (
     <div className="flex size-full">
       {!zen && <ActivityBar projectId={projectId} />}
@@ -271,7 +277,10 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             </aside>
           </Allotment.Pane>
           {/* Space freed by a closing side panel goes to the editor. */}
-          <Allotment.Pane minSize={360} priority={LayoutPriority.High}>
+          <Allotment.Pane
+            minSize={roomy ? 360 : 240}
+            priority={LayoutPriority.High}
+          >
             <div className="flex size-full flex-col">
               <div className="min-h-0 flex-1">
                 <Allotment
