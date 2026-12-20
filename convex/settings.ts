@@ -9,7 +9,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
-import { providerId, workspaceLayout } from "./schema";
+import { providerId, reasoningEffort, workspaceLayout } from "./schema";
 
 const MAX_KEY_PAYLOAD = 4096;
 const MAX_HINT = 8;
@@ -73,6 +73,7 @@ export const get = query({
       autocompleteEnabled: settings?.autocompleteEnabled ?? true,
       preferredLayout: settings?.preferredLayout ?? "editor",
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
+      reasoningEfforts: settings?.reasoningEfforts ?? {},
       keys: (settings?.providerKeys ?? []).map(
         ({ provider, hint, updatedAt }) => ({
           provider,
@@ -91,6 +92,10 @@ export const update = mutation({
     autocompleteEnabled: v.optional(v.boolean()),
     preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.union(v.string(), v.null())),
+    /** Sets the effort for one model ref (merged into the saved map). */
+    reasoningEffort: v.optional(
+      v.object({ modelRef: v.string(), effort: reasoningEffort }),
+    ),
   },
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
@@ -118,6 +123,15 @@ export const update = mutation({
         args.ollamaBaseUrl === null || args.ollamaBaseUrl.trim() === ""
           ? undefined
           : normalizeBaseUrl(args.ollamaBaseUrl);
+    }
+
+    if (args.reasoningEffort !== undefined) {
+      const { modelRef, effort } = args.reasoningEffort;
+      assertModelRef(modelRef, "Model");
+      patch.reasoningEfforts = {
+        ...settings.reasoningEfforts,
+        [modelRef]: effort,
+      };
     }
 
     await ctx.db.patch(settings._id, patch);

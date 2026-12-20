@@ -34,6 +34,8 @@ export interface CatalogModel {
   free?: boolean;
   /** Context window in tokens. */
   context?: number;
+  /** Thinks before answering; the picker offers an effort level. */
+  reasoning?: boolean;
 }
 
 export interface ProviderInfo {
@@ -63,6 +65,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.8 Flash",
         tier: "smart",
         vision: true,
+        reasoning: true,
         free: true,
         context: 1_048_576,
       },
@@ -71,6 +74,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.5 Flash-Lite",
         tier: "fast",
         vision: true,
+        reasoning: true,
         free: true,
         context: 1_048_576,
       },
@@ -79,6 +83,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.5 Flash",
         tier: "smart",
         vision: true,
+        reasoning: true,
         free: true,
         context: 1_048_576,
       },
@@ -87,6 +92,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.1 Pro (preview)",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 1_048_576,
       },
       {
@@ -94,6 +100,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 2.5 Pro",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 1_048_576,
       },
     ],
@@ -110,6 +117,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.5",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -117,6 +125,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.4",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -124,6 +133,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.4 mini",
         tier: "fast",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -131,6 +141,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.4 nano",
         tier: "fast",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -138,6 +149,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.3 Codex",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
     ],
@@ -154,6 +166,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Claude Opus 5.5",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 200_000,
       },
       {
@@ -161,6 +174,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Claude Sonnet 5.5",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 200_000,
       },
       {
@@ -168,6 +182,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Claude Haiku 5.5",
         tier: "fast",
         vision: true,
+        reasoning: true,
         context: 200_000,
       },
     ],
@@ -336,6 +351,34 @@ export const getModelLabel = (ref: string) => {
     (m) => m.id === parsed.modelId,
   );
   return model?.label ?? parsed.modelId;
+};
+
+export const REASONING_EFFORTS = ["low", "medium", "high", "max"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+export const DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium";
+export const REASONING_EFFORT_LABEL: Record<ReasoningEffort, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  max: "Max",
+};
+
+/** Local models known to think before answering (Ollama's `think` option). */
+const OLLAMA_REASONING_PATTERN =
+  /qwen3|deepseek-r1|gpt-oss|qwq|magistral|phi4-reasoning|cogito/i;
+
+/** Whether the picker offers an effort level (and the run passes one) for a model. */
+export const supportsReasoning = (ref: string) => {
+  const parsed = parseModelRef(ref);
+  if (!parsed) return false;
+  if (parsed.provider === "ollama") {
+    return OLLAMA_REASONING_PATTERN.test(parsed.modelId);
+  }
+  return Boolean(
+    PROVIDER_CATALOG[parsed.provider].models.find(
+      (m) => m.id === parsed.modelId,
+    )?.reasoning,
+  );
 };
 
 /** Ollama doesn't report capabilities, so vision is inferred from the model name. */

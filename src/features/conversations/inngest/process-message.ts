@@ -344,13 +344,14 @@ export const processMessage = inngest.createFunction(
         // One durable step per model call: a retry or replay never repeats
         // earlier model calls or tool side effects.
         const result = await step.run(`model-turn-${turn}`, async () => {
-          const { model, provider } = await resolve();
+          const { model, provider, providerOptions } = await resolve();
           const abort = new AbortController();
           const stream = streamText({
             model,
             instructions,
             messages,
             tools,
+            providerOptions,
             abortSignal: abort.signal,
           });
 

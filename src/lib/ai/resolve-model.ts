@@ -15,6 +15,10 @@ import {
   type ProviderId,
 } from "./model-ref";
 import { resolveOllamaBaseUrl } from "./ollama";
+import {
+  reasoningProviderOptions,
+  type ReasoningProviderOptions,
+} from "./reasoning";
 import { getDefaultModelRef, getEnvKey, PROVIDERS } from "./providers";
 
 export type ServerAiSettings = Doc<"userSettings"> | null;
@@ -47,6 +51,8 @@ export interface ResolvedModel {
   model: LanguageModel;
   modelRef: string;
   provider: ProviderId;
+  /** Reasoning effort for the model, when it has one (chat only). */
+  providerOptions?: ReasoningProviderOptions;
 }
 
 /**
@@ -78,6 +84,10 @@ export async function resolveModel(opts: {
   }
   const { provider, modelId } = parsed;
   const info = PROVIDERS[provider];
+  const providerOptions =
+    opts.purpose === "chat"
+      ? reasoningProviderOptions(modelRef, settings?.reasoningEfforts)
+      : undefined;
 
   if (provider === "ollama") {
     const { baseUrl, allowed } = await resolveOllamaBaseUrl(
@@ -93,6 +103,7 @@ export async function resolveModel(opts: {
       model: info.createModel(modelId, { baseUrl }),
       modelRef,
       provider,
+      providerOptions,
     };
   }
 
@@ -103,5 +114,10 @@ export async function resolveModel(opts: {
       provider,
     );
   }
-  return { model: info.createModel(modelId, { apiKey }), modelRef, provider };
+  return {
+    model: info.createModel(modelId, { apiKey }),
+    modelRef,
+    provider,
+    providerOptions,
+  };
 }

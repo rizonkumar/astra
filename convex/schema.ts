@@ -45,6 +45,14 @@ export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
 
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
 
+/** How hard a reasoning model thinks before answering. */
+export const reasoningEffort = v.union(
+  v.literal("low"),
+  v.literal("medium"),
+  v.literal("high"),
+  v.literal("max"),
+);
+
 /** A selection the user attached to a message (e.g. from the editor). */
 export const contextSnippet = v.object({
   path: v.string(),
@@ -332,6 +340,8 @@ export default defineSchema({
     /** Layout projects open in from the dashboard. Defaults to "editor". */
     preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.string()),
+    /** Reasoning effort per "<provider>:<model>" ref; unset means medium. */
+    reasoningEfforts: v.optional(v.record(v.string(), reasoningEffort)),
     providerKeys: v.array(
       v.object({
         provider: providerId,
