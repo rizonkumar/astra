@@ -494,31 +494,6 @@ const summaryPlugin = ViewPlugin.define((view) => {
   return { update: report };
 });
 
-/**
- * The minimap sits over the right edge of the scroller, so the hunk bar
- * measures it and stays to its left.
- */
-const minimapInset = ViewPlugin.define((view) => {
-  let last = -1;
-  const measure = () =>
-    view.requestMeasure({
-      read: () =>
-        view.scrollDOM.querySelector<HTMLElement>(".cm-minimap-gutter")
-          ?.offsetWidth ?? 0,
-      write: (width) => {
-        if (width === last) return;
-        last = width;
-        view.dom.style.setProperty("--cm-review-inset", `${width}px`);
-      },
-    });
-  measure();
-  return {
-    update(update) {
-      if (update.geometryChanged) measure();
-    },
-  };
-});
-
 const reviewKeymap = Prec.highest(
   keymap.of([
     { key: "Mod-Shift-Enter", run: (view) => keepHunk(view) },
@@ -553,7 +528,9 @@ const reviewTheme = EditorView.baseTheme({
   },
   ".cm-review-bar": {
     position: "sticky",
-    right: "calc(var(--cm-review-inset, 0px) + 12px)",
+    // The minimap sits over the right edge of the scroller and publishes
+    // its width (0 when hidden), so the bar stays to its left.
+    right: "calc(var(--cm-minimap-width, 0px) + 12px)",
     display: "flex",
     gap: "2px",
     padding: "2px",
@@ -620,7 +597,6 @@ export const review = (handlers: { current: ReviewHandlers | null }) =>
     reviewField,
     decorationsField,
     summaryPlugin,
-    minimapInset,
     reviewKeymap,
     reviewTheme,
   ] satisfies Extension;

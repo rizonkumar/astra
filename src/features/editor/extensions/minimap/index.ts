@@ -52,6 +52,9 @@ export interface MinimapOptions {
  */
 const INK = { dark: 0.5, light: 0.62 } as const;
 
+/** CSS variable on the editor root with the strip's current width. */
+const MINIMAP_WIDTH_VAR = "--cm-minimap-width";
+
 /** Above this many matches the minimap stops marking search results. */
 const MAX_SEARCH_MARKS = 5_000;
 
@@ -185,6 +188,7 @@ class Minimap implements PluginValue {
     this.probe.className = "cm-minimap-probe";
     this.dom.append(this.text, this.marks, this.slider, this.probe);
     view.scrollDOM.insertBefore(this.dom, view.contentDOM.nextSibling);
+    this.publishWidth();
 
     this.dom.addEventListener("pointerdown", this.onPointerDown);
     this.dom.addEventListener("pointermove", this.onPointerMove);
@@ -282,6 +286,18 @@ class Minimap implements PluginValue {
     this.view.scrollDOM.removeEventListener("scroll", this.schedule);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.dom.remove();
+    this.view.dom.style.removeProperty(MINIMAP_WIDTH_VAR);
+  }
+
+  /**
+   * Tells overlays on the scroller's right edge (the review bars) how much
+   * room the strip takes: its width, or 0 while collapsed.
+   */
+  private publishWidth() {
+    this.view.dom.style.setProperty(
+      MINIMAP_WIDTH_VAR,
+      `${this.collapsed ? 0 : MINIMAP.width}px`,
+    );
   }
 
   /** Hides the strip when the editor is too narrow to spare the width. */
@@ -297,6 +313,7 @@ class Minimap implements PluginValue {
         if (collapsed === this.collapsed) return;
         this.collapsed = collapsed;
         this.dom.classList.toggle("cm-minimap-collapsed", collapsed);
+        this.publishWidth();
         if (!collapsed) this.invalidate();
       },
     });
