@@ -11,9 +11,12 @@ import {
   PlayIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { ConversationSidebar } from "@/features/conversations/components/conversation-sidebar";
 import { EditorPane } from "@/features/editor/components/editor-pane";
 import { useEditor } from "@/features/editor/hooks/use-editor";
@@ -27,7 +30,6 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ExportPopover } from "./export-popover";
-import { PreviewView } from "./preview-view";
 import { IconButton } from "./workspace/icon-button";
 import { MainViewSwitch } from "./workspace/main-view-switch";
 import { useIsDesktop } from "./workspace/use-is-desktop";
@@ -42,6 +44,38 @@ import "allotment/dist/style.css";
 interface ProjectIdViewProps {
   projectId: Id<"projects">;
 }
+
+const PreviewView = dynamic(
+  () => import("./preview-view").then((module) => module.PreviewView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex size-full items-center justify-center">
+        <Spinner className="text-muted-foreground" />
+      </div>
+    ),
+  },
+);
+
+/**
+ * The preview (WebContainer runtime, terminal) is loaded the first time it is
+ * shown, then stays mounted so the container keeps running while hidden.
+ */
+const DeferredPreview = ({
+  projectId,
+  active,
+}: {
+  projectId: Id<"projects">;
+  active: boolean;
+}) => {
+  const [activated, setActivated] = useState(active);
+  if (active && !activated) {
+    setActivated(true);
+  }
+  return activated ? (
+    <PreviewView projectId={projectId} active={active} />
+  ) : null;
+};
 
 /** Keeps a pane mounted (editor state, running preview) while it is hidden. */
 const Layer = ({
@@ -101,7 +135,18 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
     setShowAgent,
     setShowFiles,
     setPaneSizes,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((store) => ({
+      showAgent: store.showAgent,
+      showFiles: store.showFiles,
+      agentSize: store.agentSize,
+      filesSize: store.filesSize,
+      mainView: store.mainView,
+      setShowAgent: store.setShowAgent,
+      setShowFiles: store.setShowFiles,
+      setPaneSizes: store.setPaneSizes,
+    })),
+  );
 
   return (
     <Allotment
@@ -168,7 +213,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
               <EditorPane projectId={projectId} />
             </Layer>
             <Layer id="workspace-preview" active={mainView === "preview"}>
-              <PreviewView
+              <DeferredPreview
                 projectId={projectId}
                 active={mainView === "preview"}
               />
@@ -230,7 +275,7 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
           <EditorPane projectId={projectId} />
         </Layer>
         <Layer id="mobile-preview" active={mobilePane === "preview"}>
-          <PreviewView
+          <DeferredPreview
             projectId={projectId}
             active={mobilePane === "preview"}
           />

@@ -21,7 +21,8 @@ import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
 
-import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import type { FileEntry } from "../../../../../convex/lib/files";
 import {
   useCreateFile,
   useCreateFolder,
@@ -79,10 +80,10 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const treeRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [expanded, setExpandedSet] = useState<ReadonlySet<FileId>>(new Set());
-  const [selectedItem, setSelectedItem] = useState<Doc<"files"> | null>(null);
+  const [selectedItem, setSelectedItem] = useState<FileEntry | null>(null);
   const [renamingId, setRenamingId] = useState<FileId | null>(null);
   const [creating, setCreating] = useState<CreatingState | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Doc<"files"> | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<FileEntry | null>(null);
   const [revealedPath, setRevealedPath] = useState(activePath);
 
   // Opening a file elsewhere (tabs, agent) moves the selection to it and
@@ -97,6 +98,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   }
 
   const selected = selectedItem ?? activeFile ?? null;
+  // Rows only need the id; keying the context on it keeps autosaves of the
+  // active file (a new `activeFile` object each time) from re-rendering the tree.
+  const selectedId = selected?._id ?? null;
 
   const setExpanded = useCallback((folderId: FileId, open: boolean) => {
     setExpandedSet((current) => {
@@ -108,7 +112,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   }, []);
 
   const targetFolder = useCallback(
-    (item: Doc<"files"> | null) =>
+    (item: FileEntry | null) =>
       item ? (item.type === "folder" ? item._id : item.parentId) : undefined,
     [],
   );
@@ -179,7 +183,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       projectId,
       expanded,
       setExpanded,
-      selectedId: selected?._id ?? null,
+      selectedId,
       select: setSelectedItem,
       renamingId,
       setRenamingId,
@@ -194,7 +198,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       projectId,
       expanded,
       setExpanded,
-      selected,
+      selectedId,
       renamingId,
       creating,
       startCreating,

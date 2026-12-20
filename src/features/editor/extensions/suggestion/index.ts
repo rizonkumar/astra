@@ -21,6 +21,46 @@ const CONTEXT_LINES = 5;
 
 const responseSchema = z.object({ suggestion: z.string() });
 
+const CACHE_SIZE = 50;
+
+/**
+ * Recent suggestions keyed by the text around the cursor, so retyping or
+ * undoing back to a spot already asked about shows ghost text without a
+ * request. A Map keeps insertion order, which makes it a small LRU.
+ */
+const recentSuggestions = new Map<string, string>();
+
+type SuggestionPayload = NonNullable<ReturnType<typeof buildPayload>>;
+
+const cacheKey = (payload: SuggestionPayload) =>
+  JSON.stringify([
+    payload.fileName,
+    payload.code.length,
+    payload.lineNumber,
+    payload.previousLines,
+    payload.textBeforeCursor,
+    payload.textAfterCursor,
+    payload.nextLines,
+  ]);
+
+const readCache = (key: string) => {
+  const cached = recentSuggestions.get(key);
+  if (cached !== undefined) {
+    recentSuggestions.delete(key);
+    recentSuggestions.set(key, cached);
+  }
+  return cached;
+};
+
+const writeCache = (key: string, suggestion: string) => {
+  recentSuggestions.delete(key);
+  recentSuggestions.set(key, suggestion);
+  if (recentSuggestions.size > CACHE_SIZE) {
+    const oldest = recentSuggestions.keys().next().value;
+    if (oldest !== undefined) recentSuggestions.delete(oldest);
+  }
+};
+
 interface Suggestion {
   pos: number;
   text: string;
@@ -126,9 +166,20 @@ const requestPlugin = (fileName: string, delay: number) =>
         const payload = buildPayload(this.view, fileName);
         if (!payload || !this.view.state.selection.main.empty) return;
 
+        const pos = this.view.state.selection.main.head;
+        const key = cacheKey(payload);
+        const cached = readCache(key);
+        if (cached !== undefined) {
+          if (cached) {
+            this.view.dispatch({
+              effects: setSuggestion.of({ pos, text: cached }),
+            });
+          }
+          return;
+        }
+
         const controller = new AbortController();
         this.controller = controller;
-        const pos = this.view.state.selection.main.head;
 
         try {
           const { suggestion } = await postAi(
@@ -137,7 +188,9 @@ const requestPlugin = (fileName: string, delay: number) =>
             responseSchema,
             { signal: controller.signal, timeout: 10_000 },
           );
-          if (controller.signal.aborted || !suggestion) return;
+          if (controller.signal.aborted) return;
+          writeCache(key, suggestion);
+          if (!suggestion) return;
           if (this.view.state.selection.main.head !== pos) return;
           this.view.dispatch({
             effects: setSuggestion.of({ pos, text: suggestion }),

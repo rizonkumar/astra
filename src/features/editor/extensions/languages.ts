@@ -1,80 +1,122 @@
-import { css } from "@codemirror/lang-css";
-import { html } from "@codemirror/lang-html";
-import { javascript } from "@codemirror/lang-javascript";
-import { json } from "@codemirror/lang-json";
-import { markdown } from "@codemirror/lang-markdown";
-import { python } from "@codemirror/lang-python";
-import { yaml } from "@codemirror/lang-yaml";
-import { StreamLanguage, type StreamParser } from "@codemirror/language";
-import { c, cpp, java, kotlin } from "@codemirror/legacy-modes/mode/clike";
-import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile";
-import { go } from "@codemirror/legacy-modes/mode/go";
-import { rust } from "@codemirror/legacy-modes/mode/rust";
-import { shell } from "@codemirror/legacy-modes/mode/shell";
-import { standardSQL } from "@codemirror/legacy-modes/mode/sql";
-import { toml } from "@codemirror/legacy-modes/mode/toml";
+import type { StreamParser } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 
+/**
+ * A language the editor can highlight. Parsers are fetched on first use, so
+ * opening a Python file never downloads the TypeScript grammar.
+ */
 export interface LanguageInfo {
   label: string;
-  extension: () => Extension;
+  load: () => Promise<Extension>;
 }
 
 const legacy =
-  <T>(parser: StreamParser<T>) =>
-  () =>
-    StreamLanguage.define(parser);
+  <T>(loadParser: () => Promise<StreamParser<T>>) =>
+  async (): Promise<Extension> => {
+    const [{ StreamLanguage }, parser] = await Promise.all([
+      import("@codemirror/language"),
+      loadParser(),
+    ]);
+    return StreamLanguage.define(parser);
+  };
 
-const PLAIN_TEXT: LanguageInfo = { label: "Plain Text", extension: () => [] };
+const javascript =
+  (config: { typescript?: boolean; jsx?: boolean } = {}) =>
+  async (): Promise<Extension> =>
+    (await import("@codemirror/lang-javascript")).javascript(config);
+
+const html = async (): Promise<Extension> =>
+  (await import("@codemirror/lang-html")).html();
+const css = async (): Promise<Extension> =>
+  (await import("@codemirror/lang-css")).css();
+const json = async (): Promise<Extension> =>
+  (await import("@codemirror/lang-json")).json();
+const markdown = async (): Promise<Extension> =>
+  (await import("@codemirror/lang-markdown")).markdown();
+const python = async (): Promise<Extension> =>
+  (await import("@codemirror/lang-python")).python();
+const yaml = async (): Promise<Extension> =>
+  (await import("@codemirror/lang-yaml")).yaml();
+
+const toml = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/toml")).toml,
+);
+const shell = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/shell")).shell,
+);
+const sql = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/sql")).standardSQL,
+);
+const rust = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/rust")).rust,
+);
+const go = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/go")).go,
+);
+const java = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/clike")).java,
+);
+const kotlin = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/clike")).kotlin,
+);
+const c = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/clike")).c,
+);
+const cpp = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/clike")).cpp,
+);
+const dockerFile = legacy(
+  async () =>
+    (await import("@codemirror/legacy-modes/mode/dockerfile")).dockerFile,
+);
+
+const PLAIN_TEXT: LanguageInfo = {
+  label: "Plain Text",
+  load: async () => [],
+};
 
 const BY_EXTENSION: Record<string, LanguageInfo> = {
-  js: { label: "JavaScript", extension: () => javascript() },
-  mjs: { label: "JavaScript", extension: () => javascript() },
-  cjs: { label: "JavaScript", extension: () => javascript() },
-  jsx: { label: "JavaScript JSX", extension: () => javascript({ jsx: true }) },
-  ts: {
-    label: "TypeScript",
-    extension: () => javascript({ typescript: true }),
-  },
-  mts: {
-    label: "TypeScript",
-    extension: () => javascript({ typescript: true }),
-  },
+  js: { label: "JavaScript", load: javascript() },
+  mjs: { label: "JavaScript", load: javascript() },
+  cjs: { label: "JavaScript", load: javascript() },
+  jsx: { label: "JavaScript JSX", load: javascript({ jsx: true }) },
+  ts: { label: "TypeScript", load: javascript({ typescript: true }) },
+  mts: { label: "TypeScript", load: javascript({ typescript: true }) },
   tsx: {
     label: "TypeScript JSX",
-    extension: () => javascript({ typescript: true, jsx: true }),
+    load: javascript({ typescript: true, jsx: true }),
   },
-  html: { label: "HTML", extension: () => html() },
-  htm: { label: "HTML", extension: () => html() },
-  svg: { label: "SVG", extension: () => html() },
-  css: { label: "CSS", extension: () => css() },
-  json: { label: "JSON", extension: () => json() },
-  jsonc: { label: "JSON", extension: () => json() },
-  md: { label: "Markdown", extension: () => markdown() },
-  mdx: { label: "MDX", extension: () => markdown() },
-  py: { label: "Python", extension: () => python() },
-  yml: { label: "YAML", extension: () => yaml() },
-  yaml: { label: "YAML", extension: () => yaml() },
-  toml: { label: "TOML", extension: legacy(toml) },
-  sh: { label: "Shell", extension: legacy(shell) },
-  bash: { label: "Shell", extension: legacy(shell) },
-  zsh: { label: "Shell", extension: legacy(shell) },
-  sql: { label: "SQL", extension: legacy(standardSQL) },
-  rs: { label: "Rust", extension: legacy(rust) },
-  go: { label: "Go", extension: legacy(go) },
-  java: { label: "Java", extension: legacy(java) },
-  kt: { label: "Kotlin", extension: legacy(kotlin) },
-  c: { label: "C", extension: legacy(c) },
-  h: { label: "C", extension: legacy(c) },
-  cpp: { label: "C++", extension: legacy(cpp) },
-  hpp: { label: "C++", extension: legacy(cpp) },
+  html: { label: "HTML", load: html },
+  htm: { label: "HTML", load: html },
+  svg: { label: "SVG", load: html },
+  css: { label: "CSS", load: css },
+  json: { label: "JSON", load: json },
+  jsonc: { label: "JSON", load: json },
+  md: { label: "Markdown", load: markdown },
+  mdx: { label: "MDX", load: markdown },
+  py: { label: "Python", load: python },
+  yml: { label: "YAML", load: yaml },
+  yaml: { label: "YAML", load: yaml },
+  toml: { label: "TOML", load: toml },
+  sh: { label: "Shell", load: shell },
+  bash: { label: "Shell", load: shell },
+  zsh: { label: "Shell", load: shell },
+  sql: { label: "SQL", load: sql },
+  rs: { label: "Rust", load: rust },
+  go: { label: "Go", load: go },
+  java: { label: "Java", load: java },
+  kt: { label: "Kotlin", load: kotlin },
+  c: { label: "C", load: c },
+  h: { label: "C", load: c },
+  cpp: { label: "C++", load: cpp },
+  hpp: { label: "C++", load: cpp },
 };
 
 const BY_FILENAME: Record<string, LanguageInfo> = {
-  dockerfile: { label: "Dockerfile", extension: legacy(dockerFile) },
-  ".env": { label: "Shell", extension: legacy(shell) },
-  ".bashrc": { label: "Shell", extension: legacy(shell) },
-  ".zshrc": { label: "Shell", extension: legacy(shell) },
+  dockerfile: { label: "Dockerfile", load: dockerFile },
+  ".env": { label: "Shell", load: shell },
+  ".bashrc": { label: "Shell", load: shell },
+  ".zshrc": { label: "Shell", load: shell },
 };
 
 export const getLanguage = (fileName: string): LanguageInfo => {
@@ -84,4 +126,36 @@ export const getLanguage = (fileName: string): LanguageInfo => {
   const dot = lower.lastIndexOf(".");
   if (dot <= 0) return PLAIN_TEXT;
   return BY_EXTENSION[lower.slice(dot + 1)] ?? PLAIN_TEXT;
+};
+
+const loaded = new Map<LanguageInfo, Extension>();
+const pending = new Map<LanguageInfo, Promise<Extension>>();
+
+/** The language's extension if it has already been fetched, so a view can start highlighted. */
+export const getLoadedLanguage = (language: LanguageInfo) =>
+  loaded.get(language);
+
+/**
+ * Fetches the language's parser once and caches the extension. A failed chunk
+ * load falls back to plain text and is retried on the next request.
+ */
+export const loadLanguage = (language: LanguageInfo): Promise<Extension> => {
+  const cached = loaded.get(language);
+  if (cached) return Promise.resolve(cached);
+  let request = pending.get(language);
+  if (!request) {
+    request = language.load().then(
+      (extension) => {
+        loaded.set(language, extension);
+        pending.delete(language);
+        return extension;
+      },
+      () => {
+        pending.delete(language);
+        return [];
+      },
+    );
+    pending.set(language, request);
+  }
+  return request;
 };

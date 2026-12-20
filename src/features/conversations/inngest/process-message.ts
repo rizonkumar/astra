@@ -1,11 +1,6 @@
 import "server-only";
 
-import {
-  generateText,
-  streamText,
-  type ModelMessage,
-  type ToolModelMessage,
-} from "ai";
+import { streamText, type ModelMessage, type ToolModelMessage } from "ai";
 import { NonRetriableError } from "inngest";
 
 import { inngest } from "@/inngest/client";
@@ -19,10 +14,9 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
-import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import { messageCancelled, messageSent } from "./events";
 import type { MessageContext } from "../types";
-import { getSystemPrompt, TITLE_SYSTEM_PROMPT } from "./prompts";
+import { getSystemPrompt } from "./prompts";
 import {
   executeToolCall,
   getToolDefinitions,
@@ -135,12 +129,6 @@ const joinText = (parts: string[]) =>
     .filter(Boolean)
     .join("\n\n");
 
-const cleanTitle = (text: string) =>
-  text
-    .trim()
-    .split("\n")[0]
-    .replace(/^["'`*#\s]+|["'`*.\s]+$/g, "");
-
 export const processMessage = inngest.createFunction(
   {
     id: "process-message",
@@ -198,23 +186,20 @@ export const processMessage = inngest.createFunction(
       ]);
       if (!found) throw new NonRetriableError("Conversation not found.");
 
-      await convex.mutation(api.system.updateMessage, {
-        internalKey,
-        messageId,
-        runId,
-        modelId: resolved.modelRef,
-      });
-
       const latestUser = history.findLast((m) => m.role === "user");
+      const [, contextBlock] = await Promise.all([
+        convex.mutation(api.system.updateMessage, {
+          internalKey,
+          messageId,
+          runId,
+          modelId: resolved.modelRef,
+        }),
+        buildContextBlock(internalKey, projectId, latestUser?.context),
+      ]);
       return {
-        title: found.conversation.title,
         mode: reply?.message.mode ?? "agent",
         history,
-        contextBlock: await buildContextBlock(
-          internalKey,
-          projectId,
-          latestUser?.context,
-        ),
+        contextBlock,
       };
     });
 
@@ -232,35 +217,8 @@ export const processMessage = inngest.createFunction(
     if (!latest || typeof latest.content !== "string") {
       throw new NonRetriableError("There is no message to reply to.");
     }
-    const userPrompt = latest.content;
     if (context.contextBlock) {
-      latest.content = context.contextBlock + userPrompt;
-    }
-
-    if (context.title === DEFAULT_CONVERSATION_TITLE) {
-      await step.run("generate-title", async () => {
-        try {
-          const { model } = await resolve();
-          const { text } = await generateText({
-            model,
-            instructions: TITLE_SYSTEM_PROMPT,
-            prompt: userPrompt.slice(0, 2_000),
-            maxOutputTokens: 24,
-            temperature: 0,
-          });
-          const title = cleanTitle(text);
-          if (title) {
-            await convex.mutation(api.system.renameConversation, {
-              internalKey,
-              conversationId,
-              title,
-            });
-          }
-        } catch (error) {
-          // A missing title must never fail the reply itself.
-          console.warn("[process-message] title generation failed", error);
-        }
-      });
+      latest.content = context.contextBlock + latest.content;
     }
 
     const tools = getToolDefinitions(mode);

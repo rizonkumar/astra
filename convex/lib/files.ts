@@ -123,6 +123,31 @@ export const deleteProjectFilesBatch = async (
   return isDone;
 };
 
+/**
+ * A file or folder as listings show it: no content and no `updatedAt`, so a
+ * save leaves its folder's listing unchanged and subscribers get no update.
+ */
+export type FileEntry = Pick<
+  Doc<"files">,
+  "_id" | "projectId" | "parentId" | "name" | "type" | "storageId"
+>;
+
+export const toFileEntry = ({
+  _id,
+  projectId,
+  parentId,
+  name,
+  type,
+  storageId,
+}: Doc<"files">): FileEntry => ({
+  _id,
+  projectId,
+  parentId,
+  name,
+  type,
+  storageId,
+});
+
 /** Folders first, then files, each alphabetical (natural order). */
 export const compareEntries = (a: Doc<"files">, b: Doc<"files">) => {
   if (a.type !== b.type) return a.type === "folder" ? -1 : 1;

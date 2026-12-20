@@ -1,7 +1,7 @@
-import { EditorSelection } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import type { EditorView } from "@codemirror/view";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { EditorCommands } from "./editor-commands";
 
 type FileId = Id<"files">;
 
@@ -12,35 +12,26 @@ export interface RevealTarget {
   length?: number;
 }
 
-let active: { fileId: FileId; view: EditorView } | null = null;
+let active: {
+  fileId: FileId;
+  view: EditorView;
+  commands: EditorCommands;
+} | null = null;
 /**
  * Reveals requested before the file's editor mounted (e.g. from search
  * results); `null` only focuses the editor.
  */
 const pendingReveals = new Map<FileId, RevealTarget | null>();
 
-const applyReveal = (view: EditorView, target: RevealTarget | null) => {
-  if (!target) {
-    view.focus();
-    return;
-  }
-  const { line, column = 0, length = 0 } = target;
-  const { doc } = view.state;
-  const lineInfo = doc.line(Math.min(Math.max(1, line), doc.lines));
-  const from = Math.min(lineInfo.from + column, lineInfo.to);
-  const to = Math.min(from + length, lineInfo.to);
-  view.dispatch({
-    selection: EditorSelection.single(from, to),
-    effects: EditorView.scrollIntoView(from, { y: "center" }),
-  });
-  view.focus();
-};
-
 /** Called by the mounted CodeMirror view; returns its unregister function. */
-export const registerEditorView = (fileId: FileId, view: EditorView) => {
-  active = { fileId, view };
+export const registerEditorView = (
+  fileId: FileId,
+  view: EditorView,
+  commands: EditorCommands,
+) => {
+  active = { fileId, view, commands };
   if (pendingReveals.has(fileId)) {
-    applyReveal(view, pendingReveals.get(fileId) ?? null);
+    commands.reveal(view, pendingReveals.get(fileId) ?? null);
     pendingReveals.delete(fileId);
   }
   return () => {
@@ -49,6 +40,13 @@ export const registerEditorView = (fileId: FileId, view: EditorView) => {
 };
 
 export const getActiveEditorView = () => active?.view ?? null;
+
+/** Runs an editor command on the active editor, if one is mounted. */
+export const runEditorCommand = (
+  command: Exclude<keyof EditorCommands, "reveal">,
+) => {
+  if (active) active.commands[command](active.view);
+};
 
 /**
  * Focuses `fileId`'s editor and selects `target` in it, now if the editor is
@@ -59,7 +57,7 @@ export const revealInEditor = (
   target: RevealTarget | null = null,
 ) => {
   if (active?.fileId === fileId) {
-    applyReveal(active.view, target);
+    active.commands.reveal(active.view, target);
     return;
   }
   pendingReveals.set(fileId, target);

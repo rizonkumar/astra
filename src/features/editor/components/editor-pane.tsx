@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,11 +10,11 @@ import { getAction, type ActionId } from "@/features/workbench/actions";
 import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { getLanguage, loadLanguage } from "../extensions/languages";
 import { useEditor, useSaveState } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
 import { hasPendingSaves } from "../lib/autosave";
 import { BinaryFileView } from "./binary-file-view";
-import { CodeEditor } from "./code-editor";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
 
@@ -63,11 +64,23 @@ const EditorSkeleton = () => (
   </div>
 );
 
+/** CodeMirror and its extensions load on the first open file, not with the IDE shell. */
+const CodeEditor = dynamic(
+  () => import("./code-editor").then((module) => module.CodeEditor),
+  { ssr: false, loading: EditorSkeleton },
+);
+
 const ActiveFile = ({ fileId }: { fileId: Id<"files"> }) => {
   const file = useFile(fileId);
   const saveState = useSaveState(fileId);
   const { autocompleteEnabled } = useAiSettings();
   const { schedule } = useFileSaver();
+  const fileName = file?.name;
+
+  // Fetch the grammar alongside the editor chunk instead of after it mounts.
+  useEffect(() => {
+    if (fileName) void loadLanguage(getLanguage(fileName));
+  }, [fileName]);
 
   const handleChange = useCallback(
     (content: string) => schedule(fileId, content),

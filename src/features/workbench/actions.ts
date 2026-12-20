@@ -1,9 +1,10 @@
-import { toggleComment } from "@codemirror/commands";
-import { openSearchPanel } from "@codemirror/search";
 import { toast } from "sonner";
 
 import { requestAgentFocus } from "@/features/editor/lib/agent-bridge";
-import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
+import {
+  getActiveEditorView,
+  runEditorCommand,
+} from "@/features/editor/lib/editor-bridge";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import {
   getTabState,
@@ -69,17 +70,6 @@ const selectedText = () => {
   const text = view.state.sliceDoc(from, to);
   return text && text.length <= 200 && !text.includes("\n") ? text : undefined;
 };
-
-const withEditor =
-  (
-    command: (
-      view: NonNullable<ReturnType<typeof getActiveEditorView>>,
-    ) => void,
-  ) =>
-  () => {
-    const view = getActiveEditorView();
-    if (view) command(view);
-  };
 
 /**
  * Every IDE command, its label and its key. The command palette, the keyboard
@@ -273,7 +263,7 @@ const ACTION_LIST = [
     keybinding: { key: "F", mod: true },
     keyHandledElsewhere: true,
     isEnabled: hasEditor,
-    run: withEditor((view) => openSearchPanel(view)),
+    run: () => runEditorCommand("openSearchPanel"),
   },
   {
     id: "editor.toggleComment",
@@ -282,7 +272,7 @@ const ACTION_LIST = [
     keybinding: { key: "/", mod: true },
     keyHandledElsewhere: true,
     isEnabled: hasEditor,
-    run: withEditor((view) => toggleComment(view)),
+    run: () => runEditorCommand("toggleComment"),
   },
   {
     id: "editor.quickEdit",

@@ -1,9 +1,9 @@
 "use client";
 
-import { FileIcon } from "@react-symbols/icons/utils";
 import { XIcon } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type WheelEvent } from "react";
 
+import { FileTypeIcon } from "@/components/file-type-icon";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -92,11 +92,7 @@ const Tab = ({ projectId, fileId }: TabProps) => {
             <Skeleton className="h-3 w-20" />
           ) : (
             <>
-              <FileIcon
-                fileName={name}
-                autoAssign
-                className="size-4 shrink-0"
-              />
+              <FileTypeIcon fileName={name} className="size-4 shrink-0" />
               <span className={cn("truncate", isPreview && "italic")}>
                 {name}
               </span>

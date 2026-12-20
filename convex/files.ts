@@ -14,6 +14,7 @@ import {
   compareEntries,
   deleteTree,
   getChildren,
+  toFileEntry,
   touchProject,
 } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
@@ -84,12 +85,16 @@ export const getFilePath = query({
   },
 });
 
+/**
+ * A folder's entries for the file tree. Contents are left out: the tree only
+ * needs names, and every save would otherwise re-send the whole folder.
+ */
 export const getFolderContents = query({
   args: { projectId: v.id("projects"), parentId: v.optional(v.id("files")) },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
     const children = await getChildren(ctx, args.projectId, args.parentId);
-    return children.sort(compareEntries);
+    return children.sort(compareEntries).map(toFileEntry);
   },
 });
 

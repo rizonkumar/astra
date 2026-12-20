@@ -1,8 +1,8 @@
 "use client";
 
-import { FileIcon } from "@react-symbols/icons/utils";
 import { useMemo, useState } from "react";
 
+import { FileTypeIcon } from "@/components/file-type-icon";
 import {
   CommandEmpty,
   CommandGroup,
@@ -51,13 +51,11 @@ const rankFiles = (
     const byId = new Map(files.map((file) => [file.id, file]));
     const recentFiles = recent.flatMap((id) => byId.get(id) ?? []);
     const others = files.filter((file) => !recentRank.has(file.id));
-    return [...recentFiles, ...others]
-      .slice(0, MAX_RESULTS)
-      .map((file) => ({
-        file,
-        indices: [],
-        isRecent: recentRank.has(file.id),
-      }));
+    return [...recentFiles, ...others].slice(0, MAX_RESULTS).map((file) => ({
+      file,
+      indices: [],
+      isRecent: recentRank.has(file.id),
+    }));
   }
 
   const scored: (Result & { score: number })[] = [];
@@ -104,7 +102,7 @@ const ResultRow = ({ file, indices, isRecent }: Result) => {
   const directory = file.path.slice(0, Math.max(0, file.nameStart - 1));
   return (
     <>
-      <FileIcon fileName={file.name} autoAssign className="size-4 shrink-0" />
+      <FileTypeIcon fileName={file.name} className="size-4 shrink-0" />
       <span className="shrink-0 truncate">
         <Highlighted
           text={file.name}

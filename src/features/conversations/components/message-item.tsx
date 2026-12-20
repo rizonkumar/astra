@@ -7,7 +7,8 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 
-import { CopyButton, Markdown } from "@/components/ai-elements/markdown";
+import { CopyButton } from "@/components/ai-elements/copy-button";
+import { Markdown } from "@/components/ai-elements/markdown";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { getModelLabel } from "@/lib/ai/model-ref";

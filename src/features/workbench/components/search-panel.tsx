@@ -1,6 +1,5 @@
 "use client";
 
-import { FileIcon } from "@react-symbols/icons/utils";
 import { useMutation, useQuery } from "convex/react";
 import {
   CaseSensitiveIcon,
@@ -20,6 +19,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { FileTypeIcon } from "@/components/file-type-icon";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -179,7 +179,7 @@ const FileGroup = ({
             !collapsed && "rotate-90",
           )}
         />
-        <FileIcon fileName={file.name} autoAssign className="size-4 shrink-0" />
+        <FileTypeIcon fileName={file.name} className="size-4 shrink-0" />
         <span className="shrink-0 truncate">{file.name}</span>
         <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[11px]">
           {directory}

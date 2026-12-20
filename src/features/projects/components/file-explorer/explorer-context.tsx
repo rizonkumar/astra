@@ -2,7 +2,8 @@
 
 import { createContext, useContext } from "react";
 
-import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import type { FileEntry } from "../../../../../convex/lib/files";
 
 export type EntryType = "file" | "folder";
 
@@ -16,15 +17,18 @@ export interface ExplorerContextValue {
   expanded: ReadonlySet<Id<"files">>;
   setExpanded: (folderId: Id<"files">, open: boolean) => void;
   selectedId: Id<"files"> | null;
-  select: (item: Doc<"files">) => void;
+  select: (item: FileEntry) => void;
   renamingId: Id<"files"> | null;
   setRenamingId: (id: Id<"files"> | null) => void;
   creating: CreatingState | null;
   startCreating: (type: EntryType, parentId: Id<"files"> | undefined) => void;
   finishCreating: (name: string | null) => void;
-  requestDelete: (item: Doc<"files">) => void;
+  requestDelete: (item: FileEntry) => void;
   moveInto: (fileId: Id<"files">, parentId: Id<"files"> | undefined) => void;
-  uploadInto: (dataTransfer: DataTransfer, parentId: Id<"files"> | undefined) => void;
+  uploadInto: (
+    dataTransfer: DataTransfer,
+    parentId: Id<"files"> | undefined,
+  ) => void;
 }
 
 export const ExplorerContext = createContext<ExplorerContextValue | null>(null);

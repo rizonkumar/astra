@@ -155,12 +155,23 @@ export const mentionableFiles = query({
       )
       .take(MAX_MENTION_RESULTS * 2);
 
+    // Matches usually share folders; read each ancestor once.
+    const folders = new Map<Id<"files">, Promise<Doc<"files"> | null>>();
+    const getFolder = (id: Id<"files">) => {
+      let folder = folders.get(id);
+      if (!folder) {
+        folder = ctx.db.get(id);
+        folders.set(id, folder);
+      }
+      return folder;
+    };
+
     const paths = await Promise.all(
       files.map(async (file) => {
         const names = [file.name];
         let parentId = file.parentId;
         while (parentId) {
-          const parent = await ctx.db.get(parentId);
+          const parent = await getFolder(parentId);
           if (!parent) break;
           names.unshift(parent.name);
           parentId = parent.parentId;

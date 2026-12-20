@@ -1,9 +1,9 @@
 "use client";
 
-import { FileIcon, FolderIcon } from "@react-symbols/icons/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import { cn } from "@/lib/utils";
 
 import { getRowPadding } from "./constants";
@@ -49,19 +49,24 @@ export const NameInput = ({
       {type === "folder" && (
         <ChevronRightIcon
           aria-hidden
-          className={cn("text-muted-foreground size-3.5 shrink-0", isOpen && "rotate-90")}
+          className={cn(
+            "text-muted-foreground size-3.5 shrink-0",
+            isOpen && "rotate-90",
+          )}
         />
       )}
       {type === "folder" ? (
-        <FolderIcon folderName={value} className="size-4 shrink-0" />
+        <FolderTypeIcon folderName={value} className="size-4 shrink-0" />
       ) : (
-        <FileIcon fileName={value} autoAssign className="size-4 shrink-0" />
+        <FileTypeIcon fileName={value} className="size-4 shrink-0" />
       )}
       <input
         autoFocus
         type="text"
         value={value}
-        aria-label={defaultValue ? `Rename ${defaultValue}` : `New ${type} name`}
+        aria-label={
+          defaultValue ? `Rename ${defaultValue}` : `New ${type} name`
+        }
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => setValue(event.target.value)}

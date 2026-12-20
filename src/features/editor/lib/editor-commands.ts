@@ -1,0 +1,38 @@
+import { toggleComment } from "@codemirror/commands";
+import { openSearchPanel } from "@codemirror/search";
+import { EditorSelection } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+
+import type { RevealTarget } from "./editor-bridge";
+
+/**
+ * Commands that need CodeMirror's runtime. They ship with the editor chunk and
+ * reach the workbench through the bridge, so the IDE shell stays light.
+ */
+export const editorCommands = {
+  /** Selects `target` (or just focuses when null) and scrolls it into view. */
+  reveal: (view: EditorView, target: RevealTarget | null) => {
+    if (!target) {
+      view.focus();
+      return;
+    }
+    const { line, column = 0, length = 0 } = target;
+    const { doc } = view.state;
+    const lineInfo = doc.line(Math.min(Math.max(1, line), doc.lines));
+    const from = Math.min(lineInfo.from + column, lineInfo.to);
+    const to = Math.min(from + length, lineInfo.to);
+    view.dispatch({
+      selection: EditorSelection.single(from, to),
+      effects: EditorView.scrollIntoView(from, { y: "center" }),
+    });
+    view.focus();
+  },
+  toggleComment: (view: EditorView) => {
+    toggleComment(view);
+  },
+  openSearchPanel: (view: EditorView) => {
+    openSearchPanel(view);
+  },
+};
+
+export type EditorCommands = typeof editorCommands;

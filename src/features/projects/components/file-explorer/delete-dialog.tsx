@@ -13,12 +13,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import type { Doc } from "../../../../../convex/_generated/dataModel";
+import type { FileEntry } from "../../../../../convex/lib/files";
 import { useDeleteFile } from "../../hooks/use-files";
 import { getMutationErrorMessage } from "./errors";
 
 interface DeleteDialogProps {
-  item: Doc<"files"> | null;
+  item: FileEntry | null;
   onClose: () => void;
 }
 
@@ -29,13 +29,17 @@ export const DeleteDialog = ({ item, onClose }: DeleteDialogProps) => {
     if (!item) return;
     deleteFile({ id: item._id }).then(
       () => toast.success(`Deleted ${item.name}`),
-      (error: unknown) => toast.error(getMutationErrorMessage(error, "Couldn't delete")),
+      (error: unknown) =>
+        toast.error(getMutationErrorMessage(error, "Couldn't delete")),
     );
     onClose();
   };
 
   return (
-    <AlertDialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
+    <AlertDialog
+      open={item !== null}
+      onOpenChange={(open) => !open && onClose()}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>

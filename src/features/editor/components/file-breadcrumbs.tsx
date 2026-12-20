@@ -1,9 +1,9 @@
 "use client";
 
-import { FileIcon, FolderIcon } from "@react-symbols/icons/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment } from "react";
 
+import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import { useFilePath } from "@/features/projects/hooks/use-files";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -29,13 +29,12 @@ export const FileBreadcrumbs = ({ fileId }: { fileId: Id<"files"> }) => {
               }
             >
               {isLast ? (
-                <FileIcon
+                <FileTypeIcon
                   fileName={segment.name}
-                  autoAssign
                   className="size-3.5 shrink-0"
                 />
               ) : (
-                <FolderIcon
+                <FolderTypeIcon
                   folderName={segment.name}
                   className="size-3.5 shrink-0"
                 />

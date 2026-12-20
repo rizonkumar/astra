@@ -7,13 +7,18 @@ import { useShallow } from "zustand/react/shallow";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { customSetup } from "../extensions/custom-setup";
-import { getLanguage } from "../extensions/languages";
+import {
+  getLanguage,
+  getLoadedLanguage,
+  loadLanguage,
+} from "../extensions/languages";
 import { editorPreferences } from "../extensions/preferences";
 import { quickEdit } from "../extensions/quick-edit";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { flintTheme } from "../extensions/theme";
 import { registerEditorView } from "../lib/editor-bridge";
+import { editorCommands } from "../lib/editor-commands";
 import {
   useEditorPreferences,
   type EditorPreferences,
@@ -107,7 +112,7 @@ export const CodeEditor = ({
           flintTheme,
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
-          language.of(getLanguage(fileName).extension()),
+          language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
           ai.of(aiExtensions(fileName, autocompleteEnabled, autocompleteDelay)),
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
@@ -125,7 +130,7 @@ export const CodeEditor = ({
     });
     viewRef.current = view;
     reportCursor(view.state);
-    const unregister = registerEditorView(fileId, view);
+    const unregister = registerEditorView(fileId, view, editorCommands);
 
     return () => {
       unregister();
@@ -139,15 +144,23 @@ export const CodeEditor = ({
   }, []);
 
   useEffect(() => {
+    let current = true;
+    void loadLanguage(getLanguage(fileName)).then((extension) => {
+      const view = viewRef.current;
+      const { language } = compartments.current;
+      if (!current || !view || language.get(view.state) === extension) return;
+      view.dispatch({ effects: language.reconfigure(extension) });
+    });
+    return () => {
+      current = false;
+    };
+  }, [fileName]);
+
+  useEffect(() => {
     viewRef.current?.dispatch({
-      effects: [
-        compartments.current.language.reconfigure(
-          getLanguage(fileName).extension(),
-        ),
-        compartments.current.ai.reconfigure(
-          aiExtensions(fileName, autocompleteEnabled, autocompleteDelay),
-        ),
-      ],
+      effects: compartments.current.ai.reconfigure(
+        aiExtensions(fileName, autocompleteEnabled, autocompleteDelay),
+      ),
     });
   }, [fileName, autocompleteEnabled, autocompleteDelay]);
 

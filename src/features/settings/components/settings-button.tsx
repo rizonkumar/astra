@@ -1,6 +1,7 @@
 "use client";
 
 import { SettingsIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,12 @@ import {
 import { cn } from "@/lib/utils";
 
 import { useSettingsDialog } from "../store/use-settings-dialog";
-import { SettingsDialog } from "./settings-dialog";
+
+/** Loaded after the page is interactive; it is only needed once opened. */
+const SettingsDialog = dynamic(
+  () => import("./settings-dialog").then((module) => module.SettingsDialog),
+  { ssr: false },
+);
 
 /**
  * Several buttons can be mounted at once (dashboard header, IDE navbar). The

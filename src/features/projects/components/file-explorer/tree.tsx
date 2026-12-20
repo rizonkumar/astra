@@ -1,10 +1,10 @@
 "use client";
 
-import { FileIcon, FolderIcon } from "@react-symbols/icons/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useState, type DragEvent } from "react";
 import { toast } from "sonner";
 
+import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -16,7 +16,8 @@ import {
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { cn } from "@/lib/utils";
 
-import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import type { FileEntry } from "../../../../../convex/lib/files";
 import { useFolderContents, useRenameFile } from "../../hooks/use-files";
 import { getRowPadding, TREE_DRAG_TYPE } from "./constants";
 import { getMutationErrorMessage } from "./errors";
@@ -40,7 +41,9 @@ export const useDropTarget = (parentId: Id<"files"> | undefined) => {
         if (!acceptsDrop(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        event.dataTransfer.dropEffect = event.dataTransfer.types.includes(TREE_DRAG_TYPE)
+        event.dataTransfer.dropEffect = event.dataTransfer.types.includes(
+          TREE_DRAG_TYPE,
+        )
           ? "move"
           : "copy";
         setIsOver(true);
@@ -64,7 +67,7 @@ export const useDropTarget = (parentId: Id<"files"> | undefined) => {
 };
 
 interface TreeRowProps {
-  item: Doc<"files">;
+  item: FileEntry;
   level: number;
   path: string;
   isOpen: boolean;
@@ -114,7 +117,9 @@ const TreeRow = ({ item, level, path, isOpen, isFirst }: TreeRowProps) => {
           }}
           {...handlers}
           onClick={activate}
-          onDoubleClick={() => !isFolder && openFile(item._id, { pinned: true })}
+          onDoubleClick={() =>
+            !isFolder && openFile(item._id, { pinned: true })
+          }
           onFocus={() => select(item)}
           className={cn(
             "hover:bg-muted/60 flex h-7 cursor-pointer items-center gap-1 pr-2 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
@@ -127,18 +132,27 @@ const TreeRow = ({ item, level, path, isOpen, isFirst }: TreeRowProps) => {
           {isFolder && (
             <ChevronRightIcon
               aria-hidden
-              className={cn("text-muted-foreground size-3.5 shrink-0", isOpen && "rotate-90")}
+              className={cn(
+                "text-muted-foreground size-3.5 shrink-0",
+                isOpen && "rotate-90",
+              )}
             />
           )}
           {isFolder ? (
-            <FolderIcon folderName={item.name} className="size-4 shrink-0" />
+            <FolderTypeIcon
+              folderName={item.name}
+              className="size-4 shrink-0"
+            />
           ) : (
-            <FileIcon fileName={item.name} autoAssign className="size-4 shrink-0" />
+            <FileTypeIcon fileName={item.name} className="size-4 shrink-0" />
           )}
           <span className="truncate">{item.name}</span>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-56" onCloseAutoFocus={(event) => event.preventDefault()}>
+      <ContextMenuContent
+        className="w-56"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
         <ContextMenuItem onSelect={() => startCreating("file", dropParent)}>
           New file…
         </ContextMenuItem>
@@ -160,7 +174,10 @@ const TreeRow = ({ item, level, path, isOpen, isFirst }: TreeRowProps) => {
           Rename…
           <ContextMenuShortcut>F2</ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem variant="destructive" onSelect={() => requestDelete(item)}>
+        <ContextMenuItem
+          variant="destructive"
+          onSelect={() => requestDelete(item)}
+        >
           Delete…
           <ContextMenuShortcut>Del</ContextMenuShortcut>
         </ContextMenuItem>
@@ -170,13 +187,18 @@ const TreeRow = ({ item, level, path, isOpen, isFirst }: TreeRowProps) => {
 };
 
 interface TreeNodeProps {
-  item: Doc<"files">;
+  item: FileEntry;
   level: number;
   parentPath: string;
   isFirst: boolean;
 }
 
-export const TreeNode = ({ item, level, parentPath, isFirst }: TreeNodeProps) => {
+export const TreeNode = ({
+  item,
+  level,
+  parentPath,
+  isFirst,
+}: TreeNodeProps) => {
   const { expanded, renamingId, setRenamingId } = useExplorer();
   const renameFile = useRenameFile();
   const isOpen = item.type === "folder" && expanded.has(item._id);
@@ -201,9 +223,17 @@ export const TreeNode = ({ item, level, parentPath, isFirst }: TreeNodeProps) =>
           onDone={handleRename}
         />
       ) : (
-        <TreeRow item={item} level={level} path={path} isOpen={isOpen} isFirst={isFirst} />
+        <TreeRow
+          item={item}
+          level={level}
+          path={path}
+          isOpen={isOpen}
+          isFirst={isFirst}
+        />
       )}
-      {isOpen && <TreeChildren parentId={item._id} level={level + 1} parentPath={path} />}
+      {isOpen && (
+        <TreeChildren parentId={item._id} level={level + 1} parentPath={path} />
+      )}
     </>
   );
 };
@@ -214,7 +244,11 @@ interface TreeChildrenProps {
   parentPath: string;
 }
 
-export const TreeChildren = ({ parentId, level, parentPath }: TreeChildrenProps) => {
+export const TreeChildren = ({
+  parentId,
+  level,
+  parentPath,
+}: TreeChildrenProps) => {
   const { projectId, creating, finishCreating } = useExplorer();
   const children = useFolderContents({ projectId, parentId });
   const isCreatingHere = creating !== null && creating.parentId === parentId;
