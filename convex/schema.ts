@@ -317,8 +317,6 @@ export default defineSchema({
     /** Hunk counts frozen when the file's review closes. */
     keptHunks: v.optional(v.number()),
     undoneHunks: v.optional(v.number()),
-    /** @deprecated Old per-hunk review state; no longer read. */
-    reviewBase: v.optional(v.string()),
     updatedAt: v.number(),
   })
     .index("by_message", ["messageId"])
