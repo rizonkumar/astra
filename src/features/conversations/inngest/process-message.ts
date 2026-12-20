@@ -19,11 +19,16 @@ import {
   toFriendlyAiMessage,
   type ProviderId,
 } from "@/lib/ai";
+import { getModelLabel } from "@/lib/ai/model-ref";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { COMMAND_TIMEOUT_MS } from "../../../../convex/lib/commands";
+import {
+  ASK_USER_TIMEOUT_MS,
+  RUN_HEARTBEAT_MS,
+} from "../../../../convex/lib/runs";
 import {
   commandCompleted,
   messageCancelled,
@@ -44,13 +49,13 @@ import {
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
+import { cleanReplyText } from "../lib/reply-text";
 import {
   findTextToolCalls,
   repairToolCall,
   stripTextToolCalls,
 } from "./tool-repair";
 import {
-  ASK_USER_TIMEOUT_MS,
   ASK_USER_TOOL,
   describeAnswers,
   describeCommandResult,
@@ -100,6 +105,31 @@ const toStepError = (error: unknown, provider?: ProviderId): Error => {
 
 const errorMessage = (error: unknown) =>
   error instanceof Error && error.message ? error.message : GENERIC_ERROR;
+
+/**
+ * Turns in a row whose tool calls were all unreadable (bad JSON, unknown
+ * tool, invalid input) before the run gives up instead of looping.
+ */
+const MAX_BROKEN_TURNS = 3;
+
+/** The model kept sending tool calls Flint couldn't read. */
+class ToolCallError extends Error {}
+
+/** A tool result that reports the call itself was unreadable. */
+const isBrokenCallOutput = (output: string) =>
+  /^Error: (?:invalid input for|unknown tool)/.test(output);
+
+/** "llama3.2" for "ollama:llama3.2:latest". */
+const modelName = (modelRef: string) =>
+  getModelLabel(modelRef).replace(/:latest$/, "");
+
+/** The error card's kind, which decides the actions it offers. */
+const errorCodeOf = (error: unknown) =>
+  error instanceof ToolCallError
+    ? ("tool_call" as const)
+    : errorMessage(error) === NO_TOOLS_MESSAGE
+      ? ("no_tools" as const)
+      : undefined;
 
 /** Previous messages as model input, starting with a user turn. */
 const toModelHistory = (
@@ -207,6 +237,7 @@ export const processMessage = inngest.createFunction(
           runId,
           status: "failed",
           error: errorMessage(error),
+          errorCode: errorCodeOf(error),
         }),
       );
     },
@@ -381,6 +412,7 @@ export const processMessage = inngest.createFunction(
         ? { ...tokens, costUsd: estimateCostUsd(context.modelRef, tokens) }
         : undefined;
 
+    let brokenTurns = 0;
     try {
       for (let turn = 0; turn < MAX_AGENT_STEPS; turn++) {
         // One durable step per model call: a retry or replay never repeats
@@ -404,13 +436,17 @@ export const processMessage = inngest.createFunction(
           let cancelled = false;
 
           // Streams partial text into the message; stops if it was cancelled.
-          const flush = async () => {
+          // Tool calls the model writes as text never reach the page.
+          const flush = async (streaming = true) => {
             lastFlush = Date.now();
             const running = await convex.mutation(api.system.updateMessage, {
               internalKey,
               messageId,
               runId,
-              content: joinText([...textParts, text]),
+              content: cleanReplyText(
+                joinText([...textParts, text]),
+                streaming,
+              ),
               ...(reasoning && {
                 reasoning: joinText([...reasoningParts, reasoning]),
               }),
@@ -421,6 +457,24 @@ export const processMessage = inngest.createFunction(
             }
           };
 
+          // A slow model can think for minutes before its first token; the
+          // heartbeat tells the stale-run sweep (convex/runs.ts) we're alive.
+          const heartbeat = setInterval(() => {
+            convex
+              .mutation(api.system.updateMessage, {
+                internalKey,
+                messageId,
+                runId,
+              })
+              .then((running) => {
+                if (!running) {
+                  cancelled = true;
+                  abort.abort();
+                }
+              })
+              .catch(() => {});
+          }, RUN_HEARTBEAT_MS);
+
           try {
             for await (const part of stream.stream) {
               if (part.type === "error") throw part.error;
@@ -429,7 +483,7 @@ export const processMessage = inngest.createFunction(
               else continue;
               if (Date.now() - lastFlush > CONTENT_FLUSH_MS) await flush();
             }
-            if (!cancelled) await flush();
+            if (!cancelled) await flush(false);
             if (cancelled) return { cancelled: true as const };
 
             // Invalid calls (unknown tool, bad JSON) already carry an error
@@ -445,13 +499,16 @@ export const processMessage = inngest.createFunction(
             };
 
             // Small local models sometimes write the call as JSON text
-            // instead of calling the tool; run those as real calls.
+            // instead of calling the tool; run those as real calls. Calls to
+            // tools that don't exist run too, so the model hears back.
             const textCalls =
-              toolCalls.length === 0 ? findTextToolCalls(text, toolNames) : [];
+              toolCalls.length === 0
+                ? findTextToolCalls(text, toolNames, true)
+                : [];
             if (textCalls.length > 0) {
               const kept = stripTextToolCalls(text, textCalls);
               text = kept;
-              await flush();
+              await flush(false);
               const calls = textCalls.map((call, index) => ({
                 toolCallId: `text-${turn}-${index}`,
                 toolName: call.toolName,
@@ -475,6 +532,7 @@ export const processMessage = inngest.createFunction(
                   },
                 ],
                 madeToolCalls: true,
+                brokenCalls: 0,
                 toolCalls: calls,
               };
             }
@@ -486,6 +544,7 @@ export const processMessage = inngest.createFunction(
               usage: usageTotals,
               responseMessages: await stream.responseMessages,
               madeToolCalls: toolCalls.length > 0,
+              brokenCalls: toolCalls.filter((call) => call.invalid).length,
               toolCalls: toolCalls
                 .filter((call) => !call.invalid)
                 .map(({ toolCallId, toolName, input }) => ({
@@ -497,6 +556,8 @@ export const processMessage = inngest.createFunction(
           } catch (error) {
             if (cancelled) return { cancelled: true as const };
             throw toStepError(error, provider);
+          } finally {
+            clearInterval(heartbeat);
           }
         });
 
@@ -510,6 +571,7 @@ export const processMessage = inngest.createFunction(
         if (!result.madeToolCalls) break;
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
+        let broken = result.brokenCalls;
         for (const call of result.toolCalls) {
           const stepId = `tool-${turn}-${call.toolCallId}`;
           const output =
@@ -520,6 +582,7 @@ export const processMessage = inngest.createFunction(
                 : await step.run(stepId, () =>
                     executeToolCall(call, toolContext),
                   );
+          if (isBrokenCallOutput(output)) broken += 1;
           toolMessage.content.push({
             type: "tool-result",
             toolCallId: call.toolCallId,
@@ -529,11 +592,27 @@ export const processMessage = inngest.createFunction(
         }
         if (toolMessage.content.length > 0) messages.push(toolMessage);
 
+        // Every call this turn was unreadable: after a few such turns in a
+        // row the model is stuck, so stop with an error the user can act on.
+        const total = result.brokenCalls + result.toolCalls.length;
+        brokenTurns = total > 0 && broken === total ? brokenTurns + 1 : 0;
+        if (brokenTurns >= MAX_BROKEN_TURNS) {
+          throw new ToolCallError(
+            `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`,
+          );
+        }
+
         if (turn === MAX_AGENT_STEPS - 1) {
           textParts.push(
             `_I paused after ${MAX_AGENT_STEPS} steps. Reply "continue" and I'll pick up where I left off._`,
           );
         }
+      }
+      // Nothing readable came back after the model's calls went wrong.
+      if (brokenTurns > 0 && !cleanReplyText(joinText(textParts))) {
+        throw new ToolCallError(
+          `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`,
+        );
       }
     } catch (error) {
       await step.run("mark-failed", () =>
@@ -542,8 +621,9 @@ export const processMessage = inngest.createFunction(
           messageId,
           runId,
           status: "failed",
-          content: joinText(textParts),
+          content: cleanReplyText(joinText(textParts)),
           error: errorMessage(error),
+          errorCode: errorCodeOf(error),
           usage: runUsage(),
         }),
       );
@@ -556,7 +636,7 @@ export const processMessage = inngest.createFunction(
         messageId,
         runId,
         status: "completed",
-        content: joinText(textParts) || "Done.",
+        content: cleanReplyText(joinText(textParts)) || "Done.",
         usage: runUsage(),
       }),
     );

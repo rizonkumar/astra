@@ -14,6 +14,7 @@ import {
   COMMAND_TIMEOUT_MS,
   MAX_COMMANDS_PER_RUN,
 } from "../../../../convex/lib/commands";
+import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
 import type { AgentMode } from "../types";
 import { coerceToSchema } from "./tool-repair";
 
@@ -69,8 +70,31 @@ const parseToolInput = <S extends z.ZodType>(schema: S, input: unknown) => {
     }) as JsonSchema;
     jsonSchemas.set(schema, json);
   }
-  const coerced = schema.safeParse(coerceToSchema(input, json));
-  return coerced.success ? coerced : direct;
+  // The coerced input is the closer one, so its errors are the useful ones.
+  return schema.safeParse(coerceToSchema(input, json));
+};
+
+/**
+ * The validation error for the model. Zod v4 also runs length checks on a
+ * value of the wrong type ("steps" sent as a string reports "expected string
+ * to have <=8 characters"), so size issues on a path that already has a type
+ * issue are dropped.
+ */
+const describeInputError = (toolName: string, error: z.ZodError) => {
+  const key = (path: PropertyKey[]) => path.map(String).join(".");
+  const mistyped = new Set(
+    error.issues
+      .filter((issue) => issue.code === "invalid_type")
+      .map((issue) => key(issue.path)),
+  );
+  const issues = error.issues.filter(
+    (issue) =>
+      !(
+        (issue.code === "too_big" || issue.code === "too_small") &&
+        mistyped.has(key(issue.path))
+      ),
+  );
+  return `Error: invalid input for ${toolName}. ${z.prettifyError(new z.ZodError(issues))}`;
 };
 
 /** Types a tool's `run` against its own schema while storing it untyped. */
@@ -623,7 +647,7 @@ export const queueCommand = async (
   const parsed = parseToolInput(runCommandInput, input);
   if (!parsed.success) {
     return {
-      output: `Error: invalid input for ${RUN_COMMAND_TOOL}. ${z.prettifyError(parsed.error)}`,
+      output: describeInputError(RUN_COMMAND_TOOL, parsed.error),
     };
   }
   const { command } = parsed.data;
@@ -680,8 +704,7 @@ export const queueCommand = async (
  */
 export const ASK_USER_TOOL = "askUser";
 
-/** How long a run waits for answers before carrying on alone. */
-export const ASK_USER_TIMEOUT_MS = 30 * 60_000;
+export { ASK_USER_TIMEOUT_MS };
 
 export const askUserInput = z.object({
   questions: z
@@ -715,7 +738,7 @@ export const showQuestions = async (
   const parsed = parseToolInput(askUserInput, input);
   if (!parsed.success) {
     return {
-      output: `Error: invalid input for ${ASK_USER_TOOL}. ${z.prettifyError(parsed.error)}`,
+      output: describeInputError(ASK_USER_TOOL, parsed.error),
     };
   }
   const items = parsed.data.questions;
@@ -814,7 +837,7 @@ export const executeToolCall = async (
 
   const parsed = parseToolInput(definition.inputSchema, call.input);
   if (!parsed.success) {
-    return `Error: invalid input for ${call.toolName}. ${z.prettifyError(parsed.error)}`;
+    return describeInputError(call.toolName, parsed.error);
   }
 
   let outcome: ToolOutcome;

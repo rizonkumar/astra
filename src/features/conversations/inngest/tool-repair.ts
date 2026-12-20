@@ -2,6 +2,12 @@ import "server-only";
 
 import type { JSONSchema7, ToolCallRepairFunction, ToolSet } from "ai";
 
+import {
+  balancedObject,
+  isToolCallShape,
+  parseLooseJson,
+} from "../lib/reply-text";
+
 /**
  * Small local models (Ollama) often call tools almost right: an array sent
  * as a JSON string (`"paths": "[\"a.ts\"]"`), a Python-style list
@@ -19,28 +25,28 @@ const asObject = (schema: Schema): JSONSchema7 | undefined =>
 const typesOf = (schema: JSONSchema7) =>
   Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : [];
 
-/** Python-ish literals ('a', True, None) → JSON. Good enough for tool args. */
-const pythonToJson = (text: string) =>
-  text
-    .replace(
-      /'((?:[^'\\]|\\.)*)'/g,
-      (_, inner: string) =>
-        `"${inner.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`,
-    )
-    .replace(/\bTrue\b/g, "true")
-    .replace(/\bFalse\b/g, "false")
-    .replace(/\bNone\b/g, "null");
+/**
+ * Tool names small models invent for tools Flint has, e.g. llama3.2 calls
+ * "createPlan" for the plan checklist. Each maps to the first listed tool
+ * offered in the turn.
+ */
+const TOOL_ALIASES: Record<string, string[]> = {
+  createplan: ["updatePlan", "proposePlan"],
+  setplan: ["updatePlan", "proposePlan"],
+  makeplan: ["updatePlan", "proposePlan"],
+  plan: ["updatePlan", "proposePlan"],
+  updateplan: ["updatePlan", "proposePlan"],
+  proposeplan: ["proposePlan", "updatePlan"],
+};
 
-/** JSON.parse that also accepts Python-style quoting; undefined when neither parses. */
-export const parseLooseJson = (text: string): unknown => {
-  for (const candidate of [text, pythonToJson(text)]) {
-    try {
-      return JSON.parse(candidate);
-    } catch {
-      // try the next form
-    }
-  }
-  return undefined;
+/** The offered tool a model meant by `name` (any case, or a known alias). */
+export const resolveToolName = (name: string, toolNames: string[]) => {
+  if (toolNames.includes(name)) return name;
+  const lower = name.toLowerCase();
+  return (
+    toolNames.find((tool) => tool.toLowerCase() === lower) ??
+    TOOL_ALIASES[lower]?.find((tool) => toolNames.includes(tool))
+  );
 };
 
 /** Coerces `value` towards `schema`; returns it unchanged when nothing fits. */
@@ -58,6 +64,14 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
 
   const types = typesOf(schema);
   const wants = (type: string) => types.includes(type as never);
+
+  // Over-long text and lists are cut to fit rather than failing the call:
+  // a plan title of 140 characters or a ninth step isn't worth a retry.
+  if (typeof value === "string" && wants("string")) {
+    return schema.maxLength !== undefined && value.length > schema.maxLength
+      ? value.slice(0, schema.maxLength)
+      : value;
+  }
 
   if (typeof value === "string" && !wants("string")) {
     const trimmed = value.trim();
@@ -105,7 +119,9 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
 
   if (Array.isArray(value) && wants("array")) {
     const items = Array.isArray(schema.items) ? undefined : schema.items;
-    return value.map((item) => coerceToSchema(item, items));
+    const kept =
+      schema.maxItems !== undefined ? value.slice(0, schema.maxItems) : value;
+    return kept.map((item) => coerceToSchema(item, items));
   }
 
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -125,7 +141,7 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
 };
 
 /**
- * `repairToolCall` for `streamText`: fixes a wrongly cased tool name and
+ * `repairToolCall` for `streamText`: fixes a wrongly cased or aliased tool name and
  * input that is almost right (see `coerceToSchema`). Returns null when it
  * can't help, so the SDK reports the original error to the model.
  */
@@ -134,12 +150,7 @@ export const repairToolCall: ToolCallRepairFunction<ToolSet> = async ({
   tools,
   inputSchema,
 }) => {
-  const toolName =
-    toolCall.toolName in tools
-      ? toolCall.toolName
-      : Object.keys(tools).find(
-          (name) => name.toLowerCase() === toolCall.toolName.toLowerCase(),
-        );
+  const toolName = resolveToolName(toolCall.toolName, Object.keys(tools));
   if (!toolName) return null;
 
   const raw = toolCall.input.trim() ? parseLooseJson(toolCall.input) : {};
@@ -159,36 +170,17 @@ export interface TextToolCall {
   end: number;
 }
 
-/** The balanced `{…}` starting at `start`, ignoring braces inside strings. */
-const balancedObject = (text: string, start: number) => {
-  let depth = 0;
-  let quote: string | null = null;
-  for (let i = start; i < text.length; i++) {
-    const char = text[i];
-    if (quote) {
-      if (char === "\\") i++;
-      else if (char === quote) quote = null;
-      continue;
-    }
-    if (char === '"' || char === "'") quote = char;
-    else if (char === "{") depth++;
-    else if (char === "}" && --depth === 0) return text.slice(start, i + 1);
-  }
-  return null;
-};
-
 /**
  * Tool calls a model wrote into its reply as JSON instead of calling the tool,
  * e.g. `{"name": "readFiles", "parameters": {"paths": [...]}}`. Only names of
- * tools offered in this turn count.
+ * tools offered in this turn count, unless `includeUnknown`.
  */
 export const findTextToolCalls = (
   text: string,
   toolNames: string[],
+  /** Also return calls to tools that don't exist, under the name given. */
+  includeUnknown = false,
 ): TextToolCall[] => {
-  const byLowerName = new Map(
-    toolNames.map((name) => [name.toLowerCase(), name]),
-  );
   const calls: TextToolCall[] = [];
   let from = 0;
   while (from < text.length) {
@@ -198,10 +190,14 @@ export const findTextToolCalls = (
     if (!candidate) break;
     const parsed = parseLooseJson(candidate) as
       { name?: unknown; parameters?: unknown; arguments?: unknown } | undefined;
-    const name =
-      parsed && typeof parsed.name === "string"
-        ? byLowerName.get(parsed.name.toLowerCase())
+    const given =
+      parsed && typeof parsed.name === "string" && parsed.name.trim()
+        ? parsed.name.trim()
         : undefined;
+    const name = given
+      ? (resolveToolName(given, toolNames) ??
+        (includeUnknown && isToolCallShape(parsed) ? given : undefined))
+      : undefined;
     if (name) {
       const args = parsed?.parameters ?? parsed?.arguments ?? {};
       calls.push({
