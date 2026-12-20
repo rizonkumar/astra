@@ -1,0 +1,178 @@
+import "server-only";
+
+import { isBinaryFile } from "isbinaryfile";
+import type { Octokit } from "octokit";
+
+import { MAX_TEXT_BYTES } from "@/features/projects/lib/file-limits";
+import { convex, getInternalKey } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { isGithubStatus } from "./github";
+
+export interface RepoTarget {
+  owner: string;
+  repo: string;
+}
+
+export interface BranchHead {
+  sha: string;
+  treeSha: string;
+}
+
+export type BlobMode = "100644" | "100755" | "120000";
+
+export interface RemoteBlob {
+  path: string;
+  sha: string;
+  size: number;
+  mode: BlobMode;
+}
+
+/** Paths never synced into a project (dependencies and build output). */
+const IGNORED_SEGMENTS = new Set([
+  ".git",
+  "node_modules",
+  ".next",
+  "dist",
+  "build",
+  "vendor",
+  ".turbo",
+  ".vercel",
+]);
+
+/** Most files a pull brings into a project. */
+export const MAX_SYNCED_FILES = 1500;
+
+export const isIgnoredPath = (path: string) =>
+  path.split("/").some((segment) => IGNORED_SEGMENTS.has(segment));
+
+const BLOB_MODES = new Set<string>(["100644", "100755", "120000"]);
+
+/** The branch's latest commit, or null when the branch (or repository) is empty. */
+export const getBranchHead = async (
+  octokit: Octokit,
+  { owner, repo }: RepoTarget,
+  branch: string,
+): Promise<BranchHead | null> => {
+  try {
+    const { data: ref } = await octokit.rest.git.getRef({
+      owner,
+      repo,
+      ref: `heads/${branch}`,
+    });
+    const { data: commit } = await octokit.rest.git.getCommit({
+      owner,
+      repo,
+      commit_sha: ref.object.sha,
+    });
+    return { sha: commit.sha, treeSha: commit.tree.sha };
+  } catch (error) {
+    if (isGithubStatus(error, 404, 409)) return null;
+    throw error;
+  }
+};
+
+/**
+ * Gives an empty repository its first commit (a README) so the Git Data API
+ * can build on it; GitHub rejects trees and commits in empty repositories.
+ */
+export const initEmptyBranch = async (
+  octokit: Octokit,
+  target: RepoTarget,
+  branch: string,
+): Promise<BranchHead> => {
+  // No `branch`: GitHub creates the default branch in an empty repository.
+  await octokit.rest.repos.createOrUpdateFileContents({
+    ...target,
+    path: "README.md",
+    message: "Initial commit",
+    content: Buffer.from(`# ${target.repo}\n`).toString("base64"),
+  });
+  const head = await getBranchHead(octokit, target, branch);
+  if (!head) {
+    throw new Error("GitHub didn't create the first commit.");
+  }
+  return head;
+};
+
+/** Every blob in a tree (recursive), with GitHub's truncation flag. */
+export const readTree = async (
+  octokit: Octokit,
+  target: RepoTarget,
+  treeSha: string,
+) => {
+  const { data } = await octokit.rest.git.getTree({
+    ...target,
+    tree_sha: treeSha,
+    recursive: "true",
+  });
+  const blobs: RemoteBlob[] = [];
+  for (const item of data.tree) {
+    if (item.type !== "blob" || !item.path || !item.sha) continue;
+    blobs.push({
+      path: item.path,
+      sha: item.sha,
+      size: item.size ?? 0,
+      mode: BLOB_MODES.has(item.mode ?? "")
+        ? (item.mode as BlobMode)
+        : "100644",
+    });
+  }
+  return { blobs, truncated: data.truncated };
+};
+
+export const readBlob = async (
+  octokit: Octokit,
+  target: RepoTarget,
+  sha: string,
+) => {
+  const { data } = await octokit.rest.git.getBlob({ ...target, file_sha: sha });
+  return Buffer.from(data.content, "base64");
+};
+
+/** Whether bytes belong in file storage rather than inline text. */
+export const isStoredContent = async (buffer: Buffer) =>
+  buffer.length > MAX_TEXT_BYTES || (await isBinaryFile(buffer));
+
+const uploadToStorage = async (buffer: Buffer) => {
+  const uploadUrl = await convex.mutation(api.github.generateUploadUrl, {
+    internalKey: getInternalKey(),
+  });
+  const response = await fetch(uploadUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: new Uint8Array(buffer),
+  });
+  if (!response.ok) {
+    throw new Error(`Upload failed with status ${response.status}`);
+  }
+  const { storageId } = (await response.json()) as {
+    storageId: Id<"_storage">;
+  };
+  return storageId;
+};
+
+/** Repository bytes as a project file: inline text, or a stored blob. */
+export const toFileData = async (buffer: Buffer) =>
+  (await isStoredContent(buffer))
+    ? { storageId: await uploadToStorage(buffer) }
+    : { content: buffer.toString("utf-8") };
+
+/** A local file as a GitHub blob; returns the blob SHA. */
+export const createBlob = async (
+  octokit: Octokit,
+  target: RepoTarget,
+  file: { content?: string; storageUrl: string | null },
+) => {
+  const body = file.storageUrl
+    ? {
+        content: Buffer.from(
+          await (await fetch(file.storageUrl)).arrayBuffer(),
+        ).toString("base64"),
+        encoding: "base64",
+      }
+    : { content: file.content ?? "", encoding: "utf-8" };
+  const { data } = await octokit.rest.git.createBlob({ ...target, ...body });
+  return data.sha;
+};

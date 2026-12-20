@@ -1,0 +1,136 @@
+import "server-only";
+
+import { clerkClient } from "@clerk/nextjs/server";
+import { Octokit, RequestError } from "octokit";
+
+import { HttpError } from "@/lib/api/route";
+import { convex, getInternalKey } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import type { GithubRepoRef } from "@/features/projects/lib/github-url";
+
+export const CONNECT_GITHUB_MESSAGE =
+  "Connect your GitHub account to use source control.";
+
+/** The user's GitHub OAuth token from Clerk, if they connected GitHub. */
+export const getUserGithubToken = async (userId: string) => {
+  const client = await clerkClient();
+  const tokens = await client.users.getUserOauthAccessToken(userId, "github");
+  return tokens.data[0]?.token ?? null;
+};
+
+/**
+ * How a repository is read: with the user's own token, or with the server's
+ * GITHUB_TOKEN, which is only ever used for repos verified public.
+ */
+export type GithubReadAccess = "user" | "public";
+
+/** Asks GitHub anonymously, so private repos (404 without auth) never pass. */
+const isPublicRepo = async ({ owner, repo }: GithubRepoRef) => {
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" },
+  );
+  if (!response.ok) return false;
+  const data = (await response.json()) as { private?: boolean };
+  return data.private === false;
+};
+
+/** Decides how `userId` may read `ref`, or throws a 400. */
+export const resolveReadAccess = async (
+  userId: string,
+  ref: GithubRepoRef,
+): Promise<GithubReadAccess> => {
+  if (await getUserGithubToken(userId)) return "user";
+  if (!(await isPublicRepo(ref))) {
+    throw new HttpError(400, "Connect GitHub to use private repositories.");
+  }
+  if (!process.env.GITHUB_TOKEN) {
+    throw new HttpError(400, CONNECT_GITHUB_MESSAGE);
+  }
+  return "public";
+};
+
+/** An Octokit for an access mode decided by `resolveReadAccess`, or null without a token. */
+export const getOctokit = async (userId: string, access: GithubReadAccess) => {
+  const token =
+    access === "user"
+      ? await getUserGithubToken(userId)
+      : (process.env.GITHUB_TOKEN ?? null);
+  return token ? new Octokit({ auth: token }) : null;
+};
+
+/** An Octokit acting as the user (needed for every write), or a 400. */
+export const requireUserOctokit = async (userId: string) => {
+  const octokit = await getOctokit(userId, "user");
+  if (!octokit) throw new HttpError(400, CONNECT_GITHUB_MESSAGE);
+  return octokit;
+};
+
+export const isGithubStatus = (error: unknown, ...statuses: number[]) =>
+  error instanceof RequestError && statuses.includes(error.status);
+
+/** A message safe to show for a failed GitHub call, or null if it isn't one. */
+export const describeGithubError = (error: unknown) => {
+  if (!(error instanceof RequestError)) return null;
+  if (error.status === 401) {
+    return "GitHub rejected your sign-in. Reconnect GitHub in your account settings.";
+  }
+  if (error.status === 403) {
+    return /rate limit/i.test(error.message)
+      ? "GitHub's rate limit was reached. Try again in a few minutes."
+      : "GitHub denied access. Check that you can push to this repository.";
+  }
+  if (error.status === 404) {
+    return "GitHub couldn't find that repository or branch, or you don't have access.";
+  }
+  return `GitHub returned an error (${error.status}): ${error.message}`.slice(
+    0,
+    300,
+  );
+};
+
+/** Runs GitHub calls for a route, turning GitHub failures into readable 4xx errors. */
+export const withGithub = async <T>(run: () => Promise<T>): Promise<T> => {
+  try {
+    return await run();
+  } catch (error) {
+    const message = describeGithubError(error);
+    if (!message) throw error;
+    const status = error instanceof RequestError ? error.status : 502;
+    throw new HttpError(
+      status === 404 || status === 422 ? status : 400,
+      message,
+    );
+  }
+};
+
+/** Throws a 404 unless `userId` owns the project. */
+export const requireOwnedProject = async (
+  projectId: Id<"projects">,
+  userId: string,
+) => {
+  const project = await convex.query(api.github.getProject, {
+    internalKey: getInternalKey(),
+    projectId,
+  });
+  if (!project || project.ownerId !== userId) {
+    throw new HttpError(404, "Project not found");
+  }
+  return project;
+};
+
+export type GitLink = NonNullable<Doc<"projects">["git"]>;
+
+/** The owned project and its repository link, or a 404/400. */
+export const requireConnectedProject = async (
+  projectId: Id<"projects">,
+  userId: string,
+) => {
+  const project = await requireOwnedProject(projectId, userId);
+  if (!project.git) {
+    throw new HttpError(400, "Connect a GitHub repository first.");
+  }
+  return { project, git: project.git };
+};

@@ -13,6 +13,3 @@ export const getApiErrorMessage = (error: unknown, fallback: string) => {
   }
   return fallback;
 };
-
-export const getExportErrorMessage = (error: unknown) =>
-  getApiErrorMessage(error, "Unable to export. Please try again.");

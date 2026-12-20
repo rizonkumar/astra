@@ -38,10 +38,7 @@ export const gitBlobSha = async (content: string) => {
 };
 
 /** Every file (not folder) in a project, keyed by slash-separated path. */
-export const loadWorkingTree = async (
-  ctx: Ctx,
-  projectId: Id<"projects">,
-) => {
+export const loadWorkingTree = async (ctx: Ctx, projectId: Id<"projects">) => {
   const entries = await ctx.db
     .query("files")
     .withIndex("by_project", (q) => q.eq("projectId", projectId))

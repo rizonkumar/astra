@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { githubImportRequested } from "@/features/projects/inngest/events";
-import { resolveImportAccess } from "@/features/projects/lib/github";
 import { parseGithubUrl } from "@/features/projects/lib/github-url";
-import { inngest } from "@/inngest/client";
+import {
+  getOctokit,
+  resolveReadAccess,
+  withGithub,
+} from "@/features/source-control/server/github";
+import { startSync } from "@/features/source-control/server/start-sync";
 import {
   handleRoute,
   HttpError,
@@ -17,6 +20,10 @@ import { api } from "../../../../../convex/_generated/api";
 
 const bodySchema = z.object({ url: z.string().trim().min(1) });
 
+/**
+ * Dashboard "Import from GitHub": creates a project connected to the
+ * repository and pulls it in the background.
+ */
 export const POST = handleRoute("github/import", async (request: Request) => {
   const userId = await requireUserId();
   const { url } = await parseBody(request, bodySchema);
@@ -28,17 +35,36 @@ export const POST = handleRoute("github/import", async (request: Request) => {
       "Enter a GitHub repository URL like github.com/owner/repo",
     );
   }
-  const access = await resolveImportAccess(userId, ref);
-
-  const projectId = await convex.mutation(api.github.createImportProject, {
-    internalKey: getInternalKey(),
-    ownerId: userId,
-    name: ref.repo,
+  const access = await resolveReadAccess(userId, ref);
+  const octokit = await getOctokit(userId, access);
+  if (!octokit) throw new HttpError(400, "Connect GitHub to import.");
+  const repo = await withGithub(async () => {
+    const { data } = await octokit.rest.repos.get({
+      owner: ref.owner,
+      repo: ref.repo,
+    });
+    return data;
   });
 
-  await inngest.send(
-    githubImportRequested.create({ projectId, userId, access, ...ref }),
-  );
+  const internalKey = getInternalKey();
+  const projectId = await convex.mutation(api.github.createImportProject, {
+    internalKey,
+    ownerId: userId,
+    name: repo.name,
+  });
+  await convex.mutation(api.git.connect, {
+    internalKey,
+    projectId,
+    owner: repo.owner.login,
+    repo: repo.name,
+    branch: ref.branch ?? repo.default_branch,
+  });
+  await startSync({
+    projectId,
+    userId,
+    access,
+    operation: { kind: "pull", replace: false, importing: true },
+  });
 
   return NextResponse.json({ projectId });
 });

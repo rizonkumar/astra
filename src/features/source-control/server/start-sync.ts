@@ -1,0 +1,44 @@
+import "server-only";
+
+import { inngest } from "@/inngest/client";
+import { HttpError } from "@/lib/api/route";
+import { convex, getInternalKey } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { gitSyncRequested, type SyncOperation } from "./events";
+import type { GithubReadAccess } from "./github";
+
+/** Marks the project as syncing and queues the background job, or a 409. */
+export const startSync = async ({
+  projectId,
+  userId,
+  access = "user",
+  operation,
+}: {
+  projectId: Id<"projects">;
+  userId: string;
+  access?: GithubReadAccess;
+  operation: SyncOperation;
+}) => {
+  const started = await convex.mutation(api.git.startSync, {
+    internalKey: getInternalKey(),
+    projectId,
+    operation: operation.kind === "pull" ? "pull" : "push",
+  });
+  if (!started) {
+    throw new HttpError(409, "A push or pull is already running.");
+  }
+  try {
+    await inngest.send(
+      gitSyncRequested.create({ projectId, userId, access, operation }),
+    );
+  } catch (error) {
+    await convex.mutation(api.git.failSync, {
+      internalKey: getInternalKey(),
+      projectId,
+      error: "Couldn't start the sync. Try again.",
+    });
+    throw error;
+  }
+};
