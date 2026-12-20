@@ -2,6 +2,7 @@ import "server-only";
 
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { totalmem } from "node:os";
 
 import { DEFAULT_OLLAMA_BASE_URL, ollamaFetch } from "./providers";
 
@@ -193,23 +194,45 @@ export const parseParameterCount = (size?: string) => {
 /**
  * Defaults for a machine with only Ollama: the largest model that can call
  * tools for chat, and the smallest one of at least 2B parameters (fast, but
- * still useful) for autocomplete.
+ * still useful) for autocomplete. With `memoryBudget` (bytes; for an Ollama
+ * on this machine) models that wouldn't fit are skipped, since a model that
+ * swaps is slower than a smaller one that doesn't.
  */
-export const pickOllamaDefaults = (models: OllamaModel[]) => {
+export const pickOllamaDefaults = (
+  models: OllamaModel[],
+  memoryBudget?: number,
+) => {
+  const fits = (model: OllamaModel) =>
+    !memoryBudget || !model.sizeBytes || model.sizeBytes <= memoryBudget;
   const bySize = [...models].sort(
     (a, b) =>
       parseParameterCount(b.parameterSize) -
       parseParameterCount(a.parameterSize),
   );
+  const usable = bySize.filter(fits);
   const chat =
-    bySize.find((model) => model.capabilities?.includes("tools")) ??
-    bySize.find((model) => !model.capabilities);
+    usable.find((model) => model.capabilities?.includes("tools")) ??
+    usable.find((model) => !model.capabilities) ??
+    bySize.find((model) => model.capabilities?.includes("tools"));
   const completion =
-    [...bySize]
+    [...usable]
       .reverse()
       .find((model) => parseParameterCount(model.parameterSize) >= 2e9) ??
-    bySize[0];
+    usable[0] ??
+    bySize.at(-1);
   return { chat: chat?.id, completion: completion?.id };
+};
+
+/** Half of this machine's memory when `baseUrl` is an Ollama on this machine. */
+export const localOllamaMemoryBudget = (baseUrl: string) => {
+  try {
+    const host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, "");
+    return isPrivateName(host) || host === "127.0.0.1" || host === "::1"
+      ? totalmem() / 2
+      : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 /** Lists locally installed Ollama models. Never throws: failure means "not running". */

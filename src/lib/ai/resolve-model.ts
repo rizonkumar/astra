@@ -18,6 +18,7 @@ import {
 } from "./model-ref";
 import {
   discoverOllama,
+  localOllamaMemoryBudget,
   ollamaModelSupportsTools,
   pickOllamaDefaults,
   resolveOllamaBaseUrl,
@@ -102,7 +103,10 @@ export const resolveDefaultModelRefs = async (
   const status =
     ollama ?? (await discoverOllamaCached(settings?.ollamaBaseUrl));
   if (status.status !== "running") return defaults;
-  const picked = pickOllamaDefaults(status.models);
+  const picked = pickOllamaDefaults(
+    status.models,
+    localOllamaMemoryBudget(status.baseUrl),
+  );
   const local = (purpose: ModelPurpose, modelId?: string) =>
     getDefaultModelOverride(purpose) ??
     (modelId ? formatModelRef("ollama", modelId) : defaults[purpose]);

@@ -34,7 +34,7 @@ export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
  */
 const OLLAMA_NUM_CTX = (() => {
   const value = Number(process.env.OLLAMA_NUM_CTX);
-  return Number.isInteger(value) && value >= 2048 ? value : 32_768;
+  return Number.isInteger(value) && value >= 2048 ? value : 16_384;
 })();
 
 /**
