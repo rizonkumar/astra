@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { ArrowUpRightIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -13,7 +12,6 @@ import {
 } from "@/components/ui/sheet";
 import { Composer } from "@/features/conversations/components/composer";
 import { ThreadTimeline } from "@/features/conversations/components/thread-timeline";
-import { STARTER_PROMPTS } from "@/features/conversations/constants";
 import {
   useConversation,
   useThreadMessages,
@@ -30,43 +28,7 @@ import { useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
 import { AgentTerminal } from "./agent-terminal";
 import { ChangesPanel } from "./changes-panel";
-
-const NewThreadState = ({
-  projectName,
-  onPick,
-}: {
-  projectName: string | undefined;
-  onPick: (prompt: string) => void;
-}) => (
-  <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end gap-5 px-4 py-8 sm:px-6">
-    <div className="flex flex-col gap-2">
-      <h1 className="font-display text-[27px] font-semibold tracking-[-0.02em]">
-        What should we build{projectName ? ` in ${projectName}` : ""}?
-      </h1>
-      <p className="text-muted-foreground text-[15px] leading-relaxed">
-        Describe a feature, a fix, or a question. Agent mode plans and edits
-        files; Ask mode only reads. Every change lands in Changes for review.
-      </p>
-    </div>
-    <ul className="grid gap-1.5 sm:grid-cols-2" aria-label="Starter prompts">
-      {STARTER_PROMPTS.map((prompt) => (
-        <li key={prompt}>
-          <button
-            type="button"
-            onClick={() => onPick(prompt)}
-            className="border-border text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring group flex min-h-10 w-full items-center justify-between gap-2 rounded-sm border px-3 py-2 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <span>{prompt}</span>
-            <ArrowUpRightIcon
-              aria-hidden
-              className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
-            />
-          </button>
-        </li>
-      ))}
-    </ul>
-  </div>
-);
+import { NewThreadState } from "./new-thread-state";
 
 /**
  * The Agent layout for one project: thread timeline with a sticky composer,
@@ -165,7 +127,7 @@ export const AgentWorkspace = ({
             }
             emptyState={
               <NewThreadState
-                projectName={project?.name}
+                project={project}
                 onPick={(prompt) =>
                   void actions.send({
                     text: prompt,

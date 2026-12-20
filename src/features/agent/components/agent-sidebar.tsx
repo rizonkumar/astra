@@ -3,8 +3,6 @@
 import { usePaginatedQuery, useQuery } from "convex/react";
 import {
   ChevronRightIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
   FolderIcon,
   PanelLeftCloseIcon,
   PlusIcon,
@@ -15,9 +13,8 @@ import { useState } from "react";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 import {
   Tooltip,
   TooltipContent,
@@ -44,24 +41,29 @@ const STATUS_TEXT: Record<NonNullable<ThreadSummary["status"]>, string> = {
   cancelled: "Stopped",
 };
 
-const ThreadStatus = ({ status }: { status: ThreadSummary["status"] }) => {
-  if (!status) return null;
-  return (
-    <span className="flex size-3.5 shrink-0 items-center justify-center">
-      {status === "processing" ? (
-        <Spinner aria-hidden className="text-ai size-3" />
-      ) : status === "failed" ? (
-        <CircleAlertIcon aria-hidden className="text-destructive size-3.5" />
-      ) : status === "completed" ? (
-        <CircleCheckIcon
-          aria-hidden
-          className="text-muted-foreground/70 size-3.5"
-        />
-      ) : null}
-      <span className="sr-only">{STATUS_TEXT[status]}</span>
-    </span>
-  );
+const DOT: Record<NonNullable<ThreadSummary["status"]>, string> = {
+  processing: "bg-ai motion-safe:animate-pulse",
+  completed: "bg-faint-foreground/70",
+  failed: "bg-destructive",
+  cancelled: "border-faint-foreground border bg-transparent",
 };
+
+/** Status dot under the folder icon: running (tide), done, failed, stopped. */
+const ThreadStatus = ({ status }: { status: ThreadSummary["status"] }) => (
+  <span
+    className="flex size-3.5 shrink-0 items-center justify-center"
+    title={status ? STATUS_TEXT[status] : undefined}
+  >
+    <span
+      aria-hidden
+      className={cn(
+        "size-1.5 rounded-full",
+        status ? DOT[status] : "bg-faint-foreground/40",
+      )}
+    />
+    {status && <span className="sr-only">{STATUS_TEXT[status]}</span>}
+  </span>
+);
 
 const ThreadRow = ({
   thread,
@@ -82,22 +84,22 @@ const ThreadRow = ({
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
-        "hover:bg-muted focus-visible:outline-ring flex h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-7 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10",
+        "hover:bg-muted focus-visible:outline-ring flex h-7 min-w-0 items-center gap-1.5 rounded-sm pr-2 pl-[26px] text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10",
         active
           ? "bg-muted text-foreground keel-left"
           : "text-muted-foreground hover:text-foreground",
       )}
     >
+      <ThreadStatus status={thread.status} />
       <span className="min-w-0 flex-1 truncate">
         {thread.title}
         {showProject && (
-          <span className="text-muted-foreground/80"> · {showProject}</span>
+          <span className="text-faint-foreground"> · {showProject}</span>
         )}
       </span>
-      <ThreadStatus status={thread.status} />
       <time
         dateTime={new Date(thread.updatedAt).toISOString()}
-        className="text-muted-foreground w-8 shrink-0 text-right font-mono text-[11px] tabular-nums"
+        className="text-faint-foreground w-8 shrink-0 text-right font-mono text-[11px] tabular-nums"
       >
         {shortRelativeTime(thread.updatedAt, now)}
       </time>
@@ -123,7 +125,7 @@ const ProjectThreads = ({
 
   if (status === "LoadingFirstPage") {
     return (
-      <div className="flex flex-col gap-1.5 py-1 pr-2 pl-7" aria-hidden>
+      <div className="flex flex-col gap-1.5 py-1.5 pr-2 pl-[46px]" aria-hidden>
         <Skeleton className="h-3 w-4/5" />
         <Skeleton className="h-3 w-3/5" />
       </div>
@@ -133,7 +135,7 @@ const ProjectThreads = ({
   return (
     <ul className="flex flex-col">
       {results.length === 0 && (
-        <li className="text-muted-foreground py-1 pl-7 text-xs">
+        <li className="text-faint-foreground flex h-7 items-center pl-[46px] text-xs">
           No threads yet
         </li>
       )}
@@ -152,7 +154,7 @@ const ProjectThreads = ({
             type="button"
             disabled={status === "LoadingMore"}
             onClick={() => loadMore(THREADS_PER_PROJECT * 2)}
-            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring h-7 w-full rounded-sm pl-7 text-left text-xs focus-visible:outline-2 pointer-coarse:h-10"
+            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring h-7 w-full rounded-sm pl-[46px] text-left text-xs focus-visible:outline-2 pointer-coarse:h-10"
           >
             {status === "LoadingMore" ? "Loading…" : "Show more"}
           </button>
@@ -353,7 +355,11 @@ export const AgentSidebar = ({
             <Link href={agentHref(newThreadProject)} onClick={onNavigate}>
               <PlusIcon />
               <span className="flex-1 text-left">New thread</span>
-              <Kbd className="hidden pointer-fine:inline-flex">⌘⇧O</Kbd>
+              <KbdGroup className="hidden pointer-fine:inline-flex">
+                <Kbd>⌘</Kbd>
+                <Kbd>⇧</Kbd>
+                <Kbd>O</Kbd>
+              </KbdGroup>
             </Link>
           </Button>
         ) : (

@@ -6,6 +6,7 @@ import {
   AtSignIcon,
   BookTextIcon,
   BotIcon,
+  GitBranchIcon,
   ImageIcon,
   MessageCircleQuestionIcon,
   SquareIcon,
@@ -22,7 +23,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import {
   onAskAgent,
@@ -339,6 +340,11 @@ export const Composer = ({
     }
   };
 
+  const project = useQuery(
+    api.projects.getById,
+    density === "roomy" ? { id: projectId } : "skip",
+  );
+
   const handleDrop = (event: DragEvent<HTMLFormElement>) => {
     if (!hasFiles(event)) return;
     event.preventDefault();
@@ -347,6 +353,7 @@ export const Composer = ({
   };
 
   const roomy = density === "roomy";
+  const branch = project?.git?.branch;
   const activeRule = rules?.[0];
   const hasChips =
     activeFile !== null || paths.length > 0 || snippets.length > 0;
@@ -355,7 +362,8 @@ export const Composer = ({
     <form
       className={cn(
         "border-input bg-muted/40 focus-within:border-ring focus-within:bg-background @container relative flex flex-col rounded-sm border transition-[border-color,background-color] duration-(--duration-fast)",
-        roomy && "rounded-lg",
+        roomy &&
+          "bg-card focus-within:bg-card border-border/70 rounded-lg shadow-[0_8px_24px_-16px_oklch(0_0_0/0.5)]",
         dragging && "border-ring bg-background",
       )}
       onSubmit={(event) => {
@@ -431,11 +439,27 @@ export const Composer = ({
         </div>
       )}
 
-      {hasChips && (
+      {(hasChips || roomy) && (
         <ul
           aria-label="Attached context"
-          className="flex flex-wrap gap-1 px-2 pt-2"
+          className={cn(
+            "flex flex-wrap items-center gap-1 px-2 pt-2",
+            roomy && "px-2.5 pt-2.5",
+          )}
         >
+          {roomy && (
+            <li>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={openMention}
+                className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-ring inline-flex h-6 items-center gap-1 rounded-sm border border-dashed px-1.5 text-[11px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-8"
+              >
+                <AtSignIcon aria-hidden className="size-3" />
+                Add context
+              </button>
+            </li>
+          )}
           {activeFile && (
             <li>
               <ContextChip
@@ -473,6 +497,17 @@ export const Composer = ({
               />
             </li>
           ))}
+          {roomy && branch && (
+            <li className="ml-auto">
+              <span
+                title={`Branch ${branch}`}
+                className="text-faint-foreground inline-flex h-6 items-center gap-1 font-mono text-[11px]"
+              >
+                <GitBranchIcon aria-hidden className="size-3" />
+                {branch}
+              </span>
+            </li>
+          )}
         </ul>
       )}
 
@@ -530,7 +565,9 @@ export const Composer = ({
         rows={roomy ? 3 : 2}
         className={cn(
           "resize-none border-0 bg-transparent px-3 pt-2.5 shadow-none hover:border-0 focus-visible:bg-transparent focus-visible:outline-none",
-          roomy ? "max-h-72 min-h-20 text-[14px]" : "max-h-52 min-h-14",
+          roomy
+            ? "max-h-72 min-h-24 px-3.5 pt-2 text-[15px] leading-relaxed"
+            : "max-h-52 min-h-14",
         )}
       />
       <div className="flex items-center gap-1 px-1.5 pb-1.5">
@@ -559,7 +596,7 @@ export const Composer = ({
           size="icon-sm"
           aria-label="Attach a file"
           title="Attach a file (@)"
-          className="@max-[26rem]:hidden"
+          className={cn("@max-[26rem]:hidden", roomy && "hidden")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={openMention}
         >
@@ -600,8 +637,14 @@ export const Composer = ({
           </Button>
         )}
         {roomy && (
-          <span className="text-muted-foreground hidden items-center gap-1 text-[11px] @min-[30rem]:pointer-fine:flex">
-            <Kbd>⌘L</Kbd>
+          <span className="text-faint-foreground hidden items-center gap-1 px-1 text-[11px] @min-[34rem]:pointer-fine:flex">
+            <Kbd>↵</Kbd>
+            send
+            <KbdGroup className="ml-1.5">
+              <Kbd>⇧</Kbd>
+              <Kbd>↵</Kbd>
+            </KbdGroup>
+            new line
           </span>
         )}
         {running && (

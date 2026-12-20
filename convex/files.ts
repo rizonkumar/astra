@@ -57,6 +57,41 @@ export const getFiles = query({
   },
 });
 
+const RECENT_FILES = 5;
+
+/** The most recently edited files with their paths, for the Agent overview. */
+export const recentFiles = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const entries = await ctx.db
+      .query("files")
+      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .collect();
+    const byId = new Map(entries.map((entry) => [entry._id, entry]));
+    return entries
+      .filter((entry) => entry.type === "file")
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, RECENT_FILES)
+      .map((file) => {
+        const names = [file.name];
+        let parentId = file.parentId;
+        while (parentId) {
+          const parent = byId.get(parentId);
+          if (!parent) break;
+          names.unshift(parent.name);
+          parentId = parent.parentId;
+        }
+        return {
+          _id: file._id,
+          name: file.name,
+          path: names.join("/"),
+          updatedAt: file.updatedAt,
+        };
+      });
+  },
+});
+
 export const getFile = query({
   args: { id: v.id("files") },
   handler: (ctx, args) => findAccessibleFile(ctx, args.id),

@@ -60,13 +60,14 @@ const ActivityItem = ({
           type="button"
           aria-label={label}
           className={cn(
-            "text-muted-foreground hover:text-foreground relative flex h-11 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-            isActive && "text-foreground",
+            "group/activity text-muted-foreground hover:text-foreground relative flex h-11 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 [&_svg]:stroke-[1.6]",
+            "hover:before:bg-muted/60 before:absolute before:inset-x-1.5 before:inset-y-1 before:-z-0 before:rounded-sm before:transition-colors before:duration-(--duration-fast)",
+            isActive && "text-foreground before:bg-muted",
             className,
           )}
           {...props}
         >
-          {children}
+          <span className="relative flex">{children}</span>
           {badge}
         </button>
       </TooltipTrigger>
@@ -134,7 +135,7 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
               className={cn(isActive && "keel-left")}
               badge={<Badge count={counts[value] ?? 0} />}
             >
-              <Icon className="size-[18px]" />
+              <Icon className="size-5" />
             </ActivityItem>
           );
         })}
@@ -150,9 +151,7 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
         onClick={() => setShowAgent(!showAgent)}
         badge={<Badge count={latestRun.changedCount} />}
       >
-        <BotIcon
-          className={cn("size-[18px]", latestRun.running && "text-ai")}
-        />
+        <BotIcon className={cn("size-5", latestRun.running && "text-ai")} />
       </ActivityItem>
       <div className="mt-auto">
         <ActivityItem
@@ -160,14 +159,14 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
           action="workbench.shortcuts"
           onClick={() => openOverlay("shortcuts")}
         >
-          <KeyboardIcon className="size-[18px]" />
+          <KeyboardIcon className="size-5" />
         </ActivityItem>
         <ActivityItem
           label="Settings"
           action="workbench.settings"
           onClick={() => openSettings()}
         >
-          <SettingsIcon className="size-[18px]" />
+          <SettingsIcon className="size-5" />
         </ActivityItem>
       </div>
     </nav>
