@@ -159,6 +159,12 @@ interface EditorStore {
     options?: GroupOptions,
   ) => void;
   closeAllTabs: (projectId: ProjectId, options?: GroupOptions) => void;
+  /** Closes the unpinned tabs after `fileId` in its group. */
+  closeTabsToRight: (
+    projectId: ProjectId,
+    fileId: FileId,
+    options?: GroupOptions,
+  ) => void;
   reopenClosedTab: (projectId: ProjectId) => void;
   /** Closes a deleted file everywhere and drops it from tab history. */
   forgetFile: (projectId: ProjectId, fileId: FileId) => void;
@@ -325,6 +331,32 @@ export const useEditorStore = create<EditorStore>()(
               openTabs: group.openTabs.filter(keep),
               activeTabId: fileId,
               previewTabId: group.previewTabId === fileId ? fileId : null,
+            };
+          }),
+
+        closeTabsToRight: (projectId, fileId, options) =>
+          updateGroup(projectId, options, (group) => {
+            const index = group.openTabs.indexOf(fileId);
+            if (index < 0) return group;
+            const closing = group.openTabs
+              .slice(index + 1)
+              .filter((id) => !group.pinnedTabs.includes(id));
+            if (closing.length === 0) return group;
+            rememberClosed(projectId, closing);
+            const openTabs = group.openTabs.filter(
+              (id) => !closing.includes(id),
+            );
+            return {
+              ...group,
+              openTabs,
+              activeTabId:
+                group.activeTabId && closing.includes(group.activeTabId)
+                  ? fileId
+                  : group.activeTabId,
+              previewTabId:
+                group.previewTabId && closing.includes(group.previewTabId)
+                  ? null
+                  : group.previewTabId,
             };
           }),
 

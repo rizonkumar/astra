@@ -46,6 +46,8 @@ interface TabProps {
   isFocusedActive: boolean;
   isPreview: boolean;
   isPinned: boolean;
+  /** The last tab in its group (nothing to close to the right). */
+  isLast: boolean;
   actions: GroupActions;
 }
 
@@ -68,6 +70,7 @@ const Tab = memo(function Tab({
   isFocusedActive,
   isPreview,
   isPinned,
+  isLast,
   actions,
 }: TabProps) {
   const file = useFile(fileId);
@@ -204,6 +207,12 @@ const Tab = memo(function Tab({
         <ContextMenuItem onSelect={() => actions.closeOtherTabs(fileId)}>
           Close others
         </ContextMenuItem>
+        <ContextMenuItem
+          disabled={isLast}
+          onSelect={() => actions.closeTabsToRight(fileId)}
+        >
+          Close to the right
+        </ContextMenuItem>
         <ContextMenuItem onSelect={actions.closeAllTabs}>
           Close all
         </ContextMenuItem>
@@ -234,6 +243,12 @@ const Tab = memo(function Tab({
           onSelect={() => path && void copyPath(path)}
         >
           Copy path
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!name}
+          onSelect={() => name && void copyPath(name)}
+        >
+          Copy file name
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => revealInExplorer(fileId)}>
           Reveal in explorer
@@ -336,7 +351,7 @@ export const EditorTabs = ({
           onScroll={(event) => measure(event.currentTarget)}
           className="flex h-full overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] hover:[scrollbar-width:thin]"
         >
-          {openTabs.map((fileId) => (
+          {openTabs.map((fileId, index) => (
             <Tab
               key={fileId}
               fileId={fileId}
@@ -344,6 +359,7 @@ export const EditorTabs = ({
               isFocusedActive={isFocused && activeTabId === fileId}
               isPreview={previewTabId === fileId}
               isPinned={pinnedTabs.includes(fileId)}
+              isLast={index === openTabs.length - 1}
               actions={actions}
             />
           ))}

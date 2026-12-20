@@ -7,7 +7,8 @@ import { useCallback, useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
-import { useFile } from "@/features/projects/hooks/use-files";
+import { FileTypeIcon } from "@/components/file-type-icon";
+import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
@@ -23,7 +24,11 @@ import {
 import { useFileSaver } from "../hooks/use-file-saver";
 import { hasPendingSaves } from "../lib/autosave";
 import { setFocusedEditorGroup } from "../lib/editor-bridge";
-import type { GroupIndex } from "../store/use-editor-store";
+import {
+  getFileHistory,
+  useEditorStore,
+  type GroupIndex,
+} from "../store/use-editor-store";
 import { BinaryFileView } from "./binary-file-view";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
@@ -41,8 +46,83 @@ const SHORTCUTS = (
 
 const GROUPS: GroupIndex[] = [0, 1];
 
-const NoFileOpen = () => (
-  <div className="flex size-full flex-col items-center justify-center gap-6 p-6 text-center">
+const MAX_RECENT = 6;
+
+/** One recent file: icon, name and its folder. */
+const RecentFile = ({
+  projectId,
+  group,
+  fileId,
+}: {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+  fileId: Id<"files">;
+}) => {
+  const path = useFilePath(fileId);
+  const { openFile } = useGroupActions(projectId, group);
+  if (path === undefined) return <Skeleton className="my-2 h-3 w-48" />;
+  if (path.length === 0) return null;
+  const name = path[path.length - 1].name;
+  const folder = path
+    .slice(0, -1)
+    .map((segment) => segment.name)
+    .join("/");
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => openFile(fileId, true)}
+        title={[folder, name].filter(Boolean).join("/")}
+        className="hover:bg-muted focus-visible:outline-ring flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
+      >
+        <FileTypeIcon fileName={name} className="size-4 shrink-0" />
+        <span className="shrink-0">{name}</span>
+        {folder && (
+          <span className="text-faint-foreground truncate font-mono text-[11px]">
+            {folder}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+};
+
+const RecentFiles = ({
+  projectId,
+  group,
+}: {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+}) => {
+  const recent = useEditorStore((store) =>
+    getFileHistory(store.recentFiles, projectId),
+  );
+  if (recent.length === 0) return null;
+  return (
+    <section aria-label="Recent files" className="w-full max-w-sm text-left">
+      <h3 className="label-micro mb-1.5 px-2">Recent files</h3>
+      <ul className="flex flex-col">
+        {recent.slice(0, MAX_RECENT).map((fileId) => (
+          <RecentFile
+            key={fileId}
+            projectId={projectId}
+            group={group}
+            fileId={fileId}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+const NoFileOpen = ({
+  projectId,
+  group,
+}: {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+}) => (
+  <div className="flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
     <div className="flex flex-col gap-1.5">
       <h2 className="font-display text-xl font-semibold tracking-tight">
         No file open
@@ -61,6 +141,7 @@ const NoFileOpen = () => (
         </div>
       ))}
     </dl>
+    <RecentFiles projectId={projectId} group={group} />
   </div>
 );
 
@@ -163,7 +244,7 @@ const EditorGroupView = ({
         {activeTabId ? (
           <ActiveFile key={activeTabId} group={group} fileId={activeTabId} />
         ) : (
-          <NoFileOpen />
+          <NoFileOpen projectId={projectId} group={group} />
         )}
       </div>
     </section>

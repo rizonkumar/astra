@@ -3,6 +3,7 @@
 import {
   BoxIcon,
   BracesIcon,
+  CheckIcon,
   ChevronRightIcon,
   HashIcon,
   type LucideIcon,
@@ -54,24 +55,77 @@ interface CrumbProps {
   group: GroupIndex;
 }
 
-/** A folder crumb: lists the folder's entries; files open, folders reveal. */
+/** Entries next to a crumb: folders reveal in the explorer, files open. */
+const SiblingItems = ({
+  projectId,
+  group,
+  parentId,
+  currentId,
+  enabled,
+}: CrumbProps & {
+  parentId?: Id<"files">;
+  currentId: Id<"files">;
+  enabled: boolean;
+}) => {
+  const entries = useFolderContents({ projectId, parentId, enabled });
+  const { openFile } = useGroupActions(projectId, group);
+
+  if (entries === undefined) {
+    return (
+      <DropdownMenuLabel className="text-muted-foreground font-sans font-normal">
+        Loading…
+      </DropdownMenuLabel>
+    );
+  }
+  return entries.map((entry) => {
+    const isCurrent = entry._id === currentId;
+    return (
+      <DropdownMenuItem
+        key={entry._id}
+        aria-current={isCurrent || undefined}
+        className={cn(isCurrent && "bg-muted/60 text-foreground")}
+        onSelect={() =>
+          entry.type === "folder"
+            ? revealInExplorer(entry._id)
+            : openFile(entry._id)
+        }
+      >
+        {entry.type === "folder" ? (
+          <FolderTypeIcon folderName={entry.name} className="size-4" />
+        ) : (
+          <FileTypeIcon fileName={entry.name} className="size-4" />
+        )}
+        <span className="truncate" title={entry.name}>
+          {entry.name}
+        </span>
+        {isCurrent && (
+          <CheckIcon aria-hidden className="ml-auto size-3.5 stroke-[1.5]" />
+        )}
+      </DropdownMenuItem>
+    );
+  });
+};
+
+/** A folder crumb: lists its siblings (like VS Code); folders reveal, files open. */
 const FolderCrumb = ({
   projectId,
   group,
   folderId,
+  parentId,
   name,
-}: CrumbProps & { folderId: Id<"files">; name: string }) => {
+}: CrumbProps & {
+  folderId: Id<"files">;
+  parentId?: Id<"files">;
+  name: string;
+}) => {
   const [open, setOpen] = useState(false);
-  const entries = useFolderContents({
-    projectId,
-    parentId: folderId,
-    enabled: open,
-  });
-  const { openFile } = useGroupActions(projectId, group);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger className={cn(CRUMB, "shrink-0")}>
+      <DropdownMenuTrigger
+        title={name}
+        className={cn(CRUMB, "max-w-40 shrink-0")}
+      >
         <FolderTypeIcon folderName={name} className="size-3.5 shrink-0" />
         <span className="truncate">{name}</span>
       </DropdownMenuTrigger>
@@ -80,35 +134,30 @@ const FolderCrumb = ({
           Reveal in explorer
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {entries === undefined && (
-          <DropdownMenuLabel className="text-muted-foreground font-normal">
-            Loading…
-          </DropdownMenuLabel>
-        )}
-        {entries?.map((entry) => (
-          <DropdownMenuItem
-            key={entry._id}
-            onSelect={() =>
-              entry.type === "folder"
-                ? revealInExplorer(entry._id)
-                : openFile(entry._id)
-            }
-          >
-            {entry.type === "folder" ? (
-              <FolderTypeIcon folderName={entry.name} className="size-4" />
-            ) : (
-              <FileTypeIcon fileName={entry.name} className="size-4" />
-            )}
-            <span className="truncate">{entry.name}</span>
-          </DropdownMenuItem>
-        ))}
+        <SiblingItems
+          projectId={projectId}
+          group={group}
+          parentId={parentId}
+          currentId={folderId}
+          enabled={open}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 };
 
 /** The file crumb: an outline of the file's symbols from its syntax tree. */
-const FileCrumb = ({ group, name }: { group: GroupIndex; name: string }) => {
+const FileCrumb = ({
+  projectId,
+  group,
+  fileId,
+  parentId,
+  name,
+}: CrumbProps & {
+  fileId: Id<"files">;
+  parentId?: Id<"files">;
+  name: string;
+}) => {
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
 
   return (
@@ -149,12 +198,21 @@ const FileCrumb = ({ group, name }: { group: GroupIndex; name: string }) => {
             </DropdownMenuItem>
           );
         })}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="label-micro">Files</DropdownMenuLabel>
+        <SiblingItems
+          projectId={projectId}
+          group={group}
+          parentId={parentId}
+          currentId={fileId}
+          enabled={outline !== null}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 };
 
-/** Path of the file in `group`: folders list their entries, the file lists its symbols. */
+/** Path of the file in `group`: each crumb lists its siblings; the file also lists its symbols. */
 export const FileBreadcrumbs = ({
   projectId,
   group,
@@ -172,12 +230,19 @@ export const FileBreadcrumbs = ({
         return (
           <Fragment key={segment._id}>
             {isLast ? (
-              <FileCrumb group={group} name={segment.name} />
+              <FileCrumb
+                projectId={projectId}
+                group={group}
+                fileId={segment._id}
+                parentId={path[index - 1]?._id}
+                name={segment.name}
+              />
             ) : (
               <FolderCrumb
                 projectId={projectId}
                 group={group}
                 folderId={segment._id}
+                parentId={path[index - 1]?._id}
                 name={segment.name}
               />
             )}
