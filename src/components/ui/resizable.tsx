@@ -24,7 +24,7 @@ function ResizablePanel({
   return <ResizablePrimitive.Panel data-slot="resizable-panel" {...props} />;
 }
 
-/** 1px edge that turns into an ember keel while hovered or dragged. */
+/** 1px edge that turns into a keel while hovered or dragged. */
 function ResizableHandle({
   className,
   ...props

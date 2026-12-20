@@ -23,7 +23,7 @@ interface SegmentedControlProps<T extends string> {
 
 /**
  * Two-to-four way switch (radio group). The selected segment carries the
- * ember keel; arrow keys move between segments.
+ * keel; arrow keys move between segments.
  */
 export const SegmentedControl = <T extends string>({
   label,
