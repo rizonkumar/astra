@@ -74,7 +74,7 @@ const isPrivateName = (host: string) =>
  * True if `hostname` is, or currently resolves to, a private address. A name
  * that doesn't resolve is treated as private so it can't be swapped later.
  */
-const resolvesToPrivate = async (hostname: string) => {
+export const resolvesToPrivate = async (hostname: string) => {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (isPrivateName(host)) return true;
   if (isIP(host)) return isPrivateAddress(host);

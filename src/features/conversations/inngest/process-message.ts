@@ -21,10 +21,19 @@ import {
 } from "@/lib/ai";
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { convex, getInternalKey } from "@/lib/convex-server";
+import { toMcpToolSet } from "@/features/mcp/lib/toolset";
+import {
+  callMcpTool,
+  loadMcpTools,
+  recordMcpDenied,
+  requestMcpApproval,
+  type McpRunContext,
+} from "@/features/mcp/server/run";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { COMMAND_TIMEOUT_MS } from "../../../../convex/lib/commands";
+import { MCP_APPROVE } from "../../../../convex/lib/mcp";
 import {
   ASK_USER_TIMEOUT_MS,
   RUN_HEARTBEAT_MS,
@@ -429,8 +438,68 @@ export const processMessage = inngest.createFunction(
       return describeAnswers(shown.items, answered?.data.answers ?? null);
     };
 
-    const tools = context.supportsTools ? getToolDefinitions(mode) : undefined;
+    const mcpContext: McpRunContext = {
+      internalKey,
+      userId,
+      projectId,
+      conversationId,
+      messageId,
+      runId,
+    };
+    const builtInTools = context.supportsTools
+      ? getToolDefinitions(mode)
+      : undefined;
+    // The user's MCP servers add their tools; outside Agent mode only the
+    // ones the server marks read-only.
+    const mcpTools = builtInTools
+      ? await step.run("load-mcp-tools", () =>
+          loadMcpTools(mcpContext, {
+            readOnlyOnly: mode !== "agent",
+            builtInNames: Object.keys(builtInTools),
+          }),
+        )
+      : [];
+    const mcpByName = new Map(mcpTools.map((tool) => [tool.name, tool]));
+    const tools = builtInTools && {
+      ...builtInTools,
+      ...toMcpToolSet(mcpTools),
+    };
     const toolNames = Object.keys(tools ?? {});
+
+    /**
+     * An MCP call: when the server asks before running and the tool isn't
+     * read-only, show Approve / Deny and wait like askUser; then call it in
+     * its own step. Failures come back as tool errors, never thrown.
+     */
+    const runMcpTool = async (
+      stepId: string,
+      tool: NonNullable<ReturnType<typeof mcpByName.get>>,
+      input: unknown,
+    ) => {
+      if (tool.needsApproval) {
+        const shown = await step.run(`${stepId}-ask`, () =>
+          requestMcpApproval(mcpContext, tool, input),
+        );
+        if (shown) {
+          const answered = await step.waitForEvent(`${stepId}-wait`, {
+            event: questionsAnswered,
+            timeout: ASK_USER_TIMEOUT_MS,
+            if: `async.data.messageId == ${JSON.stringify(messageId)}`,
+          });
+          if (answered?.data.answers[0] !== MCP_APPROVE) {
+            return step.run(`${stepId}-skip`, () =>
+              recordMcpDenied(
+                mcpContext,
+                tool,
+                input,
+                answered ? "denied" : "timeout",
+              ),
+            );
+          }
+        }
+      }
+      return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
+    };
     const instructions =
       getSystemPrompt(mode) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
@@ -607,8 +676,10 @@ export const processMessage = inngest.createFunction(
         let broken = result.brokenCalls;
         for (const call of result.toolCalls) {
           const stepId = `tool-${turn}-${call.toolCallId}`;
-          const output =
-            call.toolName === RUN_COMMAND_TOOL && mode === "agent"
+          const mcpTool = mcpByName.get(call.toolName);
+          const output = mcpTool
+            ? await runMcpTool(stepId, mcpTool, call.input)
+            : call.toolName === RUN_COMMAND_TOOL && mode === "agent"
               ? await runCommand(stepId, call.input)
               : call.toolName === ASK_USER_TOOL
                 ? await askUser(stepId, call.input)
