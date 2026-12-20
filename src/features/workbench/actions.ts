@@ -272,6 +272,48 @@ const ACTION_LIST = [
     },
   },
   {
+    id: "view.togglePanel",
+    label: "Toggle panel",
+    category: "View",
+    keybinding: { key: "J", mod: true },
+    keywords: ["terminal", "output", "problems", "bottom"],
+    run: ({ isDesktop }) => {
+      const store = workspace();
+      if (!isDesktop && !store.showPanel) store.setMobilePane("preview");
+      store.setShowPanel(!store.showPanel);
+    },
+  },
+  {
+    id: "view.terminal",
+    label: "Show terminal",
+    category: "View",
+    keywords: ["shell", "jsh", "console", "command line"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("terminal");
+    },
+  },
+  {
+    id: "view.output",
+    label: "Show output",
+    category: "View",
+    keywords: ["logs", "dev server", "agent commands"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("output");
+    },
+  },
+  {
+    id: "view.problems",
+    label: "Show problems",
+    category: "View",
+    keywords: ["errors", "warnings", "diagnostics", "build"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("problems");
+    },
+  },
+  {
     id: "view.zen",
     label: "Toggle zen mode",
     category: "View",

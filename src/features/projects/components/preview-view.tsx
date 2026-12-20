@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Allotment } from "allotment";
 import { useQuery } from "convex/react";
 import {
   ExternalLinkIcon,
@@ -10,7 +9,6 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
-  EraserIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
@@ -33,7 +31,6 @@ import {
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
-import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
 import type {
@@ -43,7 +40,7 @@ import type {
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { cn } from "@/lib/utils";
 
-import "allotment/dist/style.css";
+import { useWorkspaceStore } from "./workspace/use-workspace-store";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -107,19 +104,6 @@ const FixWithAgentButton = ({
   </Button>
 );
 
-/** Shown in the terminal header while the agent's command runs here. */
-const AgentCommandIndicator = ({ command }: { command: string }) => (
-  <span
-    role="status"
-    className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]"
-  >
-    <Spinner className="text-ai size-3 shrink-0" />
-    <span className="truncate">
-      Agent is running <code className="text-ai font-mono">{command}</code>
-    </span>
-  </span>
-);
-
 interface PreviewViewProps {
   projectId: Id<"projects">;
   /** Whether the preview pane is visible. The container boots on first activation and keeps running when hidden. */
@@ -132,7 +116,9 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
   const isIsolated = useCrossOriginIsolated();
 
   const [activated, setActivated] = useState(active);
-  const [showTerminal, setShowTerminal] = useState(true);
+  const outputOpen = useWorkspaceStore(
+    (store) => store.showPanel && store.panelTab === "output",
+  );
   const [frameKey, setFrameKey] = useState(0);
 
   if (active && !activated) {
@@ -143,21 +129,14 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
     files?.some((file) => !file.parentId && file.name === "package.json") ??
     false;
 
-  const {
-    status,
-    previewUrl,
-    error,
-    agentCommand,
-    issue,
-    restart,
-    dismissIssue,
-    runtime,
-  } = useWebContainer({
-    projectId,
-    files,
-    settings: project?.settings,
-    enabled: activated && isIsolated && hasPackageJson && project !== undefined,
-  });
+  const { status, previewUrl, error, issue, restart, dismissIssue } =
+    useWebContainer({
+      projectId,
+      files,
+      settings: project?.settings,
+      enabled:
+        activated && isIsolated && hasPackageJson && project !== undefined,
+    });
 
   const isBusy =
     status === "booting" ||
@@ -218,7 +197,7 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
       <PreviewMessage
         icon={<Spinner />}
         title={STATUS_LABEL[status]}
-        description="The first run installs dependencies and can take a minute. Output streams to the terminal below."
+        description="The first run installs dependencies and can take a minute. Output streams to the Output panel (⌘J)."
       />
     );
   };
@@ -273,9 +252,13 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
           </div>
         )}
         <ToolbarButton
-          label={showTerminal ? "Hide terminal" : "Show terminal"}
-          aria-pressed={showTerminal}
-          onClick={() => setShowTerminal((value) => !value)}
+          label={outputOpen ? "Hide output" : "Show output"}
+          aria-pressed={outputOpen}
+          onClick={() => {
+            const store = useWorkspaceStore.getState();
+            if (outputOpen) store.setShowPanel(false);
+            else store.openPanel("output");
+          }}
         >
           <PanelBottomIcon strokeWidth={1.5} />
         </ToolbarButton>
@@ -286,39 +269,7 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
         />
       </div>
 
-      <div className="min-h-0 flex-1">
-        <Allotment vertical>
-          <Allotment.Pane minSize={120}>{renderBody()}</Allotment.Pane>
-          <Allotment.Pane
-            visible={showTerminal}
-            minSize={96}
-            preferredSize={200}
-            snap
-          >
-            <section
-              aria-label="Terminal"
-              className="flex h-full flex-col border-t"
-            >
-              <header className="bg-sidebar flex h-7 shrink-0 items-center gap-3 border-b pr-1 pl-3">
-                <span className="label-micro shrink-0">Terminal</span>
-                {agentCommand && (
-                  <AgentCommandIndicator command={agentCommand} />
-                )}
-                <div className="ml-auto flex shrink-0 items-center">
-                  <ToolbarButton
-                    label="Clear terminal"
-                    className="size-6"
-                    onClick={runtime.clearOutput}
-                  >
-                    <EraserIcon className="size-3.5" strokeWidth={1.5} />
-                  </ToolbarButton>
-                </div>
-              </header>
-              <PreviewTerminal source={runtime} />
-            </section>
-          </Allotment.Pane>
-        </Allotment>
-      </div>
+      <div className="min-h-0 flex-1">{renderBody()}</div>
     </div>
   );
 };

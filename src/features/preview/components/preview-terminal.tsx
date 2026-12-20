@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
+import { useTheme } from "next-themes";
 
 import "@xterm/xterm/css/xterm.css";
 
@@ -29,7 +30,7 @@ const createColorResolver = (element: HTMLElement) => {
   };
 };
 
-const themeFromTokens = (element: HTMLElement): ITheme => {
+export const themeFromTokens = (element: HTMLElement): ITheme => {
   const color = createColorResolver(element);
   return {
     background: color("--background"),
@@ -56,8 +57,29 @@ const themeFromTokens = (element: HTMLElement): ITheme => {
   };
 };
 
+/** Re-reads the color tokens when the app theme flips. */
+export const useTerminalTheme = (
+  terminalRef: { current: Terminal | null },
+  elementRef: { current: HTMLElement | null },
+) => {
+  const { resolvedTheme } = useTheme();
+  useEffect(() => {
+    const terminal = terminalRef.current;
+    const element = elementRef.current;
+    if (!terminal || !element) return;
+    // Tokens update on the next frame after next-themes swaps the class.
+    const frame = requestAnimationFrame(() => {
+      terminal.options.theme = themeFromTokens(element);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [resolvedTheme, terminalRef, elementRef]);
+};
+
+/** Read-only output of the project's runtime: install, dev server and agent commands. */
 export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<Terminal | null>(null);
+  useTerminalTheme(terminalRef, containerRef);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -76,6 +98,7 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(element);
+    terminalRef.current = terminal;
 
     const fit = () => {
       if (element.clientWidth > 0 && element.clientHeight > 0) fitAddon.fit();
@@ -93,6 +116,7 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
       detach();
       resizeObserver.disconnect();
       terminal.dispose();
+      terminalRef.current = null;
     };
   }, [source]);
 

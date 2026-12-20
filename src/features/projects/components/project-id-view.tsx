@@ -50,6 +50,18 @@ interface ProjectIdViewProps {
   projectId: Id<"projects">;
 }
 
+const BottomPanel = dynamic(
+  () => import("./panel/bottom-panel").then((module) => module.BottomPanel),
+  { ssr: false },
+);
+
+/** Keeps the Problems count current; loads with the WebContainer runtime. */
+const ProblemsTracker = dynamic(
+  () =>
+    import("./panel/problems-tracker").then((module) => module.ProblemsTracker),
+  { ssr: false },
+);
+
 const PreviewView = dynamic(
   () => import("./preview-view").then((module) => module.PreviewView),
   {
@@ -195,9 +207,14 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
     filesSize,
     mainView,
     zen,
+    showPanel,
+    panelSize,
+    panelMaximized,
     setShowAgent,
     setShowFiles,
     setPaneSizes,
+    setShowPanel,
+    setPanelSize,
   } = useWorkspaceStore(
     useShallow((store) => ({
       showAgent: store.showAgent,
@@ -206,9 +223,14 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
       filesSize: store.filesSize,
       mainView: store.mainView,
       zen: store.zen,
+      showPanel: store.showPanel,
+      panelSize: store.panelSize,
+      panelMaximized: store.panelMaximized,
       setShowAgent: store.setShowAgent,
       setShowFiles: store.setShowFiles,
       setPaneSizes: store.setPaneSizes,
+      setShowPanel: store.setShowPanel,
+      setPanelSize: store.setPanelSize,
     })),
   );
 
@@ -244,16 +266,46 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           <Allotment.Pane minSize={360}>
             <div className="flex size-full flex-col">
               <MainToolbar />
-              <div className="relative min-h-0 flex-1">
-                <Layer id="workspace-code" active={mainView === "code"}>
-                  <EditorPane projectId={projectId} />
-                </Layer>
-                <Layer id="workspace-preview" active={mainView === "preview"}>
-                  <DeferredPreview
-                    projectId={projectId}
-                    active={mainView === "preview"}
-                  />
-                </Layer>
+              <div className="min-h-0 flex-1">
+                <Allotment
+                  vertical
+                  proportionalLayout={false}
+                  onChange={([, panel]) => {
+                    if (showPanel && !panelMaximized && panel && panel > 0)
+                      setPanelSize(panel);
+                  }}
+                  onVisibleChange={(index, visible) => {
+                    if (index === 1 && !visible) setShowPanel(false);
+                  }}
+                >
+                  <Allotment.Pane
+                    minSize={120}
+                    visible={!(showPanel && panelMaximized && !zen)}
+                  >
+                    <div className="relative size-full">
+                      <Layer id="workspace-code" active={mainView === "code"}>
+                        <EditorPane projectId={projectId} />
+                      </Layer>
+                      <Layer
+                        id="workspace-preview"
+                        active={mainView === "preview"}
+                      >
+                        <DeferredPreview
+                          projectId={projectId}
+                          active={mainView === "preview"}
+                        />
+                      </Layer>
+                    </div>
+                  </Allotment.Pane>
+                  <Allotment.Pane
+                    visible={showPanel && !zen}
+                    snap
+                    minSize={120}
+                    preferredSize={panelSize}
+                  >
+                    {showPanel && <BottomPanel projectId={projectId} />}
+                  </Allotment.Pane>
+                </Allotment>
               </div>
             </div>
           </Allotment.Pane>
@@ -283,6 +335,8 @@ const MOBILE_PANES: { value: MobilePane; label: string; icon: LucideIcon }[] = [
 
 const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
   const mobilePane = useWorkspaceStore((store) => store.mobilePane);
+  const showPanel = useWorkspaceStore((store) => store.showPanel);
+  const panelMaximized = useWorkspaceStore((store) => store.panelMaximized);
   const setMobilePane = useWorkspaceStore((store) => store.setMobilePane);
   const openOverlay = useWorkbenchStore((store) => store.openOverlay);
   const { activeTabId } = useEditor(projectId);
@@ -330,10 +384,24 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
           <EditorPane projectId={projectId} />
         </Layer>
         <Layer id="mobile-preview" active={mobilePane === "preview"}>
-          <DeferredPreview
-            projectId={projectId}
-            active={mobilePane === "preview"}
-          />
+          <div className="flex size-full flex-col">
+            <div className="min-h-0 flex-1">
+              <DeferredPreview
+                projectId={projectId}
+                active={mobilePane === "preview"}
+              />
+            </div>
+            {showPanel && (
+              <div
+                className={cn(
+                  "shrink-0",
+                  panelMaximized ? "h-full" : "h-[45%]",
+                )}
+              >
+                <BottomPanel projectId={projectId} />
+              </div>
+            )}
+          </div>
         </Layer>
         <Layer id="mobile-agent" active={mobilePane === "agent"}>
           <ConversationSidebar projectId={projectId} />
@@ -386,6 +454,7 @@ export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
   return (
     <>
       <CommandRunner key={projectId} projectId={projectId} />
+      <ProblemsTracker key={`problems-${projectId}`} projectId={projectId} />
       <Workbench projectId={projectId} isDesktop={isDesktop} />
       {isDesktop ? (
         <DesktopWorkspace projectId={projectId} />
