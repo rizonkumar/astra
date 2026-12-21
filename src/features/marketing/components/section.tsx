@@ -13,7 +13,7 @@ export const H2 =
 
 interface ChapterProps {
   id: string;
-  /** Mono label on the keel rule, e.g. "Agent & Editor". */
+  /** Mono label above the heading, e.g. "Agent & Editor". */
   label: string;
   title: React.ReactNode;
   /** At most two sentences. */
@@ -25,7 +25,7 @@ interface ChapterProps {
 }
 
 /**
- * One chapter, one idea: a keel rule with its label, a large heading, a line
+ * One chapter, one idea: a mono label, a large heading, a line
  * or two, then one large picture.
  */
 export const Chapter = ({
@@ -43,11 +43,7 @@ export const Chapter = ({
     className={cn("scroll-mt-14 py-20 md:py-28 lg:py-32", className)}
   >
     <div className={WRAP}>
-      <div className="relative border-t pt-5">
-        <span
-          aria-hidden
-          className="bg-primary absolute -top-px left-0 h-0.5 w-8"
-        />
+      <div className="border-t pt-5">
         <p className="label-micro">{label}</p>
       </div>
       <div className="mt-8 grid gap-6 md:mt-10 lg:grid-cols-12 lg:gap-x-6">

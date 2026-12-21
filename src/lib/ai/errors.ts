@@ -4,7 +4,11 @@ import { APICallError, RetryError } from "ai";
 
 import { HttpError } from "@/lib/api/route";
 
-import { PROVIDER_CATALOG, type ProviderId } from "./model-ref";
+import {
+  NO_TOOLS_MESSAGE,
+  PROVIDER_CATALOG,
+  type ProviderId,
+} from "./model-ref";
 
 /**
  * The user's AI setup can't serve the request (no key, unknown model, Ollama
@@ -51,10 +55,18 @@ export const describeAiError = (
 
   if (APICallError.isInstance(cause)) {
     const status = cause.statusCode;
+    // Ollama: "registry.ollama.ai/library/phi3:latest does not support tools".
+    if (
+      /does not support tools/i.test(
+        `${cause.message} ${cause.responseBody ?? ""}`,
+      )
+    ) {
+      return { status: 400, message: NO_TOOLS_MESSAGE };
+    }
     if (status === 401 || status === 403) {
       return {
         status: 400,
-        message: `${label} rejected the API key. Update it in Settings → Models.`,
+        message: `${label} rejected the API key. Update it in Settings → Providers.`,
       };
     }
     if (status === 429) {

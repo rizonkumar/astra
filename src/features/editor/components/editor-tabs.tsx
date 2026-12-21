@@ -5,9 +5,11 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type WheelEvent,
 } from "react";
 import { toast } from "sonner";
@@ -22,12 +24,15 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  useEditorBranchPath,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction } from "@/features/workbench/actions";
-import { formatKeybinding } from "@/features/workbench/keybindings";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { revealInExplorer } from "@/features/workbench/lib/workspace";
-import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -38,14 +43,17 @@ import {
   type GroupActions,
 } from "../hooks/use-editor";
 import type { GroupIndex } from "../store/use-editor-store";
+import { EditorMoreMenu } from "./editor-more-menu";
 
 interface TabProps {
   fileId: Id<"files">;
   isActive: boolean;
-  /** Active tab of the focused group: the one that carries the keel. */
-  hasKeel: boolean;
+  /** Active tab of the focused group: full-strength text; elsewhere it dims. */
+  isFocusedActive: boolean;
   isPreview: boolean;
   isPinned: boolean;
+  /** The last tab in its group (nothing to close to the right). */
+  isLast: boolean;
   actions: GroupActions;
 }
 
@@ -56,18 +64,16 @@ const copyPath = (path: string) =>
   );
 
 /** "⌘\" style label for a registry action. */
-const useShortcut = (id: Parameters<typeof getAction>[0]) => {
-  const apple = useModifierKey() === "⌘";
-  const { keybinding } = getAction(id);
-  return keybinding && formatKeybinding(keybinding, apple);
-};
+const useShortcut = (id: Parameters<typeof getAction>[0]) =>
+  useShortcutText(id);
 
 const Tab = memo(function Tab({
   fileId,
   isActive,
-  hasKeel,
+  isFocusedActive,
   isPreview,
   isPinned,
+  isLast,
   actions,
 }: TabProps) {
   const file = useFile(fileId);
@@ -135,8 +141,9 @@ const Tab = memo(function Tab({
           className={cn(
             "group text-muted-foreground hover:text-foreground relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r pr-1 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
             isPinned ? "max-w-40 pl-2.5" : "max-w-56 pl-3",
-            isActive && "bg-background text-foreground",
-            hasKeel && "keel-top",
+            isActive && "bg-background",
+            isActive &&
+              (isFocusedActive ? "text-foreground" : "text-foreground/70"),
           )}
         >
           {name === undefined ? (
@@ -203,6 +210,12 @@ const Tab = memo(function Tab({
         <ContextMenuItem onSelect={() => actions.closeOtherTabs(fileId)}>
           Close others
         </ContextMenuItem>
+        <ContextMenuItem
+          disabled={isLast}
+          onSelect={() => actions.closeTabsToRight(fileId)}
+        >
+          Close to the right
+        </ContextMenuItem>
         <ContextMenuItem onSelect={actions.closeAllTabs}>
           Close all
         </ContextMenuItem>
@@ -233,6 +246,12 @@ const Tab = memo(function Tab({
           onSelect={() => path && void copyPath(path)}
         >
           Copy path
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!name}
+          onSelect={() => name && void copyPath(name)}
+        >
+          Copy file name
         </ContextMenuItem>
         <ContextMenuItem onSelect={() => revealInExplorer(fileId)}>
           Reveal in explorer
@@ -279,6 +298,8 @@ interface EditorTabsProps {
   group: GroupIndex;
   groupCount: number;
   canSplit: boolean;
+  /** Workspace controls (Code/Preview, zen, agent) at the bar's right end. */
+  trailing?: ReactNode;
 }
 
 export const EditorTabs = ({
@@ -286,10 +307,28 @@ export const EditorTabs = ({
   group,
   groupCount,
   canSplit,
+  trailing,
 }: EditorTabsProps) => {
   const { openTabs, activeTabId, previewTabId, pinnedTabs, isFocused } =
     useEditorGroup(projectId, group);
-  const actions = useGroupActions(projectId, group);
+  const groupActions = useGroupActions(projectId, group);
+  // A branch-only file open by path covers the first group's active tab:
+  // no tab shows as selected, and picking one puts the tabs back in view.
+  const branchPathOpen = useEditorBranchPath(projectId) !== null && group === 0;
+  const actions = useMemo(
+    () =>
+      branchPathOpen
+        ? {
+            ...groupActions,
+            setActiveTab: (fileId: Id<"files">) => {
+              useEditorBranchStore.getState().openPath(projectId, null);
+              groupActions.setActiveTab(fileId);
+            },
+          }
+        : groupActions,
+    [branchPathOpen, groupActions, projectId],
+  );
+  const shownTabId = branchPathOpen ? null : activeTabId;
   const { edges, ref, measure } = useOverflowEdges();
   const splitShortcut = useShortcut("editor.split");
 
@@ -315,12 +354,16 @@ export const EditorTabs = ({
     event.currentTarget.scrollLeft += event.deltaY;
   };
 
-  if (openTabs.length === 0) return null;
+  if (openTabs.length === 0 && !trailing) return null;
 
   const isLast = group === groupCount - 1;
+  const showSplit = canSplit && isLast && openTabs.length > 0;
+  const showMore = openTabs.length > 0;
 
   return (
-    <div className="bg-sidebar flex h-9 shrink-0 border-b">
+    // The bar's bottom hairline is an inset shadow, so the active tab's
+    // editor-coloured fill covers it and the tab runs into the editor.
+    <div className="bg-sidebar flex h-9 shrink-0 shadow-[inset_0_-1px_0_var(--border)]">
       <div className="relative min-w-0 flex-1">
         <div
           ref={ref}
@@ -333,14 +376,15 @@ export const EditorTabs = ({
           onScroll={(event) => measure(event.currentTarget)}
           className="flex h-full overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] hover:[scrollbar-width:thin]"
         >
-          {openTabs.map((fileId) => (
+          {openTabs.map((fileId, index) => (
             <Tab
               key={fileId}
               fileId={fileId}
-              isActive={activeTabId === fileId}
-              hasKeel={isFocused && activeTabId === fileId}
+              isActive={shownTabId === fileId}
+              isFocusedActive={isFocused && shownTabId === fileId}
               isPreview={previewTabId === fileId}
               isPinned={pinnedTabs.includes(fileId)}
+              isLast={index === openTabs.length - 1}
               actions={actions}
             />
           ))}
@@ -356,21 +400,27 @@ export const EditorTabs = ({
           className="tab-fade tab-fade-end"
         />
       </div>
-      {canSplit && isLast && (
-        <div className="flex shrink-0 items-center gap-0.5 border-l px-1">
-          {groupCount > 1 ? (
-            <IconButton label="Close split" onClick={actions.joinGroups}>
-              <XIcon />
-            </IconButton>
-          ) : (
-            <IconButton
-              label="Split editor right"
-              shortcut={splitShortcut}
-              onClick={actions.splitEditor}
-            >
-              <Columns2Icon />
-            </IconButton>
+      {(showSplit || showMore || trailing) && (
+        <div className="flex shrink-0 items-center gap-0.5 px-1">
+          {showMore && <EditorMoreMenu onCloseAll={actions.closeAllTabs} />}
+          {showSplit &&
+            (groupCount > 1 ? (
+              <IconButton label="Close split" onClick={actions.joinGroups}>
+                <XIcon />
+              </IconButton>
+            ) : (
+              <IconButton
+                label="Split editor right"
+                shortcut={splitShortcut}
+                onClick={actions.splitEditor}
+              >
+                <Columns2Icon />
+              </IconButton>
+            ))}
+          {(showSplit || showMore) && trailing && (
+            <span aria-hidden className="bg-border mx-1 h-4 w-px" />
           )}
+          {trailing}
         </div>
       )}
     </div>

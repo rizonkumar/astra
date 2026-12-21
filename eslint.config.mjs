@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "convex/_generated/**",
+    // Browser-automation scratch files (also gitignored).
+    ".playwright-mcp/**",
   ]),
 ]);
 

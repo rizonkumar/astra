@@ -5,7 +5,7 @@
  *   npm run dev:auth-setup            (add --rotate to make a new keypair)
  *
  * - Generates an RS256 keypair for the local sign-in and writes
- *   FLINT_DEV_AUTH=1, NEXT_PUBLIC_FLINT_DEV_AUTH=1 and
+ *   FLINT_DEV_AUTH=1, NEXT_PUBLIC_FLINT_DEV_AUTH=1, INNGEST_DEV=1 and
  *   FLINT_DEV_AUTH_PRIVATE_KEY to .env.local (other lines are kept).
  * - Fills FLINT_ENCRYPTION_KEY and FLINT_CONVEX_INTERNAL_KEY if missing.
  * - Sets FLINT_DEV_AUTH_JWKS (public key as a data: URI) and
@@ -165,6 +165,8 @@ if (!internalKey)
 const updates = {
   FLINT_DEV_AUTH: "1",
   NEXT_PUBLIC_FLINT_DEV_AUTH: "1",
+  // Lets the app talk to the local Inngest dev server without signing keys.
+  INNGEST_DEV: "1",
   FLINT_DEV_AUTH_PRIVATE_KEY: `"${privatePem.trim().replace(/\n/g, "\\n")}"`,
 };
 if (env.get("FLINT_CONVEX_INTERNAL_KEY") !== internalKey) {

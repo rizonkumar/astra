@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { StatusScreen } from "@/components/status-screen";
 import { Button } from "@/components/ui/button";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 const NotFound = () => (
   <StatusScreen
@@ -10,7 +11,7 @@ const NotFound = () => (
     description="This page or project doesn't exist, or it isn't shared with you."
   >
     <Button asChild>
-      <Link href="/">Back to projects</Link>
+      <Link href={DASHBOARD_HREF}>Back to projects</Link>
     </Button>
   </StatusScreen>
 );

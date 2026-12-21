@@ -2,7 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { FilePlus2Icon, SparklesIcon } from "lucide-react";
+import {
+  FilePlus2Icon,
+  FolderOpenIcon,
+  PaletteIcon,
+  SparklesIcon,
+  ToggleLeftIcon,
+} from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 
 import {
@@ -16,6 +22,12 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { withoutAiWhenOff } from "@/features/editor/lib/ai-features";
+import {
+  setAiFeatures,
+  useAiFeatures,
+} from "@/features/editor/store/use-editor-preferences";
+import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
 import { useProjects } from "../hooks/use-projects";
@@ -25,6 +37,7 @@ export interface DashboardActions {
   onNewProject: () => void;
   onGenerate: () => void;
   onImport: () => void;
+  onOpenLocal: () => void;
 }
 
 interface ProjectsCommandDialogProps extends DashboardActions {
@@ -38,37 +51,62 @@ export const ProjectsCommandDialog = ({
   onNewProject,
   onGenerate,
   onImport,
+  onOpenLocal,
 }: ProjectsCommandDialogProps) => {
   const router = useRouter();
   const projects = useProjects();
   const modifier = useModifierKey();
   const projectHref = useProjectHref();
+  const aiFeatures = useAiFeatures();
 
   const run = (action: () => void) => {
     onOpenChange(false);
     action();
   };
 
-  const actions = [
-    {
-      label: "New project…",
-      icon: FilePlus2Icon,
-      keys: `${modifier} J`,
-      action: onNewProject,
-    },
-    {
-      label: "Generate from prompt",
-      icon: SparklesIcon,
-      keys: `${modifier} ⇧ J`,
-      action: onGenerate,
-    },
-    {
-      label: "Import from GitHub",
-      icon: FaGithub,
-      keys: `${modifier} I`,
-      action: onImport,
-    },
-  ];
+  const actions = withoutAiWhenOff(
+    [
+      {
+        label: "New project…",
+        icon: FilePlus2Icon,
+        keys: `${modifier} J`,
+        action: onNewProject,
+      },
+      {
+        label: "Generate from prompt",
+        icon: SparklesIcon,
+        keys: `${modifier} ⇧ J`,
+        action: onGenerate,
+        ai: true,
+      },
+      {
+        label: "Import from GitHub",
+        icon: FaGithub,
+        keys: `${modifier} I`,
+        action: onImport,
+      },
+      {
+        label: "Open local folder",
+        icon: FolderOpenIcon,
+        keys: `${modifier} ⇧ I`,
+        action: onOpenLocal,
+      },
+      {
+        label: "Preferences: Color Theme",
+        icon: PaletteIcon,
+        keys: "",
+        action: openThemePicker,
+      },
+      {
+        label: aiFeatures ? "Turn off AI features" : "Turn on AI features",
+        icon: ToggleLeftIcon,
+        keys: "",
+        action: () => setAiFeatures(!aiFeatures),
+        keywords: ["ai", "disable", "copilot", "agent", "autocomplete"],
+      },
+    ],
+    aiFeatures,
+  );
 
   return (
     <CommandDialog
@@ -79,7 +117,7 @@ export const ProjectsCommandDialog = ({
     >
       <CommandInput placeholder="Search projects and actions…" />
       <CommandList>
-        <CommandEmpty>No matches.</CommandEmpty>
+        <CommandEmpty>No projects or actions match.</CommandEmpty>
         {projects && projects.length > 0 ? (
           <CommandGroup heading="Projects">
             {projects.map((project) => (
@@ -103,13 +141,20 @@ export const ProjectsCommandDialog = ({
         ) : null}
         <CommandSeparator />
         <CommandGroup heading="Actions">
-          {actions.map(({ label, icon: Icon, keys, action }) => (
-            <CommandItem key={label} value={label} onSelect={() => run(action)}>
+          {actions.map(({ label, icon: Icon, keys, action, keywords }) => (
+            <CommandItem
+              key={label}
+              value={label}
+              keywords={keywords}
+              onSelect={() => run(action)}
+            >
               <Icon className="text-muted-foreground size-4" />
               {label}
-              <CommandShortcut className="hidden pointer-fine:inline">
-                {keys}
-              </CommandShortcut>
+              {keys && (
+                <CommandShortcut className="hidden pointer-fine:inline">
+                  {keys}
+                </CommandShortcut>
+              )}
             </CommandItem>
           ))}
         </CommandGroup>

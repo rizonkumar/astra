@@ -3,15 +3,8 @@
 import { DownloadIcon, FileQuestionIcon } from "lucide-react";
 import Image from "next/image";
 
+import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFileUrl } from "@/features/projects/hooks/use-files";
 
@@ -60,27 +53,23 @@ export const BinaryFileView = ({ file }: { file: Doc<"files"> }) => {
   }
 
   return (
-    <Empty className="size-full">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FileQuestionIcon />
-        </EmptyMedia>
-        <EmptyTitle className="font-display">Binary file</EmptyTitle>
-        <EmptyDescription>
-          {file.name} can&apos;t be shown as text. Download it to open it
-          locally.
-        </EmptyDescription>
-      </EmptyHeader>
-      {url && (
-        <EmptyContent>
+    <EmptyState
+      icon={FileQuestionIcon}
+      title="Binary file"
+      className="size-full"
+      action={
+        url && (
           <Button variant="outline" size="sm" asChild>
             <a href={url} download={file.name} target="_blank" rel="noreferrer">
               <DownloadIcon />
               Download
             </a>
           </Button>
-        </EmptyContent>
-      )}
-    </Empty>
+        )
+      }
+    >
+      <span className="font-mono text-xs break-all">{file.name}</span>{" "}
+      can&apos;t be shown as text. Download it to open it on your computer.
+    </EmptyState>
   );
 };

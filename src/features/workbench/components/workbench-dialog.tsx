@@ -16,17 +16,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
 import { cn } from "@/lib/utils";
 
 import {
+  takeOverlayReturnFocus,
   useWorkbenchStore,
   type WorkbenchOverlay,
 } from "../store/use-workbench-store";
 
 interface CloseOptions {
   /**
-   * `then` moves focus itself (e.g. into the editor): run it right away and
-   * don't hand focus back to where it was before the overlay opened.
+   * `then` moves focus itself (e.g. into the editor): never hand focus back
+   * to where it was before the overlay opened.
    */
   movesFocus?: boolean;
 }
@@ -63,15 +65,18 @@ export const WorkbenchDialog = ({
 }: WorkbenchDialogProps) => {
   const open = useWorkbenchStore((store) => store.overlay === overlay);
   const closeOverlay = useWorkbenchStore((store) => store.closeOverlay);
-  const pending = useRef<{ then?: () => void; movesFocus: boolean } | null>(
-    null,
-  );
+  const contentRef = useRef<HTMLDivElement>(null);
+  // How the last close asked to treat focus once the dialog has gone.
+  const pending = useRef<{ movesFocus: boolean } | null>(null);
 
   const close = useCallback<CloseOverlay>(
     (then, { movesFocus = false } = {}) => {
-      pending.current = { then: movesFocus ? undefined : then, movesFocus };
+      pending.current = then ? { movesFocus } : null;
       closeOverlay();
-      if (movesFocus && then) requestAnimationFrame(then);
+      // Run once the close has rendered, not after the exit animation: an
+      // animation that ends late (or never, when the page isn't painting)
+      // must not hold up or swallow the command.
+      if (then) setTimeout(then, 0);
     },
     [closeOverlay],
   );
@@ -81,13 +86,31 @@ export const WorkbenchDialog = ({
       <DialogContent
         showCloseButton={false}
         className={cn(SHEET_CLASSES, className)}
+        ref={contentRef}
         onCloseAutoFocus={(event) => {
+          event.preventDefault();
           const request = pending.current;
           pending.current = null;
-          if (request?.movesFocus) event.preventDefault();
-          // Run after focus returns to where it was, so actions that move
-          // focus (e.g. into the agent composer) keep it.
-          else if (request?.then) setTimeout(request.then, 0);
+          // Another overlay took over (quick open to palette): it returns
+          // focus when it closes.
+          if (useWorkbenchStore.getState().overlay !== null) return;
+          // Radix only returns focus to a DialogTrigger, and these dialogs
+          // open from shortcuts, so hand it back to what had it before.
+          const target = takeOverlayReturnFocus();
+          if (request?.movesFocus) return;
+          // Keep focus where a command put it (the editor, the agent
+          // composer); otherwise hand it back to where it was.
+          const active = document.activeElement;
+          const moved =
+            !!active &&
+            active !== document.body &&
+            !contentRef.current?.contains(active);
+          if (moved || !target) return;
+          if (target.isConnected) target.focus({ preventScroll: true });
+          // The editor was rebuilt while the dialog was open: focus the one
+          // that replaced it.
+          else if (target.classList.contains("cm-content"))
+            getActiveEditorView()?.focus();
         }}
       >
         <DialogHeader className="sr-only">

@@ -1,0 +1,108 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import { ConvexHttpClient } from "convex/browser";
+
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+
+/**
+ * Shared setup for the specs. They run against the local, no-login mode
+ * (FLINT_DEV_AUTH): the app's dev token route signs a Convex JWT for the
+ * local user, so specs can seed and clean up data straight through Convex
+ * instead of clicking through setup every time.
+ */
+
+const CONVEX_URL =
+  process.env.E2E_CONVEX_URL ??
+  process.env.NEXT_PUBLIC_CONVEX_URL ??
+  "http://127.0.0.1:3210";
+
+/** Every project a spec creates is named with this prefix, then removed. */
+export const E2E_PREFIX = "e2e-";
+
+export const uniqueName = (label: string) =>
+  `${E2E_PREFIX}${label}-${Date.now().toString(36)}${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+
+export type TemplateId = "vite-react" | "nextjs" | "express" | "static";
+
+interface Backend {
+  client: ConvexHttpClient;
+  /** Creates a project from a starter; it is deleted after the test. */
+  seedProject: (
+    template: TemplateId,
+    label?: string,
+  ) => Promise<Id<"projects">>;
+  /** Removes a project created through the UI after the test. */
+  track: (projectId: string) => void;
+  /**
+   * Removes projects with this name created during the test, for flows that
+   * create a project before its id shows in the URL (e.g. folder imports).
+   */
+  trackByName: (name: string) => void;
+}
+
+/** The project id in an `/projects/<id>` or `/agent/<id>` URL. */
+export const projectIdFromUrl = (url: string) => {
+  const match = /\/(?:projects|agent)\/([a-z0-9]+)/.exec(new URL(url).pathname);
+  if (!match) throw new Error(`No project id in ${url}`);
+  return match[1];
+};
+
+export const test = base.extend<{ backend: Backend }>({
+  backend: async ({ baseURL, request }, provide) => {
+    const response = await request.get(`${baseURL}/api/dev-auth/token`);
+    if (!response.ok()) {
+      throw new Error(
+        `Dev auth token route answered ${response.status()}: run the app in local mode (npm run dev:local).`,
+      );
+    }
+    const { token } = (await response.json()) as { token: string };
+    const client = new ConvexHttpClient(CONVEX_URL);
+    client.setAuth(token);
+
+    const created = new Set<string>();
+    const names = new Set<string>();
+    const startedAt = Date.now();
+    await provide({
+      client,
+      seedProject: async (template, label = template) => {
+        const id = await client.mutation(api.projects.createFromTemplate, {
+          templateId: template,
+          name: uniqueName(label),
+        });
+        created.add(id);
+        return id;
+      },
+      track: (projectId) => created.add(projectId),
+      trackByName: (name) => names.add(name),
+    });
+
+    if (names.size > 0) {
+      const projects = await client.query(api.projects.get, {});
+      for (const project of projects) {
+        if (names.has(project.name) && project._creationTime >= startedAt) {
+          created.add(project._id);
+        }
+      }
+    }
+
+    for (const id of created) {
+      await client
+        .mutation(api.projects.remove, { id: id as Id<"projects"> })
+        .catch(() => {
+          // Already gone (e.g. the spec deleted it).
+        });
+    }
+  },
+});
+
+export { expect };
+
+/** Waits for the dashboard's hero, i.e. the app is signed in and loaded. */
+export const openDashboard = async (page: Page) => {
+  await page.goto("/projects");
+  await expect(
+    page.getByRole("heading", { name: "What are we building?" }),
+  ).toBeVisible();
+};

@@ -169,6 +169,28 @@ export const removeContents = internalMutation({
             .withIndex("by_project", (q) => q.eq("projectId", projectId))
             .take(CONTENT_BATCH),
         ),
+      // Thread branches: their layer rows, then the branches themselves.
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("branchFiles")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("branchUndo")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("branches")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
       async () =>
         deleteAll(
           await ctx.db
@@ -195,6 +217,15 @@ export const removeContents = internalMutation({
           await ctx.db
             .query("gitBaseline")
             .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("deployments")
+            .withIndex("by_project_created", (q) =>
+              q.eq("projectId", projectId),
+            )
             .take(CONTENT_BATCH),
         ),
       // Message images: every blob the owner uploaded in this project, sent

@@ -1,6 +1,6 @@
 "use client";
 
-import { FileIcon, SparklesIcon } from "lucide-react";
+import { FileIcon, FolderOpenIcon, SparklesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { FaGithub } from "react-icons/fa";
@@ -51,9 +51,7 @@ const OptionCard = ({
   <label
     className={cn(
       "has-focus-visible:outline-ring flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors duration-(--duration-fast) has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
-      checked
-        ? "keel-left bg-muted border-muted-foreground/40"
-        : "hover:bg-muted/50",
+      checked ? "bg-muted border-muted-foreground/40" : "hover:bg-muted/50",
     )}
   >
     <input
@@ -75,8 +73,12 @@ const OptionCard = ({
 interface StartProjectDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onGenerate: () => void;
+  /** Omitted while AI features are off: no "From a prompt". */
+  onGenerate?: () => void;
   onImport: () => void;
+  onOpenLocal?: () => void;
+  /** Preselected starter, e.g. from a gallery card. */
+  initialChoice?: Choice;
 }
 
 /**
@@ -88,13 +90,15 @@ export const StartProjectDialog = ({
   onOpenChange,
   onGenerate,
   onImport,
+  onOpenLocal,
+  initialChoice = "blank",
 }: StartProjectDialogProps) => {
   const router = useRouter();
   const groupName = useId();
   const nameId = useId();
   const createProject = useCreateProject();
   const createFromTemplate = useCreateProjectFromTemplate();
-  const [choice, setChoice] = useState<Choice>("blank");
+  const [choice, setChoice] = useState<Choice>(initialChoice);
   const [name, setName] = useState(randomProjectName);
   const [isCreating, setIsCreating] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
@@ -102,7 +106,10 @@ export const StartProjectDialog = ({
   // A fresh suggested name each time the dialog opens.
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setName(randomProjectName());
+    if (open) {
+      setName(randomProjectName());
+      setChoice(initialChoice);
+    }
   }
 
   const handleOpenChange = (next: boolean) => {
@@ -189,16 +196,18 @@ export const StartProjectDialog = ({
 
           <DialogFooter className="gap-2 sm:items-center">
             <div className="flex flex-wrap gap-1 sm:mr-auto">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isCreating}
-                onClick={() => switchTo(onGenerate)}
-              >
-                <SparklesIcon />
-                From a prompt
-              </Button>
+              {onGenerate && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isCreating}
+                  onClick={() => switchTo(onGenerate)}
+                >
+                  <SparklesIcon />
+                  From a prompt
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -209,6 +218,18 @@ export const StartProjectDialog = ({
                 <FaGithub />
                 From GitHub
               </Button>
+              {onOpenLocal ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isCreating}
+                  onClick={() => switchTo(onOpenLocal)}
+                >
+                  <FolderOpenIcon />
+                  From a folder
+                </Button>
+              ) : null}
             </div>
             <Button
               type="button"

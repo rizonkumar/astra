@@ -34,6 +34,8 @@ export interface CatalogModel {
   free?: boolean;
   /** Context window in tokens. */
   context?: number;
+  /** Thinks before answering; the picker offers an effort level. */
+  reasoning?: boolean;
 }
 
 export interface ProviderInfo {
@@ -63,6 +65,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.8 Flash",
         tier: "smart",
         vision: true,
+        reasoning: true,
         free: true,
         context: 1_048_576,
       },
@@ -71,6 +74,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.5 Flash-Lite",
         tier: "fast",
         vision: true,
+        reasoning: true,
         free: true,
         context: 1_048_576,
       },
@@ -79,6 +83,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.5 Flash",
         tier: "smart",
         vision: true,
+        reasoning: true,
         free: true,
         context: 1_048_576,
       },
@@ -87,13 +92,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Gemini 3.1 Pro (preview)",
         tier: "smart",
         vision: true,
-        context: 1_048_576,
-      },
-      {
-        id: "gemini-2.5-pro",
-        label: "Gemini 2.5 Pro",
-        tier: "smart",
-        vision: true,
+        reasoning: true,
         context: 1_048_576,
       },
     ],
@@ -110,6 +109,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.5",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -117,6 +117,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.4",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -124,6 +125,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.4 mini",
         tier: "fast",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -131,6 +133,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.4 nano",
         tier: "fast",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
       {
@@ -138,6 +141,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "GPT-5.3 Codex",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 400_000,
       },
     ],
@@ -154,6 +158,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Claude Opus 5.5",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 200_000,
       },
       {
@@ -161,6 +166,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Claude Sonnet 5.5",
         tier: "smart",
         vision: true,
+        reasoning: true,
         context: 200_000,
       },
       {
@@ -168,6 +174,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         label: "Claude Haiku 5.5",
         tier: "fast",
         vision: true,
+        reasoning: true,
         context: 200_000,
       },
     ],
@@ -201,30 +208,6 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
         id: "openai/gpt-oss-120b",
         label: "GPT-OSS 120B",
         tier: "smart",
-        vision: false,
-        free: true,
-        context: 131_072,
-      },
-      {
-        id: "moonshotai/kimi-k2-instruct-0905",
-        label: "Kimi K2",
-        tier: "smart",
-        vision: false,
-        free: true,
-        context: 262_144,
-      },
-      {
-        id: "qwen/qwen3.6-27b",
-        label: "Qwen 3.6 27B",
-        tier: "fast",
-        vision: false,
-        free: true,
-        context: 131_072,
-      },
-      {
-        id: "llama-3.1-8b-instant",
-        label: "Llama 3.1 8B Instant",
-        tier: "fast",
         vision: false,
         free: true,
         context: 131_072,
@@ -338,9 +321,37 @@ export const getModelLabel = (ref: string) => {
   return model?.label ?? parsed.modelId;
 };
 
+export const REASONING_EFFORTS = ["low", "medium", "high", "max"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+export const DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium";
+export const REASONING_EFFORT_LABEL: Record<ReasoningEffort, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  max: "Max",
+};
+
+/** Local models known to think before answering (Ollama's `think` option). */
+const OLLAMA_REASONING_PATTERN =
+  /qwen3|deepseek-r1|gpt-oss|qwq|magistral|phi4-reasoning|cogito/i;
+
+/** Whether the picker offers an effort level (and the run passes one) for a model. */
+export const supportsReasoning = (ref: string) => {
+  const parsed = parseModelRef(ref);
+  if (!parsed) return false;
+  if (parsed.provider === "ollama") {
+    return OLLAMA_REASONING_PATTERN.test(parsed.modelId);
+  }
+  return Boolean(
+    PROVIDER_CATALOG[parsed.provider].models.find(
+      (m) => m.id === parsed.modelId,
+    )?.reasoning,
+  );
+};
+
 /** Ollama doesn't report capabilities, so vision is inferred from the model name. */
 const OLLAMA_VISION_PATTERN =
-  /llava|vision|qwen2\.5-?vl|qwen3-?vl|gemma3|minicpm-v|moondream|granite3\.2-vision/i;
+  /llava|vision|qwen2\.5-?vl|qwen3-?vl|gemma3(?!:(?:270m|1b))|gemma4|llama4|mistral-small3|minicpm-v|moondream|granite3\.2-vision/i;
 
 export const isOllamaVisionModel = (modelId: string) =>
   OLLAMA_VISION_PATTERN.test(modelId);
@@ -379,7 +390,16 @@ export interface AvailableModel extends CatalogModel {
   available: boolean;
   /** Why the model can't be used right now. */
   reason?: string;
+  /**
+   * False when the model can't call tools (some local Ollama models): it can
+   * only answer in Ask mode, from the files attached to the message.
+   */
+  tools?: boolean;
 }
+
+/** Shown when a model without tool calling is used for Agent or Plan mode. */
+export const NO_TOOLS_MESSAGE =
+  "This model can't use tools; switch to Ask mode or pick another model.";
 
 /** Response of `GET /api/models`. */
 export interface AvailableModelsResponse {

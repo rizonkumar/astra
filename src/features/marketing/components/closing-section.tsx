@@ -1,12 +1,12 @@
 import { LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
-import { StartCta } from "./auth-cta";
+import { StartCta, type AuthState } from "./auth-cta";
 import { WRAP } from "./section";
 import { SparkField } from "./spark-field";
 
 /** The close: the brand line set large over a struck horizon. */
-export const ClosingSection = ({ authEnabled }: { authEnabled: boolean }) => (
+export const ClosingSection = (auth: AuthState) => (
   <section
     aria-labelledby="closing-title"
     className="relative isolate overflow-hidden pt-24 pb-36 md:pt-32 md:pb-44"
@@ -33,7 +33,7 @@ export const ClosingSection = ({ authEnabled }: { authEnabled: boolean }) => (
         Open a project, say what you want, and review what comes back.
       </p>
       <StartCta
-        authEnabled={authEnabled}
+        {...auth}
         className="mt-10 h-12 w-full px-7 text-[15px] sm:w-auto"
       />
     </div>

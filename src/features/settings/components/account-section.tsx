@@ -1,0 +1,242 @@
+"use client";
+
+import { useUser } from "@clerk/nextjs";
+import { useConvex } from "convex/react";
+import { DownloadIcon, Trash2Icon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { DEV_USER } from "@/features/auth/lib/dev-auth-shared";
+import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
+
+import { api } from "../../../../convex/_generated/api";
+import { exportAllProjects } from "../lib/export-projects";
+import { useSettingsDialog } from "../store/use-settings-dialog";
+import { SettingsGroup, SettingsRow } from "./settings-row";
+import { DASHBOARD_HREF } from "@/lib/routes";
+
+interface Person {
+  name: string;
+  email: string;
+  initials: string;
+  imageUrl?: string;
+  note: string;
+}
+
+const Profile = ({ person }: { person: Person | null }) => (
+  <SettingsGroup title="Profile">
+    <div className="flex min-h-14 items-center gap-3 px-4 py-3">
+      <Avatar className="size-9">
+        {person?.imageUrl ? <AvatarImage src={person.imageUrl} alt="" /> : null}
+        <AvatarFallback className="text-xs font-semibold">
+          {person?.initials ?? "…"}
+        </AvatarFallback>
+      </Avatar>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[13px] font-medium">
+          {person?.name ?? "Loading…"}
+        </span>
+        <span className="text-muted-foreground truncate text-xs">
+          {person?.email}
+        </span>
+      </div>
+      {person ? (
+        <span className="text-muted-foreground bg-muted hidden rounded-xs px-1.5 py-0.5 font-mono text-[11px] sm:inline">
+          {person.note}
+        </span>
+      ) : null}
+    </div>
+  </SettingsGroup>
+);
+
+const LocalProfile = () => (
+  <Profile
+    person={{
+      name: DEV_USER.name,
+      email: DEV_USER.email,
+      initials: DEV_USER.initials,
+      note: "Local mode · no account",
+    }}
+  />
+);
+
+const ClerkProfile = () => {
+  const { user } = useUser();
+  const name = user?.fullName ?? user?.username ?? "Your account";
+  return (
+    <Profile
+      person={
+        user
+          ? {
+              name,
+              email: user.primaryEmailAddress?.emailAddress ?? "",
+              initials: name.slice(0, 2).toUpperCase(),
+              imageUrl: user.imageUrl,
+              note: "Signed in",
+            }
+          : null
+      }
+    />
+  );
+};
+
+const ExportRow = () => {
+  const convex = useConvex();
+  const [progress, setProgress] = useState<string | null>(null);
+
+  const run = async () => {
+    setProgress("Preparing…");
+    try {
+      const { blob, projects } = await exportAllProjects(
+        convex,
+        (done, total) => setProgress(`${done} of ${total}`),
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `flint-projects-${new Date().toISOString().slice(0, 10)}.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      toast.success(`Exported ${projects} project${projects === 1 ? "" : "s"}`);
+    } catch {
+      toast.error("Export failed. Check your connection and try again.");
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  return (
+    <SettingsRow
+      label="Export all projects"
+      description="Downloads every project's files as one zip."
+    >
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={run}
+        disabled={progress !== null}
+        className="tabular-nums"
+      >
+        {progress ? (
+          <Spinner className="size-3.5" />
+        ) : (
+          <DownloadIcon className="size-4 stroke-[1.5]" />
+        )}
+        {progress ?? "Export .zip"}
+      </Button>
+    </SettingsRow>
+  );
+};
+
+const CONFIRM_WORD = "delete";
+
+const DeleteDataRow = () => {
+  const convex = useConvex();
+  const router = useRouter();
+  const closeSettings = useSettingsDialog((state) => state.setOpen);
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const run = async () => {
+    setPending(true);
+    try {
+      const projects = await convex.query(api.projects.get, {});
+      for (const project of projects) {
+        await convex.mutation(api.projects.remove, { id: project._id });
+      }
+      toast.success(
+        `Deleted ${projects.length} project${projects.length === 1 ? "" : "s"}`,
+      );
+      setOpen(false);
+      closeSettings(false);
+      router.push(DASHBOARD_HREF);
+    } catch {
+      toast.error("Couldn't delete everything. Try again.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <SettingsRow
+      label="Delete all projects"
+      description={
+        isDevAuthEnabled
+          ? "Wipes every project, file and agent thread in this local database."
+          : "Permanently removes every project, file and agent thread you own."
+      }
+    >
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setTyped("");
+        }}
+      >
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setOpen(true)}
+          className="text-destructive hover:text-destructive"
+        >
+          <Trash2Icon className="size-4 stroke-[1.5]" />
+          Delete…
+        </Button>
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete all your projects?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Every project, file and agent conversation goes. This can&apos;t
+              be undone. Export first if you want a copy. Type{" "}
+              <code className="font-mono">{CONFIRM_WORD}</code> to confirm.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input
+            autoFocus
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            aria-label={`Type ${CONFIRM_WORD} to confirm`}
+            placeholder={CONFIRM_WORD}
+            className="font-mono"
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={typed.trim().toLowerCase() !== CONFIRM_WORD || pending}
+              onClick={run}
+            >
+              {pending && <Spinner className="size-3.5" />}
+              Delete everything
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </SettingsRow>
+  );
+};
+
+export const AccountSection = () => (
+  <div className="flex flex-col gap-6">
+    {isDevAuthEnabled ? <LocalProfile /> : <ClerkProfile />}
+    <SettingsGroup title="Your data">
+      <ExportRow />
+      <DeleteDataRow />
+    </SettingsGroup>
+  </div>
+);

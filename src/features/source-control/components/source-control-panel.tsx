@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import {
   ArrowDownToLineIcon,
+  CheckIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
   MoreHorizontalIcon,
@@ -32,6 +33,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/empty-state";
+import { ListSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -54,10 +57,9 @@ import { CommitHistory } from "./commit-history";
 import { ConnectRepositoryDialog } from "./connect-repository-dialog";
 
 const PanelSkeleton = () => (
-  <div className="flex flex-col gap-2 p-3" aria-hidden>
-    <Skeleton className="h-3.5 w-3/4" />
+  <div className="flex flex-col gap-3 p-3" aria-busy="true">
     <Skeleton className="h-16 w-full" />
-    <Skeleton className="h-3.5 w-2/3" />
+    <ListSkeleton rows={4} icon label="Loading source control" />
   </div>
 );
 
@@ -73,25 +75,23 @@ const NotConnected = ({ projectId }: { projectId: Id<"projects"> }) => {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="flex flex-col items-start gap-2 px-4 py-8">
-        <FaGithub aria-hidden className="text-muted-foreground mb-1 size-5" />
-        <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
-          Connect a GitHub repository
-        </p>
-        <p className="text-muted-foreground text-[13px] leading-relaxed">
-          Review changes as diffs, commit and push with an AI-written message,
-          pull updates, switch branches and browse history.
-        </p>
-        <Button
-          type="button"
-          size="sm"
-          className="mt-2"
-          disabled={!project}
-          onClick={() => setOpen(true)}
-        >
-          Connect repository
-        </Button>
-      </div>
+      <EmptyState
+        media={<FaGithub />}
+        title="Connect a GitHub repository"
+        className="flex-none"
+        action={
+          <Button
+            type="button"
+            size="sm"
+            disabled={!project}
+            onClick={() => setOpen(true)}
+          >
+            Connect repository
+          </Button>
+        }
+      >
+        Commit, push and pull this project with GitHub, right here.
+      </EmptyState>
       {project && (
         <ConnectRepositoryDialog
           projectId={projectId}
@@ -107,9 +107,12 @@ const NotConnected = ({ projectId }: { projectId: Id<"projects"> }) => {
 const SyncBanner = ({
   projectId,
   status,
+  onRetryPull,
 }: {
   projectId: Id<"projects">;
   status: ConnectedGitStatus;
+  /** Pulls again after a failed pull. */
+  onRetryPull: () => void;
 }) => {
   const dismiss = useMutation(api.git.dismissSyncError);
   const { sync, branch } = status;
@@ -144,6 +147,17 @@ const SyncBanner = ({
           <span className="text-muted-foreground"> · {sync.error}</span>
         )}
       </p>
+      {sync.operation === "pull" && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="-my-0.5"
+          onClick={onRetryPull}
+        >
+          Retry
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"
@@ -377,7 +391,11 @@ const ConnectedPanel = ({
         />
       </div>
 
-      <SyncBanner projectId={projectId} status={status} />
+      <SyncBanner
+        projectId={projectId}
+        status={status}
+        onRetryPull={() => void pull()}
+      />
 
       <CommitBox
         message={message}
@@ -397,9 +415,9 @@ const ConnectedPanel = ({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {changes.length === 0 ? (
-          <p className="text-muted-foreground px-3 py-3 text-[13px]">
+          <EmptyState icon={CheckIcon} size="inline" className="px-3 py-3">
             No changes since the last sync.
-          </p>
+          </EmptyState>
         ) : (
           <div className="py-1">
             <ChangesSection
@@ -426,6 +444,7 @@ const ConnectedPanel = ({
           commits={history.data?.commits}
           error={history.error}
           headSha={headSha}
+          onRetry={history.refresh}
         />
       </div>
 

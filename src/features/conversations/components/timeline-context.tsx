@@ -1,0 +1,51 @@
+"use client";
+
+import type { FunctionReturnType } from "convex/server";
+import { createContext, useContext } from "react";
+
+import type { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { AgentMode, Message } from "../types";
+
+export type TimelineDensity = "compact" | "roomy";
+
+/** Files one reply changed, with line counts (see `checkpoints.filesByConversation`). */
+export type ChangedFile = FunctionReturnType<
+  typeof api.checkpoints.filesByConversation
+>[string][number];
+
+/** A branch thread's runs and the files each changed on its branch. */
+export type BranchRuns = NonNullable<
+  FunctionReturnType<typeof api.branches.runChanges>
+>;
+
+interface TimelineContextValue {
+  density: TimelineDensity;
+  /** Changed files per reply id; undefined while loading. */
+  filesByMessage: Record<string, ChangedFile[]> | undefined;
+  /** On a branch thread: files each reply changed on the branch. */
+  branchRuns?: BranchRuns | null;
+  /** The newest reply: the only one offered Retry, and its footer stays visible. */
+  latestReplyId: Id<"messages"> | null;
+  /** A reply is running in this thread. */
+  running: boolean;
+  retryingId: Id<"messages"> | null;
+  /** Runs a reply again; `mode` switches it, e.g. to Ask. */
+  onRetry: (messageId: Id<"messages">, mode?: AgentMode) => void;
+  /** Opens the review of a reply's changes, optionally on one file. */
+  onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
+  /** The reply whose changes are open in the review panel. */
+  reviewingId?: Id<"messages"> | null;
+  /** Restores the project to before a user message and refills the composer. */
+  onEditFrom?: (message: Message) => void;
+}
+
+const TimelineContext = createContext<TimelineContextValue | null>(null);
+
+export const TimelineProvider = TimelineContext.Provider;
+
+export const useTimeline = () => {
+  const value = useContext(TimelineContext);
+  if (!value) throw new Error("useTimeline must be used in a ThreadTimeline");
+  return value;
+};

@@ -28,13 +28,18 @@ export const useAgentActions = () => {
       mode: AgentMode;
       context?: MessageContext;
       attachments?: MessageAttachment[];
+      /** A Plan-mode reply whose plan this Agent run builds. */
+      buildsPlan?: Id<"messages">;
     }) => postJson<{ messageId: Id<"messages"> }>("/api/messages", input),
     [],
   );
 
   const retryMessage = useCallback(
-    (input: { messageId: Id<"messages">; modelRef?: string }) =>
-      postJson<{ messageId: Id<"messages"> }>("/api/messages/retry", input),
+    (input: {
+      messageId: Id<"messages">;
+      modelRef?: string;
+      mode?: AgentMode;
+    }) => postJson<{ messageId: Id<"messages"> }>("/api/messages/retry", input),
     [],
   );
 
@@ -47,5 +52,27 @@ export const useAgentActions = () => {
     [],
   );
 
-  return { sendMessage, retryMessage, cancelProject };
+  /** Stops one thread's run; other threads keep running. */
+  const cancelConversation = useCallback(
+    (conversationId: Id<"conversations">) =>
+      postJson<{ cancelledMessageIds: Id<"messages">[] }>(
+        "/api/messages/cancel",
+        { conversationId },
+      ),
+    [],
+  );
+
+  const answerQuestions = useCallback(
+    (input: { messageId: Id<"messages">; answers: (string | null)[] }) =>
+      postJson<{ ok: true }>("/api/messages/answer", input),
+    [],
+  );
+
+  return {
+    sendMessage,
+    retryMessage,
+    cancelProject,
+    cancelConversation,
+    answerQuestions,
+  };
 };

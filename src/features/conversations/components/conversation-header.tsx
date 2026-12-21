@@ -69,7 +69,7 @@ export const ConversationHeader = ({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   return (
-    <header className="border-border flex h-10 shrink-0 items-center gap-1 border-b pr-1 pl-3">
+    <header className="border-border flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-3 pointer-coarse:h-11">
       <h2
         className="min-w-0 flex-1 truncate text-[13px] font-medium"
         title={title}
@@ -84,16 +84,21 @@ export const ConversationHeader = ({
       </IconAction>
       {canDelete && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Conversation options"
-            >
-              <EllipsisIcon />
-            </Button>
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Conversation options"
+                >
+                  <EllipsisIcon />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>More actions</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               variant="destructive"

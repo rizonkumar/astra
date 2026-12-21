@@ -1,0 +1,266 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  MAX_SKILL_DESCRIPTION,
+  MAX_SKILL_PROMPT,
+  normalizeSkillName,
+  skillProblem,
+} from "../../../../convex/lib/skills";
+
+interface Draft {
+  id?: Id<"userSkills">;
+  name: string;
+  description: string;
+  prompt: string;
+}
+
+const EMPTY: Draft = { name: "", description: "", prompt: "" };
+
+const SkillForm = ({
+  initial,
+  onDone,
+}: {
+  initial: Draft;
+  onDone: () => void;
+}) => {
+  const save = useMutation(api.skills.save);
+  const [draft, setDraft] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = useId();
+  const name = normalizeSkillName(draft.name);
+  const problem = skillProblem({ ...draft, name });
+
+  const submit = async () => {
+    if (problem || saving) {
+      setError(problem);
+      return;
+    }
+    setSaving(true);
+    try {
+      await save(draft);
+      toast.success(`/${name} saved`);
+      onDone();
+    } catch (caught) {
+      setError(
+        caught instanceof ConvexError
+          ? String(caught.data)
+          : "Couldn't save the skill. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-2.5 px-4 py-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          void submit();
+        }
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onDone();
+        }
+      }}
+    >
+      <div className="grid gap-2 sm:grid-cols-[10rem_1fr]">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium">Name</span>
+          <div className="relative">
+            <span className="text-faint-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 font-mono text-xs">
+              /
+            </span>
+            <Input
+              autoFocus
+              value={draft.name}
+              onChange={(event) =>
+                setDraft({ ...draft, name: event.target.value })
+              }
+              onBlur={() => setDraft({ ...draft, name })}
+              placeholder="fix-lint"
+              className="h-8 pl-5 font-mono text-xs"
+              aria-describedby={`${id}-error`}
+            />
+          </div>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium">Description</span>
+          <Input
+            value={draft.description}
+            maxLength={MAX_SKILL_DESCRIPTION}
+            onChange={(event) =>
+              setDraft({ ...draft, description: event.target.value })
+            }
+            placeholder="Fix the lint errors in a file"
+            className="h-8 text-xs"
+          />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium">Prompt</span>
+        <Textarea
+          value={draft.prompt}
+          maxLength={MAX_SKILL_PROMPT}
+          onChange={(event) =>
+            setDraft({ ...draft, prompt: event.target.value })
+          }
+          placeholder="Run the linter and fix every error in $ARGUMENTS."
+          className="max-h-60 min-h-20 font-mono text-xs leading-relaxed"
+        />
+        <span className="text-faint-foreground text-[11px]">
+          <code className="font-mono">$ARGUMENTS</code> is replaced by what you
+          type after the command.
+        </span>
+      </label>
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+        <span
+          id={`${id}-error`}
+          role={error ? "alert" : undefined}
+          className="text-destructive text-xs"
+        >
+          {error}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            className="gap-2"
+          >
+            {saving && <Spinner className="size-3.5" />}
+            Save
+            <KbdGroup className="max-sm:hidden">
+              <Kbd>⌘</Kbd>
+              <Kbd>↵</Kbd>
+            </KbdGroup>
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+};
+
+/**
+ * "Skills": the user's own slash commands. Each has a name (typed as
+ * /name in the composer), a one-line description and the prompt it sends.
+ */
+export const SkillsField = () => {
+  const skills = useQuery(api.skills.list);
+  const remove = useMutation(api.skills.remove);
+  const [editing, setEditing] = useState<Draft | null>(null);
+
+  if (skills === undefined) {
+    return (
+      <div className="px-4 py-3">
+        <Skeleton className="h-8 w-full rounded-sm" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col">
+      {skills.length === 0 && !editing && (
+        <p className="text-muted-foreground px-4 pt-3 text-xs leading-relaxed">
+          No skills yet. Save prompts you reuse and run them with / in the
+          composer. Projects can add their own in{" "}
+          <code className="font-mono text-[11px]">.flint/commands/*.md</code>.
+        </p>
+      )}
+      {skills.length > 0 && (
+        <ul className="flex flex-col py-1">
+          {skills.map((skill) =>
+            editing?.id === skill._id ? (
+              <li key={skill._id}>
+                <SkillForm initial={editing} onDone={() => setEditing(null)} />
+              </li>
+            ) : (
+              <li
+                key={skill._id}
+                className="group/skill flex min-h-10 items-center gap-2 px-4 py-1"
+              >
+                <span className="shrink-0 font-mono text-xs">
+                  /{skill.name}
+                </span>
+                <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+                  {skill.description || skill.prompt}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Edit /${skill.name}`}
+                  onClick={() =>
+                    setEditing({
+                      id: skill._id,
+                      name: skill.name,
+                      description: skill.description,
+                      prompt: skill.prompt,
+                    })
+                  }
+                >
+                  <PencilIcon />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Delete /${skill.name}`}
+                  onClick={() =>
+                    remove({ id: skill._id }).then(
+                      () => toast.success(`/${skill.name} deleted`),
+                      () => toast.error("Couldn't delete the skill"),
+                    )
+                  }
+                >
+                  <Trash2Icon />
+                </Button>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      {editing && !editing.id ? (
+        <SkillForm initial={editing} onDone={() => setEditing(null)} />
+      ) : (
+        <div className="px-4 py-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => setEditing(EMPTY)}
+          >
+            <PlusIcon />
+            New skill
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};

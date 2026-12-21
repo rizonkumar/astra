@@ -8,7 +8,7 @@ export const ATTACHMENT_MIME_TYPES = [
 
 export type AttachmentMimeType = (typeof ATTACHMENT_MIME_TYPES)[number];
 
-export const MAX_ATTACHMENTS = 4;
+export const MAX_ATTACHMENTS = 5;
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 /** Longest edge the composer downscales images to before upload. */
 export const MAX_ATTACHMENT_DIMENSION = 2048;

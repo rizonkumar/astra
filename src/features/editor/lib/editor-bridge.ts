@@ -40,8 +40,13 @@ export const registerEditorView = (
   const entry = { fileId, view, commands };
   mounted.set(group, entry);
   if (pendingReveals.has(fileId)) {
-    commands.reveal(view, pendingReveals.get(fileId) ?? null);
-    pendingReveals.delete(fileId);
+    const target = pendingReveals.get(fileId) ?? null;
+    commands.reveal(view, target);
+    // Dropped after this commit, not now: React's development double mount
+    // destroys the first view at once and the second must reveal too.
+    setTimeout(() => {
+      if (pendingReveals.get(fileId) === target) pendingReveals.delete(fileId);
+    }, 0);
   }
   return () => {
     if (mounted.get(group) === entry) mounted.delete(group);
@@ -66,7 +71,7 @@ export const getEditorView = (group: GroupIndex) =>
 
 /** Runs an editor command on the focused editor, if one is mounted. */
 export const runEditorCommand = (
-  command: "toggleComment" | "openSearchPanel",
+  command: "toggleComment" | "openSearchPanel" | "openReplacePanel",
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);

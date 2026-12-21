@@ -3,6 +3,7 @@ import { openSearchPanel } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
+import { openReplacePanel } from "../extensions/find-panel";
 import { getOutline } from "../extensions/outline";
 import type { RevealTarget } from "./editor-bridge";
 
@@ -35,6 +36,9 @@ export const editorCommands = {
   },
   openSearchPanel: (view: EditorView) => {
     openSearchPanel(view);
+  },
+  openReplacePanel: (view: EditorView) => {
+    openReplacePanel(view);
   },
   outline: getOutline,
 };

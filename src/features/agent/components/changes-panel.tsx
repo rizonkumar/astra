@@ -23,6 +23,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  HunkCounts,
+  totalHunks,
+} from "@/features/conversations/components/changed-files";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -60,7 +64,8 @@ interface ChangesPanelProps {
   runs: Run[] | undefined;
   runId: Id<"messages"> | null;
   onRunChange: (runId: Id<"messages">) => void;
-  onClose: () => void;
+  /** Shows a close button and the "Changes" label (standalone use). */
+  onClose?: () => void;
 }
 
 /**
@@ -95,11 +100,25 @@ export const ChangesPanel = ({
   const activeFile =
     files.find((file) => file._id === selectedFile) ?? files[0] ?? null;
   const pending = files.filter((file) => file.status === "pending").length;
+  const hunkTotals = {
+    pending: totalHunks(files.filter((file) => file.status === "pending"))
+      .pending,
+    kept: totalHunks(files).kept,
+    undone: totalHunks(files).undone,
+  };
   const running = changes?.running ?? false;
 
+  /** Runs an action; an undo that left edited lines alone says so instead. */
   const run = (action: Promise<unknown>, success?: string) =>
     action
-      .then(() => success && toast.success(success))
+      .then((result) => {
+        const note =
+          result && typeof result === "object" && "message" in result
+            ? result.message
+            : null;
+        if (typeof note === "string") toast.info(note);
+        else if (success) toast.success(success);
+      })
       .catch((error: unknown) => toast.error(errorText(error)));
 
   return (
@@ -107,8 +126,23 @@ export const ChangesPanel = ({
       aria-label="Changes"
       className="bg-sidebar flex h-full min-h-0 w-full flex-col"
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
-        <h2 className="label-micro">Changes</h2>
+      <header
+        className={cn(
+          "flex h-10 shrink-0 items-center gap-2 border-b px-3",
+          !onClose &&
+            files.length === 0 &&
+            (runs?.length ?? 0) <= 1 &&
+            "hidden",
+        )}
+      >
+        {onClose ? (
+          <h2 className="label-micro">Changes</h2>
+        ) : (
+          <h2 className="text-muted-foreground min-w-0 truncate text-[12px]">
+            {files.length} {files.length === 1 ? "file" : "files"} changed
+            <HunkCounts {...hunkTotals} className="ml-2 max-sm:hidden" />
+          </h2>
+        )}
         {runs && runs.length > 1 && selectedRun && (
           <label className="min-w-0">
             <span className="sr-only">Agent run</span>
@@ -158,15 +192,17 @@ export const ChangesPanel = ({
               </Button>
             </>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close changes"
-            onClick={onClose}
-          >
-            <XIcon />
-          </Button>
+          {onClose && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close changes"
+              onClick={onClose}
+            >
+              <XIcon />
+            </Button>
+          )}
         </div>
       </header>
 
@@ -203,8 +239,8 @@ export const ChangesPanel = ({
                 <li
                   key={file._id}
                   className={cn(
-                    "group/file flex min-h-7 items-center gap-1 pr-1 pl-3 pointer-coarse:min-h-10",
-                    active ? "bg-muted keel-left" : "hover:bg-muted/60",
+                    "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
+                    active ? "bg-muted" : "hover:bg-muted/60",
                   )}
                 >
                   <button
@@ -233,10 +269,23 @@ export const ChangesPanel = ({
                     >
                       {file.path}
                     </span>
-                    {file.status !== "pending" && (
+                    {file.status !== "pending" ? (
                       <span className="text-muted-foreground shrink-0 text-[11px]">
                         {STATUS_LABEL[file.status]}
                       </span>
+                    ) : (
+                      file.hunks.pending !== null && (
+                        <span
+                          className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
+                          title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
+                        >
+                          {file.hunks.pending}
+                          <span className="max-sm:hidden">
+                            {" "}
+                            {file.hunks.pending === 1 ? "change" : "changes"}
+                          </span>
+                        </span>
+                      )
                     )}
                   </button>
                   {file.status === "pending" && (
@@ -301,8 +350,10 @@ export const ChangesPanel = ({
               Revert all changes from this run?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {pending} {pending === 1 ? "file goes" : "files go"} back to how
-              they were before the agent started. Files it created are deleted.
+              Changes still waiting for review in {pending}{" "}
+              {pending === 1 ? "file are" : "files are"} undone. Changes you
+              already kept, and your own edits, stay. Files the agent created
+              are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

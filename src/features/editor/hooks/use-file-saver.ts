@@ -1,20 +1,33 @@
+import { useMutation } from "convex/react";
 import { useMemo } from "react";
 
 import { useUpdateFile } from "@/features/projects/hooks/use-files";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { flushAllSaves, flushSave, scheduleSave } from "../lib/autosave";
+import {
+  flushAllSaves,
+  flushSave,
+  scheduleSave,
+  type SaveFile,
+} from "../lib/autosave";
 
-/** Debounced autosave bound to the Convex `updateFile` mutation. */
-export const useFileSaver = () => {
+/**
+ * Debounced autosave bound to the Convex `updateFile` mutation, or, while
+ * the editor views a thread branch, to that branch.
+ */
+export const useFileSaver = (branchId?: Id<"branches"> | null) => {
   const updateFile = useUpdateFile();
-  return useMemo(
-    () => ({
+  const saveOnBranch = useMutation(api.branches.saveFile);
+  return useMemo(() => {
+    const save: SaveFile = branchId
+      ? ({ id, content }) => saveOnBranch({ branchId, fileId: id, content })
+      : updateFile;
+    return {
       schedule: (fileId: Id<"files">, content: string) =>
-        scheduleSave(fileId, content, updateFile),
-      flush: (fileId: Id<"files">) => flushSave(fileId, updateFile),
-      flushAll: () => flushAllSaves(updateFile),
-    }),
-    [updateFile],
-  );
+        scheduleSave(fileId, content, save),
+      flush: (fileId: Id<"files">) => flushSave(fileId, save),
+      flushAll: () => flushAllSaves(save),
+    };
+  }, [branchId, updateFile, saveOnBranch]);
 };

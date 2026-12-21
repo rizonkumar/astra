@@ -81,6 +81,26 @@ const recordPath = async (
   });
 };
 
+/**
+ * Records every file as the run left it, once the run stops for any reason.
+ * Review then compares the file before the run with this, so what the user
+ * types afterwards is never counted as the agent's change.
+ */
+export const sealRun = async (ctx: MutationCtx, messageId: Id<"messages">) => {
+  const checkpoints = await ctx.db
+    .query("checkpoints")
+    .withIndex("by_message", (q) => q.eq("messageId", messageId))
+    .collect();
+  for (const checkpoint of checkpoints) {
+    if (checkpoint.isFolder || checkpoint.finalContent !== undefined) continue;
+    const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
+    await ctx.db.patch(checkpoint._id, {
+      finalContent:
+        node?.type === "file" && !node.storageId ? (node.content ?? "") : null,
+    });
+  }
+};
+
 /** Snapshot before creating or editing the file/folder at `path`. */
 export const snapshotPath = async (
   ctx: MutationCtx,

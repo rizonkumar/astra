@@ -7,6 +7,21 @@ export const importStatus = v.union(
   v.literal("failed"),
 );
 
+/**
+ * Why a reply failed, when the UI offers a specific way out: "interrupted"
+ * (the run stopped responding, see `convex/runs.ts`), "tool_call" (the model
+ * kept sending tool calls Flint couldn't read), "no_tools" (the model can't
+ * call tools at all).
+ */
+export const runErrorCode = v.union(
+  v.literal("interrupted"),
+  v.literal("tool_call"),
+  v.literal("no_tools"),
+);
+
+/** A hint under a completed reply ("small_model": try a larger model). */
+export const replyNotice = v.literal("small_model");
+
 export const exportStatus = v.union(
   v.literal("exporting"),
   v.literal("completed"),
@@ -39,11 +54,54 @@ export const toolActivity = v.object({
   paths: v.optional(v.array(v.string())),
   /** runCommand calls: the command row the work log renders live. */
   commandId: v.optional(v.id("commands")),
+  /** MCP tool calls: which server and tool, a short args summary and the result. */
+  mcp: v.optional(
+    v.object({
+      server: v.string(),
+      /** Preset the server was added from, for its icon. */
+      preset: v.optional(v.string()),
+      tool: v.string(),
+      args: v.string(),
+      result: v.string(),
+    }),
+  ),
 });
 
-export const agentMode = v.union(v.literal("ask"), v.literal("agent"));
+export const agentMode = v.union(
+  v.literal("ask"),
+  v.literal("agent"),
+  v.literal("plan"),
+);
+
+/** A Plan-mode reply's proposal: what an Agent run would do, step by step. */
+export const planProposal = v.object({
+  title: v.string(),
+  summary: v.optional(v.string()),
+  steps: v.array(
+    v.object({ title: v.string(), detail: v.optional(v.string()) }),
+  ),
+  files: v.array(
+    v.object({
+      path: v.string(),
+      change: v.union(
+        v.literal("create"),
+        v.literal("edit"),
+        v.literal("delete"),
+      ),
+      note: v.optional(v.string()),
+    }),
+  ),
+});
 
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
+
+/** How hard a reasoning model thinks before answering. */
+export const reasoningEffort = v.union(
+  v.literal("low"),
+  v.literal("medium"),
+  v.literal("high"),
+  v.literal("max"),
+);
 
 /** A selection the user attached to a message (e.g. from the editor). */
 export const contextSnippet = v.object({
@@ -75,6 +133,31 @@ export const messageAttachment = v.object({
   size: v.number(),
 });
 
+/** Questions the agent asked the user mid-run (askUser), with the answers. */
+export const agentQuestions = v.object({
+  items: v.array(
+    v.object({
+      question: v.string(),
+      options: v.array(v.string()),
+    }),
+  ),
+  /** One per item once answered; null where the user skipped. */
+  answers: v.optional(v.array(v.union(v.string(), v.null()))),
+  /**
+   * Set when this is an MCP tool approval rather than questions: one item
+   * with the options "Approve" and "Deny", answered through the same route.
+   */
+  approval: v.optional(
+    v.object({
+      server: v.string(),
+      preset: v.optional(v.string()),
+      tool: v.string(),
+      /** The call's arguments as pretty JSON, capped. */
+      args: v.string(),
+    }),
+  ),
+});
+
 export const tokenUsage = v.object({
   inputTokens: v.number(),
   outputTokens: v.number(),
@@ -92,6 +175,46 @@ export const providerId = v.union(
   v.literal("deepseek"),
   v.literal("openrouter"),
   v.literal("ollama"),
+);
+
+/** How Flint talks to an MCP server: Streamable HTTP or the older SSE transport. */
+export const mcpTransport = v.union(v.literal("http"), v.literal("sse"));
+
+/** One tool an MCP server offers, as listed by its last successful connection. */
+export const mcpToolInfo = v.object({
+  name: v.string(),
+  description: v.optional(v.string()),
+  /** The server marked it read-only (annotations.readOnlyHint). */
+  readOnly: v.boolean(),
+});
+
+/** Hosts Flint can deploy to. */
+export const deployTarget = v.union(v.literal("vercel"), v.literal("netlify"));
+
+/** A thread branch's lifecycle; merged and discarded branches hold no files. */
+export const branchStatus = v.union(
+  v.literal("open"),
+  v.literal("merged"),
+  v.literal("discarded"),
+);
+
+/** The GitHub pull request opened from a thread branch. */
+export const branchPullRequest = v.object({
+  number: v.number(),
+  url: v.string(),
+  state: v.union(v.literal("open"), v.literal("closed"), v.literal("merged")),
+  /** The head commit Flint pushed. */
+  headSha: v.string(),
+  updatedAt: v.number(),
+});
+
+export const deployStatus = v.union(
+  v.literal("queued"),
+  v.literal("uploading"),
+  v.literal("building"),
+  v.literal("ready"),
+  v.literal("error"),
+  v.literal("canceled"),
 );
 
 export default defineSchema({
@@ -162,10 +285,28 @@ export default defineSchema({
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
     status: v.optional(messageStatus),
+    /** When the user pinned the thread to the top of the sidebar. */
+    pinnedAt: v.optional(v.number()),
+    /** When the user archived the thread; hidden from lists and the Board. */
+    archivedAt: v.optional(v.number()),
+    /**
+     * When the user marked the thread settled: it leaves Review and needs-you
+     * counts until its next run (a reply newer than this un-settles it).
+     */
+    settledAt: v.optional(v.number()),
+    /** MCP servers the user turned off for this thread only. */
+    mcpOff: v.optional(v.array(v.id("mcpServers"))),
+    /**
+     * The thread's runs work on a branch (see `branches`) instead of the
+     * project's main files. The branch is created by the first message.
+     */
+    onBranch: v.optional(v.boolean()),
+    branchId: v.optional(v.id("branches")),
   })
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])
-    .index("by_owner_updated", ["ownerId", "updatedAt"]),
+    .index("by_owner_updated", ["ownerId", "updatedAt"])
+    .index("by_owner_pinned", ["ownerId", "pinnedAt"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),
@@ -177,6 +318,13 @@ export default defineSchema({
     modelId: v.optional(v.string()),
     toolActivity: v.optional(v.array(toolActivity)),
     error: v.optional(v.string()),
+    /** Failed replies only: what kind of failure, for the error card's actions. */
+    errorCode: v.optional(runErrorCode),
+    /**
+     * Completed replies only: a hint shown under the reply, e.g. that a small
+     * model didn't make the change it was asked for.
+     */
+    notice: v.optional(replyNotice),
     /** Identifies the agent run allowed to write to a processing reply; renewed on retry. */
     runId: v.optional(v.string()),
     /** "ask" = read-only tools, "agent" = may edit files. Defaults to agent. */
@@ -189,9 +337,40 @@ export default defineSchema({
     attachments: v.optional(v.array(messageAttachment)),
     /** Assistant messages only: token usage summed over the run. */
     usage: v.optional(tokenUsage),
+    /**
+     * Assistant messages only: how full the context window was at the end of
+     * the run, the last model call's input plus output tokens (not the run's
+     * summed `usage`). Kept up to date after every call, so a stopped or
+     * failed run keeps its last value. With `contextLimit`, it drives the
+     * composer's context meter.
+     */
+    contextTokens: v.optional(v.number()),
+    /**
+     * Assistant messages only: the context window the run had, in tokens: the
+     * model's window for cloud models, the `num_ctx` sent to Ollama.
+     */
+    contextLimit: v.optional(v.number()),
+    /** Assistant messages only: when the agent run started working on it. */
+    startedAt: v.optional(v.number()),
+    /** Assistant messages only: when the run completed, failed or was stopped. */
+    completedAt: v.optional(v.number()),
+    /**
+     * Assistant messages only: the run's last sign of life (a write or a
+     * heartbeat). A processing reply that goes quiet is marked interrupted.
+     */
+    lastActivityAt: v.optional(v.number()),
+    /** Assistant messages only: the model's streamed reasoning, capped. */
+    reasoning: v.optional(v.string()),
+    /** Assistant messages only: the agent's pending or answered questions. */
+    questions: v.optional(agentQuestions),
+    /** Plan-mode replies only: the plan the user can build. */
+    proposal: v.optional(planProposal),
+    /** User messages only: the Plan-mode reply whose plan this message builds. */
+    buildsPlan: v.optional(v.id("messages")),
   })
     .index("by_conversation", ["conversationId"])
-    .index("by_project_status", ["projectId", "status"]),
+    .index("by_project_status", ["projectId", "status"])
+    .index("by_status", ["status"]),
 
   /**
    * File snapshots taken before an agent run changed a file, so the run's
@@ -212,11 +391,100 @@ export default defineSchema({
       v.literal("accepted"),
       v.literal("reverted"),
     ),
+    /**
+     * The file as the run left it (null: the run deleted it), recorded when
+     * the run stops. The run's hunks are `before` → this, so later edits by
+     * the user are not counted. Undefined while running and for older runs,
+     * which compare against the file now.
+     */
+    finalContent: v.optional(v.union(v.string(), v.null())),
+    /** Ids of the run's hunks the user kept (undone ones are read from the file). */
+    keptIds: v.optional(v.array(v.number())),
+    /** Hunk counts frozen when the file's review closes. */
+    keptHunks: v.optional(v.number()),
+    undoneHunks: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_message", ["messageId"])
     .index("by_message_path", ["messageId", "path"])
     .index("by_conversation", ["conversationId"])
+    .index("by_project", ["projectId"])
+    .index("by_project_status", ["projectId", "status"]),
+
+  /**
+   * A thread's branch: an isolated, copy-on-write layer over the project's
+   * main files. Only changed paths are stored (`branchFiles`); every other
+   * path reads through to main, so a branch costs nothing until it edits.
+   */
+  branches: defineTable({
+    projectId: v.id("projects"),
+    ownerId: v.string(),
+    conversationId: v.optional(v.id("conversations")),
+    /** "flint/<thread-slug>", unique within the project. */
+    name: v.string(),
+    status: branchStatus,
+    /** When the branch (re)started from main. */
+    baseAt: v.number(),
+    /** Changed files on the branch (layer rows that aren't folders). */
+    changes: v.number(),
+    updatedAt: v.number(),
+    mergedAt: v.optional(v.number()),
+    pr: v.optional(branchPullRequest),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_project_name", ["projectId", "name"])
+    .index("by_conversation", ["conversationId"]),
+
+  /**
+   * One changed path on a branch: its text, a folder it created, or a
+   * deletion. `baseContent` is main's text when the branch first touched the
+   * path: the merge base, so a later change on main shows up as a conflict.
+   */
+  branchFiles: defineTable({
+    branchId: v.id("branches"),
+    projectId: v.id("projects"),
+    path: v.string(),
+    kind: v.union(v.literal("file"), v.literal("folder"), v.literal("deleted")),
+    content: v.optional(v.string()),
+    /** The text as the agent last wrote it; review hunks are base → this. */
+    agentContent: v.optional(v.string()),
+    baseExisted: v.boolean(),
+    baseContent: v.optional(v.string()),
+    /** Ids of review hunks the user kept (see `src/lib/review.ts`). */
+    keptIds: v.optional(v.array(v.number())),
+    updatedAt: v.number(),
+  })
+    .index("by_branch_path", ["branchId", "path"])
+    .index("by_project", ["projectId"]),
+
+  /**
+   * How a branch path was before a run first changed it (`prev` null: the
+   * branch had no row for it), so editing an earlier message can put the
+   * branch back like the checkpoints do for main.
+   */
+  branchUndo: defineTable({
+    branchId: v.id("branches"),
+    projectId: v.id("projects"),
+    messageId: v.id("messages"),
+    path: v.string(),
+    prev: v.union(
+      v.null(),
+      v.object({
+        kind: v.union(
+          v.literal("file"),
+          v.literal("folder"),
+          v.literal("deleted"),
+        ),
+        content: v.optional(v.string()),
+        agentContent: v.optional(v.string()),
+        baseExisted: v.boolean(),
+        baseContent: v.optional(v.string()),
+        keptIds: v.optional(v.array(v.number())),
+      }),
+    ),
+  })
+    .index("by_message_path", ["messageId", "path"])
+    .index("by_branch", ["branchId"])
     .index("by_project", ["projectId"]),
 
   /**
@@ -241,6 +509,7 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_project_status", ["projectId", "status"])
+    .index("by_status_updated", ["status", "updatedAt"])
     .index("by_message", ["messageId"]),
 
   /**
@@ -312,6 +581,18 @@ export default defineSchema({
     /** Layout projects open in from the dashboard. Defaults to "editor". */
     preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.string()),
+    /** Reasoning effort per "<provider>:<model>" ref; unset means medium. */
+    reasoningEfforts: v.optional(v.record(v.string(), reasoningEffort)),
+    /** "My rules": instructions the agent follows in every project. */
+    myRules: v.optional(v.string()),
+    /**
+     * The dashboard's Getting started steps: unset shows them while the user
+     * has no projects, "open" shows them always (reopened from the account
+     * menu), "dismissed" hides them for good.
+     */
+    onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
+    /** Soft monthly spending limit in USD; the composer warns at 80% and 100%. */
+    monthlyBudgetUsd: v.optional(v.number()),
     providerKeys: v.array(
       v.object({
         provider: providerId,
@@ -324,4 +605,138 @@ export default defineSchema({
     ),
     updatedAt: v.number(),
   }).index("by_owner", ["ownerId"]),
+
+  /**
+   * MCP servers a user connected (Settings → MCP servers). Headers are
+   * encrypted on the Next.js server like provider keys; only header names and
+   * hints ever leave the server.
+   */
+  mcpServers: defineTable({
+    ownerId: v.string(),
+    name: v.string(),
+    url: v.string(),
+    transport: mcpTransport,
+    /** Preset it was added from ("github", "linear", "context7"), if any. */
+    preset: v.optional(v.string()),
+    /** JSON of the request headers, `v1:<iv>:<ciphertext>:<tag>` from `encryptSecret`. */
+    encryptedHeaders: v.optional(v.string()),
+    /** Header names with the last 4 characters of each value, safe to show. */
+    headerHints: v.array(v.object({ name: v.string(), hint: v.string() })),
+    enabled: v.boolean(),
+    /** "all" projects, or only `projectIds`. */
+    scope: v.union(v.literal("all"), v.literal("projects")),
+    projectIds: v.array(v.id("projects")),
+    /** Ask before running a tool the server doesn't mark read-only. */
+    askBeforeRunning: v.boolean(),
+    /** Tools the user turned off, by the server's tool name. */
+    disabledTools: v.array(v.string()),
+    /** The server's tools as of the last successful connection. */
+    tools: v.optional(v.array(mcpToolInfo)),
+    lastCheckedAt: v.optional(v.number()),
+    /** Why the last connection failed; cleared by the next success. */
+    lastError: v.optional(v.string()),
+    /** Agent runs in a row that couldn't reach it; reset by a success. */
+    failedRuns: v.optional(v.number()),
+    /** Set after `MCP_PAUSE_AFTER_FAILED_RUNS` failed runs; runs skip it until a test succeeds. */
+    pausedAt: v.optional(v.number()),
+    /** Offer its tools to local (Ollama) models too. Off by default: small models break with many tools. */
+    useWithLocalModels: v.optional(v.boolean()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
+
+  /**
+   * Hosting tokens for one-click deploy, one per user and target. Encrypted
+   * on the Next.js server (`src/lib/crypto.ts`) like provider keys; only the
+   * hint ever leaves the server.
+   */
+  deployTokens: defineTable({
+    ownerId: v.string(),
+    target: deployTarget,
+    /** `v1:<iv>:<ciphertext>:<tag>` from `encryptSecret` in `src/lib/crypto.ts`. */
+    encryptedToken: v.string(),
+    /** Last 4 characters, safe to show in the UI. */
+    hint: v.string(),
+    updatedAt: v.number(),
+  }).index("by_owner_target", ["ownerId", "target"]),
+
+  /** One row per deploy, newest first in the deploy history. */
+  deployments: defineTable({
+    projectId: v.id("projects"),
+    ownerId: v.string(),
+    target: deployTarget,
+    /** Project name on the host (Vercel project / Netlify site name). */
+    name: v.string(),
+    framework: v.string(),
+    status: deployStatus,
+    /** Public URL once the host gives one. */
+    url: v.optional(v.string()),
+    /** The host's dashboard page for this deploy. */
+    inspectUrl: v.optional(v.string()),
+    /** The host's deployment id, for polling. */
+    providerDeployId: v.optional(v.string()),
+    /** Netlify only: the site later deploys of this project go to. */
+    siteId: v.optional(v.string()),
+    /** Tail of the build log, capped. */
+    log: v.optional(v.string()),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_project_created", ["projectId", "createdAt"]),
+
+  /**
+   * Token usage and estimated cost per user, UTC day, project and model,
+   * summed when an agent run finishes (`convex/lib/usage.ts`). Settings →
+   * Usage reads these instead of scanning messages.
+   */
+  usageDaily: defineTable({
+    ownerId: v.string(),
+    /** UTC day, "YYYY-MM-DD". */
+    day: v.string(),
+    projectId: v.id("projects"),
+    /** "<provider>:<model>"; "unknown" when the run never named one. */
+    modelId: v.string(),
+    runs: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    /** Sum over runs with a known price (local models count as $0). */
+    costUsd: v.number(),
+    /** Runs whose model has no known price; not counted in `costUsd`. */
+    unpricedRuns: v.number(),
+  })
+    .index("by_owner_day", ["ownerId", "day"])
+    .index("by_owner_day_project_model", [
+      "ownerId",
+      "day",
+      "projectId",
+      "modelId",
+    ]),
+
+  /** One row per finished agent run that reported usage, for "Most expensive runs". */
+  usageRuns: defineTable({
+    ownerId: v.string(),
+    day: v.string(),
+    at: v.number(),
+    projectId: v.id("projects"),
+    conversationId: v.id("conversations"),
+    messageId: v.id("messages"),
+    modelId: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    /** Absent when the model's price is unknown. */
+    costUsd: v.optional(v.number()),
+  })
+    .index("by_owner_cost", ["ownerId", "costUsd"])
+    .index("by_message", ["messageId"]),
+
+  /** Slash-command skills a user saved (Settings → Agent → Skills): /name runs the prompt. */
+  userSkills: defineTable({
+    ownerId: v.string(),
+    /** Lower-case, digits and dashes, unique per user: typed as /name. */
+    name: v.string(),
+    description: v.string(),
+    /** May hold `$ARGUMENTS`, replaced by what's typed after /name. */
+    prompt: v.string(),
+    updatedAt: v.number(),
+  }).index("by_owner_name", ["ownerId", "name"]),
 });

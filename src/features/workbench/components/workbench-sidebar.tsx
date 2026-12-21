@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
+import { SectionErrorBoundary } from "@/components/section-error-boundary";
+import { ListSkeleton } from "@/components/skeletons";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { FileExplorer } from "@/features/projects/components/file-explorer";
 import { cn } from "@/lib/utils";
@@ -15,13 +16,15 @@ import {
 } from "../store/use-workbench-store";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 
-const PanelSkeleton = () => (
-  <div className="flex flex-col gap-2 p-3" aria-busy="true">
-    {[70, 50, 60].map((width) => (
-      <Skeleton key={width} className="h-3" style={{ width: `${width}%` }} />
-    ))}
-  </div>
-);
+const PanelSkeleton = () => <ListSkeleton rows={5} className="px-4 py-2" />;
+
+/** What each view shows, for "Couldn't load …" when it fails. */
+const FAILURE_LABEL: Record<SidebarView, string> = {
+  explorer: "the files",
+  search: "search",
+  sourceControl: "source control",
+  history: "the file history",
+};
 
 const SearchPanel = dynamic(
   () => import("./search-panel").then((mod) => mod.SearchPanel),
@@ -122,7 +125,12 @@ export const WorkbenchSidebar = ({
               hidden={view !== value}
               className="size-full"
             >
-              {panels[value]}
+              <SectionErrorBoundary
+                label={FAILURE_LABEL[value]}
+                resetKey={projectId}
+              >
+                {panels[value]}
+              </SectionErrorBoundary>
             </div>
           ) : null,
         )}

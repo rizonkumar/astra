@@ -1,17 +1,29 @@
 "use client";
 
 import { Allotment } from "allotment";
+import { useQuery } from "convex/react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 
+import { FileXIcon } from "lucide-react";
+
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
-import { useFile } from "@/features/projects/hooks/use-files";
-import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { FileTypeIcon } from "@/components/file-type-icon";
+import { BranchPathFile } from "@/features/branches/components/branch-path-file";
+import {
+  useEditorBranch,
+  useEditorBranchPath,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
+import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction, type ActionId } from "@/features/workbench/actions";
-import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { getLanguage, loadLanguage } from "../extensions/languages";
 import {
@@ -21,12 +33,21 @@ import {
   useSaveState,
 } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
+import { takeRevealFirstChange, useFileReview } from "../hooks/use-file-review";
+import { withoutAiWhenOff } from "../lib/ai-features";
+import { useAiFeatures } from "../store/use-editor-preferences";
+import { gotoHunk } from "../extensions/review";
 import { hasPendingSaves } from "../lib/autosave";
-import { setFocusedEditorGroup } from "../lib/editor-bridge";
-import type { GroupIndex } from "../store/use-editor-store";
+import { getEditorView, setFocusedEditorGroup } from "../lib/editor-bridge";
+import {
+  getFileHistory,
+  useEditorStore,
+  type GroupIndex,
+} from "../store/use-editor-store";
 import { BinaryFileView } from "./binary-file-view";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
+import { ReviewBar } from "./review-bar";
 
 const SHORTCUTS = (
   [
@@ -41,28 +62,112 @@ const SHORTCUTS = (
 
 const GROUPS: GroupIndex[] = [0, 1];
 
-const NoFileOpen = () => (
-  <div className="flex size-full flex-col items-center justify-center gap-6 p-6 text-center">
-    <div className="flex flex-col gap-1.5">
-      <h2 className="font-display text-xl font-semibold tracking-tight">
-        No file open
-      </h2>
-      <p className="text-muted-foreground text-[13px]">
-        Pick a file from the tree, or ask the agent to write one.
-      </p>
+const MAX_RECENT = 6;
+
+/** One recent file: icon, name and its folder. */
+const RecentFile = ({
+  projectId,
+  group,
+  fileId,
+}: {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+  fileId: Id<"files">;
+}) => {
+  const path = useFilePath(fileId);
+  const { openFile } = useGroupActions(projectId, group);
+  if (path === undefined) return <Skeleton className="my-2 h-3 w-48" />;
+  if (path.length === 0) return null;
+  const name = path[path.length - 1].name;
+  const folder = path
+    .slice(0, -1)
+    .map((segment) => segment.name)
+    .join("/");
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => openFile(fileId, true)}
+        title={[folder, name].filter(Boolean).join("/")}
+        className="hover:bg-muted focus-visible:outline-ring flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
+      >
+        <FileTypeIcon fileName={name} className="size-4 shrink-0" />
+        <span className="shrink-0">{name}</span>
+        {folder && (
+          <span className="text-faint-foreground truncate font-mono text-[11px]">
+            {folder}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+};
+
+const RecentFiles = ({
+  projectId,
+  group,
+}: {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+}) => {
+  const recent = useEditorStore((store) =>
+    getFileHistory(store.recentFiles, projectId),
+  );
+  if (recent.length === 0) return null;
+  return (
+    <section aria-label="Recent files" className="w-full max-w-sm text-left">
+      <h3 className="label-micro mb-1.5 px-2">Recent files</h3>
+      <ul className="flex flex-col">
+        {recent.slice(0, MAX_RECENT).map((fileId) => (
+          <RecentFile
+            key={fileId}
+            projectId={projectId}
+            group={group}
+            fileId={fileId}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+const NoFileOpen = ({
+  projectId,
+  group,
+}: {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+}) => {
+  const aiFeatures = useAiFeatures();
+  return (
+    <div className="@container flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="font-display text-xl font-semibold tracking-tight">
+          No file open
+        </h2>
+        <p className="text-muted-foreground text-[13px]">
+          {aiFeatures
+            ? "Pick a file from the tree, or ask the agent to write one."
+            : "Pick a file from the tree."}
+        </p>
+      </div>
+      {/* Labels stay on one line; under 20rem the key caps give way. */}
+      <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] @max-[20rem]:grid-cols-1 pointer-coarse:hidden">
+        {withoutAiWhenOff(SHORTCUTS, aiFeatures).map(({ id, label }) => (
+          <div key={id} className="contents">
+            <dt className="text-muted-foreground text-left whitespace-nowrap">
+              {label}
+            </dt>
+            <dd className="justify-self-end @max-[20rem]:hidden">
+              <CommandKbd id={id} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <RecentFiles projectId={projectId} group={group} />
     </div>
-    <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] pointer-coarse:hidden">
-      {SHORTCUTS.map(({ id, label, keybinding }) => (
-        <div key={id} className="contents">
-          <dt className="text-muted-foreground text-left">{label}</dt>
-          <dd className="justify-self-end">
-            {keybinding && <KeybindingKbd binding={keybinding} />}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  </div>
-);
+  );
+};
 
 const EditorSkeleton = () => (
   <div
@@ -83,16 +188,41 @@ const CodeEditor = dynamic(
 );
 
 interface ActiveFileProps {
+  projectId: Id<"projects">;
   group: GroupIndex;
   fileId: Id<"files">;
 }
 
-const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
-  const file = useFile(fileId);
+const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
+  // Viewing a thread branch: its text, and saves go to the branch.
+  const branchId = useEditorBranch(projectId);
+  const mainFile = useFile(branchId ? null : fileId);
+  const branchFile = useQuery(
+    api.branches.fileOnBranch,
+    branchId ? { branchId, fileId } : "skip",
+  );
+  const file = branchId ? branchFile : mainFile;
   const saveState = useSaveState(fileId);
-  const { autocompleteEnabled } = useAiSettings();
-  const { schedule } = useFileSaver();
+  const { closeTab } = useGroupActions(projectId, group);
+  // Read straight from settings: the full AI settings hook also lists models.
+  const autocompleteEnabled =
+    useQuery(api.settings.get)?.autocompleteEnabled ?? true;
+  const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
+  const { review, source, handlersRef, summary } = useFileReview(
+    fileId,
+    group,
+    !branchId,
+  );
+
+  // "Next file" lands on the file's first change.
+  useEffect(() => {
+    if (!summary?.count || !takeRevealFirstChange(fileId)) return;
+    const view = getEditorView(group);
+    if (!view) return;
+    view.dispatch({ selection: { anchor: 0 } });
+    gotoHunk(view, 1);
+  }, [summary?.count, fileId, group]);
 
   // Fetch the grammar alongside the editor chunk instead of after it mounts.
   useEffect(() => {
@@ -104,20 +234,53 @@ const ActiveFile = ({ group, fileId }: ActiveFileProps) => {
     [schedule, fileId],
   );
 
+  if (file === null) {
+    return (
+      <EmptyState
+        icon={FileXIcon}
+        title={branchId ? "Deleted on this branch" : "File deleted"}
+        className="size-full"
+        action={
+          <Button variant="outline" size="sm" onClick={() => closeTab(fileId)}>
+            Close tab
+          </Button>
+        }
+      >
+        {branchId
+          ? "The branch the editor is viewing deletes this file."
+          : "This file was deleted or moved out of the project."}
+      </EmptyState>
+    );
+  }
   if (!file) return <EditorSkeleton />;
   if (file.storageId) return <BinaryFileView file={file} />;
 
   return (
-    <CodeEditor
-      key={file._id}
-      group={group}
-      fileId={file._id}
-      fileName={file.name}
-      value={file.content ?? ""}
-      canSyncRemote={saveState === undefined || saveState === "saved"}
-      autocompleteEnabled={autocompleteEnabled}
-      onChange={handleChange}
-    />
+    <div className="flex size-full flex-col">
+      {review && (
+        <ReviewBar
+          projectId={file.projectId}
+          group={group}
+          fileId={file._id}
+          review={review}
+          summary={summary}
+        />
+      )}
+      <div className="min-h-0 flex-1">
+        <CodeEditor
+          key={`${branchId ?? "main"}:${file._id}`}
+          group={group}
+          fileId={file._id}
+          fileName={file.name}
+          value={file.content ?? ""}
+          canSyncRemote={saveState === undefined || saveState === "saved"}
+          autocompleteEnabled={autocompleteEnabled}
+          onChange={handleChange}
+          reviewSource={source}
+          reviewHandlers={handlersRef}
+        />
+      </div>
+    </div>
   );
 };
 
@@ -126,6 +289,7 @@ interface EditorGroupViewProps {
   group: GroupIndex;
   groupCount: number;
   canSplit: boolean;
+  trailing?: ReactNode;
 }
 
 /** One editor group: its tabs, breadcrumbs and file. Clicking in it focuses it. */
@@ -134,10 +298,33 @@ const EditorGroupView = ({
   group,
   groupCount,
   canSplit,
+  trailing,
 }: EditorGroupViewProps) => {
   const { activeTabId } = useEditorGroup(projectId, group);
   const { focus } = useGroupActions(projectId, group);
   const zen = useWorkspaceStore((store) => store.zen);
+  // A file only the viewed branch has, open by path in the first group.
+  const branchId = useEditorBranch(projectId);
+  const branchPath = useEditorBranchPath(projectId);
+  const showBranchPath =
+    group === 0 && branchId !== null && branchPath !== null;
+  const branchName = useQuery(
+    api.branches.get,
+    showBranchPath && branchId ? { branchId } : "skip",
+  )?.name;
+
+  // Opening or switching a tab puts the tabs' file back in view.
+  useEffect(() => {
+    if (!showBranchPath) return;
+    return useEditorStore.subscribe((state, previous) => {
+      if (
+        state.tabs !== previous.tabs ||
+        state.recentFiles !== previous.recentFiles
+      ) {
+        useEditorBranchStore.getState().openPath(projectId, null);
+      }
+    });
+  }, [showBranchPath, projectId]);
 
   return (
     <section
@@ -151,8 +338,9 @@ const EditorGroupView = ({
         group={group}
         groupCount={groupCount}
         canSplit={canSplit}
+        trailing={trailing}
       />
-      {activeTabId && !zen && (
+      {activeTabId && !zen && !showBranchPath && (
         <FileBreadcrumbs
           projectId={projectId}
           group={group}
@@ -160,10 +348,24 @@ const EditorGroupView = ({
         />
       )}
       <div className="relative min-h-0 flex-1">
-        {activeTabId ? (
-          <ActiveFile key={activeTabId} group={group} fileId={activeTabId} />
+        {showBranchPath && branchId && branchPath ? (
+          <BranchPathFile
+            key={`${branchId}:${branchPath}`}
+            projectId={projectId}
+            group={group}
+            branchId={branchId}
+            branchName={branchName ?? null}
+            path={branchPath}
+          />
+        ) : activeTabId ? (
+          <ActiveFile
+            key={activeTabId}
+            projectId={projectId}
+            group={group}
+            fileId={activeTabId}
+          />
         ) : (
-          <NoFileOpen />
+          <NoFileOpen projectId={projectId} group={group} />
         )}
       </div>
     </section>
@@ -174,7 +376,14 @@ const EditorGroupView = ({
  * Editor groups (one, or two side by side after ⌘\ on desktop); owns the
  * unsaved-changes guards (⌘S is a workbench action).
  */
-export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
+export const EditorPane = ({
+  projectId,
+  trailing,
+}: {
+  projectId: Id<"projects">;
+  /** Workspace controls for the right end of the last group's tab bar. */
+  trailing?: ReactNode;
+}) => {
   const { groups, activeGroup } = useEditor(projectId);
   const { flushAll } = useFileSaver();
   const isDesktop = useIsDesktop() ?? true;
@@ -201,6 +410,7 @@ export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
         group={isDesktop ? 0 : activeGroup}
         groupCount={1}
         canSplit={isDesktop}
+        trailing={trailing}
       />
     );
   }
@@ -214,6 +424,7 @@ export const EditorPane = ({ projectId }: { projectId: Id<"projects"> }) => {
             group={group}
             groupCount={groups.length}
             canSplit
+            trailing={group === GROUPS.length - 1 ? trailing : undefined}
           />
         </Allotment.Pane>
       ))}

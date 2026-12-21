@@ -1,35 +1,173 @@
 "use client";
 
 import {
-  CircleAlertIcon,
-  FileDiffIcon,
+  CheckIcon,
+  CopyIcon,
   MessageCircleQuestionIcon,
+  PencilLineIcon,
   RotateCcwIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
-import { CopyButton } from "@/components/ai-elements/copy-button";
 import { Markdown } from "@/components/ai-elements/markdown";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { getModelLabel } from "@/lib/ai/model-ref";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { cn } from "@/lib/utils";
 
+import { describeFailureKind } from "../lib/failure-kind";
+import { cleanReplyText } from "../lib/reply-text";
+import { smallModelNotice } from "../lib/run-profile";
+import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
 import { describeUsage, formatUsage } from "../lib/usage";
-import { changedPaths } from "../lib/work-log";
+import { useComposerStore } from "../store/use-composer-store";
+import { useFeedbackStore } from "../store/use-feedback-store";
 import type { Message } from "../types";
-import { ContextChip, snippetLabel } from "./context-chip";
+import { BranchRunCard } from "./branch-run-card";
+import { ChangedFilesCard, totalStats } from "./changed-files";
+import { baseName, clashDirs } from "../lib/context-files";
+import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
 import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
+import { PlanProposalCard } from "./plan-proposal-card";
+import { ReplyCodeProvider } from "./reply-code-provider";
+import { useTimeline } from "./timeline-context";
+import {
+  ErrorRow,
+  NoticeRow,
+  GutterRow,
+  ReasoningRow,
+  TURN_TEXT,
+  TurnSummary,
+  useThinkingTime,
+  WorkingRow,
+} from "./turn-rows";
 import { WorkLog } from "./work-log";
 
+const NO_PATHS: string[] = [];
+
+/** A small icon action in a message footer, with a tooltip. */
+const FooterAction = ({
+  label,
+  onClick,
+  pressed,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  pressed?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        aria-pressed={pressed}
+        disabled={disabled}
+        onClick={onClick}
+        className={cn(
+          "text-faint-foreground hover:text-foreground size-6 rounded-md pointer-coarse:size-10",
+          pressed && "text-foreground bg-muted",
+        )}
+      >
+        {children}
+      </Button>
+    </TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+);
+
+const CopyAction = ({ text, label }: { text: string; label: string }) => {
+  const [copied, setCopied] = useState(false);
+  return (
+    <FooterAction
+      label={copied ? "Copied" : label}
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        })
+      }
+    >
+      {copied ? <CheckIcon /> : <CopyIcon />}
+    </FooterAction>
+  );
+};
+
+/** How a failed reply's error card reads, by why it failed. */
+const describeFailure = (message: Message) => {
+  const error = message.error ?? "Something went wrong.";
+  // Replies that failed before error codes existed still get the actions.
+  const code =
+    message.errorCode ?? (error === NO_TOOLS_MESSAGE ? "no_tools" : undefined);
+  switch (code) {
+    case "interrupted":
+      return {
+        title: "Interrupted",
+        error,
+        tone: "neutral" as const,
+        switchable: false,
+      };
+    case "tool_call":
+      return {
+        title: error,
+        error:
+          "Small models often get tool calls wrong. Retry, pick a model that handles tools well, or ask in read-only Ask mode.",
+        tone: "error" as const,
+        switchable: true,
+      };
+    case "no_tools":
+      return { error, tone: "error" as const, switchable: true };
+    default: {
+      const hint = describeFailureKind(error);
+      return {
+        title: hint.title,
+        error,
+        tone: "error" as const,
+        switchable: false,
+        pickModel: hint.switchModel,
+        settings: hint.settings,
+      };
+    }
+  }
+};
+
+/** Hover meta row: shown on hover or focus, or always for the newest turn. */
+const footerClass = (alwaysVisible: boolean) =>
+  cn(
+    "flex min-h-6 min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1 text-xs transition-opacity duration-(--duration-normal)",
+    !alwaysVisible &&
+      "pointer-fine:opacity-0 pointer-fine:group-hover/msg:opacity-100 pointer-fine:group-focus-within/msg:opacity-100",
+  );
+
 export const UserMessage = ({ message }: { message: Message }) => {
+  const { running, onEditFrom } = useTimeline();
   const context = message.context;
   const hasContext =
     context && (context.paths.length > 0 || context.snippets.length > 0);
+  const contextInfo = useContextFileInfo(
+    message.projectId,
+    context?.paths ?? NO_PATHS,
+  );
+  const contextDirs = clashDirs(context?.paths ?? NO_PATHS);
 
   return (
-    <div className="flex flex-col items-stretch gap-1.5">
+    <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
       {message.content && (
-        <div className="border-border bg-card text-foreground rounded-sm border px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+        <div className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap">
           {message.content}
         </div>
       )}
@@ -39,143 +177,362 @@ export const UserMessage = ({ message }: { message: Message }) => {
           attachments={message.attachments}
         />
       )}
-      {(hasContext || message.mode === "ask") && (
-        <ul aria-label="Attached context" className="flex flex-wrap gap-1">
-          {message.mode === "ask" && (
-            <li className="text-muted-foreground flex h-6 items-center gap-1 px-1 text-[11px]">
-              <MessageCircleQuestionIcon aria-hidden className="size-3" />
-              Ask mode
-            </li>
-          )}
+      {hasContext && (
+        <ul
+          aria-label="Attached context"
+          className="flex max-w-[85%] flex-wrap justify-end gap-1"
+        >
           {context?.paths.map((path) => (
-            <li key={path}>
-              <ContextChip kind="file" label={path} title={path} />
+            <li key={path} className="min-w-0">
+              <ContextChip
+                kind="file"
+                path={path}
+                label={baseName(path)}
+                dir={contextDirs.get(path)}
+                info={contextInfo.get(path)}
+              />
             </li>
           ))}
           {context?.snippets.map((snippet, index) => (
-            <li key={index}>
+            <li key={index} className="min-w-0">
               <ContextChip
                 kind="snippet"
+                path={snippet.path}
                 label={snippetLabel(snippet)}
-                title={`Selection in ${snippet.path}`}
               />
             </li>
           ))}
         </ul>
       )}
+      {/* Floats in the gap to the next turn, so a hover-only row adds no space. */}
+      <div
+        className={cn(
+          footerClass(false),
+          "absolute top-full right-0 justify-end pt-0.5 pointer-coarse:static",
+        )}
+      >
+        {message.mode === "ask" && (
+          <span className="text-faint-foreground mr-1 flex items-center gap-1">
+            <MessageCircleQuestionIcon aria-hidden className="size-3" />
+            Ask
+          </span>
+        )}
+        <time
+          dateTime={new Date(message._creationTime).toISOString()}
+          className="text-faint-foreground mr-1 tabular-nums"
+        >
+          {formatStamp(message._creationTime)}
+        </time>
+        {message.content && (
+          <CopyAction text={message.content} label="Copy message" />
+        )}
+        {onEditFrom && (
+          <FooterAction
+            label={
+              running ? "Stop the agent to edit from here" : "Edit from here"
+            }
+            disabled={running}
+            onClick={() => onEditFrom(message)}
+          >
+            <PencilLineIcon />
+          </FooterAction>
+        )}
+      </div>
     </div>
   );
 };
 
-interface AssistantMessageProps {
-  message: Message;
-  /** Retry is offered only on the latest reply so history stays coherent. */
-  onRetry?: () => void;
-  retrying?: boolean;
-  /** Opens the review of the files this reply changed. */
-  onReview?: () => void;
-  /** The reply whose changes are open in the review panel. */
-  reviewing?: boolean;
-}
+/**
+ * An agent turn. While it runs: reasoning, plan and the live work log, then
+ * the streaming reply and a ticking "Working for 12s". Once settled the work
+ * folds into one "Worked for 1m 05s · 5/5 steps · +13 −1" line, the reply
+ * stays, the changed files get a card, and a quiet footer holds the actions.
+ */
+export const AssistantMessage = ({ message }: { message: Message }) => {
+  const {
+    density,
+    filesByMessage,
+    branchRuns,
+    latestReplyId,
+    retryingId,
+    onRetry,
+    onReview,
+    running: timelineRunning,
+  } = useTimeline();
+  const [workOpen, setWorkOpen] = useState(false);
+  const rating = useFeedbackStore((store) => store.ratings[message._id]);
+  const setMode = useComposerStore((store) => store.setMode);
+  const setModelPickerOpen = useComposerStore(
+    (store) => store.setModelPickerOpen,
+  );
+  const rate = useFeedbackStore((store) => store.rate);
 
-/** An agent reply, marked with the tide AI accent. */
-export const AssistantMessage = ({
-  message,
-  onRetry,
-  retrying,
-  onReview,
-  reviewing,
-}: AssistantMessageProps) => {
   const running = message.status === "processing";
   const activity = message.toolActivity ?? [];
-  const content = message.content.trim();
-  const changed = changedPaths(activity).length;
+  const plan = message.plan ?? [];
+  const reasoning = message.reasoning?.trim() ?? "";
+  // Also cleans replies saved before the agent kept raw tool calls out.
+  const content = cleanReplyText(message.content, running);
+  const files = filesByMessage?.[message._id] ?? [];
+  const branchFiles = branchRuns?.byRun[message._id] ?? [];
+  const liveFiles = files.filter((file) => file.status !== "reverted");
+  const isLatest = message._id === latestReplyId;
+  const { startedAt, completedAt } = turnTiming(message);
+  const waiting =
+    running && message.questions && !message.questions.answers ? true : false;
+
   const canRetry =
-    onRetry && (message.status === "failed" || message.status === "cancelled");
-  const usage = running ? undefined : message.usage;
+    isLatest &&
+    !running &&
+    (message.status !== "completed" || liveFiles.length === 0);
+  const openFile = onReview
+    ? (fileId: Parameters<NonNullable<typeof onReview>>[1]) =>
+        onReview(message._id, fileId)
+    : undefined;
+
+  const thinking = running && !content && activity.length === 0;
+  const thoughtFor = useThinkingTime(Boolean(reasoning) && thinking);
+  const reasoningRow = reasoning && (
+    <ReasoningRow text={reasoning} live={thinking} duration={thoughtFor} />
+  );
+  const planCard = plan.length > 0 && (
+    <PlanChecklist plan={plan} running={running} />
+  );
+  const workLog = (
+    <WorkLog
+      activity={activity}
+      running={running}
+      files={files}
+      onOpenFile={openFile}
+    />
+  );
+  const hasWork = Boolean(reasoning) || plan.length > 0 || activity.length > 0;
+  const failure = message.status === "failed" ? describeFailure(message) : null;
+  const verb =
+    message.status === "cancelled"
+      ? "Stopped"
+      : message.errorCode === "interrupted"
+        ? "Interrupted"
+        : message.status === "failed"
+          ? "Failed"
+          : "Worked";
+  const stats = totalStats(liveFiles);
 
   return (
-    <article aria-label="Flint reply" className="flex min-w-0 flex-col gap-2">
-      <header className="flex h-4 min-w-0 items-center gap-1.5">
-        <LogoMark className="text-ai size-3" />
-        <span className="label-micro text-ai">Flint</span>
-        {message.modelId && (
-          <span className="text-muted-foreground truncate font-mono text-[11px]">
-            · {getModelLabel(message.modelId)}
-          </span>
-        )}
+    <article
+      aria-label="Flint reply"
+      className="group/msg relative flex min-w-0 flex-col gap-1"
+    >
+      <header>
+        <GutterRow icon={<LogoMark className="text-foreground" />}>
+          <p className="flex h-7 items-center gap-2 pointer-coarse:h-7">
+            <span className="text-[13px] font-medium">Flint</span>
+            <time
+              dateTime={new Date(startedAt).toISOString()}
+              className="text-faint-foreground text-xs tabular-nums"
+            >
+              {formatClock(startedAt)}
+            </time>
+          </p>
+        </GutterRow>
       </header>
 
-      {message.plan && <PlanChecklist plan={message.plan} running={running} />}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {running ? (
+          <>
+            {reasoningRow}
+            {planCard}
+            {workLog}
+          </>
+        ) : (
+          (hasWork || verb !== "Worked") && (
+            <TurnSummary
+              messageId={message._id}
+              verb={verb}
+              durationMs={completedAt ? completedAt - startedAt : null}
+              steps={
+                plan.length > 0
+                  ? {
+                      done: plan.filter((step) => step.status === "done")
+                        .length,
+                      total: plan.length,
+                    }
+                  : null
+              }
+              stats={liveFiles.length > 0 ? stats : null}
+              hasCommands={activity.some((item) => item.commandId)}
+              open={workOpen}
+              onToggle={() => setWorkOpen(!workOpen)}
+            >
+              {hasWork && (
+                <>
+                  {reasoningRow}
+                  {planCard}
+                  {workLog}
+                </>
+              )}
+            </TurnSummary>
+          )
+        )}
 
-      <WorkLog activity={activity} running={running} />
+        {content && (
+          <ReplyCodeProvider message={message} content={content}>
+            <Markdown
+              streaming={running}
+              className={cn(
+                TURN_TEXT,
+                "pt-0.5",
+                density === "roomy" && "text-[14px]",
+              )}
+            >
+              {content}
+            </Markdown>
+          </ReplyCodeProvider>
+        )}
 
-      {content && <Markdown streaming={running}>{content}</Markdown>}
+        {message.proposal && (
+          <div className={TURN_TEXT}>
+            <PlanProposalCard
+              message={message}
+              proposal={message.proposal}
+              disabled={running || timelineRunning}
+            />
+          </div>
+        )}
 
-      {running && (
-        <p className="text-shimmer w-fit text-[13px]">
-          {activity.length > 0 || content ? "Working…" : "Thinking…"}
-        </p>
-      )}
-
-      {message.status === "cancelled" && (
-        <p className="text-muted-foreground text-[13px]">Stopped.</p>
-      )}
-
-      {message.status === "failed" && (
-        <p className="text-destructive flex items-start gap-1.5 text-[13px]">
-          <CircleAlertIcon
-            aria-hidden
-            className="mt-0.5 size-3.5 shrink-0 stroke-[1.5]"
+        {running && (
+          <WorkingRow
+            startedAt={startedAt}
+            label={waiting ? "Waiting for your answer" : "Working"}
           />
-          <span>{message.error ?? "Something went wrong."}</span>
-        </p>
+        )}
+
+        {failure && (
+          <ErrorRow
+            title={failure.title}
+            error={failure.error}
+            tone={failure.tone}
+            onRetry={canRetry ? () => onRetry(message._id) : undefined}
+            retrying={retryingId === message._id}
+            onPickModel={
+              canRetry && (failure.switchable || failure.pickModel)
+                ? () => setModelPickerOpen(true)
+                : undefined
+            }
+            onOpenSettings={
+              failure.settings
+                ? () => openSettings(failure.settings)
+                : undefined
+            }
+            onAskMode={
+              canRetry && failure.switchable && message.mode !== "ask"
+                ? () => {
+                    setMode("ask");
+                    onRetry(message._id, "ask");
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {!running && message.notice === "small_model" && message.modelId && (
+          <NoticeRow
+            text={smallModelNotice(
+              getModelLabel(message.modelId).replace(/:latest$/, ""),
+            )}
+            onPickModel={canRetry ? () => setModelPickerOpen(true) : undefined}
+          />
+        )}
+      </div>
+
+      {!running && files.length > 0 && (
+        <div className={TURN_TEXT}>
+          <ChangedFilesCard messageId={message._id} files={files} />
+        </div>
       )}
 
-      {(canRetry ||
-        usage ||
-        (message.status === "completed" && content) ||
-        (changed > 0 && onReview)) && (
-        <div className="-ml-1 flex flex-wrap items-center gap-1">
-          {changed > 0 && onReview && (
-            <Button
-              type="button"
-              variant={reviewing ? "secondary" : "ghost"}
-              size="xs"
-              onClick={onReview}
-              aria-pressed={reviewing}
-            >
-              <FileDiffIcon className="size-3.5" />
-              <span className="tabular-nums">
-                {changed} {changed === 1 ? "file" : "files"} changed
-              </span>
-              <span className="text-muted-foreground">· Review</span>
-            </Button>
+      {!running && branchFiles.length > 0 && branchRuns && (
+        <div className={TURN_TEXT}>
+          <BranchRunCard
+            messageId={message._id}
+            branchName={branchRuns.branch.name}
+            files={branchFiles}
+          />
+        </div>
+      )}
+
+      {!running && (
+        <footer
+          className={cn(
+            footerClass(isLatest),
+            "pl-[18px]",
+            // Older turns' hover rows float in the gap to the next turn.
+            !isLatest &&
+              "pointer-fine:absolute pointer-fine:top-full pointer-fine:right-0 pointer-fine:left-0 pointer-fine:pt-0.5",
           )}
-          {message.status === "completed" && content && (
-            <CopyButton text={message.content} label="Copy reply" />
-          )}
-          {canRetry && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={onRetry}
-              disabled={retrying}
-            >
-              <RotateCcwIcon className="size-3.5" />
-              Retry
-            </Button>
-          )}
-          {usage && (
+        >
+          {message.mode === "ask" && (
             <span
-              title={describeUsage(usage)}
-              className="text-muted-foreground/80 px-1 font-mono text-[11px] tabular-nums"
+              className="text-faint-foreground bg-muted/60 mr-1.5 inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px]"
+              title={
+                files.length > 0
+                  ? "Ask mode is read-only; these changes came from applying its code blocks"
+                  : "Ask mode is read-only"
+              }
             >
-              {formatUsage(usage)}
+              <MessageCircleQuestionIcon aria-hidden className="size-3" />
+              {files.length > 0 ? "Ask" : "Ask · no files changed"}
             </span>
           )}
-        </div>
+          {content && <CopyAction text={content} label="Copy reply" />}
+          {canRetry && message.status !== "failed" && (
+            <FooterAction
+              label="Retry"
+              disabled={retryingId === message._id}
+              onClick={() => onRetry(message._id)}
+            >
+              <RotateCcwIcon />
+            </FooterAction>
+          )}
+          {message.status === "completed" && (
+            <>
+              <FooterAction
+                label="Good reply"
+                pressed={rating === "up"}
+                onClick={() => rate(message._id, rating === "up" ? null : "up")}
+              >
+                <ThumbsUpIcon />
+              </FooterAction>
+              <FooterAction
+                label="Bad reply"
+                pressed={rating === "down"}
+                onClick={() =>
+                  rate(message._id, rating === "down" ? null : "down")
+                }
+              >
+                <ThumbsDownIcon />
+              </FooterAction>
+            </>
+          )}
+          <span className="text-faint-foreground ml-1.5 flex min-w-0 items-center gap-1.5 tabular-nums">
+            <time dateTime={new Date(completedAt ?? startedAt).toISOString()}>
+              {formatStamp(completedAt ?? startedAt)}
+            </time>
+            {message.modelId && (
+              <span className="hidden min-w-0 truncate @[22rem]/timeline:inline">
+                · {getModelLabel(message.modelId)}
+              </span>
+            )}
+            {message.usage && (
+              <span
+                title={describeUsage(message.usage)}
+                className="hidden truncate @[30rem]/timeline:inline"
+              >
+                · {formatUsage(message.usage)}
+              </span>
+            )}
+          </span>
+        </footer>
       )}
     </article>
   );

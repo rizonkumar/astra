@@ -1,0 +1,207 @@
+/**
+ * "Open local folder" on the dashboard: the browser walks the folder and sends
+ * its files here in batches (the same size as a GitHub pull step), with
+ * binaries uploaded to storage first. Unlike `convex/github.ts`, these run
+ * as the signed-in user because the bytes come from their browser.
+ */
+import { ConvexError, v } from "convex/values";
+
+import { isTemplateId } from "../src/features/templates/catalog";
+import { mutation } from "./_generated/server";
+import { assertValidName, deleteTree, findChild } from "./lib/files";
+import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import {
+  ensureFolder,
+  normalizePath,
+  resolvePath,
+  splitPath,
+} from "./lib/paths";
+import { recordVersion } from "./lib/versions";
+
+/** Matches the client's batch cap; keeps one call well under Convex limits. */
+const MAX_ENTRIES_PER_BATCH = 50;
+const MAX_TEXT_CHARS = 800_000;
+
+const entry = v.object({
+  path: v.string(),
+  content: v.optional(v.string()),
+  storageId: v.optional(v.id("_storage")),
+});
+
+/** Creates the empty project a local folder is imported into. */
+export const createProject = mutation({
+  args: { name: v.string(), template: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const identity = await verifyAuth(ctx);
+    const name = args.name.trim().slice(0, 100);
+    if (!name) throw new ConvexError("Project name cannot be empty");
+    return await ctx.db.insert("projects", {
+      name,
+      ownerId: identity.subject,
+      importStatus: "importing",
+      template:
+        args.template && isTemplateId(args.template)
+          ? args.template
+          : undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Writes one batch of files (creating folders on the way). */
+export const writeBatch = mutation({
+  args: { projectId: v.id("projects"), entries: v.array(entry) },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    if (project.importStatus !== "importing") {
+      throw new ConvexError("This project is not importing");
+    }
+    if (args.entries.length > MAX_ENTRIES_PER_BATCH) {
+      throw new ConvexError("Too many files in one batch");
+    }
+
+    const now = Date.now();
+    for (const file of args.entries) {
+      const hasContent = file.content !== undefined;
+      if (hasContent === Boolean(file.storageId)) {
+        throw new ConvexError("Each file needs content or a storage id");
+      }
+      if (hasContent && file.content!.length > MAX_TEXT_CHARS) {
+        throw new ConvexError(`${file.path} is too large to keep as text`);
+      }
+      const { parentPath, name } = splitPath(normalizePath(file.path));
+      assertValidName(name);
+      const parentId = await ensureFolder(ctx, args.projectId, parentPath);
+      const existing = await findChild(ctx, args.projectId, parentId, name);
+      if (existing) {
+        if (existing.type === "folder") {
+          throw new ConvexError(`${file.path} is already a folder`);
+        }
+        if (existing.storageId) await ctx.storage.delete(existing.storageId);
+        await ctx.db.patch(existing._id, {
+          content: file.content,
+          storageId: file.storageId,
+          updatedAt: now,
+        });
+        continue;
+      }
+      await ctx.db.insert("files", {
+        projectId: args.projectId,
+        parentId,
+        name,
+        type: "file",
+        content: file.content,
+        storageId: file.storageId,
+        updatedAt: now,
+      });
+    }
+    await ctx.db.patch(args.projectId, { updatedAt: now });
+  },
+});
+
+/**
+ * Ends an import. `skipped` becomes the "Partial import" note when files
+ * were left out; a clean import clears the status so the stack icon shows.
+ */
+export const finish = mutation({
+  args: { projectId: v.id("projects"), skipped: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    await ctx.db.patch(args.projectId, {
+      importStatus: args.skipped ? "completed" : undefined,
+      importError: args.skipped,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/**
+ * Clears a finished import's "Partial import" note (local folder or GitHub)
+ * once the user has read it. A failed or running import keeps its status.
+ */
+export const dismissNote = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    if (project.importStatus !== "completed") return;
+    await ctx.db.patch(args.projectId, {
+      importStatus: undefined,
+      importError: undefined,
+    });
+  },
+});
+
+/** Files changed on disk per call during folder sync (same cap as a batch). */
+const MAX_SYNC_CHANGES = MAX_ENTRIES_PER_BATCH;
+
+/**
+ * Folder sync ("Sync to folder"): brings files that changed on disk into the
+ * project, by path. Text edits are versioned like a user save; `deletes`
+ * removes files the user deleted on disk. Returns nothing: the client
+ * already knows what it sent and records it as synced.
+ */
+export const syncFromDisk = mutation({
+  args: {
+    projectId: v.id("projects"),
+    entries: v.array(entry),
+    deletes: v.array(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    if (args.entries.length + args.deletes.length > MAX_SYNC_CHANGES) {
+      throw new ConvexError("Too many changes in one batch");
+    }
+
+    const now = Date.now();
+    for (const file of args.entries) {
+      const hasContent = file.content !== undefined;
+      if (hasContent === Boolean(file.storageId)) {
+        throw new ConvexError("Each file needs content or a storage id");
+      }
+      if (hasContent && file.content!.length > MAX_TEXT_CHARS) {
+        throw new ConvexError(`${file.path} is too large to keep as text`);
+      }
+      const { parentPath, name } = splitPath(normalizePath(file.path));
+      assertValidName(name);
+      const parentId = await ensureFolder(ctx, args.projectId, parentPath);
+      const existing = await findChild(ctx, args.projectId, parentId, name);
+      if (existing?.type === "folder") {
+        throw new ConvexError(`${file.path} is a folder in Flint`);
+      }
+      if (existing) {
+        if (hasContent && !existing.storageId) {
+          if (existing.content === file.content) continue;
+          await recordVersion(ctx, existing, file.content!, "user");
+        }
+        if (existing.storageId && existing.storageId !== file.storageId) {
+          await ctx.storage.delete(existing.storageId);
+        }
+        await ctx.db.patch(existing._id, {
+          content: file.content,
+          storageId: file.storageId,
+          updatedAt: now,
+        });
+        continue;
+      }
+      await ctx.db.insert("files", {
+        projectId: args.projectId,
+        parentId,
+        name,
+        type: "file",
+        content: file.content,
+        storageId: file.storageId,
+        updatedAt: now,
+      });
+    }
+
+    for (const raw of args.deletes) {
+      const existing = await resolvePath(
+        ctx,
+        args.projectId,
+        normalizePath(raw),
+      );
+      if (existing?.type === "file") await deleteTree(ctx, existing);
+    }
+    await ctx.db.patch(args.projectId, { updatedAt: now });
+  },
+});

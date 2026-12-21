@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { REPO_URL, SECTION_LINKS } from "@/features/marketing/lib/content";
 import { cn } from "@/lib/utils";
 
-import { SignInCta, StartCta } from "./auth-cta";
+import { SignInCta, StartCta, type AuthState } from "./auth-cta";
 import { WRAP } from "./section";
 import { SectionNav } from "./section-nav";
 
-export const SiteHeader = ({ authEnabled }: { authEnabled: boolean }) => (
+export const SiteHeader = (auth: AuthState) => (
   <header className="mk-ground border-foreground/8 sticky top-0 z-40 border-b">
     <div className={cn(WRAP, "flex h-14 items-center gap-6")}>
       <a href="#top" aria-label="Flint, back to top" className="rounded-sm">
@@ -34,11 +34,11 @@ export const SiteHeader = ({ authEnabled }: { authEnabled: boolean }) => (
             </a>
           </Button>
           <SignInCta
-            authEnabled={authEnabled}
+            {...auth}
             size="default"
             className="hidden sm:inline-flex"
           />
-          <StartCta authEnabled={authEnabled} size="default" />
+          <StartCta {...auth} size="default" />
         </div>
       </div>
     </div>

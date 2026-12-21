@@ -17,6 +17,9 @@ export const revealAgent = (isDesktop: boolean) =>
  * "Ask agent" from the editor reveals the agent panel. Keyboard shortcuts live
  * in the workbench action registry (`src/features/workbench/actions.ts`).
  */
-export const useAskAgentReveal = (isDesktop: boolean) => {
-  useEffect(() => onAskAgent(() => revealAgent(isDesktop)), [isDesktop]);
+export const useAskAgentReveal = (isDesktop: boolean, enabled = true) => {
+  useEffect(
+    () => (enabled ? onAskAgent(() => revealAgent(isDesktop)) : undefined),
+    [isDesktop, enabled],
+  );
 };

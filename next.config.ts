@@ -13,6 +13,8 @@ const crossOriginIsolationHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The dev-only route badge sits over the IDE's activity bar and status bar.
+  devIndicators: false,
   async headers() {
     return [
       {

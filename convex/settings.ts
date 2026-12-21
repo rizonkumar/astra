@@ -9,7 +9,8 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
-import { providerId, workspaceLayout } from "./schema";
+import { MAX_USER_RULES_CHARS } from "./lib/rules";
+import { providerId, reasoningEffort, workspaceLayout } from "./schema";
 
 const MAX_KEY_PAYLOAD = 4096;
 const MAX_HINT = 8;
@@ -72,7 +73,12 @@ export const get = query({
       completionModel: settings?.completionModel ?? null,
       autocompleteEnabled: settings?.autocompleteEnabled ?? true,
       preferredLayout: settings?.preferredLayout ?? "editor",
+      /** False until the user saves a layout (the default is assumed). */
+      preferredLayoutSaved: settings?.preferredLayout !== undefined,
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
+      reasoningEfforts: settings?.reasoningEfforts ?? {},
+      myRules: settings?.myRules ?? "",
+      onboarding: settings?.onboarding ?? null,
       keys: (settings?.providerKeys ?? []).map(
         ({ provider, hint, updatedAt }) => ({
           provider,
@@ -91,6 +97,14 @@ export const update = mutation({
     autocompleteEnabled: v.optional(v.boolean()),
     preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.union(v.string(), v.null())),
+    /** Sets the effort for one model ref (merged into the saved map). */
+    reasoningEffort: v.optional(
+      v.object({ modelRef: v.string(), effort: reasoningEffort }),
+    ),
+    /** "My rules" for every project; "" clears them. */
+    myRules: v.optional(v.string()),
+    /** Reopens ("open") or dismisses the dashboard's Getting started steps. */
+    onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
   },
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
@@ -113,11 +127,33 @@ export const update = mutation({
     if (args.preferredLayout !== undefined) {
       patch.preferredLayout = args.preferredLayout;
     }
+    if (args.onboarding !== undefined) {
+      patch.onboarding = args.onboarding;
+    }
     if (args.ollamaBaseUrl !== undefined) {
       patch.ollamaBaseUrl =
         args.ollamaBaseUrl === null || args.ollamaBaseUrl.trim() === ""
           ? undefined
           : normalizeBaseUrl(args.ollamaBaseUrl);
+    }
+
+    if (args.myRules !== undefined) {
+      const rules = args.myRules.trim();
+      if (rules.length > MAX_USER_RULES_CHARS) {
+        throw new ConvexError(
+          `My rules must be at most ${MAX_USER_RULES_CHARS.toLocaleString("en-US")} characters`,
+        );
+      }
+      patch.myRules = rules || undefined;
+    }
+
+    if (args.reasoningEffort !== undefined) {
+      const { modelRef, effort } = args.reasoningEffort;
+      assertModelRef(modelRef, "Model");
+      patch.reasoningEfforts = {
+        ...settings.reasoningEfforts,
+        [modelRef]: effort,
+      };
     }
 
     await ctx.db.patch(settings._id, patch);

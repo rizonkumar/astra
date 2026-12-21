@@ -3,19 +3,35 @@
 import {
   CheckIcon,
   CircleAlertIcon,
+  CircleXIcon,
   CoinsIcon,
   GitBranchIcon,
+  RefreshCwIcon,
   SparklesIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { toast } from "sonner";
 import type { ComponentProps, ReactNode } from "react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import { EditorBranchItem } from "@/features/branches/components/editor-branch-item";
+import {
+  useAiFeatures,
+  useEditorPreferences,
+} from "@/features/editor/store/use-editor-preferences";
+import { FolderSyncStatusItem } from "@/features/folder-sync/components/folder-sync-status";
 
 import { getLanguage } from "@/features/editor/extensions/languages";
 import { useEditor, useSaveState } from "@/features/editor/hooks/use-editor";
@@ -23,6 +39,10 @@ import {
   useEditorStore,
   type SaveState,
 } from "@/features/editor/store/use-editor-store";
+import {
+  convertLineEndingsOf,
+  useLineEndings,
+} from "@/features/editor/store/use-line-endings";
 import { useFile } from "@/features/projects/hooks/use-files";
 import { describeUsage, formatUsage } from "@/features/conversations/lib/usage";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
@@ -31,10 +51,13 @@ import { useSourceControlSummary } from "@/features/source-control/hooks/use-sou
 import { showSidebar } from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { detectLineEnding } from "@/lib/line-endings";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { useProblemCounts } from "../panel/problems";
 import { useLatestRun } from "./use-latest-run";
+import { useWorkspaceStore } from "./use-workspace-store";
 
 const SAVE_LABELS: Record<SaveState, string> = {
   saved: "Saved",
@@ -47,7 +70,7 @@ const StatusButton = ({ className, ...props }: ComponentProps<"button">) => (
   <button
     type="button"
     className={cn(
-      "hover:bg-muted hover:text-foreground flex h-full items-center gap-1.5 px-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+      "hover:bg-muted/70 hover:text-foreground flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:pointer-events-none",
       className,
     )}
     {...props}
@@ -83,11 +106,19 @@ const EditorPreferencesButton = () => {
 const StatusItem = ({
   children,
   className,
+  title,
 }: {
   children: ReactNode;
   className?: string;
+  title?: string;
 }) => (
-  <span className={cn("flex h-full items-center gap-1.5 px-2", className)}>
+  <span
+    title={title}
+    className={cn(
+      "flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap",
+      className,
+    )}
+  >
     {children}
   </span>
 );
@@ -108,6 +139,59 @@ const SaveIndicator = ({ fileId }: { fileId: Id<"files"> }) => {
   );
 };
 
+/**
+ * The file's end-of-line sequence (LF, CRLF or Mixed), like VS Code's; it
+ * converts the whole file, saved as an ordinary edit.
+ */
+const LineEndingItem = ({
+  fileId,
+  content,
+}: {
+  fileId: Id<"files">;
+  content: string;
+}) => {
+  const live = useLineEndings((store) => store.endings[fileId]);
+  // The open editor's text when it has one, else the saved file's.
+  const ending =
+    (live === undefined ? detectLineEnding(content) : live) ?? "LF";
+  const convert = (to: "LF" | "CRLF") => {
+    if (!convertLineEndingsOf(fileId, to)) {
+      toast.error("Open the file in the editor to change its line endings.");
+    }
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <StatusButton
+          title={
+            ending === "Mixed"
+              ? "End of line sequence: this file mixes LF and CRLF"
+              : "End of line sequence"
+          }
+          className="hidden lg:flex"
+        >
+          {ending}
+        </StatusButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="end" className="font-sans">
+        <DropdownMenuLabel>End of line sequence</DropdownMenuLabel>
+        {(["LF", "CRLF"] as const).map((to) => (
+          <DropdownMenuItem
+            key={to}
+            disabled={ending === to}
+            onSelect={() => convert(to)}
+          >
+            Convert to {to}
+            {ending === to && (
+              <CheckIcon className="ml-auto size-3.5" aria-label="Current" />
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
   const file = useFile(fileId);
   const cursor = useEditorStore((store) => store.cursor);
@@ -116,24 +200,43 @@ const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
   return (
     <>
       {cursor && (
-        <StatusItem className="tabular-nums">
+        <StatusButton
+          title="Go to line (⌃G)"
+          className="tabular-nums"
+          onClick={() => useWorkbenchStore.getState().openOverlay("goToLine")}
+        >
           Ln {cursor.line}, Col {cursor.column}
           {cursor.selected > 0 && ` (${cursor.selected} selected)`}
-        </StatusItem>
+        </StatusButton>
       )}
-      <StatusItem className="hidden sm:flex">
-        {getLanguage(file.name).label}
+      <StatusItem className="hidden lg:flex" title="File encoding">
+        UTF-8
       </StatusItem>
+      <LineEndingItem fileId={fileId} content={file.content ?? ""} />
+      <StatusButton
+        title="Language mode: search all commands"
+        className="hidden sm:flex"
+        onClick={() =>
+          useWorkbenchStore.getState().openOverlay("commandPalette")
+        }
+      >
+        {getLanguage(file.name).label}
+      </StatusButton>
     </>
   );
 };
 
 /** The project's branch, like VS Code's; opens Source Control. */
 const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { branch, connected } = useSourceControlSummary(projectId);
+  const { branch, connected, syncing, changedCount } =
+    useSourceControlSummary(projectId);
   return (
     <StatusButton
-      title="Source control"
+      title={
+        connected
+          ? `Source control: ${changedCount} changed file${changedCount === 1 ? "" : "s"}${syncing ? ", syncing" : ""}`
+          : "Source control: connect GitHub"
+      }
       onClick={() => {
         showSidebar(true);
         useWorkbenchStore.getState().setSidebarView("sourceControl");
@@ -144,6 +247,35 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
       <span className="truncate">
         {connected && branch ? branch : "Not on GitHub"}
       </span>
+      {connected &&
+        (syncing ? (
+          <RefreshCwIcon aria-label="Syncing" className="size-3 animate-spin" />
+        ) : changedCount > 0 ? (
+          <span className="tabular-nums">{changedCount}*</span>
+        ) : null)}
+    </StatusButton>
+  );
+};
+
+/** Errors and warnings parsed from the build output; opens Problems. */
+const ProblemsItem = () => {
+  const { errors, warnings } = useProblemCounts();
+  return (
+    <StatusButton
+      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}: show Problems (⌘J)`}
+      className="tabular-nums"
+      onClick={() => useWorkspaceStore.getState().openPanel("problems")}
+    >
+      <CircleXIcon
+        aria-hidden
+        className={cn("size-3.5", errors > 0 && "text-destructive")}
+      />
+      {errors}
+      <TriangleAlertIcon
+        aria-hidden
+        className={cn("size-3.5", warnings > 0 && "text-warning")}
+      />
+      {warnings}
     </StatusButton>
   );
 };
@@ -165,51 +297,74 @@ const UsageMeter = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
 };
 
-/** 24px bar under the IDE: branch, save state, cursor, language, usage, autocomplete and model. */
+/**
+ * 24px bar under the IDE: branch, save state, cursor, language, and (while AI
+ * features are on) usage, autocomplete and model.
+ */
 export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
-  const { chatModel, autocompleteEnabled, setAutocompleteEnabled, isLoading } =
-    useAiSettings();
+  const aiFeatures = useAiFeatures();
 
   return (
     <footer
       aria-label="Status bar"
-      className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between border-t font-mono text-[11px]"
+      className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
       <div className="flex min-w-0 items-stretch">
         <BranchItem projectId={projectId} />
-        {activeTabId && <SaveIndicator fileId={activeTabId} />}
+        <EditorBranchItem projectId={projectId} />
+        <FolderSyncStatusItem projectId={projectId} />
+        <ProblemsItem />
+        {activeTabId && (
+          <span className="hidden sm:contents">
+            <SaveIndicator fileId={activeTabId} />
+          </span>
+        )}
       </div>
       <div className="flex min-w-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} />}
         <EditorPreferencesButton />
-        <UsageMeter projectId={projectId} />
-        <StatusButton
-          aria-pressed={autocompleteEnabled}
-          disabled={isLoading}
-          onClick={() => void setAutocompleteEnabled(!autocompleteEnabled)}
-          title="Toggle AI autocomplete"
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "size-1.5 rounded-full",
-              autocompleteEnabled ? "bg-ai" : "border-muted-foreground border",
-            )}
-          />
-          <span className="hidden sm:inline">Autocomplete</span>
-          <span className="sm:hidden">AC</span>
-          {autocompleteEnabled ? " on" : " off"}
-        </StatusButton>
-        <StatusButton
-          onClick={() => openSettings("models")}
-          title="Change model"
-          className="text-ai hover:text-ai max-w-48"
-        >
-          <SparklesIcon className="size-3 shrink-0" />
-          <span className="truncate">{getModelLabel(chatModel)}</span>
-        </StatusButton>
+        {aiFeatures && <AiStatusItems projectId={projectId} />}
       </div>
     </footer>
+  );
+};
+
+/** Latest run usage, the autocomplete toggle and the agent model. */
+const AiStatusItems = ({ projectId }: { projectId: Id<"projects"> }) => {
+  const { chatModel, autocompleteEnabled, setAutocompleteEnabled, isLoading } =
+    useAiSettings();
+  return (
+    <>
+      <UsageMeter projectId={projectId} />
+      <StatusButton
+        aria-pressed={autocompleteEnabled}
+        disabled={isLoading}
+        onClick={() => void setAutocompleteEnabled(!autocompleteEnabled)}
+        title={`AI autocomplete is ${autocompleteEnabled ? "on" : "off"}: click to toggle`}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "size-1.5 rounded-full",
+            autocompleteEnabled ? "bg-ai" : "border-muted-foreground border",
+          )}
+        />
+        <span className="hidden sm:inline">Autocomplete</span>
+        <span className="sm:hidden">AC</span>
+        {autocompleteEnabled ? " on" : " off"}
+      </StatusButton>
+      <StatusButton
+        onClick={() => openSettings("models")}
+        title="Agent model: change in Settings"
+        className="max-w-48"
+      >
+        <SparklesIcon className="text-ai size-3 shrink-0" />
+        <span className="truncate">
+          {/* Ollama's ":latest" tag says nothing, as in the model picker. */}
+          {getModelLabel(chatModel).replace(/:latest$/, "")}
+        </span>
+      </StatusButton>
+    </>
   );
 };

@@ -1,51 +1,187 @@
 "use client";
 
-import { FileDiffIcon, PanelLeftOpenIcon } from "lucide-react";
+import { useQuery } from "convex/react";
+import {
+  EllipsisIcon,
+  PanelLeftOpenIcon,
+  PanelRightIcon,
+  RocketIcon,
+} from "lucide-react";
 import Link from "next/link";
+import { useState, type ReactNode } from "react";
 
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { UserMenu } from "@/features/auth/components/user-menu";
-import { SettingsButton } from "@/features/settings/components/settings-button";
+import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
+import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { cn } from "@/lib/utils";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
 import { useAgentUiStore } from "../store/use-agent-ui-store";
 import { LayoutSwitch } from "./layout-switch";
+import {
+  DeleteThreadDialog,
+  InlineTitleInput,
+  ThreadMenuItems,
+  useThreadMenuActions,
+} from "./thread-actions";
+
+/** ⋯ menu for the open thread: rename, pin, copy link, deploy, archive, delete. */
+const ThreadMenu = ({
+  projectId,
+  threadId,
+  title,
+  onRename,
+}: {
+  projectId: Id<"projects">;
+  threadId: Id<"conversations">;
+  title: string;
+  onRename: () => void;
+}) => {
+  const thread = useQuery(api.conversations.getById, { id: threadId });
+  const actions = useThreadMenuActions();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const ref = {
+    _id: threadId,
+    projectId,
+    title,
+    pinned: thread?.pinnedAt !== undefined && thread?.pinnedAt !== null,
+    archived: thread?.archivedAt !== undefined && thread?.archivedAt !== null,
+  };
+
+  return (
+    <>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Thread options"
+                className="text-muted-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground pointer-coarse:size-10"
+              >
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>Thread options</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="w-52">
+          <ThreadMenuItems
+            kind="dropdown"
+            thread={ref}
+            onRename={onRename}
+            onTogglePin={() => void actions.togglePin(ref)}
+            onCopyLink={() => void actions.copyLink(ref)}
+            onToggleArchive={() => actions.toggleArchive(ref, threadId)}
+            onDelete={() => setConfirmDelete(true)}
+          />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
+            <RocketIcon />
+            Deploy project…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DeleteThreadDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        onConfirm={() => actions.remove(ref, threadId)}
+      />
+    </>
+  );
+};
+
+/** The thread's title in the breadcrumb; double-click (or Rename) edits it in place. */
+const ThreadTitle = ({
+  threadId,
+  title,
+  editing,
+  onEditingChange,
+}: {
+  threadId: Id<"conversations">;
+  title: string;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+}) => {
+  const actions = useThreadMenuActions();
+  if (editing) {
+    return (
+      <InlineTitleInput
+        title={title}
+        onSave={(next) => actions.rename(threadId, next)}
+        onDone={() => onEditingChange(false)}
+        className="h-7 max-w-md px-1.5 text-[13px] font-medium"
+      />
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="hover:bg-muted/70 cursor-text truncate rounded-md px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)"
+          aria-current="page"
+          onDoubleClick={() => onEditingChange(true)}
+        >
+          {title}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{title} · double-click to rename</TooltipContent>
+    </Tooltip>
+  );
+};
 
 interface AgentHeaderProps {
   /** undefined while loading; null on the all-threads page. */
   project?: Doc<"projects"> | null;
   threadId?: Id<"conversations"> | null;
   threadTitle?: string;
-  /** Pending file changes in the thread; shows the Changes toggle. */
-  changes?: { count: number; open: boolean; onToggle: () => void };
+  /** Title shown when there is no project (e.g. "All threads"). */
+  title?: string;
+  /** Shows the Overview panel toggle. */
+  overview?: { open: boolean; onToggle: () => void };
+  /** Extra controls before the right-hand actions (e.g. Board | List). */
+  children?: ReactNode;
 }
 
-/** Agent layout top bar: breadcrumb, layout switch, review toggle, settings. */
+/**
+ * Agent layout top bar: "project / thread" breadcrumb, then the Editor |
+ * Agent switch, the Overview toggle and the thread's ⋯ menu.
+ */
 export const AgentHeader = ({
   project,
   threadId,
   threadTitle,
-  changes,
+  title = "All threads",
+  overview,
+  children,
 }: AgentHeaderProps) => {
   const isDesktop = useIsDesktop();
-  const sidebarOpen = useAgentUiStore((s) => s.sidebarOpen);
-  const setSidebarOpen = useAgentUiStore((s) => s.setSidebarOpen);
   const setMobileSidebarOpen = useAgentUiStore((s) => s.setMobileSidebarOpen);
-  const showSidebarButton = !isDesktop || !sidebarOpen;
+  // On desktop the collapsed rail carries its own Show sidebar button.
+  const showSidebarButton = !isDesktop;
+  const [editingTitle, setEditingTitle] = useState(false);
 
   return (
-    <header className="bg-sidebar flex h-10 shrink-0 items-center gap-1 border-b px-2">
+    <header className="flex h-11 shrink-0 items-center gap-1 px-2 sm:px-3">
       {showSidebarButton && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -53,57 +189,71 @@ export const AgentHeader = ({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Show threads"
-              onClick={() =>
-                isDesktop ? setSidebarOpen(true) : setMobileSidebarOpen(true)
-              }
+              aria-label="Show sidebar"
+              className="text-muted-foreground pointer-coarse:size-10"
+              onClick={() => setMobileSidebarOpen(true)}
             >
               <PanelLeftOpenIcon />
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Show threads <Kbd>⌘B</Kbd>
+            Show sidebar <CommandKbd id="agentLayout.toggleSidebar" />
           </TooltipContent>
         </Tooltip>
       )}
 
       <nav
         aria-label="Breadcrumb"
-        className="flex min-w-0 flex-1 items-center gap-1 text-[13px]"
+        className="flex min-w-0 flex-1 items-center gap-0.5 text-[13px]"
       >
         {project === undefined ? (
-          <Skeleton className="ml-1.5 h-3.5 w-32" />
+          <Skeleton className="ml-1.5 h-3.5 w-40" />
         ) : project === null ? (
-          <span className="px-1.5 font-medium">All threads</span>
+          <span className="truncate px-1.5 font-medium">{title}</span>
         ) : (
           <>
             <Link
               href={agentHref(project._id)}
               className={cn(
-                "hover:bg-muted truncate rounded-sm px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)",
-                threadTitle ? "max-w-[40%] shrink-0" : "min-w-0",
+                "hover:bg-muted/70 focus-visible:outline-ring truncate rounded-md px-1.5 py-1 transition-colors duration-(--duration-fast) focus-visible:outline-2",
+                threadTitle
+                  ? "text-muted-foreground max-w-[38%] shrink-0 max-sm:hidden"
+                  : "min-w-0 font-medium",
               )}
             >
               {project.name}
             </Link>
             {threadTitle && (
               <>
-                <span aria-hidden className="text-muted-foreground/60">
+                <span
+                  aria-hidden
+                  className="text-faint-foreground/70 max-sm:hidden"
+                >
                   /
                 </span>
-                <span
-                  className="text-muted-foreground truncate px-1"
-                  aria-current="page"
-                >
-                  {threadTitle}
-                </span>
+                {threadId ? (
+                  <ThreadTitle
+                    threadId={threadId}
+                    title={threadTitle}
+                    editing={editingTitle}
+                    onEditingChange={setEditingTitle}
+                  />
+                ) : (
+                  <span
+                    className="truncate px-1.5 font-medium"
+                    aria-current="page"
+                  >
+                    {threadTitle}
+                  </span>
+                )}
               </>
             )}
           </>
         )}
       </nav>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-1">
+        {children}
         {project && (
           <LayoutSwitch
             projectId={project._id}
@@ -111,40 +261,39 @@ export const AgentHeader = ({
             thread={threadId}
           />
         )}
-        {changes && (
+        {overview && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                aria-pressed={changes.open}
-                onClick={changes.onToggle}
+                size="icon-sm"
+                aria-label="Toggle overview panel"
+                aria-pressed={overview.open}
+                onClick={overview.onToggle}
                 className={cn(
-                  "ml-1",
-                  changes.open && "bg-muted text-foreground",
+                  "text-muted-foreground pointer-coarse:size-10",
+                  overview.open && "bg-muted text-foreground",
                 )}
               >
-                <FileDiffIcon />
-                <span className="hidden sm:inline">Changes</span>
-                {changes.count > 0 && (
-                  <span className="text-ai font-mono tabular-nums">
-                    {changes.count}
-                  </span>
-                )}
+                <PanelRightIcon />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Review files the agent changed</TooltipContent>
+            <TooltipContent>
+              Overview <CommandKbd id="agentLayout.toggleOverview" />
+            </TooltipContent>
           </Tooltip>
         )}
-        <span className="hidden sm:contents">
-          <ThemeToggle />
-        </span>
-        <SettingsButton />
-        <div className="flex size-8 items-center justify-center">
-          <UserMenu />
-        </div>
+        {project && threadId && threadTitle && (
+          <ThreadMenu
+            projectId={project._id}
+            threadId={threadId}
+            title={threadTitle}
+            onRename={() => setEditingTitle(true)}
+          />
+        )}
       </div>
+      {project && <DeployDialog />}
     </header>
   );
 };

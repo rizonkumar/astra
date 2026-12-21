@@ -163,3 +163,80 @@ export const diffStats = (lines: DiffLine[]) => ({
   added: lines.filter((line) => line.type === "add").length,
   removed: lines.filter((line) => line.type === "del").length,
 });
+
+/**
+ * One contiguous change between two versions. Starts are 0-based line
+ * indexes; `oldLines` are replaced by `newLines` (either may be empty).
+ */
+export interface DiffHunk {
+  index: number;
+  oldStart: number;
+  oldLines: string[];
+  newStart: number;
+  newLines: string[];
+  /** Range of this hunk's rows in the `DiffLine[]` it came from. */
+  firstRow: number;
+  lastRow: number;
+}
+
+/** Groups each run of added/removed lines into a hunk (no context merging). */
+export const toHunks = (lines: DiffLine[]): DiffHunk[] => {
+  const hunks: DiffHunk[] = [];
+  let oldIndex = 0;
+  let newIndex = 0;
+  let current: DiffHunk | null = null;
+  lines.forEach((line, row) => {
+    if (line.type === "context") {
+      current = null;
+      oldIndex++;
+      newIndex++;
+      return;
+    }
+    if (!current) {
+      current = {
+        index: hunks.length,
+        oldStart: oldIndex,
+        oldLines: [],
+        newStart: newIndex,
+        newLines: [],
+        firstRow: row,
+        lastRow: row,
+      };
+      hunks.push(current);
+    }
+    current.lastRow = row;
+    if (line.type === "del") {
+      current.oldLines.push(line.text);
+      oldIndex++;
+    } else {
+      current.newLines.push(line.text);
+      newIndex++;
+    }
+  });
+  return hunks;
+};
+
+/** Hunks between two texts. */
+export const hunksBetween = (before: string | undefined, after: string) =>
+  toHunks(diffLines(splitLines(before), splitLines(after)));
+
+/**
+ * `lines` with `count` lines at `start` replaced by `insert`, or null when the
+ * lines there are no longer `expected` (the text moved on since the diff).
+ */
+export const spliceLines = (
+  lines: string[],
+  start: number,
+  expected: string[],
+  insert: string[],
+) => {
+  for (let i = 0; i < expected.length; i++) {
+    if (lines[start + i] !== expected[i]) return null;
+  }
+  if (start > lines.length) return null;
+  return [
+    ...lines.slice(0, start),
+    ...insert,
+    ...lines.slice(start + expected.length),
+  ];
+};

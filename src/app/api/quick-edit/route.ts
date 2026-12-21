@@ -6,7 +6,7 @@ import {
   QUICK_EDIT_SYSTEM,
   buildQuickEditPrompt,
   resolveModel,
-  stripCodeFences,
+  cleanModelCode,
   toAiHttpError,
 } from "@/lib/ai";
 import { createRateLimiter } from "@/lib/api/rate-limit";
@@ -47,7 +47,7 @@ export const POST = handleRoute("quick-edit", async (request: Request) => {
       timeout: 60_000,
       abortSignal: request.signal,
     });
-    return NextResponse.json({ editedCode: stripCodeFences(text) });
+    return NextResponse.json({ editedCode: cleanModelCode(text) });
   } catch (error) {
     throw toAiHttpError(error, provider);
   }

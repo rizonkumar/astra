@@ -8,14 +8,23 @@ import {
   type AvailableModelsResponse,
   type ProviderAvailability,
 } from "@/lib/ai/model-ref";
-import { discoverOllama } from "@/lib/ai/ollama";
-import { PROVIDERS, getDefaultModelRefs, getEnvKey } from "@/lib/ai/providers";
-import { loadServerAiSettings } from "@/lib/ai/resolve-model";
+import { discoverOllama, formatParameterSize } from "@/lib/ai/ollama";
+import { OLLAMA_NUM_CTX, PROVIDERS, getEnvKey } from "@/lib/ai/providers";
+import {
+  loadServerAiSettings,
+  resolveDefaultModelRefs,
+} from "@/lib/ai/resolve-model";
 import { createRateLimiter } from "@/lib/api/rate-limit";
 import { handleRoute, requireUserId } from "@/lib/api/route";
 import { isEncryptionConfigured } from "@/lib/crypto";
 
 const limit = createRateLimiter({ limit: 30, windowMs: 60_000 });
+
+/** "llama3.2:latest" + "3.2B" → "llama3.2 · 3.2B"; other tags stay. */
+const withSize = (id: string, size?: string) => {
+  const name = id.replace(/:latest$/, "");
+  return size ? `${name} · ${size}` : name;
+};
 
 export const GET = handleRoute("models", async () => {
   const userId = await requireUserId();
@@ -47,18 +56,26 @@ export const GET = handleRoute("models", async () => {
     if (id === "ollama") {
       return ollama.models.map((model) => ({
         id: model.id,
-        label: model.parameterSize
-          ? `${model.id} · ${model.parameterSize}`
-          : model.id,
+        label: withSize(model.id, formatParameterSize(model.parameterSize)),
         tier: "fast" as const,
-        vision: isOllamaVisionModel(model.id),
+        vision: model.capabilities
+          ? model.capabilities.includes("vision")
+          : isOllamaVisionModel(model.id),
+        ...(model.capabilities && {
+          tools: model.capabilities.includes("tools"),
+        }),
         free: true,
+        // Every Ollama run asks for this window (num_ctx), whatever the model.
+        context: OLLAMA_NUM_CTX,
         ref: formatModelRef(id, model.id),
         provider: id,
         available: true,
       }));
     }
-    const reason = available ? undefined : `Add a ${PROVIDERS[id].label} key`;
+    const label = PROVIDERS[id].label;
+    const reason = available
+      ? undefined
+      : `Add ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label} key`;
     return PROVIDERS[id].models.map((model) => ({
       ...model,
       ref: formatModelRef(id, model.id),
@@ -69,7 +86,7 @@ export const GET = handleRoute("models", async () => {
   });
 
   const body: AvailableModelsResponse = {
-    defaults: getDefaultModelRefs(),
+    defaults: await resolveDefaultModelRefs(settings, ollama),
     providers,
     models,
     ollama: { status: ollama.status, baseUrl: ollama.baseUrl },

@@ -1,14 +1,51 @@
-import {
-  adjectives,
-  animals,
-  colors,
-  uniqueNamesGenerator,
-} from "unique-names-generator";
+const ADJECTIVES = [
+  "bright",
+  "calm",
+  "clear",
+  "crisp",
+  "bold",
+  "keen",
+  "lucid",
+  "quiet",
+  "rapid",
+  "sharp",
+  "solid",
+  "steady",
+  "swift",
+  "tidy",
+  "vivid",
+  "plain",
+  "lean",
+  "prime",
+  "brisk",
+  "neat",
+];
 
-/** e.g. "brave-teal-otter" */
-export const randomProjectName = () =>
-  uniqueNamesGenerator({
-    dictionaries: [adjectives, colors, animals],
-    separator: "-",
-    length: 3,
-  });
+const NOUNS = [
+  "atlas",
+  "beacon",
+  "canvas",
+  "circuit",
+  "compass",
+  "ember",
+  "engine",
+  "forge",
+  "kernel",
+  "lattice",
+  "meadow",
+  "orbit",
+  "pixel",
+  "prism",
+  "relay",
+  "signal",
+  "spark",
+  "studio",
+  "summit",
+  "vector",
+];
+
+const pick = (words: readonly string[]) =>
+  words[Math.floor(Math.random() * words.length)];
+
+/** A short, readable suggestion such as "swift-forge". */
+export const randomProjectName = () => `${pick(ADJECTIVES)}-${pick(NOUNS)}`;

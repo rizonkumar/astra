@@ -18,7 +18,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
+import { ErrorState } from "@/components/error-state";
+import { ListSkeleton } from "@/components/skeletons";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useGitRequest } from "../hooks/use-git-request";
@@ -97,13 +98,21 @@ export const BranchPicker = ({
           />
           <CommandList>
             {branches.loading ? (
-              <div className="flex justify-center py-4">
-                <Spinner className="text-muted-foreground" />
-              </div>
+              <ListSkeleton
+                rows={4}
+                icon
+                className="px-3 py-1.5"
+                label="Loading branches"
+              />
             ) : branches.error ? (
-              <p className="text-destructive px-3 py-3 text-xs">
+              <ErrorState
+                size="inline"
+                title="Couldn't load branches"
+                onRetry={branches.refresh}
+                className="px-3 py-2.5"
+              >
                 {branches.error}
-              </p>
+              </ErrorState>
             ) : (
               <>
                 <CommandEmpty>No branch matches.</CommandEmpty>

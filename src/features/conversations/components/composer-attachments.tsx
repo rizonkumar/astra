@@ -1,9 +1,9 @@
 "use client";
 
-import { EyeOffIcon, XIcon } from "lucide-react";
+import { EyeOffIcon, WrenchIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { getModelLabel } from "@/lib/ai/model-ref";
+import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import type { PendingImage } from "../hooks/use-image-attachments";
@@ -89,6 +89,34 @@ export const VisionWarning = ({
   >
     <EyeOffIcon aria-hidden className="text-warning size-3.5 shrink-0" />
     <span>This model can&apos;t see images.</span>
+    {fallbackRef && (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        onClick={() => onSwitch(fallbackRef)}
+      >
+        Switch to {getModelLabel(fallbackRef)}
+      </Button>
+    )}
+  </div>
+);
+
+/** The chosen model can't call tools, which Agent and Plan mode need. */
+export const ToolsWarning = ({
+  fallbackRef,
+  onSwitch,
+  onAskMode,
+}: VisionWarningProps & { onAskMode: () => void }) => (
+  <div
+    role="status"
+    className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2 text-[12px]"
+  >
+    <WrenchIcon aria-hidden className="text-warning size-3.5 shrink-0" />
+    <span>{NO_TOOLS_MESSAGE}</span>
+    <Button type="button" variant="outline" size="xs" onClick={onAskMode}>
+      Use Ask mode
+    </Button>
     {fallbackRef && (
       <Button
         type="button"

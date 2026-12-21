@@ -14,7 +14,20 @@ import {
   COMMAND_TIMEOUT_MS,
   MAX_COMMANDS_PER_RUN,
 } from "../../../../convex/lib/commands";
+import {
+  FLINT_RULES_PATH,
+  MAX_REMEMBERED_RULE_CHARS,
+  appendRememberedRule,
+} from "../../../../convex/lib/rules";
+import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
+import { describeBinaryFile } from "../lib/binary-files";
 import type { AgentMode } from "../types";
+import {
+  coerceToSchema,
+  correctiveToolError,
+  fixToolInput,
+  TOOL_ERROR_NOTE,
+} from "./tool-repair";
 
 /** Everything a tool needs to act on the right project and message. */
 export interface AgentToolContext {
@@ -23,6 +36,8 @@ export interface AgentToolContext {
   messageId: Id<"messages">;
   runId: string;
   mode: AgentMode;
+  /** Set on branch threads: files are read and written on this branch. */
+  branchId?: Id<"branches">;
 }
 
 interface ToolOutcome {
@@ -47,6 +62,60 @@ interface AgentTool {
 
 const MAX_FILE_CHARS = 60_000;
 const MAX_PAGE_CHARS = 20_000;
+
+type JsonSchema = Parameters<typeof coerceToSchema>[1];
+
+/** JSON schema of each zod input schema, for `coerceToSchema`. */
+const jsonSchemas = new WeakMap<z.ZodType, JsonSchema>();
+
+/**
+ * Parses tool input after coercing near-misses from small models (arrays
+ * sent as strings, nulls for optional fields; see `tool-repair.ts`).
+ */
+const parseToolInput = <S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+  toolName = "",
+) => {
+  const direct = schema.safeParse(input);
+  if (direct.success) return direct;
+  let json = jsonSchemas.get(schema);
+  if (!json) {
+    json = z.toJSONSchema(schema, {
+      io: "input",
+      unrepresentable: "any",
+    }) as JsonSchema;
+    jsonSchemas.set(schema, json);
+  }
+  // The coerced input is the closer one, so its errors are the useful ones.
+  return schema.safeParse(fixToolInput(toolName, coerceToSchema(input, json)));
+};
+
+/**
+ * The validation error for the model. Zod v4 also runs length checks on a
+ * value of the wrong type ("steps" sent as a string reports "expected string
+ * to have <=8 characters"), so size issues on a path that already has a type
+ * issue are dropped.
+ */
+const describeInputError = (toolName: string, error: z.ZodError) => {
+  const key = (path: PropertyKey[]) => path.map(String).join(".");
+  const mistyped = new Set(
+    error.issues
+      .filter((issue) => issue.code === "invalid_type")
+      .map((issue) => key(issue.path)),
+  );
+  const issues = error.issues.filter(
+    (issue) =>
+      !(
+        (issue.code === "too_big" || issue.code === "too_small") &&
+        mistyped.has(key(issue.path))
+      ),
+  );
+  return correctiveToolError(
+    toolName,
+    z.prettifyError(new z.ZodError(issues)).replace(/\s*\n\s*/g, " "),
+  );
+};
 
 /** Types a tool's `run` against its own schema while storing it untyped. */
 const defineTool = <S extends z.ZodType>(definition: {
@@ -115,9 +184,15 @@ const keyArgs = ({ internalKey, projectId }: AgentToolContext) => ({
   projectId,
 });
 
+/** File reads go through the thread's branch when it has one. */
+const readArgs = (ctx: AgentToolContext) => ({
+  ...keyArgs(ctx),
+  branchId: ctx.branchId,
+});
+
 /** Writes carry the run so Convex can checkpoint them and reject stale runs. */
 const writeArgs = (ctx: AgentToolContext) => ({
-  ...keyArgs(ctx),
+  ...readArgs(ctx),
   run: { messageId: ctx.messageId, runId: ctx.runId },
 });
 
@@ -139,6 +214,12 @@ const listProjectFiles = async (ctx: AgentToolContext) => {
     if (page.isDone) break;
     cursor = page.continueCursor;
   }
+  const layer = ctx.branchId
+    ? await convex.query(api.system.listBranchLayer, {
+        ...keyArgs(ctx),
+        branchId: ctx.branchId,
+      })
+    : [];
 
   const byId = new Map(entries.map((entry) => [entry._id, entry]));
   const paths = new Map<Id<"files">, string>();
@@ -151,9 +232,72 @@ const listProjectFiles = async (ctx: AgentToolContext) => {
     return path;
   };
 
-  return entries
-    .map((entry) => ({ ...entry, path: pathOf(entry) }))
-    .sort((a, b) => a.path.localeCompare(b.path));
+  const files = new Map(
+    entries.map((entry) => {
+      const path = pathOf(entry);
+      return [path, { path, type: entry.type, binary: entry.binary }];
+    }),
+  );
+  // A branch lays its changes over main: deletions hide paths, its files
+  // (and the folders they imply) are added.
+  for (const row of layer) {
+    if (row.kind === "deleted") {
+      files.delete(row.path);
+      continue;
+    }
+    files.set(row.path, { path: row.path, type: row.kind, binary: false });
+    const segments = row.path.split("/");
+    for (let i = 1; i < segments.length; i++) {
+      const folder = segments.slice(0, i).join("/");
+      if (!files.has(folder)) {
+        files.set(folder, { path: folder, type: "folder", binary: false });
+      }
+    }
+  }
+  return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
+};
+
+/**
+ * For a path that doesn't exist: project files with the same name
+ * (any case, any folder), e.g. "README.md" for "src/app/README.md" or
+ * "README". Empty when nothing is close.
+ */
+const similarPaths = async (ctx: AgentToolContext, missing: string) => {
+  const name = missing.split("/").pop()?.toLowerCase() ?? "";
+  if (!name) return [];
+  const files = (await listProjectFiles(ctx)).filter(
+    (file) => file.type === "file",
+  );
+  const base = (path: string) => path.split("/").pop()!.toLowerCase();
+  const stem = (path: string) => base(path).replace(/\.[^.]+$/, "");
+  const exact = files.filter((file) => base(file.path) === name);
+  const close = exact.length
+    ? exact
+    : files.filter((file) => stem(file.path) === name.replace(/\.[^.]+$/, ""));
+  return close.slice(0, 3).map((file) => file.path);
+};
+
+/** " Did you mean README.md?" for a missing path, or "". */
+const didYouMean = async (ctx: AgentToolContext, missing: string) => {
+  const paths = await similarPaths(ctx, missing).catch(() => []);
+  return paths.length
+    ? ` Did you mean ${paths.map((path) => `"${path}"`).join(" or ")}?`
+    : "";
+};
+
+/**
+ * The one file a missing path surely meant: the only file in the project
+ * with that name ("src/app/README.md" or "README" → "README.md"). Small models
+ * often guess the folder; this saves a round of failed calls.
+ */
+const onlyFileNamed = async (ctx: AgentToolContext, missing: string) => {
+  const matches = await similarPaths(ctx, missing).catch(() => []);
+  const name = missing.split("/").pop()?.toLowerCase() ?? "";
+  const found = matches[0]?.split("/").pop()?.toLowerCase() ?? "";
+  // The same name, or the same name with an extension ("README" → "README.md").
+  const same =
+    found === name || (!name.includes(".") && found.startsWith(`${name}.`));
+  return matches.length === 1 && same ? matches[0] : undefined;
 };
 
 const readTools = {
@@ -184,15 +328,31 @@ const readTools = {
 
   readFiles: defineTool({
     description:
-      "Read the full contents of one or more text files. Read every file before editing it.",
+      'Read the full contents of one or more text files. "paths" is a list, e.g. ["src/app/page.tsx"]. Read every file before editing it. Images and other binary files come back as a short description.',
     inputSchema: z.object({ paths: z.array(pathSchema).min(1).max(20) }),
     failureSummary: ({ paths }) => summarize("Failed to read", paths),
     run: async ({ paths }, ctx) => {
-      const files = await convex.query(api.system.readFiles, {
-        ...keyArgs(ctx),
+      const asked = await convex.query(api.system.readFiles, {
+        ...readArgs(ctx),
         paths,
       });
-      const read = files.filter((f) => f.content !== undefined);
+      // A wrong folder with an unambiguous name reads the right file.
+      const files = await Promise.all(
+        asked.map(async (f) => {
+          if (!f.error?.includes("does not exist")) return f;
+          const meant = await onlyFileNamed(ctx, f.path);
+          if (!meant || paths.includes(meant)) return f;
+          const [found] = await convex.query(api.system.readFiles, {
+            ...readArgs(ctx),
+            paths: [meant],
+          });
+          return found ?? f;
+        }),
+      );
+      // A binary file is read as a note about it, never as a failure.
+      const read = files.filter(
+        (f) => f.content !== undefined || f.binary !== undefined,
+      );
       return {
         summary: read.length
           ? summarize(
@@ -200,11 +360,21 @@ const readTools = {
               read.map((f) => f.path),
             )
           : summarize("Failed to read", paths),
-        output: files
+        output: (
+          await Promise.all(
+            files.map(async (f) =>
+              f.error?.includes("does not exist")
+                ? { ...f, error: f.error + (await didYouMean(ctx, f.path)) }
+                : f,
+            ),
+          )
+        )
           .map((f) =>
             f.content !== undefined
               ? `=== ${f.path} ===\n${truncate(f.content, MAX_FILE_CHARS)}`
-              : `=== ${f.path} ===\nError: ${f.error}`,
+              : f.binary !== undefined
+                ? `=== ${f.path} ===\n${describeBinaryFile(f.path, f.binary)}`
+                : `=== ${f.path} ===\nError: ${f.error}`,
           )
           .join("\n\n"),
         failed: read.length < files.length,
@@ -222,7 +392,7 @@ const readTools = {
     failureSummary: ({ query }) => `Failed to search for "${query}"`,
     run: async ({ query }, ctx) => {
       const results = await convex.query(api.system.searchFiles, {
-        ...keyArgs(ctx),
+        ...readArgs(ctx),
         query,
       });
       return {
@@ -295,12 +465,24 @@ const writeTools = {
       ),
     failureSummary: ({ path }) => `Failed to edit ${path}`,
     run: async ({ path, edits, content }, ctx) => {
-      const result = await convex.mutation(api.system.updateFile, {
-        ...writeArgs(ctx),
-        path,
-        edits,
-        content,
-      });
+      const update = (target: string) =>
+        convex.mutation(api.system.updateFile, {
+          ...writeArgs(ctx),
+          path: target,
+          edits,
+          content,
+        });
+      let result: Awaited<ReturnType<typeof update>>;
+      try {
+        result = await update(path);
+      } catch (error) {
+        // A wrong folder with an unambiguous name edits the right file.
+        const meant = describeError(error).includes("does not exist")
+          ? await onlyFileNamed(ctx, path)
+          : undefined;
+        if (!meant) throw error;
+        result = await update(meant);
+      }
       return {
         summary: `Edited ${result.path}`,
         output: `Updated ${result.path} (${result.lines} lines)`,
@@ -364,6 +546,48 @@ const writeTools = {
   }),
 } satisfies Record<string, AgentTool>;
 
+/** Work-log row for the rule files a run read; not a tool the model calls. */
+export const READ_RULES_ACTIVITY = "readRules";
+
+const updateRulesTool = defineTool({
+  description: `Remember something for this project: appends one rule to ${FLINT_RULES_PATH} (created if missing), which you and future runs read before every reply. Call it when the user says "remember…", "from now on…", "always…" or "never…". Send the rule as one short, self-contained sentence.`,
+  inputSchema: z.object({
+    rule: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_REMEMBERED_RULE_CHARS)
+      .describe('The rule, e.g. "Use pnpm, never npm."'),
+  }),
+  failureSummary: () => `Failed to update ${FLINT_RULES_PATH}`,
+  run: async ({ rule }, ctx) => {
+    const [current] = await convex.query(api.system.readFiles, {
+      ...readArgs(ctx),
+      paths: [FLINT_RULES_PATH],
+    });
+    const exists = current?.content !== undefined;
+    const content = appendRememberedRule(current?.content ?? null, rule);
+    if (exists) {
+      await convex.mutation(api.system.updateFile, {
+        ...writeArgs(ctx),
+        path: FLINT_RULES_PATH,
+        content,
+      });
+    } else {
+      const [created] = await convex.mutation(api.system.createFiles, {
+        ...writeArgs(ctx),
+        files: [{ path: FLINT_RULES_PATH, content }],
+      });
+      if (created?.error) throw new Error(created.error);
+    }
+    return {
+      summary: `${exists ? "Edited" : "Created"} ${FLINT_RULES_PATH}`,
+      output: `Saved to ${FLINT_RULES_PATH}: "${rule}". It applies from the next reply on.`,
+      paths: [FLINT_RULES_PATH],
+    };
+  },
+});
+
 const scrapeUrlsTool = defineTool({
   description:
     "Fetch web pages (docs, references, examples) as Markdown. Use when the user shares a URL or you need current documentation.",
@@ -425,17 +649,117 @@ const updatePlanTool = defineTool({
   },
 });
 
+const MAX_PROPOSAL_STEPS = 12;
+const MAX_PROPOSAL_FILES = 30;
+
+const proposePlanTool = defineTool({
+  description:
+    "Show the user your implementation plan as a card with a Build button. Call it once, after reading the relevant files: a title, the ordered steps, and every file the change will create, edit or delete. The user reviews it and clicks Build to have Agent mode carry it out.",
+  inputSchema: z.object({
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .describe("Short title of the change"),
+    summary: z
+      .string()
+      .trim()
+      .max(600)
+      .optional()
+      .describe("One or two sentences: the approach and why"),
+    steps: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(160).describe("Imperative step"),
+          detail: z
+            .string()
+            .trim()
+            .max(600)
+            .optional()
+            .describe("What exactly to do in this step"),
+        }),
+      )
+      .min(1)
+      .max(MAX_PROPOSAL_STEPS),
+    files: z
+      .array(
+        z.object({
+          path: pathSchema,
+          change: z.enum(["create", "edit", "delete"]),
+          note: z.string().trim().max(200).optional(),
+        }),
+      )
+      .max(MAX_PROPOSAL_FILES)
+      .default([]),
+  }),
+  silent: true,
+  failureSummary: () => "Failed to propose the plan",
+  run: async (proposal, ctx) => {
+    await convex.mutation(api.system.setProposal, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      proposal,
+    });
+    return {
+      summary: "Proposed a plan",
+      output:
+        "The plan is shown to the user with a Build button. Do not call more tools. Reply with one or two sentences that introduce the plan; do not repeat the steps.",
+    };
+  },
+});
+
+export const PROPOSE_PLAN_TOOL = "proposePlan";
+
 /**
- * Tools available in a mode. Ask mode only gets read-only tools, so the
- * restriction is enforced by what the model can call, not by the prompt.
+ * Tools available in a mode. Ask and Plan modes only get read-only tools, so
+ * the restriction is enforced by what the model can call, not by the prompt.
  */
 const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
   const web: Record<string, AgentTool> = firecrawl
     ? { scrapeUrls: scrapeUrlsTool }
     : {};
-  return mode === "ask"
-    ? { ...readTools, ...web }
-    : { ...readTools, ...writeTools, updatePlan: updatePlanTool, ...web };
+  switch (mode) {
+    case "ask":
+      return { ...readTools, ...web };
+    case "plan":
+      return { ...readTools, ...web, [PROPOSE_PLAN_TOOL]: proposePlanTool };
+    default:
+      return {
+        ...readTools,
+        ...writeTools,
+        updateRules: updateRulesTool,
+        updatePlan: updatePlanTool,
+        ...web,
+      };
+  }
+};
+
+/**
+ * The project's file list plus package.json, for a model that can't call
+ * listFiles/readFiles itself.
+ */
+export const describeProject = async (ctx: AgentToolContext) => {
+  const files = await listProjectFiles(ctx);
+  const listing = files
+    .filter((file) => file.type === "file")
+    .map((file) => file.path)
+    .slice(0, 400)
+    .join("\n");
+  const [manifest] = files.some((file) => file.path === "package.json")
+    ? await convex.query(api.system.readFiles, {
+        ...readArgs(ctx),
+        paths: ["package.json"],
+      })
+    : [];
+  return [
+    `<project_files>\n${listing || "The project is empty."}\n</project_files>`,
+    manifest?.content !== undefined &&
+      `<file path="package.json">\n${truncate(manifest.content, 8_000)}\n</file>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 };
 
 /* ──────────────────────────────── runCommand ──────────────────────────────── */
@@ -496,10 +820,10 @@ export const queueCommand = async (
   input: unknown,
   ctx: AgentToolContext,
 ): Promise<QueuedCommand> => {
-  const parsed = runCommandInput.safeParse(input);
+  const parsed = parseToolInput(runCommandInput, input);
   if (!parsed.success) {
     return {
-      output: `Error: invalid input for ${RUN_COMMAND_TOOL}. ${z.prettifyError(parsed.error)}`,
+      output: describeInputError(RUN_COMMAND_TOOL, parsed.error),
     };
   }
   const { command } = parsed.data;
@@ -547,6 +871,89 @@ export const queueCommand = async (
   return { commandId: queued.commandId, command };
 };
 
+/* ───────────────────────────────── askUser ───────────────────────────────── */
+
+/**
+ * Pauses the run until the user answers in the chat. Like runCommand it runs
+ * outside a step: the loop shows the questions, waits for the answer event,
+ * then reports the answers back to the model.
+ */
+export const ASK_USER_TOOL = "askUser";
+
+export { ASK_USER_TIMEOUT_MS };
+
+export const askUserInput = z.object({
+  questions: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(200),
+        options: z
+          .array(z.string().trim().min(1).max(120))
+          .min(2)
+          .max(3)
+          .describe("2–3 short, distinct answers the user can pick"),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+
+const askUserTool = tool({
+  description:
+    "Ask the user up to 3 multiple-choice questions and wait for the answers. Only use it when a decision genuinely blocks the work and you can't infer it from the project (e.g. two incompatible approaches). The user may skip a question; then use your best judgment.",
+  inputSchema: askUserInput,
+});
+
+/** Shows the questions, or returns the model's answer when the input is bad. */
+export const showQuestions = async (
+  input: unknown,
+  ctx: AgentToolContext,
+): Promise<
+  { items: z.infer<typeof askUserInput>["questions"] } | { output: string }
+> => {
+  const parsed = parseToolInput(askUserInput, input);
+  if (!parsed.success) {
+    return {
+      output: describeInputError(ASK_USER_TOOL, parsed.error),
+    };
+  }
+  const items = parsed.data.questions;
+  await convex.mutation(api.system.setQuestions, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    items,
+  });
+  await convex.mutation(api.system.appendToolActivity, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    activity: {
+      tool: ASK_USER_TOOL,
+      summary:
+        items.length === 1
+          ? `Asked ${items[0].question}`
+          : `Asked ${items.length} questions`,
+      status: "ok",
+    },
+  });
+  return { items };
+};
+
+/** The model's view of the user's answers. */
+export const describeAnswers = (
+  items: { question: string }[],
+  answers: (string | null)[] | null,
+) =>
+  answers === null
+    ? "The user did not answer in time. Continue with your best judgment and say which assumption you made."
+    : items
+        .map(
+          (item, index) =>
+            `Q: ${item.question}\nA: ${answers[index] ?? "(skipped: use your best judgment)"}`,
+        )
+        .join("\n\n");
+
 /** The model's view of a settled (or abandoned) command. */
 export const describeCommandResult = (
   command: string,
@@ -570,7 +977,10 @@ export const describeCommandResult = (
  * Tool schemas for the model. They intentionally have no `execute`: the
  * agent loop runs each call in its own durable Inngest step instead.
  */
-export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
+export const getToolDefinitions = (
+  mode: AgentMode,
+  { onBranch = false }: { onBranch?: boolean } = {},
+): ToolSet => ({
   ...Object.fromEntries(
     Object.entries(getAgentTools(mode)).map(([name, definition]) => [
       name,
@@ -580,7 +990,9 @@ export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
       }),
     ]),
   ),
-  ...(mode === "agent" && { [RUN_COMMAND_TOOL]: runCommandTool }),
+  // Commands run in the browser against main's files, so not on a branch.
+  ...(mode === "agent" && !onBranch && { [RUN_COMMAND_TOOL]: runCommandTool }),
+  [ASK_USER_TOOL]: askUserTool,
 });
 
 /**
@@ -593,24 +1005,41 @@ export const executeToolCall = async (
   ctx: AgentToolContext,
 ): Promise<string> => {
   const definition = getAgentTools(ctx.mode)[call.toolName];
+  if (!definition && ctx.branchId && call.toolName === RUN_COMMAND_TOOL) {
+    return `Error: ${RUN_COMMAND_TOOL} isn't available on a branch: commands run against the main files, not this branch. Finish the change with the file tools; the user runs it after merging.`;
+  }
   if (!definition) {
-    return ctx.mode === "ask"
-      ? `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`
-      : `Error: unknown tool "${call.toolName}"`;
+    if (ctx.mode === "ask") {
+      return `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`;
+    }
+    if (ctx.mode === "plan") {
+      return `Error: "${call.toolName}" is not available in Plan mode, which is read-only. Put the change in your plan with ${PROPOSE_PLAN_TOOL}; the user builds it in Agent mode.`;
+    }
+    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getAgentTools(ctx.mode)).join(", ")}.\n${TOOL_ERROR_NOTE}`;
   }
 
-  const parsed = definition.inputSchema.safeParse(call.input);
+  const parsed = parseToolInput(
+    definition.inputSchema,
+    call.input,
+    call.toolName,
+  );
   if (!parsed.success) {
-    return `Error: invalid input for ${call.toolName}. ${z.prettifyError(parsed.error)}`;
+    return describeInputError(call.toolName, parsed.error);
   }
 
   let outcome: ToolOutcome;
   try {
     outcome = await definition.run(parsed.data, ctx);
   } catch (error) {
+    const message = describeError(error);
+    const path = (parsed.data as { path?: unknown }).path;
     outcome = {
       summary: definition.failureSummary(parsed.data),
-      output: `Error: ${describeError(error)}`,
+      output: `Error: ${message}${
+        typeof path === "string" && message.includes("does not exist")
+          ? await didYouMean(ctx, path)
+          : ""
+      }`,
       failed: true,
     };
   }

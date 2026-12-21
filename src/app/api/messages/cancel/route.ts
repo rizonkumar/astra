@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   dispatchCancellations,
+  requireOwnedConversation,
   requireOwnedMessage,
   requireOwnedProject,
 } from "@/features/conversations/server/agent-runs";
@@ -14,16 +15,26 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 
 const bodySchema = z.union([
   z.object({ messageId: z.string().min(1) }),
+  z.object({ conversationId: z.string().min(1) }),
   z.object({ projectId: z.string().min(1) }),
 ]);
 
-/** Cancels one running reply, or every running reply in a project. */
+/** Cancels one running reply, a thread's, or every running reply in a project. */
 export const POST = handleRoute("messages/cancel", async (request: Request) => {
   const userId = await requireUserId();
   const body = await parseBody(request, bodySchema);
 
-  let target: { messageId: Id<"messages"> } | { projectId: Id<"projects"> };
-  if ("messageId" in body) {
+  let target:
+    | { messageId: Id<"messages"> }
+    | { conversationId: Id<"conversations"> }
+    | { projectId: Id<"projects"> };
+  if ("conversationId" in body) {
+    const conversation = await requireOwnedConversation(
+      userId,
+      body.conversationId as Id<"conversations">,
+    );
+    target = { conversationId: conversation._id };
+  } else if ("messageId" in body) {
     const message = await requireOwnedMessage(
       userId,
       body.messageId as Id<"messages">,

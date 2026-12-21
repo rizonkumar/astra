@@ -48,7 +48,7 @@ const OpenEditorRow = memo(function OpenEditorRow({
   return (
     <li
       className={cn(
-        "tree-row group/row flex h-7 items-center gap-1.5 pr-1 pl-6 text-[13px]",
+        "tree-row group/row flex h-7 items-center gap-1.5 pr-2 pl-[34px] text-[13px]",
         isActive ? "text-foreground" : "text-foreground/85",
       )}
     >
@@ -56,7 +56,7 @@ const OpenEditorRow = memo(function OpenEditorRow({
         type="button"
         onClick={open}
         aria-current={isActive ? "true" : undefined}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="flex h-full min-w-0 flex-1 items-center gap-1 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         <FileTypeIcon fileName={name} className="size-4 shrink-0" />
         <span className="truncate">{name}</span>
@@ -99,7 +99,7 @@ export const OpenEditors = ({ projectId }: { projectId: Id<"projects"> }) => {
           aria-expanded={!collapsed}
           aria-controls="open-editors"
           onClick={() => setCollapsed(!collapsed)}
-          className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="flex h-full min-w-0 flex-1 items-center gap-1 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
         >
           <ChevronRightIcon
             aria-hidden
@@ -140,7 +140,7 @@ export const OpenEditors = ({ projectId }: { projectId: Id<"projects"> }) => {
           style={{ maxHeight: VISIBLE_ROWS * 28 }}
         >
           {count === 0 && (
-            <li className="text-muted-foreground px-6 py-1 text-xs">
+            <li className="text-muted-foreground py-1 pr-4 pl-[34px] text-xs">
               No open files.
             </li>
           )}
@@ -149,7 +149,7 @@ export const OpenEditors = ({ projectId }: { projectId: Id<"projects"> }) => {
             return (
               <li key={index} className="contents">
                 {groups.length > 1 && (
-                  <span className="label-micro block px-6 pt-1.5 pb-1">
+                  <span className="label-micro block pt-1.5 pb-1 pl-[34px]">
                     Group {index + 1}
                   </span>
                 )}

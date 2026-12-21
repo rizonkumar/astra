@@ -9,6 +9,7 @@ import {
   useState,
   type DragEvent,
 } from "react";
+import { useConvex } from "convex/react";
 import { toast } from "sonner";
 
 import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
@@ -21,8 +22,11 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useSaveState } from "@/features/editor/hooks/use-editor";
+import { askAgent } from "@/features/editor/lib/agent-bridge";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { cn } from "@/lib/utils";
 
+import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
 import { useFolderContents, useRenameFile } from "../../hooks/use-files";
@@ -101,6 +105,36 @@ const copyPath = (path: string) =>
     () => toast.error("Couldn't copy the path"),
   );
 
+/** Lines of a file attached when it is added to the agent's context. */
+const MAX_CONTEXT_LINES = 400;
+
+/** Attaches a file to the agent composer as a snippet and reveals the agent. */
+const useAddToAgent = () => {
+  const convex = useConvex();
+  return async (fileId: Id<"files">, path: string) => {
+    try {
+      const file = await convex.query(api.files.getFile, { id: fileId });
+      if (!file || file.storageId) {
+        toast.error("Only text files can be added to the agent");
+        return;
+      }
+      const lines = (file.content ?? "").split("\n");
+      const kept = lines.slice(0, MAX_CONTEXT_LINES);
+      askAgent({
+        fileName: path,
+        code: kept.join("\n"),
+        fromLine: 1,
+        toLine: Math.max(kept.length, 1),
+      });
+      if (lines.length > MAX_CONTEXT_LINES) {
+        toast.message(`Added the first ${MAX_CONTEXT_LINES} lines of ${path}`);
+      }
+    } catch {
+      toast.error("Couldn't add the file to the agent");
+    }
+  };
+};
+
 interface TreeRowProps {
   item: FileEntry;
   /** Single-child folders folded into this row ("src/app"). */
@@ -136,6 +170,8 @@ const TreeRow = memo(function TreeRow({
     requestDelete,
   } = useExplorerActions();
   const saveState = useSaveState(item.type === "file" ? item._id : null);
+  const addToAgent = useAddToAgent();
+  const aiFeatures = useAiFeatures();
   const [dragging, setDragging] = useState(false);
   const isFolder = item.type === "folder";
   const toggleId = prefix[0]?._id ?? item._id;
@@ -179,9 +215,9 @@ const TreeRow = memo(function TreeRow({
           onDoubleClick={() => !isFolder && openFile(item._id, true)}
           onFocus={() => select(item)}
           className={cn(
-            "tree-row group/row relative flex h-7 cursor-pointer items-center gap-1 pr-2 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            "tree-row group/row relative flex h-7 cursor-pointer items-center gap-1 pr-4 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
             isFolder && isOpen && "tree-row-sticky",
-            isSelected && "tree-row-selected keel-left",
+            isSelected && "tree-row-selected",
             isActive ? "text-foreground" : "text-foreground/85",
             dragging && "opacity-50",
           )}
@@ -261,9 +297,19 @@ const TreeRow = memo(function TreeRow({
             <ContextMenuShortcut>↵</ContextMenuShortcut>
           </ContextMenuItem>
         )}
+        {!isFolder && aiFeatures && (
+          <ContextMenuItem onSelect={() => void addToAgent(item._id, path)}>
+            Add to agent context
+          </ContextMenuItem>
+        )}
+        {!isFolder && <ContextMenuSeparator />}
         <ContextMenuItem onSelect={() => void copyPath(path)}>
           Copy path
         </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void copyPath(item.name)}>
+          Copy name
+        </ContextMenuItem>
+        <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => setRenamingId(item._id)}>
           Rename…
           <ContextMenuShortcut>F2</ContextMenuShortcut>
@@ -425,7 +471,9 @@ export const TreeChildren = ({
           onDone={finishCreating}
         />
       )}
-      {children === undefined && <LoadingRow level={level} />}
+      {children === undefined && (
+        <LoadingRow level={level} rows={level === 0 ? 6 : 1} />
+      )}
       {children?.map((child, index) => (
         <TreeNode
           key={child._id}

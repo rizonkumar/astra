@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, lint, format, unit tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Telemetry off; Sentry skips source map upload without an auth token.
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Prettier
+        run: npm run format:check
+
+      # Unit and Convex (convex-test) tests. E2E is skipped here: it needs
+      # a running Convex backend and Ollama.
+      - name: Unit tests
+        run: npm test
+
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'convex/**') }}
+          restore-keys: nextjs-${{ hashFiles('package-lock.json') }}-
+
+      # The app builds without env vars (it shows a setup screen at runtime).
+      - name: Build
+        run: npm run build

@@ -6,7 +6,7 @@ import {
   SUGGESTION_SYSTEM,
   buildSuggestionPrompt,
   resolveModel,
-  stripCodeFences,
+  cleanModelCode,
   toAiHttpError,
 } from "@/lib/ai";
 import { createRateLimiter } from "@/lib/api/rate-limit";
@@ -54,7 +54,7 @@ export const POST = handleRoute("suggestion", async (request: Request) => {
       timeout: 15_000,
       abortSignal: request.signal,
     });
-    return NextResponse.json({ suggestion: stripCodeFences(text) });
+    return NextResponse.json({ suggestion: cleanModelCode(text) });
   } catch (error) {
     throw toAiHttpError(error, provider);
   }

@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
-import {
-  adjectives,
-  animals,
-  uniqueNamesGenerator,
-} from "unique-names-generator";
 import { z } from "zod";
 
 import { DEFAULT_CONVERSATION_TITLE } from "@/features/conversations/constants";
 import { dispatchAgentRun } from "@/features/conversations/server/agent-runs";
+import { randomProjectName } from "@/features/projects/utils/random-project-name";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
@@ -56,13 +52,7 @@ const nameFromPrompt = (prompt: string) => {
     .slice(0, 4);
 
   const name = words.join("-").slice(0, 40).replace(/-+$/, "");
-  return (
-    name ||
-    uniqueNamesGenerator({
-      dictionaries: [adjectives, animals],
-      separator: "-",
-    })
-  );
+  return name || randomProjectName();
 };
 
 /** Creates a project from a prompt and starts the agent scaffolding it. */
@@ -90,6 +80,6 @@ export const POST = handleRoute(
       modelRef,
     });
 
-    return NextResponse.json({ projectId });
+    return NextResponse.json({ projectId, conversationId });
   },
 );

@@ -28,10 +28,7 @@ export const StatusScreen = ({
     </header>
     <div className="flex flex-1 items-center">
       <div className="flex max-w-lg flex-col items-start gap-4 pb-24">
-        <p className="label-micro flex items-center gap-3">
-          <span aria-hidden className="bg-primary h-0.5 w-8" />
-          {code}
-        </p>
+        <p className="label-micro">{code}</p>
         <h1 className="font-display text-[32px] leading-tight font-semibold tracking-[-0.02em] sm:text-5xl">
           {title}
         </h1>

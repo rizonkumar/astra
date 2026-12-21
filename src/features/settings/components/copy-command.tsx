@@ -21,7 +21,7 @@ export const CopyCommand = ({ command }: { command: string }) => {
   };
 
   return (
-    <div className="bg-muted/40 flex h-8 items-center gap-2 rounded-sm border pr-1 pl-2.5">
+    <div className="bg-muted/40 flex h-8 items-center gap-2 rounded-sm border pr-1 pl-2.5 pointer-coarse:h-11">
       <code className="min-w-0 flex-1 truncate font-mono text-[12px]">
         {command}
       </code>
@@ -30,6 +30,7 @@ export const CopyCommand = ({ command }: { command: string }) => {
         variant="ghost"
         size="icon-xs"
         onClick={copy}
+        className="pointer-coarse:size-10"
         aria-label={copied ? "Copied" : `Copy "${command}"`}
       >
         {copied ? (

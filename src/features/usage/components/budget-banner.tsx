@@ -1,0 +1,88 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { openSettings } from "@/features/settings/store/use-settings-dialog";
+
+import { api } from "../../../../convex/_generated/api";
+import { budgetLevel, formatCost, monthStartDay } from "../lib/usage";
+
+const DISMISS_KEY = "flint-budget-dismissed";
+
+const readDismissed = () => {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(DISMISS_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A warning above the composer once this month's estimated spend reaches
+ * 80% or 100% of the user's monthly budget. Nothing is blocked; dismissing
+ * hides it until the next level or month.
+ */
+export const BudgetBanner = () => {
+  const [monthStart] = useState(() => monthStartDay(Date.now()));
+  const status = useQuery(api.usage.budget, { monthStart });
+  // Read lazily: the banner only renders once the budget query resolves on the client.
+  const [dismissed, setDismissed] = useState(readDismissed);
+
+  if (!status?.budgetUsd) return null;
+  const level = budgetLevel(status.spentUsd, status.budgetUsd);
+  if (!level) return null;
+  const token = `${monthStart}:${level}`;
+  if (dismissed === token) return null;
+
+  const percent = Math.floor((status.spentUsd / status.budgetUsd) * 100);
+  const text =
+    level === "over"
+      ? `Over your ${formatCost(status.budgetUsd)} monthly budget: ${formatCost(status.spentUsd)} spent.`
+      : `${percent}% of your ${formatCost(status.budgetUsd)} monthly budget used.`;
+
+  return (
+    <div
+      role="status"
+      className="bg-card edge-paper flex min-h-9 items-center gap-2 rounded-lg py-1 pr-1 pl-2.5 text-xs"
+    >
+      <TriangleAlertIcon
+        aria-hidden
+        className="text-warning size-3.5 shrink-0 stroke-[1.5]"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="text-foreground">{text}</span>{" "}
+        <span className="text-muted-foreground max-sm:hidden">
+          Runs aren’t blocked.
+        </span>
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => openSettings("usage")}
+        className="text-muted-foreground h-7 shrink-0 px-2 text-xs pointer-coarse:h-10"
+      >
+        View usage
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Dismiss budget warning"
+        onClick={() => {
+          try {
+            localStorage.setItem(DISMISS_KEY, token);
+          } catch {}
+          setDismissed(token);
+        }}
+        className="shrink-0 pointer-coarse:size-10"
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
+};

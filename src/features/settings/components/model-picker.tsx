@@ -1,41 +1,37 @@
 "use client";
 
-import {
-  CheckIcon,
-  ChevronsUpDownIcon,
-  EyeIcon,
-  KeyRoundIcon,
-} from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronDownIcon, ChevronsUpDownIcon } from "lucide-react";
+import { useCallback, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from "@/components/ui/command";
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
-  PROVIDER_CATALOG,
-  PROVIDER_IDS,
+  REASONING_EFFORT_LABEL,
   getModelLabel,
   parseModelRef,
-  type AvailableModel,
+  supportsReasoning,
   type ModelPurpose,
+  type ReasoningEffort,
 } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
-import { useAvailableModels } from "../hooks/use-available-models";
+import { useAiSettings } from "../hooks/use-ai-settings";
 import { useSettingsDialog } from "../store/use-settings-dialog";
+import { ModelPickerPanel } from "./model-picker/panel";
+import { ProviderMark } from "./provider-mark";
 
 interface ModelPickerProps {
   purpose: ModelPurpose;
@@ -43,178 +39,193 @@ interface ModelPickerProps {
   onChange: (modelRef: string) => void;
   /** Slim trigger for toolbars and the status bar. */
   compact?: boolean;
+  /** The model name as quiet text with a chevron, e.g. in the composer. */
+  plain?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Controls the panel from outside, e.g. to open it from an error card. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * Which trigger edge the panel lines up with. "end" for triggers on the
+   * right of a row, so the panel opens inward instead of past the container.
+   */
+  align?: "start" | "end";
 }
+
+/**
+ * A short model name for tight toolbars: "llama3.2:latest" → "llama3.2",
+ * "meta-llama/llama-4" → "llama-4", "Gemini 3.1 Pro (preview)" → "Gemini 3.1 Pro".
+ */
+const shortModelLabel = (label: string) =>
+  label
+    .replace(/:latest$/, "")
+    .replace(/^[\w.-]+\//, "")
+    .replace(/\s*\(preview\)$/i, "");
 
 const PURPOSE_LABEL: Record<ModelPurpose, string> = {
   chat: "Chat model",
   completion: "Autocomplete model",
 };
 
-/** Fast models first for autocomplete, smart models first for chat. */
-const sortForPurpose = (models: AvailableModel[], purpose: ModelPurpose) => {
-  const preferred = purpose === "completion" ? "fast" : "smart";
-  return [...models].sort(
-    (a, b) =>
-      Number(b.available) - Number(a.available) ||
-      Number(b.tier === preferred) - Number(a.tier === preferred),
-  );
-};
-
+/**
+ * The model picker: a trigger showing the provider mark, model and (for chat
+ * reasoning models) its effort, opening the rail · list · reasoning panel.
+ */
 export const ModelPicker = ({
   purpose,
   value,
   onChange,
   compact = false,
+  plain = false,
   disabled,
   className,
+  open: openProp,
+  onOpenChange,
+  align = "start",
 }: ModelPickerProps) => {
-  const [open, setOpen] = useState(false);
-  const { data, isLoading } = useAvailableModels();
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const isMobile = useIsMobile();
   const openSettings = useSettingsDialog((state) => state.open);
+  const { getReasoningEffort, setReasoningEffort } = useAiSettings();
 
-  const groups = useMemo(() => {
-    const models = data?.models ?? [];
-    return PROVIDER_IDS.map((provider) => ({
-      provider,
-      models: sortForPurpose(
-        models.filter((model) => model.provider === provider),
-        purpose,
+  const provider = parseModelRef(value)?.provider;
+  // Ollama's ":latest" tag says nothing; every trigger drops it.
+  const label = getModelLabel(value).replace(/:latest$/, "");
+  const effort =
+    purpose === "chat" && supportsReasoning(value)
+      ? REASONING_EFFORT_LABEL[getReasoningEffort(value)]
+      : null;
+
+  const select = useCallback(
+    (ref: string) => {
+      if (ref !== value) onChange(ref);
+      setOpen(false);
+    },
+    [onChange, setOpen, value],
+  );
+
+  const changeEffort = useCallback(
+    (ref: string, next: ReasoningEffort) =>
+      void setReasoningEffort(ref, next).catch(() =>
+        toast.error("Couldn't save the reasoning effort"),
       ),
-    })).filter((group) => group.models.length > 0);
-  }, [data, purpose]);
+    [setReasoningEffort],
+  );
 
-  const parsed = parseModelRef(value);
-  const providerLabel = parsed ? PROVIDER_CATALOG[parsed.provider].label : null;
-  const label = getModelLabel(value);
-  const ollamaDown = data && data.ollama.status !== "running";
+  const trigger = (
+    <Button
+      type="button"
+      variant={compact || plain ? "ghost" : "outline"}
+      size={compact || plain ? "sm" : "default"}
+      role="combobox"
+      aria-expanded={open}
+      aria-label={`${PURPOSE_LABEL[purpose]}: ${label}${effort ? `, ${effort} reasoning` : ""}`}
+      disabled={disabled}
+      className={cn(
+        "justify-between gap-2 font-normal",
+        plain
+          ? "text-muted-foreground hover:text-foreground h-7 max-w-full min-w-0 gap-1.5 rounded-full px-2 text-[12.5px] pointer-coarse:h-10"
+          : compact
+            ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
+            : "h-9 w-full px-3 text-[13px]",
+        className,
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        {!compact && provider && (
+          <ProviderMark
+            provider={provider}
+            className={cn(
+              "text-muted-foreground",
+              plain ? "size-3.5" : "size-4",
+            )}
+          />
+        )}
+        <span
+          className={cn(
+            "truncate",
+            // A narrow composer (the editor's panel, a phone with its
+            // larger touch targets) shows the provider mark alone rather
+            // than a name cut to a few letters.
+            plain && "@max-[22rem]:hidden pointer-coarse:@max-[24rem]:hidden",
+          )}
+          title={plain ? label : undefined}
+        >
+          {plain ? shortModelLabel(label) : label}
+        </span>
+        {effort && !compact && (
+          <span className="text-faint-foreground shrink-0">· {effort}</span>
+        )}
+      </span>
+      {plain ? (
+        <ChevronDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-70" />
+      ) : (
+        <ChevronsUpDownIcon
+          className={cn(
+            "shrink-0 stroke-[1.5] opacity-60",
+            compact ? "size-3" : "size-3.5",
+          )}
+        />
+      )}
+    </Button>
+  );
 
-  const select = (ref: string) => {
-    onChange(ref);
-    setOpen(false);
-  };
+  const panel = (
+    <ModelPickerPanel
+      purpose={purpose}
+      value={value}
+      onSelect={select}
+      getEffort={getReasoningEffort}
+      onEffort={changeEffort}
+      onManageProviders={() => {
+        setOpen(false);
+        openSettings("providers");
+      }}
+    />
+  );
+
+  if (isMobile) {
+    return (
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+        <DrawerContent className="bg-popover">
+          <DrawerTitle className="sr-only">
+            {PURPOSE_LABEL[purpose]}
+          </DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Pick a model. Star one to keep it in favourites.
+          </DrawerDescription>
+          <div className="mt-2 min-h-0 border-t">{panel}</div>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant={compact ? "ghost" : "outline"}
-          size={compact ? "sm" : "default"}
-          role="combobox"
-          aria-expanded={open}
-          aria-label={`${PURPOSE_LABEL[purpose]}: ${label}`}
-          disabled={disabled}
-          className={cn(
-            "justify-between gap-2 font-normal",
-            compact
-              ? "text-ai hover:text-ai h-6 max-w-full min-w-0 gap-1 px-1 font-mono text-[11px] pointer-coarse:h-10"
-              : "h-9 w-full px-3 text-[13px]",
-            className,
-          )}
-        >
-          <span className="flex min-w-0 items-baseline gap-2">
-            {!compact && providerLabel && (
-              <span className="text-muted-foreground shrink-0">
-                {providerLabel}
-              </span>
-            )}
-            <span className="truncate">{label}</span>
-          </span>
-          <ChevronsUpDownIcon
-            className={cn(
-              "shrink-0 stroke-[1.5] opacity-60",
-              compact ? "size-3" : "size-3.5",
-            )}
-          />
-        </Button>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
-        align="start"
-        className="w-[min(22rem,calc(100vw-2rem))] p-0"
+        align={align}
+        collisionPadding={8}
+        // Focus the search, not the first rail button (and its tooltip).
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement)
+            .querySelector<HTMLInputElement>("[cmdk-input]")
+            ?.focus();
+        }}
+        className="w-auto max-w-[calc(100vw-1rem)] overflow-hidden p-0"
       >
-        <Command loop>
-          <CommandInput
-            placeholder="Search models…"
-            aria-label="Search models"
-          />
-          <CommandList className="max-h-[min(340px,60dvh)]">
-            {isLoading && !data ? (
-              <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-[13px]">
-                <Spinner className="size-3.5" />
-                Loading models
-              </div>
-            ) : (
-              <CommandEmpty>No models match.</CommandEmpty>
-            )}
-            {groups.map(({ provider, models }) => (
-              <CommandGroup
-                key={provider}
-                heading={PROVIDER_CATALOG[provider].label}
-              >
-                {models.map((model) => {
-                  const selected = model.ref === value;
-                  return (
-                    <CommandItem
-                      key={model.ref}
-                      value={`${model.ref} ${model.label}${model.vision ? " vision" : ""}`}
-                      disabled={!model.available}
-                      onSelect={() => select(model.ref)}
-                      className="pointer-coarse:min-h-10"
-                    >
-                      <CheckIcon
-                        className={cn(
-                          "text-primary size-3.5 stroke-[1.5]",
-                          selected ? "opacity-100" : "opacity-0",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {model.label}
-                      </span>
-                      {model.available ? (
-                        <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] uppercase">
-                          {model.vision && (
-                            <EyeIcon
-                              role="img"
-                              aria-label="Sees images"
-                              className="size-3 stroke-[1.5]"
-                            />
-                          )}
-                          {model.free && <span>free</span>}
-                          <span>{model.tier}</span>
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground shrink-0 text-[11px]">
-                          {model.reason}
-                        </span>
-                      )}
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ))}
-            {ollamaDown && (
-              <p className="text-muted-foreground px-3 py-2 text-[11px]">
-                Local models appear here when Ollama is running.
-              </p>
-            )}
-          </CommandList>
-          <CommandSeparator />
-          <CommandGroup>
-            <CommandItem
-              value="manage providers keys"
-              forceMount
-              onSelect={() => {
-                setOpen(false);
-                openSettings("providers");
-              }}
-            >
-              <KeyRoundIcon className="size-3.5 stroke-[1.5]" />
-              Manage providers & keys
-            </CommandItem>
-          </CommandGroup>
-        </Command>
+        {panel}
       </PopoverContent>
     </Popover>
   );

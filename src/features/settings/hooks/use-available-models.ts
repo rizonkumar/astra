@@ -8,13 +8,20 @@ interface ModelsState {
   data: AvailableModelsResponse | null;
   error: string | null;
   isLoading: boolean;
+  /** When the last request settled (ms epoch), for "Checked 2m ago". */
+  checkedAt: number | null;
 }
 
 /**
  * One shared cache for `GET /api/models` so every picker, the status bar and
  * the settings dialog see the same data and refresh together.
  */
-let state: ModelsState = { data: null, error: null, isLoading: false };
+let state: ModelsState = {
+  data: null,
+  error: null,
+  isLoading: false,
+  checkedAt: null,
+};
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
@@ -34,6 +41,7 @@ const SERVER_SNAPSHOT: ModelsState = {
   data: null,
   error: null,
   isLoading: true,
+  checkedAt: null,
 };
 const getServerSnapshot = () => SERVER_SNAPSHOT;
 
@@ -61,7 +69,7 @@ export const refreshAvailableModels = () => {
     })
     .finally(() => {
       inflight = null;
-      setState({ isLoading: false });
+      setState({ isLoading: false, checkedAt: Date.now() });
     });
   return inflight;
 };

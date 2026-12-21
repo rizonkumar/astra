@@ -2,7 +2,7 @@
 
 import { usePaginatedQuery, useMutation, useQuery } from "convex/react";
 import { formatDistanceToNowStrict } from "date-fns";
-import { HistoryIcon, RotateCcwIcon } from "lucide-react";
+import { FileXIcon, HistoryIcon, ImageIcon, RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -17,8 +17,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { DisabledReason } from "@/components/disabled-reason";
+import { EmptyState } from "@/components/empty-state";
+import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -31,23 +34,8 @@ const PAGE_SIZE = 20;
 const relativeTime = (timestamp: number) =>
   formatDistanceToNowStrict(timestamp, { addSuffix: true });
 
-const EmptyState = ({ title, body }: { title: string; body: string }) => (
-  <div className="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
-    <HistoryIcon
-      className="text-muted-foreground size-5 stroke-[1.5]"
-      aria-hidden
-    />
-    <p className="font-display text-[15px] font-semibold">{title}</p>
-    <p className="text-muted-foreground text-xs leading-relaxed">{body}</p>
-  </div>
-);
-
 const RowsSkeleton = () => (
-  <div className="flex flex-col gap-2 p-3" aria-hidden>
-    <Skeleton className="h-3 w-3/4" />
-    <Skeleton className="h-3 w-2/3" />
-    <Skeleton className="h-3 w-4/5" />
-  </div>
+  <ListSkeleton rows={6} className="px-4 py-1" label="Loading history" />
 );
 
 /** Agent versions carry the tide accent: their text was AI-authored. */
@@ -77,7 +65,9 @@ const VersionDetail = ({
   const restoreVersion = useMutation(api.history.restoreVersion);
   const [isRestoring, setIsRestoring] = useState(false);
 
-  if (version === undefined) return <RowsSkeleton />;
+  if (version === undefined) {
+    return <TextSkeleton lines={6} className="border-t p-4" />;
+  }
 
   const isCurrent = version.content === current;
   const restore = async () => {
@@ -88,7 +78,10 @@ const VersionDetail = ({
         `Restored ${fileName} to ${relativeTime(version.createdAt)}`,
       );
     } catch {
-      toast.error("Couldn't restore this version");
+      toast.error("Couldn't restore this version", {
+        description: "The file is unchanged. Check your connection and retry.",
+        action: { label: "Retry", onClick: () => void restore() },
+      });
     } finally {
       setIsRestoring(false);
     }
@@ -104,17 +97,25 @@ const VersionDetail = ({
           {new Date(version.createdAt).toLocaleString()}
         </span>
         <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={isCurrent || isRestoring}
-            >
-              <RotateCcwIcon className="size-3.5" />
-              Restore
-            </Button>
-          </AlertDialogTrigger>
+          <DisabledReason
+            reason={isCurrent && "This version matches the current text"}
+          >
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={isCurrent || isRestoring}
+              >
+                {isRestoring ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <RotateCcwIcon className="size-3.5" />
+                )}
+                {isRestoring ? "Restoring…" : "Restore"}
+              </Button>
+            </AlertDialogTrigger>
+          </DisabledReason>
           <AlertDialogContent className="sm:max-w-md">
             <AlertDialogHeader>
               <AlertDialogTitle>Restore this version?</AlertDialogTitle>
@@ -166,10 +167,9 @@ export const FileHistoryPanel = ({
 
   if (!fileId) {
     return (
-      <EmptyState
-        title="No file open"
-        body="Open a file to see its saved versions."
-      />
+      <EmptyState icon={HistoryIcon} title="No file open">
+        Open a file to see its saved versions.
+      </EmptyState>
     );
   }
   if (file === undefined || status === "LoadingFirstPage") {
@@ -177,12 +177,16 @@ export const FileHistoryPanel = ({
   }
   if (file === null || file.projectId !== projectId) {
     return (
-      <EmptyState title="File not found" body="It may have been deleted." />
+      <EmptyState icon={FileXIcon} title="File not found">
+        It was deleted or moved out of this project.
+      </EmptyState>
     );
   }
   if (file.storageId) {
     return (
-      <EmptyState title="No history" body="Binary files aren't versioned." />
+      <EmptyState icon={ImageIcon} title="No history">
+        Binary files aren&apos;t versioned.
+      </EmptyState>
     );
   }
 
@@ -199,15 +203,14 @@ export const FileHistoryPanel = ({
       </div>
 
       {results.length === 0 ? (
-        <EmptyState
-          title="No versions yet"
-          body="Versions are saved as you and the agent edit this file."
-        />
+        <EmptyState icon={HistoryIcon} title="No versions yet">
+          A version is saved as you and the agent edit this file.
+        </EmptyState>
       ) : (
         <ul
           aria-label="Versions"
           className={cn(
-            "shrink-0 overflow-y-auto border-t py-1",
+            "flex shrink-0 flex-col gap-px overflow-y-auto border-t px-2 py-1",
             selectedId ? "max-h-[40%]" : "min-h-0 flex-1",
           )}
         >
@@ -224,8 +227,8 @@ export const FileHistoryPanel = ({
                     )
                   }
                   className={cn(
-                    "hover:bg-muted/60 flex h-7 w-full items-center gap-2 px-3 text-left text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10",
-                    isSelected && "keel-left bg-muted",
+                    "hover:bg-muted/60 flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10",
+                    isSelected && "bg-muted text-foreground",
                   )}
                 >
                   <SourceBadge source={version.source} />
@@ -252,6 +255,7 @@ export const FileHistoryPanel = ({
                 disabled={status === "LoadingMore"}
                 onClick={() => loadMore(PAGE_SIZE)}
               >
+                {status === "LoadingMore" && <Spinner className="size-3.5" />}
                 Load older versions
               </Button>
             </li>

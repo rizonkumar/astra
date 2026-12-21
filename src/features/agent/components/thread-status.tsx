@@ -1,0 +1,141 @@
+"use client";
+
+import { useQuery } from "convex/react";
+
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  CircleHelpIcon,
+  CircleMinusIcon,
+  CirclePauseIcon,
+} from "lucide-react";
+
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { STATE_LABEL, type ThreadState } from "../lib/thread-state";
+
+/** "+13 −1" for the files a thread's latest run changed (diff colours). */
+export const DiffStat = ({
+  conversationId,
+  className,
+}: {
+  conversationId: Id<"conversations">;
+  className?: string;
+}) => {
+  const stat = useQuery(api.threadBoard.runStat, { conversationId });
+  if (!stat || (stat.added === 0 && stat.removed === 0)) return null;
+  return (
+    <span
+      className={cn("shrink-0 font-mono text-[11px] tabular-nums", className)}
+      aria-label={`${stat.added} lines added, ${stat.removed} removed`}
+    >
+      <span className="text-ai">+{stat.added}</span>{" "}
+      <span className="text-destructive">−{stat.removed}</span>
+    </span>
+  );
+};
+
+const GLYPH_LABEL: Record<ThreadState, string> = {
+  working: "Working",
+  needs_you: "Needs you",
+  review: "Ready for review",
+  done: "Done",
+  failed: "Failed",
+  interrupted: "Interrupted",
+  stopped: "Stopped",
+};
+
+/**
+ * Leading glyph of a thread row, by state: a spinner while the agent works,
+ * a filled dot when a result waits to be read or reviewed, a check when
+ * done, "!" when it failed, a pause when it was interrupted, "?" when it
+ * needs the user, a dash when stopped.
+ */
+export const StatusGlyph = ({
+  state,
+  unread = false,
+  className,
+}: {
+  state: ThreadState | undefined;
+  unread?: boolean;
+  className?: string;
+}) => {
+  const box = cn(
+    "flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.75]",
+    className,
+  );
+  const label = state ? GLYPH_LABEL[state] : undefined;
+  if (state === "working") {
+    return (
+      <span className={box}>
+        <Spinner aria-label="Working" className="text-muted-foreground" />
+      </span>
+    );
+  }
+  const glyph =
+    state === "failed" ? (
+      <CircleAlertIcon className="text-destructive" />
+    ) : state === "interrupted" ? (
+      <CirclePauseIcon className="text-muted-foreground" />
+    ) : state === "needs_you" ? (
+      <CircleHelpIcon className="text-warning" />
+    ) : state === "review" || unread ? (
+      <span className="bg-foreground size-2 rounded-full" />
+    ) : state === "stopped" ? (
+      <CircleMinusIcon className="text-faint-foreground" />
+    ) : (
+      <CheckIcon className="text-faint-foreground" />
+    );
+  return (
+    <span
+      className={box}
+      role="img"
+      aria-label={unread ? `${label}, unread` : label}
+    >
+      {glyph}
+    </span>
+  );
+};
+
+/**
+ * The live part of a thread's second line: "Working…", "Ready for review ·
+ * +13 −1", "Needs you", "Failed", or a one-line summary when done.
+ */
+export const StateLine = ({
+  threadId,
+  state,
+  activity,
+  summary,
+}: {
+  threadId: Id<"conversations">;
+  state: ThreadState;
+  activity?: string | null;
+  summary?: string;
+}) => {
+  switch (state) {
+    case "working":
+      return (
+        <span className="truncate">{activity ?? STATE_LABEL.working}</span>
+      );
+    case "needs_you":
+      return <span className="text-warning truncate">Needs you</span>;
+    case "failed":
+      return <span className="text-destructive truncate">Failed</span>;
+    case "interrupted":
+      return (
+        <span className="text-muted-foreground truncate">Interrupted</span>
+      );
+    case "review":
+      return (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="text-foreground/80 truncate">Ready for review</span>
+          <DiffStat conversationId={threadId} />
+        </span>
+      );
+    default:
+      return <span className="truncate">{summary || STATE_LABEL[state]}</span>;
+  }
+};

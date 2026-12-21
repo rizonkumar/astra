@@ -18,6 +18,7 @@ import {
   touchProject,
 } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { normalizePath, resolvePath } from "./lib/paths";
 import { recordVersion } from "./lib/versions";
 
 /**
@@ -57,6 +58,41 @@ export const getFiles = query({
   },
 });
 
+const RECENT_FILES = 5;
+
+/** The most recently edited files with their paths, for the Agent overview. */
+export const recentFiles = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const entries = await ctx.db
+      .query("files")
+      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .collect();
+    const byId = new Map(entries.map((entry) => [entry._id, entry]));
+    return entries
+      .filter((entry) => entry.type === "file")
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, RECENT_FILES)
+      .map((file) => {
+        const names = [file.name];
+        let parentId = file.parentId;
+        while (parentId) {
+          const parent = byId.get(parentId);
+          if (!parent) break;
+          names.unshift(parent.name);
+          parentId = parent.parentId;
+        }
+        return {
+          _id: file._id,
+          name: file.name,
+          path: names.join("/"),
+          updatedAt: file.updatedAt,
+        };
+      });
+  },
+});
+
 export const getFile = query({
   args: { id: v.id("files") },
   handler: (ctx, args) => findAccessibleFile(ctx, args.id),
@@ -68,6 +104,50 @@ export const getFileUrl = query({
   handler: async (ctx, args) => {
     const file = await findAccessibleFile(ctx, args.id);
     return file?.storageId ? await ctx.storage.getUrl(file.storageId) : null;
+  },
+});
+
+/** More than the composer can attach, so a full context row always fits. */
+const MAX_INFO_PATHS = 16;
+const PREVIEW_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$/i;
+
+/**
+ * What the composer's context chips need about attached paths: whether each
+ * is binary, its size and type, and a preview URL for images. Reads only the
+ * given paths (an index lookup per segment), never file contents.
+ */
+export const contextFileInfo = query({
+  args: { projectId: v.id("projects"), paths: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return await Promise.all(
+      args.paths.slice(0, MAX_INFO_PATHS).map(async (path) => {
+        let file = null;
+        try {
+          file = await resolvePath(ctx, args.projectId, normalizePath(path));
+        } catch {
+          // An invalid path is simply not a file.
+        }
+        if (!file || file.type !== "file") {
+          return { path, exists: false, binary: false } as const;
+        }
+        if (!file.storageId) {
+          return { path, exists: true, binary: false } as const;
+        }
+        const stored = await ctx.db.system.get("_storage", file.storageId);
+        const contentType = stored?.contentType ?? null;
+        const image =
+          contentType?.startsWith("image/") || PREVIEW_IMAGE.test(path);
+        return {
+          path,
+          exists: true,
+          binary: true,
+          size: stored?.size ?? null,
+          contentType,
+          url: image ? await ctx.storage.getUrl(file.storageId) : null,
+        } as const;
+      }),
+    );
   },
 });
 

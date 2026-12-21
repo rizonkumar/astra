@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 export type MainView = "code" | "preview";
 export type MobilePane = "files" | "code" | "preview" | "agent";
+export type PanelTab = "terminal" | "output" | "problems";
 
 interface WorkspaceStore {
   hydrated: boolean;
@@ -14,12 +15,22 @@ interface WorkspaceStore {
   mobilePane: MobilePane;
   /** Zen mode: only the editor; not persisted. */
   zen: boolean;
+  /** Bottom panel (Terminal · Output · Problems), VS Code style. */
+  showPanel: boolean;
+  panelSize: number;
+  panelTab: PanelTab;
+  panelMaximized: boolean;
   setShowAgent: (show: boolean) => void;
   setShowFiles: (show: boolean) => void;
   setPaneSizes: (sizes: { agentSize?: number; filesSize?: number }) => void;
   setMainView: (view: MainView) => void;
   setMobilePane: (pane: MobilePane) => void;
   setZen: (zen: boolean) => void;
+  setShowPanel: (show: boolean) => void;
+  setPanelSize: (size: number) => void;
+  /** Shows the panel on `tab`. */
+  openPanel: (tab: PanelTab) => void;
+  setPanelMaximized: (maximized: boolean) => void;
 }
 
 /** IDE layout preferences, persisted per browser. */
@@ -34,21 +45,43 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       mainView: "code",
       mobilePane: "code",
       zen: false,
+      showPanel: false,
+      panelSize: 240,
+      panelTab: "terminal",
+      panelMaximized: false,
       setShowAgent: (showAgent) => set({ showAgent }),
       setShowFiles: (showFiles) => set({ showFiles }),
       setPaneSizes: (sizes) => set(sizes),
       setMainView: (mainView) => set({ mainView }),
       setMobilePane: (mobilePane) => set({ mobilePane }),
       setZen: (zen) => set({ zen }),
+      setShowPanel: (showPanel) =>
+        set(showPanel ? { showPanel } : { showPanel, panelMaximized: false }),
+      setPanelSize: (panelSize) => set({ panelSize }),
+      openPanel: (panelTab) => set({ showPanel: true, panelTab }),
+      setPanelMaximized: (panelMaximized) => set({ panelMaximized }),
     }),
     {
       name: "flint-workspace",
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ showAgent, showFiles, agentSize, filesSize }) => ({
+      partialize: ({
         showAgent,
         showFiles,
         agentSize,
         filesSize,
+        showPanel,
+        panelSize,
+        panelTab,
+        panelMaximized,
+      }) => ({
+        showAgent,
+        showFiles,
+        agentSize,
+        filesSize,
+        showPanel,
+        panelSize,
+        panelTab,
+        panelMaximized,
       }),
       skipHydration: true,
       onRehydrateStorage: () => () =>

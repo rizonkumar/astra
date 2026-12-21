@@ -9,14 +9,6 @@ import { cn } from "@/lib/utils";
 
 export type Layout = "agent" | "editor";
 
-/** A placeholder line standing in for text the story doesn't need. */
-export const Bar = ({ className }: { className?: string }) => (
-  <span
-    aria-hidden
-    className={cn("bg-foreground/8 block h-2 rounded-full", className)}
-  />
-);
-
 /** The tide model chip: AI context, so it uses `--ai`. */
 export const ModelChip = ({
   model,
@@ -36,16 +28,16 @@ export const ModelChip = ({
   </span>
 );
 
-/** The Editor | Agent switch from the IDE header; the active side carries the keel. */
+/** The Editor | Agent switch from the IDE header; the active side is a raised pill. */
 export const LayoutSwitch = ({ active }: { active: Layout }) => (
-  <span className="bg-background/60 flex h-7 items-center rounded-sm border p-0.5 text-[11.5px] font-medium">
+  <span className="bg-muted/70 flex h-7 items-stretch rounded-md p-0.5 text-[11.5px] font-medium">
     {(["editor", "agent"] as const).map((layout) => (
       <span
         key={layout}
         className={cn(
-          "flex h-full items-center rounded-xs px-2.5 capitalize",
+          "flex items-center rounded-sm px-2.5 capitalize",
           layout === active
-            ? "bg-muted text-foreground"
+            ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
             : "text-muted-foreground",
         )}
       >
@@ -87,7 +79,7 @@ export const AppWindow = ({
     >
       <LogoMark className="size-4" />
       <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 truncate font-mono text-[11px]">
-        <span className="text-foreground/90">brave-teal-otter</span>
+        <span className="text-foreground/90">swift-forge</span>
         <span className="hidden sm:inline">/ main</span>
       </span>
       <span className="absolute left-1/2 hidden -translate-x-1/2 sm:block">

@@ -14,6 +14,8 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 const bodySchema = z.object({
   messageId: z.string().min(1),
   modelRef: z.string().min(1).optional(),
+  /** Retry in another mode, e.g. Ask after the model's tool calls failed. */
+  mode: z.enum(["ask", "agent", "plan"]).optional(),
 });
 
 /** Regenerates a failed or cancelled assistant reply in place. */
@@ -27,7 +29,7 @@ export const POST = handleRoute("messages/retry", async (request: Request) => {
 
   const { cancelledMessageIds, runId } = await convex.mutation(
     api.system.resetMessageForRetry,
-    { internalKey: getInternalKey(), messageId: message._id },
+    { internalKey: getInternalKey(), messageId: message._id, mode: body.mode },
   );
 
   await dispatchAgentRun({

@@ -1,0 +1,176 @@
+/**
+ * Dashboard extras: what happened last in each project, and Duplicate.
+ */
+import { v } from "convex/values";
+
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  internalAction,
+  internalMutation,
+  mutation,
+  query,
+} from "./_generated/server";
+import { getChildren } from "./lib/files";
+import { verifyProjectAccess } from "./lib/guards";
+
+/** Recent threads scanned for the per-project "last activity" line. */
+const ACTIVITY_THREADS = 200;
+
+/**
+ * Per project: the latest agent thread and the last file an agent run
+ * changed, for the dashboard's "last activity" line.
+ */
+export const activity = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return {};
+
+    const threads = await ctx.db
+      .query("conversations")
+      .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
+      .order("desc")
+      .take(ACTIVITY_THREADS);
+
+    const latest = new Map<Id<"projects">, (typeof threads)[number]>();
+    for (const thread of threads) {
+      if (thread.archivedAt !== undefined) continue;
+      if (!latest.has(thread.projectId)) latest.set(thread.projectId, thread);
+    }
+
+    const entries = await Promise.all(
+      [...latest.values()].map(async (thread) => {
+        const edit = await ctx.db
+          .query("checkpoints")
+          .withIndex("by_project", (q) => q.eq("projectId", thread.projectId))
+          .order("desc")
+          .filter((q) => q.neq(q.field("isFolder"), true))
+          .first();
+        return [
+          thread.projectId,
+          {
+            threadId: thread._id,
+            threadTitle: thread.title,
+            threadStatus: thread.status ?? null,
+            threadUpdatedAt: thread.updatedAt,
+            editedPath: edit?.path ?? null,
+          },
+        ] as const;
+      }),
+    );
+    return Object.fromEntries(entries) as Record<
+      Id<"projects">,
+      (typeof entries)[number][1]
+    >;
+  },
+});
+
+/** Files and folders copied per scheduled step. */
+const COPY_BATCH = 200;
+
+/**
+ * Copies a project's files into a new project named "<name> copy". The copy
+ * shows as importing until every folder level and stored blob is in.
+ */
+export const duplicate = mutation({
+  args: { id: v.id("projects") },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.id);
+    const copyId = await ctx.db.insert("projects", {
+      name: `${project.name} copy`.slice(0, 100),
+      ownerId: project.ownerId,
+      template: project.template,
+      settings: project.settings,
+      importStatus: "importing",
+      updatedAt: Date.now(),
+    });
+    await ctx.scheduler.runAfter(0, internal.dashboard.copyFiles, {
+      sourceId: args.id,
+      targetId: copyId,
+      queue: [{}],
+    });
+    return copyId;
+  },
+});
+
+const folderPair = v.object({
+  from: v.optional(v.id("files")),
+  to: v.optional(v.id("files")),
+});
+
+/** Copies folder levels breadth-first, rescheduling itself in batches. */
+export const copyFiles = internalMutation({
+  args: {
+    sourceId: v.id("projects"),
+    targetId: v.id("projects"),
+    queue: v.array(folderPair),
+  },
+  handler: async (ctx, args) => {
+    const target = await ctx.db.get(args.targetId);
+    if (!target) return; // The copy was deleted meanwhile.
+
+    const queue = [...args.queue];
+    let copied = 0;
+    while (queue.length > 0 && copied < COPY_BATCH) {
+      const { from, to } = queue.shift()!;
+      const children = await getChildren(ctx, args.sourceId, from);
+      for (const child of children) {
+        const id = await ctx.db.insert("files", {
+          projectId: args.targetId,
+          parentId: to,
+          name: child.name,
+          type: child.type,
+          content: child.content,
+          updatedAt: Date.now(),
+        });
+        if (child.type === "folder") queue.push({ from: child._id, to: id });
+        if (child.storageId) {
+          await ctx.scheduler.runAfter(0, internal.dashboard.copyBlob, {
+            fileId: id,
+            storageId: child.storageId,
+          });
+        }
+        copied += 1;
+      }
+    }
+
+    if (queue.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.dashboard.copyFiles, {
+        ...args,
+        queue,
+      });
+      return;
+    }
+    await ctx.db.patch(args.targetId, {
+      importStatus: undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Stores a separate copy of a binary so deleting either project is safe. */
+export const copyBlob = internalAction({
+  args: { fileId: v.id("files"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const blob = await ctx.storage.get(args.storageId);
+    if (!blob) return;
+    const storageId = await ctx.storage.store(blob);
+    await ctx.runMutation(internal.dashboard.attachBlob, {
+      fileId: args.fileId,
+      storageId,
+    });
+  },
+});
+
+export const attachBlob = internalMutation({
+  args: { fileId: v.id("files"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const file = await ctx.db.get(args.fileId);
+    if (!file) {
+      await ctx.storage.delete(args.storageId);
+      return;
+    }
+    await ctx.db.patch(args.fileId, { storageId: args.storageId });
+  },
+});

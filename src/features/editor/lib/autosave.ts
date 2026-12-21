@@ -13,10 +13,19 @@ export type SaveFile = (args: {
   content: string;
 }) => Promise<unknown>;
 
-/** Unsaved content per file; `failures` counts failed attempts for backoff. */
+/**
+ * Unsaved content per file; `failures` counts failed attempts for backoff.
+ * `save` is where the edit was made (main, or the branch the editor viewed),
+ * so a later flush writes it there whoever triggers it.
+ */
 const pending = new Map<
   FileId,
-  { content: string; failures: number; timer: ReturnType<typeof setTimeout> }
+  {
+    content: string;
+    failures: number;
+    timer: ReturnType<typeof setTimeout>;
+    save: SaveFile;
+  }
 >();
 
 /** Content being written right now, until the write settles. */
@@ -35,6 +44,7 @@ const queueSave = (
   pending.set(fileId, {
     content,
     failures,
+    save,
     timer: setTimeout(
       () => void flushSave(fileId, save).catch(() => undefined),
       delay,
@@ -52,6 +62,8 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
   if (!entry) return;
   clearTimeout(entry.timer);
   pending.delete(fileId);
+  // The edit goes where it was made, not where the caller would save.
+  save = entry.save;
 
   setSaveState(fileId, "saving");
   inFlight.set(fileId, entry.content);

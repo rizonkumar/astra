@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import {
   Sheet,
@@ -9,18 +9,77 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useShortcuts } from "@/features/keybindings/use-shortcuts";
+import { SettingsDialogHost } from "@/features/settings/components/settings-button";
 
 import { useAgentRoute } from "../hooks/use-agent-route";
 import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
-import { useAgentUiStore } from "../store/use-agent-ui-store";
-import { AgentSidebar } from "./agent-sidebar";
-
-const isMod = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
+import { useSeenThreads, useThreadBoard } from "../lib/thread-state";
+import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
+import { AgentSidebar, AgentSidebarRail } from "./agent-sidebar";
 
 /**
- * Agent layout frame: thread sidebar (a sheet on small screens) beside the
- * routed page. ⌘B toggles the sidebar, ⌘⇧O starts a new thread.
+ * The sidebar's right edge: drag to resize between the min and max widths,
+ * ←/→ with focus for keyboard users, double-click to reset.
+ */
+const ResizeHandle = () => {
+  const width = useAgentUiStore((s) => s.sidebarWidth);
+  const setWidth = useAgentUiStore((s) => s.setSidebarWidth);
+  const start = useRef<{ x: number; width: number } | null>(null);
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      aria-valuemin={SIDEBAR_WIDTH.min}
+      aria-valuemax={SIDEBAR_WIDTH.max}
+      aria-valuenow={width}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        start.current = { x: event.clientX, width };
+        document.body.style.cursor = "col-resize";
+      }}
+      onPointerMove={(event) => {
+        if (!start.current) return;
+        setWidth(start.current.width + event.clientX - start.current.x);
+      }}
+      onPointerUp={() => {
+        start.current = null;
+        document.body.style.cursor = "";
+      }}
+      onDoubleClick={() => setWidth(SIDEBAR_WIDTH.default)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") setWidth(width - 16);
+        if (event.key === "ArrowRight") setWidth(width + 16);
+      }}
+      className="group/resize focus-visible:outline-ring absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize focus-visible:outline-2"
+    >
+      <span
+        aria-hidden
+        className="bg-border absolute inset-y-0 left-1/2 w-px -translate-x-1/2 opacity-0 transition-opacity duration-(--duration-fast) group-hover/resize:opacity-100 group-active/resize:opacity-100"
+      />
+    </div>
+  );
+};
+
+/** Marks the open thread as seen up to its latest activity. */
+const useMarkActiveThreadSeen = (threadId: string | null) => {
+  const board = useThreadBoard();
+  const markSeen = useSeenThreads((s) => s.markSeen);
+  const updatedAt = board?.find((t) => t._id === threadId)?.updatedAt;
+  useEffect(() => {
+    if (threadId && updatedAt) markSeen(threadId, updatedAt);
+  }, [markSeen, threadId, updatedAt]);
+};
+
+/**
+ * Agent layout frame: sidebar (a drawer on small screens) beside the routed
+ * page. ⌘B toggles the sidebar, ⌘⌥B the Overview panel, ⌘⇧O starts a new
+ * thread.
  */
 export const AgentShell = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
@@ -30,28 +89,36 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   const mobileSidebarOpen = useAgentUiStore((s) => s.mobileSidebarOpen);
   const setSidebarOpen = useAgentUiStore((s) => s.setSidebarOpen);
   const setMobileSidebarOpen = useAgentUiStore((s) => s.setMobileSidebarOpen);
+  const sidebarWidth = useAgentUiStore((s) => s.sidebarWidth);
 
   useEffect(() => {
     void useAgentUiStore.persist.rehydrate();
+    void useSeenThreads.persist.rehydrate();
   }, []);
+  useMarkActiveThreadSeen(threadId);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isMod(event) || event.altKey) return;
-      if (event.code === "KeyB" && !event.shiftKey) {
-        event.preventDefault();
+  useShortcuts([
+    {
+      id: "agentLayout.toggleOverview",
+      run: () => {
+        const store = useAgentUiStore.getState();
+        if (isDesktop) store.setOverviewOpen(!store.overviewOpen);
+        else store.setMobileOverviewOpen(!store.mobileOverviewOpen);
+      },
+    },
+    {
+      id: "agentLayout.toggleSidebar",
+      run: () => {
         const store = useAgentUiStore.getState();
         if (isDesktop) store.setSidebarOpen(!store.sidebarOpen);
         else store.setMobileSidebarOpen(!store.mobileSidebarOpen);
-      }
-      if (event.code === "KeyO" && event.shiftKey) {
-        event.preventDefault();
-        router.push(agentHref(projectId ?? undefined));
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isDesktop, projectId, router]);
+      },
+    },
+    {
+      id: "agentLayout.newThread",
+      run: () => router.push(agentHref(projectId ?? undefined)),
+    },
+  ]);
 
   const sidebar = (onCollapse?: () => void) => (
     <AgentSidebar
@@ -65,22 +132,48 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   return (
     <div className="flex h-dvh w-full overflow-hidden [&_svg.lucide]:stroke-[1.5]">
       {isDesktop && sidebarOpen && (
-        <aside aria-label="Threads" className="w-64 shrink-0 border-r">
+        <aside
+          aria-label="Sidebar"
+          style={{ width: sidebarWidth }}
+          className="relative shrink-0 border-r"
+        >
           {sidebar(() => setSidebarOpen(false))}
+          <ResizeHandle />
+        </aside>
+      )}
+      {isDesktop && !sidebarOpen && (
+        <aside aria-label="Sidebar" className="shrink-0 border-r">
+          <AgentSidebarRail
+            activeProjectId={projectId}
+            activeThreadId={threadId}
+            onExpand={() => setSidebarOpen(true)}
+          />
         </aside>
       )}
       {!isDesktop && (
         <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
-          <SheetContent side="left" className="w-[min(20rem,85vw)] gap-0 p-0">
+          <SheetContent
+            side="left"
+            className="w-[min(20rem,85vw)] gap-0 p-0 outline-none [&>button:last-child]:hidden"
+            // Focus the drawer itself, not its first button: on a phone that
+            // would open the Hide sidebar tooltip as the drawer slides in.
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (event.currentTarget as HTMLElement | null)?.focus();
+            }}
+          >
             <SheetTitle className="sr-only">Threads</SheetTitle>
             <SheetDescription className="sr-only">
               Projects and their agent threads
             </SheetDescription>
-            {sidebar()}
+            {/* Same Hide sidebar button as on desktop, so the drawer has a
+                visible way out besides tapping the page behind it. */}
+            {sidebar(() => setMobileSidebarOpen(false))}
           </SheetContent>
         </Sheet>
       )}
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <SettingsDialogHost />
     </div>
   );
 };

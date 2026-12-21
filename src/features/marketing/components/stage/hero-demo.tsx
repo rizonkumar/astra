@@ -203,7 +203,7 @@ export const HeroDemo = () => {
       <PreviewCard
         count={preview.count}
         hasReset={preview.hasReset}
-        className="relative z-10 mt-3 mr-3 ml-auto lg:absolute lg:bottom-10 lg:left-[-28px] lg:mt-0 lg:mr-0 xl:left-[-56px]"
+        className="relative z-10 mt-3 mr-3 ml-auto lg:absolute lg:right-[-28px] lg:-bottom-12 lg:mt-0 lg:mr-0 xl:right-[-48px]"
       />
       <FauxCursor {...pointer} />
     </div>

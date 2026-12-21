@@ -3,6 +3,8 @@
 import { useMutation, useQuery } from "convex/react";
 import { useCallback } from "react";
 
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { projectHref, type WorkspaceLayout } from "../lib/routes";
@@ -23,11 +25,15 @@ export const usePreferredLayout = () => {
   };
 };
 
-/** Link target for a project in the user's preferred layout. */
+/**
+ * Link target for a project in the user's preferred layout; always the Editor
+ * while AI features are off (the saved choice is kept for when they return).
+ */
 export const useProjectHref = () => {
   const { preferredLayout } = usePreferredLayout();
+  const layout = useAiFeatures() ? preferredLayout : "editor";
   return useCallback(
-    (projectId: Id<"projects">) => projectHref(projectId, preferredLayout),
-    [preferredLayout],
+    (projectId: Id<"projects">) => projectHref(projectId, layout),
+    [layout],
   );
 };

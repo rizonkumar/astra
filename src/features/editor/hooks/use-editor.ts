@@ -58,6 +58,8 @@ export const useGroupActions = (projectId: Id<"projects">, group: GroupIndex) =>
       closeOtherTabs: (fileId: FileId) =>
         store.closeOtherTabs(projectId, fileId, options),
       closeAllTabs: () => store.closeAllTabs(projectId, options),
+      closeTabsToRight: (fileId: FileId) =>
+        store.closeTabsToRight(projectId, fileId, options),
       focus: () => store.focusGroup(projectId, group),
       reopenClosedTab: () => store.reopenClosedTab(projectId),
       splitEditor: () => store.splitEditor(projectId),

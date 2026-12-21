@@ -1,36 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import {
-  Bricolage_Grotesque,
-  IBM_Plex_Sans,
-  JetBrains_Mono,
-} from "next/font/google";
 
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
+import { appearanceScript } from "@/lib/appearance/script";
+import { THEMES } from "@/lib/themes";
+import { themesToCss } from "@/lib/themes/css";
 import { cn } from "@/lib/utils";
 
+import { fontVariables } from "./fonts";
 import "./globals.css";
 
-const display = Bricolage_Grotesque({
-  variable: "--font-bricolage",
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  display: "swap",
-});
-
-const sans = IBM_Plex_Sans({
-  variable: "--font-plex-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  display: "swap",
-});
-
-const mono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  display: "swap",
-});
+/** Every colour theme's tokens, keyed by `data-theme` on <html>. */
+const themeCss = themesToCss(THEMES);
 
 const resolveSiteUrl = () => {
   if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
@@ -76,8 +57,20 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body className={cn(display.variable, sans.variable, mono.variable)}>
+    <html
+      lang="en"
+      data-theme="flint-dark"
+      className={cn("dark", fontVariables)}
+      suppressHydrationWarning
+    >
+      <head>
+        <style
+          id="flint-themes"
+          dangerouslySetInnerHTML={{ __html: themeCss }}
+        />
+        <script dangerouslySetInnerHTML={{ __html: appearanceScript }} />
+      </head>
+      <body>
         <Providers>
           {children}
           <Toaster />

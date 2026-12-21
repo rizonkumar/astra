@@ -2,7 +2,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 
 export type Message = Doc<"messages">;
 
-/** "ask" answers with read-only tools; "agent" may change files. */
+/** "ask" answers with read-only tools; "plan" proposes a plan to build; "agent" may change files. */
 export type AgentMode = NonNullable<Message["mode"]>;
 
 export type PlanStep = NonNullable<Message["plan"]>[number];
@@ -20,7 +20,8 @@ export type MessageAttachment = NonNullable<Message["attachments"]>[number];
 export const AGENT_MODES: { value: AgentMode; label: string; hint: string }[] =
   [
     { value: "agent", label: "Agent", hint: "Plans and edits files" },
-    { value: "ask", label: "Ask", hint: "Read-only answers, no edits" },
+    { value: "ask", label: "Ask", hint: "Answers only, no edits" },
+    { value: "plan", label: "Plan", hint: "Reads the code, proposes a plan" },
   ];
 
 /** A row in a thread list (see `conversations.listByProject`). */
@@ -30,4 +31,6 @@ export interface ThreadSummary {
   title: string;
   updatedAt: number;
   status: Message["status"] | null;
+  pinnedAt: number | null;
+  archivedAt: number | null;
 }

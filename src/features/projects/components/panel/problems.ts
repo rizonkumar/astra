@@ -1,0 +1,175 @@
+import { create } from "zustand";
+
+export type ProblemSeverity = "error" | "warning";
+
+export interface Problem {
+  /** Project-relative path, e.g. "src/App.tsx". */
+  path: string;
+  line: number;
+  column: number;
+  severity: ProblemSeverity;
+  message: string;
+  /** Who reported it, e.g. "ts", "vite", "eslint". */
+  source?: string;
+}
+
+/**
+ * Output after the last of these lines is current: an HMR update, a rebuild
+ * or a clean compile means earlier errors were (probably) fixed.
+ */
+const RESET_LINE =
+  /hmr update|page reload|compiled successfully|built in \d|found 0 errors|no errors/i;
+
+const PATH = String.raw`[\w@./~-]+\.[a-zA-Z]{1,5}`;
+/** tsc: `src/App.tsx(12,5): error TS2322: …` */
+const TSC = new RegExp(
+  String.raw`^\s*(${PATH})\((\d+),(\d+)\): (error|warning) (TS\d+): (.+)$`,
+);
+/** tsc --pretty / generic: `src/App.tsx:12:5 - error TS2322: …` or `…:12:5: error: …` */
+const COLON = new RegExp(
+  String.raw`^\s*(${PATH}):(\d+):(\d+)(?::| -)\s*(error|warning)(?: (TS\d+))?:?\s*(.+)$`,
+  "i",
+);
+/** Vite plugin errors: `[plugin:vite:react-babel] /home/project/src/App.tsx: Unexpected token (12:5)` */
+const VITE = new RegExp(
+  String.raw`\[plugin:([^\]]+)\]\s+(${PATH}):\s*(.+?)\s*\((\d+):(\d+)\)`,
+);
+/** esbuild: `✘ [ERROR] message` followed (a few lines later) by `src/App.tsx:12:5:` */
+const ESBUILD_HEAD = /^\s*[✘▲]\s*\[(ERROR|WARNING)\]\s*(.+)$/;
+const ESBUILD_LOCATION = new RegExp(String.raw`^\s*(${PATH}):(\d+):(\d+):\s*$`);
+/** ESLint stylish: a path line, then `  12:5  error  message  rule-name` rows. */
+const ESLINT_FILE = new RegExp(String.raw`^(/?${PATH})$`);
+const ESLINT_ROW = /^\s+(\d+):(\d+)\s+(error|warning)\s+(.+?)(?:\s{2,}(\S+))?$/;
+
+/** Makes a container path project-relative: `/home/project/src/a.ts` → `src/a.ts`. */
+export const normalizeProblemPath = (path: string) =>
+  path
+    .replace(/^.*?\/project\//, "")
+    .replace(/^\.\//, "")
+    .replace(/^\//, "");
+
+/** Parses build/dev-server output (plain text) into problems, newest output only. */
+export const parseProblems = (output: string): Problem[] => {
+  const lines = output.split("\n");
+  let start = 0;
+  lines.forEach((line, index) => {
+    if (RESET_LINE.test(line)) start = index + 1;
+  });
+
+  const problems = new Map<string, Problem>();
+  const add = (problem: Problem) => {
+    const path = normalizeProblemPath(problem.path);
+    if (!path || path.includes("node_modules")) return;
+    const entry = { ...problem, path, message: problem.message.trim() };
+    problems.set(
+      `${entry.path}:${entry.line}:${entry.column}:${entry.message}`,
+      entry,
+    );
+  };
+
+  let esbuild: { severity: ProblemSeverity; message: string } | null = null;
+  let eslintFile: string | null = null;
+
+  for (const line of lines.slice(start)) {
+    let match = TSC.exec(line);
+    if (match) {
+      add({
+        path: match[1],
+        line: Number(match[2]),
+        column: Number(match[3]),
+        severity: match[4] as ProblemSeverity,
+        message: `${match[6]} (${match[5]})`,
+        source: "ts",
+      });
+      continue;
+    }
+    match = COLON.exec(line);
+    if (match) {
+      add({
+        path: match[1],
+        line: Number(match[2]),
+        column: Number(match[3]),
+        severity: match[4].toLowerCase() as ProblemSeverity,
+        message: match[5] ? `${match[6]} (${match[5]})` : match[6],
+        source: match[5] ? "ts" : undefined,
+      });
+      continue;
+    }
+    match = VITE.exec(line);
+    if (match) {
+      add({
+        path: match[2],
+        line: Number(match[4]),
+        column: Number(match[5]),
+        severity: "error",
+        message: match[3],
+        source: match[1],
+      });
+      continue;
+    }
+    match = ESBUILD_HEAD.exec(line);
+    if (match) {
+      esbuild = {
+        severity: match[1] === "ERROR" ? "error" : "warning",
+        message: match[2],
+      };
+      continue;
+    }
+    match = ESBUILD_LOCATION.exec(line);
+    if (match && esbuild) {
+      add({
+        path: match[1],
+        line: Number(match[2]),
+        column: Number(match[3]),
+        severity: esbuild.severity,
+        message: esbuild.message,
+        source: "esbuild",
+      });
+      esbuild = null;
+      continue;
+    }
+    match = ESLINT_FILE.exec(line.trim());
+    if (match && line === line.trimStart()) {
+      eslintFile = match[1];
+      continue;
+    }
+    match = ESLINT_ROW.exec(line);
+    if (match && eslintFile) {
+      add({
+        path: eslintFile,
+        line: Number(match[1]),
+        column: Number(match[2]),
+        severity: match[3] as ProblemSeverity,
+        message: match[4],
+        source: match[5] ? `eslint ${match[5]}` : "eslint",
+      });
+      continue;
+    }
+    if (!line.trim()) eslintFile = null;
+  }
+
+  return [...problems.values()];
+};
+
+interface ProblemsStore {
+  problems: Problem[];
+  setProblems: (problems: Problem[]) => void;
+}
+
+/** Problems parsed from the dev-server and agent command output of the open project. */
+export const useProblemsStore = create<ProblemsStore>((set) => ({
+  problems: [],
+  setProblems: (problems) => set({ problems }),
+}));
+
+const count = (problems: Problem[], severity: ProblemSeverity) =>
+  problems.filter((problem) => problem.severity === severity).length;
+
+/** Error and warning counts, for the status bar and the panel tab. */
+export const useProblemCounts = () => {
+  const errors = useProblemsStore((store) => count(store.problems, "error"));
+  const warnings = useProblemsStore((store) =>
+    count(store.problems, "warning"),
+  );
+  return { errors, warnings };
+};

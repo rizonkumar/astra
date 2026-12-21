@@ -17,6 +17,8 @@ interface IconButtonProps extends Omit<
 > {
   label: string;
   shortcut?: string;
+  /** While disabled, the tooltip says why (a disabled button gets no hover, so it hangs on a wrapper). */
+  disabledReason?: string;
   children: ReactNode;
 }
 
@@ -24,28 +26,51 @@ interface IconButtonProps extends Omit<
 export const IconButton = ({
   label,
   shortcut,
+  disabledReason,
   className,
   children,
   ...props
-}: IconButtonProps) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        className={cn(
-          "text-muted-foreground hover:text-foreground size-7 rounded-sm [&_svg:not([class*='size-'])]:size-4",
-          className,
+}: IconButtonProps) => {
+  const explain = Boolean(props.disabled && disabledReason);
+  const button = (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      className={cn(
+        "text-muted-foreground hover:text-foreground size-7 rounded-sm [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Button>
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {explain ? (
+          <span
+            tabIndex={0}
+            className="inline-flex rounded-sm outline-none focus-visible:outline-2"
+          >
+            {button}
+          </span>
+        ) : (
+          button
         )}
-        {...props}
-      >
-        {children}
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent>
-      {label}
-      {shortcut && <Kbd>{shortcut}</Kbd>}
-    </TooltipContent>
-  </Tooltip>
-);
+      </TooltipTrigger>
+      <TooltipContent>
+        {explain ? (
+          <span>
+            {label}
+            <span className="text-muted-foreground"> · {disabledReason}</span>
+          </span>
+        ) : (
+          label
+        )}
+        {shortcut && !explain && <Kbd>{shortcut}</Kbd>}
+      </TooltipContent>
+    </Tooltip>
+  );
+};

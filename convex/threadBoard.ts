@@ -1,0 +1,340 @@
+/**
+ * Read models for the Agent layout's chrome: the status-grouped thread list
+ * ("In progress" / "Ready for review"), per-thread diff stats and the
+ * project's background commands. Everything here reads through indexes and
+ * is capped, so the sidebar stays cheap to keep subscribed.
+ */
+import { v } from "convex/values";
+
+import type { Doc, Id } from "./_generated/dataModel";
+import { query, type QueryCtx } from "./_generated/server";
+import { verifyProjectAccess } from "./lib/guards";
+import { resolvePath } from "./lib/paths";
+
+/** Threads the status view looks at (most recently active first). */
+const BOARD_THREADS = 60;
+/** Files counted for a run's +/− stat; runs rarely touch more. */
+const MAX_STAT_FILES = 40;
+/** Each side of a counted file is capped so a huge file stays cheap. */
+const MAX_STAT_CHARS = 120_000;
+const MAX_SUBTITLE = 120;
+const BACKGROUND_TASKS = 20;
+
+/** Past-tense activity → what the agent is doing now ("Edited" → "Editing"). */
+const PRESENT: [RegExp, string][] = [
+  [/^Edited /, "Editing "],
+  [/^Read /, "Reading "],
+  [/^Searched /, "Searching "],
+  [/^Listed /, "Listing "],
+  [/^Ran /, "Running "],
+  [/^Created /, "Creating "],
+  [/^Renamed /, "Renaming "],
+  [/^Updated the plan$/, "Planning"],
+];
+
+const toPresent = (summary: string) => {
+  for (const [pattern, replacement] of PRESENT) {
+    if (pattern.test(summary)) return summary.replace(pattern, replacement);
+  }
+  return summary;
+};
+
+/** First meaningful line of a reply, without markdown syntax. */
+const firstLine = (text: string) => {
+  for (const raw of text.split("\n")) {
+    const line = raw
+      .replace(/^[\s>#*\-+]+/, "")
+      .replace(/[`*_~]/g, "")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .trim();
+    if (line && !line.startsWith("```")) return line.slice(0, MAX_SUBTITLE);
+  }
+  return "";
+};
+
+const latestReply = async (
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">,
+) => {
+  const recent = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+    .order("desc")
+    .take(2);
+  return recent.find((message) => message.role === "assistant") ?? null;
+};
+
+/** What a running reply is doing right now, in a few words. */
+const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
+  if (!reply) return "Starting";
+  const command = await ctx.db
+    .query("commands")
+    .withIndex("by_message", (q) => q.eq("messageId", reply._id))
+    .order("desc")
+    .first();
+  if (command && (command.status === "running" || command.status === "queued"))
+    return `Running ${command.command}`;
+  const step = reply.plan?.find((item) => item.status === "in_progress");
+  const last = reply.toolActivity?.at(-1);
+  if (last && last.tool !== "updatePlan") return toPresent(last.summary);
+  if (step) return step.title;
+  return "Thinking";
+};
+
+/** Subtitle for a finished thread: what the last reply said or why it stopped. */
+const doneSummary = (reply: Doc<"messages"> | null) => {
+  if (!reply) return "";
+  if (reply.status === "failed" && reply.errorCode === "interrupted")
+    return "Interrupted";
+  if (reply.status === "failed")
+    return reply.error ? firstLine(reply.error) : "Failed";
+  if (reply.status === "cancelled") return "Stopped";
+  return firstLine(reply.content);
+};
+
+/**
+ * True when a running agent asked the user something still unanswered; a
+ * stopped or failed run's open questions wait on nobody.
+ * Read loosely: the questions field is newer than some deployments.
+ */
+const awaitsAnswer = (reply: Doc<"messages"> | null) => {
+  if (reply?.status !== "processing") return false;
+  const questions = (
+    reply as { questions?: { items: unknown[]; answers?: unknown[] } } | null
+  )?.questions;
+  return Boolean(questions?.items.length && !questions.answers);
+};
+
+/**
+ * Where a thread stands, for the sidebar subtitle and the Board's columns:
+ * working → needs_you → review (pending changes) → done / failed / stopped,
+ * or interrupted when the run died without settling (see `runs.ts`).
+ */
+export type ThreadState =
+  | "working"
+  | "needs_you"
+  | "review"
+  | "done"
+  | "failed"
+  | "interrupted"
+  | "stopped";
+
+/** States a user can settle: finished ones that still ask for attention. */
+const SETTLEABLE: ReadonlySet<ThreadState> = new Set([
+  "review",
+  "failed",
+  "interrupted",
+  "stopped",
+]);
+
+/**
+ * The signed-in user's recent threads with their live state: running ones
+ * with what the agent is doing, finished ones with a one-line summary and how
+ * many changed files still wait for review.
+ */
+export const board = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const threads = await ctx.db
+      .query("conversations")
+      .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
+      .order("desc")
+      .take(BOARD_THREADS);
+
+    return await Promise.all(
+      threads
+        .filter((thread) => thread.archivedAt === undefined)
+        .map(async (thread) => {
+          const reply = await latestReply(ctx, thread._id);
+          const running = thread.status === "processing";
+          const branch = thread.branchId
+            ? await ctx.db.get(thread.branchId)
+            : null;
+          // An open branch with changes waits for a merge, like a review.
+          const branchReady =
+            branch?.status === "open" && branch.changes > 0 && !running;
+          const pending = running
+            ? 0
+            : await ctx.db
+                .query("checkpoints")
+                .withIndex("by_conversation", (q) =>
+                  q.eq("conversationId", thread._id),
+                )
+                .order("desc")
+                .take(MAX_STAT_FILES)
+                .then(
+                  (all) =>
+                    all.filter((c) => !c.isFolder && c.status === "pending")
+                      .length,
+                );
+          const derived: ThreadState = awaitsAnswer(reply)
+            ? "needs_you"
+            : running
+              ? "working"
+              : thread.status === "failed"
+                ? reply?.errorCode === "interrupted"
+                  ? "interrupted"
+                  : "failed"
+                : thread.status === "cancelled"
+                  ? "stopped"
+                  : pending > 0 || branchReady
+                    ? "review"
+                    : "done";
+          // Settled by the user after its latest reply: it counts as done.
+          const settled =
+            thread.settledAt !== undefined &&
+            thread.settledAt >= (reply?._creationTime ?? 0) &&
+            SETTLEABLE.has(derived);
+          const state: ThreadState = settled ? "done" : derived;
+          return {
+            _id: thread._id,
+            projectId: thread.projectId,
+            title: thread.title,
+            updatedAt: thread.updatedAt,
+            state,
+            pending,
+            activity: running ? await liveStatus(ctx, reply) : null,
+            summary: running ? "" : doneSummary(reply),
+            modelId: reply?.modelId ?? null,
+            pinned: thread.pinnedAt !== undefined,
+            settled,
+            /** Whether "Mark as settled" applies: it still asks for attention. */
+            settleable: !settled && SETTLEABLE.has(derived),
+            /** Plan progress of the running reply, e.g. 2 of 5 steps done. */
+            steps:
+              running && reply?.plan?.length
+                ? {
+                    done: reply.plan.filter((step) => step.status === "done")
+                      .length,
+                    total: reply.plan.length,
+                  }
+                : null,
+            branch: branch
+              ? {
+                  _id: branch._id,
+                  name: branch.name,
+                  status: branch.status,
+                  changes: branch.changes,
+                  pr: branch.pr ?? null,
+                }
+              : null,
+          };
+        }),
+    );
+  },
+});
+
+/** Lines added and removed between two versions, ignoring order (cheap). */
+const lineDelta = (before: string | undefined, after: string | undefined) => {
+  const counts = new Map<string, number>();
+  for (const line of before ? before.slice(0, MAX_STAT_CHARS).split("\n") : [])
+    counts.set(line, (counts.get(line) ?? 0) + 1);
+  let added = 0;
+  for (const line of after ? after.slice(0, MAX_STAT_CHARS).split("\n") : []) {
+    const left = counts.get(line) ?? 0;
+    if (left > 0) counts.set(line, left - 1);
+    else added += 1;
+  }
+  let removed = 0;
+  for (const left of counts.values()) removed += left;
+  return { added, removed };
+};
+
+/** +/− line counts for the files a thread's latest file-changing run touched. */
+export const runStat = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) return null;
+    await verifyProjectAccess(ctx, conversation.projectId);
+
+    // A branch thread: its open branch against main, from the layer's rows.
+    const branch = conversation.branchId
+      ? await ctx.db.get(conversation.branchId)
+      : null;
+    if (branch) {
+      if (branch.status !== "open" || branch.changes === 0) return null;
+      const rows = await ctx.db
+        .query("branchFiles")
+        .withIndex("by_branch_path", (q) => q.eq("branchId", branch._id))
+        .take(MAX_STAT_FILES);
+      let added = 0;
+      let removed = 0;
+      for (const row of rows) {
+        if (row.kind === "folder") continue;
+        const delta = lineDelta(
+          row.baseExisted ? row.baseContent : undefined,
+          row.kind === "file" ? (row.content ?? "") : undefined,
+        );
+        added += delta.added;
+        removed += delta.removed;
+      }
+      return { added, removed, pending: branch.changes };
+    }
+
+    const latest = await ctx.db
+      .query("checkpoints")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
+      )
+      .order("desc")
+      .first();
+    if (!latest) return null;
+
+    const checkpoints = await ctx.db
+      .query("checkpoints")
+      .withIndex("by_message", (q) => q.eq("messageId", latest.messageId))
+      .take(MAX_STAT_FILES);
+
+    let added = 0;
+    let removed = 0;
+    let pending = 0;
+    for (const checkpoint of checkpoints) {
+      if (checkpoint.isFolder || checkpoint.status === "reverted") continue;
+      if (checkpoint.status === "pending") pending += 1;
+      const current = await resolvePath(
+        ctx,
+        checkpoint.projectId,
+        checkpoint.path,
+      );
+      const after =
+        current?.type === "file" && !current.storageId
+          ? (current.content ?? "")
+          : undefined;
+      const delta = lineDelta(
+        checkpoint.existedBefore ? checkpoint.before : undefined,
+        after,
+      );
+      added += delta.added;
+      removed += delta.removed;
+    }
+    return { added, removed, pending };
+  },
+});
+
+/** Agent commands queued or running in the project's browser runtime. */
+export const backgroundTasks = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const [running, queued] = await Promise.all(
+      (["running", "queued"] as const).map((status) =>
+        ctx.db
+          .query("commands")
+          .withIndex("by_project_status", (q) =>
+            q.eq("projectId", args.projectId).eq("status", status),
+          )
+          .take(BACKGROUND_TASKS),
+      ),
+    );
+    return [...running, ...queued].map((command) => ({
+      _id: command._id,
+      command: command.command,
+      status: command.status,
+      updatedAt: command.updatedAt,
+    }));
+  },
+});

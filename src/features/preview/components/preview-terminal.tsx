@@ -29,35 +29,121 @@ const createColorResolver = (element: HTMLElement) => {
   };
 };
 
-const themeFromTokens = (element: HTMLElement): ITheme => {
+const ANSI = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "bright-black",
+  "bright-red",
+  "bright-green",
+  "bright-yellow",
+  "bright-blue",
+  "bright-magenta",
+  "bright-cyan",
+  "bright-white",
+] as const;
+
+const camel = (name: string) =>
+  name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+
+/** The terminal palette of the active colour theme (`--ansi-*`, set per theme). */
+export const themeFromTokens = (element: HTMLElement): ITheme => {
   const color = createColorResolver(element);
-  return {
+  const theme: ITheme = {
     background: color("--background"),
     foreground: color("--foreground"),
     cursor: color("--primary"),
     cursorAccent: color("--background"),
     selectionBackground: color("--primary", 0.3),
-    black: color("--muted"),
-    brightBlack: color("--muted-foreground"),
-    red: color("--destructive"),
-    brightRed: color("--destructive"),
-    green: color("--success"),
-    brightGreen: color("--success"),
-    yellow: color("--warning"),
-    brightYellow: color("--warning"),
-    blue: color("--ai"),
-    brightBlue: color("--ai"),
-    cyan: color("--ai"),
-    brightCyan: color("--ai"),
-    magenta: color("--primary"),
-    brightMagenta: color("--primary"),
-    white: color("--foreground"),
-    brightWhite: color("--foreground"),
+  };
+  for (const name of ANSI) {
+    (theme as Record<string, string | undefined>)[camel(name)] = color(
+      `--ansi-${name}`,
+    );
+  }
+  return theme;
+};
+
+/**
+ * Re-reads the colour tokens and font when the theme or the code font
+ * changes (both are written to <html>'s attributes).
+ */
+export const useTerminalTheme = (
+  terminalRef: { current: Terminal | null },
+  elementRef: { current: HTMLElement | null },
+) => {
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const terminal = terminalRef.current;
+        const element = elementRef.current;
+        if (!terminal || !element) return;
+        terminal.options.theme = themeFromTokens(element);
+        const fontFamily = getComputedStyle(element).fontFamily;
+        if (terminal.options.fontFamily !== fontFamily) {
+          terminal.options.fontFamily = fontFamily;
+        }
+      });
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "style", "class"],
+    });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [terminalRef, elementRef]);
+};
+
+/**
+ * Keeps a terminal fitted to its element: on every size change (one fit per
+ * frame), skipping sizes too small to hold a line (a panel still opening or
+ * hidden), and again once web fonts have loaded and the cell width is known.
+ */
+export const fitToElement = (element: HTMLElement, fitAddon: FitAddon) => {
+  let frame = 0;
+  let disposed = false;
+  const fit = () => {
+    if (disposed) return;
+    // Under ~10 columns is a layout in motion, not a real terminal size.
+    if (element.clientWidth < 80 || element.clientHeight < 20) return;
+    try {
+      fitAddon.fit();
+    } catch {
+      // The terminal was disposed or isn't rendered yet.
+    }
+  };
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fit);
+  };
+  fit();
+  const observer = new ResizeObserver(schedule);
+  observer.observe(element);
+  void document.fonts?.ready.then(schedule);
+  return {
+    observer,
+    dispose: () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+    },
   };
 };
 
+/** Read-only output of the project's runtime: install, dev server and agent commands. */
 export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<Terminal | null>(null);
+  useTerminalTheme(terminalRef, containerRef);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -76,13 +162,12 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(element);
+    terminalRef.current = terminal;
 
-    const fit = () => {
-      if (element.clientWidth > 0 && element.clientHeight > 0) fitAddon.fit();
-    };
-    fit();
-    const resizeObserver = new ResizeObserver(fit);
-    resizeObserver.observe(element);
+    const { observer: resizeObserver, dispose: stopFitting } = fitToElement(
+      element,
+      fitAddon,
+    );
 
     const detach = source.attachTerminal({
       write: (data) => terminal.write(data),
@@ -92,7 +177,9 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
     return () => {
       detach();
       resizeObserver.disconnect();
+      stopFitting();
       terminal.dispose();
+      terminalRef.current = null;
     };
   }, [source]);
 

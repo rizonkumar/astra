@@ -2,7 +2,19 @@ import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import {
+  listEntries as listBranchEntries,
+  readNode,
+  requireOpenBranch,
+  writeBranchFile,
+  type BranchFile,
+} from "./lib/branches";
 import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
 import { MAX_REPLACE_BATCH } from "./lib/searchLimits";
@@ -38,7 +50,8 @@ export interface LineMatch {
 }
 
 export interface FileMatches {
-  fileId: Id<"files">;
+  /** Null for a file only the searched branch has (open it by `path`). */
+  fileId: Id<"files"> | null;
   name: string;
   path: string;
   matches: LineMatch[];
@@ -183,10 +196,15 @@ export const searchContent = query({
     projectId: v.id("projects"),
     query: v.string(),
     options: searchOptions,
+    /** Search a thread branch: its text where it changed main, over main. */
+    branchId: v.optional(v.id("branches")),
   },
   handler: async (ctx, args): Promise<SearchResult> => {
     await verifyProjectAccess(ctx, args.projectId);
     validateQuery(args.query);
+    const layer = args.branchId
+      ? await branchLayer(ctx, args.projectId, args.branchId)
+      : null;
     if (!args.query)
       return { ok: true, files: [], totalMatches: 0, truncated: false };
 
@@ -212,7 +230,9 @@ export const searchContent = query({
 
     const candidates = new Map<Id<"files">, Doc<"files">>();
     for (const file of [...indexed, ...scan.page]) {
-      if (file.type === "file" && file.content) candidates.set(file._id, file);
+      // On a branch an empty main file may have text on the branch.
+      const text = file.content || (layer !== null && !file.storageId);
+      if (file.type === "file" && text) candidates.set(file._id, file);
     }
 
     const folders = new Map<Id<"files">, Doc<"files"> | null>();
@@ -221,10 +241,48 @@ export const searchContent = query({
     let shownMatches = 0;
     let truncated = !scan.isDone;
 
+    // On a branch: main's files read through its layer, then the files
+    // only the branch has.
+    const targets: {
+      fileId: Id<"files"> | null;
+      name: string;
+      path: string | null;
+      content: string;
+    }[] = [];
     for (const file of candidates.values()) {
+      if (!layer) {
+        targets.push({
+          fileId: file._id,
+          name: file.name,
+          path: null,
+          content: file.content ?? "",
+        });
+        continue;
+      }
+      const path = await resolvePath(ctx, file, folders);
+      const row = layer.get(path);
+      if (row?.kind === "deleted" || row?.kind === "folder") continue;
+      targets.push({
+        fileId: file._id,
+        name: file.name,
+        path,
+        content: row ? (row.content ?? "") : (file.content ?? ""),
+      });
+    }
+    for (const row of layer?.values() ?? []) {
+      if (row.kind !== "file" || row.baseExisted) continue;
+      targets.push({
+        fileId: null,
+        name: row.path.slice(row.path.lastIndexOf("/") + 1),
+        path: row.path,
+        content: row.content ?? "",
+      });
+    }
+
+    for (const target of targets) {
       const budget = MAX_TOTAL_MATCHES - shownMatches;
       const { matches, matchCount } = matchFile(
-        file.content ?? "",
+        target.content,
         matcher,
         budget,
       );
@@ -235,10 +293,12 @@ export const searchContent = query({
       }
       totalMatches += matchCount;
       shownMatches += matches.length;
+      const file = target.fileId ? candidates.get(target.fileId) : null;
       files.push({
-        fileId: file._id,
-        name: file.name,
-        path: await resolvePath(ctx, file, folders),
+        fileId: target.fileId,
+        name: target.name,
+        path:
+          target.path ?? (file ? await resolvePath(ctx, file, folders) : ""),
         matches,
         matchCount,
       });
@@ -251,10 +311,94 @@ export const searchContent = query({
   },
 });
 
+/** A branch's changed rows by path, for searching it over main. */
+const branchLayer = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  branchId: Id<"branches">,
+) => {
+  // A branch merged or discarded meanwhile: its files are main's again.
+  const branch = await ctx.db.get(branchId);
+  if (branch?.projectId !== projectId || branch.status !== "open") return null;
+  const rows = await listBranchEntries(ctx, branchId);
+  return new Map<string, BranchFile>(rows.map((row) => [row.path, row]));
+};
+
+/**
+ * `content` with every match replaced, line by line like `matchFile` so only
+ * matches search showed change, and how many there were.
+ */
+const replaceText = (
+  content: string,
+  matcher: RegExp,
+  replacement: string,
+  regex: boolean,
+) => {
+  let count = 0;
+  const replaceMatch = (...match: unknown[]) => {
+    const [text] = match as [string];
+    if (text.length === 0) return text;
+    count++;
+    if (!regex) return replacement;
+    const offsetIndex = match.findIndex(
+      (arg, i) => i > 0 && typeof arg === "number",
+    );
+    const groups = match.slice(1, offsetIndex) as (string | undefined)[];
+    return replacement.replace(/\$(\$|&|\d{1,2})/g, (token, ref: string) => {
+      if (ref === "$") return "$";
+      if (ref === "&") return text;
+      return groups[Number(ref) - 1] ?? token;
+    });
+  };
+  const next = content
+    .split(/(\r?\n)/)
+    .map((part, index) =>
+      index % 2 === 0 ? part.replace(matcher, replaceMatch) : part,
+    )
+    .join("");
+  return { content: next, count };
+};
+
+/** Replace on a branch: each file's branch text, written back to the branch. */
+const replaceOnBranch = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  branchId: Id<"branches">,
+  fileIds: Id<"files">[],
+  paths: string[],
+  replace: (content: string) => { content: string; count: number },
+) => {
+  const branch = await requireOpenBranch(ctx, projectId, branchId);
+  const folders = new Map<Id<"files">, Doc<"files"> | null>();
+  const targets = new Set(paths);
+  for (const fileId of fileIds) {
+    const file = await ctx.db.get(fileId);
+    if (file?.projectId === projectId && file.type === "file") {
+      targets.add(await resolvePath(ctx, file, folders));
+    }
+  }
+  let replacements = 0;
+  let filesChanged = 0;
+  for (const path of targets) {
+    const node = await readNode(ctx, projectId, branch._id, path);
+    if (node?.type !== "file" || (!node.entry && node.mainFile?.storageId)) {
+      continue;
+    }
+    const { content, count } = replace(node.content ?? "");
+    if (count === 0) continue;
+    const current = (await ctx.db.get(branch._id)) ?? branch;
+    await writeBranchFile(ctx, current, path, content, { agent: false });
+    replacements += count;
+    filesChanged++;
+  }
+  return { replacements, filesChanged };
+};
+
 /**
  * Replaces every match in the given files (at most `MAX_REPLACE_BATCH` per
  * call; the client batches). Regex mode supports `$1`-style group references;
- * plain mode inserts the replacement literally.
+ * plain mode inserts the replacement literally. With `branchId` the files'
+ * branch text changes, on the branch; `paths` names files only it has.
  */
 export const replaceInFiles = mutation({
   args: {
@@ -263,17 +407,33 @@ export const replaceInFiles = mutation({
     query: v.string(),
     replacement: v.string(),
     options: searchOptions,
+    branchId: v.optional(v.id("branches")),
+    paths: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
     validateQuery(args.query);
-    if (args.fileIds.length > MAX_REPLACE_BATCH) {
+    const paths = args.paths ?? [];
+    if (args.fileIds.length + paths.length > MAX_REPLACE_BATCH) {
       throw new ConvexError(
         `Replace at most ${MAX_REPLACE_BATCH} files at a time`,
       );
     }
     const matcher = buildMatcher(args.query, args.options);
     if (typeof matcher === "string") throw new ConvexError(matcher);
+    const replace = (content: string) =>
+      replaceText(content, matcher, args.replacement, args.options.regex);
+
+    if (args.branchId) {
+      return await replaceOnBranch(
+        ctx,
+        args.projectId,
+        args.branchId,
+        args.fileIds,
+        paths,
+        replace,
+      );
+    }
 
     const now = Date.now();
     let replacements = 0;
@@ -285,32 +445,7 @@ export const replaceInFiles = mutation({
         continue;
       if (file.storageId || !file.content) continue;
 
-      let count = 0;
-      const replaceMatch = (...match: unknown[]) => {
-        const [text] = match as [string];
-        if (text.length === 0) return text;
-        count++;
-        if (!args.options.regex) return args.replacement;
-        const offsetIndex = match.findIndex(
-          (arg, i) => i > 0 && typeof arg === "number",
-        );
-        const groups = match.slice(1, offsetIndex) as (string | undefined)[];
-        return args.replacement.replace(
-          /\$(\$|&|\d{1,2})/g,
-          (token, ref: string) => {
-            if (ref === "$") return "$";
-            if (ref === "&") return text;
-            return groups[Number(ref) - 1] ?? token;
-          },
-        );
-      };
-      // Line by line, like `matchFile`, so only matches search showed change.
-      const content = file.content
-        .split(/(\r?\n)/)
-        .map((part, index) =>
-          index % 2 === 0 ? part.replace(matcher, replaceMatch) : part,
-        )
-        .join("");
+      const { content, count } = replace(file.content);
       if (count === 0) continue;
 
       await ctx.db.patch(fileId, { content, updatedAt: now });

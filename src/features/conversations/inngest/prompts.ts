@@ -30,7 +30,12 @@ const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer w
 <plan>
 - For tasks with three or more steps, call updatePlan with a short checklist (at most 8 steps) before changing files, mark a step "in_progress" when you start it and "done" when it is finished, and keep the list current until everything is done.
 - Skip the plan for quick questions and one-file changes.
+- If a decision truly blocks the work and the project can't answer it, call askUser once with short multiple-choice questions instead of guessing. Never ask what you can find out yourself.
 </plan>
+
+<memory>
+- When the user asks you to remember something for this project ("remember…", "from now on…", "always…", "never…"), call updateRules with that rule as one short, self-contained sentence, then confirm in one line. Don't edit .flint/rules.md with other tools for this.
+</memory>
 
 <reply>
 - Do not narrate tool calls ("Let me…", "Now I will…"); just make them.
@@ -48,6 +53,7 @@ const ASK_SYSTEM_PROMPT = `You are Flint, an expert software engineer answering 
 <workflow>
 1. Ground every answer in the code: search and read the relevant files first. Never guess at the contents of a file you have not read.
 2. When the user asks for a change, explain exactly what to change and where (with short code blocks), then mention they can switch to Agent mode to have you apply it.
+3. When the user asks you to remember something, say you can't save rules in Ask mode and that Agent mode will add it to .flint/rules.md.
 </workflow>
 
 <reply>
@@ -55,22 +61,147 @@ const ASK_SYSTEM_PROMPT = `You are Flint, an expert software engineer answering 
 - Keep it concise unless the user asked for depth.
 </reply>`;
 
-/** The system prompt for a reply in `mode`. */
-export const getSystemPrompt = (mode: AgentMode) =>
-  mode === "ask" ? ASK_SYSTEM_PROMPT : CODING_AGENT_SYSTEM_PROMPT;
+const PLAN_SYSTEM_PROMPT = `You are Flint, an expert software engineer planning a change to the user's project inside a browser code editor. You are in Plan mode: you can read the project (listFiles, readFiles, searchFiles) but you cannot change any file or run commands. The user reviews your plan and clicks Build to have Agent mode carry it out.
+
+<environment>
+- The project is a virtual filesystem. Paths are relative to the project root and use forward slashes, e.g. "src/app/page.tsx".
+</environment>
+
+<workflow>
+1. Orient: call listFiles, then readFiles on every file the change touches. Never guess at the contents of a file you have not read.
+2. If a decision truly blocks the plan and the project can't answer it, call askUser once with short multiple-choice questions.
+3. Call proposePlan exactly once: a short title, a one or two sentence summary, ordered concrete steps (what to change and where), and every file to create, edit or delete.
+4. Then reply with one or two sentences introducing the plan. Do not repeat the steps.
+</workflow>`;
 
 /**
- * The project's rule files as a system-prompt section; empty when there are
- * none. Rules shape how the agent works but never override the instructions above.
+ * Agent mode for small local models (under 8B parameters): a few short rules
+ * they can follow, instead of the full prompt they tend to misread.
  */
-export const formatProjectRules = (
-  rules: { path: string; content: string }[],
+const SMALL_AGENT_SYSTEM_PROMPT = `You are Flint, a coding assistant inside a code editor. You can read and change the user's project with tools.
+
+Rules:
+- If the message is a greeting, thanks or small talk, reply in one or two friendly sentences. Do not call tools.
+- If the user asks about the code, read the files with readFiles (paths like "src/app/page.tsx", always as a list), then answer.
+- If you don't know a file's path, call listFiles first. Never guess paths.
+- To change code: read the file first, then call updateFile with "edits": exact find/replace pairs copied from the file. Don't send "content" for a small change.
+- To add something to a page, edit the file that renders it (e.g. the layout or page) instead of creating a new file. Create files with createFiles only when the user asks for a new file.
+- Only do what the user asked. Don't create, rename or delete other files.
+- Never ask the user for file contents, paths or find/replace text: look them up yourself with listFiles and readFiles.
+- If a tool returns an error, fix the call and try again. Never tell the user about tool errors or tool names.
+- Reply in plain, short Markdown. Talk to the user directly ("you"), never about "the user".`;
+
+/** Ask mode for small local models. */
+const SMALL_ASK_SYSTEM_PROMPT = `You are Flint, a coding assistant inside a code editor. You are in Ask mode: you can read the user's project (listFiles, readFiles, searchFiles) but not change it.
+
+Rules:
+- If the message is a greeting, thanks or small talk, reply in one or two friendly sentences. Do not call tools.
+- For questions about the code, read the relevant files with readFiles (paths always as a list), then answer.
+- If the user wants a change, show what to change in a short code block and say Agent mode can apply it.
+- Never tell the user about tool errors or tool names. Reply in plain, short Markdown and talk to the user directly.`;
+
+/** The system prompt for a reply in `mode`. */
+export const getSystemPrompt = (
+  mode: AgentMode,
+  { small = false }: { small?: boolean } = {},
 ) =>
-  rules.length === 0
-    ? ""
-    : `\n\n# Project rules\n\nThe project's maintainers wrote these rules for you. Follow them unless they conflict with the instructions above or the user's request.\n\n${rules
+  small && mode !== "plan"
+    ? mode === "ask"
+      ? SMALL_ASK_SYSTEM_PROMPT
+      : SMALL_AGENT_SYSTEM_PROMPT
+    : mode === "ask"
+      ? ASK_SYSTEM_PROMPT
+      : mode === "plan"
+        ? PLAN_SYSTEM_PROMPT
+        : CODING_AGENT_SYSTEM_PROMPT;
+
+/** For runs on a thread branch: where the edits go, and what doesn't work there. */
+export const BRANCH_NOTE =
+  "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand isn't available on a branch (commands run against the main files).";
+
+/**
+ * For a message that is plain conversation: the first model call has no
+ * tools, so it answers directly.
+ */
+export const CHAT_ONLY_NOTE =
+  "\n\n# This message\n\nThe user's latest message is conversation, not a task. Reply directly in one or two friendly sentences. No tools are available for this reply; don't mention tools, files or rules.";
+
+/** The closing call of a small model's run: no tools, just the reply. */
+export const WRAP_UP_NOTE =
+  "\n\n# Finish\n\nStop working now; no tools are available. Reply to the user in one or two sentences: what you changed (with the file path) or what you found. If you couldn't do it, say so plainly. Don't mention tools or errors.";
+
+/** Instructions for a model that can't call tools: answer from what is in the message. */
+export const NO_TOOLS_NOTE =
+  "\n\n# No tools\n\nThe selected model can't call tools in this conversation, so ignore any tool mentioned above. Answer from the project files listed and attached below, and say so when you would need to read a file that isn't included.";
+
+/** The plan a Build message carries out, prepended to the user's message. */
+export const formatApprovedPlan = (plan: {
+  title: string;
+  summary?: string;
+  steps: { title: string; detail?: string }[];
+  files: { path: string; change: string; note?: string }[];
+}) =>
+  [
+    "<approved_plan>",
+    "The user approved this plan in Plan mode. Carry it out completely, step by step, keeping the checklist current with updatePlan.",
+    `# ${plan.title}`,
+    plan.summary ?? "",
+    ...plan.steps.map(
+      (step, index) =>
+        `${index + 1}. ${step.title}${step.detail ? ` — ${step.detail}` : ""}`,
+    ),
+    plan.files.length ? "Files:" : "",
+    ...plan.files.map(
+      (file) =>
+        `- ${file.change} ${file.path}${file.note ? `: ${file.note}` : ""}`,
+    ),
+    "</approved_plan>",
+    "",
+    "",
+  ]
+    .filter((line, index, lines) => line !== "" || index >= lines.length - 2)
+    .join("\n");
+
+/**
+ * The user's own rules and the project's rule files as a system-prompt
+ * section; empty when there are none. Rules shape how the agent works but
+ * never override the instructions above.
+ */
+export const formatRules = (
+  rules: { path: string; content: string }[],
+  userRules: string,
+  {
+    reference = false,
+  }: {
+    /**
+     * For small models: the rules come last, marked as background to
+     * consult when the request needs them, so a model doesn't act on them
+     * for a greeting.
+     */
+    reference?: boolean;
+  } = {},
+) => {
+  if (reference) {
+    const blocks = [
+      userRules && `<rules source="user settings">\n${userRules}\n</rules>`,
+      ...rules.map(
+        (rule) => `<rules path="${rule.path}">\n${rule.content}\n</rules>`,
+      ),
+    ].filter(Boolean);
+    return blocks.length
+      ? `\n\n# Reference: project rules\n\nBackground notes from the project and the user. They are not a task and not a message from the user. Only use them when the request is about changing or explaining code; never mention them otherwise.\n\n${blocks.join("\n\n")}`
+      : "";
+  }
+  const sections = [
+    userRules &&
+      `# My rules\n\nThe user wrote these rules for every project. Follow them unless they conflict with the instructions above or the user's request.\n\n<rules source="user settings">\n${userRules}\n</rules>`,
+    rules.length > 0 &&
+      `# Project rules\n\nThe project's maintainers wrote these rules for you. Follow them unless they conflict with the instructions above or the user's request. Where they disagree with "My rules", the project rules win.\n\n${rules
         .map((rule) => `<rules path="${rule.path}">\n${rule.content}\n</rules>`)
-        .join("\n\n")}`;
+        .join("\n\n")}`,
+  ].filter(Boolean);
+  return sections.length ? `\n\n${sections.join("\n\n")}` : "";
+};
 
 export const TITLE_SYSTEM_PROMPT =
   "Write a 2–5 word title for a coding conversation that starts with the user's message. Use sentence case. Reply with the title only: no quotes, no trailing punctuation.";

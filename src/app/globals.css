@@ -4,14 +4,16 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Vela design tokens. DESIGN.md is the source of truth; keep this file in sync.
+ * Flint design tokens. DESIGN.md is the source of truth; keep this file in sync.
  * Dark is the default theme, light ("paper") keeps the same roles.
  */
 
 @theme inline {
   --font-display: var(--font-bricolage), ui-sans-serif, sans-serif;
-  --font-sans: var(--font-plex-sans), ui-sans-serif, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  /* --ui-font / --code-font are the user's choice (Settings → Appearance). */
+  --font-sans: var(--ui-font, var(--font-plex-sans)), ui-sans-serif, sans-serif;
+  --font-mono:
+    var(--code-font, var(--font-jetbrains-mono)), ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -25,6 +27,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -37,6 +40,9 @@
   --color-ai-foreground: var(--ai-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-diff-add: var(--diff-add);
+  --color-message: var(--message);
+  --color-diff-del: var(--diff-del);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -117,20 +123,23 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Light — "paper": same roles as dark, cool paper-grey surfaces. */
+  /* Surface scale: canvas < panel (sidebar) < raised (card) < overlay (popover). */
   --background: oklch(0.975 0 0);
-  --foreground: oklch(0.22 0 0);
-  --sidebar: oklch(0.955 0 0);
-  --card: oklch(0.99 0 0);
+  --foreground: oklch(0.2 0 0);
+  --sidebar: oklch(0.958 0 0);
+  --card: oklch(0.995 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.99 0 0);
+  --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.93 0 0);
-  --muted-foreground: oklch(0.47 0 0);
+  --muted: oklch(0.932 0 0);
+  /* Text tiers: foreground (primary) > muted (secondary) > faint (tertiary). */
+  --muted-foreground: oklch(0.45 0 0);
+  --faint-foreground: oklch(0.51 0 0);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --secondary: oklch(0.93 0 0);
   --secondary-foreground: var(--foreground);
-  --border: oklch(0.87 0 0);
+  --border: oklch(0.885 0 0);
   --input: oklch(0.85 0 0);
 
   --primary: oklch(0.21 0 0);
@@ -143,6 +152,11 @@
   --warning: oklch(0.56 0.15 50);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.99 0.01 25);
+  /* The user's chat bubble: one tone off the panel it sits on. */
+  --message: oklch(0.935 0 0);
+  /* Line counts (+12 −3): green / red at low chroma. */
+  --diff-add: oklch(0.5 0.1 150);
+  --diff-del: oklch(0.53 0.12 25);
 
   --chart-1: var(--primary);
   --chart-2: var(--ai);
@@ -167,20 +181,21 @@
 }
 
 .dark {
-  --background: oklch(0.165 0 0);
-  --foreground: oklch(0.93 0 0);
-  --sidebar: oklch(0.185 0 0);
+  --background: oklch(0.155 0 0);
+  --foreground: oklch(0.94 0 0);
+  --sidebar: oklch(0.18 0 0);
   --card: oklch(0.21 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.21 0 0);
+  --popover: oklch(0.23 0 0);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.24 0 0);
-  --muted-foreground: oklch(0.66 0 0);
+  --muted: oklch(0.25 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --faint-foreground: oklch(0.63 0 0);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
   --secondary: oklch(0.24 0 0);
   --secondary-foreground: var(--foreground);
-  --border: oklch(0.29 0 0);
+  --border: oklch(0.275 0 0);
   --input: oklch(0.32 0 0);
 
   --primary: oklch(0.96 0 0);
@@ -192,7 +207,10 @@
   --success: oklch(0.74 0.15 150);
   --warning: oklch(0.76 0.13 55);
   --destructive: oklch(0.66 0.19 25);
-  --destructive-foreground: oklch(0.98 0.01 25);
+  --destructive-foreground: oklch(0.17 0.02 25);
+  --message: oklch(0.24 0 0);
+  --diff-add: oklch(0.74 0.09 150);
+  --diff-del: oklch(0.7 0.1 25);
 
   color-scheme: dark;
 }
@@ -220,8 +238,17 @@
     cursor: pointer;
   }
 
+  /* Ligatures on/off (Settings → Appearance) for every code surface. */
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-variant-ligatures: var(--code-ligatures, contextual);
+    font-feature-settings: var(--code-font-features, normal);
+  }
+
   ::selection {
-    background: color-mix(in oklch, var(--primary) 35%, transparent);
+    background: color-mix(in oklab, var(--primary) 35%, transparent);
   }
 
   ::-webkit-scrollbar {
@@ -262,15 +289,12 @@
     color: var(--muted-foreground);
   }
 
-  /* The keel: the 2px primary line that marks the one active thing. */
-  .keel-top {
-    box-shadow: inset 0 2px 0 0 var(--primary);
-  }
-  .keel-left {
-    box-shadow: inset 2px 0 0 0 var(--primary);
-  }
-  .keel-bottom {
-    box-shadow: inset 0 -2px 0 0 var(--primary);
+  /* Raised surfaces: in dark the tonal step is enough; on paper they get a hairline. */
+  .edge-paper {
+    box-shadow: 0 0 0 1px var(--border);
+    &:is(.dark *) {
+      box-shadow: none;
+    }
   }
 
   /* Agent "thinking" text: a tide sweep across the letters. */
@@ -293,6 +317,36 @@
   .shadow-overlay {
     box-shadow: var(--shadow-overlay);
   }
+
+  /* The live work-log row: a narrow neutral highlight sweeps across the text. */
+  .live-tool-shine {
+    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+      color: transparent;
+      background-image:
+        linear-gradient(90deg, transparent, var(--foreground), transparent),
+        linear-gradient(var(--muted-foreground), var(--muted-foreground));
+      background-size:
+        5rem 100%,
+        100% 100%;
+      background-repeat: no-repeat;
+      background-clip: text;
+      -webkit-background-clip: text;
+      animation: live-tool-shine 2.2s linear infinite;
+    }
+  }
+}
+
+@keyframes live-tool-shine {
+  from {
+    background-position:
+      -5rem 0,
+      0 0;
+  }
+  to {
+    background-position:
+      calc(100% + 5rem) 0,
+      0 0;
+  }
 }
 
 /* CodeMirror base: token-driven so both themes follow DESIGN.md. */
@@ -311,14 +365,14 @@
 }
 .cm-editor .cm-activeLine,
 .cm-editor .cm-activeLineGutter {
-  background-color: color-mix(in oklch, var(--muted) 55%, transparent);
+  background-color: color-mix(in oklab, var(--muted) 55%, transparent);
 }
 .cm-editor .cm-cursor {
   border-left-color: var(--primary);
 }
 .cm-editor.cm-focused .cm-selectionBackground,
 .cm-editor .cm-selectionBackground {
-  background-color: color-mix(in oklch, var(--primary) 22%, transparent);
+  background-color: color-mix(in oklab, var(--primary) 22%, transparent);
 }
 .cm-editor .cm-tooltip {
   background-color: var(--popover);
@@ -348,6 +402,13 @@
     scroll-behavior: auto !important;
   }
 
+  /* A loading spinner is the one motion that carries meaning: it keeps
+     turning, slower, so "still working" doesn't read as a frozen icon. */
+  .animate-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+
   .text-shimmer {
     animation: none;
     color: var(--muted-foreground);
@@ -361,7 +422,7 @@
  * `.mk-paper`, which stands in for the visitor's own (light) app in previews.
  */
 .mk-ground {
-  background-color: color-mix(in oklch, var(--background) 52%, black);
+  background-color: color-mix(in oklab, var(--background) 52%, black);
 }
 
 /* Grain on the ground only: it sits under every window, never over the UI. */
@@ -381,8 +442,8 @@
 /* A product window lifted off the ground: crisp 1px edge, lit top lip, deep shade. */
 .mk-window {
   box-shadow:
-    0 0 0 1px color-mix(in oklch, var(--foreground) 13%, transparent),
-    inset 0 1px 0 0 color-mix(in oklch, var(--foreground) 9%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--foreground) 13%, transparent),
+    inset 0 1px 0 0 color-mix(in oklab, var(--foreground) 9%, transparent),
     0 50px 100px -30px oklch(0 0 0 / 0.85);
 }
 
@@ -391,9 +452,9 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in oklch, var(--foreground) 22%, transparent) 22%,
-    color-mix(in oklch, var(--foreground) 85%, transparent) 50%,
-    color-mix(in oklch, var(--foreground) 22%, transparent) 78%,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 22%,
+    color-mix(in oklab, var(--foreground) 85%, transparent) 50%,
+    color-mix(in oklab, var(--foreground) 22%, transparent) 78%,
     transparent 100%
   );
 }
@@ -403,12 +464,12 @@
   background:
     radial-gradient(
       ellipse 38% 46% at 50% 100%,
-      color-mix(in oklch, var(--foreground) 13%, transparent),
+      color-mix(in oklab, var(--foreground) 13%, transparent),
       transparent 72%
     ),
     radial-gradient(
       ellipse 80% 70% at 50% 100%,
-      color-mix(in oklch, var(--foreground) 5%, transparent),
+      color-mix(in oklab, var(--foreground) 5%, transparent),
       transparent 70%
     );
 }
@@ -416,12 +477,12 @@
   background:
     radial-gradient(
       ellipse 42% 60% at 50% 100%,
-      color-mix(in oklch, var(--foreground) 11%, transparent),
+      color-mix(in oklab, var(--foreground) 11%, transparent),
       transparent 72%
     ),
     radial-gradient(
       ellipse 90% 80% at 50% 100%,
-      color-mix(in oklch, var(--foreground) 4%, transparent),
+      color-mix(in oklab, var(--foreground) 4%, transparent),
       transparent 70%
     );
 }
@@ -440,7 +501,7 @@
   pointer-events: none;
   background: radial-gradient(
     ellipse 50% 60% at 50% 30%,
-    color-mix(in oklch, var(--foreground) 7%, transparent),
+    color-mix(in oklab, var(--foreground) 7%, transparent),
     transparent 70%
   );
 }
@@ -492,17 +553,55 @@
   }
 }
 
+/* Interface size (Settings → Appearance): a zoom on the whole app. Zoom also
+   scales viewport units, so full-height frames divide it back out. */
+body {
+  zoom: var(--ui-zoom, 1);
+}
+.h-dvh {
+  height: calc(100dvh / var(--ui-zoom, 1));
+}
+.min-h-dvh {
+  min-height: calc(100dvh / var(--ui-zoom, 1));
+}
+
+/* Monochrome icon theme: the Symbols glyphs in the surrounding text colour.
+   An icon can opt into a theme itself (Settings samples) with its own
+   data-icon-theme. */
+:root[data-icon-theme="mono"] .file-icon:not([data-icon-theme]),
+.file-icon[data-icon-theme="mono"] {
+  & [fill]:not([fill="none"]) {
+    fill: currentColor;
+  }
+  & [stroke]:not([stroke="none"]) {
+    stroke: currentColor;
+  }
+}
+
 /* ── IDE ─────────────────────────────────────────────────────────────── */
 
-/* Tree rows: opaque fills so sticky folder headers hide what scrolls under. */
+/* Tree rows: opaque fills so sticky folder headers hide what scrolls under.
+   Hover and selection are a rounded fill inset from the panel edges, the
+   same as the Agent sidebar rows (bg-muted, rounded-md, 8px inset). */
 .tree-row {
+  /* The hover fill below is absolutely placed: it must stay inside the row. */
+  position: relative;
+  isolation: isolate;
   background-color: var(--sidebar);
 }
-.tree-row:hover {
-  background-color: color-mix(in oklch, var(--muted) 60%, var(--sidebar));
+.tree-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px;
+  z-index: -1;
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
-.tree-row-selected,
-.tree-row-selected:hover {
+.tree-row:hover::before {
+  background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+}
+.tree-row-selected::before,
+.tree-row-selected:hover::before {
   background-color: var(--muted);
 }
 /* Open folders stick under their ancestors while their contents scroll. */
@@ -514,7 +613,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: color-mix(in oklch, var(--border) 80%, transparent);
+  background-color: color-mix(in oklab, var(--border) 80%, transparent);
   pointer-events: none;
 }
 [role="tree"]:hover .tree-guide {
@@ -522,8 +621,8 @@
 }
 /* The folder a drag would drop into: its whole subtree is tinted. */
 .tree-folder-drop,
-.tree-folder-drop .tree-row:not(.tree-row-selected) {
-  background-color: color-mix(in oklch, var(--primary) 8%, var(--sidebar));
+.tree-folder-drop .tree-row {
+  background-color: color-mix(in oklab, var(--primary) 8%, var(--sidebar));
 }
 
 /* Section header actions appear on hover / keyboard focus (always on touch). */

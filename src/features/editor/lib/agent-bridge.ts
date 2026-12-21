@@ -31,6 +31,17 @@ export const requestAgentFocus = (snippet?: AskAgentDetail) => {
   };
 };
 
+/**
+ * Focuses the composer: one that mounts later takes the queued request, one
+ * already on screen hears the event (once the panel has been revealed).
+ */
+export const focusAgent = () => {
+  requestAgentFocus();
+  requestAnimationFrame(() =>
+    window.dispatchEvent(new CustomEvent(ASK_AGENT_EVENT, { detail: null })),
+  );
+};
+
 export const takePendingAgentRequest = () => {
   const request = pending;
   pending = null;
@@ -42,6 +53,15 @@ export const askAgent = (detail: AskAgentDetail) => {
   window.dispatchEvent(
     new CustomEvent<AskAgentDetail>(ASK_AGENT_EVENT, { detail }),
   );
+};
+
+/**
+ * Puts `text` in the composer if it is empty and focuses it (e.g. the Agent
+ * layout's "Plan new idea" chip). A composer mounted later picks it up too.
+ */
+export const prefillAgent = (text: string) => {
+  pending = { focus: true, prefill: text };
+  window.dispatchEvent(new CustomEvent(ASK_AGENT_EVENT, { detail: null }));
 };
 
 /** Lines of failure output sent along; the end usually holds the error. */

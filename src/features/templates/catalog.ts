@@ -23,7 +23,7 @@ export const TEMPLATE_CATALOG: readonly TemplateInfo[] = [
   {
     id: "vite-react",
     name: "React app",
-    stack: "Vite · React 19 · TypeScript",
+    stack: "Vite · React 19 · TS",
     description: "A single-page app with hot reload and a typed component.",
   },
   {

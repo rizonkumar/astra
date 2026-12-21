@@ -8,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useLatestRun } from "@/features/projects/components/workspace/use-latest-run";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
@@ -15,12 +16,12 @@ import { useSourceControlSummary } from "@/features/source-control/hooks/use-sou
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { getAction, type ActionId } from "../actions";
+import type { ActionId } from "../actions";
 import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
-import { KeybindingKbd } from "./keybinding-kbd";
+import { CommandKbd } from "./keybinding-kbd";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 
 const MAX_BADGE = 99;
@@ -52,7 +53,6 @@ const ActivityItem = ({
   children,
   ...props
 }: ActivityItemProps) => {
-  const keybinding = action ? getAction(action).keybinding : undefined;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -60,19 +60,20 @@ const ActivityItem = ({
           type="button"
           aria-label={label}
           className={cn(
-            "text-muted-foreground hover:text-foreground relative flex h-11 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-            isActive && "text-foreground",
+            "group/activity text-muted-foreground hover:text-foreground relative flex h-11 w-full items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 [&_svg]:stroke-[1.6]",
+            "hover:before:bg-muted/60 before:absolute before:inset-1.5 before:-z-0 before:rounded-md before:transition-colors before:duration-(--duration-fast)",
+            isActive && "text-foreground before:bg-muted",
             className,
           )}
           {...props}
         >
-          {children}
+          <span className="relative flex">{children}</span>
           {badge}
         </button>
       </TooltipTrigger>
       <TooltipContent side="right">
         {label}
-        {keybinding && <KeybindingKbd binding={keybinding} />}
+        {action && <CommandKbd id={action} />}
       </TooltipContent>
     </Tooltip>
   );
@@ -80,8 +81,9 @@ const ActivityItem = ({
 
 /**
  * VS Code-style 44px rail. Views switch the sidebar (clicking the open one
- * collapses it, like ⌘B); Agent toggles the agent panel. The open view
- * carries the left keel.
+ * collapses it, like ⌘B); Agent toggles the agent panel (hidden while AI
+ * features are off). The open view's
+ * icon sits on a filled rounded square.
  */
 export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const view = useWorkbenchStore((store) => store.sidebarView);
@@ -92,6 +94,7 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const setShowFiles = useWorkspaceStore((store) => store.setShowFiles);
   const setShowAgent = useWorkspaceStore((store) => store.setShowAgent);
   const latestRun = useLatestRun(projectId);
+  const aiFeatures = useAiFeatures();
   const sourceControl = useSourceControlSummary(projectId);
 
   const selectView = (value: SidebarView) => {
@@ -131,43 +134,42 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
               aria-selected={isActive}
               aria-controls={`sidebar-${value}`}
               onClick={() => selectView(value)}
-              className={cn(isActive && "keel-left")}
               badge={<Badge count={counts[value] ?? 0} />}
             >
-              <Icon className="size-[18px]" />
+              <Icon className="size-5" />
             </ActivityItem>
           );
         })}
       </div>
-      <ActivityItem
-        label={withCount(
-          showAgent ? "Hide agent" : "Show agent",
-          latestRun.changedCount,
-        )}
-        action="view.toggleAgent"
-        isActive={showAgent}
-        aria-pressed={showAgent}
-        onClick={() => setShowAgent(!showAgent)}
-        badge={<Badge count={latestRun.changedCount} />}
-      >
-        <BotIcon
-          className={cn("size-[18px]", latestRun.running && "text-ai")}
-        />
-      </ActivityItem>
+      {aiFeatures && (
+        <ActivityItem
+          label={withCount(
+            showAgent ? "Hide agent" : "Show agent",
+            latestRun.changedCount,
+          )}
+          action="view.toggleAgent"
+          isActive={showAgent}
+          aria-pressed={showAgent}
+          onClick={() => setShowAgent(!showAgent)}
+          badge={<Badge count={latestRun.changedCount} />}
+        >
+          <BotIcon className={cn("size-5", latestRun.running && "text-ai")} />
+        </ActivityItem>
+      )}
       <div className="mt-auto">
         <ActivityItem
           label="Keyboard shortcuts"
           action="workbench.shortcuts"
           onClick={() => openOverlay("shortcuts")}
         >
-          <KeyboardIcon className="size-[18px]" />
+          <KeyboardIcon className="size-5" />
         </ActivityItem>
         <ActivityItem
           label="Settings"
           action="workbench.settings"
           onClick={() => openSettings()}
         >
-          <SettingsIcon className="size-[18px]" />
+          <SettingsIcon className="size-5" />
         </ActivityItem>
       </div>
     </nav>

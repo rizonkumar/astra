@@ -5,6 +5,12 @@ import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import {
+  convertLineEndings,
+  detectLineEnding,
+  restoreLineEndings,
+} from "@/lib/line-endings";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { customSetup } from "../extensions/custom-setup";
 import {
@@ -15,9 +21,15 @@ import {
 import { editorPreferences } from "../extensions/preferences";
 import { nextEdit } from "../extensions/next-edit";
 import { quickEdit } from "../extensions/quick-edit";
+import {
+  review,
+  setReview,
+  type ReviewSource,
+  type ReviewHandlers,
+} from "../extensions/review";
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
-import { flintTheme } from "../extensions/theme";
+import { themeExtensions } from "../extensions/theme";
 import { getPendingContent } from "../lib/autosave";
 import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
@@ -26,6 +38,11 @@ import {
   type EditorPreferences,
 } from "../store/use-editor-preferences";
 import { useEditorStore, type GroupIndex } from "../store/use-editor-store";
+import {
+  registerLineEndingConverter,
+  useLineEndings,
+} from "../store/use-line-endings";
+import { EditorContextMenu } from "./editor-context-menu";
 
 interface CodeEditorProps {
   group: GroupIndex;
@@ -36,34 +53,51 @@ interface CodeEditorProps {
   canSyncRemote: boolean;
   autocompleteEnabled: boolean;
   onChange: (value: string) => void;
+  /** The agent run to review inline; null for none. */
+  reviewSource?: ReviewSource | null;
+  /** Persists inline review actions; read on each action. */
+  reviewHandlers?: { current: ReviewHandlers | null };
 }
 
+/** Quick edit, the selection actions and autocomplete; none when AI is off. */
 const aiExtensions = (
   fileName: string,
+  aiFeatures: boolean,
   autocompleteEnabled: boolean,
   autocompleteDelay: number,
-) => [
-  quickEdit(fileName),
-  selectionTooltip(fileName),
-  autocompleteEnabled
-    ? [suggestion(fileName, autocompleteDelay), nextEdit]
-    : [],
-];
+) =>
+  aiFeatures
+    ? [
+        quickEdit(fileName),
+        selectionTooltip(fileName),
+        autocompleteEnabled
+          ? [suggestion(fileName, autocompleteDelay), nextEdit]
+          : [],
+      ]
+    : [];
 
 const selectPreferences = ({
   fontSize,
   tabSize,
   wordWrap,
   minimap,
+  minimapSlider,
+  minimapRender,
+  minimapSize,
   lineNumbers,
   autocompleteDelay,
+  aiFeatures,
 }: EditorPreferences): EditorPreferences => ({
   fontSize,
   tabSize,
   wordWrap,
   minimap,
+  minimapSlider,
+  minimapRender,
+  minimapSize,
   lineNumbers,
   autocompleteDelay,
+  aiFeatures,
 });
 
 const remoteEdit = [
@@ -99,12 +133,18 @@ export const CodeEditor = ({
   canSyncRemote,
   autocompleteEnabled,
   onChange,
+  reviewSource = null,
+  reviewHandlers,
 }: CodeEditorProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
-  const { autocompleteDelay } = preferences;
+  const { autocompleteDelay, aiFeatures } = preferences;
+  /** The file's text with its own line endings (the editor's is LF). */
+  const rawRef = useRef("");
+  /** The file before the agent run under review, if any. */
+  const reviewBeforeRef = useRef<string | undefined>(undefined);
   const compartments = useRef({
     language: new Compartment(),
     ai: new Compartment(),
@@ -137,16 +177,31 @@ export const CodeEditor = ({
       });
     };
 
+    const doc = getPendingContent(fileId) ?? value;
+    const { setEnding } = useLineEndings.getState();
+    const setRaw = (raw: string) => {
+      rawRef.current = raw;
+      setEnding(fileId, detectLineEnding(raw));
+    };
+    setRaw(doc);
     const view = new EditorView({
       parent,
       state: EditorState.create({
-        doc: getPendingContent(fileId) ?? value,
+        doc,
         extensions: [
-          flintTheme,
+          themeExtensions(),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
-          ai.of(aiExtensions(fileName, autocompleteEnabled, autocompleteDelay)),
+          ai.of(
+            aiExtensions(
+              fileName,
+              aiFeatures,
+              autocompleteEnabled,
+              autocompleteDelay,
+            ),
+          ),
+          review(reviewHandlers ?? { current: null }),
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
           }),
@@ -157,7 +212,15 @@ export const CodeEditor = ({
               (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
             );
             if (!isLocalEdit) return;
-            onChangeRef.current(update.state.doc.toString());
+            // Saved with each line's own ending (the editor's text is LF).
+            setRaw(
+              restoreLineEndings(
+                rawRef.current,
+                update.state.doc.toString(),
+                reviewBeforeRef.current,
+              ),
+            );
+            onChangeRef.current(rawRef.current);
             syncPeers(fileId, update);
           }),
         ],
@@ -166,9 +229,19 @@ export const CodeEditor = ({
     viewRef.current = view;
     reportCursor(view, view.state);
     const unregister = registerEditorView(group, fileId, view, editorCommands);
+    const unregisterConverter = registerLineEndingConverter(
+      fileId,
+      (to, save) => {
+        const raw = convertLineEndings(rawRef.current, to);
+        if (raw === rawRef.current) return;
+        setRaw(raw);
+        if (save) onChangeRef.current(raw);
+      },
+    );
 
     return () => {
       unregister();
+      unregisterConverter();
       view.destroy();
       viewRef.current = null;
       if (cursorOwner === view) {
@@ -197,10 +270,15 @@ export const CodeEditor = ({
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: compartments.current.ai.reconfigure(
-        aiExtensions(fileName, autocompleteEnabled, autocompleteDelay),
+        aiExtensions(
+          fileName,
+          aiFeatures,
+          autocompleteEnabled,
+          autocompleteDelay,
+        ),
       ),
     });
-  }, [fileName, autocompleteEnabled, autocompleteDelay]);
+  }, [fileName, aiFeatures, autocompleteEnabled, autocompleteDelay]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
@@ -211,18 +289,30 @@ export const CodeEditor = ({
   }, [preferences]);
 
   useEffect(() => {
+    reviewBeforeRef.current = reviewSource?.before;
+    viewRef.current?.dispatch({ effects: setReview.of(reviewSource) });
+  }, [reviewSource]);
+
+  useEffect(() => {
     const view = viewRef.current;
     if (!view || !canSyncRemote) return;
-    const current = view.state.doc.toString();
-    if (current === value) return;
+    const { doc } = view.state;
+    rawRef.current = value;
+    useLineEndings.getState().setEnding(fileId, detectLineEnding(value));
+    // Only the line endings differ: nothing to change in the editor.
+    if (doc.toString() === value.replace(/\r\n/g, "\n")) return;
     view.dispatch({
-      changes: { from: 0, to: current.length, insert: value },
+      changes: { from: 0, to: doc.length, insert: value },
       selection: {
         anchor: Math.min(view.state.selection.main.anchor, value.length),
       },
       annotations: remoteEdit,
     });
-  }, [value, canSyncRemote]);
+  }, [value, canSyncRemote, fileId]);
 
-  return <div ref={containerRef} className="size-full overflow-hidden" />;
+  return (
+    <EditorContextMenu viewRef={viewRef}>
+      <div ref={containerRef} className="size-full overflow-hidden" />
+    </EditorContextMenu>
+  );
 };

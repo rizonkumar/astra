@@ -1,39 +1,37 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
-import { Allotment } from "allotment";
+import {
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useQuery } from "convex/react";
 import {
+  CheckIcon,
   ExternalLinkIcon,
   FileJsonIcon,
   PanelBottomIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
-  EraserIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { PreviewBranchNote } from "@/features/branches/components/preview-branch-note";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
-import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
 import type {
@@ -43,7 +41,7 @@ import type {
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { cn } from "@/lib/utils";
 
-import "allotment/dist/style.css";
+import { useWorkspaceStore } from "./workspace/use-workspace-store";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -60,18 +58,90 @@ const STATUS_LABEL: Record<PreviewStatus, string> = {
 
 const ToolbarButton = ({
   label,
+  disabledReason,
   children,
   ...props
-}: ComponentProps<typeof Button> & { label: string; children: ReactNode }) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
-        {children}
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent>{label}</TooltipContent>
-  </Tooltip>
-);
+}: ComponentProps<typeof Button> & {
+  label: string;
+  /** While disabled, why; shown in the tooltip on a focusable wrapper. */
+  disabledReason?: string;
+  children: ReactNode;
+}) => {
+  const explain = Boolean(props.disabled && disabledReason);
+  const button = (
+    <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
+      {children}
+    </Button>
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {explain ? (
+          <span
+            tabIndex={0}
+            className="inline-flex rounded-sm outline-none focus-visible:outline-2"
+          >
+            {button}
+          </span>
+        ) : (
+          button
+        )}
+      </TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {explain && (
+          <span className="text-muted-foreground"> · {disabledReason}</span>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+};
+
+/** The three things a first run does, in order. */
+const STEPS: { label: string; statuses: PreviewStatus[] }[] = [
+  { label: "Boot Node in this tab", statuses: ["booting"] },
+  { label: "Install dependencies", statuses: ["installing"] },
+  { label: "Start the dev server", statuses: ["ready", "starting"] },
+];
+
+/** Where a run is: done steps ticked, the current one spinning, the rest faint. */
+const StartSteps = ({ status }: { status: PreviewStatus }) => {
+  const current = STEPS.findIndex((step) => step.statuses.includes(status));
+  return (
+    <ol aria-label="Starting the preview" className="flex flex-col gap-1.5">
+      {STEPS.map((step, index) => {
+        const done = current > index;
+        const active = current === index;
+        return (
+          <li
+            key={step.label}
+            aria-current={active ? "step" : undefined}
+            className={cn(
+              "flex items-center gap-2 text-[13px]",
+              done && "text-muted-foreground",
+              active && "text-foreground",
+              !done && !active && "text-faint-foreground",
+            )}
+          >
+            <span className="flex size-4 items-center justify-center">
+              {done ? (
+                <CheckIcon aria-hidden className="size-3.5" />
+              ) : active ? (
+                <Spinner aria-hidden className="size-3.5" />
+              ) : (
+                <span aria-hidden className="bg-border size-1.5 rounded-full" />
+              )}
+            </span>
+            {step.label}
+          </li>
+        );
+      })}
+    </ol>
+  );
+};
+
+/** After this long without a port, say where to look. */
+const SLOW_START_MS = 45_000;
 
 const PreviewMessage = ({
   icon,
@@ -84,55 +154,47 @@ const PreviewMessage = ({
   description: ReactNode;
   action?: ReactNode;
 }) => (
-  <Empty className="size-full">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">{icon}</EmptyMedia>
-      <EmptyTitle className="font-display">{title}</EmptyTitle>
-      <EmptyDescription>{description}</EmptyDescription>
-    </EmptyHeader>
-    {action && <EmptyContent>{action}</EmptyContent>}
-  </Empty>
+  <EmptyState media={icon} title={title} action={action} className="size-full">
+    {description}
+  </EmptyState>
 );
 
+/** Hidden while AI features are off. */
 const FixWithAgentButton = ({
   issue,
   size,
 }: {
   issue: PreviewIssue;
   size: "xs" | "sm";
-}) => (
-  <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
-    <WrenchIcon strokeWidth={1.5} />
-    Fix with agent
-  </Button>
-);
-
-/** Shown in the terminal header while the agent's command runs here. */
-const AgentCommandIndicator = ({ command }: { command: string }) => (
-  <span
-    role="status"
-    className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11px]"
-  >
-    <Spinner className="text-ai size-3 shrink-0" />
-    <span className="truncate">
-      Agent is running <code className="text-ai font-mono">{command}</code>
-    </span>
-  </span>
-);
+}) =>
+  useAiFeatures() ? (
+    <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
+      <WrenchIcon strokeWidth={1.5} />
+      Fix with agent
+    </Button>
+  ) : null;
 
 interface PreviewViewProps {
   projectId: Id<"projects">;
   /** Whether the preview pane is visible. The container boots on first activation and keeps running when hidden. */
   active: boolean;
+  /** Workspace controls (Code/Preview, zen, agent) at the toolbar's right end. */
+  trailing?: ReactNode;
 }
 
-export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
+export const PreviewView = ({
+  projectId,
+  active,
+  trailing,
+}: PreviewViewProps) => {
   const project = useQuery(api.projects.getById, { id: projectId });
   const files = useFiles(projectId);
   const isIsolated = useCrossOriginIsolated();
 
   const [activated, setActivated] = useState(active);
-  const [showTerminal, setShowTerminal] = useState(true);
+  const outputOpen = useWorkspaceStore(
+    (store) => store.showPanel && store.panelTab === "output",
+  );
   const [frameKey, setFrameKey] = useState(0);
 
   if (active && !activated) {
@@ -143,21 +205,23 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
     files?.some((file) => !file.parentId && file.name === "package.json") ??
     false;
 
-  const {
-    status,
-    previewUrl,
-    error,
-    agentCommand,
-    issue,
-    restart,
-    dismissIssue,
-    runtime,
-  } = useWebContainer({
-    projectId,
-    files,
-    settings: project?.settings,
-    enabled: activated && isIsolated && hasPackageJson && project !== undefined,
-  });
+  const { status, previewUrl, error, issue, restart, dismissIssue } =
+    useWebContainer({
+      projectId,
+      files,
+      settings: project?.settings,
+      enabled:
+        activated && isIsolated && hasPackageJson && project !== undefined,
+    });
+
+  // A dev server that never opens a port: say where to look.
+  const [slowStatus, setSlowStatus] = useState<PreviewStatus | null>(null);
+  useEffect(() => {
+    if (status !== "starting" && status !== "installing") return;
+    const timer = window.setTimeout(() => setSlowStatus(status), SLOW_START_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const slow = slowStatus === status;
 
   const isBusy =
     status === "booting" ||
@@ -169,9 +233,9 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
     if (!isIsolated) return <IsolationNotice />;
     if (files === undefined) {
       return (
-        <div className="flex size-full items-center justify-center">
-          <Spinner className="text-muted-foreground" />
-        </div>
+        <EmptyState media={<Spinner />} className="size-full">
+          Loading the project…
+        </EmptyState>
       );
     }
     if (!hasPackageJson) {
@@ -179,7 +243,7 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
         <PreviewMessage
           icon={<FileJsonIcon strokeWidth={1.5} />}
           title="Nothing to run yet"
-          description="Add a package.json with a dev script at the project root, then come back here."
+          description="Add a package.json with a dev script at the project root."
         />
       );
     }
@@ -215,21 +279,36 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
       );
     }
     return (
-      <PreviewMessage
-        icon={<Spinner />}
-        title={STATUS_LABEL[status]}
-        description="The first run installs dependencies and can take a minute. Output streams to the terminal below."
-      />
+      <div className="flex size-full flex-col items-center justify-center gap-5 px-6 py-10 text-center">
+        <div className="flex max-w-xs flex-col items-center gap-1">
+          <p className="font-display text-foreground text-[15px] font-semibold tracking-[-0.01em]">
+            {status === "idle" ? "Preview" : "Starting the preview"}
+          </p>
+          <p className="text-muted-foreground text-[13px] leading-5 text-balance">
+            {slow && status === "starting"
+              ? "No port has opened yet. Check the dev command in preview settings, or follow it in Output (⌘J)."
+              : slow
+                ? "Still installing. Large projects can take a few minutes; follow it in Output (⌘J)."
+                : "The first run installs dependencies and can take a minute. Follow it in Output (⌘J)."}
+          </p>
+        </div>
+        <StartSteps status={status} />
+      </div>
     );
   };
 
   return (
     <div className="bg-background flex h-full flex-col">
-      <div className="bg-sidebar flex h-8 shrink-0 items-center gap-1 border-b px-1">
+      <div className="bg-sidebar flex h-9 shrink-0 items-center gap-1 border-b px-1">
         <ToolbarButton
           label="Restart container"
           onClick={() => restart()}
           disabled={!isIsolated || !hasPackageJson}
+          disabledReason={
+            !isIsolated
+              ? "The preview can't run in this tab"
+              : "Add a package.json first"
+          }
         >
           <RotateCcwIcon strokeWidth={1.5} />
         </ToolbarButton>
@@ -237,6 +316,7 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
           label="Reload preview"
           onClick={() => setFrameKey((key) => key + 1)}
           disabled={!previewUrl}
+          disabledReason="The app isn't running yet"
         >
           <RefreshCwIcon strokeWidth={1.5} />
         </ToolbarButton>
@@ -256,7 +336,11 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
             </a>
           </ToolbarButton>
         ) : (
-          <ToolbarButton label="Open in new tab" disabled>
+          <ToolbarButton
+            label="Open in new tab"
+            disabled
+            disabledReason="The app isn't running yet"
+          >
             <ExternalLinkIcon strokeWidth={1.5} />
           </ToolbarButton>
         )}
@@ -273,9 +357,13 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
           </div>
         )}
         <ToolbarButton
-          label={showTerminal ? "Hide terminal" : "Show terminal"}
-          aria-pressed={showTerminal}
-          onClick={() => setShowTerminal((value) => !value)}
+          label={outputOpen ? "Hide output" : "Show output"}
+          aria-pressed={outputOpen}
+          onClick={() => {
+            const store = useWorkspaceStore.getState();
+            if (outputOpen) store.setShowPanel(false);
+            else store.openPanel("output");
+          }}
         >
           <PanelBottomIcon strokeWidth={1.5} />
         </ToolbarButton>
@@ -284,41 +372,16 @@ export const PreviewView = ({ projectId, active }: PreviewViewProps) => {
           settings={project?.settings}
           onSave={restart}
         />
+        {trailing && (
+          <>
+            <span aria-hidden className="bg-border mx-1 h-4 w-px shrink-0" />
+            {trailing}
+          </>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1">
-        <Allotment vertical>
-          <Allotment.Pane minSize={120}>{renderBody()}</Allotment.Pane>
-          <Allotment.Pane
-            visible={showTerminal}
-            minSize={96}
-            preferredSize={200}
-            snap
-          >
-            <section
-              aria-label="Terminal"
-              className="flex h-full flex-col border-t"
-            >
-              <header className="bg-sidebar flex h-7 shrink-0 items-center gap-3 border-b pr-1 pl-3">
-                <span className="label-micro shrink-0">Terminal</span>
-                {agentCommand && (
-                  <AgentCommandIndicator command={agentCommand} />
-                )}
-                <div className="ml-auto flex shrink-0 items-center">
-                  <ToolbarButton
-                    label="Clear terminal"
-                    className="size-6"
-                    onClick={runtime.clearOutput}
-                  >
-                    <EraserIcon className="size-3.5" strokeWidth={1.5} />
-                  </ToolbarButton>
-                </div>
-              </header>
-              <PreviewTerminal source={runtime} />
-            </section>
-          </Allotment.Pane>
-        </Allotment>
-      </div>
+      <PreviewBranchNote projectId={projectId} />
+      <div className="min-h-0 flex-1">{renderBody()}</div>
     </div>
   );
 };

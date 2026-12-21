@@ -1,29 +1,45 @@
 import { toast } from "sonner";
 
-import { requestAgentFocus } from "@/features/editor/lib/agent-bridge";
+import { focusAgent } from "@/features/editor/lib/agent-bridge";
+import {
+  withoutAiWhenOff,
+  type MaybeAi,
+} from "@/features/editor/lib/ai-features";
 import {
   getActiveEditorView,
   revealInEditor,
   runEditorCommand,
 } from "@/features/editor/lib/editor-bridge";
-import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import {
+  aiFeaturesOn,
+  setAiFeatures,
+  useEditorPreferences,
+} from "@/features/editor/store/use-editor-preferences";
 import {
   getTabState,
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import {
+  openThemePicker,
+  toggleColorScheme,
+  useAppearance,
+} from "@/features/settings/store/use-appearance";
+import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import {
+  findFolderSyncEngine,
+  useFolderSyncStore,
+} from "@/features/folder-sync/lib/engine";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { Keybinding } from "./keybindings";
+import type { Keybinding } from "@/features/keybindings/core";
 import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
 import {
   useWorkbenchStore,
   type SidebarView,
 } from "./store/use-workbench-store";
-
-export type ThemeChoice = "dark" | "light" | "system";
 
 /** What an action may touch beyond the global stores. */
 export interface ActionContext {
@@ -31,7 +47,6 @@ export interface ActionContext {
   isDesktop: boolean;
   navigate: (href: string) => void;
   saveAll: () => Promise<unknown>;
-  setTheme: (theme: ThemeChoice) => void;
   /** Creates (or opens) the project's agent rules file. */
   createRulesFile: () => Promise<void>;
 }
@@ -39,7 +54,7 @@ export interface ActionContext {
 export type ActionCategory =
   "General" | "File" | "View" | "Editor" | "Agent" | "Theme";
 
-export interface WorkbenchAction {
+export interface WorkbenchAction extends MaybeAi {
   id: string;
   label: string;
   category: ActionCategory;
@@ -61,6 +76,8 @@ export interface WorkbenchAction {
 }
 
 const workspace = () => useWorkspaceStore.getState();
+const folderSyncView = (projectId: string) =>
+  useFolderSyncStore.getState().views[projectId];
 const workbench = () => useWorkbenchStore.getState();
 const editor = () => useEditorStore.getState();
 const preferences = () => useEditorPreferences.getState();
@@ -84,6 +101,16 @@ const selectedText = () => {
   const text = view.state.sliceDoc(from, to);
   return text && text.length <= 200 && !text.includes("\n") ? text : undefined;
 };
+
+const AI_SWITCH_KEYWORDS = [
+  "ai",
+  "disable",
+  "enable",
+  "copilot",
+  "agent",
+  "autocomplete",
+  "plain editor",
+];
 
 /**
  * Every IDE command, its label and its key. The command palette, the keyboard
@@ -128,8 +155,68 @@ const ACTION_LIST = [
     id: "workbench.agentLayout",
     label: "Switch to Agent layout",
     category: "General",
+    ai: true,
     keywords: ["agent workspace", "threads"],
     run: ({ projectId, navigate }) => navigate(`/agent/${projectId}`),
+  },
+  {
+    id: "workbench.deploy",
+    label: "Deploy…",
+    category: "General",
+    keywords: ["publish", "vercel", "netlify", "hosting", "ship"],
+    run: ({ projectId }) => openDeployDialog(projectId),
+  },
+  {
+    id: "workbench.turnOffAi",
+    label: "Turn off AI features",
+    category: "General",
+    keywords: AI_SWITCH_KEYWORDS,
+    isEnabled: () => aiFeaturesOn(),
+    run: () => {
+      setAiFeatures(false);
+      toast("AI features are off", {
+        description:
+          "Turn them on in the command palette or Settings → Editor.",
+      });
+    },
+  },
+  {
+    id: "workbench.turnOnAi",
+    label: "Turn on AI features",
+    category: "General",
+    keywords: AI_SWITCH_KEYWORDS,
+    isEnabled: () => !aiFeaturesOn(),
+    run: () => setAiFeatures(true),
+  },
+  {
+    id: "file.syncToFolder",
+    label: "Sync to folder…",
+    category: "File",
+    keywords: ["local", "disk", "folder sync", "reconnect", "write back"],
+    isEnabled: ({ projectId }) =>
+      folderSyncView(projectId)?.status !== "unsupported",
+    run: ({ projectId }) => {
+      const engine = findFolderSyncEngine(projectId);
+      const view = folderSyncView(projectId);
+      if (!engine || !view) return;
+      const action =
+        view.status === "off" && !view.folderName
+          ? engine.chooseFolder()
+          : engine.turnOn();
+      void action.catch(() => toast.error("Couldn't open the folder"));
+    },
+  },
+  {
+    id: "file.pullFromDisk",
+    label: "Pull from disk",
+    category: "File",
+    keywords: ["local", "folder", "sync", "refresh"],
+    isEnabled: ({ projectId }) =>
+      Boolean(folderSyncView(projectId)?.folderName),
+    run: ({ projectId }) =>
+      void findFolderSyncEngine(projectId)
+        ?.pullNow()
+        .catch(() => toast.error("Couldn't read the folder")),
   },
   {
     id: "file.newFile",
@@ -264,6 +351,7 @@ const ACTION_LIST = [
     id: "view.toggleAgent",
     label: "Toggle agent panel",
     category: "View",
+    ai: true,
     keybinding: { key: "B", mod: true, alt: true },
     run: ({ isDesktop }) => {
       const store = workspace();
@@ -272,10 +360,52 @@ const ACTION_LIST = [
     },
   },
   {
+    id: "view.togglePanel",
+    label: "Toggle panel",
+    category: "View",
+    keybinding: { key: "J", mod: true },
+    keywords: ["terminal", "output", "problems", "bottom"],
+    run: ({ isDesktop }) => {
+      const store = workspace();
+      if (!isDesktop && !store.showPanel) store.setMobilePane("preview");
+      store.setShowPanel(!store.showPanel);
+    },
+  },
+  {
+    id: "view.terminal",
+    label: "Show terminal",
+    category: "View",
+    keywords: ["shell", "jsh", "console", "command line"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("terminal");
+    },
+  },
+  {
+    id: "view.output",
+    label: "Show output",
+    category: "View",
+    keywords: ["logs", "dev server", "agent commands"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("output");
+    },
+  },
+  {
+    id: "view.problems",
+    label: "Show problems",
+    category: "View",
+    keywords: ["errors", "warnings", "diagnostics", "build"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("problems");
+    },
+  },
+  {
     id: "view.zen",
     label: "Toggle zen mode",
     category: "View",
-    keybinding: { key: "K", mod: true, then: "Z" },
+    keybinding: { key: "K", mod: true, then: { key: "Z" } },
     keywords: ["focus", "distraction free", "fullscreen"],
     isEnabled: ({ isDesktop }) => isDesktop,
     run: () => {
@@ -316,6 +446,16 @@ const ACTION_LIST = [
     run: () => runEditorCommand("openSearchPanel"),
   },
   {
+    id: "editor.replace",
+    label: "Replace in file",
+    category: "Editor",
+    keybinding: { key: "F", mod: true, alt: true },
+    keyHandledElsewhere: true,
+    keywords: ["find", "substitute"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("openReplacePanel"),
+  },
+  {
     id: "editor.toggleComment",
     label: "Toggle line comment",
     category: "Editor",
@@ -328,6 +468,7 @@ const ACTION_LIST = [
     id: "editor.quickEdit",
     label: "Edit selection with AI",
     category: "Editor",
+    ai: true,
     keybinding: { key: "K", mod: true },
     keyHandledElsewhere: true,
   },
@@ -384,8 +525,9 @@ const ACTION_LIST = [
   },
   {
     id: "editor.toggleMinimap",
-    label: "Toggle minimap",
-    category: "Editor",
+    label: "Toggle Minimap",
+    category: "View",
+    keywords: ["overview", "scrollbar"],
     run: () => preferences().togglePreference("minimap"),
   },
   {
@@ -436,11 +578,12 @@ const ACTION_LIST = [
     label: "Ask the agent",
     category: "Agent",
     keybinding: { key: "L", mod: true },
+    ai: true,
     propagate: true,
     keywords: ["chat", "ai"],
     run: ({ isDesktop }) => {
-      requestAgentFocus();
       revealAgent(isDesktop);
+      focusAgent();
     },
   },
   {
@@ -448,25 +591,30 @@ const ACTION_LIST = [
     label: "Create rules file",
     category: "Agent",
     keywords: ["flint rules", "instructions", "agents.md", "conventions"],
+    ai: true,
     run: ({ createRulesFile }) => void createRulesFile(),
   },
   {
-    id: "theme.dark",
-    label: "Color theme: Dark",
+    id: "theme.pick",
+    label: "Preferences: Color Theme",
     category: "Theme",
-    run: ({ setTheme }) => setTheme("dark"),
+    keybinding: { key: "K", mod: true, then: { key: "T" } },
+    keywords: ["theme", "colour", "color scheme", "dark", "light"],
+    run: () => openThemePicker(),
   },
   {
-    id: "theme.light",
-    label: "Color theme: Light",
+    id: "theme.toggle",
+    label: "Color theme: Toggle light and dark",
     category: "Theme",
-    run: ({ setTheme }) => setTheme("light"),
+    keywords: ["dark", "light"],
+    run: () => toggleColorScheme(),
   },
   {
-    id: "theme.system",
-    label: "Color theme: Match system",
+    id: "theme.syncWithOs",
+    label: "Color theme: Sync with OS",
     category: "Theme",
-    run: ({ setTheme }) => setTheme("system"),
+    keywords: ["system", "auto", "match"],
+    run: () => useAppearance.getState().setPreference("syncWithOs", true),
   },
 ] as const satisfies readonly WorkbenchAction[];
 
@@ -489,13 +637,14 @@ export const ACTION_CATEGORIES: readonly ActionCategory[] = [
   "Theme",
 ];
 
-/** Actions the palette can run right now. */
+/** Actions the palette can run right now (none that need AI while it is off). */
 export const runnableActions = (context: ActionContext): WorkbenchAction[] =>
-  ACTIONS.filter(
+  withoutAiWhenOff(ACTIONS, aiFeaturesOn()).filter(
     (action) => action.run && (action.isEnabled?.(context) ?? true),
   );
 
 export const runAction = (action: WorkbenchAction, context: ActionContext) => {
   if (action.isEnabled?.(context) === false) return;
+  if (action.ai && !aiFeaturesOn()) return;
   action.run?.(context);
 };

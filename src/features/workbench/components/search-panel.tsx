@@ -4,8 +4,10 @@ import { useMutation, useQuery } from "convex/react";
 import {
   CaseSensitiveIcon,
   ChevronRightIcon,
+  InfoIcon,
   RegexIcon,
   ReplaceAllIcon,
+  SearchXIcon,
   WholeWordIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -30,7 +32,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { EmptyState } from "@/components/empty-state";
+import { ListSkeleton } from "@/components/skeletons";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  branchFileKey,
+  useEditorBranch,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
+import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
@@ -45,7 +55,7 @@ import type {
   SearchResult,
 } from "../../../../convex/search";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
-import { openFileAt } from "../lib/workspace";
+import { openFileAt, showMainView } from "../lib/workspace";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -73,6 +83,9 @@ const hasLocalEdits = (fileId: Id<"files">) => {
   const state = useEditorStore.getState().saveStates[fileId];
   return state === "dirty" || state === "saving" || state === "error";
 };
+
+/** A result's key: its file id, or its path for a file only the branch has. */
+const fileKey = (file: FileMatches) => file.fileId ?? `path:${file.path}`;
 
 interface ShownResult {
   query: string;
@@ -253,9 +266,7 @@ export const SearchPanel = ({
     wholeWord: false,
     regex: false,
   });
-  const [collapsed, setCollapsed] = useState<ReadonlySet<Id<"files">>>(
-    new Set(),
-  );
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
   const [replacing, setReplacing] = useState(false);
 
@@ -275,10 +286,24 @@ export const SearchPanel = ({
     inputRef.current?.select();
   }, [request]);
 
+  // Viewing a thread branch in the editor: search and replace its files.
+  const branchId = useEditorBranch(projectId);
+  const branch = useQuery(api.branches.get, branchId ? { branchId } : "skip");
+  const searchBranch = branch?.status === "open" ? branchId : null;
+  // Wait for the branch so main's results don't flash first.
+  const branchKnown = !branchId || branch !== undefined;
+
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const result = useQuery(
     api.search.searchContent,
-    debouncedQuery ? { projectId, query: debouncedQuery, options } : "skip",
+    debouncedQuery && branchKnown
+      ? {
+          projectId,
+          query: debouncedQuery,
+          options,
+          ...(searchBranch && { branchId: searchBranch }),
+        }
+      : "skip",
   );
 
   // Keep the previous results on screen while a new search loads.
@@ -296,18 +321,29 @@ export const SearchPanel = ({
   const toggleOption = (key: keyof SearchOptions) =>
     setOptions((current) => ({ ...current, [key]: !current[key] }));
 
-  const toggleCollapsed = (fileId: Id<"files">) =>
+  const toggleCollapsed = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
-      if (!next.delete(fileId)) next.add(fileId);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
 
-  const openMatch = (fileId: Id<"files">, match: LineMatch) =>
-    openFileAt(projectId, fileId, {
-      isDesktop,
-      target: { line: match.line, column: match.column, length: match.length },
-    });
+  const openMatch = (file: FileMatches, match: LineMatch) => {
+    const target = {
+      line: match.line,
+      column: match.column,
+      length: match.length,
+    };
+    if (file.fileId) {
+      openFileAt(projectId, file.fileId, { isDesktop, target });
+      return;
+    }
+    // A file only the branch has opens by path, in place of the active tab.
+    if (!searchBranch) return;
+    showMainView(isDesktop, "code");
+    useEditorBranchStore.getState().openPath(projectId, file.path);
+    revealInEditor(branchFileKey(searchBranch, file.path), target);
+  };
 
   const replaceAll = async () => {
     if (!visible || !found) return;
@@ -315,20 +351,27 @@ export const SearchPanel = ({
     try {
       // Persist pending edits first; files that still have local changes are skipped.
       await flushAll().catch(() => undefined);
-      const targets = found.files
-        .map((file) => file.fileId)
-        .filter((id) => !hasLocalEdits(id));
+      const targets = found.files.filter((file) =>
+        file.fileId
+          ? !hasLocalEdits(file.fileId)
+          : searchBranch &&
+            !hasLocalEdits(branchFileKey(searchBranch, file.path)),
+      );
       const skipped = found.files.length - targets.length;
 
       let replacements = 0;
       let filesChanged = 0;
-      for (const fileIds of chunk(targets, MAX_REPLACE_BATCH)) {
+      for (const batch of chunk(targets, MAX_REPLACE_BATCH)) {
         const outcome = await replaceInFiles({
           projectId,
-          fileIds,
+          fileIds: batch.flatMap((file) => (file.fileId ? [file.fileId] : [])),
           query: visible.query,
           replacement,
           options: visible.options,
+          ...(searchBranch && {
+            branchId: searchBranch,
+            paths: batch.flatMap((file) => (file.fileId ? [] : [file.path])),
+          }),
         });
         replacements += outcome.replacements;
         filesChanged += outcome.filesChanged;
@@ -449,29 +492,54 @@ export const SearchPanel = ({
       >
         {!query ? (
           <p className="text-muted-foreground p-3 text-[13px]">
-            Search every file in the project. Toggle case, whole word or regex
-            on the right.
+            {searchBranch && branch
+              ? `Search every file on ${branch.name}. `
+              : "Search every file in the project. "}
+            Toggle case, whole word or regex on the right.
           </p>
         ) : found ? (
           <>
-            <p
-              role="status"
-              className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
-            >
-              {found.files.length === 0
-                ? "No results."
-                : `${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
-              {found.truncated &&
-                " · showing the first matches, refine to narrow"}
-            </p>
+            {found.files.length === 0 ? (
+              <EmptyState
+                icon={SearchXIcon}
+                size="inline"
+                className="px-3 pt-2.5"
+              >
+                <span role="status">
+                  No results
+                  {searchBranch && branch ? ` on ${branch.name}` : ""}.{" "}
+                  {options.matchCase || options.wholeWord || options.regex
+                    ? "Try turning off case, whole word or regex."
+                    : "Check the spelling or try fewer words."}
+                </span>
+              </EmptyState>
+            ) : (
+              <p
+                role="status"
+                className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+              >
+                {`${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
+                {searchBranch && branch && ` · on ${branch.name}`}
+              </p>
+            )}
+            {found.truncated && (
+              <p className="bg-muted/50 text-muted-foreground mx-3 mb-1 flex items-start gap-1.5 rounded-sm px-2 py-1.5 text-[11.5px] leading-4">
+                <InfoIcon
+                  aria-hidden
+                  className="mt-px size-3 shrink-0 stroke-[1.5]"
+                />
+                Too many matches to show them all. These are the first; refine
+                the search to see the rest.
+              </p>
+            )}
             <ul aria-label="Search results" onKeyDown={moveFocus}>
               {found.files.map((file) => (
                 <FileGroup
-                  key={file.fileId}
+                  key={fileKey(file)}
                   file={file}
-                  collapsed={collapsed.has(file.fileId)}
-                  onToggle={() => toggleCollapsed(file.fileId)}
-                  onOpen={(match) => openMatch(file.fileId, match)}
+                  collapsed={collapsed.has(fileKey(file))}
+                  onToggle={() => toggleCollapsed(fileKey(file))}
+                  onOpen={(match) => openMatch(file, match)}
                   replacement={previewReplacement}
                 />
               ))}
@@ -479,10 +547,12 @@ export const SearchPanel = ({
           </>
         ) : (
           !error && (
-            <p className="text-muted-foreground flex items-center gap-2 p-3 text-[13px]">
-              <Spinner className="size-3.5" />
-              Searching…
-            </p>
+            <ListSkeleton
+              rows={6}
+              meta
+              className="px-3 py-1"
+              label="Searching"
+            />
           )
         )}
       </div>

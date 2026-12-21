@@ -61,7 +61,9 @@ export const ConversationSidebar = ({
   const activeFilePath = useActiveFilePath(projectId);
 
   const active =
-    threads.results.find((c) => c._id === selectedId) ?? threads.results[0];
+    threads.results.find((c) => c._id === selectedId) ??
+    // Opening the panel lands on the latest thread that isn't archived.
+    threads.results.find((c) => c.archivedAt === null);
   const activeId = selectedId ?? active?._id ?? null;
   const thread = useThreadMessages(activeId);
   const actions = useThreadActions({
@@ -102,7 +104,7 @@ export const ConversationSidebar = ({
         thread={loading ? { ...thread, isLoading: true } : thread}
         density="compact"
         retryingId={actions.retryingId}
-        onRetry={(messageId) => void actions.retry(messageId)}
+        onRetry={(messageId, mode) => void actions.retry(messageId, mode)}
         onReview={(messageId) =>
           router.push(
             agentHref(projectId, {
@@ -128,11 +130,14 @@ export const ConversationSidebar = ({
           projectId={projectId}
           density="compact"
           running={running}
+          threadId={activeId}
+          messages={thread.messages}
           modelRef={actions.chatModel}
           onModelChange={actions.setChatModel}
           onSubmit={actions.send}
           onStop={() => void actions.stop()}
           activeFilePath={activeFilePath}
+          onNewThread={() => void actions.newThread()}
         />
       </div>
 

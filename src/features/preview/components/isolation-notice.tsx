@@ -2,32 +2,20 @@
 
 import { ShieldAlertIcon } from "lucide-react";
 
+import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 
-/** Shown when the page isn't cross-origin isolated, so WebContainers can't boot. */
+/**
+ * Shown when WebContainers can't boot because the page isn't cross-origin
+ * isolated: a stale tab, a proxy that drops the headers, or a browser
+ * without support.
+ */
 export const IsolationNotice = () => (
-  <Empty>
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <ShieldAlertIcon strokeWidth={1.5} />
-      </EmptyMedia>
-      <EmptyTitle className="font-display">Preview unavailable here</EmptyTitle>
-      <EmptyDescription>
-        The live preview runs Node.js in your browser with WebContainers, which
-        need a cross-origin isolated page. This tab isn&apos;t isolated. Reload
-        the page, or use a recent Chromium browser (Chrome, Edge, Arc) or
-        Firefox. Safari support is limited.
-      </EmptyDescription>
-    </EmptyHeader>
-    <EmptyContent>
+  <EmptyState
+    icon={ShieldAlertIcon}
+    title="Preview can't run in this tab"
+    className="size-full"
+    action={
       <Button
         variant="outline"
         size="sm"
@@ -35,6 +23,10 @@ export const IsolationNotice = () => (
       >
         Reload page
       </Button>
-    </EmptyContent>
-  </Empty>
+    }
+  >
+    The preview and terminal run Node in your browser, which needs a
+    cross-origin isolated page. Reload, or open Flint in Chrome, Edge, Arc or
+    Firefox. Editing and the agent work here either way.
+  </EmptyState>
 );

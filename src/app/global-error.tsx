@@ -14,7 +14,7 @@ interface GlobalErrorProps {
  * Replaces the root layout when it crashes, so it can't rely on globals.css,
  * fonts or providers. Inline styles mirror the dark tokens.
  */
-const GlobalError = ({ error, reset }: GlobalErrorProps) => {
+const GlobalError = ({ error }: GlobalErrorProps) => {
   useEffect(() => {
     Sentry.captureException(error);
   }, [error]);
@@ -27,8 +27,8 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
           minHeight: "100dvh",
           display: "grid",
           placeItems: "center",
-          background: "#0d0e11",
-          color: "#e6e8ea",
+          background: "oklch(0.155 0 0)",
+          color: "oklch(0.94 0 0)",
           fontFamily: "ui-sans-serif, sans-serif",
         }}
       >
@@ -37,7 +37,7 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
             viewBox="0 0 32 32"
             width="28"
             height="28"
-            fill="#f2f2f2"
+            fill="oklch(0.94 0 0)"
             aria-hidden
           >
             {MARK_PATHS.map((d) => (
@@ -47,15 +47,22 @@ const GlobalError = ({ error, reset }: GlobalErrorProps) => {
           <h1 style={{ fontSize: 24, margin: "20px 0 8px" }}>
             Flint failed to load
           </h1>
-          <p style={{ color: "#8e9398", lineHeight: 1.6, margin: "0 0 20px" }}>
-            Something broke before the app could start. Reload to try again.
+          <p
+            style={{
+              color: "oklch(0.7 0 0)",
+              lineHeight: 1.6,
+              margin: "0 0 20px",
+            }}
+          >
+            Something broke before the app could start. Your files are saved.
+            Reload to try again.
           </p>
           <button
             type="button"
-            onClick={reset}
+            onClick={() => window.location.reload()}
             style={{
-              background: "#f2f2f2",
-              color: "#111111",
+              background: "oklch(0.96 0 0)",
+              color: "oklch(0.17 0 0)",
               border: 0,
               borderRadius: 6,
               padding: "8px 14px",

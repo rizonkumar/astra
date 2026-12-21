@@ -18,8 +18,11 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/empty-state";
+import { BranchExplorerSection } from "@/features/branches/components/branch-explorer-section";
 import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
@@ -109,6 +112,7 @@ const focusRowWhenRendered = (
 
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const project = useProject(projectId);
+  const aiFeatures = useAiFeatures();
   const rootFiles = useFolderContents({ projectId });
   const { activeTabId } = useEditor(projectId);
   const activeFile = useFile(activeTabId);
@@ -366,17 +370,18 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           aria-label="Explorer"
           className="bg-sidebar flex size-full flex-col"
         >
-          <header className="flex h-9 shrink-0 items-center px-3">
+          <header className="flex h-9 shrink-0 items-center px-4">
             <h2 className="label-micro">Explorer</h2>
           </header>
           <OpenEditors projectId={projectId} />
+          <BranchExplorerSection projectId={projectId} />
           <div className="group/section flex h-7 shrink-0 items-center gap-0.5 border-t pr-1">
             <button
               type="button"
               aria-expanded={!treeCollapsed}
               aria-controls="explorer-tree"
               onClick={() => setTreeCollapsed(!treeCollapsed)}
-              className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className="flex h-full min-w-0 flex-1 items-center gap-1 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
               <ChevronRightIcon
                 aria-hidden
@@ -437,20 +442,24 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           {!treeCollapsed && (
             <RootDropZone>
               {isEmpty ? (
-                <div className="flex flex-col items-start gap-3 p-4">
-                  <p className="text-muted-foreground text-[13px]">
-                    No files yet. Create one, drop files here, or ask the agent
-                    to scaffold a project.
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => startCreating("file", undefined)}
-                  >
-                    <FilePlusIcon />
-                    New file
-                  </Button>
-                </div>
+                <EmptyState
+                  size="inline"
+                  className="px-4 py-3"
+                  action={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => startCreating("file", undefined)}
+                    >
+                      <FilePlusIcon />
+                      New file
+                    </Button>
+                  }
+                >
+                  {aiFeatures
+                    ? "No files yet. Drop some here or ask the agent."
+                    : "No files yet. Drop some here."}
+                </EmptyState>
               ) : (
                 <div
                   ref={treeRef}

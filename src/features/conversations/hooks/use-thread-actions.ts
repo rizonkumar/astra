@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { AgentMode } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import type { ComposerSubmission } from "../components/composer";
 import { useAgentActions } from "./use-agent-actions";
@@ -22,26 +24,65 @@ export const useThreadActions = ({
   projectId,
   conversationId,
   onConversationCreated,
+  onBranch = false,
 }: {
   projectId: Id<"projects">;
   conversationId: Id<"conversations"> | null;
   onConversationCreated: (id: Id<"conversations">) => void;
+  /** New threads run on their own branch (the Agent layout's default). */
+  onBranch?: boolean;
 }) => {
   const [retryingId, setRetryingId] = useState<Id<"messages"> | null>(null);
   const createConversation = useCreateConversation();
-  const { sendMessage, retryMessage, cancelProject } = useAgentActions();
+  const { sendMessage, retryMessage, cancelProject, cancelConversation } =
+    useAgentActions();
   const { chatModel, setChatModel } = useAiSettings();
 
-  const startConversation = async () => {
+  /**
+   * The thread a send is creating, or created, while `conversationId` was
+   * still null (the URL updates a moment later). A second send in that gap
+   * (a double Enter, the hero's quick start plus the composer) goes into the
+   * same thread instead of creating another one with the same message.
+   */
+  const pendingThread = useRef<{
+    for: Id<"conversations"> | null;
+    promise: Promise<Id<"conversations">>;
+  } | null>(null);
+  useEffect(() => {
+    if (pendingThread.current && pendingThread.current.for !== conversationId) {
+      pendingThread.current = null;
+    }
+  }, [conversationId]);
+
+  const createThread = async () => {
+    const pending = usePendingMcpOff.getState();
+    const mcpOff = pending.off[projectId] ?? [];
     const id = await createConversation({
       projectId,
       title: DEFAULT_CONVERSATION_TITLE,
+      ...(onBranch && { onBranch: true }),
+      ...(mcpOff.length > 0 && { mcpOff }),
     });
+    pending.take(projectId);
     onConversationCreated(id);
     return id;
   };
+  const startConversation = () => {
+    const current = pendingThread.current;
+    if (current && current.for === conversationId) return current.promise;
+    const promise = createThread();
+    pendingThread.current = { for: conversationId, promise };
+    promise.catch(() => {
+      if (pendingThread.current?.promise === promise) {
+        pendingThread.current = null;
+      }
+    });
+    return promise;
+  };
 
   const newThread = async () => {
+    // "New thread" always starts a fresh one.
+    pendingThread.current = null;
     try {
       return await startConversation();
     } catch (error) {
@@ -73,10 +114,11 @@ export const useThreadActions = ({
     }
   };
 
-  const retry = async (messageId: Id<"messages">) => {
+  /** Runs a reply again with the current model, optionally in another mode. */
+  const retry = async (messageId: Id<"messages">, mode?: AgentMode) => {
     setRetryingId(messageId);
     try {
-      await retryMessage({ messageId, modelRef: chatModel });
+      await retryMessage({ messageId, modelRef: chatModel, mode });
     } catch (error) {
       toast.error(errorText(error));
     } finally {
@@ -84,9 +126,12 @@ export const useThreadActions = ({
     }
   };
 
+  /** Stops this thread's run only; other threads keep running. */
   const stop = async () => {
     try {
-      await cancelProject(projectId);
+      await (conversationId
+        ? cancelConversation(conversationId)
+        : cancelProject(projectId));
     } catch (error) {
       toast.error(errorText(error));
     }

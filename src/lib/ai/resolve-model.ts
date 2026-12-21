@@ -10,12 +10,31 @@ import { decryptSecret } from "@/lib/crypto";
 import { AiConfigError } from "./errors";
 import {
   PROVIDER_CATALOG,
+  PROVIDER_IDS,
+  formatModelRef,
   parseModelRef,
   type ModelPurpose,
   type ProviderId,
 } from "./model-ref";
-import { resolveOllamaBaseUrl } from "./ollama";
-import { getDefaultModelRef, getEnvKey, PROVIDERS } from "./providers";
+import {
+  discoverOllama,
+  localOllamaMemoryBudget,
+  getOllamaParameterCount,
+  ollamaModelSupportsTools,
+  pickOllamaDefaults,
+  resolveOllamaBaseUrl,
+  type OllamaStatus,
+} from "./ollama";
+import {
+  reasoningProviderOptions,
+  type ReasoningProviderOptions,
+} from "./reasoning";
+import {
+  getDefaultModelOverride,
+  getDefaultModelRefs,
+  getEnvKey,
+  PROVIDERS,
+} from "./providers";
 
 export type ServerAiSettings = Doc<"userSettings"> | null;
 
@@ -37,16 +56,83 @@ const getUserKey = (settings: ServerAiSettings, provider: ProviderId) => {
     return decryptSecret(stored.encryptedKey);
   } catch {
     throw new AiConfigError(
-      `Your saved ${PROVIDER_CATALOG[provider].label} key can't be read anymore. Add it again in Settings → Models.`,
+      `Your saved ${PROVIDER_CATALOG[provider].label} key can't be read anymore. Add it again in Settings → Providers.`,
       provider,
     );
   }
+};
+
+/** True when the user or the server has a key for any cloud provider. */
+const hasCloudKey = (settings: ServerAiSettings) =>
+  PROVIDER_IDS.some(
+    (id) =>
+      id !== "ollama" &&
+      (settings?.providerKeys.some((key) => key.provider === id) ||
+        getEnvKey(id) !== undefined),
+  );
+
+const OLLAMA_STATUS_TTL_MS = 30_000;
+const ollamaStatusCache = new Map<
+  string,
+  { at: number; status: Promise<OllamaStatus> }
+>();
+
+/** `discoverOllama`, remembered briefly so autocomplete doesn't ask on every keystroke. */
+const discoverOllamaCached = (baseUrl: string | null | undefined) => {
+  const key = baseUrl ?? "";
+  const cached = ollamaStatusCache.get(key);
+  if (cached && Date.now() - cached.at < OLLAMA_STATUS_TTL_MS) {
+    return cached.status;
+  }
+  const status = discoverOllama(baseUrl);
+  ollamaStatusCache.set(key, { at: Date.now(), status });
+  return status;
+};
+
+/**
+ * Default model per purpose for this user. With no cloud key anywhere and
+ * Ollama running, that is the best installed local model (see
+ * `pickOllamaDefaults`) instead of a Gemini model nobody can call. A
+ * deployment's FLINT_DEFAULT_*_MODEL always wins.
+ */
+export const resolveDefaultModelRefs = async (
+  settings: ServerAiSettings,
+  ollama?: OllamaStatus,
+): Promise<Record<ModelPurpose, string>> => {
+  const defaults = getDefaultModelRefs();
+  if (hasCloudKey(settings)) return defaults;
+  const status =
+    ollama ?? (await discoverOllamaCached(settings?.ollamaBaseUrl));
+  if (status.status !== "running") return defaults;
+  const picked = pickOllamaDefaults(
+    status.models,
+    localOllamaMemoryBudget(status.baseUrl),
+  );
+  const local = (purpose: ModelPurpose, modelId?: string) =>
+    getDefaultModelOverride(purpose) ??
+    (modelId ? formatModelRef("ollama", modelId) : defaults[purpose]);
+  return {
+    chat: local("chat", picked.chat),
+    completion: local("completion", picked.completion),
+  };
 };
 
 export interface ResolvedModel {
   model: LanguageModel;
   modelRef: string;
   provider: ProviderId;
+  /** Reasoning effort for the model, when it has one (chat only). */
+  providerOptions?: ReasoningProviderOptions;
+  /**
+   * False when the model is known not to call tools (Ollama reports it).
+   * Only checked when `checkTools` is passed.
+   */
+  supportsTools?: boolean;
+  /**
+   * Parameter count of a local (Ollama) model when known, 0 when not. Only
+   * set when `checkTools` is passed.
+   */
+  parameterCount?: number;
 }
 
 /**
@@ -60,6 +146,8 @@ export async function resolveModel(opts: {
   modelRef?: string;
   /** Pass when already loaded to avoid a second Convex round-trip. */
   settings?: ServerAiSettings;
+  /** Also ask Ollama whether the model can call tools (`supportsTools`). */
+  checkTools?: boolean;
 }): Promise<ResolvedModel> {
   const settings =
     opts.settings === undefined
@@ -68,7 +156,9 @@ export async function resolveModel(opts: {
   const savedRef =
     opts.purpose === "chat" ? settings?.chatModel : settings?.completionModel;
   const modelRef =
-    opts.modelRef ?? savedRef ?? getDefaultModelRef(opts.purpose);
+    opts.modelRef ??
+    savedRef ??
+    (await resolveDefaultModelRefs(settings))[opts.purpose];
 
   const parsed = parseModelRef(modelRef);
   if (!parsed) {
@@ -78,6 +168,10 @@ export async function resolveModel(opts: {
   }
   const { provider, modelId } = parsed;
   const info = PROVIDERS[provider];
+  const providerOptions =
+    opts.purpose === "chat"
+      ? reasoningProviderOptions(modelRef, settings?.reasoningEfforts)
+      : undefined;
 
   if (provider === "ollama") {
     const { baseUrl, allowed } = await resolveOllamaBaseUrl(
@@ -85,7 +179,7 @@ export async function resolveModel(opts: {
     );
     if (!allowed) {
       throw new AiConfigError(
-        "This Ollama URL isn't allowed on a hosted server. Use a public URL in Settings → Models.",
+        "This Ollama URL isn't allowed on a hosted server. Use a public URL in Settings → Local models.",
         provider,
       );
     }
@@ -93,15 +187,25 @@ export async function resolveModel(opts: {
       model: info.createModel(modelId, { baseUrl }),
       modelRef,
       provider,
+      providerOptions,
+      ...(opts.checkTools && {
+        supportsTools: await ollamaModelSupportsTools(baseUrl, modelId),
+        parameterCount: await getOllamaParameterCount(baseUrl, modelId),
+      }),
     };
   }
 
   const apiKey = getUserKey(settings, provider) ?? getEnvKey(provider);
   if (!apiKey) {
     throw new AiConfigError(
-      `Add ${/^[aeiou]/i.test(info.label) ? "an" : "a"} ${info.label} key in Settings → Models.`,
+      `Add ${/^[aeiou]/i.test(info.label) ? "an" : "a"} ${info.label} key in Settings → Providers.`,
       provider,
     );
   }
-  return { model: info.createModel(modelId, { apiKey }), modelRef, provider };
+  return {
+    model: info.createModel(modelId, { apiKey }),
+    modelRef,
+    provider,
+    providerOptions,
+  };
 }

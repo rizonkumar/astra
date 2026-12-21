@@ -1,21 +1,26 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
+import { undoBranchRuns } from "./lib/branches";
+import { revertCheckpoints } from "./lib/checkpoints";
+import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
 import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
 import {
   FLINT_RULES_PATH,
   RULES_PATHS,
   RULES_TEMPLATE,
+  capRules,
   pickActiveRules,
 } from "./lib/rules";
 import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
-const MAX_MENTION_RESULTS = 12;
+const MAX_PINNED = 20;
 
 const normalizeTitle = (title: string) => {
   const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
@@ -57,6 +62,8 @@ const toThread = (conversation: Doc<"conversations">) => ({
   title: conversation.title,
   updatedAt: conversation.updatedAt,
   status: conversation.status ?? null,
+  pinnedAt: conversation.pinnedAt ?? null,
+  archivedAt: conversation.archivedAt ?? null,
 });
 
 const emptyPage = { page: [], isDone: true, continueCursor: "" };
@@ -65,15 +72,27 @@ export const create = mutation({
   args: {
     projectId: v.id("projects"),
     title: v.string(),
+    /** Run the thread on its own branch instead of the project's main files. */
+    onBranch: v.optional(v.boolean()),
+    /** MCP servers switched off in the composer before the thread existed. */
+    mcpOff: v.optional(v.array(v.id("mcpServers"))),
   },
   handler: async (ctx, args) => {
     const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+
+    const mcpOff: Id<"mcpServers">[] = [];
+    for (const serverId of new Set(args.mcpOff ?? [])) {
+      const server = await ctx.db.get(serverId);
+      if (server?.ownerId === ownerId) mcpOff.push(serverId);
+    }
 
     return await ctx.db.insert("conversations", {
       projectId: args.projectId,
       ownerId,
       title: normalizeTitle(args.title),
       updatedAt: Date.now(),
+      ...(args.onBranch && { onBranch: true }),
+      ...(mcpOff.length > 0 && { mcpOff }),
     });
   },
 });
@@ -141,57 +160,38 @@ export const listMessages = query({
   },
 });
 
+/** Replies scanned for the latest one with context numbers. */
+const THREAD_CONTEXT_SCAN = 20;
+
 /**
- * File paths matching `search`, for @-mentions in the composer. Uses the name
- * search index and returns paths only, never contents.
+ * How full the thread's context window is, for the composer's meter: from
+ * the latest assistant reply that recorded it, or null when none has (a new
+ * thread, or replies from before it was recorded).
  */
-export const mentionableFiles = query({
-  args: { projectId: v.id("projects"), search: v.string() },
+export const threadContext = query({
+  args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
-
-    const search = args.search.trim().toLowerCase();
-    const name = search.split("/").pop() ?? "";
-    if (!name) return [];
-
-    const files = await ctx.db
-      .query("files")
-      .withSearchIndex("search_name", (q) =>
-        q
-          .search("name", name)
-          .eq("projectId", args.projectId)
-          .eq("type", "file"),
+    if (!(await findOwnedConversation(ctx, args.conversationId))) return null;
+    const recent = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
       )
-      .take(MAX_MENTION_RESULTS * 2);
-
-    // Matches usually share folders; read each ancestor once.
-    const folders = new Map<Id<"files">, Promise<Doc<"files"> | null>>();
-    const getFolder = (id: Id<"files">) => {
-      let folder = folders.get(id);
-      if (!folder) {
-        folder = ctx.db.get(id);
-        folders.set(id, folder);
-      }
-      return folder;
-    };
-
-    const paths = await Promise.all(
-      files.map(async (file) => {
-        const names = [file.name];
-        let parentId = file.parentId;
-        while (parentId) {
-          const parent = await getFolder(parentId);
-          if (!parent) break;
-          names.unshift(parent.name);
-          parentId = parent.parentId;
-        }
-        return names.join("/");
-      }),
+      .order("desc")
+      .take(THREAD_CONTEXT_SCAN);
+    const reply = recent.find(
+      (message) =>
+        message.role === "assistant" &&
+        message.contextTokens !== undefined &&
+        message.contextLimit !== undefined,
     );
-
-    return paths
-      .filter((path) => path.toLowerCase().includes(search))
-      .slice(0, MAX_MENTION_RESULTS);
+    return reply
+      ? {
+          used: reply.contextTokens!,
+          limit: reply.contextLimit!,
+          modelId: reply.modelId ?? null,
+        }
+      : null;
   },
 });
 
@@ -258,12 +258,28 @@ export const projectRules = query({
     const found = await Promise.all(
       RULES_PATHS.map(async (path) => {
         const file = await resolvePath(ctx, args.projectId, path);
-        return file?.type === "file" ? { path, fileId: file._id } : null;
+        return file?.type === "file"
+          ? { path, fileId: file._id, content: file.content ?? "" }
+          : null;
       }),
     );
-    return pickActiveRules(
+    const active = pickActiveRules(
       found.filter((rule): rule is NonNullable<typeof rule> => rule !== null),
     );
+    // What the agent reads: the same cap and truncation note as the run.
+    const capped = capRules(
+      active.filter((rule) => rule.content.trim().length > 0),
+    );
+    return active.map((rule) => {
+      const read = capped.find((entry) => entry.path === rule.path);
+      return {
+        path: rule.path,
+        fileId: rule.fileId,
+        /** Empty files are skipped by the agent. */
+        content: read?.content ?? "",
+        truncated: read?.truncated ?? false,
+      };
+    });
   },
 });
 
@@ -308,6 +324,61 @@ export const rename = mutation({
   },
 });
 
+/** Pins a thread to the top of the sidebar, or unpins it. */
+export const setPinned = mutation({
+  args: { id: v.id("conversations"), pinned: v.boolean() },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, {
+      pinnedAt: args.pinned ? Date.now() : undefined,
+    });
+  },
+});
+
+/** Archives a thread (hidden from the lists and the Board) or restores it. */
+export const setArchived = mutation({
+  args: { id: v.id("conversations"), archived: v.boolean() },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, {
+      archivedAt: args.archived ? Date.now() : undefined,
+      // An archived thread leaves the pinned list too.
+      ...(args.archived && { pinnedAt: undefined }),
+    });
+  },
+});
+
+/**
+ * Marks a thread settled (handled: out of Review, no attention badge) or
+ * un-settles it. A later run un-settles it by itself; files are untouched.
+ */
+export const setSettled = mutation({
+  args: { id: v.id("conversations"), settled: v.boolean() },
+  handler: async (ctx, args) => {
+    await getOwnedConversation(ctx, args.id);
+    await ctx.db.patch(args.id, {
+      settledAt: args.settled ? Date.now() : undefined,
+    });
+  },
+});
+
+/** The signed-in user's pinned threads, most recently pinned first. */
+export const listPinned = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const pinned = await ctx.db
+      .query("conversations")
+      .withIndex("by_owner_pinned", (q) =>
+        q.eq("ownerId", identity.subject).gt("pinnedAt", 0),
+      )
+      .order("desc")
+      .take(MAX_PINNED);
+    return pinned.map(toThread);
+  },
+});
+
 /** Deletes a conversation with its messages, their images and review checkpoints. */
 export const remove = mutation({
   args: { id: v.id("conversations") },
@@ -335,6 +406,110 @@ export const remove = mutation({
       ),
       ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
     ]);
+    // The thread's branch goes with it (its rows in the background).
+    if (conversation.branchId) {
+      await ctx.db.patch(conversation.branchId, {
+        status: "discarded",
+        conversationId: undefined,
+      });
+      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
+        branchId: conversation.branchId,
+        remove: true,
+      });
+    }
     await ctx.db.delete(args.id);
+  },
+});
+
+/**
+ * "Edit from here": puts the project back the way it was before `messageId`
+ * (a user message) was sent, by reverting every change the agent made from
+ * that turn on, newest run first, then removes that message and everything
+ * after it. The client refills the composer with the message's text.
+ */
+export const rewindTo = mutation({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || message.role !== "user") {
+      throw new ConvexError("Message not found");
+    }
+    const conversation = await getOwnedConversation(
+      ctx,
+      message.conversationId,
+    );
+    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
+
+    const later = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q
+          .eq("conversationId", conversation._id)
+          .gte("_creationTime", message._creationTime),
+      )
+      .collect();
+    if (later.some((m) => m.status === "processing")) {
+      throw new ConvexError(
+        "The agent is still working. Stop it before editing an earlier message.",
+      );
+    }
+
+    let reverted = false;
+    const replies = later.filter((m) => m.role === "assistant").reverse();
+    // A branch thread's runs changed its branch, not main: undo them there.
+    const branch = conversation.branchId
+      ? await ctx.db.get(conversation.branchId)
+      : null;
+    if (branch?.status === "open") {
+      await undoBranchRuns(
+        ctx,
+        branch,
+        replies.map((reply) => reply._id),
+      );
+    }
+    for (const reply of replies) {
+      const checkpoints = await ctx.db
+        .query("checkpoints")
+        .withIndex("by_message", (q) => q.eq("messageId", reply._id))
+        .collect();
+      const live = checkpoints.filter((c) => c.status !== "reverted");
+      if (live.length > 0) {
+        await revertCheckpoints(ctx, live);
+        reverted = true;
+      }
+      await Promise.all(checkpoints.map((c) => ctx.db.delete(c._id)));
+      const commands = await ctx.db
+        .query("commands")
+        .withIndex("by_message", (q) => q.eq("messageId", reply._id))
+        .collect();
+      await Promise.all(commands.map((c) => ctx.db.delete(c._id)));
+    }
+
+    await Promise.all([
+      ...later.map((m) => ctx.db.delete(m._id)),
+      deleteOwnedAttachments(
+        ctx,
+        ownerId,
+        later.flatMap((m) => m.attachments ?? []),
+      ),
+    ]);
+    // The thread list shows the latest remaining reply's status.
+    const previousReply = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q
+          .eq("conversationId", conversation._id)
+          .lt("_creationTime", message._creationTime),
+      )
+      .order("desc")
+      .filter((q) => q.eq(q.field("role"), "assistant"))
+      .first();
+    await ctx.db.patch(conversation._id, {
+      status: previousReply?.status,
+      updatedAt: Date.now(),
+    });
+    if (reverted) await touchProject(ctx, conversation.projectId);
+
+    return { content: message.content, mode: message.mode ?? "agent" };
   },
 });

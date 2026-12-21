@@ -21,6 +21,7 @@ import {
 } from "./_generated/server";
 import {
   requireActiveRun,
+  sealRun,
   snapshotDeletion,
   snapshotPath,
   snapshotRename,
@@ -30,6 +31,17 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
 } from "./lib/attachments";
+import {
+  createBranchFolder,
+  deleteBranchPath,
+  layerForListing,
+  listEntries,
+  readNode,
+  renameBranchPath,
+  requireOpenBranch,
+  writeBranchFile,
+  type BranchDoc,
+} from "./lib/branches";
 import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { getUpload } from "./lib/uploads";
@@ -41,12 +53,18 @@ import {
   resolvePath,
   splitPath,
 } from "./lib/paths";
+import { ensureThreadBranch, resolveWriteBranch } from "./lib/threadBranch";
+import { recordRunUsage } from "./lib/usage";
 import { recordVersion } from "./lib/versions";
 import {
   agentMode,
+  agentQuestions,
   messageAttachment,
   messageContext,
   messageStatus,
+  planProposal,
+  replyNotice,
+  runErrorCode,
   planStep,
   tokenUsage,
   toolActivity,
@@ -55,6 +73,8 @@ import {
 const internalKey = v.string();
 
 const MAX_PLAN_STEPS = 8;
+/** Reasoning is kept for the "Thought" preview, not as a transcript. */
+const MAX_REASONING_CHARS = 24_000;
 
 const touchProject = (ctx: MutationCtx, projectId: Id<"projects">) =>
   ctx.db.patch(projectId, { updatedAt: Date.now() });
@@ -166,13 +186,31 @@ const cancelProcessing = async (
   messages: Doc<"messages">[],
 ) => {
   const processing = messages.filter((m) => m.status === "processing");
+  const now = Date.now();
   await Promise.all(
-    processing.map((m) => ctx.db.patch(m._id, { status: "cancelled" })),
+    processing.map((m) =>
+      ctx.db.patch(m._id, { status: "cancelled", completedAt: now }),
+    ),
   );
+  for (const message of processing) await sealRun(ctx, message._id);
   const conversationIds = new Set(processing.map((m) => m.conversationId));
   await Promise.all(
     [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
   );
+  // Commands the stopped runs left waiting would otherwise spin forever.
+  for (const message of processing) {
+    const commands = await ctx.db
+      .query("commands")
+      .withIndex("by_message", (q) => q.eq("messageId", message._id))
+      .collect();
+    await Promise.all(
+      commands
+        .filter((c) => c.status === "queued" || c.status === "running")
+        .map((c) =>
+          ctx.db.patch(c._id, { status: "timed_out", updatedAt: now }),
+        ),
+    );
+  }
   return processing.map((m) => m._id);
 };
 
@@ -183,6 +221,18 @@ const getProcessingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
       q.eq("projectId", projectId).eq("status", "processing"),
     )
     .collect();
+
+/**
+ * Replies still running in one thread. Threads run independently: a new
+ * message only replaces its own thread's run, never another thread's.
+ */
+const getProcessingInConversation = async (
+  ctx: QueryCtx,
+  conversation: Pick<Doc<"conversations">, "_id" | "projectId">,
+) =>
+  (await getProcessingInProject(ctx, conversation.projectId)).filter(
+    (message) => message.conversationId === conversation._id,
+  );
 
 /** Message plus the owner of its project, for ownership checks. */
 export const getMessage = query({
@@ -256,6 +306,8 @@ export const startExchange = mutation({
     mode: agentMode,
     context: v.optional(messageContext),
     attachments: v.optional(v.array(messageAttachment)),
+    /** A Plan-mode reply in this conversation whose plan the new run builds. */
+    buildsPlan: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -274,10 +326,25 @@ export const startExchange = mutation({
       project,
       args.attachments ?? [],
     );
+    if (args.buildsPlan) {
+      const planned = await ctx.db.get(args.buildsPlan);
+      if (
+        planned?.conversationId !== args.conversationId ||
+        !planned.proposal
+      ) {
+        throw new ConvexError("That plan isn't in this conversation");
+      }
+    }
 
     const cancelledMessageIds = await cancelProcessing(
       ctx,
-      await getProcessingInProject(ctx, projectId),
+      await getProcessingInConversation(ctx, conversation),
+    );
+    const branchId = await ensureThreadBranch(
+      ctx,
+      conversation,
+      project.ownerId,
+      args.content,
     );
 
     await ctx.db.insert("messages", {
@@ -288,6 +355,7 @@ export const startExchange = mutation({
       mode: args.mode,
       context: args.context,
       ...(attachments.length > 0 && { attachments }),
+      ...(args.buildsPlan && { buildsPlan: args.buildsPlan }),
     });
     const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
@@ -306,13 +374,24 @@ export const startExchange = mutation({
       await ctx.db.patch(args.conversationId, { ownerId: project.ownerId });
     }
 
-    return { assistantMessageId, projectId, cancelledMessageIds, runId };
+    return {
+      assistantMessageId,
+      projectId,
+      cancelledMessageIds,
+      runId,
+      branchId,
+    };
   },
 });
 
 /** Resets a failed or cancelled assistant reply so it can be generated again. */
 export const resetMessageForRetry = mutation({
-  args: { internalKey, messageId: v.id("messages") },
+  args: {
+    internalKey,
+    messageId: v.id("messages"),
+    /** Run the retry in another mode, e.g. Ask after a tool-call failure. */
+    mode: v.optional(agentMode),
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
@@ -324,20 +403,34 @@ export const resetMessageForRetry = mutation({
       throw new ConvexError("This reply is already running");
     }
 
+    const conversation = await ctx.db.get(message.conversationId);
+    if (!conversation) throw new ConvexError("Conversation not found");
     const cancelledMessageIds = await cancelProcessing(
       ctx,
-      await getProcessingInProject(ctx, message.projectId),
+      await getProcessingInConversation(ctx, conversation),
     );
+    const project = await ctx.db.get(message.projectId);
+    if (project) {
+      await ensureThreadBranch(ctx, conversation, project.ownerId, "");
+    }
 
     const runId = crypto.randomUUID();
     await ctx.db.patch(args.messageId, {
       content: "",
       status: "processing",
       error: undefined,
+      errorCode: undefined,
       toolActivity: undefined,
       plan: undefined,
       modelId: undefined,
       usage: undefined,
+      reasoning: undefined,
+      questions: undefined,
+      proposal: undefined,
+      startedAt: Date.now(),
+      completedAt: undefined,
+      lastActivityAt: undefined,
+      ...(args.mode && { mode: args.mode }),
       runId,
     });
     await touchConversation(ctx, message.conversationId, "processing");
@@ -411,6 +504,8 @@ const getRunningMessage = async (
 /**
  * Updates a running reply. Returns `false` (and writes nothing) once the reply
  * is no longer processing for this run, e.g. after the user cancelled it.
+ * Every call counts as a heartbeat, so a call with no fields keeps a run that
+ * waits on a slow model from being marked interrupted.
  */
 export const updateMessage = mutation({
   args: {
@@ -418,6 +513,13 @@ export const updateMessage = mutation({
     ...runArgs,
     content: v.optional(v.string()),
     modelId: v.optional(v.string()),
+    reasoning: v.optional(v.string()),
+    /** Stamps `startedAt` with the server time: the run began working. */
+    started: v.optional(v.boolean()),
+    /** The last model call's input + output tokens (see the schema). */
+    contextTokens: v.optional(v.number()),
+    /** The run's context window in tokens. */
+    contextLimit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -427,6 +529,17 @@ export const updateMessage = mutation({
     await ctx.db.patch(args.messageId, {
       ...(args.content !== undefined && { content: args.content }),
       ...(args.modelId !== undefined && { modelId: args.modelId }),
+      ...(args.reasoning !== undefined && {
+        reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS),
+      }),
+      ...(args.started && { startedAt: Date.now() }),
+      ...(args.contextTokens !== undefined && {
+        contextTokens: args.contextTokens,
+      }),
+      ...(args.contextLimit !== undefined && {
+        contextLimit: args.contextLimit,
+      }),
+      lastActivityAt: Date.now(),
     });
     return true;
   },
@@ -440,6 +553,8 @@ export const finishMessage = mutation({
     status: v.union(v.literal("completed"), v.literal("failed")),
     content: v.optional(v.string()),
     error: v.optional(v.string()),
+    errorCode: v.optional(runErrorCode),
+    notice: v.optional(replyNotice),
     usage: v.optional(tokenUsage),
   },
   handler: async (ctx, args) => {
@@ -451,9 +566,27 @@ export const finishMessage = mutation({
     await ctx.db.patch(args.messageId, {
       status: args.status,
       error: args.error,
+      errorCode: args.status === "failed" ? args.errorCode : undefined,
+      notice: args.status === "completed" ? args.notice : undefined,
+      completedAt: Date.now(),
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
     });
+    if (args.usage) {
+      const project = await ctx.db.get(message.projectId);
+      if (project) {
+        await recordRunUsage(ctx, {
+          ownerId: project.ownerId,
+          at: Date.now(),
+          projectId: message.projectId,
+          conversationId: message.conversationId,
+          messageId: message._id,
+          modelId: message.modelId,
+          ...args.usage,
+        });
+      }
+    }
+    await sealRun(ctx, message._id);
     await touchConversation(ctx, message.conversationId, args.status);
     return true;
   },
@@ -473,6 +606,7 @@ export const appendToolActivity = mutation({
 
     await ctx.db.patch(args.messageId, {
       toolActivity: [...(message.toolActivity ?? []), args.activity],
+      lastActivityAt: Date.now(),
     });
   },
 });
@@ -493,21 +627,97 @@ export const setPlan = mutation({
         title: step.title.trim().slice(0, 120),
         status: step.status,
       })),
+      lastActivityAt: Date.now(),
     });
     return true;
   },
 });
 
-/** Cancels one running reply, or every running reply in a project. */
+/** Shows the agent's questions to the user; the run waits for the answers. */
+export const setQuestions = mutation({
+  args: {
+    internalKey,
+    ...runArgs,
+    items: agentQuestions.fields.items,
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    if (!(await getRunningMessage(ctx, args))) return false;
+    await ctx.db.patch(args.messageId, {
+      questions: { items: args.items },
+      lastActivityAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** Shows a Plan-mode reply's proposed plan; the latest call wins. */
+export const setProposal = mutation({
+  args: { internalKey, ...runArgs, proposal: planProposal },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    if (!(await getRunningMessage(ctx, args))) return false;
+    await ctx.db.patch(args.messageId, {
+      proposal: args.proposal,
+      lastActivityAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/**
+ * Records the user's answers to a running reply's open questions. Returns
+ * false when there is nothing waiting (already answered, stopped or settled).
+ */
+export const answerQuestions = mutation({
+  args: {
+    internalKey,
+    messageId: v.id("messages"),
+    answers: v.array(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const message = await ctx.db.get(args.messageId);
+    const questions = message?.questions;
+    if (
+      !message ||
+      message.status !== "processing" ||
+      !questions ||
+      questions.answers
+    ) {
+      return false;
+    }
+    const answers = questions.items.map(
+      (_, index) => args.answers[index]?.slice(0, 500) ?? null,
+    );
+    await ctx.db.patch(message._id, {
+      questions: { ...questions, answers },
+      lastActivityAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** Cancels one running reply, a thread's, or every running reply in a project. */
 export const cancelProcessingMessages = mutation({
   args: {
     internalKey,
     projectId: v.optional(v.id("projects")),
+    conversationId: v.optional(v.id("conversations")),
     messageId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
+    if (args.conversationId) {
+      const conversation = await ctx.db.get(args.conversationId);
+      return conversation
+        ? cancelProcessing(
+            ctx,
+            await getProcessingInConversation(ctx, conversation),
+          )
+        : [];
+    }
     if (args.messageId) {
       const message = await ctx.db.get(args.messageId);
       return cancelProcessing(ctx, message ? [message] : []);
@@ -535,7 +745,15 @@ const run = v.optional(
   v.object({ messageId: v.id("messages"), runId: v.string() }),
 );
 
-const fileOpArgs = { internalKey, projectId: v.id("projects"), run };
+/** The thread's branch: reads and writes go through its layer instead of main. */
+const branchArg = v.optional(v.id("branches"));
+
+const fileOpArgs = {
+  internalKey,
+  projectId: v.id("projects"),
+  run,
+  branchId: branchArg,
+};
 
 /** The active run's reply for a write, or null for writes outside a run. */
 const startWrite = async (
@@ -551,6 +769,14 @@ const startWrite = async (
     ? await requireActiveRun(ctx, args.projectId, args.run)
     : null;
 };
+
+/** The branch a write goes to (null: main), checked against the run's thread. */
+const writeBranch = (
+  ctx: MutationCtx,
+  args: { projectId: Id<"projects">; branchId?: Id<"branches"> },
+  message: Doc<"messages"> | null,
+): Promise<BranchDoc | null> =>
+  resolveWriteBranch(ctx, args.projectId, args.branchId, message);
 
 type RunMessage = Doc<"messages"> | null;
 
@@ -588,6 +814,25 @@ const writeNewFile = async (
     const created = await ctx.db.get(fileId);
     if (created) await recordVersion(ctx, created, content, "agent");
   }
+  return path;
+};
+
+/** createFiles on a branch: refuses paths that already exist there. */
+const writeNewBranchFile = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  rawPath: string,
+  content: string,
+  message: RunMessage,
+) => {
+  const path = normalizePath(rawPath);
+  if (await readNode(ctx, branch.projectId, branch._id, path)) {
+    fail(`"${path}" already exists. Use updateFile to change it.`);
+  }
+  await writeBranchFile(ctx, branch, path, content, {
+    agent: true,
+    run: message?._id,
+  });
   return path;
 };
 
@@ -636,11 +881,45 @@ export const listFileEntries = query({
   },
 });
 
+/**
+ * A branch's changed paths, to lay over `listFileEntries` (main): rows of
+ * kind "deleted" hide main's path, the others add or replace it.
+ */
+export const listBranchLayer = query({
+  args: {
+    internalKey,
+    projectId: v.id("projects"),
+    branchId: v.id("branches"),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    await requireOpenBranch(ctx, args.projectId, args.branchId);
+    return await layerForListing(ctx, args.branchId);
+  },
+});
+
+/** Size and type of a binary file's stored bytes, for a note instead of its contents. */
+const binaryInfo = async (ctx: QueryCtx, storageId: Id<"_storage">) => {
+  const stored = await ctx.db.system.get(storageId);
+  const contentType = stored?.contentType ?? undefined;
+  return {
+    size: stored?.size ?? 0,
+    contentType,
+    // Images can go to a vision model as an image part.
+    url: (await ctx.storage.getUrl(storageId)) ?? undefined,
+  };
+};
+
+/**
+ * Text files come back with `content`; binary files with `binary` (size and
+ * type) instead, so callers can describe them rather than fail.
+ */
 export const readFiles = query({
   args: {
     internalKey,
     projectId: v.id("projects"),
     paths: v.array(v.string()),
+    branchId: branchArg,
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -649,9 +928,29 @@ export const readFiles = query({
       args.paths.map(async (rawPath) => {
         try {
           const path = normalizePath(rawPath);
+          if (args.branchId) {
+            const node = await readNode(
+              ctx,
+              args.projectId,
+              args.branchId,
+              path,
+            );
+            if (!node) {
+              return fail(
+                `"${path}" does not exist. Call listFiles to see the project.`,
+              );
+            }
+            if (node.type !== "file") {
+              return fail(`"${path}" is a folder, not a file`);
+            }
+            if (node.storageId) {
+              return { path, binary: await binaryInfo(ctx, node.storageId) };
+            }
+            return { path, content: node.content ?? "" };
+          }
           const file = await requirePath(ctx, args.projectId, path, "file");
           if (file.storageId) {
-            return { path, error: "Binary file; contents cannot be read" };
+            return { path, binary: await binaryInfo(ctx, file.storageId) };
           }
           return { path, content: file.content ?? "" };
         } catch (error) {
@@ -671,6 +970,7 @@ export const searchFiles = query({
     internalKey,
     projectId: v.id("projects"),
     query: v.string(),
+    branchId: branchArg,
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -686,20 +986,40 @@ export const searchFiles = query({
       .take(SEARCH_MAX_FILES);
 
     const terms = needle.toLowerCase().split(/\s+/).filter(Boolean);
-    return await Promise.all(
-      files.map(async (file) => {
-        const lines = (file.content ?? "").split("\n");
-        const matches: { line: number; text: string }[] = [];
-        for (const [index, text] of lines.entries()) {
-          const lower = text.toLowerCase();
-          if (terms.some((term) => lower.includes(term))) {
-            matches.push({ line: index + 1, text: text.trim().slice(0, 200) });
-            if (matches.length === SEARCH_MAX_LINES_PER_FILE) break;
-          }
+    const matchLines = (content: string) => {
+      const matches: { line: number; text: string }[] = [];
+      for (const [index, text] of content.split("\n").entries()) {
+        const lower = text.toLowerCase();
+        if (terms.some((term) => lower.includes(term))) {
+          matches.push({ line: index + 1, text: text.trim().slice(0, 200) });
+          if (matches.length === SEARCH_MAX_LINES_PER_FILE) break;
         }
-        return { path: await pathOf(ctx, file), matches };
-      }),
+      }
+      return matches;
+    };
+    const mainResults = await Promise.all(
+      files.map(async (file) => ({
+        path: await pathOf(ctx, file),
+        matches: matchLines(file.content ?? ""),
+      })),
     );
+    if (!args.branchId) return mainResults;
+
+    // On a branch: main's hits for paths it didn't change, then its own files.
+    await requireOpenBranch(ctx, args.projectId, args.branchId);
+    const layer = await listEntries(ctx, args.branchId);
+    const changed = new Set(layer.map((row) => row.path));
+    const branchResults = layer
+      .filter((row) => row.kind === "file")
+      .map((row) => ({
+        path: row.path,
+        matches: matchLines(row.content ?? ""),
+      }))
+      .filter((result) => result.matches.length > 0);
+    return [
+      ...branchResults,
+      ...mainResults.filter((result) => !changed.has(result.path)),
+    ].slice(0, SEARCH_MAX_FILES);
   },
 });
 
@@ -707,6 +1027,16 @@ export const createFile = mutation({
   args: { ...fileOpArgs, path: v.string(), content: v.string() },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
+    if (branch) {
+      return await writeNewBranchFile(
+        ctx,
+        branch,
+        args.path,
+        args.content,
+        message,
+      );
+    }
 
     const path = await writeNewFile(
       ctx,
@@ -728,25 +1058,34 @@ export const createFiles = mutation({
   },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const results: { path: string; error?: string }[] = [];
 
     for (const file of args.files) {
       try {
-        const path = await writeNewFile(
-          ctx,
-          args.projectId,
-          file.path,
-          file.content,
-          message,
-        );
+        const path = branch
+          ? await writeNewBranchFile(
+              ctx,
+              branch,
+              file.path,
+              file.content,
+              message,
+            )
+          : await writeNewFile(
+              ctx,
+              args.projectId,
+              file.path,
+              file.content,
+              message,
+            );
         results.push({ path });
       } catch (error) {
         results.push({ path: file.path, error: errorMessage(error) });
       }
     }
 
-    if (results.some((result) => !result.error)) {
+    if (!branch && results.some((result) => !result.error)) {
       await touchProject(ctx, args.projectId);
     }
     return results;
@@ -768,15 +1107,29 @@ export const updateFile = mutation({
   },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const path = normalizePath(args.path);
-    const file = await requirePath(ctx, args.projectId, path, "file");
-    if (file.storageId) fail(`"${path}" is a binary file and cannot be edited`);
+    const node = branch
+      ? await readNode(ctx, args.projectId, branch._id, path)
+      : null;
+    if (branch && !node) {
+      fail(`"${path}" does not exist. Call listFiles to see the project.`);
+    }
+    if (node && node.type !== "file") {
+      fail(`"${path}" is a ${node.type}, not a file`);
+    }
+    const file = branch
+      ? null
+      : await requirePath(ctx, args.projectId, path, "file");
+    if (file?.storageId || node?.storageId) {
+      fail(`"${path}" is a binary file and cannot be edited`);
+    }
 
     let content = args.content;
     if (content === undefined) {
       if (!args.edits?.length) fail("Provide either content or edits");
-      content = file.content ?? "";
+      content = (node ? node.content : file?.content) ?? "";
       for (const [index, edit] of (args.edits ?? []).entries()) {
         const matches = edit.find ? content.split(edit.find).length - 1 : 0;
         if (matches !== 1) {
@@ -788,6 +1141,14 @@ export const updateFile = mutation({
       }
     }
 
+    if (branch) {
+      await writeBranchFile(ctx, branch, path, content, {
+        agent: message !== null,
+        run: message?._id,
+      });
+      return { path, lines: content.split("\n").length };
+    }
+    if (!file) return fail(`"${path}" does not exist.`);
     if (message) {
       await snapshotPath(ctx, message, path, "file");
       await recordVersion(ctx, file, content, "agent");
@@ -802,8 +1163,16 @@ export const createFolder = mutation({
   args: { ...fileOpArgs, path: v.string() },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const path = normalizePath(args.path);
+    if (branch) {
+      if (await readNode(ctx, args.projectId, branch._id, path)) {
+        fail(`"${path}" already exists`);
+      }
+      await createBranchFolder(ctx, branch, path, message?._id);
+      return path;
+    }
     if (await resolvePath(ctx, args.projectId, path)) {
       fail(`"${path}" already exists`);
     }
@@ -826,10 +1195,9 @@ export const renameFile = mutation({
   args: { ...fileOpArgs, path: v.string(), newName: v.string() },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const path = normalizePath(args.path);
-    const file = await requirePath(ctx, args.projectId, path);
-
     const newName = args.newName.trim();
     if (
       !newName ||
@@ -842,6 +1210,13 @@ export const renameFile = mutation({
 
     const { parentPath } = splitPath(path);
     const newPath = parentPath ? `${parentPath}/${newName}` : newName;
+    if (branch) {
+      if (newPath !== path) {
+        await renameBranchPath(ctx, branch, path, newPath, message?._id);
+      }
+      return { from: path, to: newPath };
+    }
+    const file = await requirePath(ctx, args.projectId, path);
     if (
       newName !== file.name &&
       (await findChild(ctx, args.projectId, file.parentId, newName))
@@ -863,6 +1238,7 @@ export const deleteFiles = mutation({
   args: { ...fileOpArgs, paths: v.array(v.string()) },
   handler: async (ctx, args) => {
     const message = await startWrite(ctx, args);
+    const branch = await writeBranch(ctx, args, message);
 
     const deleted: string[] = [];
     const results: { path: string; error?: string }[] = [];
@@ -873,7 +1249,10 @@ export const deleteFiles = mutation({
         const insideDeleted = deleted.some(
           (done) => path === done || path.startsWith(`${done}/`),
         );
-        if (!insideDeleted) {
+        if (!insideDeleted && branch) {
+          await deleteBranchPath(ctx, branch, path, message?._id);
+          deleted.push(path);
+        } else if (!insideDeleted) {
           const file = await requirePath(ctx, args.projectId, path);
           if (message) await snapshotDeletion(ctx, message, file, path);
           await deleteTree(ctx, file);
@@ -885,7 +1264,7 @@ export const deleteFiles = mutation({
       }
     }
 
-    if (deleted.length > 0) {
+    if (!branch && deleted.length > 0) {
       await touchProject(ctx, args.projectId);
     }
     return results;

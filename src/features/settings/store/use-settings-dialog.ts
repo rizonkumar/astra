@@ -1,6 +1,17 @@
 import { create } from "zustand";
 
-export type SettingsSection = "models" | "providers" | "local";
+export type SettingsSection =
+  | "appearance"
+  | "editor"
+  | "shortcuts"
+  | "providers"
+  | "models"
+  | "local"
+  | "agent"
+  | "mcp"
+  | "account"
+  | "usage"
+  | "about";
 
 interface SettingsDialogState {
   isOpen: boolean;
@@ -13,7 +24,7 @@ interface SettingsDialogState {
 
 export const useSettingsDialog = create<SettingsDialogState>((set) => ({
   isOpen: false,
-  section: "models",
+  section: "providers",
   open: (section) =>
     set((state) => ({ isOpen: true, section: section ?? state.section })),
   setOpen: (isOpen) => set({ isOpen }),

@@ -1,0 +1,249 @@
+"use client";
+
+import { toggleComment } from "@codemirror/commands";
+import { openSearchPanel } from "@codemirror/search";
+import type { EditorView } from "@codemirror/view";
+import { useState, type ReactNode, type RefObject } from "react";
+import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
+
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useModifierKey } from "@/hooks/use-modifier-key";
+
+import { MINIMAP_CHOICES } from "../lib/minimap-options";
+import { useEditorPreferences } from "../store/use-editor-preferences";
+
+type Target = "editor" | "minimap";
+
+const selectedText = (view: EditorView) => {
+  const { state } = view;
+  return state.selection.ranges
+    .filter((range) => !range.empty)
+    .map((range) => state.sliceDoc(range.from, range.to))
+    .join(state.lineBreak);
+};
+
+const copy = async (view: EditorView, cut: boolean) => {
+  const text = selectedText(view);
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    toast.error("Couldn't reach the clipboard");
+    return;
+  }
+  if (cut) {
+    view.dispatch(view.state.replaceSelection(""), {
+      userEvent: "delete.cut",
+      scrollIntoView: true,
+    });
+  }
+};
+
+const paste = async (view: EditorView, modifier: string) => {
+  try {
+    const text = await navigator.clipboard.readText();
+    view.dispatch(view.state.replaceSelection(text), {
+      userEvent: "input.paste",
+      scrollIntoView: true,
+    });
+  } catch {
+    toast.message(
+      `The browser blocked pasting from the menu. Press ${modifier}V instead.`,
+    );
+  }
+};
+
+/** The minimap's own options: the right-click menu on the strip. */
+const MinimapItems = () => {
+  const prefs = useEditorPreferences(
+    useShallow(({ minimapSlider, minimapRender, minimapSize }) => ({
+      minimapSlider,
+      minimapRender,
+      minimapSize,
+    })),
+  );
+  const { setPreference } = useEditorPreferences.getState();
+
+  return (
+    <>
+      <ContextMenuItem onSelect={() => setPreference("minimap", false)}>
+        Hide minimap
+      </ContextMenuItem>
+      {MINIMAP_CHOICES.map(({ key, label, options }) => (
+        <div key={key}>
+          <ContextMenuSeparator />
+          <ContextMenuLabel className="text-muted-foreground text-xs font-normal">
+            {label}
+          </ContextMenuLabel>
+          <ContextMenuRadioGroup
+            value={prefs[key]}
+            onValueChange={(value) => setPreference(key, value as never)}
+          >
+            {options.map((option) => (
+              <ContextMenuRadioItem key={option.value} value={option.value}>
+                {option.label}
+              </ContextMenuRadioItem>
+            ))}
+          </ContextMenuRadioGroup>
+        </div>
+      ))}
+    </>
+  );
+};
+
+const EditorItems = ({
+  view,
+  hasSelection,
+}: {
+  view: EditorView;
+  hasSelection: boolean;
+}) => {
+  const modifier = useModifierKey();
+  const key = (letter: string) =>
+    modifier === "⌘" ? `⌘${letter}` : `Ctrl+${letter}`;
+  const minimap = useEditorPreferences((state) => state.minimap);
+  const minimapShortcut = useShortcutText("editor.toggleMinimap");
+  const paletteShortcut = useShortcutText("workbench.commandPalette");
+
+  return (
+    <>
+      <ContextMenuItem
+        disabled={!hasSelection}
+        onSelect={() => void copy(view, true)}
+      >
+        Cut
+        <ContextMenuShortcut>{key("X")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem
+        disabled={!hasSelection}
+        onSelect={() => void copy(view, false)}
+      >
+        Copy
+        <ContextMenuShortcut>{key("C")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem
+        onSelect={() => void paste(view, modifier === "⌘" ? "⌘" : "Ctrl+")}
+      >
+        Paste
+        <ContextMenuShortcut>{key("V")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        onSelect={() =>
+          view.dispatch({
+            selection: { anchor: 0, head: view.state.doc.length },
+          })
+        }
+      >
+        Select all
+        <ContextMenuShortcut>{key("A")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => openSearchPanel(view)}>
+        Find
+        <ContextMenuShortcut>{key("F")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => toggleComment(view)}>
+        Toggle line comment
+        <ContextMenuShortcut>{key("/")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        onSelect={() =>
+          useWorkbenchStore.getState().openOverlay("commandPalette")
+        }
+      >
+        Command palette
+        {paletteShortcut && (
+          <ContextMenuShortcut>{paletteShortcut}</ContextMenuShortcut>
+        )}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuCheckboxItem
+        checked={minimap}
+        onCheckedChange={() =>
+          useEditorPreferences.getState().togglePreference("minimap")
+        }
+      >
+        Minimap
+        {minimapShortcut && (
+          <ContextMenuShortcut>{minimapShortcut}</ContextMenuShortcut>
+        )}
+      </ContextMenuCheckboxItem>
+    </>
+  );
+};
+
+interface EditorContextMenuProps {
+  viewRef: RefObject<EditorView | null>;
+  children: ReactNode;
+}
+
+/**
+ * The editor's right-click menu. Right-clicking the minimap opens the
+ * minimap's options instead. Touch keeps the browser's own long-press
+ * behaviour, which CodeMirror's selection handles rely on.
+ */
+export const EditorContextMenu = ({
+  viewRef,
+  children,
+}: EditorContextMenuProps) => {
+  // Read when the menu opens: the view and its selection at that moment.
+  const [menu, setMenu] = useState<{
+    target: Target;
+    view: EditorView | null;
+    hasSelection: boolean;
+  }>({ target: "editor", view: null, hasSelection: false });
+  const coarse = useMediaQuery("(pointer: coarse)");
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        asChild
+        disabled={coarse}
+        onContextMenuCapture={(event) => {
+          const onMinimap = (event.target as Element).closest?.(
+            ".cm-minimap-gutter",
+          );
+          const view = viewRef.current;
+          setMenu({
+            target: onMinimap ? "minimap" : "editor",
+            view,
+            hasSelection:
+              !!view &&
+              view.state.selection.ranges.some((range) => !range.empty),
+          });
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        className="w-56"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          viewRef.current?.focus();
+        }}
+      >
+        {menu.target === "minimap" ? (
+          <MinimapItems />
+        ) : menu.view ? (
+          <EditorItems view={menu.view} hasSelection={menu.hasSelection} />
+        ) : null}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+};

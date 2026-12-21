@@ -74,10 +74,19 @@ export const dispatchAgentRun = async (run: {
   ]);
 };
 
-/** Stops background runs for replies already marked cancelled. */
+/**
+ * Stops background runs for replies already marked cancelled. Best effort:
+ * the database is the source of truth, so Stop still clears a run when the
+ * worker (or Inngest itself) is gone; a run that comes back later finds its
+ * reply settled and stops writing.
+ */
 export const dispatchCancellations = async (messageIds: Id<"messages">[]) => {
   if (messageIds.length === 0) return;
-  await inngest.send(
-    messageIds.map((messageId) => messageCancelled.create({ messageId })),
-  );
+  try {
+    await inngest.send(
+      messageIds.map((messageId) => messageCancelled.create({ messageId })),
+    );
+  } catch (error) {
+    console.warn("[agent-runs] couldn't send cancellation events", error);
+  }
 };

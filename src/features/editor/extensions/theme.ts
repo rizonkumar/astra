@@ -1,53 +1,32 @@
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
+import { syntaxHighlighting } from "@codemirror/language";
+import { Compartment, type Extension } from "@codemirror/state";
+import { EditorView, ViewPlugin } from "@codemirror/view";
+
+import {
+  getAppliedThemeId,
+  subscribeAppliedTheme,
+} from "@/lib/appearance/runtime";
+
+import { highlightStyle } from "./highlight-style";
 
 /**
- * Syntax palette. Values live in CSS custom properties on the editor root so
- * the `.dark` class on <html> switches them with the rest of the app. Tide
- * (`--ai`) is reserved for AI-authored content and never used for syntax.
+ * Syntax colours come from the active colour theme: each theme in
+ * src/lib/themes sets `--syn-*` on <html>, so one highlight style serves them
+ * all and a theme switch (or live preview) needs no reconfiguration.
  */
-const SYNTAX_LIGHT = {
-  "--syn-keyword": "oklch(0.52 0.16 25)",
-  "--syn-string": "oklch(0.5 0.12 140)",
-  "--syn-number": "oklch(0.55 0.14 45)",
-  "--syn-function": "oklch(0.48 0.12 245)",
-  "--syn-type": "oklch(0.52 0.12 350)",
-  "--syn-property": "oklch(0.42 0.04 255)",
-  "--syn-comment": "oklch(0.58 0.012 255)",
-  "--syn-tag": "oklch(0.52 0.16 25)",
-  "--syn-attribute": "oklch(0.55 0.14 45)",
-  "--syn-regexp": "oklch(0.5 0.12 160)",
-};
-
-const SYNTAX_DARK = {
-  "--syn-keyword": "oklch(0.76 0.12 25)",
-  "--syn-string": "oklch(0.8 0.1 135)",
-  "--syn-number": "oklch(0.8 0.1 45)",
-  "--syn-function": "oklch(0.8 0.08 240)",
-  "--syn-type": "oklch(0.82 0.08 350)",
-  "--syn-property": "oklch(0.84 0.025 255)",
-  "--syn-comment": "oklch(0.56 0.012 255)",
-  "--syn-tag": "oklch(0.76 0.12 25)",
-  "--syn-attribute": "oklch(0.8 0.1 45)",
-  "--syn-regexp": "oklch(0.8 0.1 160)",
-};
-
 const editorTheme = EditorView.theme({
   "&": {
-    ...SYNTAX_LIGHT,
     height: "100%",
     color: "var(--foreground)",
     backgroundColor: "var(--background)",
     fontSize: "13px",
   },
-  ".dark &": SYNTAX_DARK,
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
     fontFamily: "var(--font-mono)",
-    lineHeight: "1.6",
-    fontVariantLigatures: "contextual",
+    lineHeight: "var(--editor-line-height, 1.6)",
+    fontVariantLigatures: "var(--code-ligatures, contextual)",
+    fontFeatureSettings: "var(--code-font-features, normal)",
   },
   ".cm-content": { caretColor: "var(--primary)", paddingBlock: "8px" },
   ".cm-cursor, .cm-dropCursor": {
@@ -55,35 +34,35 @@ const editorTheme = EditorView.theme({
     borderLeftWidth: "2px",
   },
   ".cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 18%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)",
   },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 28%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 28%, transparent)",
   },
   ".cm-content ::selection": { backgroundColor: "transparent" },
   ".cm-activeLine": {
-    backgroundColor: "color-mix(in oklch, var(--muted) 45%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--muted) 45%, transparent)",
   },
   ".cm-selectionMatch": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 12%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 12%, transparent)",
   },
   "&.cm-focused .cm-matchingBracket": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 20%, transparent)",
-    outline: "1px solid color-mix(in oklch, var(--primary) 45%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 20%, transparent)",
+    outline: "1px solid color-mix(in oklab, var(--primary) 45%, transparent)",
   },
   ".cm-searchMatch": {
-    backgroundColor: "color-mix(in oklch, var(--foreground) 14%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 14%, transparent)",
     outline:
-      "1px solid color-mix(in oklch, var(--foreground) 30%, transparent)",
+      "1px solid color-mix(in oklab, var(--foreground) 30%, transparent)",
   },
   ".cm-searchMatch.cm-searchMatch-selected": {
-    backgroundColor: "color-mix(in oklch, var(--foreground) 28%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 28%, transparent)",
     outline:
-      "1px solid color-mix(in oklch, var(--foreground) 60%, transparent)",
+      "1px solid color-mix(in oklab, var(--foreground) 60%, transparent)",
   },
   ".cm-gutters": {
     backgroundColor: "var(--background)",
-    color: "color-mix(in oklch, var(--muted-foreground) 70%, transparent)",
+    color: "color-mix(in oklab, var(--muted-foreground) 70%, transparent)",
     border: "none",
     fontFamily: "var(--font-mono)",
   },
@@ -155,12 +134,12 @@ const editorTheme = EditorView.theme({
   },
   // ⌘K review: removed lines struck through on a red tint, added lines in tide.
   ".cm-diff-removed": {
-    backgroundColor: "color-mix(in oklch, var(--destructive) 12%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--destructive) 12%, transparent)",
   },
   ".cm-diff-removed-text": {
     textDecoration: "line-through",
     textDecorationColor:
-      "color-mix(in oklch, var(--destructive) 70%, transparent)",
+      "color-mix(in oklab, var(--destructive) 70%, transparent)",
     color: "var(--muted-foreground)",
   },
   ".cm-diff-hunk": {
@@ -168,7 +147,7 @@ const editorTheme = EditorView.theme({
     fontFamily: "var(--font-mono)",
   },
   ".cm-diff-added": {
-    backgroundColor: "color-mix(in oklch, var(--ai) 14%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--ai) 14%, transparent)",
     boxShadow: "inset 2px 0 0 0 var(--ai)",
     paddingLeft: "6px",
     whiteSpace: "pre",
@@ -218,60 +197,31 @@ const editorTheme = EditorView.theme({
     fontFamily: "var(--font-mono)",
     fontSize: "inherit",
   },
-  ".cm-minimap-gutter": { borderLeft: "1px solid var(--border)" },
-  ".cm-minimap-gutter .cm-minimap-inner": {
-    backgroundColor: "var(--background)",
-  },
 });
 
-const highlightStyle = HighlightStyle.define([
-  {
-    tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword],
-    color: "var(--syn-keyword)",
-  },
-  {
-    tag: [t.string, t.special(t.string), t.character],
-    color: "var(--syn-string)",
-  },
-  {
-    tag: [t.number, t.bool, t.null, t.atom, t.unit],
-    color: "var(--syn-number)",
-  },
-  {
-    tag: [t.function(t.variableName), t.function(t.propertyName), t.macroName],
-    color: "var(--syn-function)",
-  },
-  {
-    tag: [t.typeName, t.className, t.namespace, t.definition(t.typeName)],
-    color: "var(--syn-type)",
-  },
-  { tag: [t.propertyName, t.labelName], color: "var(--syn-property)" },
-  {
-    tag: [t.comment, t.lineComment, t.blockComment, t.docComment],
-    color: "var(--syn-comment)",
-    fontStyle: "italic",
-  },
-  { tag: [t.tagName, t.angleBracket], color: "var(--syn-tag)" },
-  { tag: t.attributeName, color: "var(--syn-attribute)" },
-  { tag: [t.regexp, t.escape], color: "var(--syn-regexp)" },
-  {
-    tag: [t.operator, t.punctuation, t.separator, t.bracket],
-    color: "var(--muted-foreground)",
-  },
-  { tag: t.heading, color: "var(--primary)", fontWeight: "600" },
-  { tag: t.strong, fontWeight: "600" },
-  { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strikethrough, textDecoration: "line-through" },
-  {
-    tag: [t.link, t.url],
-    color: "var(--syn-function)",
-    textDecoration: "underline",
-  },
-  { tag: t.invalid, color: "var(--destructive)" },
-  { tag: t.meta, color: "var(--muted-foreground)" },
-]);
+/**
+ * Tags the editor root with the applied theme id, so a theme switch (or live
+ * preview) reaches every view as an update. The minimap listens for the
+ * switch itself and repaints with the new colours.
+ */
+const themeClass = new Compartment();
+const themeAttributes = (id: string) =>
+  EditorView.editorAttributes.of({ class: `cm-theme-${id}` });
 
-export const flintTheme: Extension = [
-  editorTheme,
-  syntaxHighlighting(highlightStyle),
+const themeSync = ViewPlugin.define((view) => {
+  const unsubscribe = subscribeAppliedTheme(() => {
+    view.dispatch({
+      effects: themeClass.reconfigure(themeAttributes(getAppliedThemeId())),
+    });
+  });
+  return { destroy: unsubscribe };
+});
+
+const flintTheme: Extension = [editorTheme, syntaxHighlighting(highlightStyle)];
+
+/** The theme plus live theme switching; use this for every editor view. */
+export const themeExtensions = (): Extension => [
+  flintTheme,
+  themeClass.of(themeAttributes(getAppliedThemeId())),
+  themeSync,
 ];

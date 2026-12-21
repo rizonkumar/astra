@@ -13,15 +13,14 @@ import type { OllamaConnection } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
+import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
+import { SettingsGroup } from "./settings-row";
 
-const STATUS: Record<OllamaConnection, { label: string; className: string }> = {
-  running: { label: "Running", className: "text-success" },
-  unreachable: { label: "Not running", className: "text-muted-foreground" },
-  blocked: {
-    label: "URL not allowed on this server",
-    className: "text-warning",
-  },
+const STATUS: Record<OllamaConnection, { label: string; dot: string }> = {
+  running: { label: "Running", dot: "bg-success" },
+  unreachable: { label: "Not running", dot: "border-faint-foreground border" },
+  blocked: { label: "URL not allowed on this server", dot: "bg-warning" },
 };
 
 const TUNNEL_COMMANDS = [
@@ -74,10 +73,10 @@ const useIsHostedApp = () =>
   );
 
 /** Hosted Flint + a localhost/private Ollama URL: the server can't reach it. */
-const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
+export const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
   <section
     aria-labelledby="settings-ollama-tunnel"
-    className="border-warning/40 bg-warning/5 flex flex-col gap-2 rounded-md border p-3"
+    className="bg-warning/10 flex flex-col gap-2 rounded-lg p-4"
   >
     <h3 id="settings-ollama-tunnel" className="text-[13px] font-medium">
       This Flint can&apos;t reach Ollama on your computer
@@ -100,7 +99,7 @@ const TunnelHint = ({ baseUrl }: { baseUrl: string }) => (
   </section>
 );
 
-const OllamaUrlForm = ({
+export const OllamaUrlForm = ({
   current,
   placeholder,
 }: {
@@ -133,8 +132,10 @@ const OllamaUrlForm = ({
 
   return (
     <form onSubmit={submit}>
-      <Field>
-        <FieldLabel htmlFor="settings-ollama-url">Ollama URL</FieldLabel>
+      <Field className="gap-2">
+        <FieldLabel htmlFor="settings-ollama-url" className="text-[13px]">
+          Ollama URL
+        </FieldLabel>
         <div className="flex gap-2">
           <Input
             id="settings-ollama-url"
@@ -146,7 +147,7 @@ const OllamaUrlForm = ({
             onChange={(event) => setValue(event.target.value)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "settings-ollama-url-error" : undefined}
-            className="font-mono"
+            className="h-8 font-mono"
           />
           <Button
             type="submit"
@@ -166,7 +167,7 @@ const OllamaUrlForm = ({
             {error}
           </p>
         ) : (
-          <FieldDescription>
+          <FieldDescription className="text-xs">
             Leave empty to use the server default.
           </FieldDescription>
         )}
@@ -175,51 +176,68 @@ const OllamaUrlForm = ({
   );
 };
 
+/** The Ollama URL the server can't reach because this Flint is hosted, if so. */
+export const useOllamaTunnelUrl = () => {
+  const { data } = useAvailableModels();
+  const isHosted = useIsHostedApp();
+  const baseUrl = data?.ollama.baseUrl;
+  const baseHost = baseUrl ? urlHost(baseUrl) : null;
+  return isHosted === true &&
+    baseUrl !== undefined &&
+    baseHost !== null &&
+    isLocalHost(baseHost) &&
+    data?.ollama.status !== "running"
+    ? baseUrl
+    : null;
+};
+
 export const LocalModelsSection = () => {
   const { ollamaBaseUrl, isLoading: settingsLoading } = useAiSettings();
   const { data, isLoading, refresh } = useAvailableModels();
   const status = data?.ollama.status;
   const localModels =
     data?.models.filter((model) => model.provider === "ollama") ?? [];
-  const isHosted = useIsHostedApp();
-  const baseUrl = data?.ollama.baseUrl;
-  const baseHost = baseUrl ? urlHost(baseUrl) : null;
-  const needsTunnel =
-    isHosted === true &&
-    baseUrl !== undefined &&
-    baseHost !== null &&
-    isLocalHost(baseHost) &&
-    status !== "running";
+  const tunnelUrl = useOllamaTunnelUrl();
+  const needsTunnel = tunnelUrl !== null;
 
   return (
     <div className="flex flex-col gap-6">
-      {!settingsLoading && (
-        <OllamaUrlForm
-          key={ollamaBaseUrl ?? ""}
-          current={ollamaBaseUrl}
-          placeholder={data?.ollama.baseUrl ?? "http://localhost:11434"}
-        />
-      )}
+      <AiOffNotice />
+      <SettingsGroup title="Server">
+        <div className="min-h-[5.5rem] px-4 py-3">
+          {!settingsLoading && (
+            <OllamaUrlForm
+              key={ollamaBaseUrl ?? ""}
+              current={ollamaBaseUrl}
+              placeholder={data?.ollama.baseUrl ?? "http://localhost:11434"}
+            />
+          )}
+        </div>
+      </SettingsGroup>
 
-      {needsTunnel && <TunnelHint baseUrl={baseUrl} />}
+      {tunnelUrl && <TunnelHint baseUrl={tunnelUrl} />}
 
       <section
         aria-labelledby="settings-ollama-models"
         className="flex flex-col gap-2"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex h-7 items-center gap-2 pl-1">
           <h3 id="settings-ollama-models" className="label-micro">
             Detected models
           </h3>
           {status && (
-            <span className={cn("text-[11px]", STATUS[status].className)}>
-              · {STATUS[status].label}
+            <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+              <span
+                aria-hidden
+                className={cn("size-1.5 rounded-full", STATUS[status].dot)}
+              />
+              {STATUS[status].label}
             </span>
           )}
           <Button
             variant="ghost"
             size="icon-sm"
-            className="ml-auto"
+            className="-mr-1 ml-auto pointer-coarse:size-10"
             onClick={() => void refresh()}
             disabled={isLoading}
             aria-label="Refresh local models"
@@ -232,22 +250,37 @@ export const LocalModelsSection = () => {
           </Button>
         </div>
         {localModels.length > 0 ? (
-          <ul className="divide-y rounded-md border">
-            {localModels.map((model) => (
-              <li
-                key={model.ref}
-                className="flex h-8 items-center px-3 font-mono text-[12px]"
-              >
-                {model.label}
-              </li>
-            ))}
+          <ul className="bg-card edge-paper divide-border/70 flex flex-col divide-y rounded-lg">
+            {localModels.map((model) => {
+              const [name, size] = model.label.split(" · ");
+              return (
+                <li
+                  key={model.ref}
+                  className="flex h-10 items-center gap-3 px-4 font-mono text-[12px]"
+                >
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {size ? (
+                    <span className="text-faint-foreground tabular-nums">
+                      {size}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         ) : (
-          <p className="text-muted-foreground text-[13px]">
-            {status === "running"
-              ? "Ollama is running but has no models yet."
-              : "No local models found."}
-          </p>
+          <div className="bg-card edge-paper flex flex-col gap-1 rounded-lg px-4 py-3.5">
+            <p className="text-[13px] font-medium">
+              {status === "running"
+                ? "Ollama is running, with no models yet"
+                : "No local models found"}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {status === "running"
+                ? "Pull one below, then refresh."
+                : "Start Ollama and pull a model with the commands below."}
+            </p>
+          </div>
         )}
       </section>
 
@@ -255,7 +288,7 @@ export const LocalModelsSection = () => {
         aria-labelledby="settings-ollama-setup"
         className="flex flex-col gap-2"
       >
-        <h3 id="settings-ollama-setup" className="label-micro">
+        <h3 id="settings-ollama-setup" className="label-micro px-1">
           Set up
         </h3>
         <p className="text-muted-foreground text-[13px]">

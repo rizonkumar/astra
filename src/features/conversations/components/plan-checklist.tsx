@@ -1,8 +1,10 @@
-import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
+import { CheckIcon, CircleIcon, ListTodoIcon } from "lucide-react";
 
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import type { PlanStep } from "../types";
+import { GutterRow } from "./turn-rows";
 
 const STATUS_LABEL: Record<PlanStep["status"], string> = {
   pending: "To do",
@@ -10,7 +12,32 @@ const STATUS_LABEL: Record<PlanStep["status"], string> = {
   done: "Done",
 };
 
-/** The agent's live checklist for a reply. */
+const StepGlyph = ({
+  status,
+  running,
+}: {
+  status: PlanStep["status"];
+  running: boolean;
+}) => {
+  if (status === "done") {
+    return <CheckIcon className="text-muted-foreground stroke-2!" />;
+  }
+  if (status === "in_progress" && running) {
+    return <Spinner className="text-foreground size-3.5!" />;
+  }
+  if (status === "in_progress") {
+    return (
+      <CircleIcon className="fill-foreground text-foreground size-2! stroke-0!" />
+    );
+  }
+  return <CircleIcon className="size-3!" />;
+};
+
+/**
+ * The agent's checklist for a reply: a borderless list on the turn's content
+ * edge, its glyphs in the icon gutter. Done steps are checked and muted, the
+ * current step is bright with a spinner, pending steps are faint.
+ */
 export const PlanChecklist = ({
   plan,
   running,
@@ -22,44 +49,38 @@ export const PlanChecklist = ({
   const done = plan.filter((step) => step.status === "done").length;
 
   return (
-    <section
-      aria-label="Plan"
-      className="border-border bg-card/60 flex flex-col gap-1.5 rounded-sm border px-2.5 py-2"
-    >
-      <header className="flex items-center justify-between gap-2">
-        <span className="label-micro text-muted-foreground">Plan</span>
-        <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
-          {done}/{plan.length}
-        </span>
-      </header>
+    <section aria-label="Plan" className="flex min-w-0 flex-col">
+      <GutterRow icon={<ListTodoIcon />}>
+        <p className="text-muted-foreground flex h-7 items-center gap-1.5 text-[13px] pointer-coarse:h-10">
+          Plan
+          <span className="text-faint-foreground tabular-nums">
+            {done}/{plan.length}
+          </span>
+        </p>
+      </GutterRow>
       <ol className="flex flex-col">
         {plan.map((step, index) => {
-          const active = step.status === "in_progress";
-          const Icon =
-            step.status === "done"
-              ? CircleCheckIcon
-              : active
-                ? CircleDotIcon
-                : CircleIcon;
+          const current = step.status === "in_progress";
           return (
-            <li
-              key={index}
-              className={cn(
-                "flex min-h-6 items-start gap-2 py-0.5 text-[13px] leading-snug",
-                step.status === "done" && "text-muted-foreground",
-              )}
-            >
-              <Icon
-                aria-hidden
-                className={cn(
-                  "mt-0.5 size-3.5 shrink-0 stroke-[1.5]",
-                  active ? "text-ai" : "text-muted-foreground",
-                )}
-              />
-              <span className={cn(active && running && "text-shimmer")}>
-                {step.title}
-              </span>
-              <span className="sr-only">({STATUS_LABEL[step.status]})</span>
+            <li key={index}>
+              <GutterRow
+                icon={<StepGlyph status={step.status} running={running} />}
+              >
+                <p
+                  className={cn(
+                    "py-[5px] text-[13px] leading-[18px]",
+                    step.status === "done" && "text-muted-foreground",
+                    current && "text-foreground font-medium",
+                    step.status === "pending" && "text-faint-foreground",
+                  )}
+                >
+                  {step.title}
+                  <span className="sr-only">
+                    {" "}
+                    ({STATUS_LABEL[step.status]})
+                  </span>
+                </p>
+              </GutterRow>
             </li>
           );
         })}

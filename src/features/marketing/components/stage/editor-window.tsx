@@ -7,7 +7,7 @@ import {
 
 import { cn } from "@/lib/utils";
 
-import { AppWindow, Bar, ModelChip } from "./chrome";
+import { AppWindow, ModelChip } from "./chrome";
 
 type Tone = "kw" | "str" | "fn" | "tag" | undefined;
 
@@ -122,10 +122,9 @@ export const EditorWindow = ({
           <span className="text-ai">StrictMode</span> runs effects twice in
           development. Move the increment into the click handler.
         </p>
-        <div className="mt-1 flex flex-col gap-2">
-          <Bar className="w-[85%]" />
-          <Bar className="w-[60%]" />
-        </div>
+        <p className="text-muted-foreground bg-muted/60 rounded-sm px-2 py-1.5 font-mono text-[11.5px] leading-relaxed">
+          useEffect(() =&gt; setCount(…)) → onClick
+        </p>
       </div>
       <div className="p-3">
         <div className="bg-card text-muted-foreground rounded-lg border px-3 py-2.5">
@@ -138,16 +137,14 @@ export const EditorWindow = ({
       <div className="flex h-10 items-center px-4">
         <span className="label-micro">Files</span>
       </div>
-      <ul className="flex flex-col py-1">
+      <ul className="flex flex-col gap-px px-2 py-1">
         {TREE.map(({ name, depth, folder, active }) => (
           <li
             key={name}
-            style={{ paddingLeft: 14 + depth * 14 }}
+            style={{ paddingLeft: 6 + depth * 14 }}
             className={cn(
-              "flex h-7 items-center gap-2",
-              active
-                ? "keel-left bg-muted/70 text-foreground"
-                : "text-muted-foreground",
+              "flex h-7 items-center gap-2 rounded-md",
+              active ? "bg-muted text-foreground" : "text-muted-foreground",
             )}
           >
             {folder ? (
@@ -165,8 +162,8 @@ export const EditorWindow = ({
     </div>
 
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="bg-sidebar/60 flex h-10 shrink-0 items-stretch border-b">
-        <span className="keel-top bg-background flex items-center gap-2 border-r px-4">
+      <div className="bg-sidebar/60 flex h-10 shrink-0 items-stretch shadow-[inset_0_-1px_0_var(--border)]">
+        <span className="bg-background flex items-center gap-2 border-r px-4">
           <FileCodeIcon className="text-muted-foreground size-3.5 stroke-[1.5]" />
           App.tsx
         </span>

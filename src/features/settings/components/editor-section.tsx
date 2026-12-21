@@ -1,0 +1,242 @@
+"use client";
+
+import { MinusIcon, PlusIcon } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
+
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { MINIMAP_CHOICES } from "@/features/editor/lib/minimap-options";
+import {
+  AUTOCOMPLETE_DELAY_RANGE,
+  FONT_SIZE_RANGE,
+  TAB_SIZES,
+  setAiFeatures,
+  useAiFeatures,
+  useEditorPreferences,
+} from "@/features/editor/store/use-editor-preferences";
+
+import { SettingsGroup, SettingsRow } from "./settings-row";
+
+type Toggle = "wordWrap" | "lineNumbers";
+
+const TOGGLES: { key: Toggle; label: string; description: string }[] = [
+  {
+    key: "wordWrap",
+    label: "Word wrap",
+    description: "Wrap long lines at the editor's edge (⌥Z).",
+  },
+  {
+    key: "lineNumbers",
+    label: "Line numbers",
+    description: "Show numbers in the gutter.",
+  },
+];
+
+/** Editor preferences, saved in this browser and applied live. */
+export const EditorSection = () => {
+  const prefs = useEditorPreferences(
+    useShallow(
+      ({
+        fontSize,
+        tabSize,
+        wordWrap,
+        minimap,
+        minimapSlider,
+        minimapRender,
+        minimapSize,
+        lineNumbers,
+        autocompleteDelay,
+      }) => ({
+        fontSize,
+        tabSize,
+        wordWrap,
+        minimap,
+        minimapSlider,
+        minimapRender,
+        minimapSize,
+        lineNumbers,
+        autocompleteDelay,
+      }),
+    ),
+  );
+  const { setPreference, togglePreference, stepFontSize, reset } =
+    useEditorPreferences.getState();
+  const aiFeatures = useAiFeatures();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingsGroup title="AI">
+        <SettingsRow
+          label="AI features"
+          description="Autocomplete, quick edit and the agent. Turn off for a plain editor."
+          htmlFor="settings-editor-ai-features"
+          keywords="ai off disable copilot agent autocomplete quick edit chat"
+          inline
+        >
+          <Switch
+            id="settings-editor-ai-features"
+            checked={aiFeatures}
+            onCheckedChange={setAiFeatures}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup title="Text">
+        <SettingsRow
+          label="Font size"
+          description="⌘= and ⌘− also change it."
+          inline
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Decrease font size"
+            disabled={prefs.fontSize <= FONT_SIZE_RANGE.min}
+            onClick={() => stepFontSize(-1)}
+          >
+            <MinusIcon className="size-4 stroke-[1.5]" />
+          </Button>
+          <output
+            aria-live="polite"
+            className="w-11 text-center font-mono text-xs tabular-nums"
+          >
+            {prefs.fontSize}px
+          </output>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Increase font size"
+            disabled={prefs.fontSize >= FONT_SIZE_RANGE.max}
+            onClick={() => stepFontSize(1)}
+          >
+            <PlusIcon className="size-4 stroke-[1.5]" />
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label="Tab size"
+          description="Spaces per indentation level."
+          inline
+        >
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="Tab size"
+            value={String(prefs.tabSize)}
+            onValueChange={(value) =>
+              value && setPreference("tabSize", Number(value))
+            }
+          >
+            {TAB_SIZES.map((size) => (
+              <ToggleGroupItem
+                key={size}
+                value={String(size)}
+                aria-label={`${size} spaces`}
+                className="w-9 font-mono text-xs tabular-nums pointer-coarse:h-10"
+              >
+                {size}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup title="Display">
+        {TOGGLES.map(({ key, label, description }) => (
+          <SettingsRow
+            key={key}
+            label={label}
+            description={description}
+            htmlFor={`settings-editor-${key}`}
+            inline
+          >
+            <Switch
+              id={`settings-editor-${key}`}
+              checked={prefs[key]}
+              onCheckedChange={() => togglePreference(key)}
+            />
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup title="Minimap">
+        <SettingsRow
+          label="Show minimap"
+          description="A zoomed-out sketch of the file on the editor's right edge. Hidden on narrow screens."
+          htmlFor="settings-editor-minimap"
+          keywords="minimap overview scrollbar"
+          inline
+        >
+          <Switch
+            id="settings-editor-minimap"
+            checked={prefs.minimap}
+            onCheckedChange={() => togglePreference("minimap")}
+          />
+        </SettingsRow>
+        {MINIMAP_CHOICES.map(({ key, label, description, options }) => (
+          <SettingsRow
+            key={key}
+            label={label}
+            description={description}
+            keywords="minimap"
+            inline
+          >
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              aria-label={`Minimap: ${label}`}
+              disabled={!prefs.minimap}
+              value={prefs[key]}
+              onValueChange={(value) =>
+                value && setPreference(key, value as never)
+              }
+            >
+              {options.map((option) => (
+                <ToggleGroupItem
+                  key={option.value}
+                  value={option.value}
+                  className="px-2.5 text-xs pointer-coarse:h-10"
+                >
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup title="Autocomplete">
+        <SettingsRow
+          label="Delay"
+          description="How long to wait after typing before suggesting."
+        >
+          <div className="flex w-full items-center gap-3 sm:w-56">
+            <Slider
+              aria-label="Autocomplete delay"
+              min={AUTOCOMPLETE_DELAY_RANGE.min}
+              max={AUTOCOMPLETE_DELAY_RANGE.max}
+              step={AUTOCOMPLETE_DELAY_RANGE.step}
+              value={[prefs.autocompleteDelay]}
+              onValueChange={([value]) =>
+                setPreference("autocompleteDelay", value)
+              }
+              className="flex-1 pointer-coarse:py-3"
+            />
+            <span className="text-muted-foreground w-14 text-right font-mono text-xs tabular-nums">
+              {prefs.autocompleteDelay} ms
+            </span>
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <div className="flex justify-end">
+        <Button variant="ghost" size="sm" onClick={reset}>
+          Reset editor defaults
+        </Button>
+      </div>
+    </div>
+  );
+};

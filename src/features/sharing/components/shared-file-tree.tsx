@@ -16,7 +16,7 @@ interface SharedFileTreeProps {
 }
 
 const ROW =
-  "hover:bg-muted/60 flex h-7 w-full items-center gap-1.5 pr-2 text-left text-[13px] transition-colors duration-(--duration-fast) pointer-coarse:h-10";
+  "hover:bg-muted/60 mx-2 flex h-7 w-[calc(100%-1rem)] items-center gap-1.5 rounded-md pr-2 text-left text-[13px] transition-colors duration-(--duration-fast) pointer-coarse:h-10";
 
 /** Indent per depth level, in px, matching the IDE tree. */
 const INDENT = 12;
@@ -72,7 +72,7 @@ export const SharedFileTree = ({
               onClick={() => onSelectFile(entry._id)}
               className={cn(
                 ROW,
-                isSelected && "keel-left bg-muted text-foreground",
+                isSelected && "bg-muted text-foreground",
                 !isSelected && "text-foreground/90",
               )}
               style={{ paddingLeft: paddingLeft + 18 }}

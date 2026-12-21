@@ -1,55 +1,221 @@
-import { FileIcon, TextSelectIcon, XIcon } from "lucide-react";
+"use client";
 
+import { useQuery } from "convex/react";
+import { TextSelectIcon, XIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import { FileTypeIcon } from "@/components/file-type-icon";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  baseName,
+  binaryMeta,
+  formatSize,
+  isImageFile,
+  type ContextFileInfo,
+} from "../lib/context-files";
 import type { ContextSnippet } from "../types";
-
-const baseName = (path: string) => path.split("/").pop() ?? path;
 
 export const snippetLabel = ({ path, fromLine, toLine }: ContextSnippet) =>
   `${baseName(path)}:${fromLine === toLine ? fromLine : `${fromLine}-${toLine}`}`;
 
+/** Binary details for the chips' paths, keyed by path. */
+export const useContextFileInfo = (
+  projectId: Id<"projects">,
+  paths: string[],
+) => {
+  const infos = useQuery(
+    api.files.contextFileInfo,
+    paths.length > 0 ? { projectId, paths } : "skip",
+  );
+  return new Map((infos ?? []).map((info) => [info.path, info]));
+};
+
+const IMAGE_NOTE =
+  "Sent to vision models as an image; other models get a short note";
+const BINARY_NOTE =
+  "Binary file · the agent gets a short note, not its contents";
+const CURRENT_NOTE = "Current file · included automatically · click to pin";
+
+/** The square 14–16px glyph at the start of a chip. */
+const ChipGlyph = ({
+  kind,
+  path,
+  info,
+}: {
+  kind: "file" | "snippet";
+  path: string;
+  info?: ContextFileInfo;
+}) => {
+  const [broken, setBroken] = useState(false);
+  if (kind === "snippet") {
+    return (
+      <TextSelectIcon
+        aria-hidden
+        className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
+      />
+    );
+  }
+  if (isImageFile(path, info) && info?.url && !broken) {
+    return (
+      // A signed storage URL: next/image can't optimize it.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={info.url}
+        alt=""
+        onError={() => setBroken(true)}
+        className="border-border size-4 shrink-0 rounded-[3px] border object-cover"
+      />
+    );
+  }
+  return (
+    <FileTypeIcon fileName={baseName(path)} className="size-3.5 shrink-0" />
+  );
+};
+
 interface ContextChipProps {
   kind: "file" | "snippet";
+  /** The file's path (a snippet's file for snippets). */
+  path: string;
+  /** Shown text: the file name, or "page.tsx:3-7". */
   label: string;
-  /** Full path or description, shown on hover and to screen readers. */
-  title: string;
-  /** Marks the editor's current file, which is attached until removed. */
-  note?: string;
+  /** A short parent folder, when another chip has the same name. */
+  dir?: string;
+  /** Binary details from `useContextFileInfo`. */
+  info?: ContextFileInfo;
+  /** The editor's current file: attached until removed, dimmed and dashed. */
+  auto?: boolean;
+  /** Clicking the chip pins it (the current file). */
+  onPin?: () => void;
   onRemove?: () => void;
+  /** Overrides the tooltip's second line. */
+  note?: ReactNode;
 }
 
-/** A file or selection attached to a message. */
+/**
+ * A file, image or selection in a message's context: 24px tall, the file
+ * tree's icon (or an image thumbnail), the name and, when names clash, a
+ * faint folder. × appears on hover or focus, always on touch screens, in a
+ * slot that is always reserved so nothing shifts. The full path shows in a
+ * tooltip above the chip.
+ */
 export const ContextChip = ({
   kind,
-  label,
-  title,
-  note,
+  path: rawPath,
+  label: rawLabel,
+  dir,
+  info,
+  auto = false,
+  onPin,
   onRemove,
+  note,
 }: ContextChipProps) => {
-  const Icon = kind === "file" ? FileIcon : TextSelectIcon;
+  // Saved messages and loading rows may lack a field; never crash the page.
+  const path = rawPath ?? rawLabel ?? "";
+  const label = rawLabel ?? baseName(path);
+  const meta = kind === "file" ? binaryMeta(path, info) : null;
+  const image = kind === "file" && isImageFile(path, info);
+  const missing = info?.exists === false;
+  const description =
+    note ??
+    (kind === "snippet"
+      ? `Selected lines ${label.split(":").pop()}`
+      : auto
+        ? CURRENT_NOTE
+        : missing
+          ? "Not found in this project"
+          : image
+            ? IMAGE_NOTE
+            : info?.binary
+              ? BINARY_NOTE
+              : null);
+  const title = auto ? `Current file ${label}` : label;
+
+  const body = (
+    <>
+      <ChipGlyph kind={kind} path={path} info={info} />
+      <span className={cn("truncate", missing && "line-through")}>{label}</span>
+      {dir && (
+        <span className="text-faint-foreground max-w-20 shrink-[2] truncate">
+          {dir}
+        </span>
+      )}
+      {meta && !image && (
+        <span className="text-faint-foreground shrink-0 tabular-nums">
+          {meta}
+        </span>
+      )}
+    </>
+  );
+  const bodyClass = cn(
+    "flex h-full min-w-0 items-center gap-1.5 rounded-[inherit] pl-1.5 outline-none",
+    onRemove ? "pr-0.5" : "pr-2",
+  );
+
   return (
-    <span
-      title={title}
-      className={cn(
-        "border-border bg-muted/60 text-foreground inline-flex h-6 max-w-56 items-center gap-1 rounded-sm border pl-1.5 font-mono text-[11px]",
-        onRemove ? "pr-0.5" : "pr-1.5",
-        note && "border-dashed",
-      )}
-    >
-      <Icon aria-hidden className="text-muted-foreground size-3 shrink-0" />
-      <span className="truncate">{label}</span>
-      {note && <span className="text-muted-foreground shrink-0">{note}</span>}
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${title}`}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-xs focus-visible:outline-2 pointer-coarse:size-8"
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className={cn(
+            "group/chip has-focus-visible:outline-ring relative inline-flex h-6 max-w-full min-w-0 items-center rounded-md border text-[12px] leading-none transition-colors duration-(--duration-fast) has-focus-visible:outline-2 has-focus-visible:outline-offset-1",
+            auto
+              ? "border-border text-muted-foreground hover:text-foreground hover:bg-muted/40 border-dashed bg-transparent"
+              : "border-border/70 bg-muted/50 text-foreground/90",
+          )}
         >
-          <XIcon aria-hidden className="size-3" />
-        </button>
-      )}
-    </span>
+          {onPin ? (
+            <button
+              type="button"
+              onClick={onPin}
+              aria-label={`${title}, included automatically. Pin it`}
+              className={cn(bodyClass, "cursor-pointer")}
+            >
+              {body}
+            </button>
+          ) : (
+            <span
+              // Focusable so keyboard users get the tooltip too.
+              tabIndex={0}
+              aria-label={`${kind === "snippet" ? "Selection" : "File"} ${path}${meta ? `, ${meta}` : ""}`}
+              className={bodyClass}
+            >
+              {body}
+            </span>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label={`Remove ${title}`}
+              className="text-faint-foreground hover:bg-muted hover:text-foreground relative mr-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity duration-(--duration-fast) outline-none group-hover/chip:opacity-100 group-has-focus-visible/chip:opacity-100 after:absolute after:-inset-1 pointer-coarse:opacity-100 pointer-coarse:after:-inset-2.5"
+            >
+              <XIcon aria-hidden className="size-3" />
+            </button>
+          )}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        sideOffset={8}
+        className="max-w-80 flex-col items-start gap-0.5 text-left"
+      >
+        <span className="font-mono text-[11px] break-all">
+          {path}
+          {info?.binary && info.size != null && image
+            ? ` · ${formatSize(info.size)}`
+            : ""}
+        </span>
+        {description && (
+          <span className="text-muted-foreground">{description}</span>
+        )}
+      </TooltipContent>
+    </Tooltip>
   );
 };
