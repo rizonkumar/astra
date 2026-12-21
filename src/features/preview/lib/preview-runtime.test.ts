@@ -49,6 +49,25 @@ describe("parseCommand", () => {
     ]);
   });
 
+  it("hands expansions inside double quotes to jsh, but not single quotes", () => {
+    expect(parseCommand('echo "$HOME"')).toEqual([
+      ["jsh", "-c", 'echo "$HOME"'],
+    ]);
+    expect(parseCommand('echo "$(pwd)"')).toEqual([
+      ["jsh", "-c", 'echo "$(pwd)"'],
+    ]);
+    expect(parseCommand('echo "`id`"')).toEqual([["jsh", "-c", 'echo "`id`"']]);
+    expect(parseCommand("echo '$HOME'")).toEqual([["echo", "$HOME"]]);
+    expect(parseCommand(String.raw`echo "\$HOME"`)).toEqual([
+      ["echo", "$HOME"],
+    ]);
+  });
+
+  it("hands an unclosed quote to jsh so the shell reports it", () => {
+    expect(parseCommand('echo "oops')).toEqual([["jsh", "-c", 'echo "oops']]);
+    expect(parseCommand("echo 'oops")).toEqual([["jsh", "-c", "echo 'oops"]]);
+  });
+
   it("ignores empty parts", () => {
     expect(parseCommand("")).toEqual([]);
     expect(parseCommand("  &&  ls ")).toEqual([["ls"]]);

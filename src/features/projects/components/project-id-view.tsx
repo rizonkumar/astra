@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { IconButton } from "./workspace/icon-button";
 import { MainViewSwitch } from "./workspace/main-view-switch";
-import { handleTablistKeyDown } from "./workspace/tab-keys";
+import { handleTablistKeyDown } from "@/lib/tablist";
 import { useIsDesktop } from "./workspace/use-is-desktop";
 import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
 import {

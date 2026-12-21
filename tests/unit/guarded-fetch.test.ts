@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  * Make `rebind.test` resolve to loopback, as a DNS-rebinding attacker's name
  * would at connect time. Everything else resolves through the real resolver.
  */
+const lookupOptions: unknown[] = [];
+
 vi.mock("node:dns", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:dns")>();
   return {
@@ -15,18 +17,23 @@ vi.mock("node:dns", async (importOriginal) => {
       hostname: string,
       options: unknown,
       callback: (...args: unknown[]) => void,
-    ) =>
-      hostname === "rebind.test"
+    ) => {
+      if (hostname === "family.test") {
+        lookupOptions.push(options);
+        return callback(null, [{ address: "93.184.216.34", family: 4 }]);
+      }
+      return hostname === "rebind.test"
         ? callback(null, [{ address: "127.0.0.1", family: 4 }])
         : (real.lookup as (...args: unknown[]) => void)(
             hostname,
             options,
             callback,
-          ),
+          );
+    },
   };
 });
 
-const { guardedFetch } = await import("@/lib/net/guarded-fetch");
+const { guardedFetch, guardedLookup } = await import("@/lib/net/guarded-fetch");
 
 let server: Server;
 let port: number;
@@ -77,5 +84,24 @@ describe("guardedFetch", () => {
     await expect(guardedFetch("file:///etc/passwd")).rejects.toThrow(
       /unsupported protocol/,
     );
+  });
+
+  it("resolves with the requested address family", () => {
+    lookupOptions.length = 0;
+    const answers: unknown[][] = [];
+    guardedLookup("family.test", { family: 4 }, ((...args: unknown[]) =>
+      answers.push(args)) as never);
+    guardedLookup("family.test", { family: 4, all: true }, ((
+      ...args: unknown[]
+    ) => answers.push(args)) as never);
+    expect(lookupOptions).toEqual([
+      { all: true, family: 4 },
+      { all: true, family: 4 },
+    ]);
+    expect(answers[0]).toEqual([null, "93.184.216.34", 4]);
+    expect(answers[1]).toEqual([
+      null,
+      [{ address: "93.184.216.34", family: 4 }],
+    ]);
   });
 });

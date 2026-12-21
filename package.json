@@ -17,7 +17,8 @@
     "check": "npm run typecheck && npm run lint",
     "dev:local": "node scripts/dev-local.mjs",
     "dev:auth-setup": "node scripts/dev-auth-setup.mjs",
-    "check:themes": "jiti scripts/check-theme-contrast.ts"
+    "check:themes": "jiti scripts/check-theme-contrast.ts",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.125",
@@ -107,6 +108,7 @@
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^4.1.12",
     "convex-test": "^0.0.76",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",

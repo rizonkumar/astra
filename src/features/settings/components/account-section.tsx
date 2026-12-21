@@ -101,7 +101,7 @@ const ExportRow = () => {
   const run = async () => {
     setProgress("Preparing…");
     try {
-      const { blob, projects, skipped } = await exportAllProjects(
+      const { blob, projects, skipped, renamed } = await exportAllProjects(
         convex,
         (done, total) => setProgress(`${done} of ${total}`),
       );
@@ -112,10 +112,16 @@ const ExportRow = () => {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       const exported = `Exported ${projects} project${projects === 1 ? "" : "s"}`;
-      if (skipped > 0) {
-        toast.warning(
-          `${exported}, but ${skipped} file${skipped === 1 ? " was" : "s were"} skipped`,
-        );
+      const notes = [
+        skipped > 0
+          ? `${skipped} file${skipped === 1 ? " was" : "s were"} skipped`
+          : null,
+        renamed > 0
+          ? `${renamed} ${renamed === 1 ? "name was" : "names were"} changed to avoid clashes`
+          : null,
+      ].filter((note) => note !== null);
+      if (notes.length > 0) {
+        toast.warning(`${exported}, but ${notes.join(" and ")}`);
       } else {
         toast.success(exported);
       }

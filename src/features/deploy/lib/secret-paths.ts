@@ -17,16 +17,22 @@ const CREDENTIAL_FILES = new Set([
   "service-account.json",
 ]);
 
-const CREDENTIAL_EXTENSIONS = /\.(pem|key|p12|pfx|jks|keystore)$/i;
+const CREDENTIAL_EXTENSIONS =
+  /\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx|ovpn)$/i;
 
 /** Folders that hold host state or dependencies, never part of a site. */
 const NEVER_DEPLOYED_DIRS = new Set([
   "node_modules",
   ".git",
+  // Per-user credential stores.
+  ".ssh",
+  ".aws",
+  ".kube",
+  ".gnupg",
   ".netlify",
   ".vercel",
   ".turbo",
-  ".DS_Store",
+  ".ds_store",
 ]);
 
 /**
@@ -44,4 +50,4 @@ export const isSecretFile = (path: string) => {
 
 /** Whether any folder on the path is host state or dependencies. */
 export const isInNeverDeployedDir = (path: string) =>
-  path.split("/").some((name) => NEVER_DEPLOYED_DIRS.has(name));
+  path.split("/").some((name) => NEVER_DEPLOYED_DIRS.has(name.toLowerCase()));

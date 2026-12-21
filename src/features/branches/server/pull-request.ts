@@ -61,28 +61,45 @@ const savePullRequest = (
 
 const BLOB_CONCURRENCY = 5;
 
-/**
- * Points `heads/<name>` at `sha`, creating the ref when it doesn't exist.
- * When `expectedHead` is known, the ref is only overwritten if it still
- * points there, so commits pushed straight to GitHub aren't lost.
- */
-const setRef = async (
-  octokit: Octokit,
-  target: RepoTarget,
-  name: string,
-  sha: string,
-  expectedHead?: string,
-) => {
-  let current: string | null = null;
+/** The sha `heads/<name>` points at, or null when the branch doesn't exist. */
+const readRef = async (octokit: Octokit, target: RepoTarget, name: string) => {
   try {
     const { data } = await octokit.rest.git.getRef({
       ...target,
       ref: `heads/${name}`,
     });
-    current = data.object.sha;
+    return data.object.sha;
   } catch (error) {
-    if (!isGithubStatus(error, 404)) throw error;
+    if (isGithubStatus(error, 404)) return null;
+    throw error;
   }
+};
+
+/**
+ * Throws a 409 unless the remote branch is absent or still at the head this
+ * app last pushed, so commits pushed straight to GitHub aren't lost. A remote
+ * branch we have no record of is treated as someone else's work.
+ */
+export const assertRefWritable = (
+  name: string,
+  current: string | null,
+  expectedHead?: string,
+) => {
+  if (current === null || current === expectedHead) return;
+  throw new HttpError(
+    409,
+    `"${name}" has new commits on GitHub. Merge or close that pull request first.`,
+  );
+};
+
+/** Points `heads/<name>` at `sha`, creating the ref when it is absent. */
+const writeRef = async (
+  octokit: Octokit,
+  target: RepoTarget,
+  name: string,
+  sha: string,
+  current: string | null,
+) => {
   if (current === null) {
     await octokit.rest.git.createRef({
       ...target,
@@ -90,12 +107,6 @@ const setRef = async (
       sha,
     });
     return;
-  }
-  if (expectedHead && current !== expectedHead) {
-    throw new HttpError(
-      409,
-      `"${name}" has new commits on GitHub. Merge or close that pull request first.`,
-    );
   }
   // The new commit sits on the base branch, not on the old head, so this is
   // not a fast-forward.
@@ -135,6 +146,9 @@ export const openPullRequest = async (
         `"${git.branch}" has no commits on GitHub yet. Push main first.`,
       );
     }
+    // Fail fast, before uploading anything, if the remote branch moved.
+    const currentRef = await readRef(octokit, target, branch.name);
+    assertRefWritable(branch.name, currentRef, branch.pr?.headSha);
     const { blobs } = await readTree(octokit, target, head.treeSha);
     // Keep each existing file's mode (an executable stays executable).
     const modes = new Map(blobs.map((blob) => [blob.path, blob.mode]));
@@ -176,7 +190,10 @@ export const openPullRequest = async (
       tree: newTree.sha,
       parents: [head.sha],
     });
-    await setRef(octokit, target, branch.name, commit.sha, branch.pr?.headSha);
+    // Re-read right before writing: the branch may have moved meanwhile.
+    const latestRef = await readRef(octokit, target, branch.name);
+    assertRefWritable(branch.name, latestRef, branch.pr?.headSha);
+    await writeRef(octokit, target, branch.name, commit.sha, latestRef);
 
     const { data: open } = await octokit.rest.pulls.list({
       ...target,

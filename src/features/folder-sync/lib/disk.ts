@@ -131,6 +131,10 @@ const isNotFound = (error: unknown) =>
   error instanceof DOMException &&
   (error.name === "NotFoundError" || error.name === "TypeMismatchError");
 
+const isPermissionDenied = (error: unknown) =>
+  error instanceof DOMException &&
+  (error.name === "NotAllowedError" || error.name === "SecurityError");
+
 const parentDir = async (
   root: FileSystemDirectoryHandle,
   path: string,
@@ -212,7 +216,9 @@ export const deleteDisk = async (
       await dir.removeEntry(name);
     }
   } catch (error) {
-    if (!isNotFound(error)) throw error;
+    // Anything else (a folder that filled up again, one that is locked or
+    // in use) only means it stays; lost permission still has to surface.
+    if (isPermissionDenied(error)) throw error;
   }
 };
 

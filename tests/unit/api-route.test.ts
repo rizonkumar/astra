@@ -77,6 +77,30 @@ describe("handleRoute", () => {
       expect((await ok(post())).status).toBe(200);
     });
 
+    it("uses the first x-forwarded-host and ignores host case", async () => {
+      expect(
+        (
+          await ok(
+            post({
+              origin: "https://flint.test",
+              "x-forwarded-host": "Flint.test, proxy.internal",
+              host: "proxy.internal",
+            }),
+          )
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await ok(
+            post({
+              origin: "https://flint.test",
+              "x-forwarded-host": "evil.test, flint.test",
+            }),
+          )
+        ).status,
+      ).toBe(403);
+    });
+
     it("refuses cross-site and cross-origin requests", async () => {
       expect((await ok(post({ "sec-fetch-site": "cross-site" }))).status).toBe(
         403,

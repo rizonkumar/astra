@@ -76,7 +76,11 @@ export const readCapped = async (
     new Error(`The attached image "${name}" is too large to send.`);
   const declared = Number(response.headers.get("content-length"));
   if (declared > maxBytes) throw tooLarge();
-  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw tooLarge();
+    return bytes;
+  }
 
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

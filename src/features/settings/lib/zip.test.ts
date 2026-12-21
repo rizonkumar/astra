@@ -49,4 +49,16 @@ describe("createZip", () => {
     }));
     expect(() => createZip(entries)).toThrow(/Too many files/);
   });
+
+  it("refuses a path whose UTF-8 name overflows the 16-bit length field", () => {
+    expect(() =>
+      createZip([{ path: "a".repeat(0x10000), data: bytes("x") }]),
+    ).toThrow(/too long/);
+    expect(() =>
+      createZip([{ path: "é".repeat(0x8000), data: bytes("x") }]),
+    ).toThrow(/too long/);
+    expect(() =>
+      createZip([{ path: "a".repeat(0xffff), data: bytes("x") }]),
+    ).not.toThrow();
+  });
 });

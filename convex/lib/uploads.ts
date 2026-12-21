@@ -52,6 +52,10 @@ export const claimFileUpload = async (
   ]);
   if (existing) {
     if (existing.ownerId === ownerId && existing.projectId === projectId) {
+      // A composer upload reused as a file blob must not also back a message.
+      if (!existing.consumed) {
+        await ctx.db.patch(existing._id, { consumed: true });
+      }
       return;
     }
   } else if (

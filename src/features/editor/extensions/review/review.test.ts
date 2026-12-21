@@ -1,7 +1,9 @@
-import { EditorState } from "@codemirror/state";
+import { EditorState, type TransactionSpec } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 
 import {
+  keepHunk,
   refreshReview,
   review,
   reviewHunkCount,
@@ -59,5 +61,43 @@ describe("review hunks", () => {
     const state = setup(8_000, 4_000);
     const again = state.update({ effects: refreshReview.of(null) }).state;
     expect(reviewLineMarks(again)).toEqual(reviewLineMarks(state));
+  });
+
+  it("keeps the clicked hunk after refreshing a stale bar", () => {
+    const state = setup(8_000, 4_000);
+    const kept: number[] = [];
+    const handlers = {
+      current: {
+        keep: (id: number) => kept.push(id),
+        undone: () => {},
+        blocked: () => {},
+        summary: () => {},
+      },
+    };
+    let current = EditorState.create({
+      doc: state.doc.toString(),
+      extensions: review(handlers),
+    });
+    const source = {
+      before: lines(8_000).join("\n"),
+      final: state.doc.toString(),
+      keptIds: [],
+    };
+    current = current.update({ effects: setReview.of(source) }).state;
+    // Typing above the hunk makes the list stale; the bar index is still 0.
+    current = current.update({
+      changes: { from: 0, insert: "new first line\n" },
+    }).state;
+    const view = {
+      get state() {
+        return current;
+      },
+      dispatch: (spec: TransactionSpec) => {
+        current = current.update(spec).state;
+      },
+    } as unknown as EditorView;
+    expect(keepHunk(view, 0)).toBe(true);
+    expect(kept).toHaveLength(1);
+    expect(reviewHunkCount(current)).toBe(0);
   });
 });

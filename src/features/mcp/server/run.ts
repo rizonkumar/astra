@@ -18,6 +18,7 @@ import {
 } from "../lib/toolset";
 import {
   MCP_CALL_TIMEOUT_MS,
+  decryptHeaders,
   describeMcpError,
   listAllTools,
   withMcpClient,
@@ -32,6 +33,15 @@ export interface McpRunContext {
   messageId: Id<"messages">;
   runId: string;
 }
+
+/** The header values a server's requests carry, to keep out of error text. */
+const headerSecrets = (server: { encryptedHeaders?: string }) => {
+  try {
+    return Object.values(decryptHeaders(server.encryptedHeaders));
+  } catch {
+    return [];
+  }
+};
 
 /** What the model reads back from one call. */
 const MAX_OUTPUT_CHARS = 20_000;
@@ -130,7 +140,7 @@ export const loadMcpTools = async (
           controller,
         );
       } catch (error) {
-        const reason = describeMcpError(error);
+        const reason = describeMcpError(error, headerSecrets(server));
         const { paused } = await convex
           .mutation(api.mcp.recordCheckForServer, {
             internalKey: ctx.internalKey,
@@ -269,6 +279,7 @@ export const callMcpTool = async (
     text = `Error: invalid input for ${tool.name}. Send the arguments as a JSON object.`;
     failed = true;
   } else {
+    let secrets: string[] = [];
     try {
       const server = await convex.query(api.mcp.getForServer, {
         internalKey: ctx.internalKey,
@@ -280,6 +291,7 @@ export const callMcpTool = async (
           `The ${tool.serverName} MCP server is no longer connected.`,
         );
       }
+      secrets = headerSecrets(server);
       const result = await withMcpClient(server, (client) =>
         client.callTool({
           name: tool.tool,
@@ -292,7 +304,7 @@ export const callMcpTool = async (
       text = formatted.isError ? `Error: ${formatted.text}` : formatted.text;
     } catch (error) {
       failed = true;
-      text = `Error: ${describeMcpError(error)}`;
+      text = `Error: ${describeMcpError(error, secrets)}`;
     }
   }
 

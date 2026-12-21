@@ -12,6 +12,9 @@ describe("isSecretFile", () => {
     "keys/server.pem",
     "id_rsa",
     "cert.PFX",
+    "vault.kdbx",
+    "client.ovpn",
+    "putty.ppk",
     ".netrc",
   ])("flags %s", (path) => expect(isSecretFile(path)).toBe(true));
 
@@ -31,6 +34,18 @@ describe("isInNeverDeployedDir", () => {
     expect(isInNeverDeployedDir(".netlify/state.json")).toBe(true);
     expect(isInNeverDeployedDir("a/node_modules/x.js")).toBe(true);
     expect(isInNeverDeployedDir("img/.DS_Store")).toBe(true);
+  });
+  it("flags credential folders, whatever their case", () => {
+    for (const dir of [
+      ".ssh",
+      ".aws",
+      ".kube",
+      ".gnupg",
+      ".SSH",
+      "Node_Modules",
+    ]) {
+      expect(isInNeverDeployedDir(`${dir}/config`)).toBe(true);
+    }
   });
   it("lets build-looking folders through", () => {
     expect(isInNeverDeployedDir("assets/build/app.js")).toBe(false);

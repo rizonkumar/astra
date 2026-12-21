@@ -231,13 +231,19 @@ const undoChange = (state: EditorState, hunk: AgentHunk) => {
 };
 
 /**
- * Brings stale hunks up to date; true if they were stale. A click on a bar
- * drawn from stale hunks only refreshes, since its index may have moved.
+ * Brings stale hunks up to date. A click on a bar drawn from stale hunks
+ * names the hunk by index, which may have moved, so the clicked hunk is
+ * remembered by id and looked up again once refreshed; null if it is gone
+ * (the redrawn bars then show what is left).
  */
-const freshen = (view: EditorView) => {
-  if (!view.state.field(reviewField).stale) return false;
+const resolveHunk = (view: EditorView, index?: number) => {
+  const before = view.state.field(reviewField);
+  if (!before.stale) return hunkAt(view.state, index);
+  const clickedId = index === undefined ? undefined : before.hunks[index]?.id;
   view.dispatch({ effects: refreshReview.of(null) });
-  return true;
+  if (clickedId === undefined) return hunkAt(view.state, index);
+  const { hunks } = view.state.field(reviewField);
+  return hunks.find((hunk) => hunk.id === clickedId) ?? null;
 };
 
 const hunkAt = (state: EditorState, index?: number) => {
@@ -247,8 +253,7 @@ const hunkAt = (state: EditorState, index?: number) => {
 
 /** Undoes one hunk (the current one by default). */
 export const undoHunk = (view: EditorView, index?: number) => {
-  if (freshen(view) && index !== undefined) return true;
-  const hunk = hunkAt(view.state, index);
+  const hunk = resolveHunk(view, index);
   if (!hunk) return false;
   if (hunk.state === "edited") {
     handlersOf(view.state)?.blocked(EDITED_MESSAGE);
@@ -265,8 +270,7 @@ export const undoHunk = (view: EditorView, index?: number) => {
 
 /** Keeps one hunk (the current one by default). */
 export const keepHunk = (view: EditorView, index?: number) => {
-  if (freshen(view) && index !== undefined) return true;
-  const hunk = hunkAt(view.state, index);
+  const hunk = resolveHunk(view, index);
   const { source } = view.state.field(reviewField);
   if (!hunk || !source) return false;
   if (source.keptIds.includes(hunk.id)) return false;
@@ -285,7 +289,7 @@ export const keepHunk = (view: EditorView, index?: number) => {
  * edited since the run stay; returns how many were undone.
  */
 export const undoAllHunks = (view: EditorView) => {
-  freshen(view);
+  resolveHunk(view);
   const { hunks } = view.state.field(reviewField);
   const pending = hunks.filter((hunk) => hunk.state === "pending");
   if (pending.length > 0) {
@@ -300,7 +304,7 @@ export const undoAllHunks = (view: EditorView) => {
 
 /** Moves the cursor to the next (1) or previous (-1) hunk, wrapping. */
 export const gotoHunk = (view: EditorView, direction: 1 | -1) => {
-  freshen(view);
+  resolveHunk(view);
   const { hunks } = view.state.field(reviewField);
   if (hunks.length === 0) return false;
   const line = view.state.doc.lineAt(view.state.selection.main.head).number - 1;

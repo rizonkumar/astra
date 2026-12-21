@@ -346,9 +346,11 @@ export class FolderSyncEngine {
   }
 
   /** Resolves a conflict by keeping one side. */
-  resolve(path: string, keep: "flint" | "disk") {
-    if (!this.conflicts.has(path)) return;
-    void this.enqueue(async () => {
+  resolve(path: string, keep: "flint" | "disk"): Promise<void> {
+    return this.enqueue(async () => {
+      // Re-checked once the task runs: an earlier resolve (or a sync) may
+      // have settled this conflict while it waited in the queue.
+      if (!this.conflicts.has(path)) return;
       const record = this.record;
       if (!record) return;
       const root = record.handle;
@@ -605,19 +607,18 @@ export class FolderSyncEngine {
     type Entry = { path: string } & (
       { content: string } | { storageId: Id<"_storage"> }
     );
-    const entries: { entry: Entry; key: string; disk: DiskFile }[] = [];
+    type Prepared = { entry: Entry; key: string; disk: DiskFile };
 
-    for (const disk of files) {
+    const prepare = async (disk: DiskFile): Promise<Prepared> => {
       const bytes = new Uint8Array(await disk.file.arrayBuffer());
       // Text over the inline limit comes back as null: kept as a binary.
       const text = decodeText(bytes);
       if (text !== null) {
-        entries.push({
+        return {
           entry: { path: disk.path, content: text },
           key: textKey(text),
           disk,
-        });
-        continue;
+        };
       }
       const uploadUrl = await this.convex.mutation(
         api.files.generateUploadUrl,
@@ -636,44 +637,45 @@ export class FolderSyncEngine {
       const { storageId } = (await response.json()) as {
         storageId: Id<"_storage">;
       };
-      entries.push({
+      return {
         entry: { path: disk.path, storageId },
         key: blobKey(storageId),
         disk,
-      });
-    }
+      };
+    };
 
     const work = [
-      ...entries.map((item) => ({ type: "write" as const, item })),
+      ...files.map((disk) => ({ type: "write" as const, disk })),
       ...deletes.map((path) => ({ type: "delete" as const, path })),
     ];
     for (let start = 0; start < work.length; start += FILES_PER_BATCH) {
       const batch = work.slice(start, start + FILES_PER_BATCH);
+      // Binaries are uploaded one batch at a time, so a failed commit leaves
+      // at most one batch of unreferenced uploads behind.
+      const prepared = await Promise.all(
+        batch.flatMap((job) =>
+          job.type === "write" ? [prepare(job.disk)] : [],
+        ),
+      );
       await this.convex.mutation(api.localImport.syncFromDisk, {
         projectId: this.projectId,
-        entries: batch.flatMap((job) =>
-          job.type === "write" ? [job.item.entry] : [],
-        ),
+        entries: prepared.map((item) => item.entry),
         deletes: batch.flatMap((job) =>
           job.type === "delete" ? [job.path] : [],
         ),
       });
+      for (const { entry, key, disk } of prepared) {
+        this.stale.set(entry.path, this.flint.get(entry.path)?.key ?? MISSING);
+        snapshot[entry.path] = {
+          flint: key,
+          mtime: disk.mtime,
+          size: disk.size,
+        };
+      }
       for (const job of batch) {
-        if (job.type === "write") {
-          const { entry, key, disk } = job.item;
-          this.stale.set(
-            entry.path,
-            this.flint.get(entry.path)?.key ?? MISSING,
-          );
-          snapshot[entry.path] = {
-            flint: key,
-            mtime: disk.mtime,
-            size: disk.size,
-          };
-        } else {
-          this.stale.set(job.path, this.flint.get(job.path)?.key ?? MISSING);
-          delete snapshot[job.path];
-        }
+        if (job.type !== "delete") continue;
+        this.stale.set(job.path, this.flint.get(job.path)?.key ?? MISSING);
+        delete snapshot[job.path];
       }
     }
   }

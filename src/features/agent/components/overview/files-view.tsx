@@ -55,6 +55,16 @@ export const FolderEntries = ({
       />
     );
   }
+  if (entries.length === 0) {
+    return (
+      <p
+        className="text-faint-foreground py-1.5 text-[13px]"
+        style={{ paddingLeft: TREE_ROW_PADDING + depth * TREE_INDENT }}
+      >
+        {depth === 0 ? "No files yet" : "Empty folder"}
+      </p>
+    );
+  }
   return (
     <ul aria-label={depth === 0 ? "Project files" : undefined}>
       {entries.map((entry) => (

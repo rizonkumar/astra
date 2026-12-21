@@ -225,7 +225,7 @@ export const readTools = {
       // A wrong folder with an unambiguous name reads the right file.
       const files = await Promise.all(
         asked.map(async (f) => {
-          if (!!isMissingPathMessage(f.error)) return f;
+          if (!isMissingPathMessage(f.error)) return f;
           const meant = await onlyFileNamed(ctx, f.path);
           if (!meant || paths.includes(meant)) return f;
           const [found] = await convex.query(api.system.readFiles, {

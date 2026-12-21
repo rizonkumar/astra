@@ -94,6 +94,10 @@ const INITIAL_STATE: PreviewState = {
 
 /** Unquoted characters that need a real shell (pipes, redirects, `$VAR`, …). */
 const SHELL_META = new Set(["|", ";", "<", ">", "(", ")", "$", "`", "&"]);
+/** Characters a backslash escapes inside double quotes. */
+const DOUBLE_QUOTE_ESCAPABLE = new Set(['"', "\\", "$", "`"]);
+/** Characters a shell still expands inside double quotes. */
+const DOUBLE_QUOTE_EXPANDS = new Set(["$", "`"]);
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** Splits on `&&` outside quotes and tokenizes each part like a shell. */
@@ -131,10 +135,13 @@ const tokenize = (command: string) => {
       else if (
         char === "\\" &&
         quote === '"' &&
-        (command[index + 1] === '"' || command[index + 1] === "\\")
+        DOUBLE_QUOTE_ESCAPABLE.has(command[index + 1])
       ) {
         token += command[++index];
-      } else token += char;
+      } else {
+        if (quote === '"' && DOUBLE_QUOTE_EXPANDS.has(char)) needsShell = true;
+        token += char;
+      }
       continue;
     }
     if (char === "&" && command[index + 1] === "&") {
@@ -155,6 +162,8 @@ const tokenize = (command: string) => {
       inToken = true;
     }
   }
+  // An unclosed quote is a shell syntax error; let the shell report it.
+  if (quote) needsShell = true;
   endSegment(command.length);
   return segments;
 };
@@ -467,6 +476,12 @@ export class PreviewRuntime implements TerminalSource {
     this.lastCommand = [command, ...args].join(" ");
     this.writeOutput(`\n$ ${this.lastCommand}\n`);
     const process = await container.spawn(command, args);
+    // A reset while spawning was in flight already killed everything it knew
+    // about; this process is new, so stop it here.
+    if (run !== this.run) {
+      this.killQuietly(process);
+      return process;
+    }
     this.trackProcess(process);
     process.output
       .pipeTo(
@@ -478,6 +493,14 @@ export class PreviewRuntime implements TerminalSource {
       )
       .catch(() => undefined);
     return process;
+  }
+
+  private killQuietly(process: WebContainerProcess) {
+    try {
+      process.kill();
+    } catch {
+      // Already exited.
+    }
   }
 
   /** Keeps `process` killable on reset, and forgets it once it exits. */
@@ -516,6 +539,13 @@ export class PreviewRuntime implements TerminalSource {
       this.setState({ agentCommand: command });
       this.writeOutput(`\n\u001b[2m[agent]\u001b[22m $ ${command}\n`);
       const process = await container.spawn("jsh", ["-c", command]);
+      if (run !== this.run) {
+        this.killQuietly(process);
+        return {
+          exitCode: EXIT_NOT_RUNNABLE,
+          output: "The browser container was reset.",
+        };
+      }
       this.trackProcess(process);
       timer = setTimeout(() => {
         timedOut = true;

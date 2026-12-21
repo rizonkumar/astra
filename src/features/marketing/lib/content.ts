@@ -7,7 +7,7 @@ import {
 
 export const REPO_URL = "https://github.com/rizonkumar/astra";
 export const AUTHOR_NAME = "Rizon Kumar Rahi";
-export const AUTHOR_URL = "http://rizonkumarrahi.in/";
+export const AUTHOR_URL = "https://rizonkumarrahi.in/";
 export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
 /** The one command the self-host chapter offers to copy. */

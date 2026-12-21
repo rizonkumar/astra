@@ -280,7 +280,7 @@ export const executeToolCall = async (
     if (ctx.mode === "plan") {
       return `Error: "${call.toolName}" is not available in Plan mode, which is read-only. Put the change in your plan with ${PROPOSE_PLAN_TOOL}; the user builds it in Agent mode.`;
     }
-    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getAgentTools(ctx.mode)).join(", ")}.\n${TOOL_ERROR_NOTE}`;
+    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getToolDefinitions(ctx.mode, { onBranch: !!ctx.branchId })).join(", ")}.\n${TOOL_ERROR_NOTE}`;
   }
 
   const parsed = parseToolInput(

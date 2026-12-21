@@ -38,6 +38,9 @@ export const useMessageQueue = ({
   }
 
   const dispatching = useRef(false);
+  // Bumped when a send settles, so a queue that was blocked by it (a message
+  // queued on another thread meanwhile) gets another turn to dispatch.
+  const [settled, setSettled] = useState(0);
   const latestThread = useRef(threadId);
   useEffect(() => {
     latestThread.current = threadId;
@@ -58,8 +61,9 @@ export const useMessageQueue = ({
       })
       .finally(() => {
         dispatching.current = false;
+        setSettled((count) => count + 1);
       });
-  }, [running, queue, onSubmit, threadId]);
+  }, [running, queue, onSubmit, threadId, settled]);
 
   const enqueue = useCallback((submission: ComposerSubmission) => {
     setQueue((current) => [...current, { id: ++queuedCount, submission }]);

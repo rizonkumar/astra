@@ -4,7 +4,7 @@ import { CodeIcon, PlayIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { handleTablistKeyDown } from "./tab-keys";
+import { handleTablistKeyDown } from "@/lib/tablist";
 import { useWorkspaceStore, type MainView } from "./use-workspace-store";
 
 const VIEWS: { value: MainView; label: string; icon: typeof CodeIcon }[] = [

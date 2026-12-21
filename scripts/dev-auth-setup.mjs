@@ -91,9 +91,10 @@ const isWindows = process.platform === "win32";
 
 /**
  * On Windows the command runs through cmd.exe (`shell: true`), which splits
- * unquoted arguments at `;` and `=` (a data: URI has both), so quote them.
+ * unquoted arguments at `;` and `=` (a data: URI has both), so quote them;
+ * cmd.exe takes a doubled quote inside quotes as a literal one.
  */
-const shellArg = (arg) => (isWindows ? `"${arg.replace(/"/g, '\\"')}"` : arg);
+const shellArg = (arg) => (isWindows ? `"${arg.replace(/"/g, '""')}"` : arg);
 
 const convexEnv = (args, deployment) => {
   const result = spawnSync(npx, ["convex", "env", ...args.map(shellArg)], {

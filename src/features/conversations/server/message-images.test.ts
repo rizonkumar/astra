@@ -24,4 +24,17 @@ describe("readCapped", () => {
       "too large",
     );
   });
+
+  it("caps a response that has no stream body", async () => {
+    const noBody = (bytes: number) =>
+      ({
+        headers: new Headers(),
+        body: null,
+        arrayBuffer: async () => new ArrayBuffer(bytes),
+      }) as unknown as Response;
+    await expect(readCapped(noBody(500), 100, "a.png")).rejects.toThrow(
+      "too large",
+    );
+    expect((await readCapped(noBody(10), 100, "a.png")).byteLength).toBe(10);
+  });
 });

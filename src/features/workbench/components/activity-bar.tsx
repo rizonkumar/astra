@@ -21,7 +21,7 @@ import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
-import { tablistKeyDown } from "../lib/tablist";
+import { tablistKeyDown } from "@/lib/tablist";
 import { CommandKbd } from "./keybinding-kbd";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 

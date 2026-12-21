@@ -19,6 +19,7 @@ import {
 } from "../../lib/file-limits";
 import { ALWAYS_IGNORED, MAX_VISITED } from "../../lib/local-folder/scan";
 import { getMutationErrorMessage } from "./errors";
+import { validateName } from "./validate-name";
 
 const SNIFF_BYTES = 8_000;
 
@@ -178,6 +179,11 @@ export const useUpload = (projectId: Id<"projects">) => {
       const uploadOne = async ({ segments, file }: PendingUpload) => {
         if (file.size > MAX_FILE_BYTES) {
           throw new Error(`${file.name} is larger than 20 MB`);
+        }
+        // Check every path segment before creating any folder or file.
+        for (const segment of segments) {
+          const problem = validateName(segment, []);
+          if (problem) throw new Error(`Can't upload ${file.name}: ${problem}`);
         }
         const folderId = await ensureFolder(segments.slice(0, -1));
         const name = segments[segments.length - 1];

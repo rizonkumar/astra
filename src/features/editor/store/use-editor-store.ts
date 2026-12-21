@@ -205,6 +205,64 @@ const isLegacy = (value: unknown): value is LegacyTabState =>
   !("groups" in value) &&
   "openTabs" in value;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const idList = (value: unknown): FileId[] =>
+  Array.isArray(value)
+    ? value.filter((id): id is FileId => typeof id === "string")
+    : [];
+
+const idOrNull = (value: unknown): FileId | null =>
+  typeof value === "string" ? (value as FileId) : null;
+
+/** A group from storage with every field coerced to its type. */
+const toGroup = (value: unknown): EditorGroup | null => {
+  if (!isRecord(value) || !Array.isArray(value.openTabs)) return null;
+  return {
+    openTabs: idList(value.openTabs),
+    activeTabId: idOrNull(value.activeTabId),
+    previewTabId: idOrNull(value.previewTabId),
+    pinnedTabs: idList(value.pinnedTabs),
+  };
+};
+
+/** One project's tabs from storage, or null when it is unusable. */
+const toTabState = (value: unknown): TabState | null => {
+  if (!isRecord(value)) return null;
+  if (isLegacy(value)) {
+    const group = toGroup({ ...value, pinnedTabs: [] });
+    return group && derive([group], 0);
+  }
+  if (!Array.isArray(value.groups)) return null;
+  const groups = value.groups.slice(0, 2).map(toGroup);
+  if (groups.length === 0 || groups.some((group) => group === null)) {
+    return null;
+  }
+  return derive(groups as EditorGroup[], value.activeGroup === 1 ? 1 : 0);
+};
+
+/** A project-keyed record of values, keeping only the entries that convert. */
+const keepValid = <T>(value: unknown, convert: (item: unknown) => T | null) =>
+  Object.fromEntries(
+    Object.entries(isRecord(value) ? value : {}).flatMap(([key, item]) => {
+      const converted = convert(item);
+      return converted === null ? [] : [[key, converted]];
+    }),
+  );
+
+/** Upgrades and sanitizes what localStorage held, dropping unusable entries. */
+export const migratePersisted = (persisted: unknown) => {
+  const state = isRecord(persisted) ? persisted : {};
+  const history = (item: unknown) =>
+    Array.isArray(item) ? idList(item) : null;
+  return {
+    tabs: keepValid(state.tabs, toTabState),
+    recentFiles: keepValid(state.recentFiles, history),
+    closedTabs: keepValid(state.closedTabs, history),
+  };
+};
+
 export const useEditorStore = create<EditorStore>()(
   persist(
     (set, get) => {
@@ -343,6 +401,7 @@ export const useEditorStore = create<EditorStore>()(
 
         closeOtherTabs: (projectId, fileId, options) => {
           const current = targetGroup(projectId, options);
+          if (!current.openTabs.includes(fileId)) return;
           const keep = (id: FileId) =>
             id === fileId || current.pinnedTabs.includes(id);
           updateGroup(
@@ -504,29 +563,7 @@ export const useEditorStore = create<EditorStore>()(
         recentFiles,
         closedTabs,
       }),
-      migrate: (persisted) => {
-        if (!persisted || typeof persisted !== "object") {
-          return { tabs: {}, recentFiles: {}, closedTabs: {} };
-        }
-        const state = persisted as {
-          tabs?: Record<ProjectId, unknown>;
-          recentFiles?: Record<ProjectId, FileId[]>;
-          closedTabs?: Record<ProjectId, FileId[]>;
-        };
-        const tabs = Object.fromEntries(
-          Object.entries(state.tabs ?? {}).map(([projectId, value]) => [
-            projectId,
-            isLegacy(value)
-              ? derive([{ ...value, pinnedTabs: [] }], 0)
-              : (value as TabState),
-          ]),
-        );
-        return {
-          tabs,
-          recentFiles: state.recentFiles ?? {},
-          closedTabs: state.closedTabs ?? {},
-        };
-      },
+      migrate: (persisted) => migratePersisted(persisted),
       skipHydration: true,
     },
   ),

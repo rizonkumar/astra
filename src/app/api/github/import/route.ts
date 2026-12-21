@@ -72,12 +72,15 @@ export const POST = handleRoute("github/import", async (request: Request) => {
     });
   } catch (error) {
     // Don't leave a project stuck "importing" that nothing is importing.
-    await convex.mutation(api.github.setImportStatus, {
-      internalKey,
-      projectId,
-      status: "failed",
-      error: "Couldn't start the import. Try again.",
-    });
+    // A failure here must not hide the original error.
+    await convex
+      .mutation(api.github.setImportStatus, {
+        internalKey,
+        projectId,
+        status: "failed",
+        error: "Couldn't start the import. Try again.",
+      })
+      .catch(() => {});
     throw error;
   }
 

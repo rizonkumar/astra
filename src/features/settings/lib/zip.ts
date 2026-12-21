@@ -34,6 +34,7 @@ const VERSION_NEEDED = 20;
 const UTF8_NAME_FLAG = 0x0800;
 const MAX_ENTRIES = 0xffff;
 const MAX_UINT32 = 0xffffffff;
+const MAX_UINT16 = 0xffff;
 
 /**
  * Whether `path` is a safe relative archive path: no empty, `.` or `..`
@@ -61,6 +62,11 @@ export const createZip = (entries: ZipEntry[]): Blob => {
       throw new Error(`Unsafe path in zip: ${entry.path}`);
     }
     const name = encoder.encode(entry.path);
+    if (name.length > MAX_UINT16) {
+      throw new Error(
+        `Path is too long for a zip: ${entry.path.slice(0, 80)}…`,
+      );
+    }
     const crc = crc32(entry.data);
     const size = entry.data.length;
 

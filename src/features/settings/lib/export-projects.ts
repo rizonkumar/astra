@@ -74,10 +74,12 @@ export const exportAllProjects = async (
   const taken = new Set<string>();
   const entries: ZipEntry[] = [];
   let skipped = 0;
+  let renamed = 0;
 
   for (const [index, project] of projects.entries()) {
     onProgress?.(index, projects.length);
     const root = folderName(project.name, taken);
+    if (root !== safeSegment(project.name, "project")) renamed++;
     const files = await convex.query(api.files.getFiles, {
       projectId: project._id,
     });
@@ -85,7 +87,10 @@ export const exportAllProjects = async (
     const usedPaths = new Set<string>();
     for (const file of files) {
       if (file.type !== "file") continue;
-      const path = `${root}/${uniquePath(pathOf(file, byId), usedPaths)}`;
+      const natural = pathOf(file, byId);
+      const unique = uniquePath(natural, usedPaths);
+      if (unique !== natural) renamed++;
+      const path = `${root}/${unique}`;
       if (file.storageId) {
         try {
           const url = await convex.query(api.files.getFileUrl, {
@@ -109,5 +114,10 @@ export const exportAllProjects = async (
     }
   }
   onProgress?.(projects.length, projects.length);
-  return { blob: createZip(entries), projects: projects.length, skipped };
+  return {
+    blob: createZip(entries),
+    projects: projects.length,
+    skipped,
+    renamed,
+  };
 };

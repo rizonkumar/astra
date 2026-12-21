@@ -13,6 +13,19 @@ describe("hasNestedRepetition", () => {
     "((ab)+c)+",
     "(a{2,})+",
     "(a|b+)*",
+    "(a|a)+$",
+    "(a|aa)+$",
+    "([a-z]|[a-z0-9])+$",
+    "(?:a|ab)*c",
+    "((a|b|a))+",
+    "(a|)+",
+    ".*.*.*.*.*x",
+    ".*?.*?.*?x",
+    "\\w+\\d*\\w+x",
+    "(a+)\\1+",
+    "(a+)+\\1",
+    "(?<n>a+)\\k<n>+",
+    "(a|b)+\\1",
   ])("flags %s", (pattern) => {
     expect(hasNestedRepetition(pattern)).toBe(true);
   });
@@ -27,6 +40,14 @@ describe("hasNestedRepetition", () => {
     "\\(a+\\)+",
     "(a+)?b",
     "(a+)b*",
+    "a+b+c+",
+    ".*foo.*",
+    "(foo|bar)?baz",
+    "(foo|bar){1,3}",
+    "(\\d{3})-\\1",
+    "(a+)\\1",
+    "(?=a+)b",
+    "^\\s*import\\s+.*from",
   ])("allows %s", (pattern) => {
     expect(hasNestedRepetition(pattern)).toBe(false);
   });

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import type { ConvexReactClient } from "convex/react";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { isSafePath } from "./disk";
-import { toFlintMap } from "./engine";
+import { FolderSyncEngine, toFlintMap } from "./engine";
 import { textKey } from "./hash";
 
 const doc = (
@@ -78,5 +79,36 @@ describe("isSafePath", () => {
     for (const path of ["", "a//b", "./a", "a/../b", "..", "a\\b", "a\0b"]) {
       expect(isSafePath(path)).toBe(false);
     }
+  });
+});
+
+describe("FolderSyncEngine.resolve", () => {
+  it("settles a conflict once when resolved twice from opposite sides", async () => {
+    const engine = new FolderSyncEngine("p" as never, {} as ConvexReactClient);
+    const internals = engine as unknown as {
+      record: unknown;
+      conflicts: Map<string, unknown>;
+      flint: Map<string, unknown>;
+      pushFile: (...args: unknown[]) => Promise<void>;
+      pullFiles: (...args: unknown[]) => Promise<void>;
+      save: () => Promise<void>;
+    };
+    internals.record = { handle: {}, snapshot: {} };
+    internals.conflicts.set("a.ts", { path: "a.ts", reason: "both-changed" });
+    internals.flint.set("a.ts", { key: "k" });
+    const push = vi.fn().mockResolvedValue(undefined);
+    const pull = vi.fn().mockResolvedValue(undefined);
+    internals.pushFile = push;
+    internals.pullFiles = pull;
+    internals.save = vi.fn().mockResolvedValue(undefined);
+
+    await Promise.all([
+      engine.resolve("a.ts", "flint"),
+      engine.resolve("a.ts", "disk"),
+    ]);
+
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(pull).not.toHaveBeenCalled();
+    expect(internals.conflicts.size).toBe(0);
   });
 });

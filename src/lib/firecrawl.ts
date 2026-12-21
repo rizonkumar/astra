@@ -48,18 +48,20 @@ export const extractUrls = (text: string, max = 3) => {
 };
 
 /** Rejects as soon as `signal` aborts, so a closed request stops waiting. */
-const abortable = <T>(promise: Promise<T>, signal?: AbortSignal) =>
-  signal
-    ? Promise.race([
-        promise,
-        new Promise<never>((_, reject) => {
-          if (signal.aborted) reject(signal.reason);
-          signal.addEventListener("abort", () => reject(signal.reason), {
-            once: true,
-          });
-        }),
-      ])
-    : promise;
+const abortable = async <T>(promise: Promise<T>, signal?: AbortSignal) => {
+  if (!signal) return promise;
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([promise, aborted]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+};
 
 /**
  * Scrapes each URL to markdown. Returns only successful scrapes; returns an
@@ -85,7 +87,7 @@ export const scrapeUrls = async (
       } catch (error) {
         // Never log the API key: only the host and the message.
         console.warn(
-          `[firecrawl] scrape of ${new URL(url).host} failed:`,
+          `[firecrawl] scrape of ${URL.canParse(url) ? new URL(url).host : "an invalid URL"} failed:`,
           error instanceof Error ? error.message : String(error),
         );
         return null;

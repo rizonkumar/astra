@@ -132,4 +132,40 @@ describe("persisted state migration", () => {
     ) as { tabs: Record<string, { groups: unknown[] }> };
     expect(result.tabs[project].groups).toHaveLength(1);
   });
+
+  it("drops nested entries of the wrong shape and coerces the rest", () => {
+    const result = migrate(
+      {
+        tabs: {
+          bad1: "nope",
+          bad2: { groups: "x" },
+          bad3: { groups: [null] },
+          [project]: {
+            groups: [{ openTabs: [a, 5], activeTabId: 7 }],
+            activeGroup: 0,
+          },
+        },
+        recentFiles: { [project]: [a, 3], other: "x" },
+        closedTabs: [],
+      },
+      1,
+    ) as {
+      tabs: Record<string, { openTabs: string[]; activeTabId: unknown }>;
+      recentFiles: Record<string, string[]>;
+      closedTabs: object;
+    };
+    expect(Object.keys(result.tabs)).toEqual([project]);
+    expect(result.tabs[project].openTabs).toEqual([a]);
+    expect(result.tabs[project].activeTabId).toBeNull();
+    expect(result.recentFiles).toEqual({ [project]: [a] });
+    expect(result.closedTabs).toEqual({});
+  });
+});
+
+describe("closeOtherTabs", () => {
+  it("does nothing for a file that is not open", () => {
+    const before = tabs();
+    state().closeOtherTabs(project, file("zzz"));
+    expect(tabs()).toBe(before);
+  });
 });

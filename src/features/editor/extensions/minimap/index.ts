@@ -433,6 +433,7 @@ class Minimap implements PluginValue {
   private inkCache: {
     palette: (Rgba | undefined)[];
     size: number;
+    isDark: boolean;
     alphaOf: number[];
     packed: number[];
   } | null = null;
@@ -444,7 +445,12 @@ class Minimap implements PluginValue {
   private inkTables() {
     const { palette } = this;
     const cache = this.inkCache;
-    if (cache && cache.palette === palette && cache.size === palette.length) {
+    if (
+      cache &&
+      cache.palette === palette &&
+      cache.size === palette.length &&
+      cache.isDark === this.isDark
+    ) {
       return cache;
     }
     const ink = this.isDark ? INK.dark : INK.light;
@@ -454,7 +460,13 @@ class Minimap implements PluginValue {
     const packed = palette.map((color, index) =>
       color ? packPixel(color[0], color[1], color[2], alphaOf[index]) : 0,
     );
-    this.inkCache = { palette, size: palette.length, alphaOf, packed };
+    this.inkCache = {
+      palette,
+      size: palette.length,
+      isDark: this.isDark,
+      alphaOf,
+      packed,
+    };
     return this.inkCache;
   }
 

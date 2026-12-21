@@ -136,7 +136,7 @@ const BackgroundTasks = ({
     );
   }
   return (
-    <Section title="Background tasks" count={tasks?.length ?? 0}>
+    <Section title="Background tasks" count={tasks?.length}>
       {tasksBody}
     </Section>
   );
@@ -186,8 +186,8 @@ const ContextUsed = ({
         kind: "File",
         path: path as string | null,
       })),
-      ...images.map((image) => ({
-        key: `image:${image.storageId}`,
+      ...images.map((image, index) => ({
+        key: `image:${index}:${image.storageId}`,
         label: image.name,
         kind: "Image",
         path: null,
@@ -229,7 +229,10 @@ const ContextUsed = ({
     );
   }
   return (
-    <Section title="Context used" count={items.length}>
+    <Section
+      title="Context used"
+      count={rules === undefined ? undefined : items.length}
+    >
       {contextBody}
     </Section>
   );

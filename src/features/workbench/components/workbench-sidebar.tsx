@@ -14,7 +14,7 @@ import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
-import { tablistKeyDown } from "../lib/tablist";
+import { tablistKeyDown } from "@/lib/tablist";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 
 const PanelSkeleton = () => <ListSkeleton rows={5} className="px-4 py-2" />;

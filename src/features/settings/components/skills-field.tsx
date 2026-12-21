@@ -188,6 +188,29 @@ export const SkillsField = () => {
     id: Id<"userSkills">;
     name: string;
   } | null>(null);
+  // Separate from `deleting` so the name stays through the exit animation.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const ask = (skill: { id: Id<"userSkills">; name: string }) => {
+    setDeleting(skill);
+    setConfirmOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    const { id, name } = deleting;
+    setRemoving(true);
+    try {
+      await remove({ id });
+      toast.success(`/${name} deleted`);
+      setConfirmOpen(false);
+    } catch {
+      toast.error("Couldn't delete the skill");
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   if (skills === undefined) {
     return (
@@ -245,9 +268,7 @@ export const SkillsField = () => {
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`Delete /${skill.name}`}
-                  onClick={() =>
-                    setDeleting({ id: skill._id, name: skill.name })
-                  }
+                  onClick={() => ask({ id: skill._id, name: skill.name })}
                 >
                   <Trash2Icon />
                 </Button>
@@ -273,9 +294,9 @@ export const SkillsField = () => {
         </div>
       )}
       <AlertDialog
-        open={deleting !== null}
+        open={confirmOpen}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null);
+          if (!removing) setConfirmOpen(open);
         }}
       >
         <AlertDialogContent className="sm:max-w-md">
@@ -287,18 +308,16 @@ export const SkillsField = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => {
-                if (!deleting) return;
-                const { id, name } = deleting;
-                remove({ id }).then(
-                  () => toast.success(`/${name} deleted`),
-                  () => toast.error("Couldn't delete the skill"),
-                );
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
               }}
             >
+              {removing && <Spinner className="size-3.5" />}
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

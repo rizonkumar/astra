@@ -71,6 +71,10 @@ createServer(async (req, res) => {
     res.writeHead(400).end();
     return;
   }
+  if (path.includes("\\0")) {
+    res.writeHead(400).end();
+    return;
+  }
   if (path !== root && !path.startsWith(root + sep)) {
     res.writeHead(403).end();
     return;

@@ -283,12 +283,25 @@ const pull = async (
       })
     : { fetch: [], deleted: [], warning: undefined };
 
+  const batches = batchBlobs(plan.fetch);
+
   if (operation.replace) {
+    // Clearing can't be undone and the file batches below run as separate
+    // steps, so a blob that can't be read must fail the pull before anything
+    // is cleared, not after the project is already empty. Each blob is
+    // downloaded once here and discarded; the batches below download it
+    // again, so a replacing pull costs twice the transfer.
+    for (const [index, batch] of batches.entries()) {
+      await step.run(`verify-files-${index + 1}-of-${batches.length}`, () =>
+        Promise.all(
+          batch.map(({ sha }) => github(() => readBlob(octokit, target, sha))),
+        ).then(() => undefined),
+      );
+    }
     await clearAll(job, "files");
     await clearAll(job, "baseline");
   }
 
-  const batches = batchBlobs(plan.fetch);
   for (const [index, batch] of batches.entries()) {
     await step.run(`pull-files-${index + 1}-of-${batches.length}`, async () => {
       const entries = await Promise.all(

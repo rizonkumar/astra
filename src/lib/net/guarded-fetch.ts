@@ -20,27 +20,40 @@ const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
  * changes between a pre-check and the request (rebinding) can't reach a
  * private address.
  */
-const guardedLookup: typeof lookup = ((
+export const guardedLookup: typeof lookup = ((
   hostname: string,
   options: unknown,
   callback: (...args: unknown[]) => void,
 ) => {
-  lookup(hostname, { all: true }, (error, addresses) => {
-    if (error) return callback(error);
-    if (
-      addresses.length === 0 ||
-      addresses.some((a) => isPrivateAddress(a.address))
-    ) {
-      return callback(
-        Object.assign(new Error("Refusing to connect to a private address"), {
-          code: "EPRIVATE",
-        }),
-      );
-    }
-    const wanted = (options as { all?: boolean } | undefined)?.all;
-    if (wanted) return callback(null, addresses);
-    return callback(null, addresses[0].address, addresses[0].family);
-  });
+  // Resolve with the caller's address family (a number or `{ family }`), so
+  // the socket never gets an address of a family it didn't ask for.
+  const requested =
+    typeof options === "number"
+      ? options
+      : (options as { family?: number | string } | undefined)?.family;
+  const FAMILY_NAMES: Record<string, number> = { IPv4: 4, IPv6: 6 };
+  const family =
+    typeof requested === "string" ? FAMILY_NAMES[requested] : requested;
+  lookup(
+    hostname,
+    family === 4 || family === 6 ? { all: true, family } : { all: true },
+    (error, addresses) => {
+      if (error) return callback(error);
+      if (
+        addresses.length === 0 ||
+        addresses.some((a) => isPrivateAddress(a.address))
+      ) {
+        return callback(
+          Object.assign(new Error("Refusing to connect to a private address"), {
+            code: "EPRIVATE",
+          }),
+        );
+      }
+      const wanted = (options as { all?: boolean } | undefined)?.all;
+      if (wanted) return callback(null, addresses);
+      return callback(null, addresses[0].address, addresses[0].family);
+    },
+  );
 }) as typeof lookup;
 
 const toBuffer = async (body: BodyInit | null | undefined) => {
@@ -73,7 +86,8 @@ export const guardedFetch: typeof fetch = async (input, init) => {
   const method = init?.method ?? source?.method ?? "GET";
   const headers = new Headers(init?.headers ?? source?.headers);
   const body = await toBuffer(
-    init?.body ?? (source ? await source.text() : undefined),
+    init?.body ??
+      (source?.body ? new Uint8Array(await source.arrayBuffer()) : undefined),
   );
   const signal = init?.signal ?? source?.signal ?? undefined;
   if (body && !headers.has("content-length")) {

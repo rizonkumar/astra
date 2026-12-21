@@ -104,11 +104,16 @@ const assertSameOrigin = (request: Request) => {
   }
   const origin = request.headers.get("origin");
   if (!origin) return;
-  const host =
-    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  // A proxy chain may append hosts ("a.com, b.com"); the first is the client's.
+  const host = (
+    request.headers.get("x-forwarded-host")?.split(",")[0] ??
+    request.headers.get("host")
+  )
+    ?.trim()
+    .toLowerCase();
   let originHost: string | null = null;
   try {
-    originHost = new URL(origin).host;
+    originHost = new URL(origin).host.toLowerCase();
   } catch {
     // Treated as a mismatch below.
   }

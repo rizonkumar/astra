@@ -88,3 +88,39 @@ describe("getToolDefinitions", () => {
     expect(names).toContain("readFiles");
   });
 });
+
+describe("readFiles fallback", () => {
+  it("does not scan the project for a file that exists", async () => {
+    query.mockResolvedValue([{ path: "src/a.ts", content: "hi" }]);
+    const output = await executeToolCall(
+      { toolName: "readFiles", input: { paths: ["src/a.ts"] } },
+      ctx,
+    );
+    expect(output).toContain("hi");
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the one file with that name when the folder is wrong", async () => {
+    query.mockImplementation(async (_ref, args: { paths?: string[] }) => {
+      if (args.paths?.[0] === "wrong/a.ts") {
+        return [{ path: "wrong/a.ts", error: '"wrong/a.ts" does not exist' }];
+      }
+      if (args.paths?.[0] === "src/a.ts") {
+        return [{ path: "src/a.ts", content: "found it" }];
+      }
+      return {
+        entries: [
+          { _id: "d1", name: "src", type: "folder" },
+          { _id: "f1", name: "a.ts", type: "file", parentId: "d1" },
+        ],
+        isDone: true,
+        continueCursor: "",
+      };
+    });
+    const output = await executeToolCall(
+      { toolName: "readFiles", input: { paths: ["wrong/a.ts"] } },
+      ctx,
+    );
+    expect(output).toContain("found it");
+  });
+});

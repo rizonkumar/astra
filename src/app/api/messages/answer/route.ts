@@ -33,12 +33,16 @@ export const POST = handleRoute("messages/answer", async (request: Request) => {
     body.messageId as Id<"messages">,
   );
 
+  // Check before saving: an answer to a message with no run can't be retried.
+  if (!message.runId) {
+    throw new HttpError(409, "The agent is no longer waiting for an answer.");
+  }
   const accepted = await convex.mutation(api.system.answerQuestions, {
     internalKey: getInternalKey(),
     messageId: message._id,
     answers: body.answers,
   });
-  if (!accepted || !message.runId) {
+  if (!accepted) {
     throw new HttpError(409, "The agent is no longer waiting for an answer.");
   }
   try {

@@ -220,8 +220,13 @@ const NavSearch = ({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || isEditableTarget(event.target)) return;
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
-      // A confirmation opened over settings owns the keyboard.
-      if (document.querySelector('[role="alertdialog"]')) return;
+      // A confirmation or dialog opened over settings owns the keyboard:
+      // portals append in order, so the last one is the topmost.
+      const open = document.querySelectorAll(
+        '[role="dialog"], [role="alertdialog"]',
+      );
+      const top = open[open.length - 1];
+      if (top && !(ref.current && top.contains(ref.current))) return;
       event.preventDefault();
       ref.current?.focus();
     };

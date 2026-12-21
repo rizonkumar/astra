@@ -96,6 +96,7 @@ export const FolderSyncConflictsDialog = ({
   const open = useFolderSyncStore((state) => state.conflictsOpen === projectId);
   const setOpen = useFolderSyncStore((state) => state.setConflictsOpen);
   const [diffFor, setDiffFor] = useState<string | null>(null);
+  const [resolving, setResolving] = useState(false);
   const conflict = view.conflicts[0];
   const total = view.conflicts.length;
   const showDiff = conflict !== undefined && diffFor === conflict.path;
@@ -103,6 +104,15 @@ export const FolderSyncConflictsDialog = ({
     conflict !== undefined &&
     typeof conflict.flintText === "string" &&
     typeof conflict.diskText === "string";
+
+  const resolve = async (path: string, keep: "flint" | "disk") => {
+    setResolving(true);
+    try {
+      await engine.resolve(path, keep);
+    } finally {
+      setResolving(false);
+    }
+  };
 
   return (
     <Dialog
@@ -129,6 +139,12 @@ export const FolderSyncConflictsDialog = ({
             >
               {conflict.path}
             </p>
+            {!canDiff && (
+              <p className="text-muted-foreground text-xs">
+                No text diff for this file: it is binary or too large, or one
+                side is deleted.
+              </p>
+            )}
             {showDiff && canDiff && (
               <div className="rounded-md border">
                 <p className="text-muted-foreground border-b px-3 py-1.5 text-[11px]">
@@ -147,7 +163,6 @@ export const FolderSyncConflictsDialog = ({
                 variant="ghost"
                 onClick={() => setDiffFor(showDiff ? null : conflict.path)}
                 disabled={!canDiff}
-                title={canDiff ? undefined : "No text diff for this file"}
                 className="text-muted-foreground"
               >
                 {showDiff ? "Hide diff" : "Open diff"}
@@ -155,13 +170,17 @@ export const FolderSyncConflictsDialog = ({
               <div className="flex flex-col-reverse gap-2 sm:flex-row">
                 <Button
                   variant="outline"
-                  onClick={() => engine.resolve(conflict.path, "disk")}
+                  disabled={resolving}
+                  onClick={() => void resolve(conflict.path, "disk")}
                 >
                   {conflict.reason === "deleted-on-disk"
                     ? "Delete in Flint"
                     : "Keep disk"}
                 </Button>
-                <Button onClick={() => engine.resolve(conflict.path, "flint")}>
+                <Button
+                  disabled={resolving}
+                  onClick={() => void resolve(conflict.path, "flint")}
+                >
                   {conflict.reason === "deleted-in-flint"
                     ? "Delete on disk"
                     : "Keep Flint"}
