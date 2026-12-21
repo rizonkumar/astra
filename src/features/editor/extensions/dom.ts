@@ -27,6 +27,10 @@ export const isApplePlatform = () =>
 
 export const modKey = () => (isApplePlatform() ? "⌘" : "Ctrl");
 
+/** Keys as a shortcut label: "⌘⇧K" on Apple, "Ctrl+Shift+K" elsewhere. */
+export const keyLabel = (keys: string[]) =>
+  isApplePlatform() ? keys.join("") : keys.join("+").replace("⌘", "Ctrl");
+
 export const TOOLBAR_BUTTON =
   "inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50";
 

@@ -30,6 +30,14 @@ interface AgentUiStore {
   sidebarWidth: number;
   /** New threads run on their own branch (persisted; on by default). */
   newThreadOnBranch: boolean;
+  /**
+   * The collapsed rail's Search asked for the sidebar to open in search
+   * mode; the sidebar reads and clears it when it mounts (not persisted).
+   */
+  searchRequested: boolean;
+  /** Opens the sidebar straight into search. */
+  requestSidebarSearch: () => void;
+  clearSidebarSearchRequest: () => void;
   setNewThreadOnBranch: (onBranch: boolean) => void;
   setShowArchived: (show: boolean) => void;
   setSidebarWidth: (width: number) => void;
@@ -46,8 +54,24 @@ interface AgentUiStore {
 /** Desktop sidebar width bounds, in px. */
 export const SIDEBAR_WIDTH = { min: 232, default: 288, max: 420 } as const;
 
+/** What is saved to localStorage; older versions saved less. */
+type PersistedAgentUi = Partial<
+  Pick<
+    AgentUiStore,
+    | "sidebarOpen"
+    | "overviewOpen"
+    | "overviewView"
+    | "sidebarGrouping"
+    | "boardLayout"
+    | "expandedProjects"
+    | "showArchived"
+    | "sidebarWidth"
+    | "newThreadOnBranch"
+  >
+>;
+
 export const useAgentUiStore = create<AgentUiStore>()(
-  persist(
+  persist<AgentUiStore, [], [], PersistedAgentUi>(
     (set) => ({
       sidebarOpen: true,
       overviewOpen: false,
@@ -60,6 +84,10 @@ export const useAgentUiStore = create<AgentUiStore>()(
       showArchived: false,
       sidebarWidth: SIDEBAR_WIDTH.default,
       newThreadOnBranch: true,
+      searchRequested: false,
+      requestSidebarSearch: () =>
+        set({ sidebarOpen: true, searchRequested: true }),
+      clearSidebarSearchRequest: () => set({ searchRequested: false }),
       setNewThreadOnBranch: (newThreadOnBranch) => set({ newThreadOnBranch }),
       setShowArchived: (showArchived) => set({ showArchived }),
       setSidebarWidth: (width) =>
@@ -118,7 +146,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
         return {
           sidebarOpen: sidebarOpen ?? true,
           expandedProjects: expandedProjects ?? {},
-        } as AgentUiStore;
+        };
       },
       skipHydration: true,
     },

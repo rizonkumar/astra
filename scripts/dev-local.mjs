@@ -101,6 +101,11 @@ const start = (name, args, extraEnv = {}, command = npx) => {
   children.set(name, child);
   pipe(name, child.stdout, process.stdout);
   pipe(name, child.stderr, process.stderr);
+  child.on("error", (error) => {
+    // A failed spawn (missing binary) emits "error" and never "exit".
+    console.error(`[dev:local] couldn't start ${name}: ${error.message}`);
+    if (!shuttingDown) stopAll(1);
+  });
   child.on("exit", (code, signal) => {
     if (!shuttingDown) {
       console.log(
@@ -118,11 +123,16 @@ start(
     ? { CONVEX_AGENT_MODE: "anonymous" }
     : {},
 );
-const portFlag = process.argv.findIndex(
-  (arg) => arg === "-p" || arg === "--port",
-);
-const port =
-  (portFlag !== -1 && process.argv[portFlag + 1]) || process.env.PORT || "3000";
+/** The port from `-p 4000`, `--port 4000`, `-p=4000` or `--port=4000`. */
+const portFromArgs = (args) => {
+  for (const [index, arg] of args.entries()) {
+    if (arg === "-p" || arg === "--port") return args[index + 1];
+    const inline = /^(?:-p|--port)=(.+)$/.exec(arg);
+    if (inline) return inline[1];
+  }
+  return undefined;
+};
+const port = portFromArgs(process.argv) || process.env.PORT || "3000";
 start("next", ["next", "dev", ...process.argv.slice(2)], { INNGEST_DEV: "1" });
 
 // The inngest-cli devDependency ships its binary through an install script

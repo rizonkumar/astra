@@ -95,7 +95,7 @@ export const useFolderPicker = (importer: Importer) => {
       onChange={(event) => {
         const files = event.target.files;
         if (files && files.length > 0) {
-          void importer.run(() => scanFileList(files));
+          void importer.run((signal) => scanFileList(files, signal));
         }
         event.target.value = "";
       }}
@@ -103,6 +103,11 @@ export const useFolderPicker = (importer: Importer) => {
   );
 
   return { pick, input };
+};
+
+const pickerLabel = (dragOver: boolean, failed: boolean) => {
+  if (dragOver) return "Drop to import";
+  return failed ? "Choose another folder" : "Choose a folder";
 };
 
 interface ImportLocalDialogProps {
@@ -198,11 +203,7 @@ export const ImportLocalDialog = ({
             >
               <FolderOpenIcon className="text-muted-foreground size-5 stroke-[1.5]" />
               <span className="text-sm font-medium">
-                {dragOver
-                  ? "Drop to import"
-                  : state.phase === "error"
-                    ? "Choose another folder"
-                    : "Choose a folder"}
+                {pickerLabel(dragOver, state.phase === "error")}
               </span>
               <span className="text-faint-foreground text-xs">
                 or drop one here

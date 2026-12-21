@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+/** The centred pane layout `EmptyState` and `ErrorState` share. */
+export const PANE_STATE_CLASS =
+  "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center";
+
 interface EmptyStateProps {
   /** One lucide glyph, drawn at a calm size in the faint text tier. */
   icon?: LucideIcon;
@@ -36,6 +40,19 @@ export const EmptyState = ({
   className,
 }: EmptyStateProps) => {
   if (size === "inline") {
+    let lead: ReactNode = null;
+    if (Icon) {
+      lead = <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.5]" />;
+    } else if (media) {
+      lead = (
+        <span
+          aria-hidden
+          className="flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
+        >
+          {media}
+        </span>
+      );
+    }
     return (
       <div
         className={cn(
@@ -44,35 +61,37 @@ export const EmptyState = ({
         )}
       >
         <p className="flex min-w-0 items-center gap-2">
-          {Icon && (
-            <Icon aria-hidden className="size-3.5 shrink-0 stroke-[1.5]" />
-          )}
-          <span className="min-w-0">{children}</span>
+          {lead}
+          <span className="min-w-0">
+            {title && <span className="text-foreground block">{title}</span>}
+            {children}
+          </span>
         </p>
         {action}
       </div>
     );
   }
+  let lead: ReactNode = null;
+  if (Icon) {
+    lead = (
+      <Icon
+        aria-hidden
+        className="text-faint-foreground size-5 shrink-0 stroke-[1.5]"
+      />
+    );
+  } else if (media) {
+    lead = (
+      <span
+        aria-hidden
+        className="text-faint-foreground flex size-5 items-center justify-center [&_svg]:size-5 [&_svg]:stroke-[1.5]"
+      >
+        {media}
+      </span>
+    );
+  }
   return (
-    <div
-      className={cn(
-        "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center",
-        className,
-      )}
-    >
-      {Icon ? (
-        <Icon
-          aria-hidden
-          className="text-faint-foreground size-5 shrink-0 stroke-[1.5]"
-        />
-      ) : media ? (
-        <span
-          aria-hidden
-          className="text-faint-foreground flex size-5 items-center justify-center [&_svg]:size-5 [&_svg]:stroke-[1.5]"
-        >
-          {media}
-        </span>
-      ) : null}
+    <div className={cn(PANE_STATE_CLASS, className)}>
+      {lead}
       <div className="flex max-w-xs flex-col items-center gap-1">
         {title && (
           <p className="font-display text-foreground text-[15px] font-semibold tracking-[-0.01em]">

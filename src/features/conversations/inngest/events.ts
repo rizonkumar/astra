@@ -24,6 +24,8 @@ export const messageCancelled = eventType("message/cancel", {
 export const questionsAnswered = eventType("message/questions-answered", {
   schema: staticSchema<{
     messageId: Id<"messages">;
+    /** The run that asked; a late answer for an earlier run must not match. */
+    runId: string;
     answers: (string | null)[];
   }>(),
 });

@@ -2,12 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { parseGithubUrl } from "@/features/projects/lib/github-url";
-import {
-  getOctokit,
-  resolveReadAccess,
-  withGithub,
-} from "@/features/source-control/server/github";
+import { withGithub } from "@/features/source-control/server/github";
 import { startSync } from "@/features/source-control/server/start-sync";
+import { requireReadOctokit } from "@/lib/api/github";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -18,7 +16,9 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
 
-const bodySchema = z.object({ url: z.string().trim().min(1) });
+const limit = createRateLimiter(RATE_LIMITS.write);
+
+const bodySchema = z.object({ url: z.string().trim().min(1).max(500) });
 
 /**
  * Dashboard "Import from GitHub": creates a project connected to the
@@ -26,6 +26,7 @@ const bodySchema = z.object({ url: z.string().trim().min(1) });
  */
 export const POST = handleRoute("github/import", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const { url } = await parseBody(request, bodySchema);
 
   const ref = parseGithubUrl(url);
@@ -35,13 +36,16 @@ export const POST = handleRoute("github/import", async (request: Request) => {
       "Enter a GitHub repository URL like github.com/owner/repo",
     );
   }
-  const access = await resolveReadAccess(userId, ref);
-  const octokit = await getOctokit(userId, access);
-  if (!octokit) throw new HttpError(400, "Connect GitHub to import.");
+  const { octokit, access } = await requireReadOctokit(
+    userId,
+    ref,
+    "Connect GitHub to import.",
+  );
   const repo = await withGithub(async () => {
     const { data } = await octokit.rest.repos.get({
       owner: ref.owner,
       repo: ref.repo,
+      request: { signal: request.signal },
     });
     return data;
   });
@@ -52,19 +56,30 @@ export const POST = handleRoute("github/import", async (request: Request) => {
     ownerId: userId,
     name: repo.name,
   });
-  await convex.mutation(api.git.connect, {
-    internalKey,
-    projectId,
-    owner: repo.owner.login,
-    repo: repo.name,
-    branch: ref.branch ?? repo.default_branch,
-  });
-  await startSync({
-    projectId,
-    userId,
-    access,
-    operation: { kind: "pull", replace: false, importing: true },
-  });
+  try {
+    await convex.mutation(api.git.connect, {
+      internalKey,
+      projectId,
+      owner: repo.owner.login,
+      repo: repo.name,
+      branch: ref.branch ?? repo.default_branch,
+    });
+    await startSync({
+      projectId,
+      userId,
+      access,
+      operation: { kind: "pull", replace: false, importing: true },
+    });
+  } catch (error) {
+    // Don't leave a project stuck "importing" that nothing is importing.
+    await convex.mutation(api.github.setImportStatus, {
+      internalKey,
+      projectId,
+      status: "failed",
+      error: "Couldn't start the import. Try again.",
+    });
+    throw error;
+  }
 
   return NextResponse.json({ projectId });
 });

@@ -38,14 +38,32 @@ export const DiffStat = ({
   );
 };
 
+/** Screen-reader names for a glyph; "Working" has no ellipsis, unlike the text line. */
 const GLYPH_LABEL: Record<ThreadState, string> = {
+  ...STATE_LABEL,
   working: "Working",
-  needs_you: "Needs you",
-  review: "Ready for review",
-  done: "Done",
-  failed: "Failed",
-  interrupted: "Interrupted",
-  stopped: "Stopped",
+};
+
+/** The icon for a state; a filled dot while a result waits to be read. */
+const glyphFor = (state: ThreadState | undefined, unread: boolean) => {
+  switch (state) {
+    case "failed":
+      return <CircleAlertIcon className="text-destructive" />;
+    case "interrupted":
+      return <CirclePauseIcon className="text-muted-foreground" />;
+    case "needs_you":
+      return <CircleHelpIcon className="text-warning" />;
+    case "review":
+      return <span className="bg-foreground size-2 rounded-full" />;
+    default:
+      break;
+  }
+  if (unread) return <span className="bg-foreground size-2 rounded-full" />;
+  return state === "stopped" ? (
+    <CircleMinusIcon className="text-faint-foreground" />
+  ) : (
+    <CheckIcon className="text-faint-foreground" />
+  );
 };
 
 /**
@@ -75,20 +93,7 @@ export const StatusGlyph = ({
       </span>
     );
   }
-  const glyph =
-    state === "failed" ? (
-      <CircleAlertIcon className="text-destructive" />
-    ) : state === "interrupted" ? (
-      <CirclePauseIcon className="text-muted-foreground" />
-    ) : state === "needs_you" ? (
-      <CircleHelpIcon className="text-warning" />
-    ) : state === "review" || unread ? (
-      <span className="bg-foreground size-2 rounded-full" />
-    ) : state === "stopped" ? (
-      <CircleMinusIcon className="text-faint-foreground" />
-    ) : (
-      <CheckIcon className="text-faint-foreground" />
-    );
+  const glyph = glyphFor(state, unread);
   return (
     <span
       className={box}

@@ -41,7 +41,7 @@ const DiffView = dynamic(
 );
 
 /** Rows shown before "Show N more files". */
-const VISIBLE_FILES = 5;
+export const VISIBLE_FILES = 5;
 
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";

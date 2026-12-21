@@ -58,10 +58,11 @@ export interface Keybinding extends KeyStroke {
   then?: KeyStroke;
 }
 
-export const isBindingKey = (key: string) => key in CODES;
+export const isBindingKey = (key: string) => Object.hasOwn(CODES, key);
 
 /** Physical key code, e.g. "KeyK", "Digit1", "Slash". */
-export const codeFor = (key: BindingKey) => CODES[key] ?? key;
+export const codeFor = (key: BindingKey) =>
+  Object.hasOwn(CODES, key) ? CODES[key] : key;
 
 export const isApplePlatform = () =>
   typeof navigator !== "undefined" &&
@@ -130,6 +131,9 @@ export const hasModifier = (event: KeyEventLike) =>
   event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
 
 const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt", "OS"]);
+
+/** Whether `event.key` is a modifier on its own (no shortcut yet). */
+export const isModifierKey = (key: string) => MODIFIER_KEYS.has(key);
 
 /**
  * The stroke a key press records, or null for a lone modifier or a key
@@ -214,8 +218,8 @@ export const keybindingSearchText = (binding: Keybinding, apple: boolean) => {
     .map((stroke) =>
       [
         stroke.ctrl && "ctrl",
-        stroke.alt && (apple ? "opt" : "alt"),
-        stroke.alt && "alt",
+        // "alt" is also what a Mac user may type for ⌥.
+        stroke.alt && (apple ? "optalt" : "alt"),
         stroke.shift && "shift",
         stroke.mod && (apple ? "cmd" : "ctrl"),
         stroke.key.toLowerCase(),

@@ -8,9 +8,13 @@
 /** Local models under this many parameters get the small-model setup. */
 export const SMALL_MODEL_PARAMETERS = 8e9;
 
+/** True for a local (Ollama) model. */
+export const isLocalModelRef = (modelRef: string) =>
+  modelRef.startsWith("ollama:");
+
 /** True for a local (Ollama) model known to be under 8B parameters. */
 export const isSmallModel = (modelRef: string, parameterCount?: number) =>
-  modelRef.startsWith("ollama:") &&
+  isLocalModelRef(modelRef) &&
   parameterCount !== undefined &&
   parameterCount > 0 &&
   parameterCount < SMALL_MODEL_PARAMETERS;
@@ -97,8 +101,15 @@ export const smallModelNotice = (name: string) =>
  * doing"): asked to title it, small models answer it instead ("I Am Doing
  * Well"), so two such threads end up with the same, wrong title.
  */
+/** Words kept when a title is made from the message itself. */
+const TITLE_WORDS = 6;
+
 export const titleFromMessage = (message: string) => {
-  const words = message.trim().replace(/\s+/g, " ").split(" ").slice(0, 6);
+  const words = message
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .slice(0, TITLE_WORDS);
   const text = words.join(" ").replace(/[\s?!.,;:]+$/, "");
   return text ? text[0].toUpperCase() + text.slice(1) : "";
 };
@@ -107,6 +118,8 @@ export const titleFromMessage = (message: string) => {
 const LOOP_MIN_REPEATS = 8;
 const LOOP_MIN_CHARS = 240;
 const LOOP_MAX_UNIT = 32;
+/** Only the end of the streamed text is searched for a loop. */
+const LOOP_WINDOW_CHARS = 2_000;
 
 /**
  * Where a degenerate loop starts in streamed text (the same 1–32 characters
@@ -114,7 +127,7 @@ const LOOP_MAX_UNIT = 32;
  * …"), or -1. Real text, even a long Markdown table rule, doesn't do that.
  */
 export const findRepetitionLoop = (text: string) => {
-  const tail = text.slice(-2_000);
+  const tail = text.slice(-LOOP_WINDOW_CHARS);
   for (let size = 1; size <= LOOP_MAX_UNIT; size++) {
     if (tail.length < LOOP_MIN_CHARS) break;
     const unit = tail.slice(-size);

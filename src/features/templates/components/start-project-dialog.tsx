@@ -88,11 +88,49 @@ interface StartProjectDialogProps {
 export const StartProjectDialog = ({
   open,
   onOpenChange,
+  ...rest
+}: StartProjectDialogProps) => {
+  const [isCreating, setIsCreating] = useState(false);
+
+  const handleOpenChange = (next: boolean) => {
+    if (!isCreating) onOpenChange(next);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+        <StartProjectForm
+          {...rest}
+          onOpenChange={onOpenChange}
+          isCreating={isCreating}
+          setIsCreating={setIsCreating}
+          close={() => handleOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+interface StartProjectFormProps extends Omit<StartProjectDialogProps, "open"> {
+  isCreating: boolean;
+  setIsCreating: (creating: boolean) => void;
+  close: () => void;
+}
+
+/**
+ * The dialog's body. The dialog content unmounts when it closes, so this
+ * starts fresh (new suggested name, the preselected starter) on every open.
+ */
+const StartProjectForm = ({
+  onOpenChange,
   onGenerate,
   onImport,
   onOpenLocal,
   initialChoice = "blank",
-}: StartProjectDialogProps) => {
+  isCreating,
+  setIsCreating,
+  close,
+}: StartProjectFormProps) => {
   const router = useRouter();
   const groupName = useId();
   const nameId = useId();
@@ -100,21 +138,6 @@ export const StartProjectDialog = ({
   const createFromTemplate = useCreateProjectFromTemplate();
   const [choice, setChoice] = useState<Choice>(initialChoice);
   const [name, setName] = useState(randomProjectName);
-  const [isCreating, setIsCreating] = useState(false);
-  const [wasOpen, setWasOpen] = useState(open);
-
-  // A fresh suggested name each time the dialog opens.
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setName(randomProjectName());
-      setChoice(initialChoice);
-    }
-  }
-
-  const handleOpenChange = (next: boolean) => {
-    if (!isCreating) onOpenChange(next);
-  };
 
   const switchTo = (openOther: () => void) => {
     onOpenChange(false);
@@ -140,112 +163,110 @@ export const StartProjectDialog = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>New project</DialogTitle>
-          <DialogDescription>
-            Start empty or from a starter that runs in the preview right away.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={nameId}>Name</Label>
-            <Input
-              id={nameId}
-              value={name}
-              maxLength={100}
-              required
-              disabled={isCreating}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </div>
+    <>
+      <DialogHeader>
+        <DialogTitle>New project</DialogTitle>
+        <DialogDescription>
+          Start empty or from a starter that runs in the preview right away.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={nameId}>Name</Label>
+          <Input
+            id={nameId}
+            value={name}
+            maxLength={100}
+            required
+            disabled={isCreating}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
 
-          <fieldset className="flex flex-col gap-2" disabled={isCreating}>
-            <legend className="label-micro mb-2">Start from</legend>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <fieldset className="flex flex-col gap-2" disabled={isCreating}>
+          <legend className="label-micro mb-2">Start from</legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <OptionCard
+              name={groupName}
+              value="blank"
+              checked={choice === "blank"}
+              title="Empty project"
+              stack="No files"
+              description="A blank tree. Add files yourself or ask the agent."
+              onSelect={setChoice}
+            />
+            {TEMPLATE_CATALOG.map((template) => (
               <OptionCard
+                key={template.id}
                 name={groupName}
-                value="blank"
-                checked={choice === "blank"}
-                title="Empty project"
-                stack="No files"
-                description="A blank tree. Add files yourself or ask the agent."
+                value={template.id}
+                checked={choice === template.id}
+                title={template.name}
+                stack={template.stack}
+                description={template.description}
                 onSelect={setChoice}
               />
-              {TEMPLATE_CATALOG.map((template) => (
-                <OptionCard
-                  key={template.id}
-                  name={groupName}
-                  value={template.id}
-                  checked={choice === template.id}
-                  title={template.name}
-                  stack={template.stack}
-                  description={template.description}
-                  onSelect={setChoice}
-                />
-              ))}
-            </div>
-          </fieldset>
+            ))}
+          </div>
+        </fieldset>
 
-          <DialogFooter className="gap-2 sm:items-center">
-            <div className="flex flex-wrap gap-1 sm:mr-auto">
-              {onGenerate && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={isCreating}
-                  onClick={() => switchTo(onGenerate)}
-                >
-                  <SparklesIcon />
-                  From a prompt
-                </Button>
-              )}
+        <DialogFooter className="gap-2 sm:items-center">
+          <div className="flex flex-wrap gap-1 sm:mr-auto">
+            {onGenerate && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 disabled={isCreating}
-                onClick={() => switchTo(onImport)}
+                onClick={() => switchTo(onGenerate)}
               >
-                <FaGithub />
-                From GitHub
+                <SparklesIcon />
+                From a prompt
               </Button>
-              {onOpenLocal ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={isCreating}
-                  onClick={() => switchTo(onOpenLocal)}
-                >
-                  <FolderOpenIcon />
-                  From a folder
-                </Button>
-              ) : null}
-            </div>
+            )}
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
+              size="sm"
               disabled={isCreating}
-              onClick={() => handleOpenChange(false)}
+              onClick={() => switchTo(onImport)}
             >
-              Cancel
+              <FaGithub />
+              From GitHub
             </Button>
-            <Button type="submit" disabled={!name.trim() || isCreating}>
-              {isCreating ? <Spinner /> : <FileIcon />}
-              {isCreating ? "Creating…" : "Create project"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            {onOpenLocal ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isCreating}
+                onClick={() => switchTo(onOpenLocal)}
+              >
+                <FolderOpenIcon />
+                From a folder
+              </Button>
+            ) : null}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isCreating}
+            onClick={() => close()}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!name.trim() || isCreating}>
+            {isCreating ? <Spinner /> : <FileIcon />}
+            {isCreating ? "Creating…" : "Create project"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
   );
 };

@@ -17,7 +17,7 @@ vi.mock("@/lib/crypto", () => ({
 const ollama = vi.hoisted(() => ({
   discoverOllama: vi.fn(),
   resolveOllamaBaseUrl: vi.fn(),
-  ollamaModelSupportsTools: vi.fn(),
+  getOllamaModelMeta: vi.fn(),
 }));
 
 vi.mock("@/lib/ai/ollama", async (importOriginal) => ({
@@ -74,12 +74,15 @@ beforeEach(() => {
     baseUrl: "http://localhost:11434",
     allowed: true,
   });
-  ollama.ollamaModelSupportsTools.mockResolvedValue(true);
+  ollama.getOllamaModelMeta.mockResolvedValue({
+    supportsTools: true,
+    parameterCount: 0,
+  });
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 describe("resolveDefaultModelRefs", () => {
@@ -229,7 +232,10 @@ describe("resolveModel", () => {
   });
 
   it("reports tool support for Ollama only when asked", async () => {
-    ollama.ollamaModelSupportsTools.mockResolvedValue(false);
+    ollama.getOllamaModelMeta.mockResolvedValue({
+      supportsTools: false,
+      parameterCount: 0,
+    });
     const base = {
       userId: "u",
       purpose: "chat" as const,

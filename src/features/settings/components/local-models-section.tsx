@@ -13,6 +13,7 @@ import type { OllamaConnection } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
+import { isLocalHost } from "../lib/local-host";
 import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
 import { SettingsGroup } from "./settings-row";
@@ -28,31 +29,6 @@ const TUNNEL_COMMANDS = [
   "cloudflared tunnel --url http://localhost:11434 --http-host-header localhost:11434",
 ];
 const NGROK_COMMAND = "ngrok http 11434 --host-header=localhost:11434";
-
-/**
- * Loopback, private-network and `.local`-style hosts, checked by name only.
- * Good enough to tell "this server can't reach your laptop" apart; the
- * server does the real (DNS-resolving) check.
- */
-const isLocalHost = (hostname: string) => {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host === "::1" ||
-    host === "0.0.0.0" ||
-    /^f[cd]/.test(host) ||
-    /^fe[89ab]/.test(host) ||
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
-  );
-};
 
 const urlHost = (url: string) => {
   try {

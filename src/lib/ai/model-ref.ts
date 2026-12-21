@@ -308,6 +308,10 @@ export const parseModelRef = (ref: string): ModelRef | null => {
   return { provider, modelId };
 };
 
+/** The curated catalog entry for a model, or undefined for ids outside it. */
+export const findCatalogModel = (provider: ProviderId, modelId: string) =>
+  PROVIDER_CATALOG[provider].models.find((m) => m.id === modelId);
+
 export const formatModelRef = (provider: ProviderId, modelId: string) =>
   `${provider}:${modelId}`;
 
@@ -315,10 +319,9 @@ export const formatModelRef = (provider: ProviderId, modelId: string) =>
 export const getModelLabel = (ref: string) => {
   const parsed = parseModelRef(ref);
   if (!parsed) return ref;
-  const model = PROVIDER_CATALOG[parsed.provider].models.find(
-    (m) => m.id === parsed.modelId,
+  return (
+    findCatalogModel(parsed.provider, parsed.modelId)?.label ?? parsed.modelId
   );
-  return model?.label ?? parsed.modelId;
 };
 
 export const REASONING_EFFORTS = ["low", "medium", "high", "max"] as const;
@@ -342,11 +345,7 @@ export const supportsReasoning = (ref: string) => {
   if (parsed.provider === "ollama") {
     return OLLAMA_REASONING_PATTERN.test(parsed.modelId);
   }
-  return Boolean(
-    PROVIDER_CATALOG[parsed.provider].models.find(
-      (m) => m.id === parsed.modelId,
-    )?.reasoning,
-  );
+  return Boolean(findCatalogModel(parsed.provider, parsed.modelId)?.reasoning);
 };
 
 /** Ollama doesn't report capabilities, so vision is inferred from the model name. */
@@ -365,10 +364,7 @@ export const supportsVision = (ref: string) => {
   const parsed = parseModelRef(ref);
   if (!parsed) return false;
   if (parsed.provider === "ollama") return isOllamaVisionModel(parsed.modelId);
-  const model = PROVIDER_CATALOG[parsed.provider].models.find(
-    (m) => m.id === parsed.modelId,
-  );
-  return model?.vision ?? true;
+  return findCatalogModel(parsed.provider, parsed.modelId)?.vision ?? true;
 };
 
 export type KeySource = "user" | "server" | null;

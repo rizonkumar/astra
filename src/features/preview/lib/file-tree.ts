@@ -1,5 +1,7 @@
 import type { FileSystemTree } from "@webcontainer/api";
 
+import { buildPaths } from "@/lib/file-paths";
+
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 
 type FileDoc = Doc<"files">;
@@ -13,37 +15,21 @@ export interface MountedEntry {
   content?: string;
 }
 
-/** Map of file id → slash-separated path from the project root. */
-export const buildPaths = (files: FileDoc[]) => {
-  const byId = new Map(files.map((file) => [file._id, file]));
-  const paths = new Map<Id<"files">, string>();
-
-  const pathOf = (file: FileDoc): string => {
-    const cached = paths.get(file._id);
-    if (cached) return cached;
-    const parent = file.parentId ? byId.get(file.parentId) : undefined;
-    const path = parent ? `${pathOf(parent)}/${file.name}` : file.name;
-    paths.set(file._id, path);
-    return path;
-  };
-
-  files.forEach(pathOf);
-  return paths;
-};
-
+/** Entries under a missing parent or in a parent cycle have no path and are skipped. */
 export const snapshotFiles = (files: FileDoc[]) => {
   const paths = buildPaths(files);
-  return new Map<Id<"files">, MountedEntry>(
-    files.map((file) => [
-      file._id,
-      {
-        path: paths.get(file._id) ?? file.name,
-        type: file.type,
-        updatedAt: file.updatedAt,
-        content: file.storageId ? undefined : (file.content ?? ""),
-      },
-    ]),
-  );
+  const snapshot = new Map<Id<"files">, MountedEntry>();
+  for (const file of files) {
+    const path = paths.get(file._id);
+    if (path === undefined) continue;
+    snapshot.set(file._id, {
+      path,
+      type: file.type,
+      updatedAt: file.updatedAt,
+      content: file.storageId ? undefined : (file.content ?? ""),
+    });
+  }
+  return snapshot;
 };
 
 /** Converts a mounted snapshot into the nested tree `WebContainer.mount` expects. */

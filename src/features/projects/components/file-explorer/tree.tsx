@@ -5,6 +5,7 @@ import {
   Fragment,
   memo,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -31,6 +32,7 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
 import { useFolderContents, useRenameFile } from "../../hooks/use-files";
 import { getRowPadding, ROW_HEIGHT, TREE_DRAG_TYPE } from "./constants";
+import { canDropOn, endDrag, getDragged, startDrag } from "./drag";
 import { getMutationErrorMessage } from "./errors";
 import { IndentGuides } from "./indent-guides";
 import { useExplorerActions, useExplorerState } from "./explorer-context";
@@ -50,6 +52,7 @@ const acceptsDrop = (event: DragEvent) =>
  */
 export const useDropTarget = (
   parentId: Id<"files"> | undefined,
+  parentPath: string,
   onLinger?: () => void,
 ) => {
   const { moveInto, uploadInto } = useExplorerActions();
@@ -69,6 +72,12 @@ export const useDropTarget = (
     handlers: {
       onDragOver: (event: DragEvent) => {
         if (!acceptsDrop(event)) return;
+        const dragged = getDragged();
+        if (dragged && !canDropOn(dragged, parentId, parentPath)) {
+          // Onto itself, its own subtree or where it already is: no drop.
+          event.stopPropagation();
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         event.dataTransfer.dropEffect = event.dataTransfer.types.includes(
@@ -92,8 +101,14 @@ export const useDropTarget = (
         event.stopPropagation();
         leave();
         const draggedId = event.dataTransfer.getData(TREE_DRAG_TYPE);
-        if (draggedId) moveInto(draggedId as Id<"files">, parentId);
-        else uploadInto(event.dataTransfer, parentId);
+        const dragged = getDragged();
+        // The source row may unmount before its dragend fires.
+        endDrag();
+        if (draggedId) {
+          if (!dragged || canDropOn(dragged, parentId, parentPath)) {
+            moveInto(draggedId as Id<"files">, parentId);
+          }
+        } else uploadInto(event.dataTransfer, parentId);
       },
     },
   };
@@ -173,6 +188,11 @@ const TreeRow = memo(function TreeRow({
   const addToAgent = useAddToAgent();
   const aiFeatures = useAiFeatures();
   const [dragging, setDragging] = useState(false);
+  const actionRan = useRef(false);
+  const act = (run: () => void) => {
+    actionRan.current = true;
+    run();
+  };
   const isFolder = item.type === "folder";
   const toggleId = prefix[0]?._id ?? item._id;
   const createIn = isFolder ? item._id : item.parentId;
@@ -208,9 +228,18 @@ const TreeRow = memo(function TreeRow({
           onDragStart={(event) => {
             event.dataTransfer.setData(TREE_DRAG_TYPE, item._id);
             event.dataTransfer.effectAllowed = "move";
+            startDrag({
+              id: item._id,
+              path,
+              parentId: item.parentId,
+              type: item.type,
+            });
             setDragging(true);
           }}
-          onDragEnd={() => setDragging(false)}
+          onDragEnd={() => {
+            endDrag();
+            setDragging(false);
+          }}
           onClick={activate}
           onDoubleClick={() => !isFolder && openFile(item._id, true)}
           onFocus={() => select(item)}
@@ -282,23 +311,34 @@ const TreeRow = memo(function TreeRow({
       </ContextMenuTrigger>
       <ContextMenuContent
         className="w-56"
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          // After an action (rename, new file…) the field it opens takes
+          // focus; after Escape focus goes back to the row.
+          if (actionRan.current) event.preventDefault();
+          actionRan.current = false;
+        }}
       >
-        <ContextMenuItem onSelect={() => startCreating("file", createIn)}>
+        <ContextMenuItem
+          onSelect={() => act(() => startCreating("file", createIn))}
+        >
           New file…
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => startCreating("folder", createIn)}>
+        <ContextMenuItem
+          onSelect={() => act(() => startCreating("folder", createIn))}
+        >
           New folder…
         </ContextMenuItem>
         <ContextMenuSeparator />
         {!isFolder && (
-          <ContextMenuItem onSelect={() => openFile(item._id, true)}>
+          <ContextMenuItem onSelect={() => act(() => openFile(item._id, true))}>
             Open
             <ContextMenuShortcut>↵</ContextMenuShortcut>
           </ContextMenuItem>
         )}
         {!isFolder && aiFeatures && (
-          <ContextMenuItem onSelect={() => void addToAgent(item._id, path)}>
+          <ContextMenuItem
+            onSelect={() => act(() => void addToAgent(item._id, path))}
+          >
             Add to agent context
           </ContextMenuItem>
         )}
@@ -310,13 +350,13 @@ const TreeRow = memo(function TreeRow({
           Copy name
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => setRenamingId(item._id)}>
+        <ContextMenuItem onSelect={() => act(() => setRenamingId(item._id))}>
           Rename…
           <ContextMenuShortcut>F2</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuItem
           variant="destructive"
-          onSelect={() => requestDelete(item)}
+          onSelect={() => act(() => requestDelete(item))}
         >
           Delete…
           <ContextMenuShortcut>Del</ContextMenuShortcut>
@@ -331,6 +371,7 @@ interface TreeNodeProps {
   level: number;
   parentPath: string;
   isFirst: boolean;
+  /** Every name in the parent folder (this item's own included). */
   siblingNames: readonly string[];
   /** Ancestors compacted into this row; set only for open single-child chains. */
   prefix?: readonly FileEntry[];
@@ -339,14 +380,14 @@ interface TreeNodeProps {
 const NO_PREFIX: readonly FileEntry[] = [];
 const NO_NAMES: readonly string[] = [];
 
-export const TreeNode = ({
+export const TreeNode = memo(function TreeNode({
   item,
   level,
   parentPath,
   isFirst,
   siblingNames,
   prefix = NO_PREFIX,
-}: TreeNodeProps) => {
+}: TreeNodeProps) {
   const { projectId, setExpanded, setRenamingId } = useExplorerActions();
   const {
     expanded,
@@ -379,8 +420,11 @@ export const TreeNode = ({
 
   const { isOver, handlers } = useDropTarget(
     isFolder ? item._id : undefined,
+    path,
     isFolder && !isOpen ? () => setExpanded(toggleId, true) : undefined,
   );
+
+  const chain = useMemo(() => [...prefix, item], [prefix, item]);
 
   if (compact) {
     return (
@@ -390,7 +434,7 @@ export const TreeNode = ({
         parentPath={path}
         isFirst={isFirst}
         siblingNames={NO_NAMES}
-        prefix={[...prefix, item]}
+        prefix={chain}
       />
     );
   }
@@ -409,7 +453,7 @@ export const TreeNode = ({
       level={level}
       defaultValue={item.name}
       isOpen={isOpen}
-      takenNames={siblingNames}
+      takenNames={siblingNames.filter((name) => name !== item.name)}
       onDone={handleRename}
     />
   ) : (
@@ -441,7 +485,7 @@ export const TreeNode = ({
       )}
     </div>
   );
-};
+});
 
 interface TreeChildrenProps {
   parentId: Id<"files"> | undefined;
@@ -459,7 +503,10 @@ export const TreeChildren = ({
   // Same query as the parent node's (Convex shares the subscription).
   const children = useFolderContents({ projectId, parentId });
   const isCreatingHere = creating !== null && creating.parentId === parentId;
-  const names = children?.map((child) => child.name) ?? [];
+  const names = useMemo(
+    () => children?.map((child) => child.name) ?? NO_NAMES,
+    [children],
+  );
 
   return (
     <div role={level === 0 ? "none" : "group"}>
@@ -481,7 +528,7 @@ export const TreeChildren = ({
           level={level}
           parentPath={parentPath}
           isFirst={level === 0 && index === 0}
-          siblingNames={names.filter((name) => name !== child.name)}
+          siblingNames={names}
         />
       ))}
     </div>

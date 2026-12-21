@@ -6,13 +6,14 @@ import { verifyNetlifyToken } from "@/features/deploy/server/netlify";
 import { verifyVercelToken } from "@/features/deploy/server/vercel";
 import { DEPLOY_TARGETS } from "@/features/deploy/lib/targets";
 import { keyHint } from "@/lib/ai/model-ref";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
   parseBody,
   requireUserId,
 } from "@/lib/api/route";
+import { secretSchema } from "@/lib/api/schemas";
 import { convex, getInternalKey } from "@/lib/convex-server";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/crypto";
 
@@ -20,18 +21,10 @@ import { api } from "../../../../../convex/_generated/api";
 
 const bodySchema = z.object({
   target: z.enum(["vercel", "netlify"]),
-  token: z
-    .string()
-    .trim()
-    .min(8, "That token looks too short")
-    .max(512, "That token looks too long")
-    .regex(
-      /^[\x21-\x7e]+$/,
-      "Tokens can't contain spaces or special characters",
-    ),
+  token: secretSchema("token"),
 });
 
-const limit = createRateLimiter({ limit: 10, windowMs: 60_000 });
+const limit = createRateLimiter(RATE_LIMITS.secret);
 
 const VERIFY_TIMEOUT_MS = 8000;
 
@@ -68,6 +61,11 @@ export const POST = handleRoute("deploy/tokens", async (request: Request) => {
         `${label} rejected this token. Check it and try again.`,
       );
     }
+    // Unreachable host or 5xx: save it unverified, but leave a trace (never the token).
+    console.warn(
+      `[deploy/tokens] couldn't verify the ${target} token:`,
+      error instanceof Error ? error.name : "error",
+    );
   }
 
   const hint = keyHint(token);

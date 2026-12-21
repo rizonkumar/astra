@@ -159,6 +159,8 @@ export const readBlob = async (
 export const isStoredContent = async (buffer: Buffer) =>
   buffer.length > MAX_TEXT_BYTES || (await isBinaryFile(buffer));
 
+const STORAGE_TIMEOUT_MS = 30_000;
+
 const uploadToStorage = async (buffer: Buffer) => {
   const uploadUrl = await convex.mutation(api.github.generateUploadUrl, {
     internalKey: getInternalKey(),
@@ -167,6 +169,7 @@ const uploadToStorage = async (buffer: Buffer) => {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: new Uint8Array(buffer),
+    signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`Upload failed with status ${response.status}`);
@@ -183,6 +186,19 @@ export const toFileData = async (buffer: Buffer) =>
     ? { storageId: await uploadToStorage(buffer) }
     : { content: buffer.toString("utf-8") };
 
+/** Stored file bytes; throws on a bad status so an error page is never committed. */
+const downloadStoredFile = async (url: string) => {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Reading a stored file failed with status ${response.status}`,
+    );
+  }
+  return Buffer.from(await response.arrayBuffer());
+};
+
 /** A local file as a GitHub blob; returns the blob SHA. */
 export const createBlob = async (
   octokit: Octokit,
@@ -191,9 +207,7 @@ export const createBlob = async (
 ) => {
   const body = file.storageUrl
     ? {
-        content: Buffer.from(
-          await (await fetch(file.storageUrl)).arrayBuffer(),
-        ).toString("base64"),
+        content: (await downloadStoredFile(file.storageUrl)).toString("base64"),
         encoding: "base64",
       }
     : { content: file.content ?? "", encoding: "utf-8" };

@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import {
+  MAX_MCP_HEADERS,
+  MAX_MCP_NAME,
+  MAX_MCP_URL,
+} from "../../../../convex/lib/mcp";
 import type { PublicMcpServer } from "../../../../convex/mcp";
 import { MCP_PRESETS, findPreset, type McpPresetId } from "../lib/presets";
 import { McpServerIcon } from "./mcp-server-icon";
@@ -77,23 +82,19 @@ export const ScopeField = ({
   projectIds: Id<"projects">[];
   projects: Doc<"projects">[] | undefined;
   onChange: (scope: Scope, projectIds: Id<"projects">[]) => void;
-}) => (
-  <div className="flex flex-col gap-2">
-    <Segmented
-      label="Projects"
-      value={scope}
-      options={[
-        { value: "all", label: "All projects" },
-        { value: "projects", label: "Chosen projects" },
-      ]}
-      onChange={(next) => onChange(next, projectIds)}
-    />
-    {scope === "projects" &&
-      (projects === undefined ? (
+}) => {
+  let projectList: ReactNode = null;
+  if (scope === "projects") {
+    if (projects === undefined) {
+      projectList = (
         <p className="text-faint-foreground text-xs">Loading projects…</p>
-      ) : projects.length === 0 ? (
+      );
+    } else if (projects.length === 0) {
+      projectList = (
         <p className="text-faint-foreground text-xs">No projects yet.</p>
-      ) : (
+      );
+    } else {
+      projectList = (
         <ul className="bg-background/50 flex max-h-40 flex-col overflow-y-auto rounded-md p-1">
           {projects.map((project) => {
             const checked = projectIds.includes(project._id);
@@ -117,9 +118,24 @@ export const ScopeField = ({
             );
           })}
         </ul>
-      ))}
-  </div>
-);
+      );
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Segmented
+        label="Projects"
+        value={scope}
+        options={[
+          { value: "all", label: "All projects" },
+          { value: "projects", label: "Chosen projects" },
+        ]}
+        onChange={(next) => onChange(next, projectIds)}
+      />
+      {projectList}
+    </div>
+  );
+};
 
 /**
  * Add or edit a server: a preset (GitHub, Linear, Context7) or Custom, name,
@@ -154,6 +170,7 @@ export const McpServerForm = ({
   );
   const [token, setToken] = useState("");
   const [headers, setHeaders] = useState<HeaderDraft[]>([]);
+  const nextHeaderId = useRef(0);
   // Editing keeps the saved headers until the user chooses to replace them.
   const [replaceHeaders, setReplaceHeaders] = useState(!editing);
   const [clearHeaders, setClearHeaders] = useState(false);
@@ -201,17 +218,27 @@ export const McpServerForm = ({
       setError("Add a name and a URL.");
       return;
     }
+    const sent = !clearHeaders && replaceHeaders ? collectHeaders() : [];
+    if (sent.length > MAX_MCP_HEADERS) {
+      setError(`Use at most ${MAX_MCP_HEADERS} headers.`);
+      return;
+    }
+    const names = sent.map((header) => header.name.toLowerCase());
+    if (new Set(names).size !== names.length) {
+      setError(
+        "Two headers share a name. The access token already sets Authorization.",
+      );
+      return;
+    }
     if (scope === "projects" && projectIds.length === 0) {
       setError("Choose at least one project, or use it in all projects.");
       return;
     }
     setSaving(true);
     try {
-      const sendHeaders = clearHeaders
-        ? null
-        : replaceHeaders
-          ? collectHeaders()
-          : undefined;
+      let sendHeaders: ReturnType<typeof collectHeaders> | null | undefined;
+      if (clearHeaders) sendHeaders = null;
+      else if (replaceHeaders) sendHeaders = collectHeaders();
       const response = await fetch("/api/settings/mcp", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -245,6 +272,29 @@ export const McpServerForm = ({
     }
   };
 
+  let savedBody: ReactNode = null;
+  if (savedHints.length === 0) {
+    savedBody = (
+      <span className="text-faint-foreground text-xs">
+        No token or headers saved.
+      </span>
+    );
+  } else if (clearHeaders) {
+    savedBody = (
+      <span className="text-faint-foreground text-xs">
+        Saved headers will be removed.
+      </span>
+    );
+  } else {
+    savedBody = savedHints.map((hint) => (
+      <span
+        key={hint.name}
+        className="bg-muted/60 text-muted-foreground rounded-sm px-2 py-1 font-mono text-[11px]"
+      >
+        {hint.name} ••{hint.hint}
+      </span>
+    ));
+  }
   return (
     <form
       onSubmit={submit}
@@ -316,7 +366,7 @@ export const McpServerForm = ({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Docs"
-            maxLength={40}
+            maxLength={MAX_MCP_NAME}
             autoFocus={editing || preset !== null}
             autoComplete="off"
           />
@@ -327,6 +377,7 @@ export const McpServerForm = ({
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://example.com/mcp"
+            maxLength={MAX_MCP_URL}
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
@@ -374,24 +425,7 @@ export const McpServerForm = ({
 
         {!replaceHeaders ? (
           <div className="flex flex-wrap items-center gap-2">
-            {savedHints.length === 0 ? (
-              <span className="text-faint-foreground text-xs">
-                No token or headers saved.
-              </span>
-            ) : clearHeaders ? (
-              <span className="text-faint-foreground text-xs">
-                Saved headers will be removed.
-              </span>
-            ) : (
-              savedHints.map((hint) => (
-                <span
-                  key={hint.name}
-                  className="bg-muted/60 text-muted-foreground rounded-sm px-2 py-1 font-mono text-[11px]"
-                >
-                  {hint.name} ••{hint.hint}
-                </span>
-              ))
-            )}
+            {savedBody}
             <Button
               type="button"
               variant="ghost"
@@ -498,7 +532,7 @@ export const McpServerForm = ({
                 onClick={() =>
                   setHeaders((list) => [
                     ...list,
-                    { id: Date.now(), name: "", value: "" },
+                    { id: nextHeaderId.current++, name: "", value: "" },
                   ])
                 }
               >

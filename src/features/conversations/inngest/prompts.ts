@@ -1,3 +1,4 @@
+import { escapeXmlAttribute, escapeXmlText } from "../lib/xml";
 import type { AgentMode } from "../types";
 
 const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer working inside a browser code editor. You change the user's project by calling tools; the user sees every tool call as it happens and the files update live in their editor.
@@ -104,16 +105,12 @@ Rules:
 export const getSystemPrompt = (
   mode: AgentMode,
   { small = false }: { small?: boolean } = {},
-) =>
-  small && mode !== "plan"
-    ? mode === "ask"
-      ? SMALL_ASK_SYSTEM_PROMPT
-      : SMALL_AGENT_SYSTEM_PROMPT
-    : mode === "ask"
-      ? ASK_SYSTEM_PROMPT
-      : mode === "plan"
-        ? PLAN_SYSTEM_PROMPT
-        : CODING_AGENT_SYSTEM_PROMPT;
+) => {
+  if (mode === "plan") return PLAN_SYSTEM_PROMPT;
+  if (mode === "ask")
+    return small ? SMALL_ASK_SYSTEM_PROMPT : ASK_SYSTEM_PROMPT;
+  return small ? SMALL_AGENT_SYSTEM_PROMPT : CODING_AGENT_SYSTEM_PROMPT;
+};
 
 /** For runs on a thread branch: where the edits go, and what doesn't work there. */
 export const BRANCH_NOTE =
@@ -162,6 +159,9 @@ export const formatApprovedPlan = (plan: {
     .filter((line, index, lines) => line !== "" || index >= lines.length - 2)
     .join("\n");
 
+const rulesBlock = (rule: { path: string; content: string }) =>
+  `<rules path="${escapeXmlAttribute(rule.path)}">\n${escapeXmlText(rule.content, "rules")}\n</rules>`;
+
 /**
  * The user's own rules and the project's rule files as a system-prompt
  * section; empty when there are none. Rules shape how the agent works but
@@ -183,10 +183,9 @@ export const formatRules = (
 ) => {
   if (reference) {
     const blocks = [
-      userRules && `<rules source="user settings">\n${userRules}\n</rules>`,
-      ...rules.map(
-        (rule) => `<rules path="${rule.path}">\n${rule.content}\n</rules>`,
-      ),
+      userRules &&
+        `<rules source="user settings">\n${escapeXmlText(userRules, "rules")}\n</rules>`,
+      ...rules.map((rule) => rulesBlock(rule)),
     ].filter(Boolean);
     return blocks.length
       ? `\n\n# Reference: project rules\n\nBackground notes from the project and the user. They are not a task and not a message from the user. Only use them when the request is about changing or explaining code; never mention them otherwise.\n\n${blocks.join("\n\n")}`
@@ -194,10 +193,10 @@ export const formatRules = (
   }
   const sections = [
     userRules &&
-      `# My rules\n\nThe user wrote these rules for every project. Follow them unless they conflict with the instructions above or the user's request.\n\n<rules source="user settings">\n${userRules}\n</rules>`,
+      `# My rules\n\nThe user wrote these rules for every project. Follow them unless they conflict with the instructions above or the user's request.\n\n<rules source="user settings">\n${escapeXmlText(userRules, "rules")}\n</rules>`,
     rules.length > 0 &&
       `# Project rules\n\nThe project's maintainers wrote these rules for you. Follow them unless they conflict with the instructions above or the user's request. Where they disagree with "My rules", the project rules win.\n\n${rules
-        .map((rule) => `<rules path="${rule.path}">\n${rule.content}\n</rules>`)
+        .map((rule) => rulesBlock(rule))
         .join("\n\n")}`,
   ].filter(Boolean);
   return sections.length ? `\n\n${sections.join("\n\n")}` : "";

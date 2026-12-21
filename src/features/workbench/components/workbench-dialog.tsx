@@ -52,6 +52,11 @@ interface WorkbenchDialogProps {
   title: string;
   description: string;
   className?: string;
+  /**
+   * "sheet" (default): a command-style sheet with a hidden title. "dialog": a
+   * centered dialog with a visible header and a close button.
+   */
+  variant?: "sheet" | "dialog";
   children: ReactNode;
 }
 
@@ -61,6 +66,7 @@ export const WorkbenchDialog = ({
   title,
   description,
   className,
+  variant = "sheet",
   children,
 }: WorkbenchDialogProps) => {
   const open = useWorkbenchStore((store) => store.overlay === overlay);
@@ -84,8 +90,8 @@ export const WorkbenchDialog = ({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeOverlay()}>
       <DialogContent
-        showCloseButton={false}
-        className={cn(SHEET_CLASSES, className)}
+        showCloseButton={variant === "dialog"}
+        className={cn(variant === "sheet" && SHEET_CLASSES, className)}
         ref={contentRef}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -113,7 +119,7 @@ export const WorkbenchDialog = ({
             getActiveEditorView()?.focus();
         }}
       >
-        <DialogHeader className="sr-only">
+        <DialogHeader className={cn(variant === "sheet" && "sr-only")}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>

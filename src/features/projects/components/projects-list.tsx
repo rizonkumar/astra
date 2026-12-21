@@ -48,18 +48,23 @@ type Activity = FunctionReturnType<
 const FIRST_PAGE = 9;
 const PAGE = 18;
 
+/** How often the clock ticks, so relative times stay honest. */
+const CLOCK_TICK_MS = 60_000;
+/** An edit newer than this reads as "just now". */
+const ACTIVE_WINDOW_MS = 60_000;
+
 /** Re-renders every minute so relative times stay honest. */
 const useNow = () => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    const id = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
     return () => window.clearInterval(id);
   }, []);
   return now;
 };
 
 const formatUpdated = (updatedAt: number, now: number) =>
-  now - updatedAt < 60_000
+  now - updatedAt < ACTIVE_WINDOW_MS
     ? "just now"
     : formatDistanceStrict(updatedAt, now, { addSuffix: true });
 
@@ -370,9 +375,8 @@ export const ProjectsList = ({
         </div>
       </div>
 
-      {projects === undefined ? (
-        <GridSkeleton />
-      ) : shown.length === 0 ? (
+      {projects === undefined && <GridSkeleton />}
+      {projects !== undefined && shown.length === 0 && (
         <EmptyState
           icon={SearchIcon}
           className="py-8"
@@ -384,7 +388,8 @@ export const ProjectsList = ({
         >
           No projects match “{query.trim()}”.
         </EmptyState>
-      ) : (
+      )}
+      {projects !== undefined && shown.length > 0 && (
         <ul className={GRID}>
           {shown.map((project) => (
             <ProjectCard

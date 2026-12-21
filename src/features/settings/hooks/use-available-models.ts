@@ -22,7 +22,7 @@ let state: ModelsState = {
   isLoading: false,
   checkedAt: null,
 };
-let inflight: Promise<void> | null = null;
+let inflight: Promise<AvailableModelsResponse | null> | null = null;
 const listeners = new Set<() => void>();
 
 const setState = (next: Partial<ModelsState>) => {
@@ -45,7 +45,10 @@ const SERVER_SNAPSHOT: ModelsState = {
 };
 const getServerSnapshot = () => SERVER_SNAPSHOT;
 
-/** Re-fetches available models. Concurrent calls share one request. */
+/**
+ * Re-fetches available models. Concurrent calls share one request. Resolves
+ * with the fresh data, or null when the request failed.
+ */
 export const refreshAvailableModels = () => {
   if (inflight) return inflight;
   setState({ isLoading: true });
@@ -57,19 +60,19 @@ export const refreshAvailableModels = () => {
         } | null;
         throw new Error(body?.error ?? "Couldn't load models");
       }
-      setState({
-        data: (await response.json()) as AvailableModelsResponse,
-        error: null,
-      });
+      const data = (await response.json()) as AvailableModelsResponse;
+      setState({ data, error: null, isLoading: false, checkedAt: Date.now() });
+      return data;
     })
     .catch((error: unknown) => {
       setState({
         error: error instanceof Error ? error.message : "Couldn't load models",
+        isLoading: false,
       });
+      return null;
     })
     .finally(() => {
       inflight = null;
-      setState({ isLoading: false, checkedAt: Date.now() });
     });
   return inflight;
 };

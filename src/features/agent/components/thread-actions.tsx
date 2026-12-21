@@ -43,6 +43,10 @@ import { agentHref } from "../lib/routes";
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
 
+/** Puts the settled flag back (or sets it) for Undo actions, toasting a failure. */
+const reportUndoFailure = (error: unknown) =>
+  toast.error(`Couldn't undo: ${errorText(error)}`);
+
 export interface ThreadRef {
   _id: Id<"conversations">;
   projectId: Id<"projects">;
@@ -89,7 +93,9 @@ export const useThreadMenuActions = () => {
             action: {
               label: "Undo",
               onClick: () =>
-                void setSettled({ id: thread._id, settled: false }),
+                void setSettled({ id: thread._id, settled: false }).catch(
+                  reportUndoFailure,
+                ),
             },
           });
         })
@@ -97,17 +103,20 @@ export const useThreadMenuActions = () => {
     },
     toggleArchive: (thread: ThreadRef, activeThreadId?: string | null) => {
       const archiving = !thread.archived;
-      if (archiving && activeThreadId === thread._id) {
-        router.replace(agentHref(thread.projectId));
-      }
       setArchived({ id: thread._id, archived: archiving })
         .then(() => {
           if (!archiving) return;
+          // Leave the open thread only once it is archived.
+          if (activeThreadId === thread._id) {
+            router.replace(agentHref(thread.projectId));
+          }
           toast("Thread archived", {
             action: {
               label: "Undo",
               onClick: () =>
-                void setArchived({ id: thread._id, archived: false }),
+                void setArchived({ id: thread._id, archived: false }).catch(
+                  reportUndoFailure,
+                ),
             },
           });
         })
@@ -127,13 +136,41 @@ export const useThreadMenuActions = () => {
       }
     },
     remove: (thread: ThreadRef, activeThreadId?: string | null) => {
-      if (activeThreadId === thread._id) {
-        router.replace(agentHref(thread.projectId));
-      }
-      removeMutation({ id: thread._id }).catch((error: unknown) =>
-        toast.error(errorText(error)),
-      );
+      removeMutation({ id: thread._id })
+        .then(() => {
+          // Leave the open thread only once it is gone.
+          if (activeThreadId === thread._id) {
+            router.replace(agentHref(thread.projectId));
+          }
+        })
+        .catch((error: unknown) => toast.error(errorText(error)));
     },
+  };
+};
+
+/**
+ * Settles many threads at once (a lane's or a project's "Settle all") with
+ * one toast whose Undo puts them back. Failures show a toast, never nothing.
+ */
+export const useSettleThreads = () => {
+  const setSettled = useMutation(api.conversations.setSettled);
+  return (ids: Id<"conversations">[]) => {
+    Promise.all(ids.map((id) => setSettled({ id, settled: true })))
+      .then(() =>
+        toast(
+          `Settled ${ids.length} ${ids.length === 1 ? "thread" : "threads"}`,
+          {
+            action: {
+              label: "Undo",
+              onClick: () =>
+                void Promise.all(
+                  ids.map((id) => setSettled({ id, settled: false })),
+                ).catch(reportUndoFailure),
+            },
+          },
+        ),
+      )
+      .catch(() => toast.error("Couldn't settle the threads"));
   };
 };
 

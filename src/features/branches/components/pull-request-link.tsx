@@ -50,7 +50,15 @@ export const PullRequestLink = ({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ branchId, refresh: true }),
-    }).catch(() => undefined);
+    }).then(
+      (response) => {
+        if (!response.ok) refreshed.delete(branchId);
+      },
+      () => {
+        // Try again on the next mount.
+        refreshed.delete(branchId);
+      },
+    );
   }, [branchId, pr.state]);
 
   const state = STATE[pr.state];

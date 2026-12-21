@@ -21,7 +21,7 @@ const ctx = {
 };
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 describe("loadMcpTools with a server that isn't there", () => {

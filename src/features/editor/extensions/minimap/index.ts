@@ -18,6 +18,7 @@ import { subscribeAppliedTheme } from "@/lib/appearance/runtime";
 
 import { reviewLineMarks } from "../review";
 import { glyphAtlas } from "./glyphs";
+import { alphaShift, colorReader, css, packPixel, type Rgba } from "./palette";
 import {
   MINIMAP,
   blockHeightDev,
@@ -55,10 +56,19 @@ const INK = { dark: 0.5, light: 0.62 } as const;
 /** CSS variable on the editor root with the strip's current width. */
 const MINIMAP_WIDTH_VAR = "--cm-minimap-width";
 
+/** Character codes that draw nothing in the minimap. */
+const TAB = 9;
+const SPACE = 32;
+const NO_BREAK_SPACE = 160;
+
+/** Strength of the selection / cursor-line wash per theme. */
+const SELECTION_ALPHA = {
+  dark: { cursorLine: 0.1, selection: 0.17 },
+  light: { cursorLine: 0.08, selection: 0.13 },
+} as const;
+
 /** Above this many matches the minimap stops marking search results. */
 const MAX_SEARCH_MARKS = 5_000;
-
-type Rgba = [number, number, number, number];
 
 /** One line, column by column: palette index (0 = blank) and character. */
 interface LineData {
@@ -71,21 +81,6 @@ interface LineData {
   /** One past the last inked column: painting stops there. */
   end: number;
 }
-
-/** One RGBA pixel as the 32-bit word an ImageData buffer holds. */
-const packPixel = (() => {
-  const bytes = new Uint8ClampedArray(4);
-  const word = new Uint32Array(bytes.buffer);
-  return (r: number, g: number, b: number, a: number) => {
-    bytes[0] = r;
-    bytes[1] = g;
-    bytes[2] = b;
-    bytes[3] = a;
-    return word[0];
-  };
-})();
-/** Alpha of a packed pixel, wherever the platform keeps that byte. */
-const alphaShift = packPixel(0, 0, 0, 255) === 0xff000000 ? 24 : 0;
 
 /**
  * The syntax nodes that run across the start of `line` + 1 (0-based), outer
@@ -146,26 +141,6 @@ if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
-
-/** Reads any CSS colour (oklch, color-mix, …) as 8-bit RGBA. */
-const colorReader = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1;
-  canvas.height = 1;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  return (color: string): Rgba => {
-    if (!context) return [128, 128, 128, 255];
-    context.clearRect(0, 0, 1, 1);
-    context.fillStyle = "#808080";
-    context.fillStyle = color;
-    context.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
-    return [r, g, b, a];
-  };
-};
-
-const css = ([r, g, b, a]: Rgba, alpha = 1) =>
-  `rgb(${r} ${g} ${b} / ${((a / 255) * alpha).toFixed(3)})`;
 
 class Minimap implements PluginValue {
   private readonly dom: HTMLDivElement;
@@ -263,9 +238,27 @@ class Minimap implements PluginValue {
       this.schedule();
     });
 
+    this.watchPixelRatio();
     this.checkWidth();
     this.schedule();
   }
+
+  /** Repaints when the pixel ratio changes (zoom, or a move to another screen). */
+  private pixelRatioQuery: MediaQueryList | null = null;
+  private watchPixelRatio() {
+    this.pixelRatioQuery?.removeEventListener("change", this.onPixelRatio);
+    if (typeof matchMedia === "undefined") return;
+    this.pixelRatioQuery = matchMedia(
+      `(resolution: ${window.devicePixelRatio}dppx)`,
+    );
+    this.pixelRatioQuery.addEventListener("change", this.onPixelRatio, {
+      once: true,
+    });
+  }
+  private onPixelRatio = () => {
+    this.invalidate();
+    this.watchPixelRatio();
+  };
 
   update(update: ViewUpdate) {
     if (update.docChanged) {
@@ -278,7 +271,10 @@ class Minimap implements PluginValue {
       // The parser got further: lines drawn before it reached them.
       else if (before !== after) this.refreshPartial(update.state);
     }
-    if (update.geometryChanged) this.checkWidth();
+    if (update.geometryChanged) {
+      this.fontFamily = null;
+      this.checkWidth();
+    }
     this.schedule();
   }
 
@@ -375,6 +371,7 @@ class Minimap implements PluginValue {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.observer?.disconnect();
     this.unsubscribeTheme();
+    this.pixelRatioQuery?.removeEventListener("change", this.onPixelRatio);
     this.view.scrollDOM.removeEventListener("scroll", this.schedule);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.dom.remove();
@@ -429,6 +426,36 @@ class Minimap implements PluginValue {
     this.painted = null;
     this.markDirty(0, Infinity);
     this.schedule();
+  }
+
+  /** The painted text's font, read from the editor; null until first needed. */
+  private fontFamily: string | null = null;
+  private inkCache: {
+    palette: (Rgba | undefined)[];
+    size: number;
+    alphaOf: number[];
+    packed: number[];
+  } | null = null;
+
+  /**
+   * Per palette entry: its alpha and its packed pixel. Rebuilt only when the
+   * palette is reset (theme) or grows, not every frame.
+   */
+  private inkTables() {
+    const { palette } = this;
+    const cache = this.inkCache;
+    if (cache && cache.palette === palette && cache.size === palette.length) {
+      return cache;
+    }
+    const ink = this.isDark ? INK.dark : INK.light;
+    const alphaOf = palette.map((color) =>
+      color ? Math.round(color[3] * ink) : 0,
+    );
+    const packed = palette.map((color, index) =>
+      color ? packPixel(color[0], color[1], color[2], alphaOf[index]) : 0,
+    );
+    this.inkCache = { palette, size: palette.length, alphaOf, packed };
+    return this.inkCache;
   }
 
   private resetColors() {
@@ -545,10 +572,6 @@ class Minimap implements PluginValue {
     };
     let line = from;
     while (line < to) {
-      if (!this.needsTokens(line, deadline)) {
-        line++;
-        continue;
-      }
       // A run of missing or stale lines, highlighted in one pass.
       const start = line;
       const pending: { from: number; to: number; columns: number[] }[] = [];
@@ -563,7 +586,8 @@ class Minimap implements PluginValue {
         };
         for (let i = 0; i < columns.length; i++) {
           const code = info.text.charCodeAt(i);
-          if (code === 32 || code === 9 || code === 160) continue;
+          if (code === SPACE || code === TAB || code === NO_BREAK_SPACE)
+            continue;
           data.colors[columns[i]] = 1;
           data.codes[columns[i]] = code;
           data.end = columns[i] + 1;
@@ -803,27 +827,18 @@ class Minimap implements PluginValue {
     const block = Math.max(1, Math.floor(blockHeightDev(layout.rowDev)));
     const cell = charWidthDev(render, dpr);
     const columns = visibleColumns(render);
+    // Read the font once per repaint of everything, not once per frame.
+    if (full || this.fontFamily === null) {
+      this.fontFamily = getComputedStyle(this.view.scrollDOM).fontFamily;
+    }
     const atlas =
-      render === "text"
-        ? glyphAtlas(
-            getComputedStyle(this.view.scrollDOM).fontFamily,
-            cell,
-            block,
-          )
-        : null;
-    const ink = this.isDark ? INK.dark : INK.light;
-    const alphaOf = this.palette.map((color) =>
-      color ? Math.round(color[3] * ink) : 0,
-    );
+      render === "text" ? glyphAtlas(this.fontFamily, cell, block) : null;
+    const { alphaOf, packed } = this.inkTables();
     let painted = 0;
-    const pixels = new Uint32Array(
-      data.buffer,
-      data.byteOffset,
-      width * height,
-    );
-    const packed = this.palette.map((color, index) =>
-      color ? packPixel(color[0], color[1], color[2], alphaOf[index]) : 0,
-    );
+    // Blocks write whole words; the glyph atlas writes bytes into `data`.
+    const pixels = atlas
+      ? null
+      : new Uint32Array(data.buffer, data.byteOffset, width * height);
 
     for (const { y0, y1, lines } of work) {
       data.fill(0, y0 * stride, y1 * stride);
@@ -833,7 +848,7 @@ class Minimap implements PluginValue {
         const top = rowTopDev(line, layout);
         painted++;
         const end = Math.min(lineData.end, columns);
-        if (!atlas) {
+        if (pixels) {
           // Blocks: whole words per pixel, only up to the line's last ink.
           const rowFrom = Math.max(top, y0);
           const rowTo = Math.min(top + block, y1);
@@ -928,13 +943,14 @@ class Minimap implements PluginValue {
     const lineOf = (pos: number) => doc.lineAt(pos).number - 1;
 
     // Selections, and the cursor line when nothing is selected.
+    const washes = this.isDark ? SELECTION_ALPHA.dark : SELECTION_ALPHA.light;
     for (const range of state.selection.ranges) {
       const from = lineOf(range.from);
       const to = lineOf(range.to);
       if (!inView(from, to)) continue;
       context.fillStyle = css(
         colors.fg,
-        range.empty ? (this.isDark ? 0.1 : 0.08) : this.isDark ? 0.17 : 0.13,
+        range.empty ? washes.cursorLine : washes.selection,
       );
       context.fillRect(
         0,
@@ -1007,12 +1023,9 @@ class Minimap implements PluginValue {
       const first = lineOf(from);
       const last = lineOf(Math.max(from, to));
       if (!inView(first, last)) return;
-      const color =
-        diagnostic.severity === "error"
-          ? colors.error
-          : diagnostic.severity === "warning"
-            ? colors.warning
-            : colors.info;
+      let color = colors.info;
+      if (diagnostic.severity === "error") color = colors.error;
+      else if (diagnostic.severity === "warning") color = colors.warning;
       context.fillStyle = css(color, 0.95);
       context.fillRect(
         stripWidth - 3,

@@ -10,7 +10,14 @@ import {
   CopyIcon,
   ExternalLinkIcon,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -46,6 +53,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { safeHttpUrl } from "../lib/safe-url";
 import {
   DEPLOY_TARGETS,
   DEPLOY_TARGET_LIST,
@@ -201,6 +209,196 @@ const DeployForm = ({
     }
   };
 
+  let nameHint: string | undefined;
+  if (slug !== name.trim()) nameHint = `Deploys as ${slug}`;
+  else if (target === "netlify")
+    nameHint = `Site: ${slug}.netlify.app (if free)`;
+
+  let content: ReactNode = null;
+  if (tokens === undefined) {
+    content = (
+      <div className="flex flex-col gap-2" aria-busy="true">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+    );
+  } else if (!token) {
+    content = (
+      <section
+        aria-label={`Connect ${info.label}`}
+        className="bg-card edge-paper flex flex-col gap-3 rounded-lg p-4"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h3 className="text-[13px] font-medium">
+              Connect {info.label} to deploy
+            </h3>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              {info.tokenHelp} Flint encrypts it on the server and never sends
+              it back to the browser.
+            </p>
+          </div>
+          <TokenLink target={target} className="-mt-1 -mr-2" />
+        </div>
+        <DeployTokenForm key={target} target={target} autoFocus />
+      </section>
+    );
+  } else {
+    content = (
+      <>
+        <p className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+          <StatusDot status="ready" />
+          <span className="truncate">
+            {info.label} token ends{" "}
+            <span className="font-mono tabular-nums">••{token.hint}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => openSettings("providers")}
+            className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2"
+          >
+            Manage
+          </button>
+        </p>
+
+        <Field label="Project name" htmlFor={ids.name} hint={nameHint}>
+          <Input
+            id={ids.name}
+            value={name}
+            maxLength={100}
+            onChange={(event) => setName(event.target.value)}
+            className="h-8 pointer-coarse:h-10"
+          />
+        </Field>
+
+        <Field
+          label="Framework"
+          htmlFor={ids.framework}
+          hint={
+            detected
+              ? `Detected ${FRAMEWORKS[detected].label} from the project files.`
+              : undefined
+          }
+        >
+          {current ? (
+            <Select
+              value={current.framework}
+              onValueChange={(value) =>
+                setSettings(defaultsFor(value as FrameworkId))
+              }
+            >
+              <SelectTrigger
+                id={ids.framework}
+                size="sm"
+                className="w-full pointer-coarse:h-10"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(FRAMEWORKS) as FrameworkId[]).map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {FRAMEWORKS[id].label}
+                    {id === detected && (
+                      <span className="text-faint-foreground"> · detected</span>
+                    )}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Skeleton className="h-8 w-full" />
+          )}
+        </Field>
+
+        {current && (
+          <Collapsible>
+            <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground focus-visible:outline-ring -ml-1 flex items-center gap-1 rounded-sm px-1 py-0.5 text-[13px] focus-visible:outline-2 pointer-coarse:py-2">
+              <ChevronRightIcon
+                aria-hidden
+                className="size-3.5 transition-transform duration-(--duration-fast) group-data-[state=open]:rotate-90"
+              />
+              Build settings
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col gap-3 pt-3">
+              <Field label="Build command" htmlFor={ids.build}>
+                <Input
+                  id={ids.build}
+                  value={current.buildCommand}
+                  placeholder="None"
+                  spellCheck={false}
+                  onChange={(event) =>
+                    set({ buildCommand: event.target.value })
+                  }
+                  className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
+                />
+              </Field>
+              <Field
+                label={
+                  target === "netlify" ? "Publish folder" : "Output folder"
+                }
+                htmlFor={ids.output}
+              >
+                <Input
+                  id={ids.output}
+                  value={current.outputDirectory}
+                  placeholder="."
+                  spellCheck={false}
+                  onChange={(event) =>
+                    set({ outputDirectory: event.target.value })
+                  }
+                  className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
+                />
+              </Field>
+              <Field label="Install command" htmlFor={ids.install}>
+                <Input
+                  id={ids.install}
+                  value={current.installCommand}
+                  placeholder="Host default"
+                  spellCheck={false}
+                  onChange={(event) =>
+                    set({ installCommand: event.target.value })
+                  }
+                  className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
+                />
+              </Field>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+
+        {target === "netlify" && current && current.framework !== "static" && (
+          <p className="bg-muted/60 text-muted-foreground rounded-md px-3 py-2 text-xs leading-relaxed">
+            Netlify serves files as they are and doesn&apos;t build them. Flint
+            publishes{" "}
+            <span className="text-foreground font-mono">
+              {publishDir ? `${publishDir}/` : "the project root"}
+            </span>
+            , so build first, or deploy to Vercel, which builds for you.
+          </p>
+        )}
+
+        {error && (
+          <p
+            role="alert"
+            className="text-destructive flex items-start gap-1.5 text-xs leading-relaxed"
+          >
+            <CircleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            {error}
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <Button
+            onClick={() => void deploy()}
+            disabled={pending || !current || !name.trim()}
+            className="pointer-coarse:h-10"
+          >
+            {pending && <Spinner className="size-3.5" />}
+            {pending ? "Starting…" : `Deploy to ${info.label}`}
+          </Button>
+        </div>
+      </>
+    );
+  }
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ToggleGroup
@@ -227,202 +425,7 @@ const DeployForm = ({
         ))}
       </ToggleGroup>
 
-      {tokens === undefined ? (
-        <div className="flex flex-col gap-2" aria-busy="true">
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="h-8 w-full" />
-        </div>
-      ) : !token ? (
-        <section
-          aria-label={`Connect ${info.label}`}
-          className="bg-card edge-paper flex flex-col gap-3 rounded-lg p-4"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h3 className="text-[13px] font-medium">
-                Connect {info.label} to deploy
-              </h3>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                {info.tokenHelp} Flint encrypts it on the server and never sends
-                it back to the browser.
-              </p>
-            </div>
-            <TokenLink target={target} className="-mt-1 -mr-2" />
-          </div>
-          <DeployTokenForm key={target} target={target} autoFocus />
-        </section>
-      ) : (
-        <>
-          <p className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-            <StatusDot status="ready" />
-            <span className="truncate">
-              {info.label} token ends{" "}
-              <span className="font-mono tabular-nums">••{token.hint}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => openSettings("providers")}
-              className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2"
-            >
-              Manage
-            </button>
-          </p>
-
-          <Field
-            label="Project name"
-            htmlFor={ids.name}
-            hint={
-              slug !== name.trim()
-                ? `Deploys as ${slug}`
-                : target === "netlify"
-                  ? `Site: ${slug}.netlify.app (if free)`
-                  : undefined
-            }
-          >
-            <Input
-              id={ids.name}
-              value={name}
-              maxLength={100}
-              onChange={(event) => setName(event.target.value)}
-              className="h-8 pointer-coarse:h-10"
-            />
-          </Field>
-
-          <Field
-            label="Framework"
-            htmlFor={ids.framework}
-            hint={
-              detected
-                ? `Detected ${FRAMEWORKS[detected].label} from the project files.`
-                : undefined
-            }
-          >
-            {current ? (
-              <Select
-                value={current.framework}
-                onValueChange={(value) =>
-                  setSettings(defaultsFor(value as FrameworkId))
-                }
-              >
-                <SelectTrigger
-                  id={ids.framework}
-                  size="sm"
-                  className="w-full pointer-coarse:h-10"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(FRAMEWORKS) as FrameworkId[]).map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {FRAMEWORKS[id].label}
-                      {id === detected && (
-                        <span className="text-faint-foreground">
-                          {" "}
-                          · detected
-                        </span>
-                      )}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <Skeleton className="h-8 w-full" />
-            )}
-          </Field>
-
-          {current && (
-            <Collapsible>
-              <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground focus-visible:outline-ring -ml-1 flex items-center gap-1 rounded-sm px-1 py-0.5 text-[13px] focus-visible:outline-2 pointer-coarse:py-2">
-                <ChevronRightIcon
-                  aria-hidden
-                  className="size-3.5 transition-transform duration-(--duration-fast) group-data-[state=open]:rotate-90"
-                />
-                Build settings
-              </CollapsibleTrigger>
-              <CollapsibleContent className="flex flex-col gap-3 pt-3">
-                <Field label="Build command" htmlFor={ids.build}>
-                  <Input
-                    id={ids.build}
-                    value={current.buildCommand}
-                    placeholder="None"
-                    spellCheck={false}
-                    onChange={(event) =>
-                      set({ buildCommand: event.target.value })
-                    }
-                    className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
-                  />
-                </Field>
-                <Field
-                  label={
-                    target === "netlify" ? "Publish folder" : "Output folder"
-                  }
-                  htmlFor={ids.output}
-                >
-                  <Input
-                    id={ids.output}
-                    value={current.outputDirectory}
-                    placeholder="."
-                    spellCheck={false}
-                    onChange={(event) =>
-                      set({ outputDirectory: event.target.value })
-                    }
-                    className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
-                  />
-                </Field>
-                <Field label="Install command" htmlFor={ids.install}>
-                  <Input
-                    id={ids.install}
-                    value={current.installCommand}
-                    placeholder="Host default"
-                    spellCheck={false}
-                    onChange={(event) =>
-                      set({ installCommand: event.target.value })
-                    }
-                    className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
-                  />
-                </Field>
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-
-          {target === "netlify" &&
-            current &&
-            current.framework !== "static" && (
-              <p className="bg-muted/60 text-muted-foreground rounded-md px-3 py-2 text-xs leading-relaxed">
-                Netlify serves files as they are and doesn&apos;t build them.
-                Flint publishes{" "}
-                <span className="text-foreground font-mono">
-                  {publishDir ? `${publishDir}/` : "the project root"}
-                </span>
-                , so build first, or deploy to Vercel, which builds for you.
-              </p>
-            )}
-
-          {error && (
-            <p
-              role="alert"
-              className="text-destructive flex items-start gap-1.5 text-xs leading-relaxed"
-            >
-              <CircleAlertIcon
-                aria-hidden
-                className="mt-0.5 size-3.5 shrink-0"
-              />
-              {error}
-            </p>
-          )}
-
-          <div className="flex justify-end">
-            <Button
-              onClick={() => void deploy()}
-              disabled={pending || !current || !name.trim()}
-              className="pointer-coarse:h-10"
-            >
-              {pending && <Spinner className="size-3.5" />}
-              {pending ? "Starting…" : `Deploy to ${info.label}`}
-            </Button>
-          </div>
-        </>
-      )}
+      {content}
 
       <DeployHistory history={history} onShow={onShow} />
     </div>
@@ -521,7 +524,7 @@ const UrlField = ({ url }: { url: string }) => {
         className="size-8 pointer-coarse:size-10"
       >
         <a
-          href={url}
+          href={safeHttpUrl(url)}
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Open the site (new tab)"
@@ -590,9 +593,9 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
           (done ? "No log." : "Waiting for the first log lines…")}
       </pre>
 
-      {deployment.inspectUrl && (
+      {safeHttpUrl(deployment.inspectUrl) && (
         <a
-          href={deployment.inspectUrl}
+          href={safeHttpUrl(deployment.inspectUrl)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-xs underline-offset-2 hover:underline"

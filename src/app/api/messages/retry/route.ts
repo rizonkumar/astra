@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import {
-  dispatchAgentRun,
-  requireOwnedMessage,
-} from "@/features/conversations/server/agent-runs";
+import { requireOwnedMessage } from "@/features/conversations/server/agent-runs";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+
+const limit = createRateLimiter(RATE_LIMITS.expensive);
 
 const bodySchema = z.object({
   messageId: z.string().min(1),
@@ -21,6 +22,7 @@ const bodySchema = z.object({
 /** Regenerates a failed or cancelled assistant reply in place. */
 export const POST = handleRoute("messages/retry", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const body = await parseBody(request, bodySchema);
   const message = await requireOwnedMessage(
     userId,
@@ -32,7 +34,7 @@ export const POST = handleRoute("messages/retry", async (request: Request) => {
     { internalKey: getInternalKey(), messageId: message._id, mode: body.mode },
   );
 
-  await dispatchAgentRun({
+  await dispatchAgentRunOrFail({
     messageId: message._id,
     runId,
     conversationId: message.conversationId,

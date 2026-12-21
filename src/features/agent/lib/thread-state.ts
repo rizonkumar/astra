@@ -37,6 +37,18 @@ export const COLUMNS = [
   states: readonly ThreadState[];
 }[];
 
+export type ColumnId = (typeof COLUMNS)[number]["id"];
+
+/** The Board column a thread sits in. */
+export const columnOf = (thread: { state: ThreadState }): ColumnId =>
+  COLUMNS.find((column) =>
+    (column.states as readonly string[]).includes(thread.state),
+  )?.id ?? "done";
+
+/** A `?status=` value as a filter: a column id, or "all" for anything else. */
+export const parseStatusFilter = (value: string | null): "all" | ColumnId =>
+  COLUMNS.find((column) => column.id === value)?.id ?? "all";
+
 /** States that wait on the user: the "Needs you" column and the Review count. */
 export const isNeedsYou = (state: ThreadState) =>
   (COLUMNS[1].states as readonly ThreadState[]).includes(state);
@@ -51,6 +63,19 @@ export const STATE_LABEL: Record<ThreadState, string> = {
   stopped: "Stopped",
 };
 
+/** Which settle item a thread's menu offers: settle it, unsettle it, or neither. */
+export const settleOption = (
+  board: { settled?: boolean; settleable?: boolean } | undefined,
+): "settle" | "unsettle" | undefined => {
+  if (board?.settled) return "unsettle";
+  return board?.settleable ? "settle" : undefined;
+};
+
+/** A thread's state when the Board hasn't loaded it yet: from its last message. */
+export const fallbackThreadState = (
+  status: string | null | undefined,
+): ThreadState => (status === "processing" ? "working" : "done");
+
 const FINISHED: ThreadState[] = [
   "review",
   "done",
@@ -61,11 +86,33 @@ const FINISHED: ThreadState[] = [
 
 const MAX_SEEN = 300;
 
+/** Seen markers worth keeping: the most recent `MAX_SEEN` of them. */
+export const withSeen = (
+  seen: Record<string, number>,
+  updates: Record<string, number>,
+) => {
+  let changed = false;
+  const next = { ...seen };
+  for (const [threadId, at] of Object.entries(updates)) {
+    if ((next[threadId] ?? 0) >= at) continue;
+    next[threadId] = at;
+    changed = true;
+  }
+  if (!changed) return null;
+  return Object.fromEntries(
+    Object.entries(next)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_SEEN),
+  );
+};
+
 interface SeenStore {
   /** Threads that finished before this were never "unread". */
   since: number;
   seen: Record<string, number>;
   markSeen: (threadId: string, at: number) => void;
+  /** Marks many threads at once: one sort and one write, not one per thread. */
+  markManySeen: (entries: { threadId: string; at: number }[]) => void;
 }
 
 /** When the user last looked at each thread (this browser only). */
@@ -76,11 +123,16 @@ export const useSeenThreads = create<SeenStore>()(
       seen: {},
       markSeen: (threadId, at) =>
         set((store) => {
-          if ((store.seen[threadId] ?? 0) >= at) return store;
-          const entries = Object.entries({ ...store.seen, [threadId]: at })
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, MAX_SEEN);
-          return { seen: Object.fromEntries(entries) };
+          const seen = withSeen(store.seen, { [threadId]: at });
+          return seen ? { seen } : store;
+        }),
+      markManySeen: (entries) =>
+        set((store) => {
+          const seen = withSeen(
+            store.seen,
+            Object.fromEntries(entries.map((e) => [e.threadId, e.at])),
+          );
+          return seen ? { seen } : store;
         }),
     }),
     {

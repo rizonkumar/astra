@@ -26,6 +26,8 @@ const ExternalLink = ({ href, label }: { href: string; label: string }) => (
 export const AboutSection = () => {
   const { data } = useAvailableModels();
   const keyed = data?.providers.filter((p) => p.available).length;
+  let keysLabel = "…";
+  if (data) keysLabel = data.canStoreKeys ? "Enabled" : "Disabled";
 
   return (
     <div className="flex flex-col gap-6">
@@ -66,7 +68,7 @@ export const AboutSection = () => {
           inline
         >
           <span className="text-muted-foreground font-mono text-xs">
-            {data ? (data.canStoreKeys ? "Enabled" : "Disabled") : "…"}
+            {keysLabel}
           </span>
         </SettingsRow>
         <SettingsRow label="Providers ready" inline>

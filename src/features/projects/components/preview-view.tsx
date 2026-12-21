@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import {
   CheckIcon,
@@ -22,11 +17,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { PreviewBranchNote } from "@/features/branches/components/preview-branch-note";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
@@ -41,6 +31,7 @@ import type {
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { cn } from "@/lib/utils";
 
+import { IconButton } from "./workspace/icon-button";
 import { useWorkspaceStore } from "./workspace/use-workspace-store";
 
 import { api } from "../../../../convex/_generated/api";
@@ -54,47 +45,6 @@ const STATUS_LABEL: Record<PreviewStatus, string> = {
   starting: "Starting dev server…",
   running: "",
   error: "Stopped",
-};
-
-const ToolbarButton = ({
-  label,
-  disabledReason,
-  children,
-  ...props
-}: ComponentProps<typeof Button> & {
-  label: string;
-  /** While disabled, why; shown in the tooltip on a focusable wrapper. */
-  disabledReason?: string;
-  children: ReactNode;
-}) => {
-  const explain = Boolean(props.disabled && disabledReason);
-  const button = (
-    <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
-      {children}
-    </Button>
-  );
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {explain ? (
-          <span
-            tabIndex={0}
-            className="inline-flex rounded-sm outline-none focus-visible:outline-2"
-          >
-            {button}
-          </span>
-        ) : (
-          button
-        )}
-      </TooltipTrigger>
-      <TooltipContent>
-        {label}
-        {explain && (
-          <span className="text-muted-foreground"> · {disabledReason}</span>
-        )}
-      </TooltipContent>
-    </Tooltip>
-  );
 };
 
 /** The three things a first run does, in order. */
@@ -112,6 +62,14 @@ const StartSteps = ({ status }: { status: PreviewStatus }) => {
       {STEPS.map((step, index) => {
         const done = current > index;
         const active = current === index;
+        let marker: ReactNode;
+        if (done) marker = <CheckIcon aria-hidden className="size-3.5" />;
+        else if (active) marker = <Spinner aria-hidden className="size-3.5" />;
+        else {
+          marker = (
+            <span aria-hidden className="bg-border size-1.5 rounded-full" />
+          );
+        }
         return (
           <li
             key={step.label}
@@ -124,13 +82,7 @@ const StartSteps = ({ status }: { status: PreviewStatus }) => {
             )}
           >
             <span className="flex size-4 items-center justify-center">
-              {done ? (
-                <CheckIcon aria-hidden className="size-3.5" />
-              ) : active ? (
-                <Spinner aria-hidden className="size-3.5" />
-              ) : (
-                <span aria-hidden className="bg-border size-1.5 rounded-full" />
-              )}
+              {marker}
             </span>
             {step.label}
           </li>
@@ -142,6 +94,16 @@ const StartSteps = ({ status }: { status: PreviewStatus }) => {
 
 /** After this long without a port, say where to look. */
 const SLOW_START_MS = 45_000;
+
+const startHint = (status: PreviewStatus, slow: boolean) => {
+  if (slow && status === "starting") {
+    return "No port has opened yet. Check the dev command in preview settings, or follow it in Output (⌘J).";
+  }
+  if (slow) {
+    return "Still installing. Large projects can take a few minutes; follow it in Output (⌘J).";
+  }
+  return "The first run installs dependencies and can take a minute. Follow it in Output (⌘J).";
+};
 
 const PreviewMessage = ({
   icon,
@@ -219,7 +181,11 @@ export const PreviewView = ({
   useEffect(() => {
     if (status !== "starting" && status !== "installing") return;
     const timer = window.setTimeout(() => setSlowStatus(status), SLOW_START_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      // A restart begins a fresh wait: don't carry the old "slow" over.
+      setSlowStatus(null);
+    };
   }, [status]);
   const slow = slowStatus === status;
 
@@ -285,11 +251,7 @@ export const PreviewView = ({
             {status === "idle" ? "Preview" : "Starting the preview"}
           </p>
           <p className="text-muted-foreground text-[13px] leading-5 text-balance">
-            {slow && status === "starting"
-              ? "No port has opened yet. Check the dev command in preview settings, or follow it in Output (⌘J)."
-              : slow
-                ? "Still installing. Large projects can take a few minutes; follow it in Output (⌘J)."
-                : "The first run installs dependencies and can take a minute. Follow it in Output (⌘J)."}
+            {startHint(status, slow)}
           </p>
         </div>
         <StartSteps status={status} />
@@ -300,7 +262,7 @@ export const PreviewView = ({
   return (
     <div className="bg-background flex h-full flex-col">
       <div className="bg-sidebar flex h-9 shrink-0 items-center gap-1 border-b px-1">
-        <ToolbarButton
+        <IconButton
           label="Restart container"
           onClick={() => restart()}
           disabled={!isIsolated || !hasPackageJson}
@@ -311,15 +273,15 @@ export const PreviewView = ({
           }
         >
           <RotateCcwIcon strokeWidth={1.5} />
-        </ToolbarButton>
-        <ToolbarButton
+        </IconButton>
+        <IconButton
           label="Reload preview"
           onClick={() => setFrameKey((key) => key + 1)}
           disabled={!previewUrl}
           disabledReason="The app isn't running yet"
         >
           <RefreshCwIcon strokeWidth={1.5} />
-        </ToolbarButton>
+        </IconButton>
         <div
           className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"
           aria-live="polite"
@@ -330,33 +292,33 @@ export const PreviewView = ({
           </span>
         </div>
         {previewUrl ? (
-          <ToolbarButton label="Open in new tab" asChild>
+          <IconButton label="Open in new tab" asChild>
             <a href={previewUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLinkIcon strokeWidth={1.5} />
             </a>
-          </ToolbarButton>
+          </IconButton>
         ) : (
-          <ToolbarButton
+          <IconButton
             label="Open in new tab"
             disabled
             disabledReason="The app isn't running yet"
           >
             <ExternalLinkIcon strokeWidth={1.5} />
-          </ToolbarButton>
+          </IconButton>
         )}
         {issue && status !== "error" && (
           <div className="flex shrink-0 items-center">
             <FixWithAgentButton issue={issue} size="xs" />
-            <ToolbarButton
+            <IconButton
               label="Dismiss error"
               className="size-6"
               onClick={dismissIssue}
             >
               <XIcon className="size-3.5" strokeWidth={1.5} />
-            </ToolbarButton>
+            </IconButton>
           </div>
         )}
-        <ToolbarButton
+        <IconButton
           label={outputOpen ? "Hide output" : "Show output"}
           aria-pressed={outputOpen}
           onClick={() => {
@@ -366,7 +328,7 @@ export const PreviewView = ({
           }}
         >
           <PanelBottomIcon strokeWidth={1.5} />
-        </ToolbarButton>
+        </IconButton>
         <PreviewSettingsPopover
           projectId={projectId}
           settings={project?.settings}

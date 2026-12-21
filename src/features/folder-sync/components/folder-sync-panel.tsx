@@ -44,6 +44,20 @@ export const describeSyncStatus = (view: FolderSyncView) => {
   }
 };
 
+/** The sentence under the heading while sync is on. */
+const statusMessage = (view: FolderSyncView, synced: string | null) => {
+  switch (view.status) {
+    case "error":
+      return view.error;
+    case "conflict":
+      return `${plural(view.conflicts.length, "file")} changed both here and on disk.`;
+    case "synced":
+      return `In sync${synced ? `, checked ${synced}` : ""}.`;
+    default:
+      return `${describeSyncStatus(view)}. Changes are written as you work; disk edits come in when you return to this tab.`;
+  }
+};
+
 const errorText = (error: unknown) =>
   error instanceof DOMException && error.name === "NotAllowedError"
     ? "The browser didn't allow access to the folder."
@@ -117,38 +131,26 @@ export const FolderSyncPanel = ({
     </Button>
   );
 
-  return (
-    <div className="flex flex-col gap-3 font-sans text-[13px]">
-      <div className="flex flex-col gap-1">
-        <h2 className="label-micro">Sync to folder</h2>
-        {view.folderName ? (
-          <p className="flex min-w-0 items-center gap-1.5">
-            <FolderIcon
-              aria-hidden
-              className="text-muted-foreground size-3.5 shrink-0"
-            />
-            <span
-              className="truncate font-mono text-xs"
-              title={view.folderName}
-            >
-              {view.folderName}
-            </span>
-          </p>
-        ) : null}
-      </div>
-
-      {view.status === "unsupported" ? (
+  const renderBody = () => {
+    if (view.status === "unsupported") {
+      return (
         <>
           <p className="text-muted-foreground leading-relaxed">
             {UNSUPPORTED_REASON}
           </p>
           <div className="flex justify-end">{zipButton}</div>
         </>
-      ) : view.status === "loading" ? (
+      );
+    }
+    if (view.status === "loading") {
+      return (
         <p className="text-muted-foreground flex items-center gap-2">
           <Spinner className="size-3.5" /> Loading…
         </p>
-      ) : view.status === "off" ? (
+      );
+    }
+    if (view.status === "off") {
+      return (
         <>
           <p className="text-muted-foreground leading-relaxed">
             {view.folderName
@@ -203,7 +205,10 @@ export const FolderSyncPanel = ({
             )}
           </div>
         </>
-      ) : view.status === "needs-permission" ? (
+      );
+    }
+    if (view.status === "needs-permission") {
+      return (
         <>
           <p className="text-muted-foreground leading-relaxed">
             The browser asks again after a reload before Flint can write to this
@@ -232,60 +237,74 @@ export const FolderSyncPanel = ({
             </Button>
           </div>
         </>
-      ) : (
-        <>
-          <p
-            role="status"
-            className={cn(
-              "flex items-start gap-1.5 leading-relaxed",
-              view.status === "error"
-                ? "text-destructive"
-                : "text-muted-foreground",
-            )}
+      );
+    }
+    return (
+      <>
+        <p
+          role="status"
+          className={cn(
+            "flex items-start gap-1.5 leading-relaxed",
+            view.status === "error"
+              ? "text-destructive"
+              : "text-muted-foreground",
+          )}
+        >
+          {view.status === "error" && (
+            <CircleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          )}
+          <span className="tabular-nums">{statusMessage(view, synced)}</span>
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            disabled={busy !== null}
+            onClick={() => void run("off", () => engine.turnOff())}
           >
-            {view.status === "error" && (
-              <CircleAlertIcon
-                aria-hidden
-                className="mt-0.5 size-3.5 shrink-0"
-              />
-            )}
-            <span className="tabular-nums">
-              {view.status === "error"
-                ? view.error
-                : view.status === "conflict"
-                  ? `${plural(view.conflicts.length, "file")} changed both here and on disk.`
-                  : view.status === "synced"
-                    ? `In sync${synced ? `, checked ${synced}` : ""}.`
-                    : `${describeSyncStatus(view)}. Changes are written as you work; disk edits come in when you return to this tab.`}
+            Turn off
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy !== null || view.status === "syncing"}
+            onClick={() => void run("pull", () => engine.pullNow())}
+          >
+            {busy === "pull" && <Spinner className="size-3.5" />}
+            {view.status === "error" ? "Retry" : "Pull from disk"}
+          </Button>
+          {view.status === "conflict" && (
+            <Button size="sm" onClick={() => openConflicts(projectId)}>
+              Resolve
+            </Button>
+          )}
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-3 font-sans text-[13px]">
+      <div className="flex flex-col gap-1">
+        <h2 className="label-micro">Sync to folder</h2>
+        {view.folderName ? (
+          <p className="flex min-w-0 items-center gap-1.5">
+            <FolderIcon
+              aria-hidden
+              className="text-muted-foreground size-3.5 shrink-0"
+            />
+            <span
+              className="truncate font-mono text-xs"
+              title={view.folderName}
+            >
+              {view.folderName}
             </span>
           </p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              disabled={busy !== null}
-              onClick={() => void run("off", () => engine.turnOff())}
-            >
-              Turn off
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy !== null || view.status === "syncing"}
-              onClick={() => void run("pull", () => engine.pullNow())}
-            >
-              {busy === "pull" && <Spinner className="size-3.5" />}
-              {view.status === "error" ? "Retry" : "Pull from disk"}
-            </Button>
-            {view.status === "conflict" && (
-              <Button size="sm" onClick={() => openConflicts(projectId)}>
-                Resolve
-              </Button>
-            )}
-          </div>
-        </>
-      )}
+        ) : null}
+      </div>
+
+      {renderBody()}
     </div>
   );
 };

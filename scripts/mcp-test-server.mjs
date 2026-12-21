@@ -14,11 +14,24 @@
  *   http://localhost:<port>/mcp   Streamable HTTP, plain JSON responses
  *   http://localhost:<port>/sse   SSE (the older HTTP+SSE transport)
  */
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? process.env.PORT ?? 6801);
+if (!Number.isInteger(port) || port < 0 || port > 65535) {
+  console.error(
+    `[mcp-test] invalid port: ${process.argv[2] ?? process.env.PORT}`,
+  );
+  process.exit(1);
+}
 const token = process.env.MCP_TEST_TOKEN;
+
+/** Constant-time check of the Authorization header against the token. */
+const isAuthorized = (header) => {
+  const expected = Buffer.from(`Bearer ${token}`);
+  const given = Buffer.from(header ?? "");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+};
 const notes = [];
 
 const TOOLS = [
@@ -54,7 +67,8 @@ const text = (value, isError = false) => ({
   ...(isError && { isError: true }),
 });
 
-const callTool = ({ name, arguments: args = {} }) => {
+const callTool = ({ name, arguments: rawArgs }) => {
+  const args = typeof rawArgs === "object" && rawArgs !== null ? rawArgs : {};
   if (name === "echo") {
     if (typeof args.text !== "string")
       return text("text must be a string", true);
@@ -73,7 +87,19 @@ const callTool = ({ name, arguments: args = {} }) => {
 
 /** Answers one JSON-RPC message; undefined for notifications. */
 const handle = (message) => {
-  const { id, method, params = {} } = message;
+  // Not an object (e.g. `null` or a number in a batch): nothing to answer.
+  if (typeof message !== "object" || message === null) {
+    return {
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32600, message: "Invalid Request" },
+    };
+  }
+  const { id, method } = message;
+  const params =
+    typeof message.params === "object" && message.params !== null
+      ? message.params
+      : {};
   const reply = (result) => ({ jsonrpc: "2.0", id, result });
   const fail = (code, msg) => ({
     jsonrpc: "2.0",
@@ -104,12 +130,18 @@ const handle = (message) => {
   }
 };
 
+const MAX_BODY_CHARS = 1_000_000;
+
 const readBody = (request) =>
   new Promise((resolve, reject) => {
     let data = "";
     request.on("data", (chunk) => {
       data += chunk;
-      if (data.length > 1_000_000) request.destroy();
+      if (data.length > MAX_BODY_CHARS) {
+        // Reject, or the caller would wait on a request that never ends.
+        reject(new Error("Request body too large"));
+        request.destroy();
+      }
     });
     request.on("end", () => resolve(data));
     request.on("error", reject);
@@ -158,13 +190,13 @@ const postSse = async (request, response, sessionId) => {
   }
 };
 
-const server = createServer(async (request, response) => {
+const route = async (request, response) => {
   const url = new URL(request.url ?? "/", `http://localhost:${port}`);
   if (!["/mcp", "/sse", "/messages"].includes(url.pathname)) {
     response.writeHead(404).end("Not found");
     return;
   }
-  if (token && request.headers.authorization !== `Bearer ${token}`) {
+  if (token && !isAuthorized(request.headers.authorization)) {
     response
       .writeHead(401, { "Content-Type": "application/json" })
       .end(JSON.stringify({ error: "unauthorized" }));
@@ -204,7 +236,7 @@ const server = createServer(async (request, response) => {
   const messages = Array.isArray(payload) ? payload : [payload];
   const replies = messages.map(handle).filter(Boolean);
   const headers = { "Content-Type": "application/json" };
-  if (messages.some((m) => m.method === "initialize")) {
+  if (messages.some((m) => m?.method === "initialize")) {
     headers["Mcp-Session-Id"] = randomUUID();
   }
   if (replies.length === 0) {
@@ -214,6 +246,17 @@ const server = createServer(async (request, response) => {
   response
     .writeHead(200, headers)
     .end(JSON.stringify(Array.isArray(payload) ? replies : replies[0]));
+};
+
+const server = createServer(async (request, response) => {
+  try {
+    await route(request, response);
+  } catch (error) {
+    // A bad request must never become an unhandled rejection.
+    console.error("[mcp-test] request failed:", error.message);
+    if (!response.headersSent) response.writeHead(400).end("Bad request");
+    else response.end();
+  }
 });
 
 server.listen(port, "127.0.0.1", () => {

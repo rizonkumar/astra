@@ -4,6 +4,22 @@ export interface FuzzyMatch {
   indices: number[];
 }
 
+/** Added to a match that lies wholly in the focused part (the file name). */
+const FOCUS_BONUS = 20;
+
+/** Scoring weights of `matchFrom`. */
+const SCORE = {
+  perChar: 1,
+  consecutive: 6,
+  wordStart: 4,
+  /** Per skipped character between matches, up to `maxGap`. */
+  gapPenalty: 0.5,
+  maxGap: 4,
+  prefix: 8,
+  /** Per character of the target: shorter is tighter. */
+  lengthPenalty: 0.02,
+} as const;
+
 const SEPARATORS = new Set(["/", "\\", "-", "_", ".", " "]);
 
 const isWordStart = (target: string, index: number) => {
@@ -32,10 +48,8 @@ export const fuzzyMatch = (
 
   // Prefer a match that lives entirely in the focused part (the file name).
   const focused = matchFrom(needle, haystack, target, focusFrom);
-  const anywhere =
-    focusFrom > 0 ? matchFrom(needle, haystack, target, 0) : null;
-  if (focused) return { ...focused, score: focused.score + 20 };
-  return anywhere;
+  if (focused) return { ...focused, score: focused.score + FOCUS_BONUS };
+  return focusFrom > 0 ? matchFrom(needle, haystack, target, 0) : null;
 };
 
 const matchFrom = (
@@ -52,17 +66,20 @@ const matchFrom = (
     const index = haystack.indexOf(char, position);
     if (index === -1) return null;
     const previous = indices[indices.length - 1];
-    score += 1;
-    if (previous !== undefined && index === previous + 1) score += 6;
-    if (isWordStart(target, index)) score += 4;
-    if (previous !== undefined)
-      score -= Math.min(index - previous - 1, 4) * 0.5;
+    score += SCORE.perChar;
+    if (previous !== undefined && index === previous + 1) {
+      score += SCORE.consecutive;
+    }
+    if (isWordStart(target, index)) score += SCORE.wordStart;
+    if (previous !== undefined) {
+      score -= Math.min(index - previous - 1, SCORE.maxGap) * SCORE.gapPenalty;
+    }
     indices.push(index);
     position = index + 1;
   }
 
-  if (haystack.startsWith(needle, start)) score += 8;
+  if (haystack.startsWith(needle, start)) score += SCORE.prefix;
   // Shorter targets are tighter matches.
-  score -= target.length * 0.02;
+  score -= target.length * SCORE.lengthPenalty;
   return { score, indices };
 };

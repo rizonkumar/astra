@@ -2,8 +2,10 @@ import "server-only";
 
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 
-import { resolvesToPrivate } from "@/lib/ai/ollama";
 import { decryptSecret } from "@/lib/crypto";
+import { guardedFetch } from "@/lib/net/guarded-fetch";
+import { resolvesToPrivate } from "@/lib/net/private-address";
+import { redactSecrets } from "@/lib/redact-secrets";
 
 import type { ListedMcpTool } from "../lib/toolset";
 
@@ -60,19 +62,20 @@ export const checkMcpUrl = async (
 };
 
 /**
- * Fetch for every MCP request: never follows redirects, and in production
- * checks each request's host again, since an SSE server names its own
- * message endpoint and DNS can change between requests.
+ * Fetch for every MCP request: never follows redirects. In production each
+ * request's host is checked again (an SSE server names its own message
+ * endpoint), and the request goes through `guardedFetch`, which refuses a
+ * private address at the moment the socket connects, so a DNS record that
+ * changes between the check and the connection (rebinding) can't reach the
+ * internal network. In local dev, plain fetch.
  */
 const mcpFetch: typeof fetch = async (input, init) => {
-  const target =
-    typeof input === "string"
-      ? input
-      : input instanceof URL
-        ? input.href
-        : input.url;
+  let target: string;
+  if (typeof input === "string") target = input;
+  else target = input instanceof URL ? input.href : input.url;
   const check = await checkMcpUrl(target);
   if (!check.ok) throw new McpConnectionError(check.reason);
+  if (isProduction()) return guardedFetch(input, init);
   return fetch(input, { ...init, redirect: "error" });
 };
 
@@ -100,8 +103,16 @@ export interface McpConnectionConfig {
   encryptedHeaders?: string;
 }
 
-/** Plain words for a failed connection or call. */
-export const describeMcpError = (error: unknown): string => {
+const MAX_ERROR_CHARS = 300;
+
+/**
+ * Plain words for a failed connection or call. `secrets` (the header values
+ * the request carried) are removed from any text passed through.
+ */
+export const describeMcpError = (
+  error: unknown,
+  secrets: readonly string[] = [],
+): string => {
   if (error instanceof McpConnectionError) return error.message;
   const message = error instanceof Error ? error.message : String(error);
   const cause =
@@ -131,7 +142,10 @@ export const describeMcpError = (error: unknown): string => {
   if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed|getaddrinfo/i.test(all)) {
     return "Couldn't reach the server. Check the URL and that it's running.";
   }
-  return message.slice(0, 300) || "The connection failed.";
+  return (
+    redactSecrets(message, secrets).slice(0, MAX_ERROR_CHARS) ||
+    "The connection failed."
+  );
 };
 
 /** Opens a client; close it with `client.close()` when done. */
@@ -155,19 +169,29 @@ export const connectMcp = async (
       onUncaughtError: () => {},
     })) as MCPClient;
   } catch (error) {
-    throw new McpConnectionError(describeMcpError(error));
+    throw new McpConnectionError(
+      describeMcpError(error, Object.values(headers)),
+    );
   }
 };
 
-/** Runs `work` with a connected client and always closes it. */
+/**
+ * Runs `work` with a connected client and always closes it. Aborting
+ * `signal` closes the client early, which ends whatever `work` is waiting on.
+ */
 export const withMcpClient = async <T>(
   config: McpConnectionConfig,
   work: (client: MCPClient) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> => {
   const client = await connectMcp(config);
+  const abort = () => void client.close().catch(() => {});
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
   try {
     return await work(client);
   } finally {
+    signal?.removeEventListener("abort", abort);
     await client.close().catch(() => {});
   }
 };

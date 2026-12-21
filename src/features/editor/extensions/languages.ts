@@ -150,7 +150,10 @@ export const loadLanguage = (language: LanguageInfo): Promise<Extension> => {
         pending.delete(language);
         return extension;
       },
-      () => {
+      (error: unknown) => {
+        if (process.env.NODE_ENV !== "production") {
+          console.warn(`Could not load the ${language.label} grammar`, error);
+        }
         pending.delete(language);
         return [];
       },

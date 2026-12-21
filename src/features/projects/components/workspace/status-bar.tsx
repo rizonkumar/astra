@@ -125,15 +125,17 @@ const StatusItem = ({
 
 const SaveIndicator = ({ fileId }: { fileId: Id<"files"> }) => {
   const state = useSaveState(fileId) ?? "saved";
+  let icon: ReactNode;
+  if (state === "error") icon = <CircleAlertIcon className="size-3.5" />;
+  else if (state === "saved") icon = <CheckIcon className="size-3.5" />;
+  else {
+    icon = (
+      <span aria-hidden className="bg-foreground/70 size-1.5 rounded-full" />
+    );
+  }
   return (
     <StatusItem className={cn(state === "error" && "text-destructive")}>
-      {state === "error" ? (
-        <CircleAlertIcon className="size-3.5" />
-      ) : state === "saved" ? (
-        <CheckIcon className="size-3.5" />
-      ) : (
-        <span aria-hidden className="bg-foreground/70 size-1.5 rounded-full" />
-      )}
+      {icon}
       {SAVE_LABELS[state]}
     </StatusItem>
   );
@@ -247,12 +249,12 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
       <span className="truncate">
         {connected && branch ? branch : "Not on GitHub"}
       </span>
-      {connected &&
-        (syncing ? (
-          <RefreshCwIcon aria-label="Syncing" className="size-3 animate-spin" />
-        ) : changedCount > 0 ? (
-          <span className="tabular-nums">{changedCount}*</span>
-        ) : null)}
+      {connected && syncing && (
+        <RefreshCwIcon aria-label="Syncing" className="size-3 animate-spin" />
+      )}
+      {connected && !syncing && changedCount > 0 && (
+        <span className="tabular-nums">{changedCount}*</span>
+      )}
     </StatusButton>
   );
 };

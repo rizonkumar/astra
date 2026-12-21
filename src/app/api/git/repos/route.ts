@@ -7,13 +7,17 @@ import {
   withGithub,
 } from "@/features/source-control/server/github";
 import { parseSearchParams } from "@/features/source-control/server/request";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { handleRoute, requireUserId } from "@/lib/api/route";
+
+const limit = createRateLimiter(RATE_LIMITS.read);
 
 const querySchema = z.object({ q: z.string().trim().max(100).optional() });
 
 /** The signed-in user's repositories, most recently pushed first, filtered by `q`. */
 export const GET = handleRoute("git/repos", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const { q } = parseSearchParams(request, querySchema);
   const octokit = await requireUserOctokit(userId);
 

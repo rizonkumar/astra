@@ -26,6 +26,11 @@ const REASONS: Record<SyncConflict["reason"], string> = {
 
 const ROW_LIMIT = 400;
 
+const lineMarker = (type: string) => {
+  if (type === "add") return "+";
+  return type === "del" ? "−" : " ";
+};
+
 /** Unified diff from the disk version to Flint's. */
 const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
   const rows = useMemo(
@@ -41,7 +46,7 @@ const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
   }
   return (
     <div
-      role="table"
+      role="group"
       aria-label="Differences from the disk version to Flint's"
       className="max-h-72 overflow-auto font-mono text-[12px] leading-5"
     >
@@ -49,7 +54,6 @@ const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
         row.kind === "gap" ? (
           <div
             key={index}
-            role="row"
             className="text-faint-foreground bg-muted/40 px-3 text-[11px]"
           >
             ⋯ {row.hidden} unchanged lines
@@ -57,7 +61,6 @@ const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
         ) : (
           <div
             key={index}
-            role="row"
             className={cn(
               "flex gap-2 px-3 whitespace-pre",
               row.line.type === "add" && "bg-success/10",
@@ -65,11 +68,7 @@ const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
             )}
           >
             <span aria-hidden className="text-faint-foreground w-3 shrink-0">
-              {row.line.type === "add"
-                ? "+"
-                : row.line.type === "del"
-                  ? "−"
-                  : " "}
+              {lineMarker(row.line.type)}
             </span>
             <span>{row.line.text || " "}</span>
           </div>

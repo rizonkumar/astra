@@ -42,11 +42,11 @@ app.get("/api/todos", (_req, res) => {
 
 app.post("/api/todos", (req, res) => {
   const title = String(req.body?.title ?? "").trim();
-  if (!title) {
-    res.status(400).json({ error: "title is required" });
+  if (!title || title.length > 200) {
+    res.status(400).json({ error: "title is required, up to 200 characters" });
     return;
   }
-  const todo = { id: todos.length + 1, title, done: false };
+  const todo = { id: Math.max(0, ...todos.map((item) => item.id)) + 1, title, done: false };
   todos.push(todo);
   res.status(201).json(todo);
 });
@@ -99,17 +99,19 @@ const render = (todos) => {
 
 const load = async () => {
   const response = await fetch("/api/todos");
+  if (!response.ok) return;
   render(await response.json());
 };
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const title = new FormData(form).get("title");
-  await fetch("/api/todos", {
+  const response = await fetch("/api/todos", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title }),
   });
+  if (!response.ok) return;
   form.reset();
   await load();
 });

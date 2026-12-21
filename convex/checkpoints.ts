@@ -26,18 +26,32 @@ import {
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
-import { normalizePath, resolvePath } from "./lib/paths";
+import { createPathResolver, fileIdAtPath, resolvePath } from "./lib/paths";
+import {
+  ALREADY_REVIEWED,
+  capped,
+  MAX_REVIEW_CHARS,
+  MAX_STATS_CHARS,
+} from "./lib/reviewLimits";
 import { recordVersion } from "./lib/versions";
 
 /** Files listed for one run; runs rarely touch more. */
 const MAX_FILES_PER_RUN = 200;
-/** Each side of a diff is capped so a huge file can't blow the query limits. */
-const MAX_DIFF_CHARS = 200_000;
 
 const getOwnedMessage = async (ctx: QueryCtx, messageId: Id<"messages">) => {
   const message = await ctx.db.get(messageId);
   if (!message) throw new ConvexError("Reply not found");
   await verifyProjectAccess(ctx, message.projectId);
+  return message;
+};
+
+/** The reply a checkpoint belongs to; the checkpoint's access check already covered its project. */
+const getCheckpointMessage = async (
+  ctx: QueryCtx,
+  checkpoint: Doc<"checkpoints">,
+) => {
+  const message = await ctx.db.get(checkpoint.messageId);
+  if (!message) throw new ConvexError("Reply not found");
   return message;
 };
 
@@ -70,21 +84,28 @@ const assertNotRunning = (message: Doc<"messages">) => {
 const changeKind = (
   existedBefore: boolean,
   existsNow: boolean,
-): "added" | "modified" | "deleted" =>
-  !existedBefore ? "added" : existsNow ? "modified" : "deleted";
+): "added" | "modified" | "deleted" => {
+  if (!existedBefore) return "added";
+  return existsNow ? "modified" : "deleted";
+};
 
-/** Line counts are only computed for files small enough to diff cheaply. */
-const MAX_STATS_CHARS = 60_000;
-/** Per-hunk review covers files up to this size (before, final and now together). */
-const MAX_REVIEW_CHARS = 400_000;
+interface CurrentText {
+  node: Doc<"files"> | null;
+  text: string | undefined;
+}
 
-/** The file's text now; undefined when it is gone (or binary). */
-const currentText = async (ctx: QueryCtx, checkpoint: Doc<"checkpoints">) => {
-  const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
-  return node?.type === "file" && !node.storageId
+/** The text of a resolved path; undefined when it is gone, a folder or binary. */
+const textOf = (node: Doc<"files"> | null): CurrentText =>
+  node?.type === "file" && !node.storageId
     ? { node, text: node.content ?? "" }
     : { node: null, text: undefined };
-};
+
+/** The file's text now; undefined when it is gone (or binary). */
+const currentText = async (
+  ctx: QueryCtx,
+  checkpoint: Doc<"checkpoints">,
+): Promise<CurrentText> =>
+  textOf(await resolvePath(ctx, checkpoint.projectId, checkpoint.path));
 
 /**
  * The file as the run left it: recorded when the run stopped, or for runs
@@ -106,11 +127,10 @@ interface Review {
  * The run's hunks placed in the file now. Null when the file can't be
  * reviewed hunk by hunk: it is gone, binary, deleted by the run, or too big.
  */
-const reviewOf = async (
-  ctx: QueryCtx,
+const reviewFrom = (
   checkpoint: Doc<"checkpoints">,
-): Promise<Review | null> => {
-  const { node, text } = await currentText(ctx, checkpoint);
+  { node, text }: CurrentText,
+): Review | null => {
   if (!node || text === undefined) return null;
   const final = finalOf(checkpoint, text);
   if (final === null) return null;
@@ -127,6 +147,9 @@ const reviewOf = async (
   return { node, text, final, hunks };
 };
 
+const reviewOf = async (ctx: QueryCtx, checkpoint: Doc<"checkpoints">) =>
+  reviewFrom(checkpoint, await currentText(ctx, checkpoint));
+
 export type HunkCounts = {
   /** Null when the file is too large to split into hunks. */
   pending: number | null;
@@ -135,10 +158,10 @@ export type HunkCounts = {
 };
 
 /** Live counts while the file is pending; the frozen ones once it closed. */
-const hunkCounts = async (
-  ctx: QueryCtx,
+const hunkCounts = (
   checkpoint: Doc<"checkpoints">,
-): Promise<HunkCounts> => {
+  current: CurrentText,
+): HunkCounts => {
   if (checkpoint.status !== "pending") {
     return {
       pending: 0,
@@ -146,11 +169,10 @@ const hunkCounts = async (
       undone: checkpoint.undoneHunks ?? 0,
     };
   }
-  const review = await reviewOf(ctx, checkpoint);
+  const review = reviewFrom(checkpoint, current);
   if (review) return countHunks(review.hunks);
-  const { node } = await currentText(ctx, checkpoint);
   // A created or deleted file is one change; a huge one is not counted.
-  return { pending: node ? null : 1, kept: 0, undone: 0 };
+  return { pending: current.node ? null : 1, kept: 0, undone: 0 };
 };
 
 /**
@@ -180,7 +202,7 @@ export const listByMessage = query({
           path: checkpoint.path,
           status: checkpoint.status,
           kind: changeKind(checkpoint.existedBefore, final !== null),
-          hunks: await hunkCounts(ctx, checkpoint),
+          hunks: hunkCounts(checkpoint, textOf(current)),
           // The run left the file as it found it.
           unchanged:
             checkpoint.existedBefore === (final !== null) &&
@@ -271,7 +293,7 @@ export const filesByConversation = query({
         kind: changeKind(checkpoint.existedBefore, after !== undefined),
         added: stats?.added ?? null,
         removed: stats?.removed ?? null,
-        hunks: await hunkCounts(ctx, checkpoint),
+        hunks: hunkCounts(checkpoint, textOf(current)),
       });
     }
     for (const files of Object.values(byMessage)) {
@@ -316,13 +338,6 @@ export const runsByConversation = query({
   },
 });
 
-const capped = (text: string | undefined) =>
-  text === undefined
-    ? { text: undefined, truncated: false }
-    : text.length > MAX_DIFF_CHARS
-      ? { text: text.slice(0, MAX_DIFF_CHARS), truncated: true }
-      : { text, truncated: false };
-
 /**
  * One changed file: before the run, as the run left it, and now (each
  * size-capped). The client places the run's hunks with `locateHunks`.
@@ -363,12 +378,7 @@ export const findFile = query({
   args: { projectId: v.id("projects"), path: v.string() },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
-    const file = await resolvePath(
-      ctx,
-      args.projectId,
-      normalizePath(args.path),
-    );
-    return file?.type === "file" ? file._id : null;
+    return await fileIdAtPath(ctx, args.projectId, args.path);
   },
 });
 
@@ -499,7 +509,7 @@ export const revertFile = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
     const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
-    const message = await getOwnedMessage(ctx, checkpoint.messageId);
+    const message = await getCheckpointMessage(ctx, checkpoint);
     assertNotRunning(message);
     if (checkpoint.status !== "pending") return { message: null };
 
@@ -576,8 +586,6 @@ const hunkArgs = {
   hunkId: v.number(),
 };
 
-const REVIEWED = "This change has already been reviewed.";
-
 /** The checkpoint and its review, for a hunk action. */
 const getReviewable = async (
   ctx: MutationCtx,
@@ -585,8 +593,8 @@ const getReviewable = async (
 ) => {
   const original = await getOwnedCheckpoint(ctx, checkpointId);
   if (original.isFolder) throw new ConvexError("Folders have no hunks");
-  if (original.status !== "pending") throw new ConvexError(REVIEWED);
-  assertNotRunning(await getOwnedMessage(ctx, original.messageId));
+  if (original.status !== "pending") throw new ConvexError(ALREADY_REVIEWED);
+  assertNotRunning(await getCheckpointMessage(ctx, original));
   const checkpoint = await sealed(ctx, original);
   const review = await reviewOf(ctx, checkpoint);
   if (!review) {
@@ -606,7 +614,7 @@ export const keepHunk = mutation({
   handler: async (ctx, args) => {
     const { checkpoint, review } = await getReviewable(ctx, args.checkpointId);
     const hunk = review.hunks.find((h) => h.id === args.hunkId);
-    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(ALREADY_REVIEWED);
     const keptIds = [...(checkpoint.keptIds ?? []), hunk.id];
     await ctx.db.patch(checkpoint._id, { keptIds, updatedAt: Date.now() });
     const hunks = review.hunks.map((h) =>
@@ -626,7 +634,7 @@ export const undoHunk = mutation({
   handler: async (ctx, args) => {
     const { checkpoint, review } = await getReviewable(ctx, args.checkpointId);
     const hunk = review.hunks.find((h) => h.id === args.hunkId);
-    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(ALREADY_REVIEWED);
     if (hunk.state === "edited") throw new ConvexError(EDITED_MESSAGE);
     const content = undoInText(review.text, hunk, checkpoint.before);
     if (content === null) throw new ConvexError(EDITED_MESSAGE);
@@ -652,7 +660,7 @@ export const syncReview = mutation({
   handler: async (ctx, args) => {
     const original = await getOwnedCheckpoint(ctx, args.checkpointId);
     if (original.status !== "pending" || original.isFolder) return;
-    const message = await getOwnedMessage(ctx, original.messageId);
+    const message = await getCheckpointMessage(ctx, original);
     if (message.status === "processing") return;
     const checkpoint = await sealed(ctx, original);
     const review = await reviewOf(ctx, checkpoint);
@@ -674,19 +682,16 @@ export const reopenReview = mutation({
     if (original.keptIds === undefined && original.status !== "reverted") {
       return false;
     }
-    const message = await getOwnedMessage(ctx, original.messageId);
+    const message = await getCheckpointMessage(ctx, original);
     if (message.status === "processing") return false;
     // A later run changed this file: its review is the one that counts.
     const later = await ctx.db
       .query("checkpoints")
-      .withIndex("by_project_status", (q) =>
-        q.eq("projectId", original.projectId),
-      )
-      .filter((q) =>
-        q.and(
-          q.eq(q.field("path"), original.path),
-          q.gt(q.field("_creationTime"), original._creationTime),
-        ),
+      .withIndex("by_project_path", (q) =>
+        q
+          .eq("projectId", original.projectId)
+          .eq("path", original.path)
+          .gt("_creationTime", original._creationTime),
       )
       .first();
     if (later) return false;
@@ -704,15 +709,8 @@ export const reopenReview = mutation({
   },
 });
 
-const filePath = async (ctx: QueryCtx, file: Doc<"files">) => {
-  const names: string[] = [];
-  let current: Doc<"files"> | null = file;
-  while (current) {
-    names.unshift(current.name);
-    current = current.parentId ? await ctx.db.get(current.parentId) : null;
-  }
-  return names.join("/");
-};
+const filePath = (ctx: QueryCtx, file: Doc<"files">) =>
+  createPathResolver(ctx)(file);
 
 const pendingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
   ctx.db

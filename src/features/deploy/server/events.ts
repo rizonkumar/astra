@@ -1,3 +1,5 @@
+import "server-only";
+
 import { eventType, staticSchema } from "inngest";
 
 import type { Id } from "../../../../convex/_generated/dataModel";

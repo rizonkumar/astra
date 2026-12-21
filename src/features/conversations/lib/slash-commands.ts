@@ -86,8 +86,20 @@ export const parseCommandFile = (fileName: string, content: string) => {
       .replace(/^#+\s*/, "")
       .trim();
   }
-  return { name, description: description.slice(0, 120), prompt };
+  return {
+    name,
+    description: description.slice(0, MAX_DESCRIPTION_CHARS),
+    prompt,
+  };
 };
+
+const MAX_DESCRIPTION_CHARS = 120;
+/** Ranking scores: a name prefix beats a fuzzy name match beats a description match. */
+const PREFIX_SCORE = 1000;
+const FUZZY_NAME_SCORE = 500;
+const DESCRIPTION_SCORE = 100;
+/** Descriptions are searched only once this many letters are typed. */
+const MIN_DESCRIPTION_QUERY = 3;
 
 /** Built-in starter skills: they act on the attached current file or selection. */
 export const BUILTIN_SKILLS: SlashCommand[] = [
@@ -192,16 +204,16 @@ export const filterCommands = (commands: SlashCommand[], query: string) => {
   const scored: { command: SlashCommand; score: number; index: number }[] = [];
   commands.forEach((command, index) => {
     let score: number | null = null;
-    if (command.name.startsWith(needle)) score = 1000;
+    if (command.name.startsWith(needle)) score = PREFIX_SCORE;
     else {
       const name = fuzzyMatch(needle, command.name);
-      if (name) score = 500 + name.score;
+      if (name) score = FUZZY_NAME_SCORE + name.score;
       // Descriptions match from a word start, once a few letters are typed.
       else if (
-        needle.length >= 3 &&
+        needle.length >= MIN_DESCRIPTION_QUERY &&
         ` ${command.description.toLowerCase()}`.includes(` ${needle}`)
       )
-        score = 100;
+        score = DESCRIPTION_SCORE;
     }
     if (score !== null) scored.push({ command, score, index });
   });

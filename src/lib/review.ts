@@ -45,6 +45,60 @@ const overlaps = (aFrom: number, aTo: number, bFrom: number, bTo: number) =>
 const sameLines = (a: string[], b: string[]) =>
   a.length === b.length && a.every((line, i) => line === b[i]);
 
+/** Net lines added by a set of edits. */
+const growth = (edits: DiffHunk[]) =>
+  edits.reduce(
+    (sum, edit) => sum + edit.newLines.length - edit.oldLines.length,
+    0,
+  );
+
+/** Lines inserted or removed by edits wholly above a hunk that starts at `from`. */
+const computeShift = (edits: DiffHunk[], touching: DiffHunk[], from: number) =>
+  growth(
+    edits.filter(
+      (edit) =>
+        !touching.includes(edit) &&
+        edit.oldStart + edit.oldLines.length <= from,
+    ),
+  );
+
+/**
+ * Judges a hunk that the user's edits touch: put back to how it was before
+ * the run ("undone"), or changed some other way ("edited", or "kept").
+ */
+const classifyTouched = (
+  hunk: DiffHunk,
+  touching: DiffHunk[],
+  shift: number,
+  finalLines: string[],
+  currentLines: string[],
+  kept: boolean,
+): Pick<AgentHunk, "state" | "at" | "current"> => {
+  const from = hunk.newStart;
+  const to = from + hunk.newLines.length;
+  // The stretch of text this hunk and the edits touching it cover.
+  const start = Math.min(from, ...touching.map((edit) => edit.oldStart));
+  const end = Math.max(
+    to,
+    ...touching.map((edit) => edit.oldStart + edit.oldLines.length),
+  );
+  const currentStart = start + shift;
+  const now = currentLines.slice(currentStart, end + shift + growth(touching));
+  const undone = [
+    ...finalLines.slice(start, from),
+    ...hunk.oldLines,
+    ...finalLines.slice(to, end),
+  ];
+  if (sameLines(now, undone)) {
+    return {
+      state: "undone",
+      at: currentStart + (from - start),
+      current: hunk.oldLines,
+    };
+  }
+  return { state: kept ? "kept" : "edited", at: currentStart, current: now };
+};
+
 /**
  * Places each run hunk in the current text and judges its state. `hunks`
  * come from `runHunks(before, final)`; `kept` are ids the user kept.
@@ -68,62 +122,32 @@ export const locateHunks = (
     const touching = edits.filter((edit) =>
       overlaps(from, to, edit.oldStart, edit.oldStart + edit.oldLines.length),
     );
-    // Lines inserted or removed by edits wholly above this hunk.
-    const shift = edits
-      .filter(
-        (edit) =>
-          !touching.includes(edit) &&
-          edit.oldStart + edit.oldLines.length <= from,
-      )
-      .reduce(
-        (sum, edit) => sum + edit.newLines.length - edit.oldLines.length,
-        0,
-      );
+    const shift = computeShift(edits, touching, from);
     const base = {
       id: hunk.index,
       before: hunk.oldLines,
       after: hunk.newLines,
     };
+    const isKept = keptIds.has(hunk.index);
 
     if (touching.length === 0) {
       return {
         ...base,
-        state: keptIds.has(hunk.index) ? "kept" : "pending",
+        state: isKept ? "kept" : "pending",
         at: from + shift,
         current: hunk.newLines,
       };
     }
-
-    // The stretch of text this hunk and the edits touching it cover.
-    const start = Math.min(from, ...touching.map((edit) => edit.oldStart));
-    const end = Math.max(
-      to,
-      ...touching.map((edit) => edit.oldStart + edit.oldLines.length),
-    );
-    const grown = touching.reduce(
-      (sum, edit) => sum + edit.newLines.length - edit.oldLines.length,
-      0,
-    );
-    const currentStart = start + shift;
-    const now = currentLines.slice(currentStart, end + shift + grown);
-    const undone = [
-      ...finalLines.slice(start, from),
-      ...hunk.oldLines,
-      ...finalLines.slice(to, end),
-    ];
-    if (sameLines(now, undone)) {
-      return {
-        ...base,
-        state: "undone",
-        at: currentStart + (from - start),
-        current: hunk.oldLines,
-      };
-    }
     return {
       ...base,
-      state: keptIds.has(hunk.index) ? "kept" : "edited",
-      at: currentStart,
-      current: now,
+      ...classifyTouched(
+        hunk,
+        touching,
+        shift,
+        finalLines,
+        currentLines,
+        isKept,
+      ),
     };
   });
 };
@@ -179,11 +203,23 @@ export const undoPendingInText = (
   const pending = hunks
     .filter((hunk) => hunk.state === "pending")
     .sort((a, b) => b.at - a.at);
+  let undone = 0;
   for (const hunk of pending) {
+    // Same guard as `undoInText`: a hunk that no longer sits where it was
+    // placed is skipped, not spliced into the wrong lines.
+    if (
+      !sameLines(
+        lines.slice(hunk.at, hunk.at + hunk.current.length),
+        hunk.current,
+      )
+    ) {
+      continue;
+    }
     lines.splice(hunk.at, hunk.current.length, ...hunk.before);
+    undone++;
   }
   return {
     text: restoreLineEndings(current, lines.join("\n"), before),
-    undone: pending.length,
+    undone,
   };
 };

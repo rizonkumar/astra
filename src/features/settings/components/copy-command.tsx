@@ -2,6 +2,7 @@
 
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 
@@ -16,8 +17,12 @@ export const CopyCommand = ({ command }: { command: string }) => {
   }, [copied]);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(command);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+    } catch {
+      toast.error("Couldn't copy to the clipboard");
+    }
   };
 
   return (

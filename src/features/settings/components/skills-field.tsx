@@ -6,6 +6,16 @@ import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -101,7 +111,7 @@ const SkillForm = ({
               onBlur={() => setDraft({ ...draft, name })}
               placeholder="fix-lint"
               className="h-8 pl-5 font-mono text-xs"
-              aria-describedby={`${id}-error`}
+              aria-describedby={error ? `${id}-error` : undefined}
             />
           </div>
         </label>
@@ -174,6 +184,10 @@ export const SkillsField = () => {
   const skills = useQuery(api.skills.list);
   const remove = useMutation(api.skills.remove);
   const [editing, setEditing] = useState<Draft | null>(null);
+  const [deleting, setDeleting] = useState<{
+    id: Id<"userSkills">;
+    name: string;
+  } | null>(null);
 
   if (skills === undefined) {
     return (
@@ -232,10 +246,7 @@ export const SkillsField = () => {
                   size="icon-xs"
                   aria-label={`Delete /${skill.name}`}
                   onClick={() =>
-                    remove({ id: skill._id }).then(
-                      () => toast.success(`/${skill.name} deleted`),
-                      () => toast.error("Couldn't delete the skill"),
-                    )
+                    setDeleting({ id: skill._id, name: skill.name })
                   }
                 >
                   <Trash2Icon />
@@ -261,6 +272,38 @@ export const SkillsField = () => {
           </Button>
         </div>
       )}
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete /{deleting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This skill is removed from every project. This can&apos;t be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!deleting) return;
+                const { id, name } = deleting;
+                remove({ id }).then(
+                  () => toast.success(`/${name} deleted`),
+                  () => toast.error("Couldn't delete the skill"),
+                );
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

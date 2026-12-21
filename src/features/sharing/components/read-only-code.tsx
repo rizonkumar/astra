@@ -1,6 +1,6 @@
 "use client";
 
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import {
   EditorView,
   highlightSpecialChars,
@@ -32,36 +32,37 @@ export const ReadOnlyCode = ({ fileName, content }: ReadOnlyCodeProps) => {
     if (!host) return;
 
     const language = getLanguage(fileName);
-    const baseExtensions = [
-      lineNumbers(),
-      highlightSpecialChars(),
-      EditorState.readOnly.of(true),
-      EditorView.editable.of(false),
-      EditorView.contentAttributes.of({
-        "aria-label": `${fileName} (read-only)`,
-        tabindex: "0",
-      }),
-      themeExtensions(),
-    ];
+    // The language sits in a compartment so it can arrive later without
+    // rebuilding the state (which would drop the scroll position and selection).
+    const languageSlot = new Compartment();
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
         doc: content,
-        extensions: [baseExtensions, getLoadedLanguage(language) ?? []],
+        extensions: [
+          lineNumbers(),
+          highlightSpecialChars(),
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+          EditorView.contentAttributes.of({
+            "aria-label": `${fileName} (read-only)`,
+            tabindex: "0",
+          }),
+          themeExtensions(),
+          languageSlot.of(getLoadedLanguage(language) ?? []),
+        ],
       }),
     });
 
     let cancelled = false;
     if (!getLoadedLanguage(language)) {
-      void loadLanguage(language).then((extension) => {
-        if (cancelled) return;
-        view.setState(
-          EditorState.create({
-            doc: content,
-            extensions: [baseExtensions, extension],
-          }),
-        );
-      });
+      loadLanguage(language)
+        .then((extension) => {
+          if (cancelled) return;
+          view.dispatch({ effects: languageSlot.reconfigure(extension) });
+        })
+        // Without highlighting the code is still readable.
+        .catch(() => undefined);
     }
 
     return () => {

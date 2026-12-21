@@ -104,6 +104,8 @@ export interface RankedFile<T extends PickerFile = PickerFile> {
 }
 
 const RECENT_BONUS = 12;
+/** Each step down the recent list costs this much of the bonus. */
+const RECENT_RANK_PENALTY = 0.3;
 
 /**
  * Files for the picker. With no query: `recent` paths in order, then the
@@ -142,7 +144,9 @@ export const rankContextFiles = <T extends PickerFile>(
       file,
       indices: match.indices,
       isRecent: rank !== undefined,
-      score: match.score + (rank === undefined ? 0 : RECENT_BONUS - rank * 0.3),
+      score:
+        match.score +
+        (rank === undefined ? 0 : RECENT_BONUS - rank * RECENT_RANK_PENALTY),
     });
   }
   return scored

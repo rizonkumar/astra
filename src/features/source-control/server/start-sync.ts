@@ -34,11 +34,14 @@ export const startSync = async ({
       gitSyncRequested.create({ projectId, userId, access, operation }),
     );
   } catch (error) {
-    await convex.mutation(api.git.failSync, {
-      internalKey: getInternalKey(),
-      projectId,
-      error: "Couldn't start the sync. Try again.",
-    });
+    // Clearing the flag must not hide why the send failed.
+    await convex
+      .mutation(api.git.failSync, {
+        internalKey: getInternalKey(),
+        projectId,
+        error: "Couldn't start the sync. Try again.",
+      })
+      .catch(() => undefined);
     throw error;
   }
 };

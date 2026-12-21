@@ -22,8 +22,10 @@ import { editorPreferences } from "../extensions/preferences";
 import { nextEdit } from "../extensions/next-edit";
 import { quickEdit } from "../extensions/quick-edit";
 import {
+  isReviewClosed,
   review,
   setReview,
+  setReviewClosed,
   type ReviewSource,
   type ReviewHandlers,
 } from "../extensions/review";
@@ -55,6 +57,8 @@ interface CodeEditorProps {
   onChange: (value: string) => void;
   /** The agent run to review inline; null for none. */
   reviewSource?: ReviewSource | null;
+  /** The review is closed on the server: only pending hunks show again. */
+  reviewClosed?: boolean;
   /** Persists inline review actions; read on each action. */
   reviewHandlers?: { current: ReviewHandlers | null };
 }
@@ -134,6 +138,7 @@ export const CodeEditor = ({
   autocompleteEnabled,
   onChange,
   reviewSource = null,
+  reviewClosed = false,
   reviewHandlers,
 }: CodeEditorProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -249,8 +254,11 @@ export const CodeEditor = ({
         setCursor(null);
       }
     };
-    // The view is created once per mounted file (the parent keys by file id);
-    // later prop changes are applied through compartments and remote sync below.
+    // The view is created once per mounted file: the parent keys this component
+    // by branch and file id, so `fileId` and `group` never change for a
+    // mounted editor (a rename only retargets the language and AI compartments). `reviewHandlers` is a stable ref object (its
+    // `.current` is read on each action), so it is safe to capture once. Other
+    // prop changes are applied through the compartments and effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -293,6 +301,14 @@ export const CodeEditor = ({
     viewRef.current?.dispatch({ effects: setReview.of(reviewSource) });
   }, [reviewSource]);
 
+  // Also runs on mount, so a new view starts with the right state.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view && isReviewClosed(view.state) !== reviewClosed) {
+      view.dispatch({ effects: setReviewClosed.of(reviewClosed) });
+    }
+  }, [reviewClosed]);
+
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !canSyncRemote) return;
@@ -300,11 +316,13 @@ export const CodeEditor = ({
     rawRef.current = value;
     useLineEndings.getState().setEnding(fileId, detectLineEnding(value));
     // Only the line endings differ: nothing to change in the editor.
-    if (doc.toString() === value.replace(/\r\n/g, "\n")) return;
+    // CodeMirror stores \n only, so clamp against the normalized length.
+    const normalized = value.replace(/\r\n/g, "\n");
+    if (doc.toString() === normalized) return;
     view.dispatch({
-      changes: { from: 0, to: doc.length, insert: value },
+      changes: { from: 0, to: doc.length, insert: normalized },
       selection: {
-        anchor: Math.min(view.state.selection.main.anchor, value.length),
+        anchor: Math.min(view.state.selection.main.anchor, normalized.length),
       },
       annotations: remoteEdit,
     });

@@ -11,8 +11,10 @@ import {
   createBlob,
   getBranchHead,
   readTree,
+  type BlobMode,
   type RepoTarget,
 } from "@/features/source-control/server/repo";
+import { mapWithLimit } from "@/features/source-control/lib/concurrency";
 import { HttpError } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
@@ -39,12 +41,13 @@ const requirePushable = async (userId: string, branchId: Id<"branches">) => {
   return { ...found, git: found.git };
 };
 
-const stateOf = (pull: { state: string; merged_at?: string | null }) =>
-  (pull.merged_at
-    ? "merged"
-    : pull.state === "open"
-      ? "open"
-      : "closed") as PullState;
+const stateOf = (pull: {
+  state: string;
+  merged_at?: string | null;
+}): PullState => {
+  if (pull.merged_at) return "merged";
+  return pull.state === "open" ? "open" : "closed";
+};
 
 const savePullRequest = (
   branchId: Id<"branches">,
@@ -56,28 +59,52 @@ const savePullRequest = (
     pr: { ...pr, updatedAt: Date.now() },
   });
 
-/** Points `heads/<name>` at `sha`, creating the ref when it doesn't exist. */
+const BLOB_CONCURRENCY = 5;
+
+/**
+ * Points `heads/<name>` at `sha`, creating the ref when it doesn't exist.
+ * When `expectedHead` is known, the ref is only overwritten if it still
+ * points there, so commits pushed straight to GitHub aren't lost.
+ */
 const setRef = async (
   octokit: Octokit,
   target: RepoTarget,
   name: string,
   sha: string,
+  expectedHead?: string,
 ) => {
+  let current: string | null = null;
   try {
-    await octokit.rest.git.updateRef({
+    const { data } = await octokit.rest.git.getRef({
       ...target,
       ref: `heads/${name}`,
-      sha,
-      force: true,
     });
+    current = data.object.sha;
   } catch (error) {
-    if (!isGithubStatus(error, 404, 422)) throw error;
+    if (!isGithubStatus(error, 404)) throw error;
+  }
+  if (current === null) {
     await octokit.rest.git.createRef({
       ...target,
       ref: `refs/heads/${name}`,
       sha,
     });
+    return;
   }
+  if (expectedHead && current !== expectedHead) {
+    throw new HttpError(
+      409,
+      `"${name}" has new commits on GitHub. Merge or close that pull request first.`,
+    );
+  }
+  // The new commit sits on the base branch, not on the old head, so this is
+  // not a fast-forward.
+  await octokit.rest.git.updateRef({
+    ...target,
+    ref: `heads/${name}`,
+    sha,
+    force: true,
+  });
 };
 
 /**
@@ -109,31 +136,35 @@ export const openPullRequest = async (
       );
     }
     const { blobs } = await readTree(octokit, target, head.treeSha);
-    const remote = new Set(blobs.map((blob) => blob.path));
-    const tree = [];
-    for (const file of files) {
-      if (file.deleted) {
-        // GitHub rejects deleting a path its tree doesn't have.
-        if (remote.has(file.path)) {
-          tree.push({
+    // Keep each existing file's mode (an executable stays executable).
+    const modes = new Map(blobs.map((blob) => [blob.path, blob.mode]));
+    const modeOf = (path: string): BlobMode => modes.get(path) ?? "100644";
+    const entries = await mapWithLimit(
+      files,
+      BLOB_CONCURRENCY,
+      async (file) => {
+        if (file.deleted) {
+          // GitHub rejects deleting a path its tree doesn't have.
+          if (!modes.has(file.path)) return null;
+          return {
             path: file.path,
-            mode: "100644" as const,
+            mode: modeOf(file.path),
             type: "blob" as const,
             sha: null,
-          });
+          };
         }
-        continue;
-      }
-      tree.push({
-        path: file.path,
-        mode: "100644" as const,
-        type: "blob" as const,
-        sha: await createBlob(octokit, target, {
-          content: file.content,
-          storageUrl: null,
-        }),
-      });
-    }
+        return {
+          path: file.path,
+          mode: modeOf(file.path),
+          type: "blob" as const,
+          sha: await createBlob(octokit, target, {
+            content: file.content,
+            storageUrl: null,
+          }),
+        };
+      },
+    );
+    const tree = entries.filter((entry) => entry !== null);
     const { data: newTree } = await octokit.rest.git.createTree({
       ...target,
       base_tree: head.treeSha,
@@ -145,7 +176,7 @@ export const openPullRequest = async (
       tree: newTree.sha,
       parents: [head.sha],
     });
-    await setRef(octokit, target, branch.name, commit.sha);
+    await setRef(octokit, target, branch.name, commit.sha, branch.pr?.headSha);
 
     const { data: open } = await octokit.rest.pulls.list({
       ...target,

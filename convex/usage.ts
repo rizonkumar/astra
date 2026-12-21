@@ -10,6 +10,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { verifyAuth } from "./lib/guards";
 import { aggregateDaily, recordRunUsage } from "./lib/usage";
+import { getOrCreateSettings } from "./lib/userSettings";
 
 /** More rollup rows than this (years of heavy use) are left out and flagged. */
 const MAX_DAILY_ROWS = 8_000;
@@ -145,23 +146,11 @@ export const setMonthlyBudget = mutation({
     }
     const value =
       budgetUsd === null ? undefined : Math.round(budgetUsd * 100) / 100;
-    const settings = await ctx.db
-      .query("userSettings")
-      .withIndex("by_owner", (q) => q.eq("ownerId", identity.subject))
-      .unique();
-    if (settings) {
-      await ctx.db.patch("userSettings", settings._id, {
-        monthlyBudgetUsd: value,
-        updatedAt: Date.now(),
-      });
-    } else {
-      await ctx.db.insert("userSettings", {
-        ownerId: identity.subject,
-        providerKeys: [],
-        monthlyBudgetUsd: value,
-        updatedAt: Date.now(),
-      });
-    }
+    const settings = await getOrCreateSettings(ctx, identity.subject);
+    await ctx.db.patch("userSettings", settings._id, {
+      monthlyBudgetUsd: value,
+      updatedAt: Date.now(),
+    });
   },
 });
 

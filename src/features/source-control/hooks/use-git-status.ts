@@ -16,6 +16,8 @@ const pending = new Map<
   { revision: string; changes: Promise<GitChanges> }
 >();
 
+const MAX_CACHED_PROJECTS = 8;
+
 const fetchChanges = (
   convex: ConvexReactClient,
   projectId: Id<"projects">,
@@ -24,7 +26,15 @@ const fetchChanges = (
   const cached = pending.get(projectId);
   if (cached?.revision === revision) return cached.changes;
   const changes = convex.action(api.git.changes, { projectId });
+  // Re-insert so the Map's order is least-recently-fetched first.
+  pending.delete(projectId);
   pending.set(projectId, { revision, changes });
+  // Keep the cache bounded: one entry per project visited would pile up.
+  while (pending.size > MAX_CACHED_PROJECTS) {
+    const oldest = pending.keys().next().value;
+    if (oldest === undefined) break;
+    pending.delete(oldest);
+  }
   changes.catch(() => {
     if (pending.get(projectId)?.changes === changes) pending.delete(projectId);
   });
@@ -43,6 +53,11 @@ export const useGitStatus = (projectId: Id<"projects">) => {
     projectId: Id<"projects">;
     changes: GitChanges;
   } | null>(null);
+  const [failed, setFailed] = useState<{
+    projectId: Id<"projects">;
+    revision: string;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const revision = status?.connected ? status.revision : null;
 
   useEffect(() => {
@@ -50,20 +65,36 @@ export const useGitStatus = (projectId: Id<"projects">) => {
     let cancelled = false;
     fetchChanges(convex, projectId, revision).then(
       (changes) => {
-        if (!cancelled) setLoaded({ projectId, changes });
+        if (cancelled) return;
+        setFailed(null);
+        setLoaded({ projectId, changes });
       },
       (error: unknown) => {
         console.error("Failed to load source control changes", error);
+        if (!cancelled) setFailed({ projectId, revision });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [convex, projectId, revision]);
+  }, [convex, projectId, revision, attempt]);
 
   if (!status?.connected) return status;
-  if (loaded?.projectId !== projectId) return undefined;
-  return { ...status, changes: loaded.changes };
+  if (loaded?.projectId === projectId) {
+    // A failed refresh keeps showing the previous list.
+    return { ...status, changes: loaded.changes };
+  }
+  if (failed?.projectId === projectId && failed.revision === revision) {
+    return {
+      connected: false as const,
+      loadError: true as const,
+      retry: () => {
+        setFailed(null);
+        setAttempt((count) => count + 1);
+      },
+    };
+  }
+  return undefined;
 };
 
 export type GitStatus = NonNullable<ReturnType<typeof useGitStatus>>;

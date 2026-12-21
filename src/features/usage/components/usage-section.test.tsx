@@ -16,7 +16,8 @@ vi.mock("../../../../convex/_generated/api", () => ({
   api: { usage: { summary: "usage:summary", budget: "usage:budget" } },
 }));
 
-const { UsageErrorBoundary, UsageSection } = await import("./usage-section");
+const { UsageSection } = await import("./usage-section");
+const { UsageErrorBoundary } = await import("./usage-error-boundary");
 
 const EMPTY_TOTALS = {
   runs: 0,

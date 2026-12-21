@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -87,6 +87,12 @@ export const ContextMeter = ({
   );
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
 
   if (!threadId || !usage || !(usage.used > 0)) return null;
 
@@ -96,12 +102,11 @@ export const ContextMeter = ({
   const percent = contextPercent(meter.used, meter.limit);
   const level = contextLevel(percent);
   const lastModel = shortLabel(usage.modelId ?? modelRef);
-  const model =
-    meter.basis === "current"
-      ? `for ${shortLabel(modelRef)}`
-      : meter.basis === "lastReply"
-        ? `${lastModel} (last reply's model)`
-        : lastModel;
+  let model = lastModel;
+  if (meter.basis === "current") model = `for ${shortLabel(modelRef)}`;
+  else if (meter.basis === "lastReply") {
+    model = `${lastModel} (last reply's model)`;
+  }
 
   const show = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);

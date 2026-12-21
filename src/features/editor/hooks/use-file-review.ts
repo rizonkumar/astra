@@ -8,8 +8,6 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   setReview,
-  isReviewClosed,
-  setReviewClosed,
   type ReviewHandlers,
   type ReviewSource,
   type ReviewSummary,
@@ -74,19 +72,21 @@ export const useFileReview = (
       : closedReview);
   const closed = active !== null && current === null;
   const checkpointId = active?.checkpointId ?? null;
-  const keptKey = active?.keptIds.join(",");
-  // A new object only when the run or its kept hunks change.
+  const before = active?.before;
+  const final = active?.final;
+  const keptKey = active?.keptIds.join(",") ?? "";
+  // A new object only when the run or its kept hunks change. The kept ids are
+  // derived from `keptKey`, which is what changes when the set does.
   const source = useMemo<ReviewSource | null>(
     () =>
-      active
-        ? {
-            before: active.before,
-            final: active.final,
-            keptIds: active.keptIds,
-          }
-        : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [checkpointId, active?.before, active?.final, keptKey],
+      before === undefined || final === undefined
+        ? null
+        : {
+            before,
+            final,
+            keptIds: keptKey === "" ? [] : keptKey.split(",").map(Number),
+          },
+    [before, final, keptKey],
   );
 
   /** Puts the server's state back, e.g. after a Keep that failed. */
@@ -124,14 +124,6 @@ export const useFileReview = (
     [checkpointId, keepHunk, syncReview, flush, fileId, resync],
   );
 
-  // After every render: a new editor view (or a new source) starts open.
-  useEffect(() => {
-    const view = getEditorView(group);
-    if (view && isReviewClosed(view.state) !== closed) {
-      view.dispatch({ effects: setReviewClosed.of(closed) });
-    }
-  });
-
   // A closed review whose change is back word for word (⌘Z after the last
   // Undo): open it again. Typing over an undone hunk doesn't count.
   const reopenCount = closed ? (summary?.untouched ?? 0) : 0;
@@ -151,6 +143,8 @@ export const useFileReview = (
     /** Undefined while loading; null when nothing in this file awaits review. */
     review,
     source,
+    /** Whether the review is closed on the server (every hunk kept or undone). */
+    closed,
     handlersRef,
     summary: source === null || closed ? null : summary,
   };

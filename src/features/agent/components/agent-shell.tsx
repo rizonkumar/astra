@@ -17,7 +17,27 @@ import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
 import { useSeenThreads, useThreadBoard } from "../lib/thread-state";
 import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
-import { AgentSidebar, AgentSidebarRail } from "./agent-sidebar";
+import { AgentSidebar } from "./agent-sidebar";
+import { AgentSidebarRail } from "./agent-sidebar-rail";
+
+/** The sidebar width a key asks for: ←/→ step, Home/End go to the bounds. */
+const resizedWidth = (key: string, width: number) => {
+  switch (key) {
+    case "ArrowLeft":
+      return width - RESIZE_STEP;
+    case "ArrowRight":
+      return width + RESIZE_STEP;
+    case "Home":
+      return SIDEBAR_WIDTH.min;
+    case "End":
+      return SIDEBAR_WIDTH.max;
+    default:
+      return null;
+  }
+};
+
+/** Pixels a keyboard resize moves the sidebar edge. */
+const RESIZE_STEP = 16;
 
 /**
  * The sidebar's right edge: drag to resize between the min and max widths,
@@ -27,6 +47,13 @@ const ResizeHandle = () => {
   const width = useAgentUiStore((s) => s.sidebarWidth);
   const setWidth = useAgentUiStore((s) => s.setSidebarWidth);
   const start = useRef<{ x: number; width: number } | null>(null);
+
+  const endDrag = () => {
+    start.current = null;
+    document.body.style.cursor = "";
+  };
+  // Unmounting mid-drag (the sidebar collapses) must not leave the cursor.
+  useEffect(() => () => void (document.body.style.cursor = ""), []);
 
   return (
     <div
@@ -47,14 +74,15 @@ const ResizeHandle = () => {
         if (!start.current) return;
         setWidth(start.current.width + event.clientX - start.current.x);
       }}
-      onPointerUp={() => {
-        start.current = null;
-        document.body.style.cursor = "";
-      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onDoubleClick={() => setWidth(SIDEBAR_WIDTH.default)}
       onKeyDown={(event) => {
-        if (event.key === "ArrowLeft") setWidth(width - 16);
-        if (event.key === "ArrowRight") setWidth(width + 16);
+        const next = resizedWidth(event.key, width);
+        if (next === null) return;
+        event.preventDefault();
+        setWidth(next);
       }}
       className="group/resize focus-visible:outline-ring absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize focus-visible:outline-2"
     >

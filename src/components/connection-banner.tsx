@@ -2,7 +2,13 @@
 
 import { useConvexConnectionState } from "convex/react";
 import { CheckIcon, CloudOffIcon } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -21,7 +27,7 @@ const subscribeOnline = (onChange: () => void) => {
 };
 
 /** `navigator.onLine`, live. Assumes online on the server. */
-export const useOnline = () =>
+const useOnline = () =>
   useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -42,10 +48,8 @@ export const ConnectionBanner = () => {
   const connected = state.isWebSocketConnected;
   // Seconds the socket has been closed, counted while it stays closed.
   const [downSeconds, setDownSeconds] = useState(0);
-  const [shown, setShown] = useState<ConnectionNotice | null>(null);
   const [recovered, setRecovered] = useState(false);
-
-  if (connected && downSeconds !== 0) setDownSeconds(0);
+  const previous = useRef<ConnectionNotice | null>(null);
 
   useEffect(() => {
     if (connected) return;
@@ -53,7 +57,10 @@ export const ConnectionBanner = () => {
       () => setDownSeconds((seconds) => seconds + 1),
       1_000,
     );
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      setDownSeconds(0);
+    };
   }, [connected]);
 
   const notice = connectionNotice({
@@ -63,18 +70,31 @@ export const ConnectionBanner = () => {
     downForMs: downSeconds * 1_000,
   });
 
-  if (notice !== shown) {
-    setRecovered(notice === null && shown !== null);
-    setShown(notice);
-  }
-
+  // A notice that clears says "Back online" once, then goes.
   useEffect(() => {
-    if (!recovered) return;
+    const cleared = notice === null && previous.current !== null;
+    previous.current = notice;
+    if (!cleared) return;
+    setRecovered(true);
     const timer = window.setTimeout(() => setRecovered(false), RECOVERED_MS);
     return () => window.clearTimeout(timer);
-  }, [recovered]);
+  }, [notice]);
 
   if (!notice && !recovered) return null;
+
+  let icon: ReactNode;
+  if (notice === null) {
+    icon = <CheckIcon aria-hidden className="text-success size-3.5 shrink-0" />;
+  } else if (notice === "offline") {
+    icon = (
+      <CloudOffIcon
+        aria-hidden
+        className="text-muted-foreground size-3.5 shrink-0 stroke-[1.5]"
+      />
+    );
+  } else {
+    icon = <Spinner aria-hidden className="text-muted-foreground size-3.5" />;
+  }
 
   return (
     <div
@@ -83,16 +103,7 @@ export const ConnectionBanner = () => {
       className="pointer-events-none fixed inset-x-0 bottom-9 z-50 flex justify-center px-4"
     >
       <p className="bg-popover text-popover-foreground shadow-overlay animate-in fade-in-0 slide-in-from-bottom-1 pointer-events-auto flex max-w-full items-center gap-2 rounded-lg border px-3 py-1.5 text-xs duration-(--duration-normal)">
-        {notice === null ? (
-          <CheckIcon aria-hidden className="text-success size-3.5 shrink-0" />
-        ) : notice === "offline" ? (
-          <CloudOffIcon
-            aria-hidden
-            className="text-muted-foreground size-3.5 shrink-0 stroke-[1.5]"
-          />
-        ) : (
-          <Spinner aria-hidden className="text-muted-foreground size-3.5" />
-        )}
+        {icon}
         <span className="min-w-0 truncate">
           {notice ? connectionMessage(notice) : "Back online"}
         </span>

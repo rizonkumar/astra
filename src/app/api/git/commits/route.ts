@@ -3,17 +3,21 @@ import { z } from "zod";
 
 import type { CommitSummary } from "@/features/source-control/lib/types";
 import {
-  getOctokit,
   isGithubStatus,
   requireConnectedProject,
-  resolveReadAccess,
   withGithub,
 } from "@/features/source-control/server/github";
 import {
   parseSearchParams,
   projectIdSchema,
 } from "@/features/source-control/server/request";
-import { handleRoute, HttpError, requireUserId } from "@/lib/api/route";
+import { requireReadOctokit } from "@/lib/api/github";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { handleRoute, requireUserId } from "@/lib/api/route";
+
+const limit = createRateLimiter(RATE_LIMITS.read);
+
+const COMMITS_PER_PAGE = 30;
 
 const querySchema = z.object({ projectId: projectIdSchema });
 
@@ -23,21 +27,23 @@ const querySchema = z.object({ projectId: projectIdSchema });
  */
 export const GET = handleRoute("git/commits", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const { projectId } = parseSearchParams(request, querySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   const target = { owner: git.owner, repo: git.repo };
-  const octokit = await getOctokit(
+  const { octokit } = await requireReadOctokit(
     userId,
-    await resolveReadAccess(userId, target),
+    target,
+    "Connect GitHub to read history.",
   );
-  if (!octokit) throw new HttpError(400, "Connect GitHub to read history.");
 
   const data = await withGithub(async () => {
     try {
       const response = await octokit.rest.repos.listCommits({
         ...target,
         sha: git.branch,
-        per_page: 30,
+        per_page: COMMITS_PER_PAGE,
+        request: { signal: request.signal },
       });
       return response.data;
     } catch (error) {
@@ -57,9 +63,7 @@ export const GET = handleRoute("git/commits", async (request: Request) => {
   const headIndex = git.headSha
     ? commits.findIndex((commit) => commit.sha === git.headSha)
     : -1;
-  return NextResponse.json({
-    commits,
-    behind:
-      headIndex === -1 ? (git.headSha ? null : commits.length) : headIndex,
-  });
+  let behind: number | null = headIndex;
+  if (headIndex === -1) behind = git.headSha ? null : commits.length;
+  return NextResponse.json({ commits, behind });
 });

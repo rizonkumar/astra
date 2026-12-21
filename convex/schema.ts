@@ -265,7 +265,6 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_project", ["projectId"])
-    .index("by_parent", ["parentId"])
     .index("by_project_parent", ["projectId", "parentId"])
     .index("by_project_parent_name", ["projectId", "parentId", "name"])
     .searchIndex("search_content", {
@@ -370,6 +369,7 @@ export default defineSchema({
   })
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"])
+    .index("by_conversation_status", ["conversationId", "status"])
     .index("by_status", ["status"]),
 
   /**
@@ -409,7 +409,8 @@ export default defineSchema({
     .index("by_message_path", ["messageId", "path"])
     .index("by_conversation", ["conversationId"])
     .index("by_project", ["projectId"])
-    .index("by_project_status", ["projectId", "status"]),
+    .index("by_project_status", ["projectId", "status"])
+    .index("by_project_path", ["projectId", "path"]),
 
   /**
    * A thread's branch: an isolated, copy-on-write layer over the project's
@@ -432,6 +433,7 @@ export default defineSchema({
     pr: v.optional(branchPullRequest),
   })
     .index("by_project", ["projectId"])
+    .index("by_project_status", ["projectId", "status"])
     .index("by_project_name", ["projectId", "name"])
     .index("by_conversation", ["conversationId"]),
 
@@ -682,7 +684,9 @@ export default defineSchema({
     error: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_project_created", ["projectId", "createdAt"]),
+  })
+    .index("by_project_created", ["projectId", "createdAt"])
+    .index("by_project_target_created", ["projectId", "target", "createdAt"]),
 
   /**
    * Token usage and estimated cost per user, UTC day, project and model,

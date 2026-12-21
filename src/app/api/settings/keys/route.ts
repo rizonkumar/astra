@@ -1,55 +1,30 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { api } from "../../../../../convex/_generated/api";
+import { PROVIDER_IDS, keyHint } from "@/lib/ai/model-ref";
 import { PROVIDERS } from "@/lib/ai/providers";
-import { PROVIDER_IDS, keyHint, type ProviderId } from "@/lib/ai/model-ref";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { verifyProviderKey } from "@/lib/ai/verify-key";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
   parseBody,
   requireUserId,
 } from "@/lib/api/route";
+import { secretSchema } from "@/lib/api/schemas";
 import { convex, getInternalKey } from "@/lib/convex-server";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/crypto";
+
+import { api } from "../../../../../convex/_generated/api";
 
 const VERIFY_TIMEOUT_MS = 5000;
 
 const bodySchema = z.object({
   provider: z.enum(PROVIDER_IDS).exclude(["ollama"]),
-  apiKey: z
-    .string()
-    .trim()
-    .min(8, "That key looks too short")
-    .max(512, "That key looks too long")
-    .regex(/^[\x21-\x7e]+$/, "Keys can't contain spaces or special characters"),
+  apiKey: secretSchema("key"),
 });
 
-const limit = createRateLimiter({ limit: 10, windowMs: 60_000 });
-
-type Verification = "valid" | "invalid" | "unverified";
-
-/** Makes a cheap authenticated call; only a 401/403 counts as a bad key. */
-const verifyKey = async (
-  provider: ProviderId,
-  apiKey: string,
-): Promise<Verification> => {
-  const request = PROVIDERS[provider].verifyKey?.(apiKey);
-  if (!request) return "unverified";
-  try {
-    const response = await fetch(request.url, {
-      headers: request.headers,
-      signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS),
-      cache: "no-store",
-    });
-    if (response.ok) return "valid";
-    if (response.status === 401 || response.status === 403) return "invalid";
-    return "unverified";
-  } catch {
-    return "unverified";
-  }
-};
+const limit = createRateLimiter(RATE_LIMITS.secret);
 
 export const POST = handleRoute("settings/keys", async (request: Request) => {
   const userId = await requireUserId();
@@ -65,7 +40,11 @@ export const POST = handleRoute("settings/keys", async (request: Request) => {
   const { provider, apiKey } = await parseBody(request, bodySchema);
   const label = PROVIDERS[provider].label;
 
-  const verification = await verifyKey(provider, apiKey);
+  const { status: verification } = await verifyProviderKey(
+    provider,
+    apiKey,
+    VERIFY_TIMEOUT_MS,
+  );
   if (verification === "invalid") {
     throw new HttpError(
       400,

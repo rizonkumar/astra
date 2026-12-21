@@ -11,6 +11,7 @@ import {
 
 import { cn } from "@/lib/utils";
 
+import { dayLabel, type ChartModel } from "../lib/chart-model";
 import {
   formatCost,
   formatCostTick,
@@ -18,13 +19,8 @@ import {
   formatTokensFull,
   metricValue,
   niceScale,
-  pickSeries,
-  type UsageCell,
-  type UsageGroup,
   type UsageMetric,
 } from "../lib/usage";
-
-export type DayRow = { day: string; modelId: string } & UsageCell;
 
 const HEIGHT = 176;
 const AXIS_WIDTH = 44;
@@ -43,14 +39,6 @@ const RADIUS = 4;
 const TONES = [92, 66, 46, 30, 18];
 export const seriesColor = (index: number) =>
   `color-mix(in oklab, var(--foreground) ${TONES[index] ?? 18}%, var(--card))`;
-
-const dayLabel = (day: string, withYear = false) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en", {
-    month: "short",
-    day: "numeric",
-    ...(withYear && { year: "numeric" }),
-    timeZone: "UTC",
-  });
 
 /** A bar segment with 4px rounded top corners, square at the bottom. */
 const roundedTop = (x: number, y: number, w: number, h: number) => {
@@ -73,53 +61,9 @@ const useWidth = () => {
   return { ref, width };
 };
 
-export interface ChartModel {
-  days: string[];
-  series: { key: string; label: string }[];
-  /** day → series key → cell */
-  cells: Map<string, Map<string, UsageCell>>;
-  totals: Map<string, UsageCell>;
-}
-
-const emptyCell = (): UsageCell => ({
-  runs: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  costUsd: 0,
-  unpricedRuns: 0,
-  localRuns: 0,
-});
-
-const addCell = (into: UsageCell, from: UsageCell) => {
-  into.runs += from.runs;
-  into.inputTokens += from.inputTokens;
-  into.outputTokens += from.outputTokens;
-  into.costUsd += from.costUsd;
-  into.unpricedRuns += from.unpricedRuns;
-  into.localRuns += from.localRuns;
-};
-
-export const buildChartModel = (
-  rows: DayRow[],
-  days: string[],
-  metric: UsageMetric,
-  group: UsageGroup,
-): ChartModel => {
-  const { series, keyOf } = pickSeries(rows, metric, group);
-  const cells = new Map<string, Map<string, UsageCell>>();
-  const totals = new Map<string, UsageCell>();
-  for (const row of rows) {
-    const byKey = cells.get(row.day) ?? new Map<string, UsageCell>();
-    const key = keyOf(row.modelId);
-    const cell = byKey.get(key) ?? emptyCell();
-    addCell(cell, row);
-    byKey.set(key, cell);
-    cells.set(row.day, byKey);
-    const total = totals.get(row.day) ?? emptyCell();
-    addCell(total, row);
-    totals.set(row.day, total);
-  }
-  return { days, series, cells, totals };
+const tickAnchor = (index: number, count: number) => {
+  if (index === 0 && count > 1) return "start";
+  return index === count - 1 && count > 1 ? "end" : "middle";
 };
 
 const formatValue = (value: number, metric: UsageMetric) =>
@@ -153,6 +97,8 @@ export const UsageChart = ({
 }) => {
   const { ref, width } = useWidth();
   const [active, setActive] = useState<number | null>(null);
+  // Only keyboard reading is announced; hovering stays silent.
+  const [byKeyboard, setByKeyboard] = useState(false);
 
   const max = useMemo(
     () =>
@@ -184,12 +130,14 @@ export const UsageChart = ({
   ].filter((index, i, all) => all.indexOf(index) === i && index >= 0);
   const multiYear =
     model.days.length > 0 &&
-    model.days[0].slice(0, 4) !== model.days.at(-1)!.slice(0, 4);
+    model.days[0].slice(0, 4) !== model.days[model.days.length - 1].slice(0, 4);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    setByKeyboard(true);
     const last = model.days.length - 1;
-    const step =
-      event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    let step = 0;
+    if (event.key === "ArrowRight") step = 1;
+    else if (event.key === "ArrowLeft") step = -1;
     if (event.key === "Home") setActive(0);
     else if (event.key === "End") setActive(last);
     else if (event.key === "Escape") setActive(null);
@@ -307,13 +255,7 @@ export const UsageChart = ({
               key={index}
               x={AXIS_WIDTH + band * index + band / 2}
               y={HEIGHT - 6}
-              textAnchor={
-                index === 0 && model.days.length > 1
-                  ? "start"
-                  : index === model.days.length - 1 && model.days.length > 1
-                    ? "end"
-                    : "middle"
-              }
+              textAnchor={tickAnchor(index, model.days.length)}
               className="fill-faint-foreground font-mono text-[10px]"
             >
               {dayLabel(model.days[index], multiYear)}
@@ -329,8 +271,14 @@ export const UsageChart = ({
               width={band}
               height={HEIGHT - AXIS_HEIGHT}
               fill="transparent"
-              onPointerEnter={() => setActive(index)}
-              onPointerDown={() => setActive(index)}
+              onPointerEnter={() => {
+                setByKeyboard(false);
+                setActive(index);
+              }}
+              onPointerDown={() => {
+                setByKeyboard(false);
+                setActive(index);
+              }}
             />
           ))}
         </svg>
@@ -338,7 +286,8 @@ export const UsageChart = ({
 
       {activeDay && (
         <div
-          role="status"
+          role={byKeyboard ? "status" : undefined}
+          aria-hidden={byKeyboard ? undefined : true}
           className={cn(
             "bg-popover border-border shadow-overlay pointer-events-none absolute top-0 z-10 w-max max-w-60 rounded-lg border px-3 py-2 text-xs",
           )}
@@ -391,84 +340,3 @@ export const UsageChart = ({
     </div>
   );
 };
-
-/** The chart's data as a table, for screen readers and exact values. */
-export const UsageChartTable = ({
-  model,
-  metric,
-}: {
-  model: ChartModel;
-  metric: UsageMetric;
-}) => {
-  const days = model.days.filter((day) => model.totals.get(day)?.runs);
-  return (
-    <div className="max-h-72 overflow-auto rounded-md border">
-      <table className="w-full text-xs tabular-nums">
-        <caption className="sr-only">
-          Daily {metric === "cost" ? "cost" : "tokens"} by series
-        </caption>
-        <thead className="bg-card sticky top-0">
-          <tr className="border-b">
-            <th scope="col" className="px-3 py-2 text-left font-medium">
-              Day (UTC)
-            </th>
-            {model.series.map((series) => (
-              <th
-                key={series.key}
-                scope="col"
-                className="max-w-32 truncate px-3 py-2 text-right font-medium"
-              >
-                {series.label}
-              </th>
-            ))}
-            <th scope="col" className="px-3 py-2 text-right font-medium">
-              Total
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.length === 0 ? (
-            <tr>
-              <td
-                colSpan={model.series.length + 2}
-                className="text-muted-foreground px-3 py-3"
-              >
-                No runs in this range.
-              </td>
-            </tr>
-          ) : (
-            days.map((day) => (
-              <tr key={day} className="border-b last:border-0">
-                <th scope="row" className="px-3 py-1.5 text-left font-normal">
-                  {dayLabel(day, true)}
-                </th>
-                {model.series.map((series) => {
-                  const cell = model.cells.get(day)?.get(series.key);
-                  return (
-                    <td
-                      key={series.key}
-                      className="text-muted-foreground px-3 py-1.5 text-right"
-                    >
-                      {cell
-                        ? formatValueShort(metricValue(cell, metric), metric)
-                        : "–"}
-                    </td>
-                  );
-                })}
-                <td className="px-3 py-1.5 text-right">
-                  {formatValueShort(
-                    metricValue(model.totals.get(day)!, metric),
-                    metric,
-                  )}
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-};
-
-const formatValueShort = (value: number, metric: UsageMetric) =>
-  metric === "cost" ? formatCost(value) : formatTokensFull(value);

@@ -12,11 +12,34 @@ const crossOriginIsolationHeaders = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
+/**
+ * Baseline hardening for every route. A full Content-Security-Policy isn't
+ * set here: Clerk, Sentry and the WebContainer preview each need their own
+ * allowances, so it needs a nonce-based policy of its own.
+ */
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Flint is never embedded by another site.
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), payment=()",
+  },
+  // Browsers ignore this over plain http (local development).
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=63072000; includeSubDomains",
+  },
+];
+
 const nextConfig: NextConfig = {
   // The dev-only route badge sits over the IDE's activity bar and status bar.
   devIndicators: false,
   async headers() {
     return [
+      { source: "/:path*", headers: securityHeaders },
       {
         source: "/projects/:path*",
         headers: crossOriginIsolationHeaders,

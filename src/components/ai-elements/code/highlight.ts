@@ -46,9 +46,9 @@ let styleMounted = false;
  */
 export const mountHighlightStyle = () => {
   if (styleMounted || typeof document === "undefined") return;
-  styleMounted = true;
   const rules = highlightStyle.module?.getRules();
   if (!rules) return;
+  styleMounted = true;
   const style = document.createElement("style");
   style.dataset.flintCodeHighlight = "";
   style.textContent = rules;
@@ -94,7 +94,12 @@ export const cachedHighlight = (
 ) => {
   const key = `${language.id}\u0000${code}`;
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    // Refresh recency, so eviction drops the least recently used entry.
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
   const lines = highlightLines(code, parser);
   cache.set(key, lines);
   if (cache.size > CACHE_SIZE) {

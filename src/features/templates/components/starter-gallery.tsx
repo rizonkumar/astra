@@ -8,38 +8,6 @@ import { cn } from "@/lib/utils";
 import { TEMPLATE_CATALOG, type TemplateId } from "../catalog";
 import { StackMark } from "./stack-mark";
 
-/** The first lines of each starter's entry file, shown as the card's preview. */
-const PREVIEW: Record<TemplateId, { file: string; lines: string[] }> = {
-  "vite-react": {
-    file: "src/App.tsx",
-    lines: [
-      "export const App = () => {",
-      "  const [count, setCount] = useState(0);",
-      '  return <main className="app">',
-    ],
-  },
-  nextjs: {
-    file: "app/page.jsx",
-    lines: [
-      "export default async function HomePage() {",
-      '  return <main className="page">',
-      "    <h1>Hello from Next.js</h1>",
-    ],
-  },
-  express: {
-    file: "server.js",
-    lines: [
-      "const app = express();",
-      'app.get("/api/todos", (_req, res) => {',
-      "  res.json(todos);",
-    ],
-  },
-  static: {
-    file: "index.html",
-    lines: ["<body>", "  <main>", "    <h1>Hello, web</h1>"],
-  },
-};
-
 /** "Vite · React 19 · TS", breaking only between parts, never inside one. */
 const StackLine = ({ stack }: { stack: string }) =>
   stack.split(" · ").map((part, index) => (
@@ -96,7 +64,7 @@ export const StarterGallery = ({ onPick, className }: StarterGalleryProps) => (
     )}
   >
     {TEMPLATE_CATALOG.map((template) => {
-      const preview = PREVIEW[template.id];
+      const { preview } = template;
       return (
         <li key={template.id}>
           <button

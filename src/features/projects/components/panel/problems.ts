@@ -34,6 +34,8 @@ const COLON = new RegExp(
 const VITE = new RegExp(
   String.raw`\[plugin:([^\]]+)\]\s+(${PATH}):\s*(.+?)\s*\((\d+):(\d+)\)`,
 );
+/** How many lines after an esbuild header its `file:line:col:` may appear. */
+const ESBUILD_LOCATION_WINDOW = 8;
 /** esbuild: `✘ [ERROR] message` followed (a few lines later) by `src/App.tsx:12:5:` */
 const ESBUILD_HEAD = /^\s*[✘▲]\s*\[(ERROR|WARNING)\]\s*(.+)$/;
 const ESBUILD_LOCATION = new RegExp(String.raw`^\s*(${PATH}):(\d+):(\d+):\s*$`);
@@ -68,9 +70,12 @@ export const parseProblems = (output: string): Problem[] => {
   };
 
   let esbuild: { severity: ProblemSeverity; message: string } | null = null;
+  let esbuildAge = 0;
   let eslintFile: string | null = null;
 
   for (const line of lines.slice(start)) {
+    // A location belongs to the header just above it, not one from long ago.
+    if (esbuild && ++esbuildAge > ESBUILD_LOCATION_WINDOW) esbuild = null;
     let match = TSC.exec(line);
     if (match) {
       add({
@@ -113,6 +118,7 @@ export const parseProblems = (output: string): Problem[] => {
         severity: match[1] === "ERROR" ? "error" : "warning",
         message: match[2],
       };
+      esbuildAge = 0;
       continue;
     }
     match = ESBUILD_LOCATION.exec(line);

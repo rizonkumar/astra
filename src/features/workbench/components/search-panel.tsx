@@ -70,8 +70,10 @@ const OPTION_TOGGLES: {
   { key: "regex", label: "Use regular expression", icon: RegexIcon },
 ];
 
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : word.endsWith("ch") ? "es" : "s"}`;
+const plural = (count: number, word: string) => {
+  if (count === 1) return `${count} ${word}`;
+  return `${count} ${word}${word.endsWith("ch") ? "es" : "s"}`;
+};
 
 const chunk = <T,>(items: T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -87,10 +89,22 @@ const hasLocalEdits = (fileId: Id<"files">) => {
 /** A result's key: its file id, or its path for a file only the branch has. */
 const fileKey = (file: FileMatches) => file.fileId ?? `path:${file.path}`;
 
+/** A search's result with what it was searched with, so it is never shown for another project or branch. */
 interface ShownResult {
+  projectId: Id<"projects">;
+  branchId: Id<"branches"> | null;
   query: string;
   options: SearchOptions;
   result: SearchResult;
+}
+
+/** What "Replace all" was confirmed against: fixed when the dialog opens. */
+interface ReplaceRequest {
+  shown: ShownResult;
+  files: FileMatches[];
+  totalMatches: number;
+  truncated: boolean;
+  replacement: string;
 }
 
 const FieldShell = ({
@@ -267,7 +281,7 @@ export const SearchPanel = ({
     regex: false,
   });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<ReplaceRequest | null>(null);
   const [replacing, setReplacing] = useState(false);
 
   const replaceInFiles = useMutation(api.search.replaceInFiles);
@@ -309,9 +323,19 @@ export const SearchPanel = ({
   // Keep the previous results on screen while a new search loads.
   const [shown, setShown] = useState<ShownResult | null>(null);
   if (result !== undefined && shown?.result !== result) {
-    setShown({ query: debouncedQuery, options, result });
+    setShown({
+      projectId,
+      branchId: searchBranch,
+      query: debouncedQuery,
+      options,
+      result,
+    });
   }
-  const visible = query ? shown : null;
+  // Results of another project or branch are not shown while the new ones load.
+  const visible =
+    query && shown?.projectId === projectId && shown.branchId === searchBranch
+      ? shown
+      : null;
   const isLoading =
     Boolean(query) && (result === undefined || query !== debouncedQuery);
   const found = visible?.result.ok ? visible.result : null;
@@ -345,31 +369,35 @@ export const SearchPanel = ({
     revealInEditor(branchFileKey(searchBranch, file.path), target);
   };
 
-  const replaceAll = async () => {
-    if (!visible || !found) return;
+  const replaceAll = async ({
+    shown: { projectId: targetProject, branchId: targetBranch, query, options },
+    files,
+    truncated,
+    replacement,
+  }: ReplaceRequest) => {
     setReplacing(true);
     try {
       // Persist pending edits first; files that still have local changes are skipped.
       await flushAll().catch(() => undefined);
-      const targets = found.files.filter((file) =>
+      const targets = files.filter((file) =>
         file.fileId
           ? !hasLocalEdits(file.fileId)
-          : searchBranch &&
-            !hasLocalEdits(branchFileKey(searchBranch, file.path)),
+          : targetBranch &&
+            !hasLocalEdits(branchFileKey(targetBranch, file.path)),
       );
-      const skipped = found.files.length - targets.length;
+      const skipped = files.length - targets.length;
 
       let replacements = 0;
       let filesChanged = 0;
       for (const batch of chunk(targets, MAX_REPLACE_BATCH)) {
         const outcome = await replaceInFiles({
-          projectId,
+          projectId: targetProject,
           fileIds: batch.flatMap((file) => (file.fileId ? [file.fileId] : [])),
-          query: visible.query,
+          query,
           replacement,
-          options: visible.options,
-          ...(searchBranch && {
-            branchId: searchBranch,
+          options,
+          ...(targetBranch && {
+            branchId: targetBranch,
             paths: batch.flatMap((file) => (file.fileId ? [] : [file.path])),
           }),
         });
@@ -380,7 +408,7 @@ export const SearchPanel = ({
       const notes = [
         skipped > 0 &&
           `Skipped ${plural(skipped, "file")} with unsaved changes.`,
-        found.truncated &&
+        truncated &&
           "Only the files shown were changed; search again for more.",
       ].filter(Boolean);
       toast.success(
@@ -393,9 +421,71 @@ export const SearchPanel = ({
       );
     } finally {
       setReplacing(false);
-      setConfirming(false);
+      setConfirming(null);
     }
   };
+
+  let body: ReactNode = null;
+  if (!query) {
+    body = (
+      <p className="text-muted-foreground p-3 text-[13px]">
+        {searchBranch && branch
+          ? `Search every file on ${branch.name}. `
+          : "Search every file in the project. "}
+        Toggle case, whole word or regex on the right.
+      </p>
+    );
+  } else if (found) {
+    body = (
+      <>
+        {found.files.length === 0 ? (
+          <EmptyState icon={SearchXIcon} size="inline" className="px-3 pt-2.5">
+            <span role="status">
+              No results
+              {searchBranch && branch ? ` on ${branch.name}` : ""}.{" "}
+              {options.matchCase || options.wholeWord || options.regex
+                ? "Try turning off case, whole word or regex."
+                : "Check the spelling or try fewer words."}
+            </span>
+          </EmptyState>
+        ) : (
+          <p
+            role="status"
+            className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+          >
+            {`${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
+            {searchBranch && branch && ` · on ${branch.name}`}
+          </p>
+        )}
+        {found.truncated && (
+          <p className="bg-muted/50 text-muted-foreground mx-3 mb-1 flex items-start gap-1.5 rounded-sm px-2 py-1.5 text-[11.5px] leading-4">
+            <InfoIcon
+              aria-hidden
+              className="mt-px size-3 shrink-0 stroke-[1.5]"
+            />
+            Too many matches to show them all. These are the first; refine the
+            search to see the rest.
+          </p>
+        )}
+        <ul aria-label="Search results" onKeyDown={moveFocus}>
+          {found.files.map((file) => (
+            <FileGroup
+              key={fileKey(file)}
+              file={file}
+              collapsed={collapsed.has(fileKey(file))}
+              onToggle={() => toggleCollapsed(fileKey(file))}
+              onOpen={(match) => openMatch(file, match)}
+              replacement={previewReplacement}
+            />
+          ))}
+        </ul>
+      </>
+    );
+  } else if (!error) {
+    body = (
+      <ListSkeleton rows={6} meta className="px-3 py-1" label="Searching" />
+    );
+  }
 
   return (
     <section aria-label="Search" className="bg-sidebar flex size-full flex-col">
@@ -464,7 +554,17 @@ export const SearchPanel = ({
                 disabled={
                   !found || found.files.length === 0 || isLoading || replacing
                 }
-                onClick={() => setConfirming(true)}
+                onClick={() =>
+                  visible &&
+                  found &&
+                  setConfirming({
+                    shown: visible,
+                    files: found.files,
+                    totalMatches: found.totalMatches,
+                    truncated: found.truncated,
+                    replacement,
+                  })
+                }
                 className="text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 disabled:opacity-40 pointer-coarse:size-9"
               >
                 {replacing ? (
@@ -490,83 +590,19 @@ export const SearchPanel = ({
           isLoading && found && "opacity-60",
         )}
       >
-        {!query ? (
-          <p className="text-muted-foreground p-3 text-[13px]">
-            {searchBranch && branch
-              ? `Search every file on ${branch.name}. `
-              : "Search every file in the project. "}
-            Toggle case, whole word or regex on the right.
-          </p>
-        ) : found ? (
-          <>
-            {found.files.length === 0 ? (
-              <EmptyState
-                icon={SearchXIcon}
-                size="inline"
-                className="px-3 pt-2.5"
-              >
-                <span role="status">
-                  No results
-                  {searchBranch && branch ? ` on ${branch.name}` : ""}.{" "}
-                  {options.matchCase || options.wholeWord || options.regex
-                    ? "Try turning off case, whole word or regex."
-                    : "Check the spelling or try fewer words."}
-                </span>
-              </EmptyState>
-            ) : (
-              <p
-                role="status"
-                className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
-              >
-                {`${plural(found.totalMatches, "result")} in ${plural(found.files.length, "file")}`}
-                {searchBranch && branch && ` · on ${branch.name}`}
-              </p>
-            )}
-            {found.truncated && (
-              <p className="bg-muted/50 text-muted-foreground mx-3 mb-1 flex items-start gap-1.5 rounded-sm px-2 py-1.5 text-[11.5px] leading-4">
-                <InfoIcon
-                  aria-hidden
-                  className="mt-px size-3 shrink-0 stroke-[1.5]"
-                />
-                Too many matches to show them all. These are the first; refine
-                the search to see the rest.
-              </p>
-            )}
-            <ul aria-label="Search results" onKeyDown={moveFocus}>
-              {found.files.map((file) => (
-                <FileGroup
-                  key={fileKey(file)}
-                  file={file}
-                  collapsed={collapsed.has(fileKey(file))}
-                  onToggle={() => toggleCollapsed(fileKey(file))}
-                  onOpen={(match) => openMatch(file, match)}
-                  replacement={previewReplacement}
-                />
-              ))}
-            </ul>
-          </>
-        ) : (
-          !error && (
-            <ListSkeleton
-              rows={6}
-              meta
-              className="px-3 py-1"
-              label="Searching"
-            />
-          )
-        )}
+        {body}
       </div>
 
       <AlertDialog
-        open={confirming}
-        onOpenChange={(open) => !replacing && setConfirming(open)}
+        open={confirming !== null}
+        onOpenChange={(open) => !replacing && !open && setConfirming(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Replace all?</AlertDialogTitle>
             <AlertDialogDescription>
-              {found &&
-                `Replace ${plural(found.totalMatches, "occurrence")} of “${visible?.query}” in ${plural(found.files.length, "file")} with “${replacement}”. `}
+              {confirming &&
+                `Replace ${plural(confirming.totalMatches, "occurrence")} of “${confirming.shown.query}” in ${plural(confirming.files.length, "file")} with “${confirming.replacement}”. `}
               Files with unsaved changes are skipped. This can&apos;t be undone
               from here.
             </AlertDialogDescription>
@@ -577,7 +613,7 @@ export const SearchPanel = ({
               disabled={replacing}
               onClick={(event) => {
                 event.preventDefault();
-                void replaceAll();
+                if (confirming) void replaceAll(confirming);
               }}
             >
               {replacing && <Spinner />}

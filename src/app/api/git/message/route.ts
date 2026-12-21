@@ -3,15 +3,14 @@ import { z } from "zod";
 
 import { generateCommitMessage } from "@/features/source-control/server/commit-message";
 import {
-  getOctokit,
   requireConnectedProject,
-  resolveReadAccess,
   withGithub,
 } from "@/features/source-control/server/github";
 import {
   pathsSchema,
   projectIdSchema,
 } from "@/features/source-control/server/request";
+import { requireReadOctokit } from "@/lib/api/github";
 import { createRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
@@ -34,11 +33,11 @@ export const POST = handleRoute("git/message", async (request: Request) => {
   const { projectId, paths } = await parseBody(request, bodySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   const target = { owner: git.owner, repo: git.repo };
-  const octokit = await getOctokit(
+  const { octokit } = await requireReadOctokit(
     userId,
-    await resolveReadAccess(userId, target),
+    target,
+    "Connect GitHub to read changes.",
   );
-  if (!octokit) throw new HttpError(400, "Connect GitHub to read changes.");
 
   const context = await convex.action(api.git.getSyncContext, {
     internalKey: getInternalKey(),

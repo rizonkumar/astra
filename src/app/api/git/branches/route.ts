@@ -3,11 +3,8 @@ import { z } from "zod";
 
 import { REPO_NAME } from "@/features/source-control/lib/types";
 import {
-  getOctokit,
-  isGithubStatus,
   requireConnectedProject,
   requireUserOctokit,
-  resolveReadAccess,
   withGithub,
 } from "@/features/source-control/server/github";
 import { getBranchHead } from "@/features/source-control/server/repo";
@@ -18,6 +15,12 @@ import {
 } from "@/features/source-control/server/request";
 import { startSync } from "@/features/source-control/server/start-sync";
 import {
+  createBranchRef,
+  ownerSchema,
+  requireReadOctokit,
+} from "@/lib/api/github";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import {
   handleRoute,
   HttpError,
   parseBody,
@@ -26,11 +29,17 @@ import {
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+
+const readLimit = createRateLimiter(RATE_LIMITS.read);
+const writeLimit = createRateLimiter(RATE_LIMITS.write);
+
+const BRANCHES_PER_PAGE = 100;
 
 const querySchema = z.union([
   z.object({ projectId: projectIdSchema }),
   z.object({
-    owner: z.string().trim().min(1).max(100),
+    owner: ownerSchema,
     repo: z.string().trim().regex(REPO_NAME, "Invalid repository name"),
   }),
 ]);
@@ -38,6 +47,7 @@ const querySchema = z.union([
 /** Branches of the project's repository, or of `owner/repo` while connecting. */
 export const GET = handleRoute("git/branches", async (request: Request) => {
   const userId = await requireUserId();
+  readLimit(userId);
   const query = parseSearchParams(request, querySchema);
   const target =
     "projectId" in query
@@ -45,18 +55,20 @@ export const GET = handleRoute("git/branches", async (request: Request) => {
           ({ git }) => ({ owner: git.owner, repo: git.repo }),
         )
       : query;
-  const octokit = await getOctokit(
+  const { octokit } = await requireReadOctokit(
     userId,
-    await resolveReadAccess(userId, target),
+    target,
+    "Connect GitHub to list branches.",
   );
-  if (!octokit) throw new HttpError(400, "Connect GitHub to list branches.");
 
   const { branches, defaultBranch } = await withGithub(async () => {
+    const signal = { request: { signal: request.signal } };
     const [repo, list] = await Promise.all([
-      octokit.rest.repos.get(target),
+      octokit.rest.repos.get({ ...target, ...signal }),
       octokit.paginate(octokit.rest.repos.listBranches, {
         ...target,
-        per_page: 100,
+        per_page: BRANCHES_PER_PAGE,
+        ...signal,
       }),
     ]);
     return {
@@ -73,50 +85,47 @@ const bodySchema = z.object({
   name: branchNameSchema,
 });
 
-/**
- * `create` branches from the synced head and moves the project onto it
- * (local changes carry over). `switch` needs a clean working tree and pulls
- * the other branch's files.
- */
-export const POST = handleRoute("git/branches", async (request: Request) => {
-  const userId = await requireUserId();
-  const { projectId, action, name } = await parseBody(request, bodySchema);
-  const { git } = await requireConnectedProject(projectId, userId);
-  if (git.sync?.state === "running") {
-    throw new HttpError(409, "Wait for the current sync to finish.");
+interface BranchContext {
+  userId: string;
+  projectId: Id<"projects">;
+  name: string;
+  git: { owner: string; repo: string; branch: string; headSha?: string };
+}
+
+/** Branches from the synced head on GitHub and moves the project onto it (local changes carry over). */
+const createBranch = async ({
+  userId,
+  projectId,
+  name,
+  git,
+}: BranchContext) => {
+  if (!git.headSha) {
+    throw new HttpError(400, "Push a first commit before branching.");
   }
-  if (name === git.branch) return NextResponse.json({ ok: true });
+  const octokit = await requireUserOctokit(userId);
+  await createBranchRef(
+    octokit,
+    { owner: git.owner, repo: git.repo },
+    name,
+    git.headSha,
+    `A branch named "${name}" already exists.`,
+  );
+  await convex.mutation(api.git.setBranch, {
+    internalKey: getInternalKey(),
+    projectId,
+    branch: name,
+  });
+};
+
+/** Moves the project onto an existing branch: needs a clean working tree, then pulls its files. */
+const switchBranch = async ({
+  userId,
+  projectId,
+  name,
+  git,
+}: BranchContext) => {
   const internalKey = getInternalKey();
   const target = { owner: git.owner, repo: git.repo };
-
-  if (action === "create") {
-    const headSha = git.headSha;
-    if (!headSha) {
-      throw new HttpError(400, "Push a first commit before branching.");
-    }
-    const octokit = await requireUserOctokit(userId);
-    await withGithub(async () => {
-      try {
-        await octokit.rest.git.createRef({
-          ...target,
-          ref: `refs/heads/${name}`,
-          sha: headSha,
-        });
-      } catch (error) {
-        if (isGithubStatus(error, 422)) {
-          throw new HttpError(409, `A branch named "${name}" already exists.`);
-        }
-        throw error;
-      }
-    });
-    await convex.mutation(api.git.setBranch, {
-      internalKey,
-      projectId,
-      branch: name,
-    });
-    return NextResponse.json({ ok: true });
-  }
-
   const context = await convex.action(api.git.getSyncContext, {
     internalKey,
     projectId,
@@ -127,9 +136,11 @@ export const POST = handleRoute("git/branches", async (request: Request) => {
       "Commit or discard your changes before switching branches.",
     );
   }
-  const access = await resolveReadAccess(userId, target);
-  const octokit = await getOctokit(userId, access);
-  if (!octokit) throw new HttpError(400, "Connect GitHub to switch branches.");
+  const { octokit, access } = await requireReadOctokit(
+    userId,
+    target,
+    "Connect GitHub to switch branches.",
+  );
   const head = await withGithub(() => getBranchHead(octokit, target, name));
   if (!head) {
     throw new HttpError(404, `The branch "${name}" has no commits on GitHub.`);
@@ -139,11 +150,40 @@ export const POST = handleRoute("git/branches", async (request: Request) => {
     projectId,
     branch: name,
   });
-  await startSync({
-    projectId,
-    userId,
-    access,
-    operation: { kind: "pull", replace: false, importing: false },
-  });
+  try {
+    await startSync({
+      projectId,
+      userId,
+      access,
+      operation: { kind: "pull", replace: false, importing: false },
+    });
+  } catch (error) {
+    // The files were not pulled, so don't leave the project on the new branch.
+    await convex.mutation(api.git.setBranch, {
+      internalKey,
+      projectId,
+      branch: git.branch,
+    });
+    throw error;
+  }
+};
+
+/**
+ * `create` branches from the synced head and moves the project onto it
+ * (local changes carry over). `switch` needs a clean working tree and pulls
+ * the other branch's files.
+ */
+export const POST = handleRoute("git/branches", async (request: Request) => {
+  const userId = await requireUserId();
+  writeLimit(userId);
+  const { projectId, action, name } = await parseBody(request, bodySchema);
+  const { git } = await requireConnectedProject(projectId, userId);
+  if (git.sync?.state === "running") {
+    throw new HttpError(409, "Wait for the current sync to finish.");
+  }
+  if (name === git.branch) return NextResponse.json({ ok: true });
+  const context = { userId, projectId, name, git };
+  if (action === "create") await createBranch(context);
+  else await switchBranch(context);
   return NextResponse.json({ ok: true });
 });

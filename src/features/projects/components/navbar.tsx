@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
+import { getProjectActivity } from "../lib/project-status";
 import { ProjectMenu } from "./project-menu";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
@@ -91,28 +92,28 @@ const ProjectName = ({ project }: { project: Doc<"projects"> }) => {
 };
 
 const getSaveStatus = (project: Doc<"projects">) => {
-  if (project.importStatus === "importing") {
-    return {
-      icon: <Loader2Icon className="animate-spin" />,
-      label: "Importing from GitHub…",
-    };
+  switch (getProjectActivity(project)) {
+    case "importing":
+      return {
+        icon: <Loader2Icon className="animate-spin" />,
+        label: "Importing from GitHub…",
+      };
+    case "import-failed":
+      return {
+        icon: <AlertCircleIcon className="text-destructive" />,
+        label: project.importError ?? "Import failed",
+      };
+    case "exporting":
+      return {
+        icon: <Loader2Icon className="animate-spin" />,
+        label: "Exporting to GitHub…",
+      };
+    default:
+      return {
+        icon: <CloudCheckIcon />,
+        label: `Saved ${formatDistanceToNowStrict(project.updatedAt, { addSuffix: true })}`,
+      };
   }
-  if (project.importStatus === "failed") {
-    return {
-      icon: <AlertCircleIcon className="text-destructive" />,
-      label: project.importError ?? "Import failed",
-    };
-  }
-  if (project.exportStatus === "exporting") {
-    return {
-      icon: <Loader2Icon className="animate-spin" />,
-      label: "Exporting to GitHub…",
-    };
-  }
-  return {
-    icon: <CloudCheckIcon />,
-    label: `Saved ${formatDistanceToNowStrict(project.updatedAt, { addSuffix: true })}`,
-  };
 };
 
 /**
@@ -172,7 +173,7 @@ const PartialImportNote = ({
 };
 
 const SaveStatus = ({ project }: { project: Doc<"projects"> }) => {
-  if (project.importStatus === "completed" && project.importError) {
+  if (getProjectActivity(project) === "partial-import" && project.importError) {
     return <PartialImportNote project={project} note={project.importError} />;
   }
   const status = getSaveStatus(project);
@@ -182,10 +183,11 @@ const SaveStatus = ({ project }: { project: Doc<"projects"> }) => {
       <TooltipTrigger asChild>
         <span
           tabIndex={0}
-          aria-label={status.label}
+          role="status"
           className="text-muted-foreground flex size-7 items-center justify-center rounded-sm [&_svg]:size-4 [&_svg]:stroke-[1.5]"
         >
           {status.icon}
+          <span className="sr-only">{status.label}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent>{status.label}</TooltipContent>

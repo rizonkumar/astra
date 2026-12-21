@@ -1,4 +1,4 @@
-import type { OptimisticUpdate } from "convex/browser";
+import type { OptimisticLocalStore, OptimisticUpdate } from "convex/browser";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 
@@ -11,7 +11,6 @@ const insertCreatedProject: OptimisticUpdate<{ name: string }> = (
   args,
 ) => {
   const projects = localStore.getQuery(api.projects.get);
-  if (projects === undefined) return;
 
   const now = Date.now();
   const optimistic: Doc<"projects"> = {
@@ -21,7 +20,38 @@ const insertCreatedProject: OptimisticUpdate<{ name: string }> = (
     ownerId: "optimistic",
     updatedAt: now,
   };
-  localStore.setQuery(api.projects.get, {}, [optimistic, ...projects]);
+  if (projects !== undefined) {
+    localStore.setQuery(api.projects.get, {}, [optimistic, ...projects]);
+  }
+  // Limited lists keep their size: the new project pushes the oldest out.
+  for (const { args: listArgs, value } of localStore.getAllQueries(
+    api.projects.getPartial,
+  )) {
+    if (value === undefined) continue;
+    localStore.setQuery(
+      api.projects.getPartial,
+      listArgs,
+      [optimistic, ...value].slice(0, listArgs.limit),
+    );
+  }
+};
+
+/** Applies `update` to every cached project list (full and limited). */
+const updateProjectLists = (
+  localStore: OptimisticLocalStore,
+  update: (projects: Doc<"projects">[]) => Doc<"projects">[],
+) => {
+  const projects = localStore.getQuery(api.projects.get);
+  if (projects !== undefined) {
+    localStore.setQuery(api.projects.get, {}, update(projects));
+  }
+  for (const { args, value } of localStore.getAllQueries(
+    api.projects.getPartial,
+  )) {
+    if (value !== undefined) {
+      localStore.setQuery(api.projects.getPartial, args, update(value));
+    }
+  }
 };
 
 const applyRename: OptimisticUpdate<
@@ -38,23 +68,15 @@ const applyRename: OptimisticUpdate<
     localStore.setQuery(api.projects.getById, { id: args.id }, rename(project));
   }
 
-  const projects = localStore.getQuery(api.projects.get);
-  if (projects !== undefined) {
-    localStore.setQuery(api.projects.get, {}, projects.map(rename));
-  }
+  updateProjectLists(localStore, (projects) => projects.map(rename));
 };
 
 const dropRemovedProject: OptimisticUpdate<
   FunctionArgs<typeof api.projects.remove>
 > = (localStore, args) => {
-  const projects = localStore.getQuery(api.projects.get);
-  if (projects !== undefined) {
-    localStore.setQuery(
-      api.projects.get,
-      {},
-      projects.filter((project) => project._id !== args.id),
-    );
-  }
+  updateProjectLists(localStore, (projects) =>
+    projects.filter((project) => project._id !== args.id),
+  );
 };
 
 export const useProject = (projectId: Id<"projects">) =>

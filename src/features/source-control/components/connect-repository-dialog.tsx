@@ -1,7 +1,13 @@
 "use client";
 
 import { CheckIcon, LockIcon } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -114,9 +120,7 @@ export const ConnectRepositoryDialog = ({
   );
   const chosenBranch = branch ?? selected?.defaultBranch ?? null;
   const listError = repos.error ?? branches.error;
-  const showConnectGithub =
-    needsGithub ||
-    (listError ? needsGithubAccount(new Error(listError)) : false);
+  const showConnectGithub = needsGithub || needsGithubAccount(listError);
 
   const selectRepo = (repo: RepoSummary) => {
     setSelected(repo);
@@ -126,13 +130,30 @@ export const ConnectRepositoryDialog = ({
     setError(null);
   };
 
+  // Each visit starts from a clean form.
+  const resetForm = () => {
+    setTab("existing");
+    setSearch("");
+    setSelected(null);
+    setBranch(null);
+    setStrategy(null);
+    setNeedsStrategy(false);
+    setNewBranch(`flint/${toSlug(projectName).toLowerCase()}`);
+    setRepoName(toSlug(projectName));
+    setIsPrivate(true);
+    setError(null);
+    setNeedsGithub(false);
+  };
+
   const close = (next: boolean) => {
     if (submitting) return;
+    if (!next) resetForm();
     onOpenChange(next);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
     setError(null);
     setNeedsGithub(false);
 
@@ -171,6 +192,7 @@ export const ConnectRepositoryDialog = ({
     try {
       await postGit("connect", body);
       toast.success("Repository connected");
+      resetForm();
       onOpenChange(false);
     } catch (caught) {
       if (
@@ -186,6 +208,67 @@ export const ConnectRepositoryDialog = ({
     }
   };
 
+  let repoList: ReactNode = null;
+  if (repos.loading) {
+    repoList = (
+      <ListSkeleton
+        rows={5}
+        icon
+        className="px-3 py-1.5"
+        label="Loading repositories"
+      />
+    );
+  } else if (repos.error) {
+    repoList = (
+      <ErrorState
+        size="inline"
+        title="Couldn't load your repositories"
+        onRetry={repos.refresh}
+        className="px-3 py-2.5"
+      >
+        {repos.error}
+      </ErrorState>
+    );
+  } else if (repos.data?.repos.length === 0) {
+    repoList = (
+      <EmptyState size="inline" className="px-3 py-2.5">
+        No repositories on this GitHub account yet. Create one under New
+        repository.
+      </EmptyState>
+    );
+  } else {
+    repoList = (
+      <>
+        <CommandEmpty>No repositories match.</CommandEmpty>
+        {repos.data?.repos.map((repo) => {
+          const fullName = `${repo.owner}/${repo.name}`;
+          const isSelected =
+            selected?.owner === repo.owner && selected.name === repo.name;
+          return (
+            <CommandItem
+              key={fullName}
+              value={fullName}
+              onSelect={() => selectRepo(repo)}
+              aria-selected={isSelected}
+              className="font-mono text-xs"
+            >
+              <CheckIcon
+                aria-hidden
+                className={isSelected ? "" : "invisible"}
+              />
+              <span className="truncate">{fullName}</span>
+              {repo.private && (
+                <LockIcon
+                  aria-label="Private"
+                  className="text-muted-foreground ml-auto size-3.5"
+                />
+              )}
+            </CommandItem>
+          );
+        })}
+      </>
+    );
+  }
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-lg">
@@ -218,61 +301,7 @@ export const ConnectRepositoryDialog = ({
                   placeholder="Search your repositories"
                   aria-label="Search your repositories"
                 />
-                <CommandList className="max-h-52">
-                  {repos.loading ? (
-                    <ListSkeleton
-                      rows={5}
-                      icon
-                      className="px-3 py-1.5"
-                      label="Loading repositories"
-                    />
-                  ) : repos.error ? (
-                    <ErrorState
-                      size="inline"
-                      title="Couldn't load your repositories"
-                      onRetry={repos.refresh}
-                      className="px-3 py-2.5"
-                    >
-                      {repos.error}
-                    </ErrorState>
-                  ) : repos.data?.repos.length === 0 ? (
-                    <EmptyState size="inline" className="px-3 py-2.5">
-                      No repositories on this GitHub account yet. Create one
-                      under New repository.
-                    </EmptyState>
-                  ) : (
-                    <>
-                      <CommandEmpty>No repositories match.</CommandEmpty>
-                      {repos.data?.repos.map((repo) => {
-                        const fullName = `${repo.owner}/${repo.name}`;
-                        const isSelected =
-                          selected?.owner === repo.owner &&
-                          selected.name === repo.name;
-                        return (
-                          <CommandItem
-                            key={fullName}
-                            value={fullName}
-                            onSelect={() => selectRepo(repo)}
-                            aria-selected={isSelected}
-                            className="font-mono text-xs"
-                          >
-                            <CheckIcon
-                              aria-hidden
-                              className={isSelected ? "" : "invisible"}
-                            />
-                            <span className="truncate">{fullName}</span>
-                            {repo.private && (
-                              <LockIcon
-                                aria-label="Private"
-                                className="text-muted-foreground ml-auto size-3.5"
-                              />
-                            )}
-                          </CommandItem>
-                        );
-                      })}
-                    </>
-                  )}
-                </CommandList>
+                <CommandList className="max-h-52">{repoList}</CommandList>
               </Command>
 
               {selected && (

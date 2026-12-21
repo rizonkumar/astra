@@ -119,3 +119,41 @@ export const collectTree = async (
   }
   return entries;
 };
+
+/**
+ * Full slash-separated paths for files of one query, caching folder lookups
+ * so each ancestor is read once.
+ */
+export const createPathResolver = (ctx: QueryCtx | MutationCtx) => {
+  const folderPaths = new Map<Id<"files">, Promise<string>>();
+  const pathOf = async (file: Doc<"files"> | null): Promise<string> => {
+    if (!file) return "";
+    if (!file.parentId) return file.name;
+    let parentPath = folderPaths.get(file.parentId);
+    if (!parentPath) {
+      parentPath = ctx.db.get(file.parentId).then(pathOf);
+      folderPaths.set(file.parentId, parentPath);
+    }
+    const resolved = await parentPath;
+    return resolved ? `${resolved}/${file.name}` : file.name;
+  };
+  return pathOf;
+};
+
+/** The id of the file (not folder) at a user-supplied path, or null. */
+export const fileIdAtPath = async (
+  ctx: QueryCtx,
+  projectId: Id<"projects">,
+  path: string,
+) => {
+  const file = await resolvePath(ctx, projectId, normalizePath(path));
+  return file?.type === "file" ? file._id : null;
+};
+
+/** Why the agent can't edit a stored binary. */
+export const binaryNotChangeable = (path: string) =>
+  `"${path}" is a binary file; the agent can't change it.`;
+
+/** Why the agent can't delete or move a stored binary. */
+export const binaryNotMovable = (path: string) =>
+  `"${path}" is a binary file; the agent can't delete or move it. Ask the user to do it in the file tree.`;

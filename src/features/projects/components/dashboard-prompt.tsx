@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import ky from "ky";
 import {
   ArrowUpIcon,
   BotIcon,
@@ -45,14 +44,12 @@ import {
 } from "@/features/templates/catalog";
 import { StackMark } from "@/features/templates/components/stack-mark";
 
-import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  createProjectFromPrompt,
+  MAX_PROMPT_LENGTH,
+  PROMPT_EXAMPLES,
+} from "../lib/prompt-project";
 import { getApiErrorMessage } from "../utils/api-error";
-
-const IDEAS = [
-  "A pomodoro timer with a settings panel",
-  "Markdown notes that save locally",
-  "A landing page for a coffee roaster",
-];
 
 const LAYOUTS: {
   value: WorkspaceLayout;
@@ -106,15 +103,10 @@ export const DashboardPrompt = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const { projectId, conversationId } = await ky
-        .post("/api/projects/create-with-prompt", {
-          json: { prompt: trimmed, modelRef: chatModel },
-          timeout: 60_000,
-        })
-        .json<{
-          projectId: Id<"projects">;
-          conversationId?: Id<"conversations">;
-        }>();
+      const { projectId, conversationId } = await createProjectFromPrompt(
+        trimmed,
+        chatModel,
+      );
       toast.success("Project created. The agent is building it now.");
       router.push(
         openIn === "agent"
@@ -145,7 +137,7 @@ export const DashboardPrompt = ({
           id={fieldId}
           value={prompt}
           rows={3}
-          maxLength={4000}
+          maxLength={MAX_PROMPT_LENGTH}
           disabled={isSubmitting}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${fieldId}-error` : undefined}
@@ -246,7 +238,10 @@ export const DashboardPrompt = ({
           <Tooltip>
             <TooltipTrigger asChild>
               {/* The span keeps the tooltip working while the button is disabled. */}
-              <span tabIndex={-1} className="shrink-0 rounded-full">
+              <span
+                tabIndex={!trimmed || isSubmitting ? 0 : undefined}
+                className="shrink-0 rounded-full outline-none focus-visible:outline-2"
+              >
                 <Button
                   type="submit"
                   size="icon"
@@ -279,7 +274,7 @@ export const DashboardPrompt = ({
       ) : null}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] max-sm:px-4 max-sm:pr-10 max-sm:[scrollbar-width:none]">
         <span className="text-faint-foreground mr-1 shrink-0">Try</span>
-        {IDEAS.map((idea) => (
+        {PROMPT_EXAMPLES.map((idea) => (
           <button
             key={idea}
             type="button"

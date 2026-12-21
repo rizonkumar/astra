@@ -22,6 +22,9 @@ const SIGN_LABEL = {
 /** Rows rendered before "Show more", so a huge diff can't stall the panel. */
 const ROW_LIMIT = 800;
 
+/** Past this many lines in either text the diff isn't computed at all. */
+const MAX_DIFF_LINES = 20_000;
+
 /** Unified diff from a saved version (`before`) to the file as it is now (`after`). */
 export const VersionDiff = ({
   before,
@@ -31,12 +34,27 @@ export const VersionDiff = ({
   after: string;
 }) => {
   const [showAll, setShowAll] = useState(false);
-  const lines = useMemo(
-    () => diffLines(splitLines(before), splitLines(after)),
-    [before, after],
+  const lines = useMemo(() => {
+    const oldLines = splitLines(before);
+    const newLines = splitLines(after);
+    if (oldLines.length > MAX_DIFF_LINES || newLines.length > MAX_DIFF_LINES) {
+      return null;
+    }
+    return diffLines(oldLines, newLines);
+  }, [before, after]);
+  const rows = useMemo(() => (lines ? toRows(lines) : []), [lines]);
+  const stats = useMemo(
+    () => (lines ? diffStats(lines) : { added: 0, removed: 0 }),
+    [lines],
   );
-  const rows = useMemo(() => toRows(lines), [lines]);
-  const stats = useMemo(() => diffStats(lines), [lines]);
+
+  if (!lines) {
+    return (
+      <p className="text-muted-foreground p-3 text-[13px]">
+        Too large to compare here.
+      </p>
+    );
+  }
 
   if (rows.length === 0) {
     return (
@@ -57,46 +75,55 @@ export const VersionDiff = ({
         aria-label="Changes from this version to the current file"
         className="overflow-x-auto font-mono text-[12px] leading-5"
       >
-        {(showAll ? rows : rows.slice(0, ROW_LIMIT)).map((row, index) =>
-          row.kind === "gap" ? (
-            <div
-              key={`gap-${index}`}
-              role="row"
-              className="text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]"
-            >
-              <span role="cell">
-                ⋯ {row.hidden} unchanged {row.hidden === 1 ? "line" : "lines"}
-              </span>
-            </div>
-          ) : (
-            <div
-              key={index}
-              role="row"
-              className={cn("flex min-w-max", LINE_STYLES[row.line.type])}
-            >
-              <span
-                role="cell"
-                className="text-muted-foreground/70 w-9 shrink-0 pr-1 text-right tabular-nums select-none"
+        <div role="rowgroup" className="sr-only">
+          <div role="row">
+            <span role="columnheader">Line</span>
+            <span role="columnheader">Change</span>
+            <span role="columnheader">Text</span>
+          </div>
+        </div>
+        <div role="rowgroup">
+          {(showAll ? rows : rows.slice(0, ROW_LIMIT)).map((row, index) =>
+            row.kind === "gap" ? (
+              <div
+                key={`gap-${index}`}
+                role="row"
+                className="text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]"
               >
-                {row.line.newNo ?? row.line.oldNo ?? ""}
-              </span>
-              <span
-                role="cell"
-                aria-label={SIGN_LABEL[row.line.type]}
-                className={cn(
-                  "w-4 shrink-0 text-center select-none",
-                  row.line.type === "add" && "text-success",
-                  row.line.type === "del" && "text-destructive",
-                )}
+                <span role="cell" aria-colspan={3}>
+                  ⋯ {row.hidden} unchanged {row.hidden === 1 ? "line" : "lines"}
+                </span>
+              </div>
+            ) : (
+              <div
+                key={`${row.line.type}-${row.line.oldNo ?? ""}-${row.line.newNo ?? ""}`}
+                role="row"
+                className={cn("flex min-w-max", LINE_STYLES[row.line.type])}
               >
-                {SIGN[row.line.type]}
-              </span>
-              <span role="cell" className="pr-4 whitespace-pre">
-                {row.line.text || " "}
-              </span>
-            </div>
-          ),
-        )}
+                <span
+                  role="cell"
+                  className="text-muted-foreground/70 w-9 shrink-0 pr-1 text-right tabular-nums select-none"
+                >
+                  {row.line.newNo ?? row.line.oldNo ?? ""}
+                </span>
+                <span
+                  role="cell"
+                  aria-label={SIGN_LABEL[row.line.type]}
+                  className={cn(
+                    "w-4 shrink-0 text-center select-none",
+                    row.line.type === "add" && "text-success",
+                    row.line.type === "del" && "text-destructive",
+                  )}
+                >
+                  {SIGN[row.line.type]}
+                </span>
+                <span role="cell" className="pr-4 whitespace-pre">
+                  {row.line.text || " "}
+                </span>
+              </div>
+            ),
+          )}
+        </div>
       </div>
       {!showAll && rows.length > ROW_LIMIT ? (
         <Button

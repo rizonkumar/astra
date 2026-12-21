@@ -4,6 +4,10 @@
  * Authorization header and are never part of an error message.
  */
 
+import "server-only";
+
+import { redactSecrets } from "@/lib/redact-secrets";
+
 export type Fetch = typeof fetch;
 
 /** A host answered with an error, with a message safe to show the user. */
@@ -22,13 +26,14 @@ export class DeployApiError extends Error {
     return this.status === 401 || this.status === 403;
   }
 
-  /** Worth retrying: rate limits and server errors. */
+  /** Worth retrying: network failures (status 0), rate limits and server errors. */
   get isTransient() {
-    return this.status === 429 || this.status >= 500;
+    return this.status === 0 || this.status === 429 || this.status >= 500;
   }
 }
 
 const REQUEST_TIMEOUT_MS = 60_000;
+const MAX_ERROR_CHARS = 300;
 
 /** Pulls `{ error: { message } }` (Vercel) or `{ message }` (Netlify). */
 const readErrorMessage = async (response: Response) => {
@@ -63,6 +68,8 @@ export const requestJson = async <T>(
       headers: { ...init.headers, Authorization: `Bearer ${token}` },
       signal: init.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       cache: "no-store",
+      // The Authorization header must never follow a redirect elsewhere.
+      redirect: "error",
     });
   } catch {
     throw new DeployApiError(0, `Couldn't reach ${label}. Try again.`);
@@ -71,7 +78,7 @@ export const requestJson = async <T>(
     const { message, code } = await readErrorMessage(response);
     throw new DeployApiError(
       response.status,
-      `${label}: ${message.slice(0, 300)}`,
+      `${label}: ${redactSecrets(message, [token]).slice(0, MAX_ERROR_CHARS)}`,
       code,
     );
   }

@@ -22,6 +22,9 @@ interface ComposerStore {
   setModelPickerOpen: (open: boolean) => void;
 }
 
+/** Counts requests, so two drafts in the same millisecond still differ. */
+let draftRequests = 0;
+
 export const useComposerStore = create<ComposerStore>()(
   persist(
     (set) => ({
@@ -29,7 +32,7 @@ export const useComposerStore = create<ComposerStore>()(
       setMode: (mode) => set({ mode }),
       draft: null,
       setDraft: (draft) =>
-        set({ draft: draft && { ...draft, nonce: Date.now() } }),
+        set({ draft: draft && { ...draft, nonce: ++draftRequests } }),
       modelPickerOpen: false,
       setModelPickerOpen: (modelPickerOpen) => set({ modelPickerOpen }),
     }),

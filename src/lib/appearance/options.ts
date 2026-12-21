@@ -119,6 +119,8 @@ export interface AppearanceConfig {
   uiFonts: Record<string, string>;
   codeFonts: Record<string, string>;
   sizes: Record<string, number>;
+  iconThemes: string[];
+  lineHeight: { min: number; max: number };
 }
 
 const toRecord = <T extends { id: string }, V>(
@@ -133,4 +135,6 @@ export const APPEARANCE_CONFIG: AppearanceConfig = {
   uiFonts: toRecord(UI_FONTS, (font) => font.css),
   codeFonts: toRecord(CODE_FONTS, (font) => font.css),
   sizes: toRecord(UI_SIZES, (size) => size.zoom),
+  iconThemes: ICON_THEMES.map((theme) => theme.id),
+  lineHeight: { min: LINE_HEIGHT_RANGE.min, max: LINE_HEIGHT_RANGE.max },
 };

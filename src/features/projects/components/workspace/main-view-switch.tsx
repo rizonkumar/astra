@@ -4,6 +4,7 @@ import { CodeIcon, PlayIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+import { handleTablistKeyDown } from "./tab-keys";
 import { useWorkspaceStore, type MainView } from "./use-workspace-store";
 
 const VIEWS: { value: MainView; label: string; icon: typeof CodeIcon }[] = [
@@ -20,6 +21,7 @@ export const MainViewSwitch = () => {
     <div
       role="tablist"
       aria-label="Main view"
+      onKeyDown={handleTablistKeyDown}
       className="bg-muted/70 inline-flex h-6 shrink-0 items-stretch self-center rounded-md p-0.5"
     >
       {VIEWS.map(({ value, label, icon: Icon }) => {
@@ -28,8 +30,10 @@ export const MainViewSwitch = () => {
           <button
             key={value}
             type="button"
+            id={`workspace-tab-${value}`}
             role="tab"
             aria-selected={isActive}
+            tabIndex={isActive ? 0 : -1}
             aria-controls={`workspace-${value}`}
             aria-label={label}
             title={label}

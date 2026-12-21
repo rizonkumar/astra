@@ -12,7 +12,11 @@ import {
   parseGitignore,
   type IgnoreMatcher,
 } from "@/features/projects/lib/local-folder/gitignore";
-import { ALWAYS_IGNORED } from "@/features/projects/lib/local-folder/scan";
+import {
+  ALWAYS_IGNORED,
+  firstIgnoredSegment,
+  MAX_VISITED,
+} from "@/features/projects/lib/local-folder/scan";
 
 type Mode = { mode: "read" | "readwrite" };
 type PermissionHandle = FileSystemDirectoryHandle & {
@@ -45,14 +49,22 @@ export const pickFolder = () =>
   ).showDirectoryPicker({ id: "flint-sync", mode: "readwrite" });
 
 /** True when sync must never read or write this path. */
-export const isIgnoredPath = (path: string, ignore: IgnoreMatcher) => {
-  const parts = path.split("/");
-  return parts.some(
-    (name, index) =>
-      ALWAYS_IGNORED.has(name) ||
-      ignore(parts.slice(0, index + 1).join("/"), index < parts.length - 1),
-  );
-};
+export const isIgnoredPath = (path: string, ignore: IgnoreMatcher) =>
+  firstIgnoredSegment(path.split("/"), ignore) !== -1;
+
+/** A relative path sync may touch: no empty, `.`, `..`, NUL or `\\` segments. */
+export const isSafePath = (path: string) =>
+  path.length > 0 &&
+  path
+    .split("/")
+    .every(
+      (part) =>
+        part !== "" &&
+        part !== "." &&
+        part !== ".." &&
+        !part.includes("\\") &&
+        !part.includes("\0"),
+    );
 
 export const loadIgnore = async (
   root: FileSystemDirectoryHandle,
@@ -74,14 +86,24 @@ export interface DiskFile {
   file: File;
 }
 
+/** The folder holds more entries than sync will walk. */
+export class TooManyFilesError extends Error {
+  constructor() {
+    super("The folder has too many files to sync");
+  }
+}
+
 /** Every syncable file in the folder, by path. */
 export const listDisk = async (
   root: FileSystemDirectoryHandle,
   ignore: IgnoreMatcher,
 ) => {
   const files = new Map<string, DiskFile>();
+  let visited = 0;
   const visit = async (dir: FileSystemDirectoryHandle, prefix: string) => {
     for await (const [name, child] of asPermissionHandle(dir).entries()) {
+      // A partial listing would read as "deleted on disk", so stop outright.
+      if (++visited > MAX_VISITED) throw new TooManyFilesError();
       const path = prefix ? `${prefix}/${name}` : name;
       const isDir = child.kind === "directory";
       if (ALWAYS_IGNORED.has(name) || ignore(path, isDir)) continue;
@@ -114,6 +136,7 @@ const parentDir = async (
   path: string,
   create: boolean,
 ) => {
+  if (!isSafePath(path)) throw new Error(`Unsafe path: ${path}`);
   const parts = path.split("/");
   const name = parts.pop()!;
   let dir = root;
@@ -170,26 +193,38 @@ export const deleteDisk = async (
     if (isNotFound(error)) return;
     throw error;
   }
+  // Tidying empty folders is best effort: the file is already gone.
   const parents = found.parents;
-  while (parents.length > 0) {
-    const name = parents.pop()!;
-    const { dir } = await parentDir(root, [...parents, name].join("/"), false);
-    const child = await dir.getDirectoryHandle(name);
-    const first = await asPermissionHandle(child)
-      .entries()
-      [Symbol.asyncIterator]()
-      .next();
-    const empty = first.done === true;
-    if (!empty) return;
-    await dir.removeEntry(name);
+  try {
+    while (parents.length > 0) {
+      const name = parents.pop()!;
+      const { dir } = await parentDir(
+        root,
+        [...parents, name].join("/"),
+        false,
+      );
+      const child = await dir.getDirectoryHandle(name);
+      const first = await asPermissionHandle(child)
+        .entries()
+        [Symbol.asyncIterator]()
+        .next();
+      if (first.done !== true) return;
+      await dir.removeEntry(name);
+    }
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
   }
 };
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const SNIFF_BYTES = 8_000;
 
-/** The bytes as text, or null for binaries (NUL bytes or invalid UTF-8). */
+/**
+ * The bytes as text, or null for files kept as binaries: NUL bytes, invalid
+ * UTF-8, or text over the inline limit (stored like a binary, as uploads do).
+ */
 export const decodeText = (bytes: Uint8Array) => {
+  if (bytes.byteLength > MAX_TEXT_BYTES) return null;
   if (bytes.subarray(0, SNIFF_BYTES).includes(0)) return null;
   try {
     return decoder.decode(bytes);

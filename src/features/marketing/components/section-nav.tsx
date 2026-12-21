@@ -18,14 +18,16 @@ export const SectionNav = ({ links }: { links: SectionLink[] }) => {
       return element ? [element] : [];
     });
 
+    // Sections currently in the band; the first in page order is active, so
+    // moving from one section to the next never passes through "none".
+    const inBand = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
         for (const { isIntersecting, target } of entries) {
-          setActiveId((current) => {
-            if (isIntersecting) return target.id;
-            return current === target.id ? null : current;
-          });
+          if (isIntersecting) inBand.add(target.id);
+          else inBand.delete(target.id);
         }
+        setActiveId(links.find(({ id }) => inBand.has(id))?.id ?? null);
       },
       // A thin band across the middle of the viewport decides the active section.
       { rootMargin: "-45% 0px -50% 0px" },

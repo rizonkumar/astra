@@ -1,12 +1,19 @@
 import "server-only";
 
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
 import { totalmem } from "node:os";
 
-import { DEFAULT_OLLAMA_BASE_URL, ollamaFetch } from "./providers";
+import { isLoopbackHost, resolvesToPrivate } from "@/lib/net/private-address";
+
+import { ollamaFetch, serverOllamaBaseUrl } from "./ollama-fetch";
 
 const DISCOVERY_TIMEOUT_MS = 1500;
+const SHOW_CACHE_MAX_ENTRIES = 200;
+/** Share of this machine's memory a local model may use. */
+const LOCAL_MEMORY_SHARE = 0.5;
+/** Models of at least this many parameters count as useful for autocomplete. */
+const MIN_COMPLETION_PARAMETERS = 2e9;
+/** Below this many parameters a size is shown in millions ("268M"), not billions. */
+const BILLION_DISPLAY_THRESHOLD = 0.95e9;
 
 export interface OllamaModel {
   /** Tag as Ollama reports it, e.g. `qwen2.5-coder:7b`. */
@@ -25,75 +32,7 @@ export type OllamaStatus =
   | { status: "unreachable"; baseUrl: string; models: [] }
   | { status: "blocked"; baseUrl: string; models: [] };
 
-const PRIVATE_V4 = [
-  /^0\./,
-  /^10\./,
-  /^127\./,
-  /^169\.254\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-  /^(22[4-9]|2[3-5]\d)\./,
-];
-
-/** `::ffff:7f00:1` → `127.0.0.1`; returns null for other IPv6 addresses. */
-const mappedV4 = (address: string) => {
-  const match = /^::ffff:(?:0:)?(.+)$/.exec(address);
-  if (!match) return null;
-  if (isIP(match[1]) === 4) return match[1];
-  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(match[1]);
-  if (!hex) return null;
-  const [high, low] = [parseInt(hex[1], 16), parseInt(hex[2], 16)];
-  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
-};
-
-/** Loopback, private, link-local, unique-local, CGNAT or multicast IPs. */
-const isPrivateAddress = (raw: string) => {
-  const address = raw.replace(/^\[|\]$/g, "").toLowerCase();
-  const version = isIP(address);
-  if (version === 4) return PRIVATE_V4.some((range) => range.test(address));
-  if (version !== 6) return false;
-
-  const v4 = mappedV4(address);
-  if (v4) return isPrivateAddress(v4);
-  return (
-    address === "::1" ||
-    address === "::" ||
-    /^f[cd]/.test(address) ||
-    /^fe[89ab]/.test(address) ||
-    address.startsWith("ff")
-  );
-};
-
-const isPrivateName = (host: string) =>
-  host === "localhost" ||
-  host.endsWith(".localhost") ||
-  host.endsWith(".internal");
-
-/**
- * True if `hostname` is, or currently resolves to, a private address. A name
- * that doesn't resolve is treated as private so it can't be swapped later.
- */
-export const resolvesToPrivate = async (hostname: string) => {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (isPrivateName(host)) return true;
-  if (isIP(host)) return isPrivateAddress(host);
-  try {
-    const addresses = await lookup(host, { all: true });
-    return (
-      addresses.length === 0 ||
-      addresses.some(({ address }) => isPrivateAddress(address))
-    );
-  } catch {
-    return true;
-  }
-};
-
-const serverBaseUrl = () =>
-  (process.env.OLLAMA_BASE_URL?.trim() || DEFAULT_OLLAMA_BASE_URL).replace(
-    /\/+$/,
-    "",
-  );
+export { resolvesToPrivate };
 
 /**
  * The Ollama URL to use for a user. In production a user-supplied URL whose
@@ -103,7 +42,7 @@ const serverBaseUrl = () =>
  * fresh. Outside production, local Ollama URLs are allowed.
  */
 export const resolveOllamaBaseUrl = async (userBaseUrl?: string | null) => {
-  const fallback = serverBaseUrl();
+  const fallback = serverOllamaBaseUrl();
   if (!userBaseUrl || userBaseUrl === fallback) {
     return { baseUrl: fallback, allowed: true };
   }
@@ -169,6 +108,11 @@ const showModel = (
       };
     })
     .catch(() => undefined);
+  // Oldest first (Map keeps insertion order), so the cache can't grow without bound.
+  if (showCache.size >= SHOW_CACHE_MAX_ENTRIES) {
+    const oldest = showCache.keys().next().value;
+    if (oldest !== undefined) showCache.delete(oldest);
+  }
   showCache.set(key, pending);
   // Forget failures so the next request asks again.
   void pending.then((value) => {
@@ -189,26 +133,21 @@ export const getOllamaCapabilities = async (
   (await showModel(baseUrl, modelId, digest))?.capabilities;
 
 /**
- * The model's parameter count (e.g. 3.2e9 for llama3.2), from Ollama or, when
- * it doesn't say, from a size in the tag ("gemma3:1b"); 0 when unknown.
+ * What a chat needs to know about an Ollama model, from one `/api/show`:
+ * whether it can call tools (unknown, e.g. an older Ollama or a model that
+ * couldn't be inspected, counts as yes so a model is never blocked on a
+ * guess) and its parameter count (e.g. 3.2e9 for llama3.2) from Ollama or,
+ * when it doesn't say, from a size in the tag ("gemma3:1b"); 0 when unknown.
  */
-export const getOllamaParameterCount = async (
-  baseUrl: string,
-  modelId: string,
-) =>
-  parseParameterCount((await showModel(baseUrl, modelId))?.parameterSize) ||
-  parseParameterCount(/:(\d[\d.]*[mb])\b/i.exec(modelId)?.[1]);
-
-/**
- * Whether an Ollama model can call tools. Unknown (older Ollama, or the model
- * couldn't be inspected) counts as yes, so a model is never blocked on a guess.
- */
-export const ollamaModelSupportsTools = async (
-  baseUrl: string,
-  modelId: string,
-) => {
-  const capabilities = await getOllamaCapabilities(baseUrl, modelId);
-  return capabilities === undefined || capabilities.includes("tools");
+export const getOllamaModelMeta = async (baseUrl: string, modelId: string) => {
+  const info = await showModel(baseUrl, modelId);
+  return {
+    supportsTools:
+      info?.capabilities === undefined || info.capabilities.includes("tools"),
+    parameterCount:
+      parseParameterCount(info?.parameterSize) ||
+      parseParameterCount(/:(\d[\d.]*[mb])\b/i.exec(modelId)?.[1]),
+  };
 };
 
 /** "31.3B" → 31.3e9, "268.10M" → 2.681e8; 0 when unknown. */
@@ -230,7 +169,7 @@ export const formatParameterSize = (size?: string) => {
   if (!count) return undefined;
   const round = (value: number) =>
     value >= 10 ? String(Math.round(value)) : String(Number(value.toFixed(1)));
-  if (count >= 0.95e9) return `${round(count / 1e9)}B`;
+  if (count >= BILLION_DISPLAY_THRESHOLD) return `${round(count / 1e9)}B`;
   if (count >= 1e6) return `${Math.round(count / 1e6)}M`;
   return `${Math.round(count / 1e3)}K`;
 };
@@ -261,7 +200,10 @@ export const pickOllamaDefaults = (
   const completion =
     [...usable]
       .reverse()
-      .find((model) => parseParameterCount(model.parameterSize) >= 2e9) ??
+      .find(
+        (model) =>
+          parseParameterCount(model.parameterSize) >= MIN_COMPLETION_PARAMETERS,
+      ) ??
     usable[0] ??
     bySize.at(-1);
   return { chat: chat?.id, completion: completion?.id };
@@ -270,9 +212,8 @@ export const pickOllamaDefaults = (
 /** Half of this machine's memory when `baseUrl` is an Ollama on this machine. */
 export const localOllamaMemoryBudget = (baseUrl: string) => {
   try {
-    const host = new URL(baseUrl).hostname.replace(/^\[|\]$/g, "");
-    return isPrivateName(host) || host === "127.0.0.1" || host === "::1"
-      ? totalmem() / 2
+    return isLoopbackHost(new URL(baseUrl).hostname)
+      ? totalmem() * LOCAL_MEMORY_SHARE
       : undefined;
   } catch {
     return undefined;

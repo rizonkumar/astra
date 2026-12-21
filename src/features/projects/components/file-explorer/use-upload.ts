@@ -12,11 +12,22 @@ import {
   useCreateFolder,
   useGenerateUploadUrl,
 } from "../../hooks/use-files";
-import { MAX_FILE_BYTES, MAX_TEXT_BYTES } from "../../lib/file-limits";
+import {
+  MAX_FILE_BYTES,
+  MAX_IMPORTED_FILES,
+  MAX_TEXT_BYTES,
+} from "../../lib/file-limits";
+import { ALWAYS_IGNORED, MAX_VISITED } from "../../lib/local-folder/scan";
 import { getMutationErrorMessage } from "./errors";
 
 const SNIFF_BYTES = 8_000;
-const IGNORED = new Set([".DS_Store", "node_modules", ".git"]);
+
+/** Thrown while walking a dropped tree that is far bigger than an upload. */
+class TooManyFilesError extends Error {
+  constructor() {
+    super(`Too many files: uploads are limited to ${MAX_IMPORTED_FILES}`);
+  }
+}
 
 interface PendingUpload {
   segments: string[];
@@ -44,12 +55,23 @@ const readEntries = (reader: FileSystemDirectoryReader) =>
 const entryFile = (entry: FileSystemFileEntry) =>
   new Promise<File>((resolve, reject) => entry.file(resolve, reject));
 
+/** Counts what a drop walks so a huge tree stops early. */
+interface Budget {
+  visited: number;
+  files: number;
+}
+
 const collectEntry = async (
   entry: FileSystemEntry,
   parents: string[],
+  budget: Budget,
 ): Promise<PendingUpload[]> => {
-  if (IGNORED.has(entry.name)) return [];
+  if (ALWAYS_IGNORED.has(entry.name)) return [];
+  budget.visited += 1;
+  if (budget.visited > MAX_VISITED) throw new TooManyFilesError();
   if (entry.isFile) {
+    budget.files += 1;
+    if (budget.files > MAX_IMPORTED_FILES) throw new TooManyFilesError();
     const file = await entryFile(entry as FileSystemFileEntry);
     return [{ segments: [...parents, entry.name], file }];
   }
@@ -63,7 +85,9 @@ const collectEntry = async (
     children.push(...batch);
   }
   const nested = await Promise.all(
-    children.map((child) => collectEntry(child, [...parents, entry.name])),
+    children.map((child) =>
+      collectEntry(child, [...parents, entry.name], budget),
+    ),
   );
   return nested.flat();
 };
@@ -73,16 +97,19 @@ const collectUploads = async (
   source: DataTransfer | FileList,
 ): Promise<PendingUpload[]> => {
   if (source instanceof FileList) {
+    if (source.length > MAX_IMPORTED_FILES) throw new TooManyFilesError();
     return [...source].map((file) => ({ segments: [file.name], file }));
   }
   const entries = [...source.items]
     .map((item) => item.webkitGetAsEntry())
     .filter((entry): entry is FileSystemEntry => entry !== null);
   if (entries.length === 0) {
+    if (source.files.length > MAX_IMPORTED_FILES) throw new TooManyFilesError();
     return [...source.files].map((file) => ({ segments: [file.name], file }));
   }
+  const budget: Budget = { visited: 0, files: 0 };
   const nested = await Promise.all(
-    entries.map((entry) => collectEntry(entry, [])),
+    entries.map((entry) => collectEntry(entry, [], budget)),
   );
   return nested.flat();
 };
@@ -100,17 +127,26 @@ export const useUpload = (projectId: Id<"projects">) => {
       source: DataTransfer | FileList,
       parentId: Id<"files"> | undefined,
     ) => {
-      const uploads = await collectUploads(source);
+      let uploads: PendingUpload[];
+      try {
+        uploads = await collectUploads(source);
+      } catch (error) {
+        toast.error(
+          error instanceof TooManyFilesError
+            ? error.message
+            : "Couldn't read the dropped files",
+        );
+        return;
+      }
       if (uploads.length === 0) return;
 
-      const folderIds = new Map<string, Id<"files"> | undefined>([
-        ["", parentId],
+      // Promises, not ids, so concurrent callers share one create per folder.
+      const folderIds = new Map<string, Promise<Id<"files"> | undefined>>([
+        ["", Promise.resolve(parentId)],
       ]);
-      const ensureFolder = async (
+      const makeFolder = async (
         segments: string[],
       ): Promise<Id<"files"> | undefined> => {
-        const key = segments.join("/");
-        if (folderIds.has(key)) return folderIds.get(key);
         const parent = await ensureFolder(segments.slice(0, -1));
         const name = segments[segments.length - 1];
         const siblings = await convex.query(api.files.getFolderContents, {
@@ -120,11 +156,23 @@ export const useUpload = (projectId: Id<"projects">) => {
         const existing = siblings.find(
           (entry) => entry.name === name && entry.type === "folder",
         );
-        const id =
+        return (
           existing?._id ??
-          (await createFolder({ projectId, parentId: parent, name }));
-        folderIds.set(key, id);
-        return id;
+          (await createFolder({ projectId, parentId: parent, name }))
+        );
+      };
+      const ensureFolder = (
+        segments: string[],
+      ): Promise<Id<"files"> | undefined> => {
+        const key = segments.join("/");
+        let pending = folderIds.get(key);
+        if (!pending) {
+          pending = makeFolder(segments);
+          folderIds.set(key, pending);
+          // A failed create must not poison later uploads into that folder.
+          pending.catch(() => folderIds.delete(key));
+        }
+        return pending;
       };
 
       const uploadOne = async ({ segments, file }: PendingUpload) => {
@@ -133,7 +181,11 @@ export const useUpload = (projectId: Id<"projects">) => {
         }
         const folderId = await ensureFolder(segments.slice(0, -1));
         const name = segments[segments.length - 1];
-        const text = asText(new Uint8Array(await file.arrayBuffer()));
+        // Only small files are read into memory; larger ones go to storage.
+        const text =
+          file.size > MAX_TEXT_BYTES
+            ? null
+            : asText(new Uint8Array(await file.arrayBuffer()));
 
         if (text !== null) {
           await createFile({

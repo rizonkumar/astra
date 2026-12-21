@@ -64,6 +64,9 @@ const FencedCode = ({
   );
 };
 
+/** Module-level so Streamdown's memo comparator sees a stable reference. */
+const LINK_SAFETY = { enabled: false } as const;
+
 const components: Components = {
   code: FencedCode,
   inlineCode: ({ children }) => (
@@ -74,9 +77,11 @@ const components: Components = {
       href={href}
       target="_blank"
       rel="noreferrer noopener"
+      title={href}
       className="text-foreground decoration-muted-foreground/60 hover:decoration-foreground underline underline-offset-2"
     >
       {children}
+      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   ),
 };
@@ -99,7 +104,7 @@ export const MarkdownRenderer = memo(
       <Streamdown
         components={components}
         controls={false}
-        linkSafety={{ enabled: false }}
+        linkSafety={LINK_SAFETY}
         isAnimating={streaming}
         className={cn(
           "text-foreground min-w-0 text-[13px] leading-relaxed break-words",

@@ -9,6 +9,9 @@ import {
 } from "./core";
 import { defaultKeybinding, getCommand } from "./registry";
 
+/** localStorage key of the saved custom bindings. */
+export const KEYBINDINGS_STORAGE_KEY = "flint-keybindings";
+
 /** Per command: the user's binding, or null when they removed it. */
 export type KeybindingOverrides = Record<string, Keybinding | null>;
 
@@ -73,7 +76,7 @@ export const useKeybindingStore = create<KeybindingStore>()(
       resetAll: () => set({ overrides: {} }),
     }),
     {
-      name: "flint-keybindings",
+      name: KEYBINDINGS_STORAGE_KEY,
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ overrides: state.overrides }),
@@ -95,7 +98,7 @@ export const resolveKeybinding = (
   id: string,
   overrides: KeybindingOverrides,
 ): Keybinding | null =>
-  id in overrides ? overrides[id] : defaultKeybinding(id);
+  Object.hasOwn(overrides, id) ? overrides[id] : defaultKeybinding(id);
 
 /** Non-React read of the binding in effect now. */
 export const getKeybinding = (id: string) =>
@@ -106,7 +109,7 @@ export const useKeybinding = (id: string) =>
   useKeybindingStore((state) => resolveKeybinding(id, state.overrides));
 
 export const isModified = (id: string, overrides: KeybindingOverrides) =>
-  id in overrides;
+  Object.hasOwn(overrides, id);
 
 /** Marks an element that records key presses (Settings → Keyboard shortcuts). */
 export const KEY_RECORDER_ATTRIBUTE = "data-key-recorder";

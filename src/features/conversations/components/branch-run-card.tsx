@@ -7,10 +7,8 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { VISIBLE_FILES } from "./changed-files";
 import { useTimeline, type BranchRuns } from "./timeline-context";
-
-/** Rows shown before "Show N more files". */
-const VISIBLE_FILES = 5;
 
 const KIND_LETTER = { added: "A", modified: "M", deleted: "D" } as const;
 const KIND_LABEL = {

@@ -26,10 +26,14 @@ const toRequestError = (error: unknown) => {
 };
 
 /** Whether an error asks the user to connect their GitHub account. */
-export const needsGithubAccount = (error: unknown) =>
-  error instanceof Error &&
-  /connect (your )?github/i.test(error.message) &&
-  !/repository first/i.test(error.message);
+export const needsGithubAccount = (error: unknown) => {
+  const message = error instanceof Error ? error.message : error;
+  return (
+    typeof message === "string" &&
+    /connect (your )?github/i.test(message) &&
+    !/repository first/i.test(message)
+  );
+};
 
 export const getGit = async <T>(
   path: string,

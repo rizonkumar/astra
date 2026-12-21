@@ -95,13 +95,10 @@ const doneSummary = (reply: Doc<"messages"> | null) => {
 /**
  * True when a running agent asked the user something still unanswered; a
  * stopped or failed run's open questions wait on nobody.
- * Read loosely: the questions field is newer than some deployments.
  */
 const awaitsAnswer = (reply: Doc<"messages"> | null) => {
   if (reply?.status !== "processing") return false;
-  const questions = (
-    reply as { questions?: { items: unknown[]; answers?: unknown[] } } | null
-  )?.questions;
+  const questions = reply.questions;
   return Boolean(questions?.items.length && !questions.answers);
 };
 
@@ -126,6 +123,27 @@ const SETTLEABLE: ReadonlySet<ThreadState> = new Set([
   "interrupted",
   "stopped",
 ]);
+
+/** A thread's state before the user's "settled" mark is applied. */
+const deriveThreadState = ({
+  reply,
+  running,
+  status,
+  reviewable,
+}: {
+  reply: Doc<"messages"> | null;
+  running: boolean;
+  status: Doc<"conversations">["status"];
+  reviewable: boolean;
+}): ThreadState => {
+  if (awaitsAnswer(reply)) return "needs_you";
+  if (running) return "working";
+  if (status === "failed") {
+    return reply?.errorCode === "interrupted" ? "interrupted" : "failed";
+  }
+  if (status === "cancelled") return "stopped";
+  return reviewable ? "review" : "done";
+};
 
 /**
  * The signed-in user's recent threads with their live state: running ones
@@ -170,19 +188,12 @@ export const board = query({
                     all.filter((c) => !c.isFolder && c.status === "pending")
                       .length,
                 );
-          const derived: ThreadState = awaitsAnswer(reply)
-            ? "needs_you"
-            : running
-              ? "working"
-              : thread.status === "failed"
-                ? reply?.errorCode === "interrupted"
-                  ? "interrupted"
-                  : "failed"
-                : thread.status === "cancelled"
-                  ? "stopped"
-                  : pending > 0 || branchReady
-                    ? "review"
-                    : "done";
+          const derived = deriveThreadState({
+            reply,
+            running,
+            status: thread.status,
+            reviewable: pending > 0 || branchReady,
+          });
           // Settled by the user after its latest reply: it counts as done.
           const settled =
             thread.settledAt !== undefined &&
@@ -300,10 +311,15 @@ export const runStat = query({
         checkpoint.projectId,
         checkpoint.path,
       );
-      const after =
+      const now =
         current?.type === "file" && !current.storageId
           ? (current.content ?? "")
           : undefined;
+      // What the run left, not later edits (older runs recorded nothing).
+      const after =
+        checkpoint.finalContent === undefined
+          ? now
+          : (checkpoint.finalContent ?? undefined);
       const delta = lineDelta(
         checkpoint.existedBefore ? checkpoint.before : undefined,
         after,

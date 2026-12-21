@@ -19,6 +19,7 @@ import {
 } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 import { normalizePath, resolvePath } from "./lib/paths";
+import { claimFileUpload } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
 
 /**
@@ -241,15 +242,11 @@ export const generateUploadUrl = mutation({
 export const createBinaryFile = mutation({
   args: { ...createArgs, storageId: v.id("_storage") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
     const name = assertValidName(args.name);
     await assertParentFolder(ctx, args.projectId, args.parentId);
-    try {
-      await assertUniqueName(ctx, args.projectId, args.parentId, name);
-    } catch (error) {
-      await ctx.storage.delete(args.storageId);
-      throw error;
-    }
+    await assertUniqueName(ctx, args.projectId, args.parentId, name);
+    await claimFileUpload(ctx, ownerId, args.projectId, args.storageId);
 
     const now = Date.now();
     const id = await ctx.db.insert("files", {

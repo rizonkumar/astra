@@ -4,7 +4,11 @@
  * (`GET /v13/deployments/:id`) and its build log
  * (`GET /v3/deployments/:id/events`). Vercel builds the source itself.
  */
+
+import "server-only";
 import { createHash } from "node:crypto";
+
+import { redactSecrets } from "@/lib/redact-secrets";
 
 import type { BuildSettings, DeployStatus } from "../lib/targets";
 import { requestJson, type Fetch } from "./http";
@@ -161,7 +165,7 @@ export const getVercelLog = async (
     `${VERCEL_API}/v3/deployments/${encodeURIComponent(id)}/events?builds=1&direction=backward&limit=${limit}`,
     token,
   );
-  return events
+  const log = events
     .filter(
       (event) =>
         event.type === "stdout" ||
@@ -172,6 +176,8 @@ export const getVercelLog = async (
     .filter(Boolean)
     .reverse()
     .join("\n");
+  // Build output can echo environment values; never store them as-is.
+  return redactSecrets(log, [token]);
 };
 
 /** Vercel's readyState as a Flint deploy status. */

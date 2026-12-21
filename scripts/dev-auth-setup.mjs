@@ -22,7 +22,7 @@ import {
   generateKeyPairSync,
   randomBytes,
 } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Keep in sync with src/features/auth/lib/dev-auth-shared.ts.
@@ -40,7 +40,7 @@ const fail = (message) => {
 /** Minimal .env parser: KEY=value, KEY="value" (with \n escapes) or KEY='value'. */
 const parseEnv = (text) => {
   const values = new Map();
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) {
     const match = line.match(
       /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/,
     );
@@ -65,7 +65,7 @@ const parseEnv = (text) => {
 /** Replaces `KEY=...` lines in place and appends new keys, keeping everything else. */
 const updateEnvText = (text, updates) => {
   const pending = new Map(Object.entries(updates));
-  const lines = text.length ? text.split("\n") : [];
+  const lines = text.length ? text.split(/\r?\n/) : [];
   const next = lines.map((line) => {
     const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/);
     if (!match || !pending.has(match[1])) return line;
@@ -87,8 +87,16 @@ const updateEnvText = (text, updates) => {
 
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 
+const isWindows = process.platform === "win32";
+
+/**
+ * On Windows the command runs through cmd.exe (`shell: true`), which splits
+ * unquoted arguments at `;` and `=` (a data: URI has both), so quote them.
+ */
+const shellArg = (arg) => (isWindows ? `"${arg.replace(/"/g, '\\"')}"` : arg);
+
 const convexEnv = (args, deployment) => {
-  const result = spawnSync(npx, ["convex", "env", ...args], {
+  const result = spawnSync(npx, ["convex", "env", ...args.map(shellArg)], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -97,7 +105,7 @@ const convexEnv = (args, deployment) => {
         ? { CONVEX_AGENT_MODE: "anonymous" }
         : {}),
     },
-    shell: process.platform === "win32",
+    shell: isWindows,
   });
   return {
     ok: result.status === 0,
@@ -175,7 +183,10 @@ if (env.get("FLINT_CONVEX_INTERNAL_KEY") !== internalKey) {
 if (!env.get("FLINT_ENCRYPTION_KEY")) {
   updates.FLINT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
 }
-writeFileSync(envPath, updateEnvText(text, updates));
+// The file holds private keys: owner-only. `mode` applies only when the file
+// is created, so tighten an existing one too.
+writeFileSync(envPath, updateEnvText(text, updates), { mode: 0o600 });
+chmodSync(envPath, 0o600);
 log(`Updated .env.local (${Object.keys(updates).join(", ")}).`);
 
 // 4. Convex deployment env.

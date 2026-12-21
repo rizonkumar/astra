@@ -22,11 +22,31 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useFolderSync } from "../hooks/use-folder-sync";
+import type { FolderSyncStatus } from "../lib/engine";
 import { UNSUPPORTED_REASON } from "../lib/support";
 import { FolderSyncPanel, describeSyncStatus } from "./folder-sync-panel";
 
 const ITEM =
   "hover:bg-muted/70 hover:text-foreground flex h-full shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2";
+
+const StatusIcon = ({ status }: { status: FolderSyncStatus }) => {
+  switch (status) {
+    case "syncing":
+      return <RefreshCwIcon aria-hidden className="size-3.5 animate-spin" />;
+    case "needs-permission":
+      return <KeyRoundIcon aria-hidden className="text-warning size-3.5" />;
+    case "conflict":
+      return (
+        <TriangleAlertIcon aria-hidden className="text-warning size-3.5" />
+      );
+    case "error":
+      return (
+        <CircleAlertIcon aria-hidden className="text-destructive size-3.5" />
+      );
+    default:
+      return <FolderSyncIcon aria-hidden className="size-3.5" />;
+  }
+};
 
 /** "Sync to folder" in the status bar: state at a glance, controls on click. */
 export const FolderSyncStatusItem = ({
@@ -62,18 +82,7 @@ export const FolderSyncStatusItem = ({
     );
   }
 
-  const icon =
-    view.status === "syncing" ? (
-      <RefreshCwIcon aria-hidden className="size-3.5 animate-spin" />
-    ) : view.status === "needs-permission" ? (
-      <KeyRoundIcon aria-hidden className="text-warning size-3.5" />
-    ) : view.status === "conflict" ? (
-      <TriangleAlertIcon aria-hidden className="text-warning size-3.5" />
-    ) : view.status === "error" ? (
-      <CircleAlertIcon aria-hidden className="text-destructive size-3.5" />
-    ) : (
-      <FolderSyncIcon aria-hidden className="size-3.5" />
-    );
+  const icon = <StatusIcon status={view.status} />;
 
   return (
     <Popover>

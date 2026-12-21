@@ -209,7 +209,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
     useQuery(api.settings.get)?.autocompleteEnabled ?? true;
   const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
-  const { review, source, handlersRef, summary } = useFileReview(
+  const { review, source, closed, handlersRef, summary } = useFileReview(
     fileId,
     group,
     !branchId,
@@ -277,6 +277,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
           autocompleteEnabled={autocompleteEnabled}
           onChange={handleChange}
           reviewSource={source}
+          reviewClosed={closed}
           reviewHandlers={handlersRef}
         />
       </div>
@@ -326,6 +327,30 @@ const EditorGroupView = ({
     });
   }, [showBranchPath, projectId]);
 
+  let file: ReactNode = null;
+  if (showBranchPath && branchId && branchPath) {
+    file = (
+      <BranchPathFile
+        key={`${branchId}:${branchPath}`}
+        projectId={projectId}
+        group={group}
+        branchId={branchId}
+        branchName={branchName ?? null}
+        path={branchPath}
+      />
+    );
+  } else if (activeTabId) {
+    file = (
+      <ActiveFile
+        key={activeTabId}
+        projectId={projectId}
+        group={group}
+        fileId={activeTabId}
+      />
+    );
+  } else {
+    file = <NoFileOpen projectId={projectId} group={group} />;
+  }
   return (
     <section
       aria-label={groupCount > 1 ? `Editor group ${group + 1}` : "Editor"}
@@ -347,27 +372,7 @@ const EditorGroupView = ({
           fileId={activeTabId}
         />
       )}
-      <div className="relative min-h-0 flex-1">
-        {showBranchPath && branchId && branchPath ? (
-          <BranchPathFile
-            key={`${branchId}:${branchPath}`}
-            projectId={projectId}
-            group={group}
-            branchId={branchId}
-            branchName={branchName ?? null}
-            path={branchPath}
-          />
-        ) : activeTabId ? (
-          <ActiveFile
-            key={activeTabId}
-            projectId={projectId}
-            group={group}
-            fileId={activeTabId}
-          />
-        ) : (
-          <NoFileOpen projectId={projectId} group={group} />
-        )}
-      </div>
+      <div className="relative min-h-0 flex-1">{file}</div>
     </section>
   );
 };
@@ -393,12 +398,14 @@ export const EditorPane = ({
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!hasPendingSaves()) return;
+      // Failures show as the file's "error" save state; the tab stays dirty.
       flushAll().catch(() => undefined);
       event.preventDefault();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
+      // Unmounting cannot report: a failed write keeps its "error" save state.
       flushAll().catch(() => undefined);
     };
   }, [flushAll]);

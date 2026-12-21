@@ -9,6 +9,8 @@ import {
 import { getAppliedThemeId } from "@/lib/appearance/runtime";
 import { getTheme } from "@/lib/themes";
 
+import { safeLocalStorage } from "../lib/safe-storage";
+
 interface AppearanceStore extends AppearancePreferences {
   /** A theme shown live while hovering or arrowing through a picker; not saved. */
   previewTheme: string | null;
@@ -25,6 +27,9 @@ interface AppearanceStore extends AppearancePreferences {
   reset: () => void;
 }
 
+// Annotated so the store's type doesn't depend on its own initializer.
+const hasHydrated = (): boolean => useAppearance.persist.hasHydrated();
+
 /** Colour theme, icon theme, fonts and sizes, persisted in this browser. */
 export const useAppearance = create<AppearanceStore>()(
   persist(
@@ -38,13 +43,11 @@ export const useAppearance = create<AppearanceStore>()(
           if (!state.syncWithOs) {
             return { colorTheme: id, previewTheme: null };
           }
-          return {
-            colorTheme: id,
-            previewTheme: null,
-            ...(kind === "dark"
+          const preferred =
+            kind === "dark"
               ? { preferredDarkTheme: id }
-              : { preferredLightTheme: id }),
-          };
+              : { preferredLightTheme: id };
+          return { colorTheme: id, previewTheme: null, ...preferred };
         }),
       setPreviewTheme: (previewTheme) =>
         set((state) =>
@@ -57,15 +60,7 @@ export const useAppearance = create<AppearanceStore>()(
       // Nothing is written until the saved preferences have been read:
       // otherwise any early change (a preview cleared on mount) would save
       // the defaults over them.
-      storage: createJSONStorage(() => ({
-        getItem: (name) => localStorage.getItem(name),
-        setItem: (name, value) => {
-          if (useAppearance.persist.hasHydrated()) {
-            localStorage.setItem(name, value);
-          }
-        },
-        removeItem: (name) => localStorage.removeItem(name),
-      })),
+      storage: createJSONStorage(() => safeLocalStorage(hasHydrated)),
       partialize: (state) =>
         Object.fromEntries(
           Object.keys(DEFAULT_APPEARANCE).map((key) => [
@@ -82,12 +77,10 @@ export const useAppearance = create<AppearanceStore>()(
 export const resolveColorTheme = (
   state: AppearancePreferences,
   prefersDark: boolean,
-) =>
-  state.syncWithOs
-    ? prefersDark
-      ? state.preferredDarkTheme
-      : state.preferredLightTheme
-    : state.colorTheme;
+) => {
+  if (!state.syncWithOs) return state.colorTheme;
+  return prefersDark ? state.preferredDarkTheme : state.preferredLightTheme;
+};
 
 /** Quick pick open state (⌘K ⌘T, "Preferences: Color Theme"). */
 export const useThemePicker = create<{

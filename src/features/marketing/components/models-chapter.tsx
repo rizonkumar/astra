@@ -24,6 +24,8 @@ const ACCESS: Record<
 /** Chapter 2: every provider as a typographic index that drives a model picker. */
 export const ModelsChapter = () => {
   const [selectedId, setSelectedId] = useState(DEFAULT_PROVIDER_ID);
+  // Announce a change only when it came from a click or key, not from hovering past.
+  const [announce, setAnnounce] = useState(false);
   const selected =
     PROVIDERS.find((provider) => provider.id === selectedId) ?? PROVIDERS[0];
   const access = ACCESS[selected.access];
@@ -48,8 +50,14 @@ export const ModelsChapter = () => {
                 <button
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setSelectedId(provider.id)}
-                  onMouseEnter={() => setSelectedId(provider.id)}
+                  onClick={() => {
+                    setAnnounce(true);
+                    setSelectedId(provider.id);
+                  }}
+                  onMouseEnter={() => {
+                    setAnnounce(false);
+                    setSelectedId(provider.id);
+                  }}
                   className={cn(
                     "font-display group flex min-h-11 items-center text-[clamp(1.75rem,3.6vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.035em] transition-colors duration-(--duration-normal)",
                     active
@@ -66,7 +74,7 @@ export const ModelsChapter = () => {
 
         <div className="lg:col-span-7">
           <div
-            aria-live="polite"
+            aria-live={announce ? "polite" : "off"}
             className="mk-window bg-background flex h-full min-h-[440px] flex-col overflow-hidden rounded-lg"
           >
             <div className="bg-sidebar flex h-11 items-center gap-3 border-b px-4">

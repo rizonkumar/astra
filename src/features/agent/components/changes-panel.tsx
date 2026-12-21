@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useOpenInEditor } from "../hooks/use-open-in-editor";
+import type { ReviewRun } from "../lib/review-run";
 
 const DiffView = dynamic(
   () => import("./diff-view").then((module) => module.DiffView),
@@ -56,12 +57,10 @@ const STATUS_LABEL = { accepted: "Kept", reverted: "Reverted" } as const;
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
 
-type Run = { messageId: Id<"messages">; files: number; pending: number };
-
 interface ChangesPanelProps {
   projectId: Id<"projects">;
   conversationId: Id<"conversations">;
-  runs: Run[] | undefined;
+  runs: ReviewRun[] | undefined;
   runId: Id<"messages"> | null;
   onRunChange: (runId: Id<"messages">) => void;
   /** Shows a close button and the "Changes" label (standalone use). */
@@ -96,16 +95,19 @@ export const ChangesPanel = ({
   const acceptRun = useMutation(api.checkpoints.acceptRun);
   const openInEditor = useOpenInEditor();
 
-  const files = changes?.files ?? [];
+  const files = useMemo(() => changes?.files ?? [], [changes]);
   const activeFile =
     files.find((file) => file._id === selectedFile) ?? files[0] ?? null;
   const pending = files.filter((file) => file.status === "pending").length;
-  const hunkTotals = {
-    pending: totalHunks(files.filter((file) => file.status === "pending"))
-      .pending,
-    kept: totalHunks(files).kept,
-    undone: totalHunks(files).undone,
-  };
+  const hunkTotals = useMemo(() => {
+    const all = totalHunks(files);
+    return {
+      pending: totalHunks(files.filter((file) => file.status === "pending"))
+        .pending,
+      kept: all.kept,
+      undone: all.undone,
+    };
+  }, [files]);
   const running = changes?.running ?? false;
 
   /** Runs an action; an undo that left edited lines alone says so instead. */
@@ -121,6 +123,149 @@ export const ChangesPanel = ({
       })
       .catch((error: unknown) => toast.error(errorText(error)));
 
+  let content: ReactNode = null;
+  if (runs === undefined || (selectedRun && changes === undefined)) {
+    content = (
+      <div className="flex flex-col gap-2 p-3" aria-hidden>
+        <Skeleton className="h-3.5 w-3/4" />
+        <Skeleton className="h-3.5 w-2/3" />
+      </div>
+    );
+  } else if (files.length === 0) {
+    content = (
+      <div className="flex flex-col gap-1.5 p-4">
+        <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
+          No changes to review
+        </p>
+        <p className="text-muted-foreground text-[13px]">
+          Files the agent creates, edits or deletes in this thread show up here
+          as diffs you can keep or revert.
+        </p>
+      </div>
+    );
+  } else {
+    content = (
+      <>
+        {running && (
+          <p className="text-muted-foreground border-b px-3 py-1.5 text-xs">
+            The agent is still working; reverting unlocks when it finishes.
+          </p>
+        )}
+        <ul
+          aria-label="Changed files"
+          className="max-h-[40%] shrink-0 overflow-y-auto border-b py-1"
+        >
+          {files.map((file) => {
+            const kind = KIND[file.kind];
+            const active = file._id === activeFile?._id;
+            return (
+              <li
+                key={file._id}
+                className={cn(
+                  "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
+                  active ? "bg-muted" : "hover:bg-muted/60",
+                )}
+              >
+                <button
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => setSelectedFile(file._id)}
+                  className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-xs text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                  <span
+                    className={cn(
+                      "w-3 shrink-0 font-mono text-[11px] font-medium",
+                      kind.className,
+                    )}
+                    title={kind.label}
+                  >
+                    {kind.letter}
+                    <span className="sr-only">{kind.label}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate font-mono text-xs",
+                      file.status === "reverted" &&
+                        "text-muted-foreground line-through",
+                    )}
+                    title={file.path}
+                  >
+                    {file.path}
+                  </span>
+                  {file.status !== "pending" ? (
+                    <span className="text-muted-foreground shrink-0 text-[11px]">
+                      {STATUS_LABEL[file.status]}
+                    </span>
+                  ) : (
+                    file.hunks.pending !== null && (
+                      <span
+                        className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
+                        title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
+                      >
+                        {file.hunks.pending}
+                        <span className="max-sm:hidden">
+                          {" "}
+                          {file.hunks.pending === 1 ? "change" : "changes"}
+                        </span>
+                      </span>
+                    )
+                  )}
+                </button>
+                {file.status === "pending" && (
+                  <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Revert ${file.path}`}
+                          disabled={running}
+                          onClick={() =>
+                            void run(revertFile({ checkpointId: file._id }))
+                          }
+                        >
+                          <Undo2Icon />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Revert</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Keep ${file.path}`}
+                          onClick={() =>
+                            void run(acceptFile({ checkpointId: file._id }))
+                          }
+                        >
+                          <CheckIcon />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Keep</TooltipContent>
+                    </Tooltip>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {activeFile && (
+            <DiffView
+              key={activeFile._id}
+              checkpointId={activeFile._id}
+              onOpenInEditor={() =>
+                void openInEditor(projectId, activeFile.path, conversationId)
+              }
+            />
+          )}
+        </div>
+      </>
+    );
+  }
   return (
     <section
       aria-label="Changes"
@@ -206,142 +351,7 @@ export const ChangesPanel = ({
         </div>
       </header>
 
-      {runs === undefined || (selectedRun && changes === undefined) ? (
-        <div className="flex flex-col gap-2 p-3" aria-hidden>
-          <Skeleton className="h-3.5 w-3/4" />
-          <Skeleton className="h-3.5 w-2/3" />
-        </div>
-      ) : files.length === 0 ? (
-        <div className="flex flex-col gap-1.5 p-4">
-          <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
-            No changes to review
-          </p>
-          <p className="text-muted-foreground text-[13px]">
-            Files the agent creates, edits or deletes in this thread show up
-            here as diffs you can keep or revert.
-          </p>
-        </div>
-      ) : (
-        <>
-          {running && (
-            <p className="text-muted-foreground border-b px-3 py-1.5 text-xs">
-              The agent is still working; reverting unlocks when it finishes.
-            </p>
-          )}
-          <ul
-            aria-label="Changed files"
-            className="max-h-[40%] shrink-0 overflow-y-auto border-b py-1"
-          >
-            {files.map((file) => {
-              const kind = KIND[file.kind];
-              const active = file._id === activeFile?._id;
-              return (
-                <li
-                  key={file._id}
-                  className={cn(
-                    "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
-                    active ? "bg-muted" : "hover:bg-muted/60",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-current={active ? "true" : undefined}
-                    onClick={() => setSelectedFile(file._id)}
-                    className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-xs text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
-                  >
-                    <span
-                      className={cn(
-                        "w-3 shrink-0 font-mono text-[11px] font-medium",
-                        kind.className,
-                      )}
-                      title={kind.label}
-                    >
-                      {kind.letter}
-                      <span className="sr-only">{kind.label}</span>
-                    </span>
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate font-mono text-xs",
-                        file.status === "reverted" &&
-                          "text-muted-foreground line-through",
-                      )}
-                      title={file.path}
-                    >
-                      {file.path}
-                    </span>
-                    {file.status !== "pending" ? (
-                      <span className="text-muted-foreground shrink-0 text-[11px]">
-                        {STATUS_LABEL[file.status]}
-                      </span>
-                    ) : (
-                      file.hunks.pending !== null && (
-                        <span
-                          className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
-                          title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
-                        >
-                          {file.hunks.pending}
-                          <span className="max-sm:hidden">
-                            {" "}
-                            {file.hunks.pending === 1 ? "change" : "changes"}
-                          </span>
-                        </span>
-                      )
-                    )}
-                  </button>
-                  {file.status === "pending" && (
-                    <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Revert ${file.path}`}
-                            disabled={running}
-                            onClick={() =>
-                              void run(revertFile({ checkpointId: file._id }))
-                            }
-                          >
-                            <Undo2Icon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Revert</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Keep ${file.path}`}
-                            onClick={() =>
-                              void run(acceptFile({ checkpointId: file._id }))
-                            }
-                          >
-                            <CheckIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Keep</TooltipContent>
-                      </Tooltip>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {activeFile && (
-              <DiffView
-                key={activeFile._id}
-                checkpointId={activeFile._id}
-                onOpenInEditor={() =>
-                  void openInEditor(projectId, activeFile.path, conversationId)
-                }
-              />
-            )}
-          </div>
-        </>
-      )}
+      {content}
 
       <AlertDialog open={confirmRevertAll} onOpenChange={setConfirmRevertAll}>
         <AlertDialogContent>
@@ -351,9 +361,9 @@ export const ChangesPanel = ({
             </AlertDialogTitle>
             <AlertDialogDescription>
               Changes still waiting for review in {pending}{" "}
-              {pending === 1 ? "file are" : "files are"} undone. Changes you
-              already kept, and your own edits, stay. Files the agent created
-              are deleted.
+              {pending === 1 ? "file" : "files"} are undone. Changes you already
+              kept, and your own edits, stay. Files the agent created are
+              deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

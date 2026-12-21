@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { ListSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -203,6 +204,16 @@ const ConnectedPanel = ({
     commits: CommitSummary[];
     behind: number | null;
   }>("commits", { projectId, branch, head: headSha ?? "" });
+
+  // Forget unstaged paths that are no longer changes (after a commit,
+  // discard or pull), so a file that changes again later starts staged.
+  const [seenChanges, setSeenChanges] = useState(changes);
+  if (seenChanges !== changes) {
+    setSeenChanges(changes);
+    const live = new Set(changes.map((change) => change.path));
+    const kept = [...unstaged].filter((path) => live.has(path));
+    if (kept.length !== unstaged.size) setUnstaged(new Set(kept));
+  }
 
   const { staged, pending } = useMemo(
     () => ({
@@ -525,24 +536,39 @@ export const SourceControlPanel = ({
   projectId: Id<"projects">;
 }) => {
   const status = useGitStatus(projectId);
+  let body: ReactNode;
+  if (status === undefined) {
+    body = (
+      <>
+        <PanelHeader />
+        <PanelSkeleton />
+      </>
+    );
+  } else if (status.connected) {
+    body = <ConnectedPanel projectId={projectId} status={status} />;
+  } else if ("loadError" in status) {
+    body = (
+      <>
+        <PanelHeader />
+        <ErrorState title="Couldn't load changes" onRetry={status.retry}>
+          Check your connection and try again.
+        </ErrorState>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <PanelHeader />
+        <NotConnected projectId={projectId} />
+      </>
+    );
+  }
   return (
     <section
       aria-label="Source control"
       className="bg-sidebar flex h-full min-h-0 w-full flex-col"
     >
-      {status === undefined ? (
-        <>
-          <PanelHeader />
-          <PanelSkeleton />
-        </>
-      ) : status.connected ? (
-        <ConnectedPanel projectId={projectId} status={status} />
-      ) : (
-        <>
-          <PanelHeader />
-          <NotConnected projectId={projectId} />
-        </>
-      )}
+      {body}
     </section>
   );
 };

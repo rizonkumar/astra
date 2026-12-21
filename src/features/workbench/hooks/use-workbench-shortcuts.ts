@@ -1,10 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { withoutAiWhenOff } from "@/features/editor/lib/ai-features";
 import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
 import { aiFeaturesOn } from "@/features/editor/store/use-editor-preferences";
 import {
+  hasModifier,
   isApplePlatform,
+  isModifierKey,
   matchesKeybinding,
   matchesThen,
   usesCommandModifier,
@@ -12,9 +14,15 @@ import {
 } from "@/features/keybindings/core";
 import {
   CHORD_TIMEOUT_MS,
+  isComposingKey,
+  isTextField,
   matchesCommand,
 } from "@/features/keybindings/use-shortcuts";
-import { getKeybinding, isRecordingKeys } from "@/features/keybindings/store";
+import {
+  getKeybinding,
+  isRecordingKeys,
+  useKeybindingStore,
+} from "@/features/keybindings/store";
 
 import {
   ACTIONS,
@@ -27,18 +35,33 @@ const DISPATCHED = ACTIONS.filter(
   (action) => action.run && !action.keyHandledElsewhere,
 );
 
-const isTextField = (element: Element) =>
-  element.matches("input, textarea, select, [contenteditable='true']");
+type Bound = [WorkbenchAction, Keybinding][];
+
+let boundCache: {
+  overrides: unknown;
+  aiOn: boolean;
+  bound: Bound;
+} | null = null;
 
 /**
  * Actions with their binding in effect now (the user's, else the default).
  * AI actions have no key while AI features are off, so it reaches the page.
+ * Rebuilt only when the user's bindings or the AI switch change, not on
+ * every key press.
  */
-const boundActions = () =>
-  withoutAiWhenOff(DISPATCHED, aiFeaturesOn()).flatMap((action) => {
+const boundActions = (): Bound => {
+  const overrides = useKeybindingStore.getState().overrides;
+  const aiOn = aiFeaturesOn();
+  if (boundCache?.overrides === overrides && boundCache.aiOn === aiOn) {
+    return boundCache.bound;
+  }
+  const bound = withoutAiWhenOff(DISPATCHED, aiOn).flatMap((action) => {
     const binding = getKeybinding(action.id);
     return binding ? [[action, binding] as [WorkbenchAction, Keybinding]] : [];
   });
+  boundCache = { overrides, aiOn, bound };
+  return bound;
+};
 
 /**
  * Dispatches every workbench keybinding; one capture-phase listener for the
@@ -47,6 +70,13 @@ const boundActions = () =>
  * (quick edit's key over an editor selection stays quick edit).
  */
 export const useWorkbenchShortcuts = (context: ActionContext) => {
+  // Read at key time, so a new context never re-subscribes the listener or
+  // drops a chord that is waiting for its second key.
+  const contextRef = useRef(context);
+  useEffect(() => {
+    contextRef.current = context;
+  });
+
   useEffect(() => {
     const apple = isApplePlatform();
     let chord: {
@@ -54,24 +84,28 @@ export const useWorkbenchShortcuts = (context: ActionContext) => {
       expires: number;
     } | null = null;
 
+    /**
+     * Runs the pending chord's second key. "failed" means a plain key that
+     * is not any chord's second step: it ends the chord and is not a shortcut.
+     */
     const finishChord = (event: KeyboardEvent) => {
       const pending = chord;
       chord = null;
-      if (!pending || Date.now() > pending.expires) return false;
+      if (!pending || Date.now() > pending.expires) return "none";
       const match = pending.actions.find(([, binding]) =>
         matchesThen(event, binding, apple),
       );
-      if (!match) return false;
+      if (!match) return hasModifier(event) ? "none" : "failed";
       event.preventDefault();
       event.stopPropagation();
-      runAction(match[0], context);
-      return true;
+      runAction(match[0], contextRef.current);
+      return "ran";
     };
 
     const startChord = (
       event: KeyboardEvent,
       target: Element | null,
-      bound: [WorkbenchAction, Keybinding][],
+      bound: Bound,
     ) => {
       const actions = bound.filter(
         ([, binding]) =>
@@ -96,9 +130,10 @@ export const useWorkbenchShortcuts = (context: ActionContext) => {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (["Meta", "Control", "Shift", "Alt"].includes(event.key)) return;
+      if (isModifierKey(event.key) || isComposingKey(event)) return;
       if (isRecordingKeys()) return;
-      if (finishChord(event)) return;
+      const finished = finishChord(event);
+      if (finished !== "none") return;
 
       const target = event.target instanceof Element ? event.target : null;
       const bound = boundActions();
@@ -122,11 +157,11 @@ export const useWorkbenchShortcuts = (context: ActionContext) => {
 
       event.preventDefault();
       if (!action.propagate) event.stopPropagation();
-      runAction(action, context);
+      runAction(action, contextRef.current);
     };
 
     window.addEventListener("keydown", onKeyDown, { capture: true });
     return () =>
       window.removeEventListener("keydown", onKeyDown, { capture: true });
-  }, [context]);
+  }, []);
 };

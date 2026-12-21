@@ -4,6 +4,8 @@
  * `Content-Type: application/zip`), then poll `GET /api/v1/deploys/:id`.
  * Netlify serves the zip as is: it doesn't run a build for zip deploys.
  */
+
+import "server-only";
 import type { DeployStatus } from "../lib/targets";
 import { DeployApiError, requestJson, type Fetch } from "./http";
 
@@ -50,7 +52,7 @@ export const createNetlifySite = async (
     return await create(name);
   } catch (error) {
     if (!(error instanceof DeployApiError) || error.status !== 422) throw error;
-    const suffix = Math.random().toString(36).slice(2, 7);
+    const suffix = crypto.randomUUID().slice(0, 5);
     return await create(`${name.slice(0, 57)}-${suffix}`);
   }
 };

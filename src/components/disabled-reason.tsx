@@ -29,7 +29,7 @@ export const DisabledReason = ({
       <TooltipTrigger asChild>
         <span
           tabIndex={0}
-          className="inline-flex rounded-sm outline-none focus-visible:outline-2"
+          className="focus-visible:outline-ring inline-flex rounded-sm outline-none focus-visible:outline-2"
         >
           {children}
         </span>

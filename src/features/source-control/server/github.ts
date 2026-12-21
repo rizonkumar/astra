@@ -5,6 +5,7 @@ import { Octokit, RequestError } from "octokit";
 
 import { isClerkServerConfigured } from "@/features/auth/lib/dev-auth-server";
 import { HttpError } from "@/lib/api/route";
+import { redactSecrets } from "@/lib/redact-secrets";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
@@ -37,12 +38,33 @@ export const getUserGithubToken = async (userId: string) => {
  */
 export type GithubReadAccess = "user" | "public";
 
+const PUBLIC_REPO_TIMEOUT_MS = 10_000;
+
 /** Asks GitHub anonymously, so private repos (404 without auth) never pass. */
 const isPublicRepo = async ({ owner, repo }: GithubRepoRef) => {
-  const response = await fetch(
-    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-    { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" },
-  );
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(PUBLIC_REPO_TIMEOUT_MS),
+      },
+    );
+  } catch {
+    throw new HttpError(502, "Couldn't reach GitHub. Try again in a moment.");
+  }
+  // Rate limits and outages say nothing about whether the repo is private.
+  if (response.status === 403 || response.status === 429) {
+    throw new HttpError(
+      429,
+      "GitHub's rate limit was reached. Try again in a few minutes.",
+    );
+  }
+  if (response.status >= 500) {
+    throw new HttpError(502, "GitHub is unavailable. Try again in a moment.");
+  }
   if (!response.ok) return false;
   const data = (await response.json()) as { private?: boolean };
   return data.private === false;
@@ -77,6 +99,28 @@ export const getOctokit = async (userId: string, access: GithubReadAccess) => {
   return token ? new Octokit({ auth: token }) : null;
 };
 
+const OCTOKIT_TTL_MS = 60_000;
+const octokitCache = new Map<string, { octokit: Octokit; expires: number }>();
+
+/**
+ * `getOctokit` for the sync job. Inngest re-runs the whole function body on
+ * every step, so a short cache keeps each replay from calling Clerk again.
+ */
+export const getSyncOctokit = async (
+  userId: string,
+  access: GithubReadAccess,
+) => {
+  const key = `${access}:${userId}`;
+  const cached = octokitCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.octokit;
+  octokitCache.delete(key);
+  const octokit = await getOctokit(userId, access);
+  if (octokit) {
+    octokitCache.set(key, { octokit, expires: Date.now() + OCTOKIT_TTL_MS });
+  }
+  return octokit;
+};
+
 /** An Octokit acting as the user (needed for every write), or a 400. */
 export const requireUserOctokit = async (userId: string) => {
   const octokit = await getOctokit(userId, "user");
@@ -101,11 +145,20 @@ export const describeGithubError = (error: unknown) => {
   if (error.status === 404) {
     return "GitHub couldn't find that repository or branch, or you don't have access.";
   }
-  return `GitHub returned an error (${error.status}): ${error.message}`.slice(
+  return `GitHub returned an error (${error.status}): ${redactSecrets(error.message)}`.slice(
     0,
-    300,
+    MAX_ERROR_CHARS,
   );
 };
+
+const MAX_ERROR_CHARS = 300;
+
+/** An unexpected error's message, clipped and with secrets removed. */
+export const safeErrorMessage = (error: unknown) =>
+  redactSecrets(error instanceof Error ? error.message : String(error)).slice(
+    0,
+    MAX_ERROR_CHARS,
+  );
 
 /** Runs GitHub calls for a route, turning GitHub failures into readable 4xx errors. */
 export const withGithub = async <T>(run: () => Promise<T>): Promise<T> => {

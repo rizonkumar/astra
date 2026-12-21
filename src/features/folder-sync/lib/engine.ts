@@ -9,7 +9,7 @@
 import type { ConvexReactClient } from "convex/react";
 import { create } from "zustand";
 
-import { MAX_TEXT_BYTES } from "@/features/projects/lib/file-limits";
+import { buildPaths } from "@/lib/file-paths";
 import type { IgnoreMatcher } from "@/features/projects/lib/local-folder/gitignore";
 
 import { api } from "../../../../convex/_generated/api";
@@ -18,6 +18,7 @@ import {
   decodeText,
   deleteDisk,
   isIgnoredPath,
+  isSafePath,
   listDisk,
   loadIgnore,
   pickFolder,
@@ -112,31 +113,50 @@ interface FlintFile {
   storageId?: Id<"_storage">;
 }
 
-/** Path of every file in a flat `files` list. */
-const toFlintMap = (docs: Doc<"files">[]) => {
-  const byId = new Map(docs.map((doc) => [doc._id, doc]));
+/** Keys already computed, so an update re-hashes only files that changed. */
+type KeyCache = Map<
+  Id<"files">,
+  { updatedAt: number; storageId?: Id<"_storage">; key: string }
+>;
+
+/**
+ * Path of every file in a flat `files` list. Orphans, cycles and paths sync
+ * must not touch (`..`, empty or NUL segments) are left out.
+ */
+export const toFlintMap = (docs: Doc<"files">[], cache?: KeyCache) => {
+  const paths = buildPaths(docs);
   const map = new Map<string, FlintFile>();
+  const live = new Set<Id<"files">>();
   for (const doc of docs) {
-    if (doc.type !== "file") continue;
-    const names = [doc.name];
-    let parentId = doc.parentId;
-    let orphan = false;
-    while (parentId) {
-      const parent = byId.get(parentId);
-      if (!parent) {
-        orphan = true;
-        break;
-      }
-      names.unshift(parent.name);
-      parentId = parent.parentId;
+    const path = paths.get(doc._id);
+    if (doc.type !== "file" || path === undefined || !isSafePath(path))
+      continue;
+    live.add(doc._id);
+    const cached = cache?.get(doc._id);
+    let key: string;
+    if (
+      cached &&
+      cached.updatedAt === doc.updatedAt &&
+      cached.storageId === doc.storageId
+    ) {
+      key = cached.key;
+    } else {
+      key = doc.storageId ? blobKey(doc.storageId) : textKey(doc.content ?? "");
+      cache?.set(doc._id, {
+        updatedAt: doc.updatedAt,
+        storageId: doc.storageId,
+        key,
+      });
     }
-    if (orphan) continue;
-    map.set(names.join("/"), {
-      key: doc.storageId ? blobKey(doc.storageId) : textKey(doc.content ?? ""),
+    map.set(path, {
+      key,
       fileId: doc._id,
       content: doc.storageId ? undefined : (doc.content ?? ""),
       storageId: doc.storageId,
     });
+  }
+  if (cache) {
+    for (const id of cache.keys()) if (!live.has(id)) cache.delete(id);
   }
   return map;
 };
@@ -161,6 +181,7 @@ export class FolderSyncEngine {
   private record: SyncRecord | null = null;
   private permission: PermissionState | null = null;
   private flint = new Map<string, FlintFile>();
+  private readonly keyCache: KeyCache = new Map();
   private ignore: IgnoreMatcher = () => false;
   /** Paths pulled into Flint whose old Flint key may still be showing. */
   private stale = new Map<string, string>();
@@ -171,7 +192,6 @@ export class FolderSyncEngine {
   private lastFullSync = 0;
   private error: string | null = null;
   private loaded = false;
-  private disposed = false;
   private hasFlintFiles = false;
 
   constructor(
@@ -197,15 +217,17 @@ export class FolderSyncEngine {
     }
     this.loaded = true;
     this.publish();
-    if (this.active) {
-      this.ignore = await loadIgnore(this.record!.handle);
-      this.enqueue(() => this.fullSync());
+    const record = this.record;
+    if (record && this.active) {
+      this.ignore = await loadIgnore(record.handle);
+      void this.enqueue(() => this.fullSync());
     }
   }
 
-  dispose() {
-    this.disposed = true;
+  /** Cancels a push that is waiting out its pause (the project was closed). */
+  cancelPendingPush() {
     if (this.pushTimer) clearTimeout(this.pushTimer);
+    this.pushTimer = null;
   }
 
   /** True when the folder exists for this project (sync on or off). */
@@ -220,7 +242,7 @@ export class FolderSyncEngine {
   /* ───────────────────────────── inputs ───────────────────────────── */
 
   setFlintFiles(docs: Doc<"files">[]) {
-    this.flint = toFlintMap(docs);
+    this.flint = toFlintMap(docs, this.keyCache);
     this.hasFlintFiles = true;
     for (const [path, staleKey] of this.stale) {
       if ((this.flint.get(path)?.key ?? MISSING) !== staleKey) {
@@ -234,26 +256,30 @@ export class FolderSyncEngine {
   onFocus() {
     if (!this.active || this.running > 0) return;
     if (Date.now() - this.lastFullSync < FOCUS_PULL_GAP_MS) return;
-    this.enqueue(() => this.fullSync());
+    void this.enqueue(() => this.fullSync());
   }
 
   /* ───────────────────────────── actions ───────────────────────────── */
 
-  /** Turns sync on: asks for write access (or a folder) first. Call from a click. */
+  /**
+   * Turns sync on: asks for write access (or a folder) first. Call from a
+   * click. The prompt runs at once (it needs the click's user activation);
+   * the state change then waits its turn behind any sync in flight.
+   */
   async turnOn() {
-    if (!this.record) return this.chooseFolder();
-    const permission = await requestWritePermission(this.record.handle);
-    this.permission = permission;
-    if (permission !== "granted") {
-      this.publish();
-      return;
-    }
-    this.record = { ...this.record, enabled: true };
-    await saveSyncRecord(this.projectId, this.record);
-    this.ignore = await loadIgnore(this.record.handle);
-    this.error = null;
-    this.publish();
-    this.enqueue(() => this.fullSync());
+    const record = this.record;
+    if (!record) return this.chooseFolder();
+    const permission = await requestWritePermission(record.handle);
+    await this.enqueue(async () => {
+      // The folder may have been changed or disconnected while the prompt was up.
+      if (this.record?.handle !== record.handle) return;
+      this.permission = permission;
+      if (permission !== "granted") return;
+      this.record = { ...this.record, enabled: true };
+      await saveSyncRecord(this.projectId, this.record);
+      this.ignore = await loadIgnore(this.record.handle);
+      await this.fullSync();
+    });
   }
 
   /** "Reconnect folder" after a reload: the same as turning on. */
@@ -270,40 +296,43 @@ export class FolderSyncEngine {
       if (error instanceof DOMException && error.name === "AbortError") return;
       throw error;
     }
-    const same = this.record
-      ? await this.record.handle.isSameEntry(handle)
-      : false;
-    this.record = {
-      handle,
-      enabled: true,
-      // Another folder: nothing is known about it yet.
-      snapshot: same && this.record ? this.record.snapshot : {},
-    };
-    this.conflicts.clear();
-    this.permission = "granted";
-    await saveSyncRecord(this.projectId, this.record);
-    this.ignore = await loadIgnore(handle);
-    this.error = null;
-    this.publish();
-    this.enqueue(() => this.fullSync());
+    await this.enqueue(async () => {
+      const previous = this.record;
+      const same = previous
+        ? await previous.handle.isSameEntry(handle).catch(() => false)
+        : false;
+      const record: SyncRecord = {
+        handle,
+        enabled: true,
+        // Another folder: nothing is known about it yet.
+        snapshot: same && previous ? previous.snapshot : {},
+      };
+      this.record = record;
+      this.conflicts.clear();
+      this.permission = "granted";
+      await saveSyncRecord(this.projectId, record);
+      this.ignore = await loadIgnore(handle);
+      await this.fullSync();
+    });
   }
 
   async turnOff() {
-    if (!this.record) return;
-    if (this.pushTimer) clearTimeout(this.pushTimer);
-    this.record = { ...this.record, enabled: false };
-    await saveSyncRecord(this.projectId, this.record);
-    this.publish();
+    this.cancelPendingPush();
+    await this.enqueue(async () => {
+      if (!this.record) return;
+      this.record = { ...this.record, enabled: false };
+      await saveSyncRecord(this.projectId, this.record);
+    });
   }
 
   /** Forgets the folder for this project. Files on disk stay. */
   async disconnect() {
-    if (this.pushTimer) clearTimeout(this.pushTimer);
-    this.record = null;
-    this.conflicts.clear();
-    this.error = null;
-    await deleteSyncRecord(this.projectId);
-    this.publish();
+    this.cancelPendingPush();
+    await this.enqueue(async () => {
+      this.record = null;
+      this.conflicts.clear();
+      await deleteSyncRecord(this.projectId);
+    });
   }
 
   /** "Pull from disk": asks for access if needed, then a full sync. */
@@ -313,26 +342,26 @@ export class FolderSyncEngine {
       await this.turnOn();
       return;
     }
-    this.enqueue(() => this.fullSync());
-    await this.queue;
+    await this.enqueue(() => this.fullSync());
   }
 
   /** Resolves a conflict by keeping one side. */
   resolve(path: string, keep: "flint" | "disk") {
-    const conflict = this.conflicts.get(path);
-    if (!conflict || !this.record) return;
-    this.enqueue(async () => {
-      const root = this.record!.handle;
+    if (!this.conflicts.has(path)) return;
+    void this.enqueue(async () => {
+      const record = this.record;
+      if (!record) return;
+      const root = record.handle;
       if (keep === "flint") {
-        if (this.flint.has(path)) await this.pushFile(path);
+        if (this.flint.has(path)) await this.pushFile(record, path);
         else {
           await deleteDisk(root, path);
-          delete this.record!.snapshot[path];
+          delete record.snapshot[path];
         }
       } else {
         const disk = await statDisk(root, path);
-        if (disk) await this.pullFiles([disk], []);
-        else await this.pullFiles([], [path]);
+        if (disk) await this.pullFiles(record, [disk], []);
+        else await this.pullFiles(record, [], [path]);
       }
       this.conflicts.delete(path);
       await this.save();
@@ -345,16 +374,19 @@ export class FolderSyncEngine {
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
-      this.enqueue(() => this.pushChanges());
+      void this.enqueue(() => this.pushChanges());
     }, PUSH_DEBOUNCE_MS);
   }
 
-  private enqueue(task: () => Promise<void>) {
+  /**
+   * Runs `task` after everything already queued, so state changes and syncs
+   * never overlap. Failures show up as the view's error, not as a rejection.
+   */
+  private enqueue(task: () => Promise<void>): Promise<void> {
     this.running += 1;
     this.publish();
-    this.queue = this.queue
+    const result = this.queue
       .then(async () => {
-        if (this.disposed) return;
         await task();
         this.error = null;
       })
@@ -369,6 +401,8 @@ export class FolderSyncEngine {
         this.running -= 1;
         this.publish();
       });
+    this.queue = result;
+    return result;
   }
 
   /** Flint paths that sync handles (ignored ones never touch the disk). */
@@ -393,8 +427,9 @@ export class FolderSyncEngine {
   }
 
   private async pushChanges() {
-    if (!this.active || !this.hasFlintFiles) return;
-    const root = this.record!.handle;
+    const record = this.record;
+    if (!record || !this.active || !this.hasFlintFiles) return;
+    const root = record.handle;
     const paths = this.pendingPaths();
     if (paths.length === 0) return;
     const disk = new Map<string, DiskFile>();
@@ -403,8 +438,9 @@ export class FolderSyncEngine {
       if (stat) disk.set(path, stat);
     }
     await this.apply(
+      record,
       planSync({
-        snapshot: this.record!.snapshot,
+        snapshot: record.snapshot,
         flint: this.syncableFlint(),
         disk,
         paths,
@@ -414,13 +450,14 @@ export class FolderSyncEngine {
   }
 
   private async fullSync() {
-    if (!this.active || !this.hasFlintFiles) return;
+    const record = this.record;
+    if (!record || !this.active || !this.hasFlintFiles) return;
     this.lastFullSync = Date.now();
-    const root = this.record!.handle;
+    const root = record.handle;
     this.ignore = await loadIgnore(root);
     const disk = await listDisk(root, this.ignore);
     const actions = planSync({
-      snapshot: this.record!.snapshot,
+      snapshot: record.snapshot,
       flint: this.syncableFlint(),
       disk,
     }).filter(
@@ -429,62 +466,69 @@ export class FolderSyncEngine {
         this.stale.get(action.path) !==
           (this.flint.get(action.path)?.key ?? MISSING),
     );
-    await this.apply(actions, disk);
-    this.record!.lastSyncedAt = Date.now();
+    await this.apply(record, actions, disk);
+    record.lastSyncedAt = Date.now();
     await this.save();
   }
 
-  private async apply(actions: SyncAction[], disk: Map<string, DiskFile>) {
-    const root = this.record!.handle;
-    const snapshot = this.record!.snapshot;
+  private async apply(
+    record: SyncRecord,
+    actions: SyncAction[],
+    disk: Map<string, DiskFile>,
+  ) {
+    const root = record.handle;
+    const snapshot = record.snapshot;
     const pulls: DiskFile[] = [];
     const deletes: string[] = [];
 
-    for (const action of actions) {
-      const { path } = action;
-      switch (action.kind) {
-        case "push":
-          await this.pushFile(path);
-          break;
-        case "deleteDisk":
-          await deleteDisk(root, path);
-          delete snapshot[path];
-          break;
-        case "pull":
-          pulls.push(disk.get(path)!);
-          break;
-        case "deleteFlint":
-          deletes.push(path);
-          break;
-        case "forget":
-          delete snapshot[path];
-          break;
-        case "compare":
-          await this.compare(path, disk.get(path)!);
-          break;
-        case "conflict":
-          await this.addConflict(path, action.reason, disk.get(path));
-          break;
+    try {
+      for (const action of actions) {
+        const { path } = action;
+        switch (action.kind) {
+          case "push":
+            await this.pushFile(record, path);
+            break;
+          case "deleteDisk":
+            await deleteDisk(root, path);
+            delete snapshot[path];
+            break;
+          case "pull":
+            pulls.push(disk.get(path)!);
+            break;
+          case "deleteFlint":
+            deletes.push(path);
+            break;
+          case "forget":
+            delete snapshot[path];
+            break;
+          case "compare":
+            await this.compare(record, path, disk.get(path)!);
+            break;
+          case "conflict":
+            await this.addConflict(path, action.reason, disk.get(path));
+            break;
+        }
       }
+      await this.pullFiles(record, pulls, deletes);
+    } finally {
+      // Keep what got done even if a later step failed, so the next sync
+      // doesn't redo it or mistake it for a change.
+      if (actions.length > 0) await this.save().catch(() => undefined);
     }
-    await this.pullFiles(pulls, deletes);
-    if (actions.length > 0) await this.save();
   }
 
   /** Same content on both sides records it as synced; otherwise a conflict. */
-  private async compare(path: string, disk: DiskFile) {
-    const flint = this.flint.get(path)!;
+  private async compare(record: SyncRecord, path: string, disk: DiskFile) {
+    const flint = this.flint.get(path);
+    if (!flint) return;
     const bytes = new Uint8Array(await disk.file.arrayBuffer());
     const text = decodeText(bytes);
-    const same =
-      text !== null ? flint.key === textKey(text) : Boolean(flint.storageId);
-    // Binaries on both sides with no history: keep Flint's without asking.
-    if (same && text === null) {
-      await this.pushFile(path);
-      return;
-    }
+    let same: boolean;
+    if (text !== null) same = flint.key === textKey(text);
+    else if (flint.storageId) same = await this.sameBlob(flint, bytes);
+    else same = false;
     if (same) {
-      this.record!.snapshot[path] = {
+      record.snapshot[path] = {
         flint: flint.key,
         mtime: disk.mtime,
         size: disk.size,
@@ -492,6 +536,24 @@ export class FolderSyncEngine {
       return;
     }
     await this.addConflict(path, "both-changed", disk);
+  }
+
+  /** Whether Flint's stored file has exactly these bytes. */
+  private async sameBlob(flint: FlintFile, bytes: Uint8Array) {
+    const blob = await this.downloadBlob(flint, flint.key);
+    if (!blob || blob.size !== bytes.byteLength) return false;
+    const other = new Uint8Array(await blob.arrayBuffer());
+    return other.every((byte, index) => byte === bytes[index]);
+  }
+
+  private async downloadBlob(flint: FlintFile, label: string) {
+    const url = await this.convex.query(api.files.getFileUrl, {
+      id: flint.fileId,
+    });
+    if (!url) return null;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Couldn't download ${label}`);
+    return response.blob();
   }
 
   private async addConflict(
@@ -514,23 +576,19 @@ export class FolderSyncEngine {
   }
 
   /** Writes Flint's version of a file to disk and records it. */
-  private async pushFile(path: string) {
+  private async pushFile(record: SyncRecord, path: string) {
     const flint = this.flint.get(path);
     if (!flint) return;
     let data: string | Blob;
     if (flint.storageId) {
-      const url = await this.convex.query(api.files.getFileUrl, {
-        id: flint.fileId,
-      });
-      if (!url) return;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Couldn't download ${path}`);
-      data = await response.blob();
+      const blob = await this.downloadBlob(flint, path);
+      if (!blob) return;
+      data = blob;
     } else {
       data = flint.content ?? "";
     }
-    const written = await writeDisk(this.record!.handle, path, data);
-    this.record!.snapshot[path] = {
+    const written = await writeDisk(record.handle, path, data);
+    record.snapshot[path] = {
       flint: flint.key,
       mtime: written.mtime,
       size: written.size,
@@ -538,8 +596,12 @@ export class FolderSyncEngine {
   }
 
   /** Brings disk files (and disk deletions) into Flint, in batches. */
-  private async pullFiles(files: DiskFile[], deletes: string[]) {
-    const snapshot = this.record!.snapshot;
+  private async pullFiles(
+    record: SyncRecord,
+    files: DiskFile[],
+    deletes: string[],
+  ) {
+    const snapshot = record.snapshot;
     type Entry = { path: string } & (
       { content: string } | { storageId: Id<"_storage"> }
     );
@@ -547,8 +609,8 @@ export class FolderSyncEngine {
 
     for (const disk of files) {
       const bytes = new Uint8Array(await disk.file.arrayBuffer());
+      // Text over the inline limit comes back as null: kept as a binary.
       const text = decodeText(bytes);
-      if (text !== null && bytes.byteLength > MAX_TEXT_BYTES) continue;
       if (text !== null) {
         entries.push({
           entry: { path: disk.path, content: text },
@@ -617,18 +679,27 @@ export class FolderSyncEngine {
   }
 
   private async save() {
-    if (!this.record || this.disposed) return;
+    if (!this.record) return;
     await saveSyncRecord(this.projectId, this.record);
   }
 
   /* ───────────────────────────── view ───────────────────────────── */
 
   private publish() {
-    if (this.disposed) return;
     const view = this.view();
     useFolderSyncStore.setState((state) => ({
       views: { ...state.views, [this.projectId]: view },
     }));
+  }
+
+  private status(pending: number, conflictCount: number): FolderSyncStatus {
+    if (!isFolderSyncSupported()) return "unsupported";
+    if (!this.record?.enabled) return "off";
+    if (this.permission !== "granted") return "needs-permission";
+    if (conflictCount > 0) return "conflict";
+    if (this.error) return "error";
+    if (this.running > 0) return "syncing";
+    return pending > 0 ? "pending" : "synced";
   }
 
   private view(): FolderSyncView {
@@ -643,21 +714,7 @@ export class FolderSyncEngine {
       error: this.error,
       lastSyncedAt: this.record?.lastSyncedAt ?? null,
     };
-    const status: FolderSyncStatus = !isFolderSyncSupported()
-      ? "unsupported"
-      : !this.record?.enabled
-        ? "off"
-        : this.permission !== "granted"
-          ? "needs-permission"
-          : conflicts.length > 0
-            ? "conflict"
-            : this.error
-              ? "error"
-              : this.running > 0
-                ? "syncing"
-                : pending > 0
-                  ? "pending"
-                  : "synced";
+    const status = this.status(pending, conflicts.length);
     return { ...base, status };
   }
 }

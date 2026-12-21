@@ -9,10 +9,12 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import { classifyMessage, titleFromMessage } from "../lib/run-profile";
+import { escapeXmlText } from "../lib/xml";
 import { messageSent } from "./events";
 import { TITLE_SYSTEM_PROMPT } from "./prompts";
 
 const HISTORY_MESSAGES = 12;
+const TITLE_PROMPT_CHARS = 2_000;
 
 const cleanTitle = (text: string) =>
   text
@@ -72,7 +74,7 @@ export const generateTitle = inngest.createFunction(
           model,
           instructions: TITLE_SYSTEM_PROMPT,
           // Framed as a message to title, so a model doesn't answer it.
-          prompt: `Write a title for the conversation that starts with this message. Don't answer it.\n\n<message>\n${prompt.slice(0, 2_000)}\n</message>\n\nTitle:`,
+          prompt: `Write a title for the conversation that starts with this message. Don't answer it.\n\n<message>\n${escapeXmlText(prompt.slice(0, TITLE_PROMPT_CHARS), "message")}\n</message>\n\nTitle:`,
           maxOutputTokens: 24,
           temperature: 0,
         });

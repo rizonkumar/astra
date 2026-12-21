@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import {
   hasModifier,
   isApplePlatform,
+  isModifierKey,
   matchesKeybinding,
   matchesThen,
   usesCommandModifier,
@@ -15,11 +16,24 @@ import { getKeybinding, isRecordingKeys } from "./store";
 /** How long the second key of a chord (⌘K Z) is waited for. */
 export const CHORD_TIMEOUT_MS = 1_500;
 
-const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt"]);
+/** `contenteditable` values that make an element take typed text. */
+const EDITABLE =
+  "[contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']";
 
+/** Whether typing in `target` enters text (inputs, and any editable element). */
 export const isTextField = (target: EventTarget | null) =>
   target instanceof Element &&
-  target.matches("input, textarea, select, [contenteditable='true']");
+  (target.matches("input, textarea, select") ||
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    target.closest(EDITABLE) !== null);
+
+/**
+ * A key press that is part of text composition (an IME, dead keys): it
+ * belongs to the input method, never to a shortcut. 229 is the legacy
+ * "processing" key code some browsers send for the key that ends one.
+ */
+export const isComposingKey = (event: KeyboardEvent) =>
+  event.isComposing || event.keyCode === 229;
 
 /** True when the key press is the command's (single-stroke) binding now. */
 export const matchesCommand = (
@@ -96,7 +110,8 @@ export const useShortcuts = (
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (MODIFIER_KEYS.has(event.key) || isRecordingKeys()) return;
+      if (isModifierKey(event.key) || isComposingKey(event)) return;
+      if (isRecordingKeys()) return;
 
       if (pending) {
         const chord = pending;

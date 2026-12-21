@@ -58,12 +58,11 @@ import { SettingsGroup } from "./settings-row";
 const includes = (query: string, text: string) =>
   text.toLowerCase().includes(query);
 
-const toBinding = (strokes: KeyStroke[]): Keybinding | null =>
-  strokes.length === 0
-    ? null
-    : strokes.length === 1
-      ? strokes[0]
-      : { ...strokes[0], then: strokes[1] };
+const toBinding = (strokes: KeyStroke[]): Keybinding | null => {
+  if (strokes.length === 0) return null;
+  if (strokes.length === 1) return strokes[0];
+  return { ...strokes[0], then: strokes[1] };
+};
 
 /**
  * Captures key presses while it has focus. Every other shortcut listener
@@ -392,7 +391,11 @@ const ShortcutRow = ({
           className="text-faint-foreground flex shrink-0 items-center gap-2"
           title="Set by the code editor"
         >
-          <LockIcon aria-label="Fixed" className="size-3 stroke-[1.5]" />
+          <LockIcon
+            role="img"
+            aria-label="Fixed"
+            className="size-3 stroke-[1.5]"
+          />
           {keys}
         </span>
       </div>
@@ -505,6 +508,7 @@ const SearchBar = ({
             tabIndex={0}
             role="textbox"
             aria-readonly
+            aria-live="polite"
             aria-label="Search by keys: press a shortcut"
             data-key-recorder=""
             className="border-ring bg-muted/40 focus-visible:outline-ring flex h-8 items-center gap-2 rounded-sm border pr-2 pl-8 text-[13px] outline-none focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:h-10"
@@ -578,19 +582,30 @@ export const ShortcutsSection = () => {
   const bindingOf = (id: string) => resolveKeybinding(id, overrides);
 
   const conflicted = useMemo(() => {
-    const ids = new Set<string>();
+    // Two bindings can only clash when their first keys match, so compare
+    // within buckets of that key instead of every pair.
+    const buckets = new Map<string, ShortcutCommand[]>();
     for (const command of COMMANDS) {
       const binding = resolveKeybinding(command.id, overrides);
       if (!binding) continue;
-      const found = findConflicts(
-        COMMANDS,
-        (id) => resolveKeybinding(id, overrides),
-        command.id,
-        binding,
-        apple,
-      );
-      if (found.some((conflict) => conflict.kind === "same")) {
-        ids.add(command.id);
+      const bucket = buckets.get(binding.key);
+      if (bucket) bucket.push(command);
+      else buckets.set(binding.key, [command]);
+    }
+    const ids = new Set<string>();
+    for (const bucket of buckets.values()) {
+      if (bucket.length < 2) continue;
+      for (const command of bucket) {
+        const found = findConflicts(
+          bucket,
+          (id) => resolveKeybinding(id, overrides),
+          command.id,
+          resolveKeybinding(command.id, overrides)!,
+          apple,
+        );
+        if (found.some((conflict) => conflict.kind === "same")) {
+          ids.add(command.id);
+        }
       }
     }
     return ids;

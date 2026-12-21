@@ -34,6 +34,16 @@ const LINE_STYLES = {
   context: "",
 } as const;
 
+/** Screen-reader names for the changed lines; context lines have none. */
+const LINE_LABEL = {
+  add: "added",
+  del: "removed",
+  context: undefined,
+} as const;
+
+/** Columns of the diff table: old number, new number, sign, text. */
+const DIFF_COLUMNS = 4;
+
 const SIGN = { add: "+", del: "−", context: " " } as const;
 
 /** Rows rendered before "Show all", so a huge new file can't stall the page. */
@@ -66,6 +76,7 @@ const HunkActions = ({
     >
       <span
         role="cell"
+        aria-colspan={DIFF_COLUMNS - 1}
         className="text-faint-foreground min-w-0 flex-1 truncate text-[11px] tabular-nums"
         title={edited ? EDITED_MESSAGE : undefined}
       >
@@ -338,86 +349,85 @@ const DiffContent = ({
             : "The agent left this file as it found it."}
         </p>
       ) : (
-        <div
-          role="table"
-          aria-label="Changed lines"
-          className="overflow-x-auto font-mono text-[12px] leading-5"
-        >
-          {(showAll ? rows : rows.slice(0, ROW_LIMIT)).map((row, index) =>
-            row.kind === "gap" ? (
-              <div
-                key={`gap-${index}`}
-                role="row"
-                className="text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]"
-              >
-                <span role="cell">
-                  ⋯ {row.hidden} unchanged {row.hidden === 1 ? "line" : "lines"}
-                </span>
-              </div>
-            ) : (
-              <Fragment key={index}>
-                <div
-                  role="row"
-                  className={cn(
-                    "flex min-w-max",
-                    undoneRows.has(row.line)
-                      ? "text-muted-foreground bg-muted/40"
-                      : LINE_STYLES[row.line.type],
-                  )}
-                >
-                  <span
-                    role="cell"
-                    className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
-                  >
-                    {row.line.oldNo ?? ""}
-                  </span>
-                  <span
-                    role="cell"
-                    className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
-                  >
-                    {row.line.newNo ?? ""}
-                  </span>
-                  <span
-                    role="cell"
-                    aria-label={
-                      row.line.type === "add"
-                        ? "added"
-                        : row.line.type === "del"
-                          ? "removed"
-                          : undefined
-                    }
-                    className={cn(
-                      "w-4 shrink-0 text-center select-none",
-                      !undoneRows.has(row.line) &&
-                        row.line.type === "add" &&
-                        "text-diff-add",
-                      !undoneRows.has(row.line) &&
-                        row.line.type === "del" &&
-                        "text-diff-del",
+        <>
+          <div
+            role="table"
+            aria-label="Changed lines"
+            className="overflow-x-auto font-mono text-[12px] leading-5"
+          >
+            <div role="rowgroup">
+              {(showAll ? rows : rows.slice(0, ROW_LIMIT)).map((row, index) => {
+                if (row.kind === "gap") {
+                  return (
+                    <div
+                      key={`gap-${index}`}
+                      role="row"
+                      className="text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]"
+                    >
+                      <span role="cell" aria-colspan={DIFF_COLUMNS}>
+                        ⋯ {row.hidden} unchanged{" "}
+                        {row.hidden === 1 ? "line" : "lines"}
+                      </span>
+                    </div>
+                  );
+                }
+                const endHunk = hunkEnds.get(row.line);
+                return (
+                  <Fragment key={index}>
+                    <div
+                      role="row"
+                      className={cn(
+                        "flex min-w-max",
+                        undoneRows.has(row.line)
+                          ? "text-muted-foreground bg-muted/40"
+                          : LINE_STYLES[row.line.type],
+                      )}
+                    >
+                      <span
+                        role="cell"
+                        className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
+                      >
+                        {row.line.oldNo ?? ""}
+                      </span>
+                      <span
+                        role="cell"
+                        className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
+                      >
+                        {row.line.newNo ?? ""}
+                      </span>
+                      <span
+                        role="cell"
+                        aria-label={LINE_LABEL[row.line.type]}
+                        className={cn(
+                          "w-4 shrink-0 text-center select-none",
+                          !undoneRows.has(row.line) &&
+                            row.line.type === "add" &&
+                            "text-diff-add",
+                          !undoneRows.has(row.line) &&
+                            row.line.type === "del" &&
+                            "text-diff-del",
+                        )}
+                      >
+                        {SIGN[row.line.type]}
+                      </span>
+                      <span role="cell" className="pr-4 whitespace-pre">
+                        {row.line.text || " "}
+                      </span>
+                    </div>
+                    {endHunk && (
+                      <HunkActions
+                        hunk={endHunk}
+                        total={hunks.length}
+                        busy={busy?.index === endHunk.id ? busy.action : null}
+                        disabled={diff.running || busy !== null}
+                        onAction={(action) => act(endHunk, action)}
+                      />
                     )}
-                  >
-                    {SIGN[row.line.type]}
-                  </span>
-                  <span role="cell" className="pr-4 whitespace-pre">
-                    {row.line.text || " "}
-                  </span>
-                </div>
-                {hunkEnds.has(row.line) && (
-                  <HunkActions
-                    hunk={hunkEnds.get(row.line)!}
-                    total={hunks.length}
-                    busy={
-                      busy?.index === hunkEnds.get(row.line)!.id
-                        ? busy.action
-                        : null
-                    }
-                    disabled={diff.running || busy !== null}
-                    onAction={(action) => act(hunkEnds.get(row.line)!, action)}
-                  />
-                )}
-              </Fragment>
-            ),
-          )}
+                  </Fragment>
+                );
+              })}
+            </div>
+          </div>
           {!showAll && rows.length > ROW_LIMIT && (
             <Button
               type="button"
@@ -429,7 +439,7 @@ const DiffContent = ({
               Show {rows.length - ROW_LIMIT} more lines
             </Button>
           )}
-        </div>
+        </>
       )}
     </section>
   );

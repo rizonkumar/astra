@@ -5,13 +5,6 @@ import { useId, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -23,7 +16,7 @@ import {
   useEditorPreferences,
 } from "@/features/editor/store/use-editor-preferences";
 
-import { useWorkbenchStore } from "../store/use-workbench-store";
+import { WorkbenchDialog } from "./workbench-dialog";
 
 const Row = ({
   label,
@@ -181,23 +174,14 @@ export const EditorPreferencesForm = () => {
 };
 
 /** The preferences as a dialog, for the command palette and touch devices. */
-export const EditorPreferencesDialog = () => {
-  const open = useWorkbenchStore(
-    (store) => store.overlay === "editorPreferences",
-  );
-  const closeOverlay = useWorkbenchStore((store) => store.closeOverlay);
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && closeOverlay()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Editor</DialogTitle>
-          <DialogDescription>
-            Saved in this browser and applied as you change them.
-          </DialogDescription>
-        </DialogHeader>
-        <EditorPreferencesForm />
-      </DialogContent>
-    </Dialog>
-  );
-};
+export const EditorPreferencesDialog = () => (
+  <WorkbenchDialog
+    overlay="editorPreferences"
+    variant="dialog"
+    title="Editor"
+    description="Saved in this browser and applied as you change them."
+    className="sm:max-w-sm"
+  >
+    <EditorPreferencesForm />
+  </WorkbenchDialog>
+);

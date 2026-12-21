@@ -19,8 +19,22 @@ const requestToken = async () => {
     cached = null;
     return null;
   }
-  cached = (await response.json()) as { token: string; expiresAt: number };
-  return cached.token;
+  const body: unknown = await response.json();
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    typeof (body as { token?: unknown }).token !== "string" ||
+    typeof (body as { expiresAt?: unknown }).expiresAt !== "number"
+  ) {
+    console.error(
+      `[dev-auth] ${DEV_AUTH_TOKEN_PATH} returned an unexpected body.`,
+    );
+    cached = null;
+    return null;
+  }
+  const { token, expiresAt } = body as { token: string; expiresAt: number };
+  cached = { token, expiresAt };
+  return token;
 };
 
 /**

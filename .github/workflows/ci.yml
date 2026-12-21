@@ -14,18 +14,23 @@ permissions:
 
 jobs:
   check:
-    name: Typecheck, lint, format, unit tests and build
+    name: Typecheck, lint, format, unit tests and build (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # package.json engines is >=20.9: test the oldest line and the newest.
+        node: [20, 24]
     env:
       # Telemetry off; Sentry skips source map upload without an auth token.
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Install
@@ -40,17 +45,20 @@ jobs:
       - name: Prettier
         run: npm run format:check
 
+      - name: Theme contrast
+        run: npm run check:themes
+
       # Unit and Convex (convex-test) tests. E2E is skipped here: it needs
       # a running Convex backend and Ollama.
       - name: Unit tests
         run: npm test
 
       - name: Cache Next.js build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .next/cache
-          key: nextjs-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'convex/**') }}
-          restore-keys: nextjs-${{ hashFiles('package-lock.json') }}-
+          key: nextjs-${{ matrix.node }}-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig.json') }}-${{ hashFiles('src/**', 'convex/**') }}
+          restore-keys: nextjs-${{ matrix.node }}-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig.json') }}-
 
       # The app builds without env vars (it shows a setup screen at runtime).
       - name: Build
