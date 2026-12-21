@@ -110,9 +110,9 @@ export const MarkdownRenderer = memo(
           "[&_hr]:border-border [&_hr]:my-4",
           "[&_td]:border-border [&_th]:border-border [&_th]:bg-muted [&_table]:my-3 [&_table]:w-full [&_table]:text-xs [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium",
           "[&_strong]:font-semibold",
-        // Each block sits in its own wrapper: only the reply's first and
-        // last code block lose their outer margin.
-        "[&>:first-child>figure:first-child]:mt-0 [&>:last-child>figure:last-child]:mb-0",
+          // Each block sits in its own wrapper: only the reply's first and
+          // last code block lose their outer margin.
+          "[&>:first-child>figure:first-child]:mt-0 [&>:last-child>figure:last-child]:mb-0",
           className,
         )}
       >
