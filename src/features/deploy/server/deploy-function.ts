@@ -5,6 +5,7 @@ import { NonRetriableError } from "inngest";
 
 import { inngest } from "@/inngest/client";
 import { convex, getInternalKey } from "@/lib/convex-server";
+import { redactSecrets } from "@/lib/redact-secrets";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -14,6 +15,7 @@ import {
   netlifyPublishDir,
   type DeployStatus,
 } from "../lib/targets";
+import { safeHttpUrl } from "../lib/safe-url";
 import { collectProjectFiles } from "./collect-files";
 import { deployRequested } from "./events";
 import { DeployApiError } from "./http";
@@ -21,6 +23,7 @@ import { pollDeploy, startDeploy } from "./providers";
 import { getDeployToken } from "./tokens";
 
 const POLL_EVERY = "4s";
+const MAX_ERROR_CHARS = 300;
 /** About 10 minutes of polling before giving up on a build. */
 const MAX_POLLS = 150;
 
@@ -34,6 +37,11 @@ const update = (id: Id<"deployments">, fields: Update) =>
     internalKey: getInternalKey(),
     id,
     ...fields,
+    // Hosts name these URLs; only http(s) ones are ever shown as links.
+    ...("url" in fields && { url: safeHttpUrl(fields.url) }),
+    ...("inspectUrl" in fields && {
+      inspectUrl: safeHttpUrl(fields.inspectUrl),
+    }),
   });
 
 /** A message for the deploy row; host errors are already user-facing. */
@@ -44,8 +52,9 @@ const describe = (error: unknown, label: string) => {
     }
     return error.message;
   }
-  if (error instanceof Error && error.message)
-    return error.message.slice(0, 300);
+  if (error instanceof Error && error.message) {
+    return redactSecrets(error.message).slice(0, MAX_ERROR_CHARS);
+  }
   return "The deploy failed. Try again.";
 };
 
@@ -74,7 +83,7 @@ export const deployProject = inngest.createFunction(
       await step.run("mark-failed", () =>
         update(original.data.deploymentId, {
           status: "error",
-          error: error.message.slice(0, 300),
+          error: redactSecrets(error.message).slice(0, MAX_ERROR_CHARS),
         }),
       );
     },
@@ -133,7 +142,11 @@ export const deployProject = inngest.createFunction(
           files,
           settings,
           siteId,
-          onLog: (line) => update(deploymentId, { appendLog: line }),
+          // A failed log write must not fail the deploy.
+          onLog: (line) =>
+            update(deploymentId, { appendLog: line }).catch(() => undefined),
+          // Saved at once, so a retry of this step reuses the site.
+          onSite: (id) => update(deploymentId, { siteId: id }),
         });
         await update(deploymentId, {
           status: result.status === "queued" ? "building" : result.status,
@@ -163,15 +176,16 @@ export const deployProject = inngest.createFunction(
             token,
             providerDeployId: started.providerDeployId,
           });
+          let logUpdate: { log: string } | { appendLog: string } | object = {};
+          if (progress.log) logUpdate = { log: progress.log };
+          else if (progress.status !== last) {
+            logUpdate = { appendLog: `State: ${progress.status}` };
+          }
           await update(deploymentId, {
             status: progress.status === "queued" ? "building" : progress.status,
             url: progress.url,
             error: progress.error,
-            ...(progress.log
-              ? { log: progress.log }
-              : progress.status !== last
-                ? { appendLog: `State: ${progress.status}` }
-                : {}),
+            ...logUpdate,
           });
           return progress.status;
         } catch (error) {

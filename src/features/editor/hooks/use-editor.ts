@@ -2,20 +2,13 @@ import { useMemo } from "react";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
+  EMPTY_GROUP,
   getTabState,
   useEditorStore,
-  type EditorGroup,
   type GroupIndex,
 } from "../store/use-editor-store";
 
 type FileId = Id<"files">;
-
-const EMPTY_GROUP: EditorGroup = {
-  openTabs: [],
-  activeTabId: null,
-  previewTabId: null,
-  pinnedTabs: [],
-};
 
 /**
  * Tab state and tab actions bound to one project. `activeTabId` / `openTabs`

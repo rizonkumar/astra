@@ -1,0 +1,382 @@
+"use client";
+
+import {
+  CircleCheckIcon,
+  CodeXmlIcon,
+  EllipsisIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  PencilIcon,
+  Trash2Icon,
+  PlusIcon,
+  SquarePenIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
+import type { ThreadSummary } from "@/features/conversations/types";
+import { DeleteProjectDialog } from "@/features/projects/components/delete-project-dialog";
+import { RenameProjectDialog } from "@/features/projects/components/rename-project-dialog";
+import { cn } from "@/lib/utils";
+import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import { agentHref, editorHref } from "../../lib/routes";
+import {
+  fallbackThreadState,
+  settleOption,
+  useIsUnread,
+  type BoardThread,
+} from "../../lib/thread-state";
+import { useAgentUiStore } from "../../store/use-agent-ui-store";
+import { MENU_PARTS, useSettleThreads, type MenuKind } from "../thread-actions";
+import { StatusGlyph } from "../thread-status";
+import {
+  THREAD_LINK,
+  RowTime,
+  rowBase,
+  rowActive,
+  rowIdle,
+} from "./primitives";
+import { ThreadRowFrame } from "./thread-row-frame";
+
+const THREADS_PER_PROJECT = 6;
+
+export const ProjectThreadRow = ({
+  thread,
+  boardThread,
+  active,
+  activeThreadId,
+  now,
+  showProject,
+  indent = true,
+  onNavigate,
+}: {
+  thread: ThreadSummary;
+  boardThread: BoardThread | undefined;
+  active: boolean;
+  activeThreadId: Id<"conversations"> | null;
+  now: number;
+  showProject?: string;
+  /** Rows under a project heading line up with its name. */
+  indent?: boolean;
+  onNavigate: () => void;
+}) => {
+  const state = boardThread?.state ?? fallbackThreadState(thread.status);
+  const unread = useIsUnread(
+    { _id: thread._id, updatedAt: thread.updatedAt, state },
+    activeThreadId,
+  );
+  const archived = thread.archivedAt !== null;
+  return (
+    <ThreadRowFrame
+      thread={{
+        ...thread,
+        pinned: thread.pinnedAt !== null,
+        archived,
+        settle: settleOption(boardThread),
+      }}
+      activeThreadId={activeThreadId}
+      height="h-8 pointer-coarse:h-10"
+    >
+      <Link
+        href={agentHref(thread.projectId, { thread: thread._id })}
+        aria-current={active ? "page" : undefined}
+        onClick={onNavigate}
+        title={
+          boardThread?.activity
+            ? `${thread.title} · ${boardThread.activity}`
+            : thread.title
+        }
+        {...{ [THREAD_LINK]: "" }}
+        className={cn(
+          rowBase,
+          "h-8 gap-2 pr-2 text-[13px] pointer-coarse:h-10",
+          indent ? "pl-6" : "pl-2",
+          active ? rowActive : rowIdle,
+          unread && !active && "text-foreground",
+          archived && "text-faint-foreground",
+        )}
+      >
+        <StatusGlyph state={state} unread={unread} />
+        <span className="min-w-0 flex-1 truncate">
+          {thread.title}
+          {showProject && (
+            <span className="text-faint-foreground"> · {showProject}</span>
+          )}
+        </span>
+        <RowTime at={thread.updatedAt} now={now} />
+      </Link>
+    </ThreadRowFrame>
+  );
+};
+
+export const ProjectThreads = ({
+  projectId,
+  boardById,
+  activeThreadId,
+  now,
+  onNavigate,
+}: {
+  projectId: Id<"projects">;
+  boardById: Map<Id<"conversations">, BoardThread>;
+  activeThreadId: Id<"conversations"> | null;
+  now: number;
+  onNavigate: () => void;
+}) => {
+  const { results, status, loadMore } = useProjectThreads(
+    projectId,
+    THREADS_PER_PROJECT,
+  );
+
+  if (status === "LoadingFirstPage") {
+    return (
+      <div className="flex flex-col gap-2 py-2 pr-2 pl-8" aria-hidden>
+        <Skeleton className="h-3 w-4/5" />
+        <Skeleton className="h-3 w-3/5" />
+      </div>
+    );
+  }
+
+  const visible = results.filter(
+    (thread) => thread.pinnedAt === null && thread.archivedAt === null,
+  );
+
+  return (
+    <ul className="flex flex-col gap-px">
+      {visible.length === 0 &&
+        (status === "Exhausted" || results.length > 0) && (
+          <li className="text-faint-foreground flex h-8 items-center pl-8 text-xs">
+            {results.length === 0 ? "No threads yet" : "No other threads"}
+          </li>
+        )}
+      {visible.map((thread) => (
+        <ProjectThreadRow
+          key={thread._id}
+          thread={thread}
+          boardThread={boardById.get(thread._id)}
+          active={thread._id === activeThreadId}
+          activeThreadId={activeThreadId}
+          now={now}
+          onNavigate={onNavigate}
+        />
+      ))}
+      {status !== "Exhausted" && (
+        <li>
+          <button
+            type="button"
+            disabled={status === "LoadingMore"}
+            onClick={() => loadMore(THREADS_PER_PROJECT * 2)}
+            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring h-7 w-full rounded-md pl-8 text-left text-xs focus-visible:outline-2 pointer-coarse:h-10"
+          >
+            {status === "LoadingMore" ? "Loading…" : "Show more"}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+};
+
+/**
+ * A project's right-click and ⋯ menu: new thread, open in the Editor,
+ * rename, settle every thread that asks for attention, delete.
+ */
+const ProjectMenuItems = ({
+  kind,
+  settleCount,
+  onNewThread,
+  onOpenEditor,
+  onRename,
+  onSettleAll,
+  onDelete,
+}: {
+  kind: MenuKind;
+  settleCount: number;
+  onNewThread: () => void;
+  onOpenEditor: () => void;
+  onRename: () => void;
+  onSettleAll: () => void;
+  onDelete: () => void;
+}) => {
+  const { Item, Separator } = MENU_PARTS[kind];
+  return (
+    <>
+      <Item onSelect={onNewThread}>
+        <SquarePenIcon />
+        New thread
+      </Item>
+      <Item onSelect={onOpenEditor}>
+        <CodeXmlIcon />
+        Open in Editor
+      </Item>
+      <Item onSelect={onRename}>
+        <PencilIcon />
+        Rename…
+      </Item>
+      {settleCount > 0 && (
+        <Item onSelect={onSettleAll}>
+          <CircleCheckIcon />
+          Settle {settleCount} thread{settleCount === 1 ? "" : "s"}
+        </Item>
+      )}
+      <Separator />
+      <Item variant="destructive" onSelect={onDelete}>
+        <Trash2Icon />
+        Delete project…
+      </Item>
+    </>
+  );
+};
+
+export const ProjectGroup = ({
+  project,
+  expanded,
+  active,
+  boardById,
+  activeThreadId,
+  now,
+  onNavigate,
+}: {
+  project: Doc<"projects">;
+  expanded: boolean;
+  active: boolean;
+  boardById: Map<Id<"conversations">, BoardThread>;
+  activeThreadId: Id<"conversations"> | null;
+  now: number;
+  onNavigate: () => void;
+}) => {
+  const router = useRouter();
+  const setProjectExpanded = useAgentUiStore((s) => s.setProjectExpanded);
+  const settleThreads = useSettleThreads();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const Folder = expanded ? FolderOpenIcon : FolderIcon;
+
+  const settleable = useMemo(
+    () =>
+      [...boardById.values()].filter(
+        (thread) => thread.projectId === project._id && thread.settleable,
+      ),
+    [boardById, project._id],
+  );
+  const settleAll = () => settleThreads(settleable.map((thread) => thread._id));
+
+  const items = (kind: MenuKind) => (
+    <ProjectMenuItems
+      kind={kind}
+      settleCount={settleable.length}
+      onNewThread={() => {
+        router.push(agentHref(project._id));
+        onNavigate();
+      }}
+      onOpenEditor={() => router.push(editorHref(project._id))}
+      onRename={() => setRenaming(true)}
+      onSettleAll={settleAll}
+      onDelete={() => setDeleting(true)}
+    />
+  );
+
+  return (
+    <li className="flex flex-col">
+      <div
+        className="group/project relative flex items-center"
+        data-menu-open={menuOpen || undefined}
+      >
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setProjectExpanded(project._id, !expanded)}
+              className={cn(
+                rowBase,
+                "h-8 flex-1 gap-2 px-2 text-left text-[13.5px] pointer-coarse:h-10",
+                active ? "text-foreground hover:bg-muted/60" : rowIdle,
+              )}
+            >
+              <Folder aria-hidden className="size-4 shrink-0" />
+              <span className="truncate">{project.name}</span>
+            </button>
+          </ContextMenuTrigger>
+          <ContextMenuContent className="w-52">
+            {items("context")}
+          </ContextMenuContent>
+        </ContextMenu>
+        <div className="flex shrink-0 items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100 group-data-[menu-open]/project:opacity-100 pointer-coarse:opacity-100">
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Options for ${project.name}`}
+                className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground [&_svg]:size-3.5"
+              >
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="right" className="w-52">
+              {items("dropdown")}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-xs"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Link
+                  href={agentHref(project._id)}
+                  aria-label={`New thread in ${project.name}`}
+                  onClick={onNavigate}
+                >
+                  <PlusIcon />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>New thread</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
+      {expanded && (
+        <ProjectThreads
+          projectId={project._id}
+          boardById={boardById}
+          activeThreadId={activeThreadId}
+          now={now}
+          onNavigate={onNavigate}
+        />
+      )}
+      <RenameProjectDialog
+        project={renaming ? project : null}
+        onOpenChange={(open) => !open && setRenaming(false)}
+      />
+      <DeleteProjectDialog
+        project={deleting ? project : null}
+        onOpenChange={(open) => !open && setDeleting(false)}
+        onDeleted={() => {
+          if (active) router.replace("/agent");
+        }}
+      />
+    </li>
+  );
+};

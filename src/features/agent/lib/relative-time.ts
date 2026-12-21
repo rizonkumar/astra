@@ -20,7 +20,10 @@ export const timeBucket = (timestamp: number, now: number) => {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const start = today.getTime();
+  // One calendar day back, not 24 hours: a day with a DST change is 23 or 25.
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
   if (timestamp >= start) return "recent" as const;
-  if (timestamp >= start - DAY) return "yesterday" as const;
+  if (timestamp >= yesterday.getTime()) return "yesterday" as const;
   return "earlier" as const;
 };

@@ -7,6 +7,8 @@ export const alt = "Flint — the AI code editor that runs on any model";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+const FONT_TIMEOUT_MS = 3000;
+
 const HEADLINE = "Ship code with any model at the helm.";
 
 const COLORS = {
@@ -22,12 +24,18 @@ const loadGoogleFont = async (family: string, weight: number, text: string) => {
   try {
     const query = `family=${encodeURIComponent(family)}:wght@${weight}&text=${encodeURIComponent(text)}`;
     const css = await (
-      await fetch(`https://fonts.googleapis.com/css2?${query}`)
+      await fetch(`https://fonts.googleapis.com/css2?${query}`, {
+        signal: AbortSignal.timeout(FONT_TIMEOUT_MS),
+      })
     ).text();
     const url = css.match(
       /src: url\((.+?)\) format\('(?:opentype|truetype)'\)/,
     )?.[1];
-    return url ? await (await fetch(url)).arrayBuffer() : null;
+    return url
+      ? await (
+          await fetch(url, { signal: AbortSignal.timeout(FONT_TIMEOUT_MS) })
+        ).arrayBuffer()
+      : null;
   } catch {
     return null;
   }

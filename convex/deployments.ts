@@ -98,7 +98,7 @@ export const upsertTokenForServer = mutation({
       args.encryptedToken.length > MAX_TOKEN_PAYLOAD ||
       args.hint.length > MAX_HINT
     ) {
-      throw new Error("Token payload too large");
+      throw new ConvexError("Token payload too large");
     }
     const existing = await findToken(ctx, args.ownerId, args.target);
     const fields = {
@@ -160,13 +160,12 @@ export const lastSiteForServer = query({
     validateInternalKey(args.internalKey);
     const recent = await ctx.db
       .query("deployments")
-      .withIndex("by_project_created", (q) => q.eq("projectId", args.projectId))
+      .withIndex("by_project_target_created", (q) =>
+        q.eq("projectId", args.projectId).eq("target", "netlify"),
+      )
       .order("desc")
       .take(HISTORY_SIZE);
-    return (
-      recent.find((row) => row.target === "netlify" && row.siteId)?.siteId ??
-      null
-    );
+    return recent.find((row) => row.siteId)?.siteId ?? null;
   },
 });
 

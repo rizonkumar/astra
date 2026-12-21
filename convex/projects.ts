@@ -62,7 +62,7 @@ export const createFromTemplate = mutation({
       updatedAt: now,
       template: args.templateId,
       settings: {
-        installCommand: starter.installCommand,
+        installCommand: starter.installCommand ?? undefined,
         devCommand: starter.devCommand,
       },
     });

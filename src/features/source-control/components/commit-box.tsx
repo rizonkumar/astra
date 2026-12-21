@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
 interface CommitBoxProps {
@@ -30,10 +31,6 @@ interface CommitBoxProps {
   onGenerate: () => void;
   onCommit: () => void;
 }
-
-const isMac = () =>
-  typeof navigator !== "undefined" &&
-  /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 /** Message box with AI "Generate" (while AI features are on) and Commit & Push (⌘↵). */
 export const CommitBox = ({
@@ -52,16 +49,13 @@ export const CommitBox = ({
   const aiFeatures = useAiFeatures();
   const canCommit =
     stagedCount > 0 && message.trim().length > 0 && !busy && !committing;
-  const blockedBy = committing
-    ? null
-    : busy
-      ? "Wait for the current push or pull to finish"
-      : stagedCount === 0
-        ? "Stage at least one change"
-        : message.trim().length === 0
-          ? "Write a commit message"
-          : null;
-  const shortcut = isMac() ? "⌘↵" : "Ctrl↵";
+  let blockedBy: string | null = null;
+  if (committing) blockedBy = null;
+  else if (busy) blockedBy = "Wait for the current push or pull to finish";
+  else if (stagedCount === 0) blockedBy = "Stage at least one change";
+  else if (message.trim().length === 0) blockedBy = "Write a commit message";
+  const modifier = useModifierKey();
+  const shortcut = modifier === "⌘" ? "⌘↵" : "Ctrl↵";
 
   return (
     <form

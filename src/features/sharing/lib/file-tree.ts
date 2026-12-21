@@ -1,5 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 
+import { resolvePath } from "@/lib/file-paths";
+
 import type { api } from "../../../../convex/_generated/api";
 
 type SharedProject = NonNullable<
@@ -43,12 +45,4 @@ export const pickInitialFile = (
 export const entryPath = (
   entry: SharedEntry,
   byId: Map<SharedEntryId, SharedEntry>,
-) => {
-  const names = [entry.name];
-  let parent = entry.parentId ? byId.get(entry.parentId) : undefined;
-  while (parent) {
-    names.unshift(parent.name);
-    parent = parent.parentId ? byId.get(parent.parentId) : undefined;
-  }
-  return names.join("/");
-};
+) => resolvePath(entry, byId) ?? entry.name;

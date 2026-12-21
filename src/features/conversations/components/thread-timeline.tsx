@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ThreadMessages } from "../hooks/use-conversations";
+import { useTimelinePaths } from "../hooks/use-timeline-paths";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { AgentMode, Message } from "../types";
@@ -165,6 +166,8 @@ export const ThreadTimeline = ({
           ) || (branchRuns?.byRun[m._id]?.length ?? 0) > 0,
       );
 
+  const projectFiles = useTimelinePaths(messages);
+
   if (isLoading) {
     return (
       <div className="min-h-0 flex-1">
@@ -181,6 +184,7 @@ export const ThreadTimeline = ({
     <TimelineProvider
       value={{
         density,
+        projectFiles,
         filesByMessage,
         branchRuns,
         latestReplyId: latestReply?._id ?? null,

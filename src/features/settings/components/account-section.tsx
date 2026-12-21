@@ -101,7 +101,7 @@ const ExportRow = () => {
   const run = async () => {
     setProgress("Preparing…");
     try {
-      const { blob, projects } = await exportAllProjects(
+      const { blob, projects, skipped, renamed } = await exportAllProjects(
         convex,
         (done, total) => setProgress(`${done} of ${total}`),
       );
@@ -111,7 +111,20 @@ const ExportRow = () => {
       link.download = `flint-projects-${new Date().toISOString().slice(0, 10)}.zip`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      toast.success(`Exported ${projects} project${projects === 1 ? "" : "s"}`);
+      const exported = `Exported ${projects} project${projects === 1 ? "" : "s"}`;
+      const notes = [
+        skipped > 0
+          ? `${skipped} file${skipped === 1 ? " was" : "s were"} skipped`
+          : null,
+        renamed > 0
+          ? `${renamed} ${renamed === 1 ? "name was" : "names were"} changed to avoid clashes`
+          : null,
+      ].filter((note) => note !== null);
+      if (notes.length > 0) {
+        toast.warning(`${exported}, but ${notes.join(" and ")}`);
+      } else {
+        toast.success(exported);
+      }
     } catch {
       toast.error("Export failed. Check your connection and try again.");
     } finally {
@@ -154,19 +167,34 @@ const DeleteDataRow = () => {
 
   const run = async () => {
     setPending(true);
+    let deleted = 0;
+    let failed = 0;
     try {
       const projects = await convex.query(api.projects.get, {});
       for (const project of projects) {
-        await convex.mutation(api.projects.remove, { id: project._id });
+        try {
+          await convex.mutation(api.projects.remove, { id: project._id });
+          deleted++;
+        } catch {
+          failed++;
+        }
       }
-      toast.success(
-        `Deleted ${projects.length} project${projects.length === 1 ? "" : "s"}`,
-      );
+      if (failed > 0) {
+        toast.error(
+          `Deleted ${deleted} of ${projects.length} projects. ${failed} couldn't be deleted, try again`,
+        );
+        return;
+      }
+      toast.success(`Deleted ${deleted} project${deleted === 1 ? "" : "s"}`);
       setOpen(false);
       closeSettings(false);
       router.push(DASHBOARD_HREF);
     } catch {
-      toast.error("Couldn't delete everything. Try again.");
+      toast.error(
+        deleted > 0
+          ? `Deleted ${deleted} projects before an error, try again`
+          : "Couldn't delete everything. Try again.",
+      );
     } finally {
       setPending(false);
     }

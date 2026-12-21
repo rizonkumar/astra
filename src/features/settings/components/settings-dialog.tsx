@@ -219,6 +219,14 @@ const NavSearch = ({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || isEditableTarget(event.target)) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      // A confirmation or dialog opened over settings owns the keyboard:
+      // portals append in order, so the last one is the topmost.
+      const open = document.querySelectorAll(
+        '[role="dialog"], [role="alertdialog"]',
+      );
+      const top = open[open.length - 1];
+      if (top && !(ref.current && top.contains(ref.current))) return;
       event.preventDefault();
       ref.current?.focus();
     };
@@ -248,9 +256,23 @@ const NavSearch = ({
         aria-keyshortcuts="/"
         className="bg-background placeholder:text-muted-foreground focus-visible:border-ring h-8 w-full rounded-md border pr-8 pl-8 text-[13px] outline-none pointer-coarse:h-10 [&::-webkit-search-cancel-button]:hidden"
       />
-      <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 pointer-coarse:hidden">
-        /
-      </Kbd>
+      {value ? (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            onChange("");
+            ref.current?.focus();
+          }}
+          className="text-muted-foreground hover:text-foreground focus-visible:outline-ring absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm focus-visible:outline-2 pointer-coarse:size-8"
+        >
+          <XIcon aria-hidden className="size-3.5 stroke-[1.5]" />
+        </button>
+      ) : (
+        <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 pointer-coarse:hidden">
+          /
+        </Kbd>
+      )}
     </div>
   );
 };
@@ -264,6 +286,8 @@ const keepOpenWhileClearingSearch = (event: KeyboardEvent) => {
   if (appearance.previewTheme) {
     appearance.setPreviewTheme(null);
     event.preventDefault();
+    // Only the preview goes on this press; the search box keeps its text.
+    event.stopPropagation();
     return;
   }
   const target = document.activeElement;
@@ -475,11 +499,16 @@ const DesktopHeader = () => {
   );
 };
 
-const MobileSettings = () => {
+const MobileSettings = ({
+  query,
+  setQuery,
+}: {
+  query: string;
+  setQuery: (query: string) => void;
+}) => {
   const { current } = useSection();
   const setOpen = useSettingsDialog((state) => state.setOpen);
   const [view, setView] = useState<"list" | "detail">("list");
-  const [query, setQuery] = useState("");
 
   if (view === "list") {
     return (
@@ -550,9 +579,16 @@ export const SettingsDialog = () => {
     else useAppearance.getState().setPreviewTheme(null);
   }, [isOpen]);
 
+  // Each visit starts with an empty search; the query lives here so it also
+  // survives the dialog/drawer swap when the window is resized.
+  const handleOpenChange = (open: boolean) => {
+    setOpen(open);
+    if (!open) setQuery("");
+  };
+
   if (isMobile) {
     return (
-      <Drawer open={isOpen} onOpenChange={setOpen}>
+      <Drawer open={isOpen} onOpenChange={handleOpenChange}>
         <DrawerContent
           onEscapeKeyDown={keepOpenWhileClearingSearch}
           className="bg-background h-[96dvh] max-h-[96dvh]!"
@@ -561,21 +597,14 @@ export const SettingsDialog = () => {
           <DrawerDescription className="sr-only">
             {DESCRIPTION}
           </DrawerDescription>
-          {isOpen && <MobileSettings />}
+          {isOpen && <MobileSettings query={query} setQuery={setQuery} />}
         </DrawerContent>
       </Drawer>
     );
   }
 
   return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => {
-        setOpen(open);
-        // Each visit starts with an empty search.
-        if (!open) setQuery("");
-      }}
-    >
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={false}
         onEscapeKeyDown={keepOpenWhileClearingSearch}

@@ -5,6 +5,8 @@ import { createContext, useContext } from "react";
 
 import type { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { ProjectFilePath } from "@/features/workbench/hooks/use-project-paths";
+
 import type { AgentMode, Message } from "../types";
 
 export type TimelineDensity = "compact" | "roomy";
@@ -21,6 +23,8 @@ export type BranchRuns = NonNullable<
 
 interface TimelineContextValue {
   density: TimelineDensity;
+  /** The project's files, loaded once for every reply's code links. */
+  projectFiles: { files: ProjectFilePath[]; isLoading: boolean };
   /** Changed files per reply id; undefined while loading. */
   filesByMessage: Record<string, ChangedFile[]> | undefined;
   /** On a branch thread: files each reply changed on the branch. */

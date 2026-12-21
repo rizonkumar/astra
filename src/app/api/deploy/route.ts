@@ -37,6 +37,10 @@ const bodySchema = z.object({
       .refine(
         (dir) => !dir.split("/").includes(".."),
         "Output folder can't contain ..",
+      )
+      .refine(
+        (dir) => !/[\\\u0000-\u001f]/.test(dir),
+        "Output folder can't contain backslashes or control characters",
       ),
     installCommand: command,
   }),

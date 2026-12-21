@@ -24,8 +24,12 @@ const SNIFF_BYTES = 8_000;
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-/** The file's text, or null for binaries (NUL bytes or invalid UTF-8). */
+/**
+ * The file's text, or null for what is stored like a binary: NUL bytes,
+ * invalid UTF-8, or text over the inline limit (never decoded).
+ */
 const readText = (bytes: Uint8Array) => {
+  if (bytes.byteLength > MAX_TEXT_BYTES) return null;
   if (bytes.subarray(0, SNIFF_BYTES).includes(0)) return null;
   try {
     return decoder.decode(bytes);
@@ -170,10 +174,6 @@ export const useLocalImport = () => {
           bytesDone += bytes.byteLength;
           processed += 1;
           const text = readText(bytes);
-          if (text !== null && bytes.byteLength > MAX_TEXT_BYTES) {
-            skipped.tooLarge += 1;
-            continue;
-          }
           if (text !== null) {
             batch.push({ path, content: text });
             snapshot[path] = {

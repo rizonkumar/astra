@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
@@ -27,7 +27,15 @@ const readDismissed = () => {
  * hides it until the next level or month.
  */
 export const BudgetBanner = () => {
-  const [monthStart] = useState(() => monthStartDay(Date.now()));
+  const [monthStart, setMonthStart] = useState(() => monthStartDay(Date.now()));
+  // A tab left open across the UTC month change moves to the new month.
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setMonthStart(monthStartDay(Date.now())),
+      60_000,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
   const status = useQuery(api.usage.budget, { monthStart });
   // Read lazily: the banner only renders once the budget query resolves on the client.
   const [dismissed, setDismissed] = useState(readDismissed);
@@ -76,7 +84,9 @@ export const BudgetBanner = () => {
         onClick={() => {
           try {
             localStorage.setItem(DISMISS_KEY, token);
-          } catch {}
+          } catch {
+            // Storage unavailable: the banner hides for this session only.
+          }
           setDismissed(token);
         }}
         className="shrink-0 pointer-coarse:size-10"

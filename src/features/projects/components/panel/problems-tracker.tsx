@@ -11,6 +11,14 @@ import { parseProblems, useProblemsStore } from "./problems";
 const MAX_PARSED_OUTPUT = 120_000;
 const PARSE_DELAY_MS = 300;
 
+/** Keeps the newest output, starting on a whole line so a cut-off line isn't parsed. */
+const trimToLines = (text: string) => {
+  if (text.length <= MAX_PARSED_OUTPUT) return text;
+  const tail = text.slice(-MAX_PARSED_OUTPUT);
+  const newline = tail.indexOf("\n");
+  return newline === -1 ? tail : tail.slice(newline + 1);
+};
+
 /**
  * Watches the project's runtime output (dev server, install, agent commands)
  * and keeps the Problems list in sync. Loaded lazily with the WebContainer API.
@@ -31,7 +39,7 @@ export const ProblemsTracker = ({ projectId }: { projectId: string }) => {
 
     const detach = runtime.attachTerminal({
       write: (data) => {
-        raw = (raw + data).slice(-MAX_PARSED_OUTPUT);
+        raw = trimToLines(raw + data);
         schedule();
       },
       clear: () => {

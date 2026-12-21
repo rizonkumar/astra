@@ -9,6 +9,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { mapWithLimit } from "../lib/concurrency";
 import type { GitChange } from "../lib/types";
 import { isStoredContent, readBlob, type RepoTarget } from "./repo";
 
@@ -36,6 +37,8 @@ const describeChange = (
     .map((line) => `${line.type === "add" ? "+" : "-"} ${line.text}`);
   return [header, ...lines].join("\n");
 };
+
+const BLOB_CONCURRENCY = 5;
 
 /** Summarizes staged changes into a short conventional commit message. */
 export const generateCommitMessage = async ({
@@ -65,20 +68,27 @@ export const generateCommitMessage = async ({
     current.map((file) => [file.path, file.content ?? null]),
   );
 
-  const sections = await Promise.all(
-    listed.map(async (change) => {
+  const sections = await mapWithLimit(
+    listed,
+    BLOB_CONCURRENCY,
+    async (change) => {
       if (change.binary) return describeChange(change, null, null);
-      let before: string | null = "";
-      if (change.baseSha) {
-        const buffer = await readBlob(octokit, target, change.baseSha);
-        before = (await isStoredContent(buffer))
-          ? null
-          : buffer.toString("utf-8");
+      try {
+        let before: string | null = "";
+        if (change.baseSha) {
+          const buffer = await readBlob(octokit, target, change.baseSha);
+          before = (await isStoredContent(buffer))
+            ? null
+            : buffer.toString("utf-8");
+        }
+        const after =
+          change.kind === "deleted" ? "" : (currentText.get(change.path) ?? "");
+        return describeChange(change, before, before === null ? null : after);
+      } catch {
+        // One unreadable base file shouldn't lose the whole message.
+        return describeChange(change, null, null);
       }
-      const after =
-        change.kind === "deleted" ? "" : (currentText.get(change.path) ?? "");
-      return describeChange(change, before, before === null ? null : after);
-    }),
+    },
   );
   const more =
     changes.length > listed.length

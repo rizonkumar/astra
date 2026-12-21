@@ -34,7 +34,7 @@ export const POST = handleRoute("quick-edit", async (request: Request) => {
 
   const [{ model, provider }, documentation] = await Promise.all([
     resolveModel({ userId, purpose: "chat", modelRef }),
-    scrapeUrls(extractUrls(input.instruction)),
+    scrapeUrls(extractUrls(input.instruction), request.signal),
   ]);
 
   try {

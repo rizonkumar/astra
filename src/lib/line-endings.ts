@@ -33,10 +33,24 @@ export const splitRawLines = (text: string): RawLine[] => {
   }
 };
 
+/** How many line breaks `text` has in all (`\n`, with or without `\r`) and how many are CRLF. */
+const countLineBreaks = (text: string) => {
+  let all = 0;
+  let crlf = 0;
+  for (
+    let at = text.indexOf("\n");
+    at !== -1;
+    at = text.indexOf("\n", at + 1)
+  ) {
+    all++;
+    if (at > 0 && text[at - 1] === "\r") crlf++;
+  }
+  return { crlf, all };
+};
+
 /** Which line endings a text uses; null when it has no line break. */
 export const detectLineEnding = (text: string): LineEnding | null => {
-  const crlf = text.split("\r\n").length - 1;
-  const all = text.split("\n").length - 1;
+  const { crlf, all } = countLineBreaks(text);
   if (all === 0) return null;
   if (crlf === 0) return "LF";
   return crlf === all ? "CRLF" : "Mixed";
@@ -44,8 +58,7 @@ export const detectLineEnding = (text: string): LineEnding | null => {
 
 /** The line break most lines use: CRLF only when it is the majority. */
 export const dominantBreak = (text: string) => {
-  const crlf = text.split("\r\n").length - 1;
-  const all = text.split("\n").length - 1;
+  const { crlf, all } = countLineBreaks(text);
   return crlf * 2 > all ? "\r\n" : "\n";
 };
 

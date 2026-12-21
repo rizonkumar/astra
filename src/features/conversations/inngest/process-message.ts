@@ -1,7 +1,6 @@
 import "server-only";
 
 import {
-  streamText,
   type FilePart,
   type ModelMessage,
   type ToolModelMessage,
@@ -11,13 +10,10 @@ import { NonRetriableError } from "inngest";
 
 import { inngest } from "@/inngest/client";
 import {
-  describeAiError,
   estimateCostUsd,
   NO_TOOLS_MESSAGE,
   resolveModel,
   supportsVision,
-  toFriendlyAiMessage,
-  type ProviderId,
 } from "@/lib/ai";
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { getContextLimit } from "@/lib/ai/providers";
@@ -35,10 +31,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { COMMAND_TIMEOUT_MS } from "../../../../convex/lib/commands";
 import { MCP_APPROVE } from "../../../../convex/lib/mcp";
-import {
-  ASK_USER_TIMEOUT_MS,
-  RUN_HEARTBEAT_MS,
-} from "../../../../convex/lib/runs";
+import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
 import {
   commandCompleted,
   messageCancelled,
@@ -46,14 +39,13 @@ import {
   questionsAnswered,
 } from "./events";
 import { CONTEXT_MESSAGES } from "../constants";
-import type { MessageContext } from "../types";
 import {
   loadMessageImages,
   prependUserText,
-  type MessageImage,
   toImageParts,
   toUserModelMessage,
 } from "../server/message-images";
+import { buildContextBlock } from "../server/context-block";
 import { loadProjectRules, loadUserRules } from "../server/project-rules";
 import {
   formatApprovedPlan,
@@ -64,39 +56,31 @@ import {
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
-import {
-  describeBinaryFile,
-  imageTypeOf,
-  type BinaryInfo,
-} from "../lib/binary-files";
 import { cleanReplyText } from "../lib/reply-text";
 import {
   classifyMessage,
-  findRepetitionLoop,
+  isLocalModelRef,
   isSmallModel,
   pickSmallModelTools,
   smallModelNotice,
   wantsChange,
 } from "../lib/run-profile";
+import { runModelTurn, toStepError, joinText } from "./model-turn";
 import { WRITE_TOOLS } from "../lib/work-log";
-import {
-  findTextToolCalls,
-  repairToolCall,
-  rewriteToolErrors,
-  stripTextToolCalls,
-} from "./tool-repair";
+import { describeProject } from "./file-tools";
 import {
   ASK_USER_TOOL,
   describeAnswers,
   describeCommandResult,
-  describeProject,
-  executeToolCall,
-  getToolDefinitions,
   queueCommand,
-  READ_RULES_ACTIVITY,
   RUN_COMMAND_TOOL,
   showQuestions,
-  type AgentToolContext,
+} from "./interactive-tools";
+import type { AgentToolContext } from "./tool-kit";
+import {
+  executeToolCall,
+  getToolDefinitions,
+  READ_RULES_ACTIVITY,
 } from "./tools";
 
 /** Room for plan → edit → run tests → fix cycles (3 attempts) on a mid-size task. */
@@ -109,14 +93,6 @@ const MAX_AGENT_STEPS = 40;
 const MAX_SMALL_MODEL_STEPS = 10;
 const MAX_REPEATED_CALLS = 3;
 /**
- * Output cap per call for local models. Ollama has no limit of its own, and a
- * small model stuck in a loop ("```" forever) otherwise runs until the
- * context is full, holding the run open for many minutes.
- */
-const LOCAL_MAX_OUTPUT_TOKENS = 8_192;
-const SMALL_MAX_OUTPUT_TOKENS = 4_096;
-const CONTENT_FLUSH_MS = 300;
-/**
  * A runCommand call waits for the browser in slices; between slices the
  * command row is checked in case its completion event arrived before the
  * wait was registered. The total leaves the runner's own timeout room to report.
@@ -125,27 +101,9 @@ const COMMAND_WAIT_SLICE_MS = 30_000;
 const COMMAND_WAIT_SLICES = Math.ceil(
   (COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS,
 );
+/** A small model's last turn needs this many real words to stand as the reply. */
+const MIN_REPLY_WORDS = 4;
 const GENERIC_ERROR = "The model request failed. Please try again.";
-/** Attached files are capped per file and in total to protect the context window. */
-const MAX_CONTEXT_FILE_CHARS = 30_000;
-const MAX_CONTEXT_TOTAL_CHARS = 100_000;
-
-/**
- * Converts a model/config failure into an error whose message is safe to show.
- * Config problems (missing key, unknown model) are not retried; rate limits
- * and provider outages are.
- */
-const toStepError = (error: unknown, provider?: ProviderId): Error => {
-  const described = describeAiError(error, provider);
-  if (!described) {
-    console.error("[process-message] model call failed", error);
-    return new Error(toFriendlyAiMessage(error, provider));
-  }
-  const retriable = described.status === 429 || described.status >= 500;
-  return retriable
-    ? new Error(described.message)
-    : new NonRetriableError(described.message);
-};
 
 const errorMessage = (error: unknown) =>
   error instanceof Error && error.message ? error.message : GENERIC_ERROR;
@@ -168,12 +126,12 @@ const modelName = (modelRef: string) =>
   getModelLabel(modelRef).replace(/:latest$/, "");
 
 /** The error card's kind, which decides the actions it offers. */
-const errorCodeOf = (error: unknown) =>
-  error instanceof ToolCallError
-    ? ("tool_call" as const)
-    : errorMessage(error) === NO_TOOLS_MESSAGE
-      ? ("no_tools" as const)
-      : undefined;
+const errorCodeOf = (error: unknown) => {
+  if (error instanceof ToolCallError) return "tool_call" as const;
+  return errorMessage(error) === NO_TOOLS_MESSAGE
+    ? ("no_tools" as const)
+    : undefined;
+};
 
 /** Previous messages as model input, starting with a user turn. */
 const toModelHistory = (
@@ -197,83 +155,6 @@ const toModelHistory = (
     );
 };
 
-const fence = (path: string, code: string, range?: string) =>
-  `<file path="${path}"${range ? ` lines="${range}"` : ""}>\n${code}\n</file>`;
-
-/**
- * Reads the files and snippets attached to the user's message into a block
- * that is prepended to it, so the model starts with what the user pointed at.
- * Binary files are never sent as text: an image goes to a vision model as an
- * image (`images`), and anything else becomes a one-line note.
- */
-const buildContextBlock = async (
-  internalKey: string,
-  projectId: Id<"projects">,
-  context: MessageContext | undefined,
-  { branchId, vision }: { branchId?: Id<"branches">; vision: boolean },
-): Promise<{ text: string; images: MessageImage[] }> => {
-  if (!context || (!context.paths.length && !context.snippets.length)) {
-    return { text: "", images: [] };
-  }
-
-  const files = context.paths.length
-    ? await convex.query(api.system.readFiles, {
-        internalKey,
-        projectId,
-        branchId,
-        paths: context.paths,
-      })
-    : [];
-
-  let budget = MAX_CONTEXT_TOTAL_CHARS;
-  const take = (text: string) => {
-    const limit = Math.min(MAX_CONTEXT_FILE_CHARS, Math.max(budget, 0));
-    const clipped =
-      text.length > limit
-        ? `${text.slice(0, limit)}\n… [truncated ${text.length - limit} characters]`
-        : text;
-    budget -= clipped.length;
-    return clipped;
-  };
-
-  const images: MessageImage[] = [];
-  const describeBinary = (
-    path: string,
-    binary: BinaryInfo & { url?: string },
-  ) => {
-    const mimeType = imageTypeOf(path, binary);
-    if (vision && mimeType && binary.url) {
-      images.push({ url: binary.url, mimeType, name: path });
-      return `<file path="${path}">The user attached this image; it is included below as an image.</file>`;
-    }
-    return `<file path="${path}">${describeBinaryFile(path, binary)} If the request is about code, read the project's source files instead.</file>`;
-  };
-
-  const blocks = [
-    ...files.map((file) =>
-      file.content !== undefined
-        ? fence(file.path, take(file.content))
-        : file.binary !== undefined
-          ? describeBinary(file.path, file.binary)
-          : `<file path="${file.path}">This file couldn't be read: ${file.error}</file>`,
-    ),
-    ...context.snippets.map((snippet) =>
-      fence(
-        snippet.path,
-        take(snippet.code),
-        snippet.fromLine === snippet.toLine
-          ? `${snippet.fromLine}`
-          : `${snippet.fromLine}-${snippet.toLine}`,
-      ),
-    ),
-  ];
-
-  return {
-    text: `<attached_context>\nThe user attached these files and selections to their message.\n${blocks.join("\n")}\n</attached_context>\n\n`,
-    images,
-  };
-};
-
 /** The files a successful write call changed, for the fallback summary. */
 const writtenFiles = (toolName: string, input: unknown) => {
   const record = (input ?? {}) as { path?: unknown; files?: unknown };
@@ -289,12 +170,6 @@ const writtenFiles = (toolName: string, input: unknown) => {
   }
   return [];
 };
-
-const joinText = (parts: string[]) =>
-  parts
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join("\n\n");
 
 export const processMessage = inngest.createFunction(
   {
@@ -479,7 +354,7 @@ export const processMessage = inngest.createFunction(
       context.history,
       // Ollama can't fetch image URLs; send its images inline.
       await toImageParts(context.images, {
-        inline: context.modelRef.startsWith("ollama:"),
+        inline: isLocalModelRef(context.modelRef),
       }),
     );
     const latest = messages.findLast(
@@ -493,7 +368,7 @@ export const processMessage = inngest.createFunction(
     if (context.contextImages.length > 0) {
       const { context: parts = [] } = await toImageParts(
         { context: context.contextImages },
-        { inline: context.modelRef.startsWith("ollama:") },
+        { inline: isLocalModelRef(context.modelRef) },
       );
       if (typeof latest.content === "string") {
         latest.content = [{ type: "text", text: latest.content }];
@@ -539,6 +414,9 @@ export const processMessage = inngest.createFunction(
       return describeCommandResult(command, expired);
     };
 
+    /** An answer event for this reply and this run only. */
+    const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
+
     /** askUser: show the questions, wait for the answer event, report. */
     const askUser = async (stepId: string, input: unknown) => {
       const shown = await step.run(`${stepId}-show`, () =>
@@ -548,7 +426,7 @@ export const processMessage = inngest.createFunction(
       const answered = await step.waitForEvent(`${stepId}-wait`, {
         event: questionsAnswered,
         timeout: ASK_USER_TIMEOUT_MS,
-        if: `async.data.messageId == ${JSON.stringify(messageId)}`,
+        if: waitsForAnswer,
       });
       return describeAnswers(shown.items, answered?.data.answers ?? null);
     };
@@ -584,7 +462,7 @@ export const processMessage = inngest.createFunction(
               readOnlyOnly: mode !== "agent",
               builtInNames: Object.keys(builtInTools),
               // Small local models break with big toolsets; each server opts in.
-              localModel: context.modelRef.startsWith("ollama:"),
+              localModel: isLocalModelRef(context.modelRef),
             }),
           )
         : [];
@@ -613,7 +491,7 @@ export const processMessage = inngest.createFunction(
           const answered = await step.waitForEvent(`${stepId}-wait`, {
             event: questionsAnswered,
             timeout: ASK_USER_TIMEOUT_MS,
-            if: `async.data.messageId == ${JSON.stringify(messageId)}`,
+            if: waitsForAnswer,
           });
           if (answered?.data.answers[0] !== MCP_APPROVE) {
             return step.run(`${stepId}-skip`, () =>
@@ -628,6 +506,23 @@ export const processMessage = inngest.createFunction(
         }
       }
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
+    };
+    /** Routes one tool call to the MCP, command, question or built-in path. */
+    const runToolCall = (
+      stepId: string,
+      call: { toolName: string; input: unknown },
+    ) => {
+      const mcpTool = mcpByName.get(call.toolName);
+      if (mcpTool) return runMcpTool(stepId, mcpTool, call.input);
+      if (
+        call.toolName === RUN_COMMAND_TOOL &&
+        mode === "agent" &&
+        !context.branchId
+      ) {
+        return runCommand(stepId, call.input);
+      }
+      if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
+      return step.run(stepId, () => executeToolCall(call, toolContext));
     };
     const instructions =
       getSystemPrompt(mode, { small: context.small }) +
@@ -658,7 +553,7 @@ export const processMessage = inngest.createFunction(
       if (!context.small) return cleanReplyText(joinText(textParts));
       const last = cleanReplyText(textParts.at(-1) ?? "");
       const words = last.split(/\s+/).filter((word) => /[a-z]{2}/i.test(word));
-      if (written.length === 0 || words.length >= 4) return last;
+      if (written.length === 0 || words.length >= MIN_REPLY_WORDS) return last;
       return written
         .filter(
           (item, index) =>
@@ -685,196 +580,24 @@ export const processMessage = inngest.createFunction(
       for (let turn = 0; turn < maxSteps; turn++) {
         // One durable step per model call: a retry or replay never repeats
         // earlier model calls or tool side effects.
-        const result = await step.run(`model-turn-${turn}`, async () => {
-          const { model, provider, providerOptions } = await resolve();
-          const abort = new AbortController();
-          const stream = streamText({
-            model,
+        const result = await step.run(`model-turn-${turn}`, () =>
+          runModelTurn({
+            resolve,
+            internalKey,
+            messageId,
+            runId,
+            modelRef: context.modelRef,
+            small: context.small,
             instructions: wrapUp ? instructions + WRAP_UP_NOTE : instructions,
             messages,
-            // A conversational message gets one tool-free answer.
             tools: chatOnly || wrapUp ? undefined : tools,
-            ...(context.modelRef.startsWith("ollama:") && {
-              maxOutputTokens: context.small
-                ? SMALL_MAX_OUTPUT_TOKENS
-                : LOCAL_MAX_OUTPUT_TOKENS,
-            }),
-            providerOptions,
-            repairToolCall,
-            abortSignal: abort.signal,
-          });
-
-          let text = "";
-          let reasoning = "";
-          let lastFlush = 0;
-          let cancelled = false;
-
-          // Streams partial text into the message; stops if it was cancelled.
-          // Tool calls the model writes as text never reach the page.
-          const flush = async (streaming = true) => {
-            lastFlush = Date.now();
-            const running = await convex.mutation(api.system.updateMessage, {
-              internalKey,
-              messageId,
-              runId,
-              content: cleanReplyText(
-                joinText([...textParts, text]),
-                streaming,
-              ),
-              ...(reasoning && {
-                reasoning: joinText([...reasoningParts, reasoning]),
-              }),
-            });
-            if (!running) {
-              cancelled = true;
-              abort.abort();
-            }
-          };
-
-          // A slow model can think for minutes before its first token; the
-          // heartbeat tells the stale-run sweep (convex/runs.ts) we're alive.
-          const heartbeat = setInterval(() => {
-            convex
-              .mutation(api.system.updateMessage, {
-                internalKey,
-                messageId,
-                runId,
-              })
-              .then((running) => {
-                if (!running) {
-                  cancelled = true;
-                  abort.abort();
-                }
-              })
-              .catch(() => {});
-          }, RUN_HEARTBEAT_MS);
-
-          try {
-            let looped = false;
-            for await (const part of stream.stream) {
-              if (part.type === "error") throw part.error;
-              if (part.type === "reasoning-delta") reasoning += part.text;
-              else if (part.type === "text-delta") text += part.text;
-              else continue;
-              // A model repeating itself ("```" over and over) won't stop.
-              const loopAt = findRepetitionLoop(text);
-              if (loopAt !== -1) {
-                text = text.slice(0, loopAt);
-                looped = true;
-                break;
-              }
-              if (Date.now() - lastFlush > CONTENT_FLUSH_MS) await flush();
-            }
-            if (looped) {
-              abort.abort();
-              if (!cancelled) await flush(false);
-              if (cancelled) return { cancelled: true as const };
-              return {
-                cancelled: false as const,
-                text,
-                reasoning,
-                usage: { inputTokens: 0, outputTokens: 0 },
-                responseMessages: text
-                  ? [{ role: "assistant" as const, content: text }]
-                  : [],
-                madeToolCalls: false,
-                brokenCalls: 0,
-                toolCalls: [],
-              };
-            }
-            if (!cancelled) await flush(false);
-            if (cancelled) return { cancelled: true as const };
-
-            // Invalid calls (unknown tool, bad JSON) already carry an error
-            // result in `responseMessages`, so only valid ones run; the turn
-            // still continues so the model sees those errors.
-            const [toolCalls, usage] = await Promise.all([
-              stream.toolCalls,
-              stream.usage,
-            ]);
-            const usageTotals = {
-              inputTokens: usage.inputTokens ?? 0,
-              outputTokens: usage.outputTokens ?? 0,
-            };
-            // How full the window is now: this call's prompt plus its answer.
-            // Recorded after every call, so a run stopped later keeps it.
-            const contextTokens =
-              usageTotals.inputTokens + usageTotals.outputTokens;
-            if (contextTokens > 0) {
-              await convex.mutation(api.system.updateMessage, {
-                internalKey,
-                messageId,
-                runId,
-                contextTokens,
-              });
-            }
-
-            // Small local models sometimes write the call as JSON text
-            // instead of calling the tool; run those as real calls. Calls to
-            // tools that don't exist run too, so the model hears back.
-            const textCalls =
-              toolCalls.length === 0 && !chatOnly && !wrapUp
-                ? findTextToolCalls(text, toolNames, true)
-                : [];
-            if (textCalls.length > 0) {
-              const kept = stripTextToolCalls(text, textCalls);
-              text = kept;
-              await flush(false);
-              const calls = textCalls.map((call, index) => ({
-                toolCallId: `text-${turn}-${index}`,
-                toolName: call.toolName,
-                input: call.input,
-              }));
-              return {
-                cancelled: false as const,
-                text,
-                reasoning,
-                usage: usageTotals,
-                responseMessages: [
-                  {
-                    role: "assistant" as const,
-                    content: [
-                      ...(kept ? [{ type: "text" as const, text: kept }] : []),
-                      ...calls.map((call) => ({
-                        type: "tool-call" as const,
-                        ...call,
-                      })),
-                    ],
-                  },
-                ],
-                madeToolCalls: true,
-                brokenCalls: 0,
-                toolCalls: calls,
-              };
-            }
-
-            return {
-              cancelled: false as const,
-              text,
-              reasoning,
-              usage: usageTotals,
-              // The SDK's validation errors become short corrective ones.
-              responseMessages: rewriteToolErrors(
-                await stream.responseMessages,
-                toolNames,
-              ),
-              madeToolCalls: toolCalls.length > 0,
-              brokenCalls: toolCalls.filter((call) => call.invalid).length,
-              toolCalls: toolCalls
-                .filter((call) => !call.invalid)
-                .map(({ toolCallId, toolName, input }) => ({
-                  toolCallId,
-                  toolName,
-                  input: input as unknown,
-                })),
-            };
-          } catch (error) {
-            if (cancelled) return { cancelled: true as const };
-            throw toStepError(error, provider);
-          } finally {
-            clearInterval(heartbeat);
-          }
-        });
+            toolNames,
+            allowTextCalls: !chatOnly && !wrapUp,
+            turn,
+            textParts,
+            reasoningParts,
+          }),
+        );
 
         if (result.cancelled) return { cancelled: true };
 
@@ -889,18 +612,7 @@ export const processMessage = inngest.createFunction(
         let broken = result.brokenCalls;
         for (const call of result.toolCalls) {
           const stepId = `tool-${turn}-${call.toolCallId}`;
-          const mcpTool = mcpByName.get(call.toolName);
-          const output = mcpTool
-            ? await runMcpTool(stepId, mcpTool, call.input)
-            : call.toolName === RUN_COMMAND_TOOL &&
-                mode === "agent" &&
-                !context.branchId
-              ? await runCommand(stepId, call.input)
-              : call.toolName === ASK_USER_TOOL
-                ? await askUser(stepId, call.input)
-                : await step.run(stepId, () =>
-                    executeToolCall(call, toolContext),
-                  );
+          const output = await runToolCall(stepId, call);
           if (isBrokenCallOutput(output)) broken += 1;
           else if (
             WRITE_TOOLS.has(call.toolName) &&

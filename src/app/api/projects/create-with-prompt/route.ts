@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { DEFAULT_CONVERSATION_TITLE } from "@/features/conversations/constants";
-import { dispatchAgentRun } from "@/features/conversations/server/agent-runs";
 import { randomProjectName } from "@/features/projects/utils/random-project-name";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
+
+const limit = createRateLimiter(RATE_LIMITS.expensive);
 
 const bodySchema = z.object({
   prompt: z.string().trim().min(1, "Describe what to build").max(20_000),
@@ -60,6 +63,7 @@ export const POST = handleRoute(
   "projects/create-with-prompt",
   async (request: Request) => {
     const userId = await requireUserId();
+    limit(userId);
     const { prompt, modelRef } = await parseBody(request, bodySchema);
 
     const { projectId, conversationId, assistantMessageId, runId } =
@@ -71,7 +75,7 @@ export const POST = handleRoute(
         prompt,
       });
 
-    await dispatchAgentRun({
+    await dispatchAgentRunOrFail({
       messageId: assistantMessageId,
       runId,
       conversationId,

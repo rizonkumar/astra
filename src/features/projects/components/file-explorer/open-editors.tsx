@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useFile } from "../../hooks/use-files";
+import { ROW_HEIGHT } from "./constants";
 import { IconButton } from "../workspace/icon-button";
 
 /** Rows shown before the list scrolls. */
@@ -137,7 +138,7 @@ export const OpenEditors = ({ projectId }: { projectId: Id<"projects"> }) => {
           id="open-editors"
           aria-label="Open editors"
           className="overflow-y-auto pb-1"
-          style={{ maxHeight: VISIBLE_ROWS * 28 }}
+          style={{ maxHeight: VISIBLE_ROWS * ROW_HEIGHT }}
         >
           {count === 0 && (
             <li className="text-muted-foreground py-1 pr-4 pl-[34px] text-xs">

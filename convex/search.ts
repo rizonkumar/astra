@@ -17,6 +17,8 @@ import {
 } from "./lib/branches";
 import { touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
+import { createPathResolver } from "./lib/paths";
+import { hasNestedRepetition } from "./lib/regex";
 import { MAX_REPLACE_BATCH } from "./lib/searchLimits";
 
 /** Files returned per search, and line matches kept per file / in total. */
@@ -71,6 +73,9 @@ const buildMatcher = (
   search: string,
   options: SearchOptions,
 ): RegExp | string => {
+  if (options.regex && hasNestedRepetition(search)) {
+    return "This pattern could take too long to run; avoid repeating a repetition like (a+)+";
+  }
   const source = options.regex ? search : escapeRegExp(search);
   const bounded = options.wholeWord
     ? `(?<![\\w$])(?:${source})(?![\\w$])`
@@ -135,25 +140,6 @@ const matchFile = (content: string, matcher: RegExp, budget: number) => {
     }
   }
   return { matches, matchCount };
-};
-
-/** "src/app/page.tsx"-style path, caching folders shared between results. */
-const resolvePath = async (
-  ctx: QueryCtx,
-  file: Doc<"files">,
-  folders: Map<Id<"files">, Doc<"files"> | null>,
-) => {
-  const segments = [file.name];
-  let parentId = file.parentId;
-  while (parentId) {
-    if (!folders.has(parentId))
-      folders.set(parentId, await ctx.db.get(parentId));
-    const parent = folders.get(parentId);
-    if (!parent) break;
-    segments.unshift(parent.name);
-    parentId = parent.parentId;
-  }
-  return segments.join("/");
 };
 
 /**
@@ -235,7 +221,7 @@ export const searchContent = query({
       if (file.type === "file" && text) candidates.set(file._id, file);
     }
 
-    const folders = new Map<Id<"files">, Doc<"files"> | null>();
+    const pathOf = createPathResolver(ctx);
     const files: FileMatches[] = [];
     let totalMatches = 0;
     let shownMatches = 0;
@@ -259,7 +245,7 @@ export const searchContent = query({
         });
         continue;
       }
-      const path = await resolvePath(ctx, file, folders);
+      const path = await pathOf(file);
       const row = layer.get(path);
       if (row?.kind === "deleted" || row?.kind === "folder") continue;
       targets.push({
@@ -297,8 +283,7 @@ export const searchContent = query({
       files.push({
         fileId: target.fileId,
         name: target.name,
-        path:
-          target.path ?? (file ? await resolvePath(ctx, file, folders) : ""),
+        path: target.path ?? (file ? await pathOf(file) : ""),
         matches,
         matchCount,
       });
@@ -369,12 +354,12 @@ const replaceOnBranch = async (
   replace: (content: string) => { content: string; count: number },
 ) => {
   const branch = await requireOpenBranch(ctx, projectId, branchId);
-  const folders = new Map<Id<"files">, Doc<"files"> | null>();
+  const pathOf = createPathResolver(ctx);
   const targets = new Set(paths);
   for (const fileId of fileIds) {
     const file = await ctx.db.get(fileId);
     if (file?.projectId === projectId && file.type === "file") {
-      targets.add(await resolvePath(ctx, file, folders));
+      targets.add(await pathOf(file));
     }
   }
   let replacements = 0;

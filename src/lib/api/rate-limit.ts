@@ -8,6 +8,23 @@ interface RateLimitOptions {
   windowMs: number;
 }
 
+/** Most distinct keys tracked at once; the oldest are dropped beyond this. */
+const MAX_KEYS = 10_000;
+
+const MINUTE_MS = 60_000;
+
+/** Shared presets so a route names its tier instead of repeating numbers. */
+export const RATE_LIMITS = {
+  /** Starts an agent run (LLM spend) or other costly work. */
+  expensive: { limit: 20, windowMs: MINUTE_MS },
+  /** Writes to GitHub or another external service. */
+  write: { limit: 30, windowMs: MINUTE_MS },
+  /** Saves or checks a credential: tight, since each call may hit a third party. */
+  secret: { limit: 10, windowMs: MINUTE_MS },
+  /** Cheap authenticated reads. */
+  read: { limit: 120, windowMs: MINUTE_MS },
+} as const satisfies Record<string, RateLimitOptions>;
+
 /**
  * Sliding-window rate limiter kept in process memory.
  *
@@ -39,9 +56,14 @@ export const createRateLimiter = ({ limit, windowMs }: RateLimitOptions) => {
       throw new HttpError(
         429,
         `Too many requests. Try again in ${retryInSeconds}s.`,
+        { "Retry-After": String(retryInSeconds) },
       );
     }
     recent.push(now);
+    if (!hits.has(key) && hits.size >= MAX_KEYS) {
+      const oldest = hits.keys().next().value;
+      if (oldest !== undefined) hits.delete(oldest);
+    }
     hits.set(key, recent);
   };
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,10 @@ const isTyping = (target: EventTarget | null) =>
     target.tagName === "INPUT" ||
     target.tagName === "TEXTAREA" ||
     target.tagName === "SELECT");
+
+/** Layers that own the keyboard while open; 1 and 2 must not reach past them. */
+const OPEN_LAYER =
+  '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]';
 
 /**
  * Above the composer while a run waits to call an MCP tool that can change
@@ -46,21 +50,28 @@ export const McpApprovalCard = ({
     }
   };
 
+  // The listener reads the latest `answer`, so it subscribes once.
+  const answerRef = useRef(answer);
+  useEffect(() => {
+    answerRef.current = answer;
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTyping(event.target)) return;
+      if (document.querySelector(OPEN_LAYER)) return;
       if (event.key === "1") {
         event.preventDefault();
-        void answer(MCP_DENY);
+        void answerRef.current(MCP_DENY);
       } else if (event.key === "2") {
         event.preventDefault();
-        void answer(MCP_APPROVE);
+        void answerRef.current(MCP_APPROVE);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   const args = approval.args.trim();
   const hasArgs = args && args !== "{}";

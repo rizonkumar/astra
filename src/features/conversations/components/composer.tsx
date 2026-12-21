@@ -1,21 +1,8 @@
 "use client";
 
+import { ImageIcon, SearchIcon } from "lucide-react";
 import {
-  ArrowUpIcon,
-  AtSignIcon,
-  BotIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ClockIcon,
-  ImageIcon,
-  ListChecksIcon,
-  SearchIcon,
-  MessageCircleQuestionIcon,
-  PlusIcon,
-  SquareIcon,
-  XIcon,
-} from "lucide-react";
-import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -23,48 +10,27 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   onAskAgent,
   takePendingAgentRequest,
   type AskAgentDetail,
 } from "@/features/editor/lib/agent-bridge";
-import { ModelPicker } from "@/features/settings/components/model-picker";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
 import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { BudgetBanner } from "@/features/usage/components/budget-banner";
-import {
-  supportsVision,
-  type AvailableModelsResponse,
-} from "@/lib/ai/model-ref";
+import { supportsVision } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { MAX_ATTACHMENTS } from "../../../../convex/lib/attachments";
 import {
   MAX_CONTEXT_PATHS,
   MAX_CONTEXT_SNIPPETS,
   MAX_SNIPPET_CHARS,
 } from "../constants";
 import { useImageAttachments } from "../hooks/use-image-attachments";
-import { ACCEPT_IMAGES } from "../lib/attachments";
 import { baseName, clashDirs } from "../lib/context-files";
 import {
   expandSkill,
@@ -73,15 +39,23 @@ import {
   takesArguments,
   type SlashCommand,
 } from "../lib/slash-commands";
-import { useComposerStore } from "../store/use-composer-store";
+import { useMessageQueue } from "../hooks/use-message-queue";
+import { isPickKey, listboxStep, stepIndex } from "../lib/listbox-keys";
+import { findMention } from "../lib/mention";
+import { pickToolModel, pickVisionModel } from "../lib/model-fallback";
+import {
+  useComposerStore,
+  type ComposerDraft,
+} from "../store/use-composer-store";
 import {
   AGENT_MODES,
   type AgentMode,
   type ContextSnippet,
   type Message,
-  type MessageAttachment,
-  type MessageContext,
+  type ComposerSubmission,
 } from "../types";
+import { ComposerToolbar } from "./composer-toolbar";
+import { QueuedMessages } from "./queued-messages";
 import {
   ComposerImages,
   ToolsWarning,
@@ -94,7 +68,6 @@ import {
   useContextPickerOptions,
   type PickerOption,
 } from "./context-picker";
-import { ContextMeter } from "./context-meter";
 import { ContextRow, type ContextItem } from "./context-row";
 import {
   SlashMenu,
@@ -103,20 +76,10 @@ import {
   useSlashCommands,
 } from "./slash-menu";
 import { QuestionsCard } from "./questions-card";
-import { RulesIndicator, requestRulesPopover } from "./rules-indicator";
+import { requestRulesPopover } from "./rules-indicator";
 import { McpApprovalCard } from "@/features/mcp/components/mcp-approval-card";
-import {
-  McpIndicator,
-  requestMcpPopover,
-} from "@/features/mcp/components/mcp-indicator";
+import { requestMcpPopover } from "@/features/mcp/components/mcp-indicator";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
-
-export interface ComposerSubmission {
-  text: string;
-  mode: AgentMode;
-  context?: MessageContext;
-  attachments?: MessageAttachment[];
-}
 
 interface ComposerProps {
   projectId: Id<"projects">;
@@ -139,26 +102,6 @@ interface ComposerProps {
   onNewThread?: () => void;
 }
 
-const MODE_ICONS: Record<AgentMode, ReactNode> = {
-  agent: <BotIcon aria-hidden />,
-  ask: <MessageCircleQuestionIcon aria-hidden />,
-  plan: <ListChecksIcon aria-hidden />,
-};
-
-/** A message sent while a reply was running, sent when it settles. */
-interface QueuedMessage {
-  id: number;
-  submission: ComposerSubmission;
-}
-
-/** "@que" right before the caret, if the user is typing a mention. */
-const MENTION_PATTERN = /(^|\s)@([^\s@]*)$/;
-
-const findMention = (value: string, caret: number) => {
-  const match = MENTION_PATTERN.exec(value.slice(0, caret));
-  return match ? { start: caret - match[2].length - 1, query: match[2] } : null;
-};
-
 const toSnippet = (detail: AskAgentDetail): ContextSnippet => ({
   path: detail.fileName,
   fromLine: detail.fromLine,
@@ -166,30 +109,21 @@ const toSnippet = (detail: AskAgentDetail): ContextSnippet => ({
   code: detail.code.slice(0, MAX_SNIPPET_CHARS),
 });
 
-/** The server's default chat model if it sees images, else the first available model that does. */
-const pickVisionModel = (models: AvailableModelsResponse | null) => {
-  if (!models) return null;
-  const usable = models.models.filter(
-    (model) => model.available && model.vision,
-  );
-  return (
-    usable.find((model) => model.ref === models.defaults.chat)?.ref ??
-    usable[0]?.ref ??
-    null
-  );
-};
-
-/** The server's default chat model if it can call tools, else the first available one that can. */
-const pickToolModel = (models: AvailableModelsResponse | null) => {
-  if (!models) return null;
-  const usable = models.models.filter(
-    (model) => model.available && model.tools !== false,
-  );
-  return (
-    usable.find((model) => model.ref === models.defaults.chat)?.ref ??
-    usable[0]?.ref ??
-    null
-  );
+const composerPlaceholder = ({
+  running,
+  hasMessages,
+  mode,
+}: {
+  running: boolean;
+  hasMessages: boolean;
+  mode: AgentMode;
+}) => {
+  if (running) return "Queue a follow-up…";
+  if (hasMessages) return "Add follow-up…";
+  if (mode === "ask") {
+    return "Ask about this project, @ for context, / for commands";
+  }
+  return "Plan, build, @ for context, / for commands";
 };
 
 const hasFiles = (event: DragEvent) =>
@@ -217,7 +151,9 @@ export const Composer = ({
   activeFilePath,
   onNewThread,
 }: ComposerProps) => {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(
+    () => useComposerStore.getState().draft?.text ?? "",
+  );
   const [sending, setSending] = useState(false);
   const [paths, setPaths] = useState<string[]>([]);
   const [snippets, setSnippets] = useState<ContextSnippet[]>([]);
@@ -238,14 +174,7 @@ export const Composer = ({
   /** Bumped when the mode changes from the keyboard, to replay the pill's flash. */
   const [modeFlash, setModeFlash] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const [queue, setQueue] = useState<QueuedMessage[]>([]);
-  const [queueThread, setQueueThread] = useState(threadId);
-  if (queueThread !== threadId) {
-    setQueueThread(threadId);
-    setQueue([]);
-  }
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // Set synchronously, so a second Enter (or Enter + click) before React
   // re-renders can't send the same message twice.
@@ -261,43 +190,39 @@ export const Composer = ({
   const setModelPickerOpen = useComposerStore(
     (store) => store.setModelPickerOpen,
   );
-  const draft = useComposerStore((store) => store.draft);
   const setDraft = useComposerStore((store) => store.setDraft);
 
-  // "Edit from here" puts a message back to be changed and resent.
-  const [draftNonce, setDraftNonce] = useState<number | null>(null);
-  if (draft && draft.nonce !== draftNonce) {
-    setDraftNonce(draft.nonce);
-    setValue(draft.text);
-  }
-  useEffect(() => {
-    if (!draft) return;
-    setMode(draft.mode);
-    setDraft(null);
-    requestAnimationFrame(() => {
-      const textarea = textareaRef.current;
-      textarea?.focus();
-      textarea?.setSelectionRange(draft.text.length, draft.text.length);
-    });
-  }, [draft, setDraft, setMode]);
-
-  // Queued messages go out one at a time, once the running reply settles.
-  const dispatching = useRef(false);
-  useEffect(() => {
-    if (running || queue.length === 0 || dispatching.current) return;
-    const [next, ...rest] = queue;
-    dispatching.current = true;
-    setQueue(rest);
-    void onSubmit(next.submission)
-      .then((sent) => {
-        if (!sent) {
-          setValue((current) => current || next.submission.text);
-        }
-      })
-      .finally(() => {
-        dispatching.current = false;
+  // "Edit from here" puts a message back to be changed and resent. A draft
+  // requested while this composer is open arrives through the subscription;
+  // one requested before it mounted is the initial text (see `useState`).
+  const takeDraft = useCallback(
+    (draft: ComposerDraft) => {
+      setMode(draft.mode);
+      setDraft(null);
+      requestAnimationFrame(() => {
+        const textarea = textareaRef.current;
+        textarea?.focus();
+        textarea?.setSelectionRange(draft.text.length, draft.text.length);
       });
-  }, [running, queue, onSubmit]);
+    },
+    [setDraft, setMode],
+  );
+  useEffect(() => {
+    const pending = useComposerStore.getState().draft;
+    if (pending) takeDraft(pending);
+    return useComposerStore.subscribe((state) => {
+      if (!state.draft) return;
+      setValue(state.draft.text);
+      takeDraft(state.draft);
+    });
+  }, [takeDraft]);
+
+  const {
+    queue,
+    enqueue,
+    remove: removeQueued,
+    retry: retryQueued,
+  } = useMessageQueue({ threadId, running, onSubmit });
 
   const pendingQuestions = messages.findLast(
     (message) =>
@@ -366,10 +291,10 @@ export const Composer = ({
     options.length > 0 ? Math.min(highlight, options.length - 1) : -1;
 
   const fileInfo = useContextFileInfo(projectId, attached);
-  const chipDirs = clashDirs([
-    ...attached,
-    ...snippets.map((snippet) => snippet.path),
-  ]);
+  const chipDirs = useMemo(
+    () => clashDirs([...attached, ...snippets.map((snippet) => snippet.path)]),
+    [attached, snippets],
+  );
 
   const allCommands = useSlashCommands(projectId);
   const slashCommands = useFilteredCommands(allCommands, slash?.query ?? "");
@@ -377,10 +302,14 @@ export const Composer = ({
     slash && slashCommands.length > 0
       ? Math.min(slashHighlight, slashCommands.length - 1)
       : -1;
-  const skills = new Map(
-    allCommands.flatMap((command) =>
-      command.kind === "skill" ? [[command.name, command] as const] : [],
-    ),
+  const skills = useMemo(
+    () =>
+      new Map(
+        allCommands.flatMap((command) =>
+          command.kind === "skill" ? [[command.name, command] as const] : [],
+        ),
+      ),
+    [allCommands],
   );
 
   const text = value.trim();
@@ -467,23 +396,17 @@ export const Composer = ({
       return true;
     }
     if (options.length === 0) return false;
-    const up =
-      event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey);
-    if (event.key === "ArrowDown" || up) {
+    const step = listboxStep(event);
+    if (step !== 0) {
       event.preventDefault();
-      const step = up ? -1 : 1;
-      const next = (activeOption + step + options.length) % options.length;
+      const next = stepIndex(activeOption, step, options.length);
       setHighlight(next);
       document
         .getElementById(optionId(listId, next))
         ?.scrollIntoView({ block: "nearest" });
       return true;
     }
-    const mod = event.metaKey || event.ctrlKey;
-    if (
-      (event.key === "Enter" && !mod && !event.shiftKey) ||
-      (event.key === "Tab" && !event.shiftKey)
-    ) {
+    if (isPickKey(event)) {
       event.preventDefault();
       if (!event.repeat) pickOption(options[activeOption]);
       return true;
@@ -568,22 +491,17 @@ export const Composer = ({
     }
     const count = slashCommands.length;
     if (count === 0) return false;
-    const up =
-      event.key === "ArrowUp" || (event.key === "Tab" && event.shiftKey);
-    if (event.key === "ArrowDown" || up) {
+    const step = listboxStep(event);
+    if (step !== 0) {
       event.preventDefault();
-      const next = (activeSlash + (up ? -1 : 1) + count) % count;
+      const next = stepIndex(activeSlash, step, count);
       setSlashHighlight(next);
       document
         .getElementById(slashOptionId(listId, next))
         ?.scrollIntoView({ block: "nearest" });
       return true;
     }
-    const mod = event.metaKey || event.ctrlKey;
-    if (
-      (event.key === "Enter" && !mod && !event.shiftKey) ||
-      event.key === "Tab"
-    ) {
+    if (isPickKey(event)) {
       event.preventDefault();
       if (!event.repeat) pickCommand(slashCommands[activeSlash]);
       return true;
@@ -631,7 +549,7 @@ export const Composer = ({
     try {
       let accepted = true;
       if (running) {
-        setQueue((current) => [...current, { id: Date.now(), submission }]);
+        enqueue(submission);
       } else {
         accepted = await onSubmit(submission);
       }
@@ -736,17 +654,20 @@ export const Composer = ({
     })),
   ];
 
-  const placeholder = running
-    ? "Queue a follow-up…"
-    : messages.length > 0
-      ? "Add follow-up…"
-      : mode === "ask"
-        ? "Ask about this project, @ for context, / for commands"
-        : "Plan, build, @ for context, / for commands";
+  const placeholder = composerPlaceholder({
+    running,
+    hasMessages: messages.length > 0,
+    mode,
+  });
   const currentMode =
     AGENT_MODES.find((option) => option.value === mode) ?? AGENT_MODES[0];
-  const roundButton =
-    "size-8 shrink-0 rounded-full pointer-coarse:size-10 [&_svg]:size-4";
+
+  let activeDescendant: string | undefined;
+  if (mention && activeOption >= 0) {
+    activeDescendant = optionId(listId, activeOption);
+  } else if (slash && activeSlash >= 0) {
+    activeDescendant = slashOptionId(listId, activeSlash);
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -769,40 +690,11 @@ export const Composer = ({
           />
         )
       )}
-      {queue.length > 0 && (
-        <ul aria-label="Queued messages" className="flex flex-col gap-1 px-1">
-          {queue.map((item) => (
-            <li
-              key={item.id}
-              className="bg-muted/50 flex h-8 min-w-0 items-center gap-2 rounded-lg pr-1 pl-2.5 text-[13px]"
-            >
-              <ClockIcon
-                aria-hidden
-                className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
-              />
-              <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                {item.submission.text || "Images"}
-              </span>
-              <span className="text-faint-foreground shrink-0 text-[11px] max-sm:hidden">
-                Sends when Flint finishes
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Remove queued message"
-                onClick={() =>
-                  setQueue((current) =>
-                    current.filter((queued) => queued.id !== item.id),
-                  )
-                }
-              >
-                <XIcon />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <QueuedMessages
+        queue={queue}
+        onRemove={removeQueued}
+        onRetry={retryQueued}
+      />
       <form
         className={cn(
           "bg-card edge-paper @container relative flex flex-col rounded-2xl shadow-[0_10px_30px_-14px_oklch(0_0_0/0.45)] transition-shadow duration-(--duration-fast) focus-within:shadow-[0_0_0_1px_var(--ring),0_10px_30px_-14px_oklch(0_0_0/0.45)]",
@@ -938,19 +830,16 @@ export const Composer = ({
           aria-autocomplete="list"
           aria-expanded={mention !== null || slash !== null}
           aria-controls={mention || slash ? listId : undefined}
-          aria-activedescendant={
-            mention && activeOption >= 0
-              ? optionId(listId, activeOption)
-              : slash && activeSlash >= 0
-                ? slashOptionId(listId, activeSlash)
-                : undefined
-          }
+          aria-activedescendant={activeDescendant}
           onChange={(event) => {
             setValue(event.target.value);
             updateMention(event.target.value, event.target.selectionStart);
           }}
           onSelect={(event) =>
-            updateMention(value, event.currentTarget.selectionStart)
+            updateMention(
+              event.currentTarget.value,
+              event.currentTarget.selectionStart,
+            )
           }
           onBlur={() => {
             setMention(null);
@@ -975,202 +864,26 @@ export const Composer = ({
               : "max-h-52 min-h-11 text-[13px]",
           )}
         />
-        <div className="flex items-center gap-1 px-2 pb-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Attach files or images"
-                className="text-muted-foreground hover:text-foreground rounded-full"
-              >
-                <PlusIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              side="top"
-              className="w-56"
-              onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-              <DropdownMenuItem onSelect={() => openPicker()}>
-                <AtSignIcon />
-                Files and folders
-                <DropdownMenuShortcut>@</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={images.images.length >= MAX_ATTACHMENTS}
-                onSelect={() => fileInputRef.current?.click()}
-              >
-                <ImageIcon />
-                Images
-                <DropdownMenuShortcut className="tabular-nums">
-                  {images.images.length > 0
-                    ? `${images.images.length}/${MAX_ATTACHMENTS}`
-                    : "⌘V"}
-                </DropdownMenuShortcut>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={ACCEPT_IMAGES}
-            multiple
-            hidden
-            onChange={(event) => {
-              images.add([...(event.target.files ?? [])]);
-              event.target.value = "";
-            }}
-          />
-          <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Mode: ${currentMode.label}`}
-                    aria-keyshortcuts="Shift+Tab"
-                    className="bg-muted/70 hover:bg-muted text-foreground h-7 shrink-0 gap-1 rounded-full px-2 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] @[20rem]:gap-1.5 @[20rem]:px-2.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
-                  >
-                    {/* Re-mounts on a keyboard switch, so the new mode fades in. */}
-                    <span
-                      key={modeFlash}
-                      className={cn(
-                        "flex items-center gap-1 @[20rem]:gap-1.5",
-                        modeFlash > 0 &&
-                          "animate-in fade-in-0 zoom-in-90 duration-200 motion-reduce:animate-none",
-                      )}
-                    >
-                      {MODE_ICONS[mode]}
-                      {/* Icon only while the composer is narrow (the editor's agent panel). */}
-                      <span className="hidden @[20rem]:inline">
-                        {currentMode.label}
-                      </span>
-                    </span>
-                    <ChevronDownIcon className="text-muted-foreground -mr-0.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={8}>
-                Mode
-                <Kbd>⇧Tab</Kbd>
-              </TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent
-              align="start"
-              side="top"
-              className="w-72 max-w-[calc(100vw-1rem)] p-1"
-              onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-              {AGENT_MODES.map((option) => (
-                <DropdownMenuItem
-                  key={option.value}
-                  onSelect={() => setMode(option.value)}
-                  className="h-auto min-h-0 gap-2 py-1.5"
-                >
-                  {MODE_ICONS[option.value]}
-                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span className="shrink-0 text-[13px]">{option.label}</span>
-                    <span className="text-muted-foreground truncate text-[12px]">
-                      {option.hint}
-                    </span>
-                  </span>
-                  <CheckIcon
-                    aria-hidden={option.value !== mode}
-                    aria-label={option.value === mode ? "Selected" : undefined}
-                    className={cn(
-                      "ml-auto shrink-0",
-                      option.value !== mode && "invisible",
-                    )}
-                  />
-                </DropdownMenuItem>
-              ))}
-              <div
-                aria-hidden
-                className="text-faint-foreground border-border mt-1 flex items-center gap-1.5 border-t px-2 pt-1.5 pb-0.5 text-[11px]"
-              >
-                <Kbd>⇧Tab</Kbd> to switch
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="min-w-0 flex-1">
-            <ModelPicker
-              purpose="chat"
-              value={modelRef}
-              onChange={onModelChange}
-              open={modelPickerOpen}
-              onOpenChange={setModelPickerOpen}
-              plain
-            />
-          </div>
-          <McpIndicator
-            projectId={projectId}
-            threadId={threadId}
-            localModel={modelRef.startsWith("ollama:")}
-          />
-          <RulesIndicator projectId={projectId} />
-          <ContextMeter
-            threadId={threadId}
-            modelRef={modelRef}
-            availableModels={availableModels}
-            onNewThread={onNewThread}
-          />
-          {running && text && (
-            <Button
-              type="submit"
-              variant="secondary"
-              aria-label="Queue message"
-              title="Queue: sends when Flint finishes"
-              disabled={!canSend}
-              className={roundButton}
-            >
-              <ArrowUpIcon />
-            </Button>
-          )}
-          {running ? (
-            <Button
-              type="button"
-              aria-label="Stop"
-              title="Stop the agent"
-              onClick={onStop}
-              className={roundButton}
-            >
-              <SquareIcon className="!size-3 fill-current" />
-            </Button>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* The span keeps the tooltip working while the button is disabled. */}
-                <span className="rounded-full">
-                  <Button
-                    type="submit"
-                    aria-label="Send message"
-                    disabled={!canSend}
-                    className={cn(
-                      roundButton,
-                      "disabled:bg-muted disabled:text-faint-foreground disabled:opacity-100",
-                    )}
-                  >
-                    <ArrowUpIcon />
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="flex items-center gap-1.5">
-                Send
-                <Kbd>↵</Kbd>
-                <span className="text-muted-foreground">New line</span>
-                <KbdGroup>
-                  <Kbd>⇧</Kbd>
-                  <Kbd>↵</Kbd>
-                </KbdGroup>
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
+        <ComposerToolbar
+          projectId={projectId}
+          threadId={threadId}
+          mode={mode}
+          modeFlash={modeFlash}
+          onModeChange={setMode}
+          modelRef={modelRef}
+          onModelChange={onModelChange}
+          modelPickerOpen={modelPickerOpen}
+          onModelPickerOpenChange={setModelPickerOpen}
+          availableModels={availableModels}
+          imageCount={images.images.length}
+          onAddImages={images.add}
+          onOpenPicker={openPicker}
+          onNewThread={onNewThread}
+          running={running}
+          hasContent={text.length > 0 || images.images.length > 0}
+          canSend={canSend}
+          onStop={onStop}
+        />
       </form>
     </div>
   );

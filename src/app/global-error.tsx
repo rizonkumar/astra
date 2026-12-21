@@ -7,7 +7,6 @@ import { MARK_PATHS } from "@/components/brand/logo";
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
-  reset: () => void;
 }
 
 /**

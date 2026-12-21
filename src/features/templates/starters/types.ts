@@ -5,7 +5,8 @@ export interface StarterFile {
 }
 
 export interface Starter {
-  installCommand: string;
+  /** Null when the starter has nothing to install. */
+  installCommand: string | null;
   devCommand: string;
   files: StarterFile[];
 }

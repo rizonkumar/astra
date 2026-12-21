@@ -1,24 +1,16 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { useCopy } from "@/hooks/use-copy";
 
 /** A one-line shell command with a copy button. */
 export const CopyCommand = ({ command }: { command: string }) => {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timeout = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timeout);
-  }, [copied]);
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(command);
-    setCopied(true);
-  };
+  const { copied, copy } = useCopy({
+    onError: () => toast.error("Couldn't copy to the clipboard"),
+  });
 
   return (
     <div className="bg-muted/40 flex h-8 items-center gap-2 rounded-sm border pr-1 pl-2.5 pointer-coarse:h-11">
@@ -29,7 +21,7 @@ export const CopyCommand = ({ command }: { command: string }) => {
         type="button"
         variant="ghost"
         size="icon-xs"
-        onClick={copy}
+        onClick={() => void copy(command)}
         className="pointer-coarse:size-10"
         aria-label={copied ? "Copied" : `Copy "${command}"`}
       >

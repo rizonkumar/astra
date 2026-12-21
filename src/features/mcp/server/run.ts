@@ -18,6 +18,7 @@ import {
 } from "../lib/toolset";
 import {
   MCP_CALL_TIMEOUT_MS,
+  decryptHeaders,
   describeMcpError,
   listAllTools,
   withMcpClient,
@@ -33,6 +34,15 @@ export interface McpRunContext {
   runId: string;
 }
 
+/** The header values a server's requests carry, to keep out of error text. */
+const headerSecrets = (server: { encryptedHeaders?: string }) => {
+  try {
+    return Object.values(decryptHeaders(server.encryptedHeaders));
+  } catch {
+    return [];
+  }
+};
+
 /** What the model reads back from one call. */
 const MAX_OUTPUT_CHARS = 20_000;
 /** What the work log keeps of a result. */
@@ -42,13 +52,33 @@ const LOAD_TIMEOUT_MS = 15_000;
 
 export { MCP_CONNECT_ACTIVITY };
 
-const timeout = <T>(promise: Promise<T>, ms: number) =>
-  Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("timed out")), ms),
-    ),
-  ]);
+/** Args shown on the approval card; the full call still runs unclipped. */
+const MAX_APPROVAL_ARGS_CHARS = 8_000;
+
+/**
+ * Rejects with "timed out" after `ms` and aborts `controller` (which closes
+ * the MCP client); the timer is cleared as soon as `promise` settles.
+ */
+const timeout = async <T>(
+  promise: Promise<T>,
+  ms: number,
+  controller: AbortController,
+): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error("timed out"));
+        }, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const logActivity = (
   ctx: McpRunContext,
@@ -100,29 +130,25 @@ export const loadMcpTools = async (
 
   const listed = await Promise.all(
     servers.map(async (server) => {
+      // Bookkeeping failures (Convex hiccups) never take other servers down.
+      const controller = new AbortController();
+      let tools: Awaited<ReturnType<typeof listAllTools>>;
       try {
-        const tools = await timeout(
-          withMcpClient(server, listAllTools),
+        tools = await timeout(
+          withMcpClient(server, listAllTools, controller.signal),
           LOAD_TIMEOUT_MS,
+          controller,
         );
-        await convex.mutation(api.mcp.recordCheckForServer, {
-          internalKey: ctx.internalKey,
-          serverId: server._id,
-          tools: tools.map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            readOnly: tool.annotations?.readOnlyHint === true,
-          })),
-        });
-        return { server, tools };
       } catch (error) {
-        const reason = describeMcpError(error);
-        const { paused } = await convex.mutation(api.mcp.recordCheckForServer, {
-          internalKey: ctx.internalKey,
-          serverId: server._id,
-          error: reason,
-          fromRun: true,
-        });
+        const reason = describeMcpError(error, headerSecrets(server));
+        const { paused } = await convex
+          .mutation(api.mcp.recordCheckForServer, {
+            internalKey: ctx.internalKey,
+            serverId: server._id,
+            error: reason,
+            fromRun: true,
+          })
+          .catch(() => ({ paused: false }));
         await logActivity(ctx, {
           tool: MCP_CONNECT_ACTIVITY,
           summary: `Skipped MCP server ${server.name}: not reachable`,
@@ -136,9 +162,23 @@ export const loadMcpTools = async (
               ? `${reason}\n\nPaused after ${MCP_PAUSE_AFTER_FAILED_RUNS} runs in a row that couldn't reach it. Retry it in Settings → MCP servers.`
               : reason,
           },
-        });
+        }).catch(() => undefined);
         return null;
       }
+      await convex
+        .mutation(api.mcp.recordCheckForServer, {
+          internalKey: ctx.internalKey,
+          serverId: server._id,
+          tools: tools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            readOnly: tool.annotations?.readOnlyHint === true,
+          })),
+        })
+        .catch((error: unknown) =>
+          console.warn("[mcp] couldn't save the tool list", error),
+        );
+      return { server, tools };
     }),
   );
 
@@ -183,7 +223,10 @@ export const requestMcpApproval = (
     server: tool.serverName,
     preset: tool.preset,
     tool: tool.tool,
-    args: JSON.stringify(input ?? {}, null, 2) ?? "{}",
+    args: clip(
+      JSON.stringify(input ?? {}, null, 2) ?? "{}",
+      MAX_APPROVAL_ARGS_CHARS,
+    ),
   });
 
 /** Logs a call the user denied (or didn't answer) and tells the model. */
@@ -216,23 +259,27 @@ export const recordMcpDenied = async (
  * down, the tool reports an error, a timeout) goes back to the model as a
  * tool error so the run carries on.
  */
+/** The tool's arguments as an object: none given is empty, anything else is invalid (null). */
+const toArgs = (input: unknown): Record<string, unknown> | null => {
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    return input as Record<string, unknown>;
+  }
+  return input === undefined || input === null ? {} : null;
+};
+
 export const callMcpTool = async (
   ctx: McpRunContext,
   tool: McpRunTool,
   input: unknown,
 ): Promise<string> => {
-  const args =
-    input && typeof input === "object" && !Array.isArray(input)
-      ? (input as Record<string, unknown>)
-      : input === undefined || input === null
-        ? {}
-        : null;
+  const args = toArgs(input);
   let text: string;
   let failed: boolean;
   if (!args) {
     text = `Error: invalid input for ${tool.name}. Send the arguments as a JSON object.`;
     failed = true;
   } else {
+    let secrets: string[] = [];
     try {
       const server = await convex.query(api.mcp.getForServer, {
         internalKey: ctx.internalKey,
@@ -244,6 +291,7 @@ export const callMcpTool = async (
           `The ${tool.serverName} MCP server is no longer connected.`,
         );
       }
+      secrets = headerSecrets(server);
       const result = await withMcpClient(server, (client) =>
         client.callTool({
           name: tool.tool,
@@ -256,7 +304,7 @@ export const callMcpTool = async (
       text = formatted.isError ? `Error: ${formatted.text}` : formatted.text;
     } catch (error) {
       failed = true;
-      text = `Error: ${describeMcpError(error)}`;
+      text = `Error: ${describeMcpError(error, secrets)}`;
     }
   }
 
@@ -271,6 +319,8 @@ export const callMcpTool = async (
       args: summarizeArgs(input),
       result: clip(text, MAX_LOG_RESULT_CHARS),
     },
-  });
+  }).catch((error: unknown) =>
+    console.warn("[mcp] couldn't log a tool call", error),
+  );
   return clip(text, MAX_OUTPUT_CHARS);
 };

@@ -39,7 +39,11 @@ import type { DeployTargetId } from "@/features/deploy/lib/targets";
 import { cn } from "@/lib/utils";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
-import { useModelPreferences } from "../store/use-model-preferences";
+import { formatContextTokens } from "../lib/format-context";
+import {
+  rehydrateModelPreferences,
+  useModelPreferences,
+} from "../store/use-model-preferences";
 import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
 import {
@@ -126,6 +130,9 @@ const useRelativeTime = (time: number | null) => {
 const CheckedButton = () => {
   const { checkedAt, isLoading, refresh } = useAvailableModels();
   const checked = useRelativeTime(checkedAt);
+  let checkLabel = "Check";
+  if (isLoading) checkLabel = "Checking…";
+  else if (checked) checkLabel = `Checked ${checked}`;
   return (
     <Button
       variant="ghost"
@@ -139,7 +146,7 @@ const CheckedButton = () => {
         aria-hidden
         className={cn("size-3.5 stroke-[1.5]", isLoading && "animate-spin")}
       />
-      {isLoading ? "Checking…" : checked ? `Checked ${checked}` : "Check"}
+      {checkLabel}
     </Button>
   );
 };
@@ -264,10 +271,20 @@ const ProviderListRow = ({
 
 type TestResult =
   | { status: "valid"; ms?: number }
-  | { status: "invalid" | "unverified" | "missing" | "error" };
+  | {
+      status:
+        | "invalid"
+        | "unverified"
+        | "missing"
+        | "error"
+        | "unreachable"
+        | "blocked";
+    };
 
 const TEST_MESSAGE: Record<TestResult["status"], string> = {
-  valid: "Connected. The key works.",
+  valid: "Connected.",
+  unreachable: "Couldn't reach Ollama. Check it's running and the URL.",
+  blocked: "This server isn't allowed to reach that URL.",
   invalid: "The provider rejected this key.",
   unverified: "Couldn't confirm the key right now. It may still work.",
   missing: "No key to test. Add one first.",
@@ -284,8 +301,11 @@ const TestConnection = ({ provider }: { provider: ProviderId }) => {
     setResult(null);
     try {
       if (provider === "ollama") {
-        await refresh();
-        setResult({ status: "valid" });
+        const latest = await refresh();
+        if (!latest) setResult({ status: "error" });
+        else if (latest.ollama.status === "running") {
+          setResult({ status: "valid" });
+        } else setResult({ status: latest.ollama.status });
         return;
       }
       const response = await fetch("/api/settings/keys/test", {
@@ -303,13 +323,17 @@ const TestConnection = ({ provider }: { provider: ProviderId }) => {
   };
 
   const good = result?.status === "valid";
+  const message =
+    result?.status === "valid" && provider !== "ollama"
+      ? "Connected. The key works."
+      : result && TEST_MESSAGE[result.status];
   return (
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <Button variant="outline" size="sm" onClick={run} disabled={pending}>
         {pending && <Spinner className="size-3.5" />}
         {pending ? "Testing…" : "Test connection"}
       </Button>
-      {result && provider !== "ollama" && (
+      {result && (
         <p
           role="status"
           className={cn(
@@ -323,7 +347,7 @@ const TestConnection = ({ provider }: { provider: ProviderId }) => {
           ) : (
             <CircleAlertIcon aria-hidden className="size-3.5" />
           )}
-          {TEST_MESSAGE[result.status]}
+          {message}
           {good && "ms" in result && result.ms !== undefined && (
             <span className="text-faint-foreground tabular-nums">
               {result.ms}ms
@@ -391,20 +415,24 @@ const KeyEditor = ({
     }
   };
 
+  let description: React.ReactNode;
+  if (editing) description = undefined;
+  else if (hasUserKey) {
+    description = (
+      <span className="font-mono tracking-wider tabular-nums">
+        ••••••••••••{availability?.hint}
+      </span>
+    );
+  } else if (availability?.keySource === "server") {
+    description = "Using the server's key. Add your own to use your quota.";
+  } else {
+    description = "Encrypted on the server and never sent back to the browser.";
+  }
+
   return (
     <SettingsRow
       label="API key"
-      description={
-        editing ? undefined : hasUserKey ? (
-          <span className="font-mono tracking-wider tabular-nums">
-            ••••••••••••{availability?.hint}
-          </span>
-        ) : availability?.keySource === "server" ? (
-          "Using the server's key. Add your own to use your quota."
-        ) : (
-          "Encrypted on the server and never sent back to the browser."
-        )
-      }
+      description={description}
       className={cn(editing && "sm:flex-col sm:items-stretch")}
     >
       {editing ? (
@@ -477,11 +505,7 @@ const KeyEditor = ({
 };
 
 const formatContext = (tokens?: number) =>
-  tokens
-    ? tokens >= 1_000_000
-      ? `${Math.round(tokens / 1_000_000)}M ctx`
-      : `${Math.round(tokens / 1000)}K ctx`
-    : null;
+  tokens ? `${formatContextTokens(tokens)} ctx` : null;
 
 const ModelToggles = ({
   models,
@@ -689,6 +713,7 @@ const DetailSkeleton = () => (
 /** Settings → Providers: a provider list beside the selected provider's detail. */
 export const ProvidersSection = () => {
   const { data, error, refresh, isLoading } = useAvailableModels();
+  useEffect(rehydrateModelPreferences, []);
   const isMobile = useIsMobile();
   // Below ~40rem of its own width the list and detail don't fit side by side,
   // so it works like on a phone: the list, then one provider with a back link.
@@ -708,6 +733,15 @@ export const ProvidersSection = () => {
 
   const showList = !compact || !mobileDetail;
   const showDetail = !compact || mobileDetail;
+
+  let detail: React.ReactNode = <DetailSkeleton />;
+  if (deployTarget) {
+    detail = <DeployTargetDetail key={deployTarget} target={deployTarget} />;
+  } else if (data) {
+    detail = (
+      <ProviderDetail key={provider.id} provider={provider} data={data} />
+    );
+  }
 
   return (
     <div ref={layoutRef} className="flex flex-col gap-4">
@@ -810,17 +844,7 @@ export const ProvidersSection = () => {
                 <TooltipContent>Back to the provider list</TooltipContent>
               </Tooltip>
             )}
-            {deployTarget ? (
-              <DeployTargetDetail key={deployTarget} target={deployTarget} />
-            ) : data ? (
-              <ProviderDetail
-                key={provider.id}
-                provider={provider}
-                data={data}
-              />
-            ) : (
-              <DetailSkeleton />
-            )}
+            {detail}
           </div>
         )}
       </div>

@@ -35,6 +35,9 @@ export const useFolderSyncHost = (projectId: Id<"projects">) => {
     if (files) engine.setFlintFiles(files);
   }, [engine, files]);
 
+  // Closing the project drops a push still waiting out its pause.
+  useEffect(() => () => engine.cancelPendingPush(), [engine]);
+
   useEffect(() => {
     const onFocus = () => engine.onFocus();
     const onVisible = () => {

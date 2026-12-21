@@ -2,28 +2,15 @@
 
 import { useEffect } from "react";
 
-import {
-  resolveColorTheme,
-  useAppearance,
-} from "@/features/settings/store/use-appearance";
+import { useAppearance } from "@/features/settings/store/use-appearance";
 import { applyAppearance } from "@/lib/appearance/apply";
 import {
   APPEARANCE_CONFIG,
   APPEARANCE_STORAGE_KEY,
-  DEFAULT_APPEARANCE,
-  type AppearancePreferences,
 } from "@/lib/appearance/options";
 import { getAppliedThemeId, setAppliedThemeId } from "@/lib/appearance/runtime";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
-
-const preferencesOf = (state: AppearancePreferences) =>
-  Object.fromEntries(
-    Object.keys(DEFAULT_APPEARANCE).map((key) => [
-      key,
-      state[key as keyof AppearancePreferences],
-    ]),
-  ) as unknown as AppearancePreferences;
 
 /** The old next-themes choice, for people who picked light or system before themes existed. */
 const migrateLegacyTheme = () => {
@@ -66,17 +53,15 @@ export const AppearanceController = () => {
       const state = useAppearance.getState();
       withoutTransitions(() =>
         setAppliedThemeId(
-          applyAppearance(
-            APPEARANCE_CONFIG,
-            preferencesOf(state),
-            state.previewTheme,
-          ),
+          applyAppearance(APPEARANCE_CONFIG, state, state.previewTheme),
         ),
       );
     };
 
+    let cancelled = false;
     let unsubscribe = () => {};
     void Promise.resolve(useAppearance.persist.rehydrate()).then(() => {
+      if (cancelled) return;
       migrateLegacyTheme();
       apply();
       unsubscribe = useAppearance.subscribe(apply);
@@ -97,6 +82,7 @@ export const AppearanceController = () => {
     window.addEventListener("storage", onStorage);
 
     return () => {
+      cancelled = true;
       unsubscribe();
       query.removeEventListener("change", onSchemeChange);
       window.removeEventListener("storage", onStorage);
@@ -105,10 +91,3 @@ export const AppearanceController = () => {
 
   return null;
 };
-
-/** The saved theme as the OS would resolve it now (no preview). */
-export const currentSavedTheme = () =>
-  resolveColorTheme(
-    useAppearance.getState(),
-    typeof window !== "undefined" && window.matchMedia(DARK_QUERY).matches,
-  );

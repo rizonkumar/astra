@@ -76,6 +76,8 @@ export const SharedProjectView = ({
   const activeId =
     selectedId && tree?.byId.has(selectedId) ? selectedId : tree?.initialId;
   const activeEntry = activeId ? tree?.byId.get(activeId) : undefined;
+  const activePath =
+    activeEntry && tree ? entryPath(activeEntry, tree.byId) : "";
   const showCode = mobilePane === "code" && activeEntry !== undefined;
 
   const toggleFolder = (id: SharedEntryId) =>
@@ -168,9 +170,9 @@ export const SharedProjectView = ({
                 </Button>
                 <span
                   className="text-muted-foreground min-w-0 truncate px-1 font-mono text-xs"
-                  title={entryPath(activeEntry, tree.byId)}
+                  title={activePath}
                 >
-                  {entryPath(activeEntry, tree.byId)}
+                  {activePath}
                 </span>
               </div>
               <div className="min-h-0 flex-1 overflow-hidden">

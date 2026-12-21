@@ -20,6 +20,15 @@ export default defineConfig({
     },
   },
   test: {
+    // Undo vi.stubEnv between tests so a stubbed variable can't leak into the next.
+    unstubEnvs: true,
+    coverage: {
+      // Needs the @vitest/coverage-v8 package: `vitest run --coverage`.
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}", "convex/**/*.ts"],
+      exclude: ["convex/_generated/**", "**/*.test.{ts,tsx}"],
+      reporter: ["text-summary", "lcov"],
+    },
     projects: [
       {
         extends: true,

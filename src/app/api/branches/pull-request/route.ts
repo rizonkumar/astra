@@ -5,9 +5,12 @@ import {
   openPullRequest,
   refreshPullRequest,
 } from "@/features/branches/server/pull-request";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
+
+const limit = createRateLimiter(RATE_LIMITS.write);
 
 const bodySchema = z.object({
   branchId: z.string().min(1),
@@ -20,6 +23,7 @@ export const POST = handleRoute(
   "branches/pull-request",
   async (request: Request) => {
     const userId = await requireUserId();
+    limit(userId);
     const body = await parseBody(request, bodySchema);
     const branchId = body.branchId as Id<"branches">;
     const pr = body.refresh

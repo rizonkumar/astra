@@ -26,7 +26,7 @@ export const ALWAYS_IGNORED = new Set([
 ]);
 
 /** Stops walking pathological trees; what is past it counts as over the limit. */
-const MAX_VISITED = 20_000;
+export const MAX_VISITED = 20_000;
 
 export interface FolderFile {
   /** Relative to the picked folder: "src/App.tsx". */
@@ -99,6 +99,20 @@ class Collector {
 }
 
 const isIgnoredName = (name: string) => ALWAYS_IGNORED.has(name);
+
+/**
+ * Index of the first segment of `parts` that is always ignored or matched by
+ * the `.gitignore` rules (a folder when it isn't the last segment), or -1.
+ */
+export const firstIgnoredSegment = (
+  parts: readonly string[],
+  ignored: IgnoreMatcher,
+) =>
+  parts.findIndex(
+    (name, index) =>
+      isIgnoredName(name) ||
+      ignored(parts.slice(0, index + 1).join("/"), index < parts.length - 1),
+  );
 
 const walk = async (root: DirSource, signal?: AbortSignal) => {
   const collector = new Collector();
@@ -215,7 +229,10 @@ export const scanEntry = (
  * has already listed every file, so ignored folders are filtered, not
  * pruned, and each file in them counts as skipped.
  */
-export const scanFileList = async (list: FileList): Promise<FolderScan> => {
+export const scanFileList = async (
+  list: FileList,
+  signal?: AbortSignal,
+): Promise<FolderScan> => {
   const collector = new Collector();
   const all = [...list].map((file) => ({
     segments: file.webkitRelativePath.split("/"),
@@ -230,12 +247,14 @@ export const scanFileList = async (list: FileList): Promise<FolderScan> => {
     : () => false;
 
   for (const { segments, file } of all) {
+    signal?.throwIfAborted();
+    collector.visited += 1;
+    if (collector.visited > MAX_VISITED) {
+      collector.skipped.overLimit += 1;
+      continue;
+    }
     const parts = segments.slice(1);
-    const blocked = parts.findIndex(
-      (name, index) =>
-        isIgnoredName(name) ||
-        ignored(parts.slice(0, index + 1).join("/"), index < parts.length - 1),
-    );
+    const blocked = firstIgnoredSegment(parts, ignored);
     if (blocked === -1) collector.add(parts.join("/"), file);
     else collector.ignore(parts[blocked]);
   }

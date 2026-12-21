@@ -28,14 +28,71 @@ export class AiConfigError extends HttpError {
 const unwrap = (error: unknown): unknown =>
   RetryError.isInstance(error) ? error.lastError : error;
 
-const isConnectionRefused = (error: unknown) => {
-  const cause = error instanceof Error ? error.cause : undefined;
-  return (
-    typeof cause === "object" &&
-    cause !== null &&
-    "code" in cause &&
-    (cause.code === "ECONNREFUSED" || cause.code === "ENOTFOUND")
-  );
+/** Network failures that mean "nothing is listening / can't get there". */
+const CONNECTION_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+]);
+
+/** Follows `cause` (and `AggregateError` members) looking for a connection error code. */
+const isConnectionFailure = (error: unknown, depth = 0): boolean => {
+  if (typeof error !== "object" || error === null || depth > 4) return false;
+  if ("code" in error && CONNECTION_CODES.has(String(error.code))) return true;
+  if (error instanceof AggregateError) {
+    if (error.errors.some((inner) => isConnectionFailure(inner, depth + 1))) {
+      return true;
+    }
+  }
+  return "cause" in error && isConnectionFailure(error.cause, depth + 1);
+};
+
+type AiErrorDescription = { status: number; message: string };
+
+/** A provider's HTTP failure as a status + message, or null when not recognized. */
+const describeApiCallError = (
+  cause: APICallError,
+  label: string,
+): AiErrorDescription | null => {
+  const status = cause.statusCode;
+  const text = `${cause.message} ${cause.responseBody ?? ""}`;
+  // Ollama: "registry.ollama.ai/library/phi3:latest does not support tools".
+  if (/does not support tools/i.test(text)) {
+    return { status: 400, message: NO_TOOLS_MESSAGE };
+  }
+  if (status === 401 || status === 403) {
+    return {
+      status: 400,
+      message: `${label} rejected the API key. Update it in Settings → Providers.`,
+    };
+  }
+  if (status === 429) {
+    return {
+      status: 429,
+      message: `${label} rate limit or quota reached. Wait a moment or switch models in Settings → Models.`,
+    };
+  }
+  if (status === 404) {
+    return {
+      status: 400,
+      message: `${label} doesn't recognize this model. Pick another one in Settings → Models.`,
+    };
+  }
+  if (status === 400 && /context|too long|token/i.test(text)) {
+    return {
+      status: 413,
+      message: "This request is too large for the selected model.",
+    };
+  }
+  if (status !== undefined && status >= 500) {
+    return {
+      status: 502,
+      message: `${label} is having trouble right now. Try again shortly.`,
+    };
+  }
+  return null;
 };
 
 /**
@@ -45,66 +102,26 @@ const isConnectionRefused = (error: unknown) => {
 export const describeAiError = (
   error: unknown,
   provider?: ProviderId,
-): { status: number; message: string } | null => {
+): AiErrorDescription | null => {
   const cause = unwrap(error);
   const label = provider ? PROVIDER_CATALOG[provider].label : "The AI provider";
 
   if (cause instanceof AiConfigError) {
     return { status: cause.status, message: cause.message };
   }
-
   if (APICallError.isInstance(cause)) {
-    const status = cause.statusCode;
-    // Ollama: "registry.ollama.ai/library/phi3:latest does not support tools".
-    if (
-      /does not support tools/i.test(
-        `${cause.message} ${cause.responseBody ?? ""}`,
-      )
-    ) {
-      return { status: 400, message: NO_TOOLS_MESSAGE };
-    }
-    if (status === 401 || status === 403) {
-      return {
-        status: 400,
-        message: `${label} rejected the API key. Update it in Settings → Providers.`,
-      };
-    }
-    if (status === 429) {
-      return {
-        status: 429,
-        message: `${label} rate limit or quota reached. Wait a moment or switch models in Settings → Models.`,
-      };
-    }
-    if (status === 404) {
-      return {
-        status: 400,
-        message: `${label} doesn't recognize this model. Pick another one in Settings → Models.`,
-      };
-    }
-    if (status === 400 && /context|too long|token/i.test(cause.message)) {
-      return {
-        status: 413,
-        message: "This request is too large for the selected model.",
-      };
-    }
-    if (status !== undefined && status >= 500) {
-      return {
-        status: 502,
-        message: `${label} is having trouble right now. Try again shortly.`,
-      };
-    }
+    const described = describeApiCallError(cause, label);
+    if (described) return described;
   }
-
   if (
     provider === "ollama" &&
-    (isConnectionRefused(cause) || isConnectionRefused(error))
+    (isConnectionFailure(cause) || isConnectionFailure(error))
   ) {
     return {
       status: 502,
       message: "Couldn't reach Ollama. Make sure `ollama serve` is running.",
     };
   }
-
   return null;
 };
 

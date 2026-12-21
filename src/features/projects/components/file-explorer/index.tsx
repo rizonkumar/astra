@@ -64,7 +64,7 @@ const rowsIn = (tree: HTMLElement) => [
 ];
 
 const RootDropZone = ({ children }: { children: ReactNode }) => {
-  const { isOver, handlers } = useDropTarget(undefined);
+  const { isOver, handlers } = useDropTarget(undefined, "");
   return (
     <div
       {...handlers}
@@ -90,24 +90,29 @@ const foldersOf = (paths: ReadonlySet<string>) => {
   return folders;
 };
 
-/** Focuses the row for `fileId` once its folders have rendered it. */
+/**
+ * Focuses the row for `fileId` once its folders have rendered it. Returns a
+ * function that stops waiting.
+ */
 const focusRowWhenRendered = (
   getTree: () => HTMLElement | null,
   fileId: FileId,
 ) => {
   let frames = 0;
+  let frame = 0;
   const attempt = () => {
     const row = getTree()?.querySelector<HTMLElement>(
-      `[role="treeitem"][data-id="${fileId}"]`,
+      `[role="treeitem"][data-id="${CSS.escape(fileId)}"]`,
     );
     if (row) {
       row.scrollIntoView({ block: "nearest" });
       row.focus({ preventScroll: true });
       return;
     }
-    if (++frames < REVEAL_FRAMES) requestAnimationFrame(attempt);
+    if (++frames < REVEAL_FRAMES) frame = requestAnimationFrame(attempt);
   };
-  requestAnimationFrame(attempt);
+  frame = requestAnimationFrame(attempt);
+  return () => cancelAnimationFrame(frame);
 };
 
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
@@ -172,11 +177,10 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     });
   }, []);
 
-  const targetFolder = useCallback(
-    (item: SelectedEntry | null) =>
-      item ? (item.type === "folder" ? item._id : item.parentId) : undefined,
-    [],
-  );
+  const targetFolder = useCallback((item: SelectedEntry | null) => {
+    if (!item) return undefined;
+    return item.type === "folder" ? item._id : item.parentId;
+  }, []);
 
   const startCreating = useCallback(
     (type: EntryType, parentId: FileId | undefined) => {
@@ -194,22 +198,29 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   });
 
   // "New file" / "New folder" and "Reveal" requests from the workbench.
-  useEffect(
-    () =>
-      useWorkbenchStore.subscribe((state, previous) => {
-        const { createRequest, revealRequest, clearCreateRequest } = state;
-        if (createRequest) {
-          clearCreateRequest();
-          startCreating(createRequest.value, targetFolder(selectedRef.current));
-        }
-        if (revealRequest && revealRequest !== previous.revealRequest) {
-          setRevealId(revealRequest.value);
-          setTreeCollapsed(false);
-          focusRowWhenRendered(() => treeRef.current, revealRequest.value);
-        }
-      }),
-    [startCreating, targetFolder],
-  );
+  useEffect(() => {
+    let cancelReveal: (() => void) | null = null;
+    const unsubscribe = useWorkbenchStore.subscribe((state, previous) => {
+      const { createRequest, revealRequest, clearCreateRequest } = state;
+      if (createRequest) {
+        clearCreateRequest();
+        startCreating(createRequest.value, targetFolder(selectedRef.current));
+      }
+      if (revealRequest && revealRequest !== previous.revealRequest) {
+        setRevealId(revealRequest.value);
+        setTreeCollapsed(false);
+        cancelReveal?.();
+        cancelReveal = focusRowWhenRendered(
+          () => treeRef.current,
+          revealRequest.value,
+        );
+      }
+    });
+    return () => {
+      unsubscribe();
+      cancelReveal?.();
+    };
+  }, [startCreating, targetFolder]);
 
   const finishCreating = useCallback(
     (name: string | null) => {
@@ -352,7 +363,8 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       case "Backspace":
         if (event.key === "Backspace" && !(event.metaKey || event.ctrlKey))
           return;
-        if (selected) setDeleteTarget(selected);
+        // Act on the focused row, never on a different selection.
+        if (selected?._id === id) setDeleteTarget(selected);
         break;
       default:
         return;

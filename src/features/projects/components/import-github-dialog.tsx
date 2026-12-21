@@ -16,13 +16,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { useOpenAccountSettings } from "@/features/auth/hooks/use-account-settings";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { parseGithubUrl } from "../lib/github-url";
 import { getApiErrorMessage } from "../utils/api-error";
+
+/** The route reads the repository's tree before it answers. */
+const IMPORT_TIMEOUT_MS = 30_000;
 
 const isGithubNotConnected = (message: string) =>
   /github/i.test(message) && /connect/i.test(message);
@@ -40,6 +45,7 @@ export const ImportGithubDialog = ({
   onOpenLocal,
 }: ImportGithubDialogProps) => {
   const router = useRouter();
+  const projectHref = useProjectHref();
   const openUserProfile = useOpenAccountSettings();
   const fieldId = useId();
   const [url, setUrl] = useState("");
@@ -68,12 +74,15 @@ export const ImportGithubDialog = ({
     setNeedsGithub(false);
     try {
       const { projectId } = await ky
-        .post("/api/github/import", { json: { url: trimmed }, timeout: 30_000 })
-        .json<{ projectId: string }>();
+        .post("/api/github/import", {
+          json: { url: trimmed },
+          timeout: IMPORT_TIMEOUT_MS,
+        })
+        .json<{ projectId: Id<"projects"> }>();
       toast.success("Importing repository…");
       setUrl("");
       onOpenChange(false);
-      router.push(`/projects/${projectId}`);
+      router.push(projectHref(projectId));
     } catch (err) {
       const message = getApiErrorMessage(
         err,

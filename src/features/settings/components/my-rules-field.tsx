@@ -40,7 +40,7 @@ export const MyRulesField = () => {
     if (!dirty || over || saving) return;
     setSaving(true);
     try {
-      await update({ myRules: value });
+      await update({ myRules: value.trim() });
       setDraft(null);
       toast.success(value.trim() ? "My rules saved" : "My rules cleared");
     } catch {

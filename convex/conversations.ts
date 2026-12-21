@@ -25,7 +25,7 @@ const MAX_PINNED = 20;
 const normalizeTitle = (title: string) => {
   const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
   if (!trimmed) {
-    throw new Error("Title cannot be empty");
+    throw new ConvexError("Title cannot be empty");
   }
   return trimmed;
 };
@@ -50,9 +50,20 @@ const getOwnedConversation = async (
 ) => {
   const conversation = await findOwnedConversation(ctx, conversationId);
   if (!conversation) {
-    throw new Error("Conversation not found");
+    throw new ConvexError("Conversation not found");
   }
   return conversation;
+};
+
+/** The conversation with the owner of its project, for mutations that need both. */
+const getOwnedConversationWithOwner = async (
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">,
+) => {
+  const conversation = await ctx.db.get(conversationId);
+  if (!conversation) throw new ConvexError("Conversation not found");
+  const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
+  return { conversation, ownerId };
 };
 
 /** Thread list row: the conversation without anything heavy. */
@@ -292,7 +303,7 @@ export const createRulesFile = mutation({
     const existing = await resolvePath(ctx, args.projectId, FLINT_RULES_PATH);
     if (existing) {
       if (existing.type !== "file") {
-        throw new Error(`"${FLINT_RULES_PATH}" is a folder`);
+        throw new ConvexError(`"${FLINT_RULES_PATH}" is a folder`);
       }
       return existing._id;
     }
@@ -379,12 +390,14 @@ export const listPinned = query({
   },
 });
 
-/** Deletes a conversation with its messages, their images and review checkpoints. */
+/** Deletes a conversation with its messages, their images, commands and review checkpoints. */
 export const remove = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, args) => {
-    const conversation = await getOwnedConversation(ctx, args.id);
-    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
+    const { conversation, ownerId } = await getOwnedConversationWithOwner(
+      ctx,
+      args.id,
+    );
 
     const [messages, checkpoints] = await Promise.all([
       ctx.db
@@ -397,8 +410,20 @@ export const remove = mutation({
         .collect(),
     ]);
 
+    const commands = (
+      await Promise.all(
+        messages.map((message) =>
+          ctx.db
+            .query("commands")
+            .withIndex("by_message", (q) => q.eq("messageId", message._id))
+            .collect(),
+        ),
+      )
+    ).flat();
+
     await Promise.all([
       ...messages.map((message) => ctx.db.delete(message._id)),
+      ...commands.map((command) => ctx.db.delete(command._id)),
       deleteOwnedAttachments(
         ctx,
         ownerId,
@@ -434,11 +459,10 @@ export const rewindTo = mutation({
     if (!message || message.role !== "user") {
       throw new ConvexError("Message not found");
     }
-    const conversation = await getOwnedConversation(
+    const { conversation, ownerId } = await getOwnedConversationWithOwner(
       ctx,
       message.conversationId,
     );
-    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
 
     const later = await ctx.db
       .query("messages")

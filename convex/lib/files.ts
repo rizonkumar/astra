@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { deleteStoredBlob } from "./uploads";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -92,7 +93,7 @@ export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
     }
   }
   if (file.storageId) {
-    await ctx.storage.delete(file.storageId);
+    await deleteStoredBlob(ctx, file.storageId);
   }
   const versions = await ctx.db
     .query("fileVersions")
@@ -121,7 +122,7 @@ export const deleteProjectFilesBatch = async (
     });
   for (const file of page) {
     if (file.storageId) {
-      await ctx.storage.delete(file.storageId);
+      await deleteStoredBlob(ctx, file.storageId);
     }
     await ctx.db.delete(file._id);
   }
@@ -158,3 +159,12 @@ export const compareEntries = (a: Doc<"files">, b: Doc<"files">) => {
   if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
   return a.name.localeCompare(b.name, undefined, { numeric: true });
 };
+
+/** Whether a folder has at least one child. */
+export const hasChildren = async (ctx: QueryCtx, folder: Doc<"files">) =>
+  (await ctx.db
+    .query("files")
+    .withIndex("by_project_parent", (q) =>
+      q.eq("projectId", folder.projectId).eq("parentId", folder._id),
+    )
+    .first()) !== null;

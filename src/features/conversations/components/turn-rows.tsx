@@ -101,6 +101,18 @@ export const useThinkingTime = (live: boolean) => {
   return duration;
 };
 
+/** Reasoning shorter than this reads as plain "Thought". */
+const MIN_THOUGHT_MS = 1000;
+/** A live thought shows only its latest characters. */
+const LIVE_REASONING_CHARS = 400;
+
+const reasoningLabel = (live: boolean, duration: number | null) => {
+  if (live) return "Thinking";
+  return duration !== null && duration >= MIN_THOUGHT_MS
+    ? `Thought for ${formatDuration(duration)}`
+    : "Thought";
+};
+
 /**
  * The model's reasoning as one muted line: "Thinking" (shimmering, with a
  * two-line preview of the newest text) while it streams, then "Thought for
@@ -117,11 +129,7 @@ export const ReasoningRow = ({
   duration: number | null;
 }) => {
   const [expanded, setExpanded] = useState(false);
-  const label = live
-    ? "Thinking"
-    : duration !== null && duration >= 1000
-      ? `Thought for ${formatDuration(duration)}`
-      : "Thought";
+  const label = reasoningLabel(live, duration);
   return (
     <GutterRow icon={<BrainIcon />}>
       <section aria-label="Reasoning" className="flex min-w-0 flex-col">
@@ -149,7 +157,7 @@ export const ReasoningRow = ({
               !expanded && "line-clamp-2",
             )}
           >
-            {expanded ? text.trim() : text.trim().slice(-400)}
+            {expanded ? text.trim() : text.trim().slice(-LIVE_REASONING_CHARS)}
           </p>
         )}
       </section>

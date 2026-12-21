@@ -10,7 +10,7 @@ import {
   ArrowDownIcon,
   XIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useCallback, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -38,29 +38,35 @@ import { api } from "../../../../convex/_generated/api";
  * projects (until they dismiss it), or whenever they reopened it from the
  * account menu. Undefined while loading, so nothing flashes in.
  */
+const NOOP = () => {};
+
 export const useGettingStarted = (projectCount: number | undefined) => {
   const settings = useQuery(api.settings.get);
   const update = useMutation(api.settings.update);
+  const dismiss = useCallback(
+    () =>
+      void update({ onboarding: "dismissed" }).catch(() =>
+        toast.error("Couldn't save that. Try again."),
+      ),
+    [update],
+  );
   if (settings === undefined || projectCount === undefined) {
-    return { visible: undefined, dismiss: () => {} };
+    return { visible: undefined, dismiss: NOOP };
   }
   const visible =
     settings.onboarding === "open" ||
     (settings.onboarding === null && projectCount === 0);
-  return {
-    visible,
-    dismiss: () =>
-      void update({ onboarding: "dismissed" }).catch(() =>
-        toast.error("Couldn't save that. Try again."),
-      ),
-  };
+  return { visible, dismiss };
 };
 
 /** Reopens Getting started on the dashboard (account menu). */
 export const useReopenGettingStarted = () => {
   const update = useMutation(api.settings.update);
-  return () => update({ onboarding: "open" });
+  return useCallback(() => update({ onboarding: "open" }), [update]);
 };
+
+/** Saving a choice can fail (offline, signed out); say so instead of dropping it. */
+const saveFailed = () => toast.error("Couldn't save that. Try again.");
 
 const Step = ({
   index,
@@ -142,21 +148,46 @@ const LAYOUTS: {
 
 const LayoutChoice = () => {
   const { preferredLayout, setPreferredLayout } = usePreferredLayout();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const choose = (value: WorkspaceLayout) =>
+    void setPreferredLayout(value).catch(saveFailed);
+
+  // A radio group is one tab stop; arrows move the choice and the focus.
+  const onKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let step = 0;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") step = 1;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") step = -1;
+    if (!step) return;
+    event.preventDefault();
+    const next = (index + step + LAYOUTS.length) % LAYOUTS.length;
+    refs.current[next]?.focus();
+    choose(LAYOUTS[next].value);
+  };
+
   return (
     <div
       role="radiogroup"
       aria-label="Default layout"
       className="bg-background flex h-8 items-center rounded-md border p-0.5 pointer-coarse:h-11"
     >
-      {LAYOUTS.map((option) => {
+      {LAYOUTS.map((option, index) => {
         const selected = preferredLayout === option.value;
         return (
           <button
             key={option.value}
+            ref={(element) => {
+              refs.current[index] = element;
+            }}
             type="button"
             role="radio"
             aria-checked={selected}
-            onClick={() => void setPreferredLayout(option.value)}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => choose(option.value)}
+            onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
               "focus-visible:outline-ring flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:px-3.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
               selected
@@ -171,6 +202,16 @@ const LayoutChoice = () => {
       })}
     </div>
   );
+};
+
+/** The card unmounts on dismiss; park focus on the page instead of <body>. */
+const dismissKeepingFocus = (onDismiss: () => void) => () => {
+  const page = document.querySelector<HTMLElement>("main");
+  onDismiss();
+  if (page) {
+    page.tabIndex = -1;
+    page.focus({ preventScroll: true });
+  }
 };
 
 interface GettingStartedProps {
@@ -203,6 +244,7 @@ export const GettingStarted = ({
   );
   const layoutSaved = settings?.preferredLayoutSaved ?? false;
   const started = projectCount > 0;
+  const dismiss = dismissKeepingFocus(onDismiss);
 
   if (modelReady && layoutSaved && started) {
     return (
@@ -221,7 +263,7 @@ export const GettingStarted = ({
           type="button"
           variant="ghost"
           size="sm"
-          onClick={onDismiss}
+          onClick={dismiss}
           className="text-muted-foreground hover:text-foreground ml-auto h-7 px-2 text-xs pointer-coarse:h-10"
         >
           Dismiss
@@ -251,7 +293,7 @@ export const GettingStarted = ({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={onDismiss}
+              onClick={dismiss}
               className="text-muted-foreground hover:text-foreground ml-auto h-7 gap-1 px-2 text-xs pointer-coarse:h-10"
             >
               Skip
@@ -274,7 +316,7 @@ export const GettingStarted = ({
             <ModelPicker
               purpose="chat"
               value={chatModel}
-              onChange={(ref) => void setChatModel(ref)}
+              onChange={(ref) => void setChatModel(ref).catch(saveFailed)}
               plain
             />
           </div>

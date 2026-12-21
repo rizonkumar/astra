@@ -9,6 +9,11 @@ const isClerkConfigured = Boolean(
  * Clerk throws without keys, so a fresh clone with no env would 500 on every
  * page. Without keys we pass requests through and the app shows its setup
  * screen instead.
+ *
+ * Invariant: this middleware only attaches the session, it does not call
+ * `auth.protect()`. Every route handler must therefore authenticate itself
+ * (`requireUserId()` via `handleRoute`); the only unauthenticated API routes
+ * are `/api/inngest` (signature-verified) and the dev-only `/api/dev-auth/token`.
  */
 export default isClerkConfigured
   ? clerkMiddleware()

@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { IconButton } from "./workspace/icon-button";
 import { MainViewSwitch } from "./workspace/main-view-switch";
+import { handleTablistKeyDown } from "@/lib/tablist";
 import { useIsDesktop } from "./workspace/use-is-desktop";
 import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
 import {
@@ -109,16 +110,20 @@ const CommandRunner = ({ projectId }: { projectId: Id<"projects"> }) => {
 /** Keeps a pane mounted (editor state, running preview) while it is hidden. */
 const Layer = ({
   id,
+  labelledBy,
   active,
   children,
 }: {
   id?: string;
+  /** The tab that controls this pane. */
+  labelledBy?: string;
   active: boolean;
   children: ReactNode;
 }) => (
   <div
     id={id}
     role={id ? "tabpanel" : undefined}
+    aria-labelledby={labelledBy}
     inert={!active}
     className={cn("absolute inset-0", !active && "invisible")}
   >
@@ -299,7 +304,11 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     visible={!(showPanel && panelMaximized && !zen)}
                   >
                     <div className="@container/main relative size-full">
-                      <Layer id="workspace-code" active={mainView === "code"}>
+                      <Layer
+                        id="workspace-code"
+                        labelledBy="workspace-tab-code"
+                        active={mainView === "code"}
+                      >
                         <EditorPane
                           projectId={projectId}
                           trailing={<WorkspaceControls />}
@@ -307,6 +316,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                       </Layer>
                       <Layer
                         id="workspace-preview"
+                        labelledBy="workspace-tab-preview"
                         active={mainView === "preview"}
                       >
                         <DeferredPreview
@@ -323,7 +333,9 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     minSize={120}
                     preferredSize={panelSize}
                   >
-                    {showPanel && <BottomPanel projectId={projectId} />}
+                    {showPanel && (
+                      <BottomPanel key={projectId} projectId={projectId} />
+                    )}
                   </Allotment.Pane>
                 </Allotment>
               </div>
@@ -379,7 +391,11 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
   return (
     <div className="flex size-full flex-col">
       <div className="relative min-h-0 flex-1">
-        <Layer id="mobile-files" active={mobilePane === "files"}>
+        <Layer
+          id="mobile-files"
+          labelledBy="mobile-tab-files"
+          active={mobilePane === "files"}
+        >
           <div className="flex size-full flex-col">
             <div className="min-h-0 flex-1">
               <WorkbenchSidebar projectId={projectId} isDesktop={false} />
@@ -411,10 +427,18 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
             </div>
           </div>
         </Layer>
-        <Layer id="mobile-code" active={mobilePane === "code"}>
+        <Layer
+          id="mobile-code"
+          labelledBy="mobile-tab-code"
+          active={mobilePane === "code"}
+        >
           <EditorPane projectId={projectId} />
         </Layer>
-        <Layer id="mobile-preview" active={mobilePane === "preview"}>
+        <Layer
+          id="mobile-preview"
+          labelledBy="mobile-tab-preview"
+          active={mobilePane === "preview"}
+        >
           <div className="flex size-full flex-col">
             <div className="min-h-0 flex-1">
               <DeferredPreview
@@ -429,13 +453,17 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
                   panelMaximized ? "h-full" : "h-[45%]",
                 )}
               >
-                <BottomPanel projectId={projectId} />
+                <BottomPanel key={projectId} projectId={projectId} />
               </div>
             )}
           </div>
         </Layer>
         {aiFeatures && (
-          <Layer id="mobile-agent" active={mobilePane === "agent"}>
+          <Layer
+            id="mobile-agent"
+            labelledBy="mobile-tab-agent"
+            active={mobilePane === "agent"}
+          >
             <ConversationSidebar projectId={projectId} />
           </Layer>
         )}
@@ -443,6 +471,7 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
       <nav
         role="tablist"
         aria-label="Workspace panes"
+        onKeyDown={handleTablistKeyDown}
         className={cn(
           "bg-sidebar grid h-12 shrink-0 gap-1 border-t p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]",
           aiFeatures ? "grid-cols-4" : "grid-cols-3",
@@ -454,9 +483,11 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
             <button
               key={value}
               type="button"
+              id={`mobile-tab-${value}`}
               role="tab"
               aria-selected={isActive}
               aria-controls={`mobile-${value}`}
+              tabIndex={isActive ? 0 : -1}
               onClick={() => setMobilePane(value)}
               className={cn(
                 "text-muted-foreground flex h-10 flex-col items-center justify-center gap-0.5 rounded-sm text-[11px] font-medium outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",

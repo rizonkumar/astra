@@ -37,14 +37,14 @@ import {
   type BranchFile,
 } from "./lib/branches";
 import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
-import { normalizePath, resolvePath } from "./lib/paths";
+import { createPathResolver, fileIdAtPath, normalizePath } from "./lib/paths";
+import {
+  ALREADY_REVIEWED,
+  capped,
+  MAX_REVIEW_CHARS,
+  MAX_STATS_CHARS,
+} from "./lib/reviewLimits";
 import { branchPullRequest } from "./schema";
-
-/** Each side of a diff is capped so a huge file can't blow the query limits. */
-const MAX_DIFF_CHARS = 200_000;
-/** Line counts and hunks only for files small enough to diff cheaply. */
-const MAX_STATS_CHARS = 60_000;
-const MAX_REVIEW_CHARS = 400_000;
 
 const getOwnedBranch = async (ctx: QueryCtx, branchId: Id<"branches">) => {
   const branch = await ctx.db.get(branchId);
@@ -81,13 +81,6 @@ const assertIdle = async (ctx: QueryCtx, branch: Doc<"branches">) => {
     );
   }
 };
-
-const capped = (text: string | undefined) =>
-  text === undefined
-    ? { text: undefined, truncated: false }
-    : text.length > MAX_DIFF_CHARS
-      ? { text: text.slice(0, MAX_DIFF_CHARS), truncated: true }
-      : { text, truncated: false };
 
 /** The row's sides for review: base (main when touched) → agent → now. */
 const sidesOf = (row: BranchFile) => ({
@@ -155,11 +148,16 @@ export const runChanges = query({
       string,
       { path: string; kind: "added" | "modified" | "deleted" }[]
     > = {};
+    // The same path is often touched by several runs: look each one up once.
+    const kinds = new Map<string, ReturnType<typeof changeKindOf>>();
+    for (const path of new Set(Object.values(byRun).flat())) {
+      const row = await getEntry(ctx, branch._id, path);
+      kinds.set(path, row ? changeKindOf(row) : null);
+    }
     for (const [messageId, paths] of Object.entries(byRun)) {
       const files = [];
       for (const path of paths) {
-        const row = await getEntry(ctx, branch._id, path);
-        const kind = row ? changeKindOf(row) : null;
+        const kind = kinds.get(path);
         if (kind) files.push({ path, kind });
       }
       if (files.length > 0) result[messageId] = files;
@@ -183,10 +181,12 @@ export const listOpen = query({
     await verifyProjectAccess(ctx, args.projectId);
     const branches = await ctx.db
       .query("branches")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+      .withIndex("by_project_status", (q) =>
+        q.eq("projectId", args.projectId).eq("status", "open"),
+      )
       .order("desc")
       .take(50);
-    return branches.filter((branch) => branch.status === "open").map(summary);
+    return branches.map(summary);
   },
 });
 
@@ -328,17 +328,8 @@ export const fileAtPath = query({
   },
 });
 
-const pathOf = async (ctx: QueryCtx, file: Doc<"files">) => {
-  const names = [file.name];
-  let parentId = file.parentId;
-  while (parentId) {
-    const parent = await ctx.db.get(parentId);
-    if (!parent) break;
-    names.unshift(parent.name);
-    parentId = parent.parentId;
-  }
-  return names.join("/");
-};
+const pathOf = (ctx: QueryCtx, file: Doc<"files">) =>
+  createPathResolver(ctx)(file);
 
 /* ─────────────────────────────── Mutations ─────────────────────────────── */
 
@@ -348,8 +339,6 @@ const hunkArgs = {
   hunkId: v.number(),
 };
 
-const REVIEWED = "This change has already been reviewed.";
-
 const getReviewable = async (
   ctx: QueryCtx,
   args: { branchId: Id<"branches">; path: string },
@@ -357,7 +346,7 @@ const getReviewable = async (
   const branch = await requireOpen(ctx, args.branchId);
   await assertIdle(ctx, branch);
   const row = await getEntry(ctx, branch._id, normalizePath(args.path));
-  if (!row) throw new ConvexError(REVIEWED);
+  if (!row) throw new ConvexError(ALREADY_REVIEWED);
   const hunks = hunksOf(row);
   if (!hunks) {
     throw new ConvexError(
@@ -373,7 +362,7 @@ export const keepHunk = mutation({
   handler: async (ctx, args) => {
     const { row, hunks } = await getReviewable(ctx, args);
     const hunk = hunks.find((h) => h.id === args.hunkId);
-    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(ALREADY_REVIEWED);
     await ctx.db.patch(row._id, {
       keptIds: [...(row.keptIds ?? []), hunk.id],
       updatedAt: Date.now(),
@@ -387,7 +376,7 @@ export const undoHunk = mutation({
   handler: async (ctx, args) => {
     const { branch, row, hunks } = await getReviewable(ctx, args);
     const hunk = hunks.find((h) => h.id === args.hunkId);
-    if (!hunk || !isOpen(hunk)) throw new ConvexError(REVIEWED);
+    if (!hunk || !isOpen(hunk)) throw new ConvexError(ALREADY_REVIEWED);
     if (hunk.state === "edited") throw new ConvexError(EDITED_MESSAGE);
     const content = undoInText(row.content ?? "", hunk);
     if (content === null) throw new ConvexError(EDITED_MESSAGE);
@@ -543,12 +532,7 @@ export const mainFileId = query({
   args: { projectId: v.id("projects"), path: v.string() },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.projectId);
-    const file = await resolvePath(
-      ctx,
-      args.projectId,
-      normalizePath(args.path),
-    );
-    return file?.type === "file" ? file._id : null;
+    return await fileIdAtPath(ctx, args.projectId, args.path);
   },
 });
 

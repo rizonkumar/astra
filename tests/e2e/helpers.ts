@@ -63,7 +63,11 @@ export const test = base.extend<{ backend: Backend }>({
 
     const created = new Set<string>();
     const names = new Set<string>();
-    const startedAt = Date.now();
+    // Projects that already exist, by id. Comparing creation times with this
+    // machine's clock would trip over clock skew against the backend.
+    const existing = new Set(
+      (await client.query(api.projects.get, {})).map((project) => project._id),
+    );
     await provide({
       client,
       seedProject: async (template, label = template) => {
@@ -81,7 +85,7 @@ export const test = base.extend<{ backend: Backend }>({
     if (names.size > 0) {
       const projects = await client.query(api.projects.get, {});
       for (const project of projects) {
-        if (names.has(project.name) && project._creationTime >= startedAt) {
+        if (names.has(project.name) && !existing.has(project._id)) {
           created.add(project._id);
         }
       }

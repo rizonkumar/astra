@@ -4,8 +4,10 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { deleteTree } from "./files";
+import { deleteTree, hasChildren } from "./files";
 import {
+  binaryNotChangeable,
+  binaryNotMovable,
   collectTree,
   ensureFolder,
   fail,
@@ -110,7 +112,7 @@ export const snapshotPath = async (
 ) => {
   const file = await resolvePath(ctx, message.projectId, path);
   if (file?.storageId) {
-    fail(`"${path}" is a binary file; the agent can't change it.`);
+    fail(binaryNotChangeable(path));
   }
   await recordPath(ctx, message, path, file, kind);
 };
@@ -118,9 +120,7 @@ export const snapshotPath = async (
 const assertNoBinaries = (entries: { file: FileDoc; path: string }[]) => {
   const binary = entries.find((entry) => entry.file.storageId);
   if (binary) {
-    fail(
-      `"${binary.path}" is a binary file; the agent can't delete or move it. Ask the user to do it in the file tree.`,
-    );
+    fail(binaryNotMovable(binary.path));
   }
 };
 
@@ -154,14 +154,6 @@ export const snapshotRename = async (
     await recordPath(ctx, message, movedTo, null, entry.file.type);
   }
 };
-
-const hasChildren = async (ctx: QueryCtx, folder: FileDoc) =>
-  (await ctx.db
-    .query("files")
-    .withIndex("by_project_parent", (q) =>
-      q.eq("projectId", folder.projectId).eq("parentId", folder._id),
-    )
-    .first()) !== null;
 
 /** Removes what the run created at a path that did not exist before. */
 const removeCreated = async (

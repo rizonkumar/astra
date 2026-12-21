@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import {
-  getOctokit,
   requireConnectedProject,
-  resolveReadAccess,
   withGithub,
 } from "@/features/source-control/server/github";
 import { readBlob, toFileData } from "@/features/source-control/server/repo";
@@ -12,6 +10,8 @@ import {
   pathsSchema,
   projectIdSchema,
 } from "@/features/source-control/server/request";
+import { requireReadOctokit } from "@/lib/api/github";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -21,6 +21,8 @@ import {
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
+
+const limit = createRateLimiter(RATE_LIMITS.write);
 
 const bodySchema = z.object({
   projectId: projectIdSchema,
@@ -35,6 +37,7 @@ const RESTORES_PER_CALL = 20;
  */
 export const POST = handleRoute("git/discard", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const { projectId, paths } = await parseBody(request, bodySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   if (git.sync?.state === "running") {
@@ -42,11 +45,11 @@ export const POST = handleRoute("git/discard", async (request: Request) => {
   }
   const internalKey = getInternalKey();
   const target = { owner: git.owner, repo: git.repo };
-  const octokit = await getOctokit(
+  const { octokit } = await requireReadOctokit(
     userId,
-    await resolveReadAccess(userId, target),
+    target,
+    "Connect GitHub to discard changes.",
   );
-  if (!octokit) throw new HttpError(400, "Connect GitHub to discard changes.");
 
   const context = await convex.action(api.git.getSyncContext, {
     internalKey,

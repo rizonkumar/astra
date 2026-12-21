@@ -2,10 +2,10 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import ky from "ky";
 import { SparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,13 +21,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
+import {
+  createProjectFromPrompt,
+  MAX_PROMPT_LENGTH,
+  PROMPT_EXAMPLES,
+} from "../lib/prompt-project";
 import { getApiErrorMessage } from "../utils/api-error";
-
-const EXAMPLES = [
-  "A pomodoro timer with Tailwind and a settings panel",
-  "A markdown notes app that saves to localStorage",
-  "A landing page for a coffee roaster with a menu section",
-];
 
 interface NewProjectDialogProps {
   open: boolean;
@@ -40,6 +39,7 @@ export const NewProjectDialog = ({
   onOpenChange,
 }: NewProjectDialogProps) => {
   const router = useRouter();
+  const projectHref = useProjectHref();
   const modifier = useModifierKey();
   const fieldId = useId();
   const [prompt, setPrompt] = useState("");
@@ -59,16 +59,11 @@ export const NewProjectDialog = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const { projectId } = await ky
-        .post("/api/projects/create-with-prompt", {
-          json: { prompt: trimmed },
-          timeout: 60_000,
-        })
-        .json<{ projectId: string }>();
+      const { projectId } = await createProjectFromPrompt(trimmed);
       toast.success("Project created. The agent is building it now.");
       setPrompt("");
       onOpenChange(false);
-      router.push(`/projects/${projectId}`);
+      router.push(projectHref(projectId));
     } catch (err) {
       setError(
         getApiErrorMessage(err, "Couldn't create the project. Try again."),
@@ -113,7 +108,7 @@ export const NewProjectDialog = ({
               }}
               placeholder="A kanban board with drag and drop…"
               className="max-h-64 min-h-28 resize-none"
-              maxLength={4000}
+              maxLength={MAX_PROMPT_LENGTH}
             />
             {error ? (
               <p id={`${fieldId}-error`} className="text-destructive text-xs">
@@ -124,7 +119,7 @@ export const NewProjectDialog = ({
           <div className="flex flex-col gap-1.5">
             <span className="label-micro">Try</span>
             <div className="flex flex-wrap gap-1.5">
-              {EXAMPLES.map((example) => (
+              {PROMPT_EXAMPLES.map((example) => (
                 <button
                   key={example}
                   type="button"

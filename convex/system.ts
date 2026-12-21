@@ -46,6 +46,7 @@ import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { getUpload } from "./lib/uploads";
 import {
+  createPathResolver,
   ensureFolder,
   fail,
   normalizePath,
@@ -226,13 +227,16 @@ const getProcessingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
  * Replies still running in one thread. Threads run independently: a new
  * message only replaces its own thread's run, never another thread's.
  */
-const getProcessingInConversation = async (
+const getProcessingInConversation = (
   ctx: QueryCtx,
-  conversation: Pick<Doc<"conversations">, "_id" | "projectId">,
+  conversation: Pick<Doc<"conversations">, "_id">,
 ) =>
-  (await getProcessingInProject(ctx, conversation.projectId)).filter(
-    (message) => message.conversationId === conversation._id,
-  );
+  ctx.db
+    .query("messages")
+    .withIndex("by_conversation_status", (q) =>
+      q.eq("conversationId", conversation._id).eq("status", "processing"),
+    )
+    .collect();
 
 /** Message plus the owner of its project, for ownership checks. */
 export const getMessage = query({
@@ -295,7 +299,7 @@ const verifyAttachments = async (
 
 /**
  * Starts a new user → assistant exchange. Any reply still running in the
- * project is cancelled first; its ids are returned so the caller can stop the
+ * same thread is cancelled first (other threads keep running); its ids are returned so the caller can stop the
  * matching background runs.
  */
 export const startExchange = mutation({
@@ -427,6 +431,9 @@ export const resetMessageForRetry = mutation({
       reasoning: undefined,
       questions: undefined,
       proposal: undefined,
+      notice: undefined,
+      contextTokens: undefined,
+      contextLimit: undefined,
       startedAt: Date.now(),
       completedAt: undefined,
       lastActivityAt: undefined,
@@ -563,12 +570,13 @@ export const finishMessage = mutation({
     const message = await getRunningMessage(ctx, args);
     if (!message) return false;
 
+    const now = Date.now();
     await ctx.db.patch(args.messageId, {
       status: args.status,
       error: args.error,
       errorCode: args.status === "failed" ? args.errorCode : undefined,
       notice: args.status === "completed" ? args.notice : undefined,
-      completedAt: Date.now(),
+      completedAt: now,
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
     });
@@ -577,7 +585,7 @@ export const finishMessage = mutation({
       if (project) {
         await recordRunUsage(ctx, {
           ownerId: project.ownerId,
-          at: Date.now(),
+          at: now,
           projectId: message.projectId,
           conversationId: message.conversationId,
           messageId: message._id,
@@ -734,12 +742,10 @@ export const cancelProcessingMessages = mutation({
 
 /* ────────────────────────────────── Files ───────────────────────────────── */
 
-const errorMessage = (error: unknown) =>
-  error instanceof ConvexError
-    ? String(error.data)
-    : error instanceof Error
-      ? error.message
-      : "Unknown error";
+const errorMessage = (error: unknown) => {
+  if (error instanceof ConvexError) return String(error.data);
+  return error instanceof Error ? error.message : "Unknown error";
+};
 
 const run = v.optional(
   v.object({ messageId: v.id("messages"), runId: v.string() }),
@@ -837,17 +843,8 @@ const writeNewBranchFile = async (
 };
 
 /** "src/app/page.tsx" for a file, by walking its parents. */
-const pathOf = async (ctx: QueryCtx, file: Doc<"files">) => {
-  const names = [file.name];
-  let parentId = file.parentId;
-  while (parentId) {
-    const parent = await ctx.db.get(parentId);
-    if (!parent) break;
-    names.unshift(parent.name);
-    parentId = parent.parentId;
-  }
-  return names.join("/");
-};
+const pathOf = (ctx: QueryCtx, file: Doc<"files">) =>
+  createPathResolver(ctx)(file);
 
 /**
  * One page of the project's files and folders as metadata (no content), for
@@ -1092,6 +1089,25 @@ export const createFiles = mutation({
   },
 });
 
+/** Applies find/replace edits in order; each `find` must match exactly once. */
+const applyEdits = (
+  text: string,
+  edits: { find: string; replace: string }[],
+  path: string,
+) => {
+  let content = text;
+  for (const [index, edit] of edits.entries()) {
+    const matches = edit.find ? content.split(edit.find).length - 1 : 0;
+    if (matches !== 1) {
+      fail(
+        `Edit ${index + 1}: "find" text matched ${matches} times in "${path}" (it must match exactly once). Re-read the file and include more surrounding lines.`,
+      );
+    }
+    content = content.replace(edit.find, () => edit.replace);
+  }
+  return content;
+};
+
 /**
  * Replaces a file's content, or applies exact find/replace edits. Each `find`
  * must match exactly once so edits are never applied to the wrong place.
@@ -1129,16 +1145,11 @@ export const updateFile = mutation({
     let content = args.content;
     if (content === undefined) {
       if (!args.edits?.length) fail("Provide either content or edits");
-      content = (node ? node.content : file?.content) ?? "";
-      for (const [index, edit] of (args.edits ?? []).entries()) {
-        const matches = edit.find ? content.split(edit.find).length - 1 : 0;
-        if (matches !== 1) {
-          fail(
-            `Edit ${index + 1}: "find" text matched ${matches} times in "${path}" (it must match exactly once). Re-read the file and include more surrounding lines.`,
-          );
-        }
-        content = content.replace(edit.find, () => edit.replace);
-      }
+      content = applyEdits(
+        (node ? node.content : file?.content) ?? "",
+        args.edits ?? [],
+        path,
+      );
     }
 
     if (branch) {

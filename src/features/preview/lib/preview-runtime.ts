@@ -92,16 +92,92 @@ const INITIAL_STATE: PreviewState = {
   issue: null,
 };
 
-const unquote = (token: string) => token.replace(/^(["'])(.*)\1$/, "$2");
+/** Unquoted characters that need a real shell (pipes, redirects, `$VAR`, …). */
+const SHELL_META = new Set(["|", ";", "<", ">", "(", ")", "$", "`", "&"]);
+/** Characters a backslash escapes inside double quotes. */
+const DOUBLE_QUOTE_ESCAPABLE = new Set(['"', "\\", "$", "`"]);
+/** Characters a shell still expands inside double quotes. */
+const DOUBLE_QUOTE_EXPANDS = new Set(["$", "`"]);
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-/** Splits `a && b "c d"` into argv lists: `[["a"], ["b", "c d"]]`. */
+/** Splits on `&&` outside quotes and tokenizes each part like a shell. */
+const tokenize = (command: string) => {
+  const segments: { argv: string[]; text: string; needsShell: boolean }[] = [];
+  let argv: string[] = [];
+  let token = "";
+  let inToken = false;
+  let quote: '"' | "'" | null = null;
+  let needsShell = false;
+  let start = 0;
+
+  const endToken = () => {
+    if (inToken) argv.push(token);
+    token = "";
+    inToken = false;
+  };
+  const endSegment = (end: number) => {
+    endToken();
+    if (argv.length > 0) {
+      segments.push({
+        argv,
+        text: command.slice(start, end).trim(),
+        needsShell: needsShell || ENV_ASSIGNMENT.test(argv[0]),
+      });
+    }
+    argv = [];
+    needsShell = false;
+  };
+
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index];
+    if (quote) {
+      if (char === quote) quote = null;
+      else if (
+        char === "\\" &&
+        quote === '"' &&
+        DOUBLE_QUOTE_ESCAPABLE.has(command[index + 1])
+      ) {
+        token += command[++index];
+      } else {
+        if (quote === '"' && DOUBLE_QUOTE_EXPANDS.has(char)) needsShell = true;
+        token += char;
+      }
+      continue;
+    }
+    if (char === "&" && command[index + 1] === "&") {
+      endSegment(index);
+      index++;
+      start = index + 1;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      inToken = true;
+    } else if (char === "\\" && index + 1 < command.length) {
+      token += command[++index];
+      inToken = true;
+    } else if (/\s/.test(char)) {
+      endToken();
+    } else {
+      if (SHELL_META.has(char)) needsShell = true;
+      token += char;
+      inToken = true;
+    }
+  }
+  // An unclosed quote is a shell syntax error; let the shell report it.
+  if (quote) needsShell = true;
+  endSegment(command.length);
+  return segments;
+};
+
+/**
+ * Splits `a && b "c d"` into argv lists: `[["a"], ["b", "c d"]]`. `&&` inside
+ * quotes stays part of its argument, and quotes honour backslash escapes. A
+ * part that needs a shell (a pipe, `;`, `||`, a redirect, `$VAR` or a leading
+ * `VAR=value`) becomes `["jsh", "-c", part]` so the shell interprets it.
+ */
 export const parseCommand = (command: string) =>
-  command
-    .split("&&")
-    .map((segment) =>
-      (segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote),
-    )
-    .filter((argv) => argv.length > 0);
+  tokenize(command).map(({ argv, text, needsShell }) =>
+    needsShell ? ["jsh", "-c", text] : argv,
+  );
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -223,9 +299,10 @@ export class PreviewRuntime implements TerminalSource {
    * `onOutput` receives the plain-text tail as it grows. Never rejects.
    */
   runCommand = (command: string, onOutput?: (output: string) => void) => {
-    const result = this.commandQueue.then(() =>
-      this.executeCommand(command, onOutput),
-    );
+    // A rejected earlier command must not stop the ones queued after it.
+    const result = this.commandQueue
+      .catch(() => undefined)
+      .then(() => this.executeCommand(command, onOutput));
     this.commandQueue = result;
     return result;
   };
@@ -234,8 +311,15 @@ export class PreviewRuntime implements TerminalSource {
   reset = () => {
     this.run++;
     this.wantsDevServer = false;
-    this.processes.forEach((process) => process.kill());
+    for (const process of this.processes) {
+      try {
+        process.kill();
+      } catch {
+        // Already exited.
+      }
+    }
     this.processes = [];
+    this.lastCommand = null;
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
     this.unsubscribers = [];
     this.container = null;
@@ -291,8 +375,11 @@ export class PreviewRuntime implements TerminalSource {
 
       this.unsubscribers.push(
         container.on("server-ready", (_port, url) => {
-          if (isCurrent())
+          // The first server owns the preview; later ones (another port, a
+          // tool the dev server started) don't replace it until it closes.
+          if (isCurrent() && !this.state.previewUrl) {
             this.setState({ status: "running", previewUrl: url });
+          }
         }),
         container.on("port", (_port, type, url) => {
           if (
@@ -389,7 +476,13 @@ export class PreviewRuntime implements TerminalSource {
     this.lastCommand = [command, ...args].join(" ");
     this.writeOutput(`\n$ ${this.lastCommand}\n`);
     const process = await container.spawn(command, args);
-    this.processes.push(process);
+    // A reset while spawning was in flight already killed everything it knew
+    // about; this process is new, so stop it here.
+    if (run !== this.run) {
+      this.killQuietly(process);
+      return process;
+    }
+    this.trackProcess(process);
     process.output
       .pipeTo(
         new WritableStream({
@@ -402,31 +495,59 @@ export class PreviewRuntime implements TerminalSource {
     return process;
   }
 
+  private killQuietly(process: WebContainerProcess) {
+    try {
+      process.kill();
+    } catch {
+      // Already exited.
+    }
+  }
+
+  /** Keeps `process` killable on reset, and forgets it once it exits. */
+  private trackProcess(process: WebContainerProcess) {
+    this.processes.push(process);
+    void process.exit
+      .catch(() => undefined)
+      .then(() => {
+        this.processes = this.processes.filter((p) => p !== process);
+      });
+  }
+
   private async executeCommand(
     command: string,
     onOutput?: (output: string) => void,
   ): Promise<CommandResult> {
-    // Run against the latest files, not a half-applied sync.
-    await this.syncQueue;
-    const container = this.container;
-    if (!container || !this.state.canRunCommands) {
-      return {
-        exitCode: EXIT_NOT_RUNNABLE,
-        output: "The browser container is not running.",
-      };
-    }
-
     const run = this.run;
     let raw = "";
     let timedOut = false;
+    let started = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const plain = () => tailOutput(toPlainText(raw));
 
-    this.setState({ agentCommand: command });
-    this.writeOutput(`\n\u001b[2m[agent]\u001b[22m $ ${command}\n`);
     try {
+      // Run against the latest files, not a half-applied sync.
+      await this.syncQueue;
+      const container = this.container;
+      if (!container || !this.state.canRunCommands) {
+        return {
+          exitCode: EXIT_NOT_RUNNABLE,
+          output: "The browser container is not running.",
+        };
+      }
+
+      started = true;
+      this.setState({ agentCommand: command });
+      this.writeOutput(`\n\u001b[2m[agent]\u001b[22m $ ${command}\n`);
       const process = await container.spawn("jsh", ["-c", command]);
-      this.processes.push(process);
-      const timer = setTimeout(() => {
+      if (run !== this.run) {
+        this.killQuietly(process);
+        return {
+          exitCode: EXIT_NOT_RUNNABLE,
+          output: "The browser container was reset.",
+        };
+      }
+      this.trackProcess(process);
+      timer = setTimeout(() => {
         timedOut = true;
         process.kill();
       }, COMMAND_TIMEOUT_MS);
@@ -445,8 +566,6 @@ export class PreviewRuntime implements TerminalSource {
         .catch(() => undefined);
 
       const exitCode = await process.exit;
-      clearTimeout(timer);
-      this.processes = this.processes.filter((p) => p !== process);
 
       if (timedOut) {
         const notice = `Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes.`;
@@ -457,37 +576,45 @@ export class PreviewRuntime implements TerminalSource {
     } catch (error) {
       return { exitCode: EXIT_NOT_RUNNABLE, output: errorMessage(error) };
     } finally {
-      if (run === this.run) this.setState({ agentCommand: null });
+      clearTimeout(timer);
+      if (started && run === this.run) this.setState({ agentCommand: null });
     }
   }
 
   private async applyDiff(container: WebContainer, files: Doc<"files">[]) {
     if (container !== this.container) return;
     const next = snapshotFiles(files);
+    // Recorded as it goes, so a failure half way leaves `mounted` matching
+    // what is really in the container.
+    const mounted = new Map(this.mounted);
 
-    for (const [id, entry] of this.mounted) {
-      if (next.get(id)?.path !== entry.path) {
-        await container.fs.rm(entry.path, { recursive: true, force: true });
+    try {
+      for (const [id, entry] of this.mounted) {
+        if (next.get(id)?.path !== entry.path) {
+          await container.fs.rm(entry.path, { recursive: true, force: true });
+          mounted.delete(id);
+        }
       }
+
+      for (const [id, entry] of next) {
+        const previous = mounted.get(id);
+        if (
+          previous?.path === entry.path &&
+          previous.updatedAt === entry.updatedAt
+        ) {
+          continue;
+        }
+        if (entry.type === "folder") {
+          await container.fs.mkdir(entry.path, { recursive: true });
+        } else if (entry.content !== undefined) {
+          const parent = parentPath(entry.path);
+          if (parent) await container.fs.mkdir(parent, { recursive: true });
+          await container.fs.writeFile(entry.path, entry.content);
+        }
+        mounted.set(id, entry);
+      }
+    } finally {
+      if (container === this.container) this.mounted = mounted;
     }
-
-    for (const [id, entry] of next) {
-      const previous = this.mounted.get(id);
-      if (
-        previous?.path === entry.path &&
-        previous.updatedAt === entry.updatedAt
-      ) {
-        continue;
-      }
-      if (entry.type === "folder") {
-        await container.fs.mkdir(entry.path, { recursive: true });
-      } else if (entry.content !== undefined) {
-        const parent = parentPath(entry.path);
-        if (parent) await container.fs.mkdir(parent, { recursive: true });
-        await container.fs.writeFile(entry.path, entry.content);
-      }
-    }
-
-    this.mounted = next;
   }
 }

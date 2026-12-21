@@ -1,0 +1,233 @@
+import "server-only";
+
+import { tool } from "ai";
+import type { FunctionReturnType } from "convex/server";
+import { z } from "zod";
+
+import { convex } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import {
+  COMMAND_TIMEOUT_MS,
+  MAX_COMMANDS_PER_RUN,
+} from "../../../../convex/lib/commands";
+import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
+import {
+  describeError,
+  describeInputError,
+  keyArgs,
+  parseToolInput,
+  type AgentToolContext,
+} from "./tool-kit";
+
+/* ──────────────────────────────── runCommand ──────────────────────────────── */
+
+/**
+ * Runs in the user's browser WebContainer rather than in a step, so the agent
+ * loop drives it in three parts: `queueCommand` → wait for the browser →
+ * `describeCommandResult`.
+ */
+export const RUN_COMMAND_TOOL = "runCommand";
+
+const runCommandInput = z.object({
+  command: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .describe('Shell command, e.g. "npm install", "npm test", "npm run build"'),
+});
+
+export const runCommandTool = tool({
+  description: `Run a shell command in the project's browser container (Node.js, npm; jsh shell) and get its exit code and the tail of its output. Use it to install dependencies, build, type-check, lint and run tests. Commands must finish on their own: no dev servers (the preview already runs one) and no watch mode (use e.g. "vitest run"). Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes; at most ${MAX_COMMANDS_PER_RUN} per reply.`,
+  inputSchema: runCommandInput,
+});
+
+/** Dev servers and watchers never exit; the preview already runs the app. */
+const LONG_RUNNING_PATTERNS = [
+  /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b/,
+  /(?:^|[\s;&|])(?:vite(?!\s+build)|next\s+dev|nodemon|http-server|live-server|webpack-dev-server)(?:\s|$)/,
+  /--watch\b/,
+];
+
+export type QueuedCommand =
+  { commandId: Id<"commands">; command: string } | { output: string };
+
+const recordCommandActivity = (
+  ctx: AgentToolContext,
+  activity: { summary: string; failed?: boolean; commandId?: Id<"commands"> },
+) =>
+  convex.mutation(api.system.appendToolActivity, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    activity: {
+      tool: RUN_COMMAND_TOOL,
+      summary: activity.summary,
+      status: activity.failed ? "error" : "ok",
+      ...(activity.commandId && { commandId: activity.commandId }),
+    },
+  });
+
+/**
+ * Queues a runCommand call for the browser, or returns the model's answer
+ * right away when it can't run (bad input, dev server, no open preview, over
+ * budget). Never throws.
+ */
+export const queueCommand = async (
+  input: unknown,
+  ctx: AgentToolContext,
+): Promise<QueuedCommand> => {
+  const parsed = parseToolInput(runCommandInput, input);
+  if (!parsed.success) {
+    return {
+      output: describeInputError(RUN_COMMAND_TOOL, parsed.error),
+    };
+  }
+  const { command } = parsed.data;
+  const refuse = async (output: string) => {
+    await recordCommandActivity(ctx, {
+      summary: `Couldn't run ${command}`,
+      failed: true,
+    });
+    return { output };
+  };
+
+  if (LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))) {
+    return refuse(
+      "Error: this command keeps running (dev server or watch mode). The Preview tab already runs the dev server and reloads on file changes. Run a command that exits, e.g. a build, a type-check or tests in run mode.",
+    );
+  }
+
+  let queued: FunctionReturnType<typeof api.commands.enqueue>;
+  try {
+    queued = await convex.mutation(api.commands.enqueue, {
+      ...keyArgs(ctx),
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      command,
+    });
+  } catch (error) {
+    return refuse(`Error: ${describeError(error)}`);
+  }
+
+  if (queued.status === "no_runner") {
+    return refuse(
+      'Error: no browser is running this project. Tell the user: "Open this project in Flint (Editor or Agent layout) in a supported browser, such as Chrome, Edge or Firefox, so I can run commands." Do not retry until they reply.',
+    );
+  }
+  if (queued.status === "limit") {
+    return refuse(
+      `Error: you already ran ${MAX_COMMANDS_PER_RUN} commands in this reply. Stop running commands and summarise what is left for the user.`,
+    );
+  }
+
+  await recordCommandActivity(ctx, {
+    summary: `Ran ${command}`,
+    commandId: queued.commandId,
+  });
+  return { commandId: queued.commandId, command };
+};
+
+/* ───────────────────────────────── askUser ───────────────────────────────── */
+
+/**
+ * Pauses the run until the user answers in the chat. Like runCommand it runs
+ * outside a step: the loop shows the questions, waits for the answer event,
+ * then reports the answers back to the model.
+ */
+export const ASK_USER_TOOL = "askUser";
+
+export { ASK_USER_TIMEOUT_MS };
+
+export const askUserInput = z.object({
+  questions: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(200),
+        options: z
+          .array(z.string().trim().min(1).max(120))
+          .min(2)
+          .max(3)
+          .describe("2–3 short, distinct answers the user can pick"),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+
+export const askUserTool = tool({
+  description:
+    "Ask the user up to 3 multiple-choice questions and wait for the answers. Only use it when a decision genuinely blocks the work and you can't infer it from the project (e.g. two incompatible approaches). The user may skip a question; then use your best judgment.",
+  inputSchema: askUserInput,
+});
+
+/** Shows the questions, or returns the model's answer when the input is bad. */
+export const showQuestions = async (
+  input: unknown,
+  ctx: AgentToolContext,
+): Promise<
+  { items: z.infer<typeof askUserInput>["questions"] } | { output: string }
+> => {
+  const parsed = parseToolInput(askUserInput, input);
+  if (!parsed.success) {
+    return {
+      output: describeInputError(ASK_USER_TOOL, parsed.error),
+    };
+  }
+  const items = parsed.data.questions;
+  await convex.mutation(api.system.setQuestions, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    items,
+  });
+  await convex.mutation(api.system.appendToolActivity, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    activity: {
+      tool: ASK_USER_TOOL,
+      summary:
+        items.length === 1
+          ? `Asked ${items[0].question}`
+          : `Asked ${items.length} questions`,
+      status: "ok",
+    },
+  });
+  return { items };
+};
+
+/** The model's view of the user's answers. */
+export const describeAnswers = (
+  items: { question: string }[],
+  answers: (string | null)[] | null,
+) =>
+  answers === null
+    ? "The user did not answer in time. Continue with your best judgment and say which assumption you made."
+    : items
+        .map(
+          (item, index) =>
+            `Q: ${item.question}\nA: ${answers[index] ?? "(skipped: use your best judgment)"}`,
+        )
+        .join("\n\n");
+
+/** The model's view of a settled (or abandoned) command. */
+export const describeCommandResult = (
+  command: string,
+  result: Pick<Doc<"commands">, "status" | "exitCode" | "output">,
+) => {
+  const output = result.output?.trim()
+    ? `\nOutput (tail):\n${result.output.trim()}`
+    : "\n(no output)";
+  switch (result.status) {
+    case "completed":
+    case "failed":
+      return `$ ${command}\nExit code: ${result.exitCode ?? "unknown"}${output}`;
+    case "timed_out":
+      return `$ ${command}\nThe command did not finish in time and was abandoned. If it is a server or watcher, do not run it.${output}`;
+    default:
+      return `$ ${command}\nThe command is still ${result.status}.`;
+  }
+};

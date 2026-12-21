@@ -1,15 +1,7 @@
 "use client";
 
 import {
-  CheckIcon,
-  CopyIcon,
-  FileInputIcon,
-  ListOrderedIcon,
-  WrapTextIcon,
-} from "lucide-react";
-import {
   memo,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,10 +10,9 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-import { useCodeActions } from "./code-actions";
+import { BlockTools } from "./block-tools";
 import {
   collapseState,
   COLLAPSED_LINES,
@@ -46,9 +37,6 @@ const DIFF_LINE: Record<Exclude<DiffLineKind, null>, string> = {
   hunk: "bg-muted/60 text-muted-foreground",
   meta: "text-faint-foreground",
 };
-
-const toolClass =
-  "text-faint-foreground hover:text-foreground hover:bg-muted size-6 rounded-sm pointer-coarse:size-9";
 
 export interface CodeBlockProps {
   code: string;
@@ -122,7 +110,7 @@ export const CodeBlock = memo(
             path={path ?? null}
             incomplete={incomplete}
             wrap={wrap}
-            onWrap={() => setWrap(!wrap)}
+            onWrap={() => setWrap((current) => !current)}
             lineNumbers={lineNumbers}
             onLineNumbers={toggleLineNumbers}
           />
@@ -130,9 +118,9 @@ export const CodeBlock = memo(
         <div className="relative">
           <pre
             ref={preRef}
-            tabIndex={-1}
+            tabIndex={0}
             className={cn(
-              "overflow-x-auto overscroll-x-contain pb-2.5 font-mono outline-none",
+              "focus-visible:ring-ring overflow-x-auto overscroll-x-contain pb-2.5 font-mono outline-none focus-visible:ring-1 focus-visible:ring-inset",
               collapse.collapsed && "overflow-y-hidden",
             )}
             style={{
@@ -266,144 +254,3 @@ const renderTokens = (tokens: HighlightedLine): ReactNode =>
       text
     ),
   );
-
-/** Shown on hover and focus with a mouse, always with touch. */
-const BlockTools = ({
-  code,
-  path,
-  incomplete,
-  wrap,
-  onWrap,
-  lineNumbers,
-  onLineNumbers,
-}: {
-  code: string;
-  path: string | null;
-  incomplete: boolean;
-  wrap: boolean;
-  onWrap: () => void;
-  lineNumbers: boolean;
-  onLineNumbers: () => void;
-}) => {
-  const actions = useCodeActions();
-  const [copied, setCopied] = useState(false);
-  const [apply, setApply] = useState<"idle" | "busy" | "done">("idle");
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1500);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  useEffect(() => {
-    if (apply !== "done") return;
-    const timer = window.setTimeout(() => setApply("idle"), 2000);
-    return () => window.clearTimeout(timer);
-  }, [apply]);
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-  };
-
-  // The project path the block's path names (it may be a shorter suffix).
-  const filePath = path && actions ? actions.resolveFile(path) : undefined;
-  const busy = incomplete || actions?.streaming === true;
-  const canApply = Boolean(path && actions?.applyCode);
-
-  const runApply = async () => {
-    if (!path || !actions?.applyCode) return;
-    setApply("busy");
-    try {
-      await actions.applyCode(path, code);
-      setApply("done");
-    } catch {
-      setApply("idle");
-    }
-  };
-
-  return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-0.5 font-sans opacity-0 transition-opacity duration-(--duration-fast) group-focus-within/code:opacity-100 group-hover/code:opacity-100 pointer-coarse:opacity-100",
-        (copied || apply !== "idle") && "opacity-100",
-      )}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Line numbers"
-        title={lineNumbers ? "Hide line numbers" : "Show line numbers"}
-        aria-pressed={lineNumbers}
-        onClick={onLineNumbers}
-        className={cn(toolClass, lineNumbers && "bg-muted text-foreground")}
-      >
-        <ListOrderedIcon />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Wrap long lines"
-        title={wrap ? "Scroll long lines" : "Wrap long lines"}
-        aria-pressed={wrap}
-        onClick={onWrap}
-        className={cn(toolClass, wrap && "bg-muted text-foreground")}
-      >
-        <WrapTextIcon />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        aria-label={copied ? "Copied" : "Copy code"}
-        title="Copy code"
-        onClick={() => void copy()}
-        className={cn(
-          toolClass,
-          "w-auto min-w-6 gap-1 px-1 text-[11px] font-normal has-[>svg]:px-1 pointer-coarse:min-w-9",
-          copied && "text-foreground",
-        )}
-      >
-        {copied ? (
-          <CheckIcon className="size-3.5" />
-        ) : (
-          <CopyIcon className="size-3.5" />
-        )}
-        {copied && <span>Copied</span>}
-      </Button>
-      {filePath && actions && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Open ${filePath}`}
-          title="Open file"
-          onClick={() => actions.openFile(filePath)}
-          className={toolClass}
-        >
-          <FileInputIcon />
-        </Button>
-      )}
-      {canApply && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          disabled={busy || apply === "busy"}
-          title={
-            busy
-              ? "Wait for the reply to finish"
-              : `Write this block to ${path} for review`
-          }
-          onClick={() => void runApply()}
-          className="text-muted-foreground hover:text-foreground hover:bg-muted ml-0.5 h-6 gap-1 rounded-sm px-2 text-[11px] font-medium pointer-coarse:h-9"
-        >
-          {apply === "busy" && <Spinner className="size-3" />}
-          {apply === "done" && <CheckIcon className="size-3.5" />}
-          {apply === "done" ? "Applied" : "Apply"}
-        </Button>
-      )}
-    </div>
-  );
-};

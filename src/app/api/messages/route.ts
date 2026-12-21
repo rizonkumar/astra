@@ -6,10 +6,9 @@ import {
   MAX_CONTEXT_SNIPPETS,
   MAX_SNIPPET_CHARS,
 } from "@/features/conversations/constants";
-import {
-  dispatchAgentRun,
-  requireOwnedConversation,
-} from "@/features/conversations/server/agent-runs";
+import { requireOwnedConversation } from "@/features/conversations/server/agent-runs";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
@@ -22,26 +21,34 @@ import {
   MAX_ATTACHMENTS,
 } from "../../../../convex/lib/attachments";
 
+const limit = createRateLimiter(RATE_LIMITS.expensive);
+
 const pathSchema = z.string().trim().min(1).max(500);
 const lineSchema = z.number().int().min(1);
+const convexIdSchema = z.string().min(1).max(64);
 
 const contextSchema = z.object({
   paths: z.array(pathSchema).max(MAX_CONTEXT_PATHS).default([]),
   snippets: z
     .array(
-      z.object({
-        path: pathSchema,
-        fromLine: lineSchema,
-        toLine: lineSchema,
-        code: z.string().max(MAX_SNIPPET_CHARS),
-      }),
+      z
+        .object({
+          path: pathSchema,
+          fromLine: lineSchema,
+          toLine: lineSchema,
+          code: z.string().max(MAX_SNIPPET_CHARS),
+        })
+        .refine((snippet) => snippet.toLine >= snippet.fromLine, {
+          message: "toLine must not be before fromLine",
+          path: ["toLine"],
+        }),
     )
     .max(MAX_CONTEXT_SNIPPETS)
     .default([]),
 });
 
 const attachmentSchema = z.object({
-  storageId: z.string().min(1),
+  storageId: convexIdSchema,
   mimeType: z.enum(ATTACHMENT_MIME_TYPES),
   name: z.string().trim().min(1).max(MAX_ATTACHMENT_NAME_LENGTH),
   size: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
@@ -49,13 +56,13 @@ const attachmentSchema = z.object({
 
 const bodySchema = z
   .object({
-    conversationId: z.string().min(1),
+    conversationId: convexIdSchema,
     message: z.string().trim().max(20_000),
     modelRef: z.string().min(1).optional(),
     /** "ask" and "plan" restrict the agent to read-only tools. */
     mode: z.enum(["ask", "agent", "plan"]).default("agent"),
     /** A Plan-mode reply whose plan this Agent run builds. */
-    buildsPlan: z.string().min(1).optional(),
+    buildsPlan: convexIdSchema.optional(),
     context: contextSchema.optional(),
     /** Images uploaded via `conversations.generateAttachmentUploadUrl`; Convex verifies each blob. */
     attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS).default([]),
@@ -68,6 +75,7 @@ const bodySchema = z
 /** Saves the user's message and starts the agent on a reply. */
 export const POST = handleRoute("messages", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const body = await parseBody(request, bodySchema);
   const conversationId = body.conversationId as Id<"conversations">;
 
@@ -94,7 +102,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
       buildsPlan: body.buildsPlan as Id<"messages"> | undefined,
     });
 
-  await dispatchAgentRun({
+  await dispatchAgentRunOrFail({
     messageId: assistantMessageId,
     runId,
     conversationId,

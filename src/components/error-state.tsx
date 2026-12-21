@@ -2,6 +2,7 @@ import { CircleAlertIcon, RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { PANE_STATE_CLASS } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -83,13 +84,7 @@ export const ErrorState = ({
   }
 
   return (
-    <div
-      role="alert"
-      className={cn(
-        "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center",
-        className,
-      )}
-    >
+    <div role="alert" className={cn(PANE_STATE_CLASS, className)}>
       <CircleAlertIcon
         aria-hidden
         className="text-destructive size-5 shrink-0 stroke-[1.5]"

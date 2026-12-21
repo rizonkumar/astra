@@ -306,7 +306,9 @@ describe("threadBoard.board", () => {
       settleable: false,
     });
 
-    // A newer reply (the next run) un-settles it.
+    // A newer reply (the next run) un-settles it. Wait a tick so its
+    // timestamp is strictly after the settle mark.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await seedMessage(env, conversationId, projectId, {
       status: "failed",
       error: "again",

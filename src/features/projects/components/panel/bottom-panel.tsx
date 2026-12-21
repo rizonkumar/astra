@@ -51,11 +51,17 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { IconButton } from "../workspace/icon-button";
+import { handleTablistKeyDown } from "@/lib/tablist";
+import { DESKTOP_QUERY } from "../workspace/use-is-desktop";
 import {
   useWorkspaceStore,
   type PanelTab,
 } from "../workspace/use-workspace-store";
+import { closeTerminal, type Session, type Terminals } from "./terminals";
 import { useProblemCounts, useProblemsStore, type Problem } from "./problems";
+
+const tabId = (tab: PanelTab) => `panel-tab-${tab}`;
+const panelId = (tab: PanelTab) => `panel-view-${tab}`;
 
 const TABS: { id: PanelTab; label: string }[] = [
   { id: "terminal", label: "Terminal" },
@@ -101,11 +107,6 @@ const useShellRuntime = (projectId: Id<"projects">, wanted: boolean) => {
 
   return { isolated, ready };
 };
-
-interface Session {
-  id: number;
-  exited: boolean;
-}
 
 const TerminalView = ({
   projectId,
@@ -231,7 +232,7 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
     const fileId = byPath.get(problem.path);
     if (!fileId) return;
     openFileAt(projectId, fileId, {
-      isDesktop: window.matchMedia("(min-width: 768px)").matches,
+      isDesktop: window.matchMedia(DESKTOP_QUERY).matches,
       target: { line: problem.line, column: problem.column },
     });
   };
@@ -254,8 +255,10 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
             </span>
           </div>
           <ul>
-            {items.map((problem, index) => (
-              <li key={index}>
+            {items.map((problem) => (
+              <li
+                key={`${problem.line}:${problem.column}:${problem.source ?? ""}:${problem.message}`}
+              >
                 <button
                   type="button"
                   disabled={!byPath.has(path)}
@@ -333,9 +336,11 @@ const FixIssueButton = ({ projectId }: { projectId: Id<"projects"> }) => {
 
 /** Keeps a tab's view mounted after its first activation (shells keep running). */
 const Lazy = ({
+  tab,
   active,
   children,
 }: {
+  tab: PanelTab;
   active: boolean;
   children: ReactNode;
 }) => {
@@ -344,7 +349,9 @@ const Lazy = ({
   if (!mounted) return null;
   return (
     <div
+      id={panelId(tab)}
       role="tabpanel"
+      aria-labelledby={tabId(tab)}
       inert={!active}
       className={cn("absolute inset-0", !active && "invisible")}
     >
@@ -369,34 +376,42 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const toggleShortcut = useShortcutText("view.togglePanel");
 
   const nextId = useRef(2);
-  const [sessions, setSessions] = useState<Session[]>([
-    { id: 1, exited: false },
-  ]);
-  const [activeSession, setActiveSession] = useState<number | null>(1);
+  // One state object, so closing a tab picks its successor from the same
+  // snapshot the list changes in (no setState inside another updater).
+  const [{ sessions, activeSession }, setTerminals] = useState<Terminals>({
+    sessions: [{ id: 1, exited: false }],
+    activeSession: 1,
+  });
   const [controls] = useState(() => new Map<number, ShellControls>());
+
+  const setActiveSession = useCallback(
+    (id: number) =>
+      setTerminals((current) => ({ ...current, activeSession: id })),
+    [],
+  );
 
   const addSession = useCallback(() => {
     const id = nextId.current++;
-    setSessions((current) => [...current, { id, exited: false }]);
-    setActiveSession(id);
+    setTerminals((current) => ({
+      sessions: [...current.sessions, { id, exited: false }],
+      activeSession: id,
+    }));
     openPanel("terminal");
   }, [openPanel]);
 
-  const closeSession = (id: number) => {
-    setSessions((current) => {
-      const next = current.filter((session) => session.id !== id);
-      if (id === activeSession) setActiveSession(next.at(-1)?.id ?? null);
-      return next;
-    });
-  };
+  const closeSession = useCallback(
+    (id: number) => setTerminals((current) => closeTerminal(current, id)),
+    [],
+  );
 
   const markExited = useCallback(
     (id: number) =>
-      setSessions((current) =>
-        current.map((session) =>
+      setTerminals((current) => ({
+        ...current,
+        sessions: current.sessions.map((session) =>
           session.id === id ? { ...session, exited: true } : session,
         ),
-      ),
+      })),
     [],
   );
 
@@ -408,16 +423,24 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
       className="bg-background flex size-full flex-col border-t"
     >
       <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5">
-        <div role="tablist" aria-label="Panel views" className="flex gap-0.5">
+        <div
+          role="tablist"
+          aria-label="Panel views"
+          onKeyDown={handleTablistKeyDown}
+          className="flex gap-0.5"
+        >
           {TABS.map(({ id, label }) => {
             const selected = panelTab === id;
             const count = id === "problems" ? errors + warnings : 0;
             return (
               <button
                 key={id}
+                id={tabId(id)}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={panelId(id)}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => openPanel(id)}
                 className={cn(
                   "focus-visible:outline-ring flex h-6 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
@@ -457,6 +480,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                 <div
                   role="tablist"
                   aria-label="Terminals"
+                  onKeyDown={handleTablistKeyDown}
                   className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]"
                 >
                   {sessions.map(({ id, exited }, index) => (
@@ -473,6 +497,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                         type="button"
                         role="tab"
                         aria-selected={id === activeSession}
+                        tabIndex={id === activeSession ? 0 : -1}
                         onClick={() => setActiveSession(id)}
                         className="flex items-center gap-1 outline-none"
                       >
@@ -562,7 +587,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <Lazy active={panelTab === "terminal"}>
+        <Lazy tab="terminal" active={panelTab === "terminal"}>
           <TerminalView
             projectId={projectId}
             active={panelTab === "terminal"}
@@ -573,10 +598,10 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
             onNew={addSession}
           />
         </Lazy>
-        <Lazy active={panelTab === "output"}>
+        <Lazy tab="output" active={panelTab === "output"}>
           <OutputView projectId={projectId} />
         </Lazy>
-        <Lazy active={panelTab === "problems"}>
+        <Lazy tab="problems" active={panelTab === "problems"}>
           <SectionErrorBoundary label="problems" className="size-full py-4">
             <ProblemsView projectId={projectId} />
           </SectionErrorBoundary>

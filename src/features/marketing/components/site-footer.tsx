@@ -2,6 +2,8 @@ import { FaGithub } from "react-icons/fa";
 
 import { Wordmark } from "@/components/brand/logo";
 import {
+  AUTHOR_NAME,
+  AUTHOR_URL,
   LICENSE_URL,
   REPO_URL,
   SECTION_LINKS,
@@ -85,7 +87,17 @@ export const SiteFooter = () => (
         "text-muted-foreground flex flex-col gap-2 border-t py-6 text-xs sm:flex-row sm:justify-between",
       )}
     >
-      <p>© {new Date().getFullYear()} Flint</p>
+      <p>
+        © {new Date().getFullYear()} Flint · Built by{" "}
+        <a
+          href={AUTHOR_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-foreground underline underline-offset-4 transition-colors duration-(--duration-fast)"
+        >
+          {AUTHOR_NAME}
+        </a>
+      </p>
       <p>Product names are trademarks of their owners.</p>
     </div>
   </footer>

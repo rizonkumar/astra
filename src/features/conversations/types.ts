@@ -17,6 +17,14 @@ export type ContextSnippet = MessageContext["snippets"][number];
 /** An image pasted, dropped or picked in the composer. */
 export type MessageAttachment = NonNullable<Message["attachments"]>[number];
 
+/** What the composer hands to `onSubmit` for one message. */
+export interface ComposerSubmission {
+  text: string;
+  mode: AgentMode;
+  context?: MessageContext;
+  attachments?: MessageAttachment[];
+}
+
 export const AGENT_MODES: { value: AgentMode; label: string; hint: string }[] =
   [
     { value: "agent", label: "Agent", hint: "Plans and edits files" },

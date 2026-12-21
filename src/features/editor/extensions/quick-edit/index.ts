@@ -5,15 +5,18 @@ import {
   type EditorState,
   type Extension,
   type Range,
+  type Text,
 } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   keymap,
   showTooltip,
+  ViewPlugin,
   WidgetType,
   type Tooltip,
   type TooltipView,
+  type ViewUpdate,
 } from "@codemirror/view";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -22,6 +25,7 @@ import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { diffLines } from "@/lib/diff";
 
 import { postAi, reportAiError } from "../../lib/ai-request";
+import { blockUnder } from "../block-widget";
 import { h, kbd, modKey, TOOLBAR_BUTTON } from "../dom";
 
 type CreateTooltip = (view: EditorView) => TooltipView;
@@ -142,10 +146,8 @@ const quickEditField = StateField.define<Phase | null>({
     if (!phase) return phase;
     if (phase.kind === "prompt" && tr.isUserEvent("select")) return null;
     if (!tr.docChanged) return phase;
-    if (phase.kind === "loading") {
-      phase.controller.abort();
-      return null;
-    }
+    // The plugin below aborts the request when this phase goes away.
+    if (phase.kind === "loading") return null;
     // Any other edit invalidates the proposal's positions: drop it.
     if (phase.kind === "review") return null;
     return {
@@ -178,6 +180,34 @@ const quickEditField = StateField.define<Phase | null>({
     }),
   ],
 });
+
+const loadingController = (state: EditorState) => {
+  const phase = state.field(quickEditField, false);
+  return phase?.kind === "loading" ? phase.controller : null;
+};
+
+/**
+ * Aborts the in-flight request once its loading phase is replaced or dropped
+ * (including doc edits), and when the view is destroyed, so a closed tab never
+ * dispatches to a dead view or toasts for a closed file. Kept out of the
+ * StateField so its reducer stays pure.
+ */
+const abortPlugin = ViewPlugin.fromClass(
+  class {
+    private controller: AbortController | null;
+    constructor(view: EditorView) {
+      this.controller = loadingController(view.state);
+    }
+    update(update: ViewUpdate) {
+      const next = loadingController(update.state);
+      if (this.controller && this.controller !== next) this.controller.abort();
+      this.controller = next;
+    }
+    destroy() {
+      this.controller?.abort();
+    }
+  },
+);
 
 export const isQuickEditActive = (state: EditorState) =>
   state.field(quickEditField, false) != null;
@@ -290,6 +320,78 @@ const reviewTooltip =
     return { dom, mount: () => acceptButton.focus() };
   };
 
+/** A run of removed and added lines, `start` lines into the selected block. */
+interface Change {
+  start: number;
+  removed: number;
+  added: string[];
+}
+
+/** The hunk for a change: lines replaced, lines deleted, or lines inserted. */
+const hunkFor = (
+  doc: Text,
+  firstLine: number,
+  blockLines: number,
+  id: number,
+  { start, removed, added }: Change,
+): Hunk => {
+  const lineAt = (index: number) => doc.line(firstLine + index);
+  const under = (line: { number: number; to: number }) => {
+    const { pos, side } = blockUnder(doc, line);
+    return { widgetPos: pos, widgetSide: side };
+  };
+
+  if (removed > 0) {
+    const first = lineAt(start);
+    const last = lineAt(start + removed - 1);
+    const removedRange = { from: first.from, to: last.to };
+    if (added.length > 0) {
+      return {
+        id,
+        from: first.from,
+        to: last.to,
+        insert: added.join("\n"),
+        removed: removedRange,
+        added,
+        ...under(last),
+      };
+    }
+    const hasNext = last.number < doc.lines;
+    return {
+      id,
+      from: hasNext ? first.from : Math.max(0, first.from - 1),
+      to: hasNext ? doc.line(last.number + 1).from : last.to,
+      insert: "",
+      removed: removedRange,
+      added: [],
+      ...under(last),
+    };
+  }
+  if (start < blockLines) {
+    const line = lineAt(start);
+    return {
+      id,
+      from: line.from,
+      to: line.from,
+      insert: `${added.join("\n")}\n`,
+      removed: null,
+      added,
+      widgetPos: line.from,
+      widgetSide: -1,
+    };
+  }
+  const line = lineAt(start - 1);
+  return {
+    id,
+    from: line.to,
+    to: line.to,
+    insert: `\n${added.join("\n")}`,
+    removed: null,
+    added,
+    ...under(line),
+  };
+};
+
 /**
  * Line hunks between the selected lines and their edited version, as changes
  * against the current document.
@@ -311,79 +413,14 @@ const buildHunks = (
   ).split("\n");
 
   const hunks: Hunk[] = [];
-  const lineAt = (index: number) => doc.line(startLine.number + index);
   let oldIndex = 0;
-  let pending: { start: number; removed: number; added: string[] } | null =
-    null;
-
-  /**
-   * Where a hunk's block goes when it sits under `line`: before the next
-   * line rather than after this one. A block widget right after the line
-   * being typed in makes CodeMirror drop that line's break when it reads
-   * the edit.
-   */
-  const under = (line: { number: number; to: number }) =>
-    line.number < doc.lines
-      ? { widgetPos: doc.line(line.number + 1).from, widgetSide: -1 as const }
-      : { widgetPos: line.to, widgetSide: 1 as const };
-
+  let pending: Change | null = null;
   const flush = () => {
     if (!pending) return;
-    const { start, removed, added } = pending;
+    hunks.push(
+      hunkFor(doc, startLine.number, before.length, hunks.length, pending),
+    );
     pending = null;
-    const id = hunks.length;
-    if (removed > 0) {
-      const first = lineAt(start);
-      const last = lineAt(start + removed - 1);
-      const removedRange = { from: first.from, to: last.to };
-      if (added.length > 0) {
-        hunks.push({
-          id,
-          from: first.from,
-          to: last.to,
-          insert: added.join("\n"),
-          removed: removedRange,
-          added,
-          ...under(last),
-        });
-        return;
-      }
-      const hasNext = last.number < doc.lines;
-      hunks.push({
-        id,
-        from: hasNext ? first.from : Math.max(0, first.from - 1),
-        to: hasNext ? doc.line(last.number + 1).from : last.to,
-        insert: "",
-        removed: removedRange,
-        added: [],
-        ...under(last),
-      });
-      return;
-    }
-    if (start < before.length) {
-      const line = lineAt(start);
-      hunks.push({
-        id,
-        from: line.from,
-        to: line.from,
-        insert: `${added.join("\n")}\n`,
-        removed: null,
-        added,
-        widgetPos: line.from,
-        widgetSide: -1,
-      });
-      return;
-    }
-    const line = lineAt(start - 1);
-    hunks.push({
-      id,
-      from: line.to,
-      to: line.to,
-      insert: `\n${added.join("\n")}`,
-      removed: null,
-      added,
-      ...under(line),
-    });
   };
 
   for (const line of diffLines(before, after)) {
@@ -558,6 +595,7 @@ const isQuickEditKey = (event: KeyboardEvent) =>
  */
 export const quickEdit = (fileName: string): Extension => [
   quickEditField,
+  abortPlugin,
   EditorView.domEventHandlers({
     keydown(event, view) {
       if (!isQuickEditKey(event) || view.state.selection.main.empty)

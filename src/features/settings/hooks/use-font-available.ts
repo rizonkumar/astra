@@ -21,15 +21,22 @@ export const isFontAvailable = (family: string) => {
   });
 };
 
-/** null while there's no name to check. */
+/** null while there's no name to check or the check hasn't settled yet. */
 export const useFontAvailable = (family: string) => {
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const [checked, setChecked] = useState<{
+    name: string;
+    available: boolean;
+  } | null>(null);
   const name = family.trim();
   useEffect(() => {
     if (!name) return;
     // Wait for typing to settle; measuring on every key is wasted work.
-    const timer = setTimeout(() => setAvailable(isFontAvailable(name)), 250);
+    const timer = setTimeout(
+      () => setChecked({ name, available: isFontAvailable(name) }),
+      250,
+    );
     return () => clearTimeout(timer);
   }, [name]);
-  return name ? available : null;
+  // A result only counts for the name it was measured for.
+  return name && checked?.name === name ? checked.available : null;
 };

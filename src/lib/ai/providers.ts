@@ -17,14 +17,14 @@ import { createOllama } from "ollama-ai-provider-v2";
 
 import {
   FALLBACK_MODEL_REFS,
+  findCatalogModel,
   PROVIDER_CATALOG,
   parseModelRef,
   type ModelPurpose,
   type ProviderId,
   type ProviderInfo,
 } from "./model-ref";
-
-export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
+import { DEFAULT_OLLAMA_BASE_URL, ollamaFetch } from "./ollama-fetch";
 
 /**
  * Context window requested from Ollama. Its own default (4096 tokens) is
@@ -62,13 +62,6 @@ const ollamaOutputCap: LanguageModelMiddleware = {
     };
   },
 };
-
-/**
- * Fetch for every Ollama request. Refuses redirects so a vetted public URL
- * can't bounce the server to a private address.
- */
-export const ollamaFetch: typeof fetch = (input, init) =>
-  fetch(input, { ...init, redirect: "error" });
 
 interface ModelFactoryOptions {
   apiKey?: string;
@@ -250,7 +243,5 @@ export const getContextLimit = (modelRef: string) => {
   const parsed = parseModelRef(modelRef);
   if (!parsed) return undefined;
   if (parsed.provider === "ollama") return OLLAMA_NUM_CTX;
-  return PROVIDERS[parsed.provider].models.find(
-    (model) => model.id === parsed.modelId,
-  )?.context;
+  return findCatalogModel(parsed.provider, parsed.modelId)?.context;
 };

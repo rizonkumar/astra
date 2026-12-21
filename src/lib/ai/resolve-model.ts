@@ -19,8 +19,7 @@ import {
 import {
   discoverOllama,
   localOllamaMemoryBudget,
-  getOllamaParameterCount,
-  ollamaModelSupportsTools,
+  getOllamaModelMeta,
   pickOllamaDefaults,
   resolveOllamaBaseUrl,
   type OllamaStatus,
@@ -72,6 +71,7 @@ const hasCloudKey = (settings: ServerAiSettings) =>
   );
 
 const OLLAMA_STATUS_TTL_MS = 30_000;
+const OLLAMA_STATUS_MAX_ENTRIES = 100;
 const ollamaStatusCache = new Map<
   string,
   { at: number; status: Promise<OllamaStatus> }
@@ -84,8 +84,19 @@ const discoverOllamaCached = (baseUrl: string | null | undefined) => {
   if (cached && Date.now() - cached.at < OLLAMA_STATUS_TTL_MS) {
     return cached.status;
   }
+  const now = Date.now();
+  // Drop expired entries so keys that are never asked again don't pile up.
+  for (const [cachedKey, entry] of ollamaStatusCache) {
+    if (now - entry.at >= OLLAMA_STATUS_TTL_MS) {
+      ollamaStatusCache.delete(cachedKey);
+    }
+  }
+  if (ollamaStatusCache.size >= OLLAMA_STATUS_MAX_ENTRIES) {
+    const oldest = ollamaStatusCache.keys().next().value;
+    if (oldest !== undefined) ollamaStatusCache.delete(oldest);
+  }
   const status = discoverOllama(baseUrl);
-  ollamaStatusCache.set(key, { at: Date.now(), status });
+  ollamaStatusCache.set(key, { at: now, status });
   return status;
 };
 
@@ -188,10 +199,7 @@ export async function resolveModel(opts: {
       modelRef,
       provider,
       providerOptions,
-      ...(opts.checkTools && {
-        supportsTools: await ollamaModelSupportsTools(baseUrl, modelId),
-        parameterCount: await getOllamaParameterCount(baseUrl, modelId),
-      }),
+      ...(opts.checkTools && (await getOllamaModelMeta(baseUrl, modelId))),
     };
   }
 

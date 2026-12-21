@@ -3,8 +3,11 @@
  * rows (registered right after the upload), so a message can only attach
  * and deletion can only remove blobs the project's owner uploaded.
  */
+import { ConvexError } from "convex/values";
+
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ATTACHMENT_UPLOAD_TTL_MS } from "./attachments";
 
 export const getUpload = (
   ctx: QueryCtx | MutationCtx,
@@ -29,4 +32,54 @@ export const deleteOwnedAttachments = async (
       await ctx.db.delete(upload._id);
     }),
   );
+};
+
+/**
+ * Binds a blob to the project file it is about to back. The blob must be a
+ * fresh upload nobody else has claimed: a storage id seen elsewhere can't be
+ * attached to another user's file (and later deleted with it). Claiming again
+ * from the same owner and project (a retried batch, a folder re-sync) is fine.
+ */
+export const claimFileUpload = async (
+  ctx: MutationCtx,
+  ownerId: string,
+  projectId: Id<"projects">,
+  storageId: Id<"_storage">,
+) => {
+  const [stored, existing] = await Promise.all([
+    ctx.db.system.get(storageId),
+    getUpload(ctx, storageId),
+  ]);
+  if (existing) {
+    if (existing.ownerId === ownerId && existing.projectId === projectId) {
+      // A composer upload reused as a file blob must not also back a message.
+      if (!existing.consumed) {
+        await ctx.db.patch(existing._id, { consumed: true });
+      }
+      return;
+    }
+  } else if (
+    stored &&
+    Date.now() - stored._creationTime <= ATTACHMENT_UPLOAD_TTL_MS
+  ) {
+    await ctx.db.insert("uploads", {
+      ownerId,
+      projectId,
+      storageId,
+      createdAt: Date.now(),
+      consumed: true,
+    });
+    return;
+  }
+  throw new ConvexError("The file didn't upload correctly. Upload it again.");
+};
+
+/** Deletes a stored blob together with its upload row, if it has one. */
+export const deleteStoredBlob = async (
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+) => {
+  const upload = await getUpload(ctx, storageId);
+  await ctx.storage.delete(storageId);
+  if (upload) await ctx.db.delete(upload._id);
 };

@@ -55,9 +55,13 @@ export const useHighlight = (
     if (!language?.fileName) return;
     if (parser?.id === language.id && parser.parser) return;
     let cancelled = false;
-    void loadParser(language).then((loaded) => {
-      if (!cancelled) setParser({ id: language.id, parser: loaded });
-    });
+    loadParser(language)
+      .then((loaded) => {
+        if (!cancelled) setParser({ id: language.id, parser: loaded });
+      })
+      .catch(() => {
+        // A failed chunk load leaves the block plain; no state change, so no retry loop.
+      });
     return () => {
       cancelled = true;
     };
@@ -90,9 +94,11 @@ export const useHighlight = (
   }, [code, language, ready, result]);
 
   return useMemo(() => {
+    if (language && result?.id === language.id && result.code === code) {
+      return result.lines;
+    }
     const plain = plainLines(code);
     if (!language || !result || result.id !== language.id) return plain;
-    if (result.code === code) return result.lines;
     // Streaming: reuse the coloured lines the new text still starts with.
     // The last coloured line may be cut mid-token, so it shows plain.
     if (!code.startsWith(result.code)) return plain;

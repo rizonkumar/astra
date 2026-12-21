@@ -1,6 +1,9 @@
-import type { Doc } from "../../../../convex/_generated/dataModel";
-
 import { cn } from "@/lib/utils";
+
+import {
+  getProjectActivity,
+  type ProjectStatusProject,
+} from "../lib/project-status";
 
 type Tone = "progress" | "error" | "done";
 
@@ -11,43 +14,41 @@ interface Status {
   detail?: string;
 }
 
-type StatusProject = Pick<
-  Doc<"projects">,
-  "importStatus" | "importError" | "exportStatus"
->;
-
 const toneClass: Record<Tone, string> = {
   progress: "text-foreground border-foreground/25",
   error: "text-destructive border-destructive/35",
   done: "text-muted-foreground border-border",
 };
 
-const getStatus = (project: StatusProject): Status | null => {
-  if (project.importStatus === "importing")
-    return { label: "Importing", tone: "progress" };
-  if (project.importStatus === "failed")
-    return {
-      label: "Import failed",
-      tone: "error",
-      detail: project.importError,
-    };
-  if (project.importStatus === "completed" && project.importError)
-    return {
-      label: "Partial import",
-      tone: "progress",
-      detail: project.importError,
-    };
-  if (project.exportStatus === "exporting")
-    return { label: "Exporting", tone: "progress" };
-  if (project.exportStatus === "failed")
-    return { label: "Export failed", tone: "error" };
-  if (project.exportStatus === "completed")
-    return { label: "On GitHub", tone: "done" };
-  return null;
+const getStatus = (project: ProjectStatusProject): Status | null => {
+  switch (getProjectActivity(project)) {
+    case "importing":
+      return { label: "Importing", tone: "progress" };
+    case "import-failed":
+      return {
+        label: "Import failed",
+        tone: "error",
+        detail: project.importError,
+      };
+    case "partial-import":
+      return {
+        label: "Partial import",
+        tone: "progress",
+        detail: project.importError,
+      };
+    case "exporting":
+      return { label: "Exporting", tone: "progress" };
+    case "export-failed":
+      return { label: "Export failed", tone: "error" };
+    case "exported":
+      return { label: "On GitHub", tone: "done" };
+    default:
+      return null;
+  }
 };
 
 interface ProjectStatusChipProps {
-  project: StatusProject;
+  project: ProjectStatusProject;
   className?: string;
 }
 

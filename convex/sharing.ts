@@ -159,7 +159,8 @@ export const cloneShared = mutation({
       from: Id<"files"> | undefined;
       to: Id<"files"> | undefined;
     }[] = [{ from: undefined, to: undefined }];
-    for (let next = queue.shift(); next; next = queue.shift()) {
+    // Folders are appended while walking, so this visits them breadth-first.
+    for (const next of queue) {
       for (const file of childrenOf.get(next.from) ?? []) {
         if (file.storageId) {
           skipped++;

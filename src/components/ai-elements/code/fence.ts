@@ -218,6 +218,12 @@ export const parseFence = (
   };
 };
 
+/** The text up to the first line break (all of it when there is none). */
+const firstLine = (text: string) => {
+  const end = text.indexOf("\n");
+  return end === -1 ? text : text.slice(0, end);
+};
+
 const extensionOf = (path: string) => {
   const name = path.split("/").pop() ?? "";
   if (BARE_FILES.has(name.toLowerCase())) return name.toLowerCase();
@@ -230,7 +236,7 @@ const extensionOf = (path: string) => {
  * "// src/app/page.tsx", "# File: app.py", "<!-- index.html -->".
  */
 export const pathFromFirstLine = (code: string) => {
-  const first = code.slice(0, code.indexOf("\n") >>> 0).trim();
+  const first = firstLine(code).trim();
   const match =
     /^(?:\/\/|#|--|;|\/\*|<!--)\s*(?:file(?:name)?:|path:)?\s*([^\s*]+?)\s*(?:\*\/|-->)?$/i.exec(
       first,
@@ -289,9 +295,11 @@ export const hoistFencePaths = (markdown: string) => {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (fence) {
+      // A closing fence uses the opener's character, at least as long.
+      const closing = line.trim();
       if (
-        line.trim().startsWith(fence) &&
-        line.trim().replace(/[`~]/g, "") === ""
+        closing.length >= fence.length &&
+        [...closing].every((char) => char === fence![0])
       ) {
         fence = null;
       }
@@ -304,7 +312,9 @@ export const hoistFencePaths = (markdown: string) => {
       const [word = "", ...rest] = info.split(/\s+/);
       const parsed = parseFence(word, rest.join(" "));
       if (!parsed.path && label !== null) {
-        lines[i] = `${open[1]}${open[2]}${word ? `${word} ${label}` : label}`;
+        const kept = rest.length > 0 ? ` ${rest.join(" ")}` : "";
+        lines[i] =
+          `${open[1]}${open[2]}${word ? `${word} ${label}` : label}${kept}`;
         drop.add(labelIndex);
         // The blank line between the label and the fence goes too.
         for (let j = labelIndex + 1; j < i; j += 1) drop.add(j);
@@ -352,7 +362,7 @@ export const detectLanguage = ({
 const guessLanguage = (code: string): CodeLanguage | null => {
   const text = code.trimStart();
   if (!text) return null;
-  const first = text.slice(0, text.indexOf("\n") >>> 0);
+  const first = firstLine(text);
   if (/^#!.*\b(?:ba|z)?sh\b/.test(first)) return LANGUAGES.sh;
   if (/^#!.*\bpython/.test(first)) return LANGUAGES.python;
   if (/^#!.*\bnode\b/.test(first)) return LANGUAGES.js;

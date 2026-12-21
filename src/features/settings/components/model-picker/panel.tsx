@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, EyeIcon, PlusIcon, StarIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   Command,
@@ -35,11 +35,16 @@ import {
 import { cn } from "@/lib/utils";
 
 import { useAvailableModels } from "../../hooks/use-available-models";
-import { useModelPreferences } from "../../store/use-model-preferences";
+import { formatContextTokens } from "../../lib/format-context";
+import {
+  MAX_FAVORITES,
+  rehydrateModelPreferences,
+  useModelPreferences,
+} from "../../store/use-model-preferences";
 import { ProviderMark } from "../provider-mark";
 
 const FAVORITE_COMMANDS = Array.from(
-  { length: 9 },
+  { length: MAX_FAVORITES },
   (_, i) => `modelPicker.favorite${i + 1}`,
 );
 
@@ -50,14 +55,6 @@ const FavoriteKbd = ({ index }: { index: number }) => {
 };
 
 type RailId = "favorites" | ProviderId;
-
-/** "1M", "400K", "128K" from a token count. */
-const formatContext = (tokens: number) => {
-  const thousands = tokens % 1024 === 0 ? tokens / 1024 : tokens / 1000;
-  return thousands >= 1000
-    ? `${Math.round(thousands / 1000)}M`
-    : `${Math.round(thousands)}K`;
-};
 
 /** Fast models first for autocomplete, smart models first for chat. */
 const sortForPurpose = (models: AvailableModel[], purpose: ModelPurpose) => {
@@ -123,6 +120,7 @@ export const ModelPickerPanel = ({
   onManageProviders,
 }: ModelPickerPanelProps) => {
   const { data, isLoading } = useAvailableModels();
+  useEffect(rehydrateModelPreferences, []);
   const favorites = useModelPreferences((state) => state.favorites);
   const hiddenModels = useModelPreferences((state) => state.hiddenModels);
   const disabledProviders = useModelPreferences(
@@ -165,26 +163,26 @@ export const ModelPickerPanel = ({
   const currentProvider = parseModelRef(value)?.provider;
   const [pickedRail, setRail] = useState<RailId | null>(null);
   // Until a rail is picked, follow the current model's provider (models load async).
-  const rail: RailId =
-    pickedRail ??
-    (currentProvider && configured.includes(currentProvider)
-      ? currentProvider
-      : favoriteModels.length > 0
-        ? "favorites"
-        : (configured[0] ?? "favorites"));
+  let followedRail: RailId = configured[0] ?? "favorites";
+  if (currentProvider && configured.includes(currentProvider)) {
+    followedRail = currentProvider;
+  } else if (favoriteModels.length > 0) {
+    followedRail = "favorites";
+  }
+  const rail: RailId = pickedRail ?? followedRail;
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(value);
 
   const search = query.trim().toLowerCase();
+  const railModels =
+    rail === "favorites" ? favoriteModels : (byProvider.get(rail) ?? []);
   const listed = search
     ? allModels.filter((model) =>
         `${model.label} ${model.id} ${PROVIDER_CATALOG[model.provider].label}`
           .toLowerCase()
           .includes(search),
       )
-    : rail === "favorites"
-      ? favoriteModels
-      : (byProvider.get(rail) ?? []);
+    : railModels;
   const showMarks = Boolean(search) || rail === "favorites";
   // With one provider and no favourites the rail is just noise; the list
   // carries a "Connect a provider" row instead.
@@ -220,6 +218,12 @@ export const ModelPickerPanel = ({
   };
 
   const loading = isLoading && !data;
+
+  let emptyText = "No models from this provider.";
+  if (search) emptyText = "No models match.";
+  else if (rail === "favorites") {
+    emptyText = "Star a model to keep it here. ⌘1–⌘9 pick favourites.";
+  }
 
   return (
     <div className="flex max-h-[min(400px,70dvh)] min-h-0">
@@ -284,11 +288,7 @@ export const ModelPickerPanel = ({
               </div>
             ) : (
               <CommandEmpty className="text-muted-foreground px-4 py-8 text-center text-[13px]">
-                {search
-                  ? "No models match."
-                  : rail === "favorites"
-                    ? "Star a model to keep it here. ⌘1–⌘9 pick favourites."
-                    : "No models from this provider."}
+                {emptyText}
               </CommandEmpty>
             )}
             {listed.map((model) => {
@@ -298,41 +298,43 @@ export const ModelPickerPanel = ({
               );
               const isFavorite = favoriteIndex >= 0;
               return (
-                <CommandItem
-                  key={model.ref}
-                  value={model.ref}
-                  onSelect={() => onSelect(model.ref)}
-                  className="group/model h-8 gap-2 rounded-md px-2 text-[13px] pointer-coarse:h-11"
-                >
-                  {showMarks && (
-                    <ProviderMark
-                      provider={model.provider}
-                      className="text-muted-foreground size-3.5"
-                    />
-                  )}
-                  <span className="min-w-0 truncate">{model.label}</span>
-                  {selected && (
-                    <CheckIcon
-                      aria-label="Current model"
-                      className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
-                    />
-                  )}
-                  <span className="text-faint-foreground ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] tabular-nums">
-                    {model.vision && (
-                      <EyeIcon
-                        role="img"
-                        aria-label="Sees images"
-                        className="size-3 stroke-[1.5]"
+                <div key={model.ref} className="group/row relative">
+                  <CommandItem
+                    value={model.ref}
+                    onSelect={() => onSelect(model.ref)}
+                    className="peer h-8 gap-2 rounded-md pr-9 pl-2 text-[13px] pointer-coarse:h-11 pointer-coarse:pr-12"
+                  >
+                    {showMarks && (
+                      <ProviderMark
+                        provider={model.provider}
+                        className="text-muted-foreground size-3.5"
                       />
                     )}
-                    {/* Every local model is free; the label only tells cloud tiers apart. */}
-                    {model.free && model.provider !== "ollama" && (
-                      <span>free</span>
+                    <span className="min-w-0 truncate">{model.label}</span>
+                    {selected && (
+                      <CheckIcon
+                        aria-label="Current model"
+                        className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
+                      />
                     )}
-                    {model.context && (
-                      <span>{formatContext(model.context)} ctx</span>
-                    )}
-                  </span>
+                    <span className="text-faint-foreground ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] tabular-nums">
+                      {model.vision && (
+                        <EyeIcon
+                          role="img"
+                          aria-label="Sees images"
+                          className="size-3 stroke-[1.5]"
+                        />
+                      )}
+                      {/* Every local model is free; the label only tells cloud tiers apart. */}
+                      {model.free && model.provider !== "ollama" && (
+                        <span>free</span>
+                      )}
+                      {model.context && (
+                        <span>{formatContextTokens(model.context)} ctx</span>
+                      )}
+                    </span>
+                    {isFavorite && <FavoriteKbd index={favoriteIndex} />}
+                  </CommandItem>
                   <button
                     type="button"
                     aria-label={
@@ -347,9 +349,9 @@ export const ModelPickerPanel = ({
                       toggleFavorite(model.ref);
                     }}
                     className={cn(
-                      "hover:bg-muted text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-sm pointer-coarse:size-9",
+                      "hover:bg-muted text-muted-foreground hover:text-foreground absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm pointer-coarse:size-9",
                       !isFavorite &&
-                        "opacity-0 group-hover/model:opacity-100 group-data-[selected=true]/model:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+                        "opacity-0 group-hover/row:opacity-100 peer-data-[selected=true]:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
                     )}
                   >
                     <StarIcon
@@ -359,8 +361,7 @@ export const ModelPickerPanel = ({
                       )}
                     />
                   </button>
-                  {isFavorite && <FavoriteKbd index={favoriteIndex} />}
-                </CommandItem>
+                </div>
               );
             })}
           </CommandList>

@@ -112,11 +112,7 @@ const AI_SWITCH_KEYWORDS = [
   "plain editor",
 ];
 
-/**
- * Every IDE command, its label and its key. The command palette, the keyboard
- * shortcut handler and the shortcuts sheet all read this one list.
- */
-const ACTION_LIST = [
+const GENERAL_ACTIONS = [
   {
     id: "workbench.commandPalette",
     label: "Show all commands",
@@ -188,6 +184,9 @@ const ACTION_LIST = [
     isEnabled: () => !aiFeaturesOn(),
     run: () => setAiFeatures(true),
   },
+] as const satisfies readonly WorkbenchAction[];
+
+const FILE_ACTIONS = [
   {
     id: "file.syncToFolder",
     label: "Sync to folder…",
@@ -290,6 +289,9 @@ const ACTION_LIST = [
       editor().reopenClosedTab(context.projectId);
     },
   },
+] as const satisfies readonly WorkbenchAction[];
+
+const VIEW_ACTIONS = [
   {
     id: "view.explorer",
     label: "Show explorer",
@@ -428,6 +430,9 @@ const ACTION_LIST = [
     keywords: ["run", "browser"],
     run: ({ isDesktop }) => showMainView(isDesktop, "preview"),
   },
+] as const satisfies readonly WorkbenchAction[];
+
+const EDITOR_ACTIONS = [
   {
     id: "editor.goToLine",
     label: "Go to line…",
@@ -573,6 +578,9 @@ const ACTION_LIST = [
     ],
     run: () => workbench().openOverlay("editorPreferences"),
   },
+] as const satisfies readonly WorkbenchAction[];
+
+const AGENT_ACTIONS = [
   {
     id: "agent.focus",
     label: "Ask the agent",
@@ -594,6 +602,9 @@ const ACTION_LIST = [
     ai: true,
     run: ({ createRulesFile }) => void createRulesFile(),
   },
+] as const satisfies readonly WorkbenchAction[];
+
+const THEME_ACTIONS = [
   {
     id: "theme.pick",
     label: "Preferences: Color Theme",
@@ -616,6 +627,19 @@ const ACTION_LIST = [
     keywords: ["system", "auto", "match"],
     run: () => useAppearance.getState().setPreference("syncWithOs", true),
   },
+] as const satisfies readonly WorkbenchAction[];
+
+/**
+ * Every IDE command, its label and its key. The command palette, the keyboard
+ * shortcut handler and the shortcuts sheet all read this one list.
+ */
+const ACTION_LIST = [
+  ...GENERAL_ACTIONS,
+  ...FILE_ACTIONS,
+  ...VIEW_ACTIONS,
+  ...EDITOR_ACTIONS,
+  ...AGENT_ACTIONS,
+  ...THEME_ACTIONS,
 ] as const satisfies readonly WorkbenchAction[];
 
 export type ActionId = (typeof ACTION_LIST)[number]["id"];

@@ -4,10 +4,11 @@
  * binaries uploaded to storage first. Unlike `convex/github.ts`, these run
  * as the signed-in user because the bytes come from their browser.
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 
 import { isTemplateId } from "../src/features/templates/catalog";
-import { mutation } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { mutation, type MutationCtx } from "./_generated/server";
 import { assertValidName, deleteTree, findChild } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 import {
@@ -16,6 +17,7 @@ import {
   resolvePath,
   splitPath,
 } from "./lib/paths";
+import { claimFileUpload, deleteStoredBlob } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
 
 /** Matches the client's batch cap; keeps one call well under Convex limits. */
@@ -27,6 +29,33 @@ const entry = v.object({
   content: v.optional(v.string()),
   storageId: v.optional(v.id("_storage")),
 });
+
+/**
+ * Validates one incoming entry (text or an owned, fresh blob) and finds where
+ * it goes: its folder (created on the way) and any file already there.
+ */
+const resolveEntry = async (
+  ctx: MutationCtx,
+  ownerId: string,
+  projectId: Id<"projects">,
+  file: Infer<typeof entry>,
+) => {
+  const hasContent = file.content !== undefined;
+  if (hasContent === Boolean(file.storageId)) {
+    throw new ConvexError("Each file needs content or a storage id");
+  }
+  if (hasContent && file.content!.length > MAX_TEXT_CHARS) {
+    throw new ConvexError(`${file.path} is too large to keep as text`);
+  }
+  if (file.storageId) {
+    await claimFileUpload(ctx, ownerId, projectId, file.storageId);
+  }
+  const { parentPath, name } = splitPath(normalizePath(file.path));
+  assertValidName(name);
+  const parentId = await ensureFolder(ctx, projectId, parentPath);
+  const existing = await findChild(ctx, projectId, parentId, name);
+  return { hasContent, parentId, name, existing };
+};
 
 /** Creates the empty project a local folder is imported into. */
 export const createProject = mutation({
@@ -52,7 +81,7 @@ export const createProject = mutation({
 export const writeBatch = mutation({
   args: { projectId: v.id("projects"), entries: v.array(entry) },
   handler: async (ctx, args) => {
-    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    const { ownerId, project } = await verifyProjectAccess(ctx, args.projectId);
     if (project.importStatus !== "importing") {
       throw new ConvexError("This project is not importing");
     }
@@ -62,22 +91,19 @@ export const writeBatch = mutation({
 
     const now = Date.now();
     for (const file of args.entries) {
-      const hasContent = file.content !== undefined;
-      if (hasContent === Boolean(file.storageId)) {
-        throw new ConvexError("Each file needs content or a storage id");
-      }
-      if (hasContent && file.content!.length > MAX_TEXT_CHARS) {
-        throw new ConvexError(`${file.path} is too large to keep as text`);
-      }
-      const { parentPath, name } = splitPath(normalizePath(file.path));
-      assertValidName(name);
-      const parentId = await ensureFolder(ctx, args.projectId, parentPath);
-      const existing = await findChild(ctx, args.projectId, parentId, name);
+      const { parentId, name, existing } = await resolveEntry(
+        ctx,
+        ownerId,
+        args.projectId,
+        file,
+      );
       if (existing) {
         if (existing.type === "folder") {
           throw new ConvexError(`${file.path} is already a folder`);
         }
-        if (existing.storageId) await ctx.storage.delete(existing.storageId);
+        if (existing.storageId && existing.storageId !== file.storageId) {
+          await deleteStoredBlob(ctx, existing.storageId);
+        }
         await ctx.db.patch(existing._id, {
           content: file.content,
           storageId: file.storageId,
@@ -147,24 +173,19 @@ export const syncFromDisk = mutation({
     deletes: v.array(v.string()),
   },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
     if (args.entries.length + args.deletes.length > MAX_SYNC_CHANGES) {
       throw new ConvexError("Too many changes in one batch");
     }
 
     const now = Date.now();
     for (const file of args.entries) {
-      const hasContent = file.content !== undefined;
-      if (hasContent === Boolean(file.storageId)) {
-        throw new ConvexError("Each file needs content or a storage id");
-      }
-      if (hasContent && file.content!.length > MAX_TEXT_CHARS) {
-        throw new ConvexError(`${file.path} is too large to keep as text`);
-      }
-      const { parentPath, name } = splitPath(normalizePath(file.path));
-      assertValidName(name);
-      const parentId = await ensureFolder(ctx, args.projectId, parentPath);
-      const existing = await findChild(ctx, args.projectId, parentId, name);
+      const { hasContent, parentId, name, existing } = await resolveEntry(
+        ctx,
+        ownerId,
+        args.projectId,
+        file,
+      );
       if (existing?.type === "folder") {
         throw new ConvexError(`${file.path} is a folder in Flint`);
       }
@@ -174,7 +195,7 @@ export const syncFromDisk = mutation({
           await recordVersion(ctx, existing, file.content!, "user");
         }
         if (existing.storageId && existing.storageId !== file.storageId) {
-          await ctx.storage.delete(existing.storageId);
+          await deleteStoredBlob(ctx, existing.storageId);
         }
         await ctx.db.patch(existing._id, {
           content: file.content,

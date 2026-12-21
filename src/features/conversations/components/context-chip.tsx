@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { TextSelectIcon, XIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
 import {
@@ -35,7 +35,10 @@ export const useContextFileInfo = (
     api.files.contextFileInfo,
     paths.length > 0 ? { projectId, paths } : "skip",
   );
-  return new Map((infos ?? []).map((info) => [info.path, info]));
+  return useMemo(
+    () => new Map((infos ?? []).map((info) => [info.path, info])),
+    [infos],
+  );
 };
 
 const IMAGE_NOTE =
@@ -43,6 +46,29 @@ const IMAGE_NOTE =
 const BINARY_NOTE =
   "Binary file · the agent gets a short note, not its contents";
 const CURRENT_NOTE = "Current file · included automatically · click to pin";
+
+/** The tooltip note under a chip's path, by what the chip stands for. */
+const describeChip = ({
+  kind,
+  label,
+  auto,
+  missing,
+  image,
+  info,
+}: {
+  kind: "file" | "snippet";
+  label: string;
+  auto: boolean;
+  missing: boolean;
+  image: boolean;
+  info?: ContextFileInfo;
+}) => {
+  if (kind === "snippet") return `Selected lines ${label.split(":").pop()}`;
+  if (auto) return CURRENT_NOTE;
+  if (missing) return "Not found in this project";
+  if (image) return IMAGE_NOTE;
+  return info?.binary ? BINARY_NOTE : null;
+};
 
 /** The square 14–16px glyph at the start of a chip. */
 const ChipGlyph = ({
@@ -124,18 +150,7 @@ export const ContextChip = ({
   const image = kind === "file" && isImageFile(path, info);
   const missing = info?.exists === false;
   const description =
-    note ??
-    (kind === "snippet"
-      ? `Selected lines ${label.split(":").pop()}`
-      : auto
-        ? CURRENT_NOTE
-        : missing
-          ? "Not found in this project"
-          : image
-            ? IMAGE_NOTE
-            : info?.binary
-              ? BINARY_NOTE
-              : null);
+    note ?? describeChip({ kind, label, auto, missing, image, info });
   const title = auto ? `Current file ${label}` : label;
 
   const body = (

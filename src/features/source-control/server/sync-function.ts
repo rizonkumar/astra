@@ -13,8 +13,9 @@ import { gitSyncRequested, type SyncOperation } from "./events";
 import {
   getConnectGithubMessage,
   describeGithubError,
-  getOctokit,
+  getSyncOctokit,
   isGithubStatus,
+  safeErrorMessage,
 } from "./github";
 import {
   createBlob,
@@ -186,12 +187,16 @@ const commitTree = async (
             mode: mode(path),
             type: "blob" as const,
           })),
-          ...deleted.map((path) => ({
-            path,
-            sha: null,
-            mode: mode(path),
-            type: "blob" as const,
-          })),
+          // A path already gone on GitHub has nothing to delete (and the
+          // tree call would fail on it).
+          ...deleted
+            .filter((path) => modes.has(path))
+            .map((path) => ({
+              path,
+              sha: null,
+              mode: mode(path),
+              type: "blob" as const,
+            })),
         ],
       });
       const { data: commit } = await octokit.rest.git.createCommit({
@@ -217,6 +222,25 @@ const commitTree = async (
     }),
   );
 
+/** Every synced path → blob SHA, read in bounded pages. */
+const readBaseline = async (internalKey: string, projectId: Id<"projects">) => {
+  const rows: { path: string; blobSha: string }[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const page: Awaited<ReturnType<typeof readBaselinePage>> =
+      await readBaselinePage(internalKey, projectId, cursor);
+    rows.push(...page.rows);
+    if (page.isDone) return rows;
+    cursor = page.continueCursor;
+  }
+};
+
+const readBaselinePage = (
+  internalKey: string,
+  projectId: Id<"projects">,
+  cursor: string | null,
+) => convex.query(api.git.getBaselinePage, { internalKey, projectId, cursor });
+
 const pull = async (
   job: SyncJob,
   operation: Extract<SyncOperation, { kind: "pull" }>,
@@ -226,16 +250,16 @@ const pull = async (
     github(() => getBranchHead(octokit, target, job.branch)),
   );
 
-  if (operation.replace) {
-    await clearAll(job, "files");
-    await clearAll(job, "baseline");
-  }
-
+  // Plan first: the remote tree is read and checked before anything local is
+  // cleared, so a failed GitHub call can't leave the project empty. A
+  // replacing pull plans against an empty baseline (every file is fetched).
   const plan = head
     ? await step.run("plan-pull", async () => {
         const [tree, baseline] = await Promise.all([
           github(() => readTree(octokit, target, head.treeSha)),
-          convex.query(api.git.getBaseline, { internalKey, projectId }),
+          operation.replace
+            ? Promise.resolve([])
+            : readBaseline(internalKey, projectId),
         ]);
         const synced = new Map(baseline.map((row) => [row.path, row.blobSha]));
         const remotePaths = new Set(tree.blobs.map((blob) => blob.path));
@@ -260,6 +284,24 @@ const pull = async (
     : { fetch: [], deleted: [], warning: undefined };
 
   const batches = batchBlobs(plan.fetch);
+
+  if (operation.replace) {
+    // Clearing can't be undone and the file batches below run as separate
+    // steps, so a blob that can't be read must fail the pull before anything
+    // is cleared, not after the project is already empty. Each blob is
+    // downloaded once here and discarded; the batches below download it
+    // again, so a replacing pull costs twice the transfer.
+    for (const [index, batch] of batches.entries()) {
+      await step.run(`verify-files-${index + 1}-of-${batches.length}`, () =>
+        Promise.all(
+          batch.map(({ sha }) => github(() => readBlob(octokit, target, sha))),
+        ).then(() => undefined),
+      );
+    }
+    await clearAll(job, "files");
+    await clearAll(job, "baseline");
+  }
+
   for (const [index, batch] of batches.entries()) {
     await step.run(`pull-files-${index + 1}-of-${batches.length}`, async () => {
       const entries = await Promise.all(
@@ -355,6 +397,12 @@ const push = async (
           projectId,
           paths,
         });
+        if (files.length < paths.length) {
+          // Never commit a partial change set: the file was deleted mid-push.
+          throw new NonRetriableError(
+            "Some files changed while pushing. Review your changes and try again.",
+          );
+        }
         return await Promise.all(
           files.map(async (file) => ({
             path: file.path,
@@ -447,7 +495,7 @@ export const gitSync = inngest.createFunction(
       const original = event.data.event;
       if (!gitSyncRequested.is(original)) return;
       const { projectId, operation } = original.data;
-      const message = error.message.slice(0, 300);
+      const message = safeErrorMessage(error);
       await step.run("mark-failed", async () => {
         const internalKey = getInternalKey();
         await convex.mutation(api.git.failSync, {
@@ -470,7 +518,7 @@ export const gitSync = inngest.createFunction(
     const { projectId, userId, access, operation } = event.data;
     const internalKey = getInternalKey();
 
-    const octokit = await getOctokit(userId, access);
+    const octokit = await getSyncOctokit(userId, access);
     if (!octokit) throw new NonRetriableError(getConnectGithubMessage());
 
     const link = await step.run("load-link", async () => {

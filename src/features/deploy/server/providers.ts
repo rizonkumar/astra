@@ -3,6 +3,8 @@
  * list of files, then poll it. Pure apart from `fetch`, which is passed in
  * (and mocked in `providers.test.ts`).
  */
+
+import "server-only";
 import { createZip } from "@/features/settings/lib/zip";
 
 import type {
@@ -54,6 +56,7 @@ export const startDeploy = async (
     settings,
     siteId,
     onLog,
+    onSite,
   }: {
     target: DeployTargetId;
     token: string;
@@ -63,6 +66,8 @@ export const startDeploy = async (
     /** Netlify: the site earlier deploys of this project went to. */
     siteId?: string | null;
     onLog?: (line: string) => Promise<unknown> | void;
+    /** Called as soon as a Netlify site exists, so a retry reuses it. */
+    onSite?: (siteId: string) => Promise<unknown> | void;
   },
 ): Promise<StartedDeploy> => {
   if (target === "vercel") {
@@ -89,6 +94,7 @@ export const startDeploy = async (
     const created = await createNetlifySite(fetchFn, token, name);
     site = created.id;
     inspectUrl = created.admin_url;
+    await onSite?.(site);
   }
   await onLog?.(`Uploading ${files.length} files as a zip…`);
   const zip = createZip(files.map(({ path, data }) => ({ path, data })));

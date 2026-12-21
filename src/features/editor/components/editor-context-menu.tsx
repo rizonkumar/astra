@@ -25,7 +25,10 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
 import { MINIMAP_CHOICES } from "../lib/minimap-options";
-import { useEditorPreferences } from "../store/use-editor-preferences";
+import {
+  useEditorPreferences,
+  type EditorPreferences,
+} from "../store/use-editor-preferences";
 
 type Target = "editor" | "minimap";
 
@@ -92,7 +95,9 @@ const MinimapItems = () => {
           </ContextMenuLabel>
           <ContextMenuRadioGroup
             value={prefs[key]}
-            onValueChange={(value) => setPreference(key, value as never)}
+            onValueChange={(value) =>
+              setPreference(key, value as EditorPreferences[typeof key])
+            }
           >
             {options.map((option) => (
               <ContextMenuRadioItem key={option.value} value={option.value}>
@@ -210,6 +215,12 @@ export const EditorContextMenu = ({
   }>({ target: "editor", view: null, hasSelection: false });
   const coarse = useMediaQuery("(pointer: coarse)");
 
+  let items: ReactNode = null;
+  if (menu.target === "minimap") {
+    items = <MinimapItems />;
+  } else if (menu.view) {
+    items = <EditorItems view={menu.view} hasSelection={menu.hasSelection} />;
+  }
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -238,11 +249,7 @@ export const EditorContextMenu = ({
           viewRef.current?.focus();
         }}
       >
-        {menu.target === "minimap" ? (
-          <MinimapItems />
-        ) : menu.view ? (
-          <EditorItems view={menu.view} hasSelection={menu.hasSelection} />
-        ) : null}
+        {items}
       </ContextMenuContent>
     </ContextMenu>
   );

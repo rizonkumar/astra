@@ -45,7 +45,8 @@ import {
   type AgentHunk,
 } from "@/lib/review";
 
-import { h, isApplePlatform } from "../dom";
+import { blockUnder } from "../block-widget";
+import { h, isApplePlatform, keyLabel } from "../dom";
 
 export interface ReviewSummary {
   /** Hunks still to review. */
@@ -85,6 +86,9 @@ export const setReview = StateEffect.define<ReviewSource | null>();
  */
 export const setReviewClosed = StateEffect.define<boolean>();
 
+/** Asks the review to re-locate its hunks now (after lazy edits). */
+export const refreshReview = StateEffect.define<null>();
+
 interface ReviewState {
   source: ReviewSource | null;
   /** The run's hunks, computed once per source. */
@@ -94,6 +98,11 @@ interface ReviewState {
   /** The ones still to review, in document order. */
   hunks: AgentHunk[];
   closed: boolean;
+  /**
+   * Large files only: the text changed since the hunks were placed and the
+   * re-location is waiting for a pause in typing. Actions refresh first.
+   */
+  stale: boolean;
 }
 
 const EMPTY: ReviewState = {
@@ -102,10 +111,18 @@ const EMPTY: ReviewState = {
   all: [],
   hunks: [],
   closed: false,
+  stale: false,
 };
 
 /** Above this many characters a file is not diffed on every keystroke. */
 const MAX_REVIEW_CHARS = 400_000;
+
+/**
+ * From this many characters, typing does not re-locate the hunks on every
+ * keystroke; the field goes stale and a pause in typing refreshes it.
+ */
+const LAZY_REVIEW_CHARS = 50_000;
+const REFRESH_DELAY_MS = 200;
 
 const place = (
   source: ReviewSource,
@@ -117,13 +134,13 @@ const place = (
     source.before.length + source.final.length + doc.length >
     MAX_REVIEW_CHARS
   ) {
-    return { source, run: [], all: [], hunks: [], closed };
+    return { source, run: [], all: [], hunks: [], closed, stale: false };
   }
   const all = locateHunks(run, source.final, doc.toString(), source.keptIds);
   const hunks = all.filter((hunk) =>
     closed ? hunk.state === "pending" : isOpen(hunk),
   );
-  return { source, run, all, hunks, closed };
+  return { source, run, all, hunks, closed, stale: false };
 };
 
 const reviewField = StateField.define<ReviewState>({
@@ -136,8 +153,16 @@ const reviewField = StateField.define<ReviewState>({
       if (effect.is(setReviewClosed)) closed = effect.value;
     }
     if (source === null) return source === value.source ? value : EMPTY;
-    if (source === value.source && closed === value.closed && !tr.docChanged) {
-      return value;
+    const refresh = tr.effects.some((effect) => effect.is(refreshReview));
+    const unchanged = source === value.source && closed === value.closed;
+    if (unchanged && !tr.docChanged && !(refresh && value.stale)) return value;
+    if (
+      unchanged &&
+      tr.docChanged &&
+      !refresh &&
+      tr.state.doc.length > LAZY_REVIEW_CHARS
+    ) {
+      return value.stale ? value : { ...value, stale: true };
     }
     const run =
       source.before === value.source?.before &&
@@ -205,6 +230,22 @@ const undoChange = (state: EditorState, hunk: AgentHunk) => {
   return { from: doc.length, insert: `\n${old}` };
 };
 
+/**
+ * Brings stale hunks up to date. A click on a bar drawn from stale hunks
+ * names the hunk by index, which may have moved, so the clicked hunk is
+ * remembered by id and looked up again once refreshed; null if it is gone
+ * (the redrawn bars then show what is left).
+ */
+const resolveHunk = (view: EditorView, index?: number) => {
+  const before = view.state.field(reviewField);
+  if (!before.stale) return hunkAt(view.state, index);
+  const clickedId = index === undefined ? undefined : before.hunks[index]?.id;
+  view.dispatch({ effects: refreshReview.of(null) });
+  if (clickedId === undefined) return hunkAt(view.state, index);
+  const { hunks } = view.state.field(reviewField);
+  return hunks.find((hunk) => hunk.id === clickedId) ?? null;
+};
+
 const hunkAt = (state: EditorState, index?: number) => {
   const { hunks } = state.field(reviewField);
   return hunks[index ?? activeIndex(state, hunks)] ?? null;
@@ -212,7 +253,7 @@ const hunkAt = (state: EditorState, index?: number) => {
 
 /** Undoes one hunk (the current one by default). */
 export const undoHunk = (view: EditorView, index?: number) => {
-  const hunk = hunkAt(view.state, index);
+  const hunk = resolveHunk(view, index);
   if (!hunk) return false;
   if (hunk.state === "edited") {
     handlersOf(view.state)?.blocked(EDITED_MESSAGE);
@@ -229,9 +270,10 @@ export const undoHunk = (view: EditorView, index?: number) => {
 
 /** Keeps one hunk (the current one by default). */
 export const keepHunk = (view: EditorView, index?: number) => {
-  const hunk = hunkAt(view.state, index);
+  const hunk = resolveHunk(view, index);
   const { source } = view.state.field(reviewField);
   if (!hunk || !source) return false;
+  if (source.keptIds.includes(hunk.id)) return false;
   view.dispatch({
     effects: setReview.of({
       ...source,
@@ -247,6 +289,7 @@ export const keepHunk = (view: EditorView, index?: number) => {
  * edited since the run stay; returns how many were undone.
  */
 export const undoAllHunks = (view: EditorView) => {
+  resolveHunk(view);
   const { hunks } = view.state.field(reviewField);
   const pending = hunks.filter((hunk) => hunk.state === "pending");
   if (pending.length > 0) {
@@ -261,6 +304,7 @@ export const undoAllHunks = (view: EditorView) => {
 
 /** Moves the cursor to the next (1) or previous (-1) hunk, wrapping. */
 export const gotoHunk = (view: EditorView, direction: 1 | -1) => {
+  resolveHunk(view);
   const { hunks } = view.state.field(reviewField);
   if (hunks.length === 0) return false;
   const line = view.state.doc.lineAt(view.state.selection.main.head).number - 1;
@@ -351,17 +395,16 @@ class HunkBar extends WidgetType {
       keys: string[],
       className: string,
       run: () => void,
+      /** Looks and reads disabled, but stays focusable to explain why. */
+      disabledReason?: string,
     ) =>
       h(
         "button",
         {
           type: "button",
           className: `cm-review-button ${className}`,
-          title:
-            label === "Undo" && this.edited
-              ? "You edited these lines; undo them by hand"
-              : `${label} this change (${keys.join(apple ? "" : "+")})`,
-          ...(label === "Undo" && this.edited && { ariaDisabled: "true" }),
+          title: disabledReason ?? `${label} this change (${keyLabel(keys)})`,
+          ...(disabledReason && { ariaDisabled: "true" }),
           onmousedown: (event: MouseEvent) => event.preventDefault(),
           onclick: run,
         },
@@ -383,6 +426,7 @@ class HunkBar extends WidgetType {
           apple ? ["⌘", "⇧", "⌫"] : ["Ctrl", "Shift", "⌫"],
           "cm-review-undo",
           () => void undoHunk(view, this.index),
+          this.edited ? "You edited these lines; undo them by hand" : undefined,
         ),
         button(
           "Keep",
@@ -427,13 +471,10 @@ const buildDecorations = (state: EditorState): DecorationSet => {
     // The bar sits before the line after the hunk rather than after the
     // hunk's last line: a block widget right after the line being typed in
     // makes CodeMirror drop that line's break when it reads the edit.
-    const lastLine = hunk.at + hunk.current.length;
     const barAt =
       hunk.current.length === 0
         ? { pos: from, side: atEnd ? 2 : -1 }
-        : lastLine < doc.lines
-          ? { pos: doc.line(lastLine + 1).from, side: -1 }
-          : { pos: to, side: 1 };
+        : blockUnder(doc, { number: hunk.at + hunk.current.length, to });
     ranges.push(
       Decoration.widget({
         widget: new HunkBar(index, index === active, hunk.state === "edited"),
@@ -451,6 +492,8 @@ const decorationsField = StateField.define<DecorationSet>({
   update(value, tr) {
     const before = tr.startState.field(reviewField);
     const after = tr.state.field(reviewField);
+    // Stale hunks have outdated line numbers: only map what is drawn.
+    if (after.stale) return value.map(tr.changes);
     if (
       before === after &&
       !(
@@ -492,6 +535,25 @@ const summaryPlugin = ViewPlugin.define((view) => {
   };
   report();
   return { update: report };
+});
+
+/** Refreshes stale hunks once typing pauses. */
+const refreshPlugin = ViewPlugin.define((view) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    update: (update) => {
+      if (!update.state.field(reviewField).stale) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        // Not during an update: this dispatches.
+        if (view.state.field(reviewField, false)?.stale) {
+          view.dispatch({ effects: refreshReview.of(null) });
+        }
+      }, REFRESH_DELAY_MS);
+    },
+    destroy: () => clearTimeout(timer),
+  };
 });
 
 const reviewKeymap = Prec.highest(
@@ -597,6 +659,7 @@ export const review = (handlers: { current: ReviewHandlers | null }) =>
     reviewField,
     decorationsField,
     summaryPlugin,
+    refreshPlugin,
     reviewKeymap,
     reviewTheme,
   ] satisfies Extension;

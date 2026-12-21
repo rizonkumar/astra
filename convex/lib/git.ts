@@ -8,6 +8,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { createPathResolver } from "./paths";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -43,26 +44,6 @@ export const gitBlobSha = async (content: string) => {
 const PAGE_BYTES = 4 * 1024 * 1024;
 const FILES_PER_PAGE = 500;
 const BASELINE_PER_PAGE = 2000;
-
-/**
- * Full slash-separated paths for files of one query, caching folder lookups
- * so each ancestor is read once.
- */
-export const createPathResolver = (ctx: Ctx) => {
-  const folderPaths = new Map<Id<"files">, Promise<string>>();
-  const pathOf = async (file: Doc<"files"> | null): Promise<string> => {
-    if (!file) return "";
-    if (!file.parentId) return file.name;
-    let parentPath = folderPaths.get(file.parentId);
-    if (!parentPath) {
-      parentPath = ctx.db.get(file.parentId).then(pathOf);
-      folderPaths.set(file.parentId, parentPath);
-    }
-    const resolved = await parentPath;
-    return resolved ? `${resolved}/${file.name}` : file.name;
-  };
-  return pathOf;
-};
 
 export const getBaselineRow = (
   ctx: Ctx,

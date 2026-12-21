@@ -6,9 +6,15 @@ import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
+import { MAX_ATTACHMENT_BYTES } from "../../../../convex/lib/attachments";
 
 /** Images sent to the model per run: the latest message's first, then earlier ones. */
 const MAX_RUN_IMAGES = 8;
+
+/** Downloading an image for inline use must finish in this long... */
+const IMAGE_FETCH_TIMEOUT_MS = 15_000;
+/** ...and stay under this size (project images can exceed upload attachments). */
+const MAX_INLINE_IMAGE_BYTES = 2 * MAX_ATTACHMENT_BYTES;
 
 export interface MessageImage {
   url: string;
@@ -58,6 +64,41 @@ export const loadMessageImages = async (
 };
 
 /**
+ * The response body, refusing one over `maxBytes` (by its Content-Length, or
+ * while streaming when that is missing or wrong).
+ */
+export const readCapped = async (
+  response: Response,
+  maxBytes: number,
+  name: string,
+): Promise<Uint8Array> => {
+  const tooLarge = () =>
+    new Error(`The attached image "${name}" is too large to send.`);
+  const declared = Number(response.headers.get("content-length"));
+  if (declared > maxBytes) throw tooLarge();
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw tooLarge();
+    return bytes;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+};
+
+/**
  * Providers fetch https URLs themselves; anything else (a local Convex
  * deployment), and every image for a model that can't fetch URLs (Ollama),
  * is downloaded here and sent inline. Inline images are base64 strings, not
@@ -76,7 +117,12 @@ const toFilePart = async (
       data: url,
     };
   }
-  const response = await fetch(url);
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error(`Couldn't load the attached image "${image.name}".`);
+  }
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new Error(`Couldn't load the attached image "${image.name}".`);
   }
@@ -84,7 +130,9 @@ const toFilePart = async (
     type: "file",
     mediaType: image.mimeType,
     filename: image.name,
-    data: Buffer.from(await response.arrayBuffer()).toString("base64"),
+    data: Buffer.from(
+      await readCapped(response, MAX_INLINE_IMAGE_BYTES, image.name),
+    ).toString("base64"),
   };
 };
 

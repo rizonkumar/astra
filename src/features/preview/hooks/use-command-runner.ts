@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import ky from "ky";
 
@@ -6,6 +6,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RUNNER_HEARTBEAT_MS } from "../../../../convex/lib/commands";
 import type { CommandResult, PreviewRuntime } from "../lib/preview-runtime";
+import { useCrossOriginIsolated } from "./use-cross-origin-isolated";
 
 /** Live output reaches the work log at most this often. */
 const OUTPUT_REPORT_MS = 1_500;
@@ -43,16 +44,6 @@ const createThrottledReporter = (send: (output: string) => void) => {
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const subscribeNoop = () => () => {};
-
-/** `window.crossOriginIsolated`; false during SSR so nothing registers early. */
-const useIsolatedClient = () =>
-  useSyncExternalStore(
-    subscribeNoop,
-    () => window.crossOriginIsolated,
-    () => false,
-  );
-
 /**
  * Makes this tab a command runner for the project whenever it is open in a
  * cross-origin isolated page: heart-beats so the agent knows commands can
@@ -64,7 +55,8 @@ const useIsolatedClient = () =>
  * Returns the runtime once it was loaded, for a terminal view; null before.
  */
 export const useCommandRunner = (projectId: Id<"projects">) => {
-  const isolated = useIsolatedClient();
+  // False during SSR so nothing registers early.
+  const isolated = useCrossOriginIsolated(false);
   const heartbeat = useMutation(api.commands.heartbeat);
   const claim = useMutation(api.commands.claim);
   const reportOutput = useMutation(api.commands.reportOutput);

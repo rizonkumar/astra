@@ -3,6 +3,8 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { ProviderId } from "@/lib/ai/model-ref";
 
+import { safeLocalStorage } from "../lib/safe-storage";
+
 interface ModelPreferences {
   /** Favourite model refs, in ⌘1–⌘9 order. */
   favorites: string[];
@@ -15,12 +17,13 @@ interface ModelPreferences {
   setProviderEnabled: (provider: ProviderId, enabled: boolean) => void;
 }
 
-const toggle = <T>(list: T[], value: T, on: boolean) =>
-  on
-    ? list.includes(value)
-      ? list
-      : [...list, value]
-    : list.filter((item) => item !== value);
+/** The picker's ⌘1–⌘9 favourites. */
+export const MAX_FAVORITES = 9;
+
+export const toggle = <T>(list: T[], value: T, on: boolean) => {
+  if (!on) return list.filter((item) => item !== value);
+  return list.includes(value) ? list : [...list, value];
+};
 
 /** Picker preferences kept in this browser. */
 export const useModelPreferences = create<ModelPreferences>()(
@@ -35,7 +38,7 @@ export const useModelPreferences = create<ModelPreferences>()(
             state.favorites,
             ref,
             !state.favorites.includes(ref),
-          ).slice(0, 9),
+          ).slice(0, MAX_FAVORITES),
         })),
       setModelHidden: (ref, hidden) =>
         set((state) => ({
@@ -52,7 +55,13 @@ export const useModelPreferences = create<ModelPreferences>()(
     }),
     {
       name: "flint-model-preferences",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage()),
+      // Read on the client after mount (see rehydrateModelPreferences) so the
+      // server render and the first client render agree.
+      skipHydration: true,
     },
   ),
 );
+
+export const rehydrateModelPreferences = () =>
+  void useModelPreferences.persist.rehydrate();

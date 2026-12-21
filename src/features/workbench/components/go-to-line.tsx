@@ -14,18 +14,9 @@ import {
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { goToLineHint, parseTarget } from "../lib/go-to-line";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 import { useCloseOverlay, WorkbenchDialog } from "./workbench-dialog";
-
-const LINE_PATTERN = /^\s*(\d+)\s*(?:[:,]\s*(\d+)\s*)?$/;
-
-const parseTarget = (value: string, lineCount: number) => {
-  const match = LINE_PATTERN.exec(value);
-  if (!match) return null;
-  const line = Number(match[1]);
-  if (line < 1 || line > lineCount) return null;
-  return { line, column: match[2] ? Math.max(0, Number(match[2]) - 1) : 0 };
-};
 
 const GoToLineContent = ({ projectId }: { projectId: Id<"projects"> }) => {
   const close = useCloseOverlay();
@@ -41,6 +32,7 @@ const GoToLineContent = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const target = parseTarget(value, lineCount);
   const isInvalid = lineCount > 0 && value.trim() !== "" && !target;
+  const hint = goToLineHint(lineCount, isInvalid, target, cursorLine);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -85,13 +77,7 @@ const GoToLineContent = ({ projectId }: { projectId: Id<"projects"> }) => {
           isInvalid && "text-destructive",
         )}
       >
-        {lineCount === 0
-          ? "Open a text file to go to a line."
-          : isInvalid
-            ? `Enter a line between 1 and ${lineCount}.`
-            : target
-              ? `Go to line ${target.line}${target.column ? `, column ${target.column + 1}` : ""}.`
-              : `Current line ${cursorLine} of ${lineCount}.`}
+        {hint}
       </p>
     </form>
   );

@@ -21,7 +21,6 @@ import {
 import { deleteTree, touchProject } from "./lib/files";
 import {
   baselinePage,
-  createPathResolver,
   deleteBaselineBatch,
   getBaselineRow,
   gitBlobSha,
@@ -31,11 +30,13 @@ import {
 } from "./lib/git";
 import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
 import {
+  createPathResolver,
   ensureFolder,
   normalizePath,
   resolvePath,
   splitPath,
 } from "./lib/paths";
+import { deleteStoredBlob } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
 
 /** A "running" sync older than this is treated as dead (its job crashed). */
@@ -111,7 +112,7 @@ const writeFile = async (
   const content = data.storageId ? undefined : (data.content ?? "");
   if (existing) {
     if (existing.storageId && existing.storageId !== data.storageId) {
-      await ctx.storage.delete(existing.storageId);
+      await deleteStoredBlob(ctx, existing.storageId);
     }
     if (recordAsRestore && content !== undefined) {
       await recordVersion(ctx, existing, content, "restore");
@@ -429,16 +430,20 @@ export const listFilesPage = query({
   },
 });
 
-/** Path → blob SHA of everything synced. */
-export const getBaseline = query({
-  args: { internalKey: v.string(), projectId: v.id("projects") },
+/**
+ * One bounded page of the synced baseline (path → blob SHA). Call again with
+ * `continueCursor` until `isDone`, so large repositories stay under one
+ * function's read limit.
+ */
+export const getBaselinePage = query({
+  args: {
+    internalKey: v.string(),
+    projectId: v.id("projects"),
+    cursor: v.union(v.string(), v.null()),
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const rows = await ctx.db
-      .query("gitBaseline")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
-    return rows.map(({ path, blobSha }) => ({ path, blobSha }));
+    return await baselinePage(ctx, args.projectId, args.cursor);
   },
 });
 
@@ -607,7 +612,7 @@ export const applyRemote = mutation({
         if (deleted) {
           await removeBaseline(ctx, args.projectId, path);
         } else {
-          if (entry.storageId) await ctx.storage.delete(entry.storageId);
+          if (entry.storageId) await deleteStoredBlob(ctx, entry.storageId);
           await setBaseline(ctx, args.projectId, path, {
             blobSha: entry.sha,
             fileUpdatedAt: sameOnBothSides && local ? local.updatedAt : 0,

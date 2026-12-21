@@ -58,7 +58,12 @@ export function applyAppearance(
   root.classList.remove(kind === "dark" ? "light" : "dark");
   root.classList.add(kind);
   root.style.colorScheme = kind;
-  root.setAttribute("data-icon-theme", String(prefs.iconTheme));
+  root.setAttribute(
+    "data-icon-theme",
+    config.iconThemes.indexOf(String(prefs.iconTheme)) >= 0
+      ? String(prefs.iconTheme)
+      : config.defaults.iconTheme,
+  );
 
   // A custom family is kept to characters a font name can use, then quoted
   // ahead of the default so a missing font falls back cleanly.
@@ -105,7 +110,16 @@ export function applyAppearance(
     "--code-font-features",
     prefs.ligatures ? "normal" : '"liga" 0, "calt" 0',
   );
-  style.setProperty("--editor-line-height", String(prefs.editorLineHeight));
+  // Stored values are untrusted: only a number inside the slider's range is used.
+  const lineHeight = Number(prefs.editorLineHeight);
+  style.setProperty(
+    "--editor-line-height",
+    String(
+      lineHeight >= config.lineHeight.min && lineHeight <= config.lineHeight.max
+        ? lineHeight
+        : config.defaults.editorLineHeight,
+    ),
+  );
   const zoom = config.sizes[String(prefs.uiSize)];
   if (zoom && zoom !== 1) style.setProperty("--ui-zoom", String(zoom));
   else style.removeProperty("--ui-zoom");

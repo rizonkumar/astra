@@ -7,9 +7,8 @@ import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { AgentMode } from "../types";
+import type { AgentMode, ComposerSubmission } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
-import type { ComposerSubmission } from "../components/composer";
 import { useAgentActions } from "./use-agent-actions";
 import { useCreateConversation } from "./use-conversations";
 

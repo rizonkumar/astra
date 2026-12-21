@@ -11,7 +11,7 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -90,6 +90,7 @@ export const BranchPanel = ({
   const [selected, setSelected] = useState<string | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
+  const [fileBusy, setFileBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const actions = useBranchActions(branchId, {
     onConflicts: (conflicts) => {
@@ -137,9 +138,214 @@ export const BranchPanel = ({
       .finally(() => setResolving(false));
   };
 
-  const fileAction = (action: Promise<unknown>) =>
-    action.catch((error: unknown) => toast.error(branchErrorText(error)));
+  // One Undo/Keep at a time, so a double click can't send it twice.
+  const fileAction = (start: () => Promise<unknown>) => {
+    if (fileBusy) return Promise.resolve();
+    setFileBusy(true);
+    return start()
+      .catch((error: unknown) => toast.error(branchErrorText(error)))
+      .finally(() => setFileBusy(false));
+  };
 
+  let mergeTooltip = "Apply the branch's changes to main";
+  if (running) mergeTooltip = "Wait for the agent to finish";
+  else if (conflicts.length > 0) mergeTooltip = "Resolve the conflicts first";
+  else if (files.length === 0) mergeTooltip = "Nothing to merge yet";
+
+  let content: ReactNode = null;
+  if (!open) {
+    content = (
+      <div className="flex flex-col gap-1.5 p-4">
+        <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
+          {branch.status === "merged" ? "Merged into main" : "Branch discarded"}
+        </p>
+        <p className="text-muted-foreground text-[13px]">
+          {branch.status === "merged"
+            ? "Its changes are in the main files now."
+            : "Its changes were thrown away; main was never touched."}{" "}
+          Send a message in this thread to start the branch again from main.
+        </p>
+      </div>
+    );
+  } else if (files.length === 0) {
+    content = (
+      <div className="flex flex-col gap-1.5 p-4">
+        <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
+          No changes on this branch yet
+        </p>
+        <p className="text-muted-foreground text-[13px]">
+          Files the agent creates, edits or deletes in this thread land on{" "}
+          <span className="font-mono text-[12px]">{branch.name}</span>, not on
+          main. They show up here as a diff you can review and merge.
+        </p>
+      </div>
+    );
+  } else {
+    content = (
+      <>
+        {conflicts.length > 0 && (
+          <section aria-label="Conflicts" className="border-b px-3 py-2">
+            <h3 className="text-warning flex items-center gap-1.5 text-[12.5px] font-medium">
+              <TriangleAlertIcon aria-hidden className="size-3.5" />
+              {conflicts.length}{" "}
+              {conflicts.length === 1 ? "file was" : "files were"} also changed
+              on main
+            </h3>
+            <ul className="mt-1.5 flex flex-col gap-0.5">
+              {conflicts.map((file) => (
+                <li
+                  key={file.path}
+                  className="flex min-h-7 items-center gap-1 pointer-coarse:min-h-10"
+                >
+                  <span
+                    className="min-w-0 flex-1 truncate font-mono text-xs"
+                    title={file.path}
+                  >
+                    {file.path}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setComparing(file.path)}
+                  >
+                    Compare
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={resolving || running}
+                    onClick={() => take(file.path, "main")}
+                  >
+                    Take main
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    disabled={resolving || running}
+                    onClick={() => take(file.path, "branch")}
+                  >
+                    Take branch
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <ul
+          aria-label="Changed files"
+          className="max-h-[40%] shrink-0 overflow-y-auto border-b py-1"
+        >
+          {files.map((file) => {
+            const kind = KIND[file.kind];
+            const isActive = file.path === active?.path;
+            return (
+              <li
+                key={file.path}
+                className={cn(
+                  "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
+                  isActive ? "bg-muted" : "hover:bg-muted/60",
+                )}
+              >
+                <button
+                  type="button"
+                  aria-current={isActive ? "true" : undefined}
+                  onClick={() => setSelected(file.path)}
+                  className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-xs text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                  <span
+                    className={cn(
+                      "w-3 shrink-0 font-mono text-[11px] font-medium",
+                      kind.className,
+                    )}
+                    title={kind.label}
+                  >
+                    {kind.letter}
+                    <span className="sr-only">{kind.label}</span>
+                  </span>
+                  <span
+                    className="min-w-0 flex-1 truncate font-mono text-xs"
+                    title={file.path}
+                  >
+                    {file.path}
+                  </span>
+                  {file.conflict && (
+                    <span className="text-warning shrink-0 text-[11px]">
+                      Conflict
+                    </span>
+                  )}
+                  {file.added !== null && (
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums">
+                      <span className="text-diff-add">+{file.added}</span>{" "}
+                      <span className="text-diff-del">−{file.removed}</span>
+                    </span>
+                  )}
+                </button>
+                <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Undo ${file.path} on the branch`}
+                        disabled={running || fileBusy}
+                        onClick={() =>
+                          void fileAction(() =>
+                            undoFile({ branchId, path: file.path }),
+                          )
+                        }
+                      >
+                        <Undo2Icon />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Undo (take main&apos;s)</TooltipContent>
+                  </Tooltip>
+                  {file.hunks.pending !== 0 && file.kind !== "deleted" && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Keep ${file.path}`}
+                          disabled={fileBusy}
+                          onClick={() =>
+                            void fileAction(() =>
+                              keepFile({ branchId, path: file.path }),
+                            )
+                          }
+                        >
+                          <CheckIcon />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Keep all changes</TooltipContent>
+                    </Tooltip>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {active && (
+            <BranchDiffView
+              key={active.path}
+              branchId={branchId}
+              path={active.path}
+              onOpenInEditor={
+                onOpenInEditor && active.kind === "modified"
+                  ? () => onOpenInEditor(active.path)
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      </>
+    );
+  }
   return (
     <section
       aria-label={`Branch ${branch.name}`}
@@ -193,15 +399,7 @@ export const BranchPanel = ({
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>
-                {running
-                  ? "Wait for the agent to finish"
-                  : conflicts.length > 0
-                    ? "Resolve the conflicts first"
-                    : files.length === 0
-                      ? "Nothing to merge yet"
-                      : "Apply the branch's changes to main"}
-              </TooltipContent>
+              <TooltipContent>{mergeTooltip}</TooltipContent>
             </Tooltip>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -261,194 +459,7 @@ export const BranchPanel = ({
         </p>
       )}
 
-      {!open ? (
-        <div className="flex flex-col gap-1.5 p-4">
-          <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
-            {branch.status === "merged"
-              ? "Merged into main"
-              : "Branch discarded"}
-          </p>
-          <p className="text-muted-foreground text-[13px]">
-            {branch.status === "merged"
-              ? "Its changes are in the main files now."
-              : "Its changes were thrown away; main was never touched."}{" "}
-            Send a message in this thread to start the branch again from main.
-          </p>
-        </div>
-      ) : files.length === 0 ? (
-        <div className="flex flex-col gap-1.5 p-4">
-          <p className="font-display text-[15px] font-semibold tracking-[-0.02em]">
-            No changes on this branch yet
-          </p>
-          <p className="text-muted-foreground text-[13px]">
-            Files the agent creates, edits or deletes in this thread land on{" "}
-            <span className="font-mono text-[12px]">{branch.name}</span>, not on
-            main. They show up here as a diff you can review and merge.
-          </p>
-        </div>
-      ) : (
-        <>
-          {conflicts.length > 0 && (
-            <section aria-label="Conflicts" className="border-b px-3 py-2">
-              <h3 className="text-warning flex items-center gap-1.5 text-[12.5px] font-medium">
-                <TriangleAlertIcon aria-hidden className="size-3.5" />
-                {conflicts.length}{" "}
-                {conflicts.length === 1 ? "file was" : "files were"} also
-                changed on main
-              </h3>
-              <ul className="mt-1.5 flex flex-col gap-0.5">
-                {conflicts.map((file) => (
-                  <li
-                    key={file.path}
-                    className="flex min-h-7 items-center gap-1 pointer-coarse:min-h-10"
-                  >
-                    <span
-                      className="min-w-0 flex-1 truncate font-mono text-xs"
-                      title={file.path}
-                    >
-                      {file.path}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setComparing(file.path)}
-                    >
-                      Compare
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={resolving || running}
-                      onClick={() => take(file.path, "main")}
-                    >
-                      Take main
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="xs"
-                      disabled={resolving || running}
-                      onClick={() => take(file.path, "branch")}
-                    >
-                      Take branch
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <ul
-            aria-label="Changed files"
-            className="max-h-[40%] shrink-0 overflow-y-auto border-b py-1"
-          >
-            {files.map((file) => {
-              const kind = KIND[file.kind];
-              const isActive = file.path === active?.path;
-              return (
-                <li
-                  key={file.path}
-                  className={cn(
-                    "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
-                    isActive ? "bg-muted" : "hover:bg-muted/60",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-current={isActive ? "true" : undefined}
-                    onClick={() => setSelected(file.path)}
-                    className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-xs text-left focus-visible:outline-2 focus-visible:-outline-offset-2"
-                  >
-                    <span
-                      className={cn(
-                        "w-3 shrink-0 font-mono text-[11px] font-medium",
-                        kind.className,
-                      )}
-                      title={kind.label}
-                    >
-                      {kind.letter}
-                      <span className="sr-only">{kind.label}</span>
-                    </span>
-                    <span
-                      className="min-w-0 flex-1 truncate font-mono text-xs"
-                      title={file.path}
-                    >
-                      {file.path}
-                    </span>
-                    {file.conflict && (
-                      <span className="text-warning shrink-0 text-[11px]">
-                        Conflict
-                      </span>
-                    )}
-                    {file.added !== null && (
-                      <span className="shrink-0 font-mono text-[11px] tabular-nums">
-                        <span className="text-diff-add">+{file.added}</span>{" "}
-                        <span className="text-diff-del">−{file.removed}</span>
-                      </span>
-                    )}
-                  </button>
-                  <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Undo ${file.path} on the branch`}
-                          disabled={running}
-                          onClick={() =>
-                            void fileAction(
-                              undoFile({ branchId, path: file.path }),
-                            )
-                          }
-                        >
-                          <Undo2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Undo (take main&apos;s)</TooltipContent>
-                    </Tooltip>
-                    {file.hunks.pending !== 0 && file.kind !== "deleted" && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Keep ${file.path}`}
-                            onClick={() =>
-                              void fileAction(
-                                keepFile({ branchId, path: file.path }),
-                              )
-                            }
-                          >
-                            <CheckIcon />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Keep all changes</TooltipContent>
-                      </Tooltip>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {active && (
-              <BranchDiffView
-                key={active.path}
-                branchId={branchId}
-                path={active.path}
-                onOpenInEditor={
-                  onOpenInEditor && active.kind === "modified"
-                    ? () => onOpenInEditor(active.path)
-                    : undefined
-                }
-              />
-            )}
-          </div>
-        </>
-      )}
+      {content}
 
       <ConflictDialog
         branchId={branchId}

@@ -65,6 +65,14 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
     let disposed = false;
     let process: WebContainerProcess | null = null;
     let writer: WritableStreamDefaultWriter<string> | null = null;
+    // Frees the input stream's lock so the stream isn't left held.
+    const releaseWriter = () => {
+      try {
+        writer?.releaseLock();
+      } catch {
+        // Already released, or a write is still pending.
+      }
+    };
 
     // Refit whenever the panel takes its real size (it can mount while still
     // opening, a few pixels wide), and once the code font has loaded.
@@ -94,12 +102,19 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
         shell.resize({ cols: terminal.cols, rows: terminal.rows });
         terminal.write("\r\u001b[2K");
         void shell.output
-          .pipeTo(new WritableStream({ write: (data) => terminal.write(data) }))
+          .pipeTo(
+            new WritableStream({
+              write: (data) => {
+                if (!disposed) terminal.write(data);
+              },
+            }),
+          )
           .catch(() => undefined);
         writer = shell.input.getWriter();
         void shell.exit.then((code) => {
           if (disposed) return;
           process = null;
+          releaseWriter();
           writer = null;
           terminal.write(
             `\r\n${dim(`[process exited with code ${code}]`)}\r\n`,
@@ -133,6 +148,8 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
       resizeObserver.disconnect();
       stopFitting();
       process?.kill();
+      releaseWriter();
+      writer = null;
       terminal.dispose();
       terminalRef.current = null;
     };
@@ -141,6 +158,7 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
   return (
     <div
       ref={containerRef}
+      role="group"
       aria-label="Terminal"
       className="bg-background size-full min-h-0 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
     />

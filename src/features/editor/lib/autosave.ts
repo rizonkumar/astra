@@ -46,6 +46,8 @@ const queueSave = (
     failures,
     save,
     timer: setTimeout(
+      // A failed write is already shown as the file's "error" save state and
+      // retried by `flushSave`; there is nobody else to tell here.
       () => void flushSave(fileId, save).catch(() => undefined),
       delay,
     ),
@@ -108,6 +110,4 @@ export const flushAllSaves = (save: SaveFile) =>
   Promise.all([...pending.keys()].map((fileId) => flushSave(fileId, save)));
 
 /** Edits not yet persisted: queued, awaiting a retry after an error, or in flight. */
-export const hasPendingSaves = () =>
-  pending.size > 0 ||
-  Object.values(useEditorStore.getState().saveStates).includes("saving");
+export const hasPendingSaves = () => pending.size > 0 || inFlight.size > 0;

@@ -1,7 +1,7 @@
 import type { Starter } from "./types";
 
 export const staticSite: Starter = {
-  installCommand: "npm install",
+  installCommand: null,
   devCommand: "npm run dev",
   files: [
     {
@@ -23,10 +23,10 @@ export const staticSite: Starter = {
 import { createReadStream, watch } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 
 const root = process.cwd();
-const port = Number(process.env.PORT ?? 3000);
+const port = Number(process.env.PORT) || 3000;
 const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -41,11 +41,19 @@ const reloadScript =
   '<script>new EventSource("/__reload").onmessage = () => location.reload();</script>';
 const clients = new Set();
 
-watch(root, { recursive: true }, (_event, file) => {
-  if (file && !file.startsWith("node_modules")) {
-    for (const client of clients) client.write("data: reload\\n\\n");
-  }
-});
+try {
+  const watcher = watch(root, { recursive: true }, (_event, file) => {
+    if (file && !file.startsWith("node_modules")) {
+      for (const client of clients) {
+        if (client.writableEnded || client.destroyed) clients.delete(client);
+        else client.write("data: reload\\n\\n");
+      }
+    }
+  });
+  watcher.on("error", () => console.warn("File watching stopped; reload by hand."));
+} catch {
+  console.warn("This Node version can't watch folders; reload by hand.");
+}
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -56,8 +64,18 @@ createServer(async (req, res) => {
     return;
   }
 
-  let path = join(root, normalize(decodeURIComponent(url.pathname)));
-  if (!path.startsWith(root)) {
+  let path;
+  try {
+    path = resolve(root, "." + decodeURIComponent(url.pathname));
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
+  if (path.includes("\\0")) {
+    res.writeHead(400).end();
+    return;
+  }
+  if (path !== root && !path.startsWith(root + sep)) {
     res.writeHead(403).end();
     return;
   }
@@ -70,7 +88,9 @@ createServer(async (req, res) => {
       res.end(html.replace("</body>", reloadScript + "</body>"));
     } else {
       res.writeHead(200, { "Content-Type": type });
-      createReadStream(path).pipe(res);
+      const stream = createReadStream(path);
+      stream.on("error", () => res.destroy());
+      stream.pipe(res);
     }
   } catch {
     res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");

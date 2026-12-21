@@ -30,7 +30,7 @@ export const SharedFileTree = ({
   onSelectFile,
 }: SharedFileTreeProps) => {
   const renderLevel = (parentId: SharedEntryId | null, depth: number) => (
-    <ul role={depth === 0 ? undefined : "group"} className="flex flex-col">
+    <ul className="flex flex-col">
       {(childrenOf.get(parentId) ?? []).map((entry) => {
         const paddingLeft = 8 + depth * INDENT;
 

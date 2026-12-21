@@ -21,6 +21,7 @@ import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
+import { tablistKeyDown } from "@/lib/tablist";
 import { CommandKbd } from "./keybinding-kbd";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 
@@ -121,9 +122,12 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
         role="tablist"
         aria-orientation="vertical"
         aria-label="Sidebar views"
+        onKeyDown={tablistKeyDown("vertical")}
       >
-        {SIDEBAR_VIEWS.map(({ value, label, icon: Icon, action }) => {
+        {SIDEBAR_VIEWS.map(({ value, label, icon: Icon, action }, index) => {
           const isActive = showFiles && view === value;
+          // One Tab stop: the open view, or the first when the sidebar is shut.
+          const isStop = isActive || (!showFiles && index === 0);
           return (
             <ActivityItem
               key={value}
@@ -132,6 +136,7 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
               action={action}
               isActive={isActive}
               aria-selected={isActive}
+              tabIndex={isStop ? 0 : -1}
               aria-controls={`sidebar-${value}`}
               onClick={() => selectView(value)}
               badge={<Badge count={counts[value] ?? 0} />}

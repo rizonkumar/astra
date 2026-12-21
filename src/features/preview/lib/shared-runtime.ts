@@ -19,8 +19,26 @@ export const getSharedRuntime = (projectId: string) => {
   return entry.runtime;
 };
 
+/**
+ * Drops runtimes of other projects that nothing holds and that never started
+ * (or were reset), so the map doesn't grow with every project opened. The
+ * project being retained is left alone: components may already hold it.
+ */
+const pruneIdleRuntimes = (keep: string) => {
+  for (const [id, entry] of runtimes) {
+    if (
+      id !== keep &&
+      entry.holders === 0 &&
+      entry.runtime.getSnapshot().status === "idle"
+    ) {
+      runtimes.delete(id);
+    }
+  }
+};
+
 /** Keeps the project's runtime alive until the returned release is called. */
 export const retainSharedRuntime = (projectId: string) => {
+  pruneIdleRuntimes(projectId);
   getSharedRuntime(projectId);
   const entry = runtimes.get(projectId)!;
   entry.holders++;

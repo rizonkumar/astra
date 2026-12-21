@@ -2,6 +2,7 @@
 
 import { useQuery } from "convex/react";
 import dynamic from "next/dynamic";
+import { useState } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -25,6 +26,23 @@ const ReadOnlyCode = dynamic(
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|ico)$/i;
 
+/** A signed URL can expire or fail; say so instead of a broken image. */
+const SharedImage = ({ url, name }: { url: string; name: string }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <Notice>This image couldn&apos;t be loaded.</Notice>;
+  return (
+    <div className="flex h-full items-center justify-center overflow-auto p-6">
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed Convex storage URL */}
+      <img
+        src={url}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="max-h-full max-w-full rounded-sm border"
+      />
+    </div>
+  );
+};
+
 const Notice = ({ children }: { children: string }) => (
   <p className="text-muted-foreground p-4 text-[13px]">{children}</p>
 );
@@ -46,16 +64,7 @@ export const SharedFileView = ({
     return <ReadOnlyCode fileName={file.name} content={file.content} />;
   }
   if (file.url && IMAGE.test(file.name)) {
-    return (
-      <div className="flex h-full items-center justify-center overflow-auto p-6">
-        {/* eslint-disable-next-line @next/next/no-img-element -- signed Convex storage URL */}
-        <img
-          src={file.url}
-          alt={file.name}
-          className="max-h-full max-w-full rounded-sm border"
-        />
-      </div>
-    );
+    return <SharedImage key={file.url} url={file.url} name={file.name} />;
   }
   return (
     <Notice>This is a binary file, so it can&apos;t be shown here.</Notice>

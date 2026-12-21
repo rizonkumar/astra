@@ -6,6 +6,16 @@ import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -101,7 +111,7 @@ const SkillForm = ({
               onBlur={() => setDraft({ ...draft, name })}
               placeholder="fix-lint"
               className="h-8 pl-5 font-mono text-xs"
-              aria-describedby={`${id}-error`}
+              aria-describedby={error ? `${id}-error` : undefined}
             />
           </div>
         </label>
@@ -174,6 +184,33 @@ export const SkillsField = () => {
   const skills = useQuery(api.skills.list);
   const remove = useMutation(api.skills.remove);
   const [editing, setEditing] = useState<Draft | null>(null);
+  const [deleting, setDeleting] = useState<{
+    id: Id<"userSkills">;
+    name: string;
+  } | null>(null);
+  // Separate from `deleting` so the name stays through the exit animation.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const ask = (skill: { id: Id<"userSkills">; name: string }) => {
+    setDeleting(skill);
+    setConfirmOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    const { id, name } = deleting;
+    setRemoving(true);
+    try {
+      await remove({ id });
+      toast.success(`/${name} deleted`);
+      setConfirmOpen(false);
+    } catch {
+      toast.error("Couldn't delete the skill");
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   if (skills === undefined) {
     return (
@@ -231,12 +268,7 @@ export const SkillsField = () => {
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`Delete /${skill.name}`}
-                  onClick={() =>
-                    remove({ id: skill._id }).then(
-                      () => toast.success(`/${skill.name} deleted`),
-                      () => toast.error("Couldn't delete the skill"),
-                    )
-                  }
+                  onClick={() => ask({ id: skill._id, name: skill.name })}
                 >
                   <Trash2Icon />
                 </Button>
@@ -261,6 +293,36 @@ export const SkillsField = () => {
           </Button>
         </div>
       )}
+      <AlertDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!removing) setConfirmOpen(open);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete /{deleting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This skill is removed from every project. This can&apos;t be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {removing && <Spinner className="size-3.5" />}
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

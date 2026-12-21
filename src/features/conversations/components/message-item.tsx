@@ -9,7 +9,14 @@ import {
   ThumbsDownIcon,
   ThumbsUpIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Markdown } from "@/components/ai-elements/markdown";
 import { LogoMark } from "@/components/brand/logo";
@@ -53,6 +60,8 @@ import {
 import { WorkLog } from "./work-log";
 
 const NO_PATHS: string[] = [];
+/** How long a copy button shows "Copied". */
+const COPIED_FLASH_MS = 1500;
 
 /** A small icon action in a message footer, with a tooltip. */
 const FooterAction = ({
@@ -92,13 +101,19 @@ const FooterAction = ({
 
 const CopyAction = ({ text, label }: { text: string; label: string }) => {
   const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(resetTimer.current), []);
   return (
     <FooterAction
       label={copied ? "Copied" : label}
       onClick={() =>
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
-          window.setTimeout(() => setCopied(false), 1500);
+          window.clearTimeout(resetTimer.current);
+          resetTimer.current = window.setTimeout(
+            () => setCopied(false),
+            COPIED_FLASH_MS,
+          );
         })
       }
     >
@@ -145,6 +160,13 @@ const describeFailure = (message: Message) => {
   }
 };
 
+/** The first word of a settled turn's summary line. */
+const turnVerb = (message: Message) => {
+  if (message.status === "cancelled") return "Stopped";
+  if (message.errorCode === "interrupted") return "Interrupted";
+  return message.status === "failed" ? "Failed" : "Worked";
+};
+
 /** Hover meta row: shown on hover or focus, or always for the newest turn. */
 const footerClass = (alwaysVisible: boolean) =>
   cn(
@@ -153,7 +175,7 @@ const footerClass = (alwaysVisible: boolean) =>
       "pointer-fine:opacity-0 pointer-fine:group-hover/msg:opacity-100 pointer-fine:group-focus-within/msg:opacity-100",
   );
 
-export const UserMessage = ({ message }: { message: Message }) => {
+const UserMessageView = ({ message }: { message: Message }) => {
   const { running, onEditFrom } = useTimeline();
   const context = message.context;
   const hasContext =
@@ -162,7 +184,11 @@ export const UserMessage = ({ message }: { message: Message }) => {
     message.projectId,
     context?.paths ?? NO_PATHS,
   );
-  const contextDirs = clashDirs(context?.paths ?? NO_PATHS);
+  const contextPaths = context?.paths;
+  const contextDirs = useMemo(
+    () => clashDirs(contextPaths ?? NO_PATHS),
+    [contextPaths],
+  );
 
   return (
     <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
@@ -248,7 +274,7 @@ export const UserMessage = ({ message }: { message: Message }) => {
  * folds into one "Worked for 1m 05s · 5/5 steps · +13 −1" line, the reply
  * stays, the changed files get a card, and a quiet footer holds the actions.
  */
-export const AssistantMessage = ({ message }: { message: Message }) => {
+const AssistantMessageView = ({ message }: { message: Message }) => {
   const {
     density,
     filesByMessage,
@@ -272,14 +298,18 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   const plan = message.plan ?? [];
   const reasoning = message.reasoning?.trim() ?? "";
   // Also cleans replies saved before the agent kept raw tool calls out.
-  const content = cleanReplyText(message.content, running);
+  const content = useMemo(
+    () => cleanReplyText(message.content, running),
+    [message.content, running],
+  );
   const files = filesByMessage?.[message._id] ?? [];
   const branchFiles = branchRuns?.byRun[message._id] ?? [];
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
   const { startedAt, completedAt } = turnTiming(message);
-  const waiting =
-    running && message.questions && !message.questions.answers ? true : false;
+  const waiting = Boolean(
+    running && message.questions && !message.questions.answers,
+  );
 
   const canRetry =
     isLatest &&
@@ -308,14 +338,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
   );
   const hasWork = Boolean(reasoning) || plan.length > 0 || activity.length > 0;
   const failure = message.status === "failed" ? describeFailure(message) : null;
-  const verb =
-    message.status === "cancelled"
-      ? "Stopped"
-      : message.errorCode === "interrupted"
-        ? "Interrupted"
-        : message.status === "failed"
-          ? "Failed"
-          : "Worked";
+  const verb = turnVerb(message);
   const stats = totalStats(liveFiles);
 
   return (
@@ -376,7 +399,7 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
         )}
 
         {content && (
-          <ReplyCodeProvider message={message} content={content}>
+          <ReplyCodeProvider message={message}>
             <Markdown
               streaming={running}
               className={cn(
@@ -537,3 +560,8 @@ export const AssistantMessage = ({ message }: { message: Message }) => {
     </article>
   );
 };
+
+// Re-render a turn only when its own message changes, not on every streamed
+// update to another one.
+export const UserMessage = memo(UserMessageView);
+export const AssistantMessage = memo(AssistantMessageView);

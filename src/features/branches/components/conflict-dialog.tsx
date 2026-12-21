@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -41,7 +41,10 @@ const Side = ({
   const changed = useMemo(() => {
     const lines = new Set<number>();
     if (text === undefined) return lines;
-    for (const line of diffLines(splitLines(base), splitLines(text))) {
+    // Only the lines shown below are marked, so only those are compared.
+    const shown = splitLines(text).slice(0, MAX_LINES);
+    const baseLines = splitLines(base).slice(0, MAX_LINES);
+    for (const line of diffLines(baseLines, shown)) {
       if (line.type === "add" && line.newNo) lines.add(line.newNo);
     }
     return lines;
@@ -102,6 +105,42 @@ export const ConflictDialog = ({
     path ? { branchId, path } : "skip",
   );
 
+  let body: ReactNode = null;
+  if (sides === undefined) {
+    body = (
+      <div className="flex flex-1 gap-3" aria-hidden>
+        <Skeleton className="h-full flex-1" />
+        <Skeleton className="h-full flex-1 max-sm:hidden" />
+      </div>
+    );
+  } else if (sides === null) {
+    body = (
+      <p className="text-muted-foreground text-[13px]">
+        This file no longer differs from main.
+      </p>
+    );
+  } else {
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row">
+        <Side
+          label="Main"
+          text={sides.mainIsFolder ? undefined : sides.main}
+          base={sides.base}
+          missing={
+            sides.mainIsFolder
+              ? "Main has a folder at this path now."
+              : "Main deleted or renamed this file."
+          }
+        />
+        <Side
+          label="Branch"
+          text={sides.branch}
+          base={sides.base}
+          missing="The branch deletes this file."
+        />
+      </div>
+    );
+  }
   return (
     <Dialog open={path !== null} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(44rem,90dvh)] flex-col gap-3 sm:max-w-5xl">
@@ -114,35 +153,7 @@ export const ConflictDialog = ({
             what each side changed since the branch started.
           </DialogDescription>
         </DialogHeader>
-        {sides === undefined ? (
-          <div className="flex flex-1 gap-3" aria-hidden>
-            <Skeleton className="h-full flex-1" />
-            <Skeleton className="h-full flex-1 max-sm:hidden" />
-          </div>
-        ) : sides === null ? (
-          <p className="text-muted-foreground text-[13px]">
-            This file no longer differs from main.
-          </p>
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row">
-            <Side
-              label="Main"
-              text={sides.mainIsFolder ? undefined : sides.main}
-              base={sides.base}
-              missing={
-                sides.mainIsFolder
-                  ? "Main has a folder at this path now."
-                  : "Main deleted or renamed this file."
-              }
-            />
-            <Side
-              label="Branch"
-              text={sides.branch}
-              base={sides.base}
-              missing="The branch deletes this file."
-            />
-          </div>
-        )}
+        {body}
         <DialogFooter>
           <Button
             type="button"

@@ -12,8 +12,10 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { deleteTree, touchProject } from "./files";
+import { deleteTree, hasChildren, touchProject } from "./files";
 import {
+  binaryNotChangeable,
+  binaryNotMovable,
   collectTree,
   ensureFolder,
   fail,
@@ -31,6 +33,9 @@ export type BranchFile = Doc<"branchFiles">;
 export const MAX_BRANCH_FILES = 500;
 /** Rows read when listing a branch's layer. */
 const LIST_LIMIT = MAX_BRANCH_FILES + 50;
+/** Undo rows `runPaths` reads: one per run × path, so more than `LIST_LIMIT`. */
+const RUN_UNDO_LIMIT = 2000;
+const RUN_UNDO_MAX_BYTES = 4 * 1024 * 1024;
 const MAX_SLUG = 40;
 
 /** "Add a dark mode toggle!" → "add-a-dark-mode-toggle". */
@@ -169,12 +174,10 @@ export const readNode = async (
 
 /** Main's text at `path` for a merge base: null when absent, a marker for binaries. */
 const BINARY = "\u0000binary";
-const mainText = (file: Doc<"files"> | null) =>
-  !file || file.type !== "file"
-    ? null
-    : file.storageId
-      ? BINARY
-      : (file.content ?? "");
+const mainText = (file: Doc<"files"> | null) => {
+  if (!file || file.type !== "file") return null;
+  return file.storageId ? BINARY : (file.content ?? "");
+};
 
 /** Number of changed files (not folders) on the branch, kept on the branch doc. */
 const recount = async (ctx: MutationCtx, branch: BranchDoc) => {
@@ -238,7 +241,7 @@ const touch = async (
   const main = await resolvePath(ctx, branch.projectId, path);
   const base = mainText(main);
   if (base === BINARY) {
-    fail(`"${path}" is a binary file; the agent can't change it.`);
+    fail(binaryNotChangeable(path));
   }
   const id = await ctx.db.insert("branchFiles", {
     branchId: branch._id,
@@ -253,12 +256,12 @@ const touch = async (
 };
 
 /** A row that leaves the path exactly as main had it is no change at all. */
-const isNoop = (row: BranchFile) =>
-  row.kind === "file"
-    ? row.baseExisted && row.baseContent === (row.content ?? "")
-    : row.kind === "deleted"
-      ? !row.baseExisted
-      : row.baseExisted;
+const isNoop = (row: BranchFile) => {
+  if (row.kind === "file") {
+    return row.baseExisted && row.baseContent === (row.content ?? "");
+  }
+  return row.kind === "deleted" ? !row.baseExisted : row.baseExisted;
+};
 
 /** Throws unless every ancestor of `path` is (or can become) a folder. */
 const assertParentsAreFolders = async (
@@ -281,6 +284,18 @@ const assertParentsAreFolders = async (
  * counted as the agent's).
  */
 export const writeBranchFile = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  path: string,
+  content: string,
+  options: { agent: boolean; run?: BranchRun },
+) => {
+  await writeRow(ctx, branch, path, content, options);
+  await recount(ctx, branch);
+};
+
+/** `writeBranchFile` without the recount, for callers that write many paths. */
+const writeRow = async (
   ctx: MutationCtx,
   branch: BranchDoc,
   path: string,
@@ -314,11 +329,21 @@ export const writeBranchFile = async (
       updatedAt: next.updatedAt,
     });
   }
-  await recount(ctx, branch);
 };
 
 /** Creates a folder (and missing parents) on the branch. */
 export const createBranchFolder = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  path: string,
+  run?: BranchRun,
+) => {
+  await createFolderRows(ctx, branch, path, run);
+  await recount(ctx, branch);
+};
+
+/** `createBranchFolder` without the recount. */
+const createFolderRows = async (
   ctx: MutationCtx,
   branch: BranchDoc,
   path: string,
@@ -333,7 +358,6 @@ export const createBranchFolder = async (
     const row = await touch(ctx, branch, folder, "folder", run);
     await ctx.db.patch(row._id, { kind: "folder", updatedAt: Date.now() });
   }
-  await recount(ctx, branch);
 };
 
 /** Every visible path at or under `path` on the branch, deepest last. */
@@ -349,9 +373,7 @@ const visibleTree = async (
       for (const item of await collectTree(ctx, node.mainFile, path)) {
         nodes.set(item.path, item.file.type);
         if (item.file.storageId) {
-          fail(
-            `"${item.path}" is a binary file; the agent can't delete or move it. Ask the user to do it in the file tree.`,
-          );
+          fail(binaryNotMovable(item.path));
         }
       }
     }
@@ -360,9 +382,7 @@ const visibleTree = async (
       else nodes.set(row.path, row.kind);
     }
   } else if (node.storageId) {
-    fail(
-      `"${path}" is a binary file; the agent can't delete or move it. Ask the user to do it in the file tree.`,
-    );
+    fail(binaryNotMovable(path));
   }
   return [...nodes.entries()]
     .map(([itemPath, type]) => ({ path: itemPath, type }))
@@ -428,11 +448,11 @@ export const renameBranchPath = async (
   for (const item of tree) {
     const target = newPath + item.path.slice(path.length);
     if (item.type === "folder") {
-      await createBranchFolder(ctx, branch, target, run);
+      await createFolderRows(ctx, branch, target, run);
       continue;
     }
     const source = await readNode(ctx, branch.projectId, branch._id, item.path);
-    await writeBranchFile(ctx, branch, target, source?.content ?? "", {
+    await writeRow(ctx, branch, target, source?.content ?? "", {
       agent: true,
       run,
     });
@@ -459,14 +479,11 @@ export const layerForListing = async (ctx: Ctx, branchId: Id<"branches">) => {
 export type ChangeKind = "added" | "modified" | "deleted";
 
 /** What one layer row does to main. */
-export const changeKindOf = (row: BranchFile): ChangeKind | null =>
-  row.kind === "folder"
-    ? null
-    : row.kind === "deleted"
-      ? "deleted"
-      : row.baseExisted
-        ? "modified"
-        : "added";
+export const changeKindOf = (row: BranchFile): ChangeKind | null => {
+  if (row.kind === "folder") return null;
+  if (row.kind === "deleted") return "deleted";
+  return row.baseExisted ? "modified" : "added";
+};
 
 /** The branch's side of a path: its text, or null when it deletes it. */
 const branchSide = (row: BranchFile) =>
@@ -555,14 +572,6 @@ const applyFile = async (
   if (created) await recordVersion(ctx, created, content, "agent");
 };
 
-const hasChildren = async (ctx: QueryCtx, folder: Doc<"files">) =>
-  (await ctx.db
-    .query("files")
-    .withIndex("by_project_parent", (q) =>
-      q.eq("projectId", folder.projectId).eq("parentId", folder._id),
-    )
-    .first()) !== null;
-
 /** Deletes the layer's rows in pages; returns true once none are left. */
 export const deleteEntriesBatch = async (
   ctx: MutationCtx,
@@ -648,14 +657,21 @@ export const undoBranchRuns = async (
 
 /** Paths each run changed on the branch since it last started, by run. */
 export const runPaths = async (ctx: Ctx, branch: BranchDoc) => {
-  const records = await ctx.db
+  // One undo row per run × path (each carries the file's text), so the cap is
+  // its own and byte-bound; when it bites, the newest runs are the ones kept.
+  const { page } = await ctx.db
     .query("branchUndo")
     .withIndex("by_branch", (q) =>
       q.eq("branchId", branch._id).gte("_creationTime", branch.baseAt),
     )
-    .take(LIST_LIMIT);
+    .order("desc")
+    .paginate({
+      cursor: null,
+      numItems: RUN_UNDO_LIMIT,
+      maximumBytesRead: RUN_UNDO_MAX_BYTES,
+    });
   const byRun: Record<string, string[]> = {};
-  for (const record of records) {
+  for (const record of page.reverse()) {
     (byRun[record.messageId] ??= []).push(record.path);
   }
   return byRun;

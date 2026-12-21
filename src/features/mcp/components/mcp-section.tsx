@@ -11,7 +11,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -149,6 +149,10 @@ const ServerCard = ({
   const tools = server.tools ?? [];
   const bodyId = `mcp-server-${server._id}`;
 
+  let resultTone = "bg-warning/10 text-foreground"; // From an agent run: worth knowing, not an alarm.
+  if (result?.ok) resultTone = "bg-muted/50 text-muted-foreground";
+  else if (result) resultTone = "bg-destructive/10 text-foreground";
+
   return (
     <li className="bg-card edge-paper flex min-w-0 flex-col rounded-lg">
       <div className="flex min-h-14 min-w-0 items-center gap-3 py-2 pr-3 pl-2">
@@ -272,12 +276,7 @@ const ServerCard = ({
               role="status"
               className={cn(
                 "flex items-start gap-1.5 rounded-md px-2.5 py-2 text-xs leading-relaxed",
-                result?.ok
-                  ? "bg-muted/50 text-muted-foreground"
-                  : result
-                    ? "bg-destructive/10 text-foreground"
-                    : // From an agent run: worth knowing, not an alarm.
-                      "bg-warning/10 text-foreground",
+                resultTone,
               )}
             >
               {result?.ok ? (
@@ -330,7 +329,7 @@ const ServerCard = ({
             </div>
             <Switch
               checked={server.askBeforeRunning}
-              aria-label="Ask before running"
+              aria-label={`Ask before running tools from ${server.name}`}
               onCheckedChange={(ask) =>
                 setAsk({ serverId: server._id, ask }).catch(
                   fail("Couldn't change approvals."),
@@ -351,7 +350,7 @@ const ServerCard = ({
             </div>
             <Switch
               checked={server.useWithLocalModels}
-              aria-label="Use with local models"
+              aria-label={`Use ${server.name} with local models`}
               onCheckedChange={(use) =>
                 setUseLocal({ serverId: server._id, use }).catch(
                   fail("Couldn't change the setting."),
@@ -425,7 +424,7 @@ const ServerCard = ({
                       </div>
                       <Switch
                         checked={on}
-                        aria-label={`Use ${tool.name}`}
+                        aria-label={`Use ${tool.name} from ${server.name}`}
                         className="mt-0.5"
                         onCheckedChange={(enabled) =>
                           setTool({
@@ -523,6 +522,67 @@ export const McpSection = () => {
     />
   );
 
+  let list: ReactNode = null;
+  if (servers === undefined) {
+    list = (
+      <div className="flex flex-col gap-2" aria-busy aria-label="Loading">
+        <Skeleton className="h-14 w-full rounded-lg" />
+        <Skeleton className="h-14 w-full rounded-lg" />
+      </div>
+    );
+  } else if (servers.length === 0) {
+    list = !editing && (
+      <div className="bg-card edge-paper flex flex-col items-start gap-3 rounded-lg p-5">
+        <div className="flex flex-col gap-1">
+          <h3 className="text-[13px] font-medium">No MCP servers yet</h3>
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            Start from a popular server or add any Streamable HTTP or SSE URL.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {MCP_PRESETS.map((preset) => (
+            <Button
+              key={preset.id}
+              variant="outline"
+              size="sm"
+              onClick={() => setEditing({ kind: "new", preset: preset.id })}
+            >
+              <McpServerIcon preset={preset.id} className="size-3.5" />
+              {preset.label}
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditing({ kind: "new", preset: null })}
+          >
+            <PlusIcon />
+            Custom
+          </Button>
+        </div>
+      </div>
+    );
+  } else {
+    list = (
+      <ul className="flex flex-col gap-2">
+        {servers.map((server) =>
+          editing?.kind === "edit" && editing.id === server._id ? (
+            <li key={server._id}>{form}</li>
+          ) : (
+            <ServerCard
+              key={server._id}
+              server={server}
+              projects={projects}
+              testing={testing[server._id] ?? false}
+              result={results[server._id]}
+              onTest={() => void runTest(server._id)}
+              onEdit={() => setEditing({ kind: "edit", id: server._id })}
+            />
+          ),
+        )}
+      </ul>
+    );
+  }
   return (
     <div className="flex flex-col gap-4">
       <AiOffNotice />
@@ -563,63 +623,7 @@ export const McpSection = () => {
 
       {editing?.kind === "new" && form}
 
-      {servers === undefined ? (
-        <div className="flex flex-col gap-2" aria-busy aria-label="Loading">
-          <Skeleton className="h-14 w-full rounded-lg" />
-          <Skeleton className="h-14 w-full rounded-lg" />
-        </div>
-      ) : servers.length === 0 ? (
-        !editing && (
-          <div className="bg-card edge-paper flex flex-col items-start gap-3 rounded-lg p-5">
-            <div className="flex flex-col gap-1">
-              <h3 className="text-[13px] font-medium">No MCP servers yet</h3>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                Start from a popular server or add any Streamable HTTP or SSE
-                URL.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {MCP_PRESETS.map((preset) => (
-                <Button
-                  key={preset.id}
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEditing({ kind: "new", preset: preset.id })}
-                >
-                  <McpServerIcon preset={preset.id} className="size-3.5" />
-                  {preset.label}
-                </Button>
-              ))}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setEditing({ kind: "new", preset: null })}
-              >
-                <PlusIcon />
-                Custom
-              </Button>
-            </div>
-          </div>
-        )
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {servers.map((server) =>
-            editing?.kind === "edit" && editing.id === server._id ? (
-              <li key={server._id}>{form}</li>
-            ) : (
-              <ServerCard
-                key={server._id}
-                server={server}
-                projects={projects}
-                testing={testing[server._id] ?? false}
-                result={results[server._id]}
-                onTest={() => void runTest(server._id)}
-                onEdit={() => setEditing({ kind: "edit", id: server._id })}
-              />
-            ),
-          )}
-        </ul>
-      )}
+      {list}
     </div>
   );
 };

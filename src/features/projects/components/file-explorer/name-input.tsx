@@ -2,6 +2,7 @@
 
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { getRowPadding } from "./constants";
 import type { EntryType } from "./explorer-context";
 import { IndentGuides } from "./indent-guides";
+import { validateName } from "./validate-name";
 
 interface NameInputProps {
   type: EntryType;
@@ -20,14 +22,6 @@ interface NameInputProps {
   /** Called once with the trimmed name, or null when cancelled / left empty. */
   onDone: (name: string | null) => void;
 }
-
-const validate = (name: string, takenNames: readonly string[]) => {
-  if (/[/\\]/.test(name)) return "Names can't contain slashes.";
-  if (name === "." || name === "..") return `"${name}" isn't a valid name.`;
-  if (takenNames.includes(name))
-    return `"${name}" already exists in this folder.`;
-  return null;
-};
 
 /** Inline name field used for both creating and renaming tree entries. */
 export const NameInput = ({
@@ -42,7 +36,7 @@ export const NameInput = ({
   const doneRef = useRef(false);
   const errorId = useId();
   const trimmed = value.trim();
-  const error = trimmed ? validate(trimmed, takenNames) : null;
+  const error = trimmed ? validateName(trimmed, takenNames) : null;
 
   const finish = (name: string | null) => {
     if (doneRef.current) return;
@@ -88,7 +82,13 @@ export const NameInput = ({
         spellCheck={false}
         autoComplete="off"
         onChange={(event) => setValue(event.target.value)}
-        onBlur={() => (error ? finish(null) : submit())}
+        onBlur={() => {
+          if (error) {
+            // Leaving with an invalid name drops it; say so instead of silently.
+            toast.error(error);
+            finish(null);
+          } else submit();
+        }}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") submit();

@@ -50,19 +50,23 @@ export const encryptSecret = (plaintext: string) => {
 
 /** Decrypts a value produced by `encryptSecret`. Throws if it was tampered with. */
 export const decryptSecret = (payload: string) => {
-  const [version, iv, ciphertext, tag] = payload.split(":");
-  if (version !== VERSION || !iv || !ciphertext || !tag) {
+  const parts = payload.split(":");
+  if (parts.length !== 4) throw new Error("Unsupported encrypted payload");
+  const [version, ivB64, ciphertextB64, tagB64] = parts;
+  if (version !== VERSION || !ivB64 || !tagB64) {
     throw new Error("Unsupported encrypted payload");
   }
-  const decipher = createDecipheriv(
-    ALGORITHM,
-    getKey(),
-    Buffer.from(iv, "base64"),
-    { authTagLength: TAG_BYTES },
-  );
-  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  const iv = Buffer.from(ivB64, "base64");
+  const tag = Buffer.from(tagB64, "base64");
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) {
+    throw new Error("Unsupported encrypted payload");
+  }
+  const decipher = createDecipheriv(ALGORITHM, getKey(), iv, {
+    authTagLength: TAG_BYTES,
+  });
+  decipher.setAuthTag(tag);
   return Buffer.concat([
-    decipher.update(Buffer.from(ciphertext, "base64")),
+    decipher.update(Buffer.from(ciphertextB64, "base64")),
     decipher.final(),
   ]).toString("utf8");
 };

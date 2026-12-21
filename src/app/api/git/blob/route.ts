@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import {
-  getOctokit,
   requireConnectedProject,
-  resolveReadAccess,
   withGithub,
 } from "@/features/source-control/server/github";
 import {
@@ -15,7 +13,11 @@ import {
   parseSearchParams,
   projectIdSchema,
 } from "@/features/source-control/server/request";
-import { handleRoute, HttpError, requireUserId } from "@/lib/api/route";
+import { requireReadOctokit } from "@/lib/api/github";
+import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { handleRoute, requireUserId } from "@/lib/api/route";
+
+const limit = createRateLimiter(RATE_LIMITS.read);
 
 const querySchema = z.object({
   projectId: projectIdSchema,
@@ -25,14 +27,15 @@ const querySchema = z.object({
 /** The synced text of a file (a git blob of the connected repository). Immutable by SHA. */
 export const GET = handleRoute("git/blob", async (request: Request) => {
   const userId = await requireUserId();
+  limit(userId);
   const { projectId, sha } = parseSearchParams(request, querySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   const target = { owner: git.owner, repo: git.repo };
-  const octokit = await getOctokit(
+  const { octokit } = await requireReadOctokit(
     userId,
-    await resolveReadAccess(userId, target),
+    target,
+    "Connect GitHub to read files.",
   );
-  if (!octokit) throw new HttpError(400, "Connect GitHub to read files.");
 
   const buffer = await withGithub(() => readBlob(octokit, target, sha));
   const body = (await isStoredContent(buffer))

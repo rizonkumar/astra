@@ -25,26 +25,28 @@ import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
-import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Message } from "../types";
 import { useTimeline } from "./timeline-context";
 
-const errorText = (error: unknown) =>
-  error instanceof ConvexError
-    ? String(error.data)
-    : error instanceof Error
-      ? error.message
-      : "Something went wrong.";
+const errorText = (error: unknown) => {
+  if (error instanceof ConvexError) return String(error.data);
+  return error instanceof Error ? error.message : "Something went wrong.";
+};
 
 /**
  * A block much shorter than the file it names is likely a snippet of it;
  * Apply asks before replacing the whole file with it.
  */
+/** A block counts as a snippet of a file over this many lines when it is under this share of it. */
+const SNIPPET_MIN_FILE_LINES = 30;
+const SNIPPET_MAX_SHARE = 0.5;
+
 const looksLikeSnippet = (blockLines: number, fileLines: number) =>
-  fileLines > 30 && blockLines < fileLines * 0.5;
+  fileLines > SNIPPET_MIN_FILE_LINES &&
+  blockLines < fileLines * SNIPPET_MAX_SHARE;
 
 interface Confirm {
   title: string;
@@ -60,11 +62,9 @@ interface Confirm {
  */
 export const ReplyCodeProvider = ({
   message,
-  content,
   children,
 }: {
   message: Message;
-  content: string;
   children: ReactNode;
 }) => {
   const projectId = message.projectId;
@@ -74,14 +74,12 @@ export const ReplyCodeProvider = ({
   const applyMutation = useMutation(api.codeBlocks.apply);
   const openInEditor = useOpenInEditor();
   const { flush } = useFileSaver();
-  const { onReview } = useTimeline();
+  const {
+    onReview,
+    projectFiles: { files, isLoading },
+  } = useTimeline();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
-  // Only replies with code need the project's file list.
-  const { files, isLoading } = useProjectPaths(
-    projectId,
-    content.includes("`"),
-  );
   const index = useMemo(() => {
     const byPath = new Map<string, Id<"files">>();
     const byName = new Map<string, string[]>();

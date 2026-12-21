@@ -2,40 +2,16 @@ import { ConvexError, v } from "convex/values";
 
 import { parseModelRef } from "../src/lib/ai/model-ref";
 import type { Doc } from "./_generated/dataModel";
-import {
-  mutation,
-  query,
-  type MutationCtx,
-  type QueryCtx,
-} from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
 import { MAX_USER_RULES_CHARS } from "./lib/rules";
+import { findSettings, getOrCreateSettings } from "./lib/userSettings";
 import { providerId, reasoningEffort, workspaceLayout } from "./schema";
 
 const MAX_KEY_PAYLOAD = 4096;
 const MAX_HINT = 8;
-
-const findSettings = (ctx: QueryCtx | MutationCtx, ownerId: string) =>
-  ctx.db
-    .query("userSettings")
-    .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-    .unique();
-
-const getOrCreateSettings = async (
-  ctx: MutationCtx,
-  ownerId: string,
-): Promise<Doc<"userSettings">> => {
-  const existing = await findSettings(ctx, ownerId);
-  if (existing) return existing;
-  const id = await ctx.db.insert("userSettings", {
-    ownerId,
-    providerKeys: [],
-    updatedAt: Date.now(),
-  });
-  const created = await ctx.db.get(id);
-  if (!created) throw new Error("Failed to create settings");
-  return created;
-};
+/** Models a user can keep a reasoning-effort choice for. */
+const MAX_REASONING_MODELS = 100;
 
 const assertModelRef = (value: string, field: string) => {
   if (value.length > 200 || !parseModelRef(value)) {
@@ -150,6 +126,15 @@ export const update = mutation({
     if (args.reasoningEffort !== undefined) {
       const { modelRef, effort } = args.reasoningEffort;
       assertModelRef(modelRef, "Model");
+      const known = settings.reasoningEfforts ?? {};
+      if (
+        !(modelRef in known) &&
+        Object.keys(known).length >= MAX_REASONING_MODELS
+      ) {
+        throw new ConvexError(
+          `Reasoning effort can be set for at most ${MAX_REASONING_MODELS} models`,
+        );
+      }
       patch.reasoningEfforts = {
         ...settings.reasoningEfforts,
         [modelRef]: effort,
@@ -198,7 +183,7 @@ export const upsertKeyForServer = mutation({
       args.encryptedKey.length > MAX_KEY_PAYLOAD ||
       args.hint.length > MAX_HINT
     ) {
-      throw new Error("Key payload too large");
+      throw new ConvexError("Key payload too large");
     }
     const settings = await getOrCreateSettings(ctx, args.ownerId);
     const now = Date.now();

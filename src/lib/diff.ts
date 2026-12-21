@@ -221,7 +221,7 @@ export const hunksBetween = (before: string | undefined, after: string) =>
   toHunks(diffLines(splitLines(before), splitLines(after)));
 
 /**
- * `lines` with `count` lines at `start` replaced by `insert`, or null when the
+ * `lines` with the `expected` lines at `start` replaced by `insert`, or null when the
  * lines there are no longer `expected` (the text moved on since the diff).
  */
 export const spliceLines = (
@@ -230,10 +230,10 @@ export const spliceLines = (
   expected: string[],
   insert: string[],
 ) => {
+  if (start < 0 || start + expected.length > lines.length) return null;
   for (let i = 0; i < expected.length; i++) {
     if (lines[start + i] !== expected[i]) return null;
   }
-  if (start > lines.length) return null;
   return [
     ...lines.slice(0, start),
     ...insert,

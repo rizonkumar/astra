@@ -12,6 +12,10 @@ const declarations = (
   );
 
 /**
+ * Values are interpolated as-is, which is safe because themes are static
+ * palettes in this repo. If themes ever become user-supplied, validate every
+ * colour (and the id) before it reaches here.
+ *
  * One theme as CSS custom properties on `:root[data-theme="…"]`. The UI keys
  * become the app tokens (`background` → `--background`), syntax keys become
  * `--syn-*` and ANSI keys `--ansi-*`. Tokens that are plain aliases in

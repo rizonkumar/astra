@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import {
   DropdownMenu,
@@ -23,7 +23,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -41,6 +40,7 @@ import { useNow } from "../hooks/use-now";
 import { shortRelativeTime } from "../lib/relative-time";
 import { agentHref, editorHref } from "../lib/routes";
 import {
+  fallbackThreadState,
   useIsUnread,
   useThreadBoard,
   type BoardThread,
@@ -90,43 +90,28 @@ const Picker = ({
 const suggestionClass =
   "text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:outline-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:stroke-[1.5]";
 
-/** A quiet text button under the composer; its shortcut shows on hover. */
+/** A quiet text button under the composer. */
 const Suggestion = ({
   icon,
   label,
-  hint,
   disabled,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
-  hint?: string;
   disabled?: boolean;
   onClick: () => void;
-}) => {
-  const button = (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-keyshortcuts={hint === "⇧Tab" ? "Shift+Tab" : undefined}
-      className={suggestionClass}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-  if (!hint) return button;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="bottom" className="pointer-coarse:hidden">
-        In an empty prompt
-        <Kbd>{hint}</Kbd>
-      </TooltipContent>
-    </Tooltip>
-  );
-};
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    className={suggestionClass}
+  >
+    {icon}
+    {label}
+  </button>
+);
 
 const RECENT_COUNT = 5;
 
@@ -139,8 +124,7 @@ const RecentThreadRow = ({
   boardThread: BoardThread | undefined;
   now: number;
 }) => {
-  const state =
-    boardThread?.state ?? (thread.status === "processing" ? "working" : "done");
+  const state = boardThread?.state ?? fallbackThreadState(thread.status);
   const unread = useIsUnread(
     { _id: thread._id, updatedAt: thread.updatedAt, state },
     null,
@@ -302,28 +286,11 @@ export const NewThreadState = ({
 }) => {
   const plan = () => prefillAgent(PLAN_PROMPT);
 
-  // ⇧Tab in an empty composer starts a plan instead of moving focus back.
-  const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target;
-    if (
-      event.key === "Tab" &&
-      event.shiftKey &&
-      target instanceof HTMLTextAreaElement &&
-      !target.value
-    ) {
-      event.preventDefault();
-      plan();
-    }
-  };
-
   return (
     <div className="flex min-h-full w-full flex-col items-center px-3 sm:px-6">
       {/* Uneven spacers sit the prompt a little above centre. */}
       <div aria-hidden className="min-h-8 flex-[2]" />
-      <div
-        className="flex w-full max-w-3xl flex-col"
-        onKeyDownCapture={onKeyDownCapture}
-      >
+      <div className="flex w-full max-w-3xl flex-col">
         <div className="flex min-w-0 flex-col gap-1 px-1 pb-3">
           <ProjectHeading project={project} />
           <div className="-mx-0.5 flex min-w-0 flex-wrap items-center gap-x-1">
@@ -404,7 +371,6 @@ export const NewThreadState = ({
           <Suggestion
             icon={<ListChecksIcon />}
             label="Plan a new idea"
-            hint="⇧Tab"
             disabled={!project}
             onClick={plan}
           />

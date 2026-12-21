@@ -14,6 +14,7 @@ import {
   useWorkbenchStore,
   type SidebarView,
 } from "../store/use-workbench-store";
+import { tablistKeyDown } from "@/lib/tablist";
 import { SIDEBAR_VIEWS } from "./sidebar-views";
 
 const PanelSkeleton = () => <ListSkeleton rows={5} className="px-4 py-2" />;
@@ -63,6 +64,7 @@ const MobileViewSwitch = ({
   <div
     role="tablist"
     aria-label="Sidebar"
+    onKeyDown={tablistKeyDown("horizontal")}
     className="grid shrink-0 grid-cols-4 gap-1 border-b p-1"
   >
     {SIDEBAR_VIEWS.map(({ value, label, icon: Icon }) => (
@@ -72,6 +74,7 @@ const MobileViewSwitch = ({
         role="tab"
         aria-label={label}
         aria-selected={view === value}
+        tabIndex={view === value ? 0 : -1}
         aria-controls={`sidebar-${value}`}
         onClick={() => onChange(value)}
         className={cn(
@@ -115,25 +118,27 @@ export const WorkbenchSidebar = ({
     <div className="bg-sidebar flex size-full flex-col">
       {!isDesktop && <MobileViewSwitch view={view} onChange={setView} />}
       <div className="relative min-h-0 flex-1">
-        {SIDEBAR_VIEWS.map(({ value, label }) =>
-          mounted.has(value) ? (
-            <div
-              key={value}
-              id={`sidebar-${value}`}
-              role="tabpanel"
-              aria-label={label}
-              hidden={view !== value}
-              className="size-full"
-            >
+        {/* Every panel element exists, so each tab's aria-controls resolves;
+            a view's content mounts on its first show. */}
+        {SIDEBAR_VIEWS.map(({ value, label }) => (
+          <div
+            key={value}
+            id={`sidebar-${value}`}
+            role="tabpanel"
+            aria-label={label}
+            hidden={view !== value}
+            className="size-full"
+          >
+            {mounted.has(value) && (
               <SectionErrorBoundary
                 label={FAILURE_LABEL[value]}
                 resetKey={projectId}
               >
                 {panels[value]}
               </SectionErrorBoundary>
-            </div>
-          ) : null,
-        )}
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );
