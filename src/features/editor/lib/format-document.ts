@@ -40,6 +40,7 @@ export const formatDocument = async (
   const say = (message: string, description?: string) => {
     if (!quiet) toast(message, { ...TOAST, description });
   };
+  if (view.state.readOnly) return say("This file is read-only");
   try {
     const found = await convex.query(api.files.prettierConfig, { id: fileId });
     if (!found) return;

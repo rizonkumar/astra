@@ -222,6 +222,27 @@ describe("BranchRunner", () => {
     await Promise.all(runs);
   });
 
+  it("waits without spinning while three servers start", async () => {
+    let finish: () => void = () => undefined;
+    const installing = new Promise<void>((resolve) => (finish = resolve));
+    const { runner, commands } = setup({
+      main: { "package.json": "{}" },
+      exec: async (command) => {
+        if (command === "npm install") await installing;
+        return OK;
+      },
+    });
+    const starting = ["a", "b", "c"].map((id) => runner.serve(branch(id), []));
+    const fourth = runner.run(branch("d"), [], "npm test");
+    // Reached only when the wait gives other work a turn.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ran(commands)).not.toContain("npm test");
+    finish();
+    await Promise.all(starting);
+    await fourth;
+    expect(ran(commands)).toContain("npm test");
+  });
+
   it("fails without running when the files can't be written, then recovers", async () => {
     const { runner, commands, failSync } = setup();
     failSync(1);

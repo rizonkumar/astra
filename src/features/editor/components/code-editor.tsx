@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Annotation,
   Compartment,
   EditorState,
   Transaction,
@@ -160,8 +161,15 @@ const remoteEdit = [
   Transaction.addToHistory.of(false),
 ];
 
+/** What a mirrored edit left the file at, with its own line endings. */
+const mirrored = Annotation.define<{ raw: string; base: string }>();
+
 /** Mirrors a local edit into the other mounted views of the same file. */
-const syncPeers = (fileId: Id<"files">, update: ViewUpdate) => {
+const syncPeers = (
+  fileId: Id<"files">,
+  update: ViewUpdate,
+  text: { raw: string; base: string },
+) => {
   for (const peer of getPeerViews(fileId, update.view)) {
     const inStep = peer.state.doc.eq(update.startState.doc);
     peer.dispatch({
@@ -172,7 +180,7 @@ const syncPeers = (fileId: Id<"files">, update: ViewUpdate) => {
             to: peer.state.doc.length,
             insert: update.state.doc,
           },
-      annotations: remoteEdit,
+      annotations: [...remoteEdit, mirrored.of(text)],
     });
   }
 };
@@ -288,6 +296,12 @@ export const CodeEditor = ({
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet || update.focusChanged)
               reportCursor(update.view, update.state);
+            for (const tr of update.transactions) {
+              const text = tr.annotation(mirrored);
+              if (!text) continue;
+              rawRef.current = text.raw;
+              baseRef.current = text.base;
+            }
             const isLocalEdit = update.transactions.some(
               (tr) => tr.docChanged && !tr.annotation(Transaction.remote),
             );
@@ -301,7 +315,10 @@ export const CodeEditor = ({
               ),
             );
             onChangeRef.current(rawRef.current, baseRef.current);
-            syncPeers(fileId, update);
+            syncPeers(fileId, update, {
+              raw: rawRef.current,
+              base: baseRef.current,
+            });
           }),
         ],
       }),

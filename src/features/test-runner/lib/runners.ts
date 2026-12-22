@@ -98,19 +98,47 @@ const pathPattern = (runner: RunnerId, path: string) =>
 
 const join = (...parts: string[]) => parts.filter(Boolean).join(" ");
 
+/** Node's options that take the next word, when it isn't joined with `=`. */
+const TAKES_VALUE = new Set([
+  "--import",
+  "--require",
+  "-r",
+  "--loader",
+  "--experimental-loader",
+  "--conditions",
+  "-C",
+  "--env-file",
+  "--test-concurrency",
+  "--test-timeout",
+  "--test-name-pattern",
+  "--test-reporter",
+  "--test-reporter-destination",
+]);
+
 /** The runner's flags apart from what it runs, split at the file arguments. */
 const nodeParts = (command: string) => {
   const words = command.split(/\s+/);
   const at = words.indexOf("--test");
   const rest = words.slice(at + 1);
+  const flags: string[] = [];
+  const files: string[] = [];
+  for (let index = 0; index < rest.length; index++) {
+    const word = rest[index];
+    if (!word.startsWith("-")) {
+      files.push(word);
+      continue;
+    }
+    const option =
+      TAKES_VALUE.has(word) && index + 1 < rest.length
+        ? `${word} ${rest[++index]}`
+        : word;
+    // Flint sets its own reporters, and a watcher never ends.
+    if (!/^--(?:test-reporter|watch)/.test(option)) flags.push(option);
+  }
   return {
     before: words.slice(0, at + 1).join(" "),
-    flags: rest
-      .filter(
-        (word) => word.startsWith("--") && !word.startsWith("--test-reporter"),
-      )
-      .join(" "),
-    files: rest.filter((word) => !word.startsWith("-")).join(" "),
+    flags: flags.join(" "),
+    files: files.join(" "),
   };
 };
 

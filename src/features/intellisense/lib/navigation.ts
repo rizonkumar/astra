@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 
+import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
 import { getActiveEditor } from "@/features/editor/lib/editor-bridge";
 import { openFileAt } from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
@@ -9,9 +10,21 @@ import type { CodeLocation } from "./protocol";
 
 const isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
 
+/**
+ * The session when the editor shows the project's own files. It doesn't know
+ * a branch's: a rename there would change main instead.
+ */
+const mainSession = () => {
+  const session = getIntelSession();
+  return session &&
+    !useEditorBranchStore.getState().byProject[session.projectId]
+    ? session
+    : null;
+};
+
 /** The focused editor's file and position in the language service, if it covers it. */
 export const target = (position?: number) => {
-  const session = getIntelSession();
+  const session = mainSession();
   const editor = getActiveEditor();
   if (!session || !editor) return null;
   const { state } = editor.view;
@@ -31,7 +44,7 @@ export const target = (position?: number) => {
 /** Whether definitions and references can be looked up in the focused editor. */
 export const canNavigateCode = () => {
   const editor = getActiveEditor();
-  return Boolean(editor && getIntelSession()?.pathOf(editor.fileId));
+  return Boolean(editor && mainSession()?.pathOf(editor.fileId));
 };
 
 export const openLocation = ({ path, line, column, length }: CodeLocation) => {

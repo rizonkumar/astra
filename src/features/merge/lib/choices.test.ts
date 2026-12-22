@@ -54,6 +54,13 @@ describe("merging by choice", () => {
     expect(new Set(keys).size).toBe(2);
   });
 
+  it("keeps a file's last line without an ending in a CRLF file", () => {
+    const [, region] = keyedRegions("a\r\nb", "a\r\nm", "a\r\nt\r\nu");
+    if (!isConflict(region)) throw new Error("expected a conflict");
+    expect(fromFieldText(region, "x\ny")).toEqual(["x\r", "y"]);
+    expect(pickLines(region, "both")).toEqual(["t\r", "u\r", "m"]);
+  });
+
   it("keeps CRLF line endings through a hand edit", () => {
     const [, region] = keyedRegions("a\r\nb\r\n", "a\r\nm\r\n", "a\r\nt\r\n");
     if (!isConflict(region)) throw new Error("expected a conflict");

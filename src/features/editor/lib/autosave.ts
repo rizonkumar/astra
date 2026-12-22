@@ -33,6 +33,8 @@ const pending = new Map<
 
 /** Content being written right now, until the write settles. */
 const inFlight = new Map<FileId, string>();
+/** Those writes: a file has one at a time, so they land in order. */
+const writes = new Map<FileId, Promise<unknown>>();
 
 /** Hears about each write that went through, with the text that was sent. */
 const savedListeners = new Set<(fileId: FileId, content: string) => void>();
@@ -71,9 +73,18 @@ const queueSave = (
 /**
  * Writes a file now if it has unsaved edits. On a transient failure the
  * content is kept (unless newer edits replaced it) and retried with backoff;
- * `ConvexError`s (e.g. the file was deleted) are not retried.
+ * `ConvexError`s (e.g. the file was deleted) are not retried. Waits for a
+ * write already on its way, then writes what was typed since.
  */
-export const flushSave = async (fileId: FileId, save: SaveFile) => {
+export const flushSave = async (
+  fileId: FileId,
+  save: SaveFile,
+): Promise<void> => {
+  const writing = writes.get(fileId);
+  if (writing) {
+    await writing.catch(() => undefined);
+    return flushSave(fileId, save);
+  }
   const entry = pending.get(fileId);
   if (!entry) return;
   clearTimeout(entry.timer);
@@ -84,7 +95,14 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
   setSaveState(fileId, "saving");
   inFlight.set(fileId, entry.content);
   try {
-    await save({ id: fileId, content: entry.content, base: entry.base });
+    const write = save({
+      id: fileId,
+      content: entry.content,
+      base: entry.base,
+    });
+    writes.set(fileId, write);
+    await write;
+    writes.delete(fileId);
     // What was typed meanwhile was typed onto the text that is saved now.
     const next = pending.get(fileId);
     if (next && next.base !== undefined) next.base = entry.content;
@@ -105,7 +123,8 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
     }
     throw error;
   } finally {
-    if (inFlight.get(fileId) === entry.content) inFlight.delete(fileId);
+    writes.delete(fileId);
+    inFlight.delete(fileId);
   }
 };
 
@@ -136,7 +155,11 @@ export const getQueuedSave = (fileId: FileId) => pending.get(fileId);
 export const isBeingSaved = (fileId: FileId) => inFlight.has(fileId);
 
 export const flushAllSaves = (save: SaveFile) =>
-  Promise.all([...pending.keys()].map((fileId) => flushSave(fileId, save)));
+  Promise.all(
+    [...new Set([...pending.keys(), ...writes.keys()])].map((fileId) =>
+      flushSave(fileId, save),
+    ),
+  );
 
 /** Edits not yet persisted: queued, awaiting a retry after an error, or in flight. */
 export const hasPendingSaves = () => pending.size > 0 || inFlight.size > 0;

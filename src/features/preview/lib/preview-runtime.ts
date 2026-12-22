@@ -171,6 +171,11 @@ export class PreviewRuntime {
   private wantsDevServer = false;
   /** Who shows each branch's preview now, by branch id. */
   private readonly branchHolders = new Map<string, number>();
+  /** Dev servers nobody looks at, about to stop. */
+  private readonly branchStops = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -369,6 +374,8 @@ export class PreviewRuntime {
    * called, and a little longer: switching away and back shouldn't restart it.
    */
   retainBranch = (id: string) => {
+    clearTimeout(this.branchStops.get(id));
+    this.branchStops.delete(id);
     this.branchHolders.set(id, (this.branchHolders.get(id) ?? 0) + 1);
     let released = false;
     return () => {
@@ -380,9 +387,13 @@ export class PreviewRuntime {
         return;
       }
       this.branchHolders.delete(id);
-      setTimeout(() => {
-        if (!this.branchHolders.has(id)) this.branches?.stopServer(id);
-      }, BRANCH_SERVER_GRACE_MS);
+      this.branchStops.set(
+        id,
+        setTimeout(() => {
+          this.branchStops.delete(id);
+          this.branches?.stopServer(id);
+        }, BRANCH_SERVER_GRACE_MS),
+      );
     };
   };
 

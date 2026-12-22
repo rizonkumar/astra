@@ -64,8 +64,9 @@ export const planPath = (
   flint: FlintSide | undefined,
   disk: DiskSide | undefined,
 ): SyncAction | null => {
-  // Files too large to sync stay as they are on both sides.
-  if (disk?.tooLarge) return null;
+  // Files too large to sync stay as they are on both sides, except one that
+  // Flint wrote itself and that nobody touched since.
+  if (disk?.tooLarge && diskChanged(snapshot, path, disk)) return null;
   if (!snapshot[path]) {
     if (flint && disk) return { kind: "compare", path };
     if (flint) return { kind: "push", path };

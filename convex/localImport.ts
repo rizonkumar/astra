@@ -9,7 +9,12 @@ import { ConvexError, v, type Infer } from "convex/values";
 import { isTemplateId } from "../src/features/templates/catalog";
 import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
-import { assertValidName, deleteTree, findChild } from "./lib/files";
+import {
+  assertValidName,
+  deleteTree,
+  findChild,
+  hasChildren,
+} from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 import {
   ensureFolder,
@@ -179,6 +184,15 @@ export const syncFromDisk = mutation({
     }
 
     const now = Date.now();
+    // First, so a file can take the place of a folder and the other way round.
+    for (const raw of args.deletes) {
+      const existing = await resolvePath(
+        ctx,
+        args.projectId,
+        normalizePath(raw),
+      );
+      if (existing?.type === "file") await deleteTree(ctx, existing);
+    }
     for (const file of args.entries) {
       const { hasContent, parentId, name, existing } = await resolveEntry(
         ctx,
@@ -186,10 +200,12 @@ export const syncFromDisk = mutation({
         args.projectId,
         file,
       );
-      if (existing?.type === "folder") {
+      const isFolder = existing?.type === "folder";
+      if (isFolder && (await hasChildren(ctx, existing))) {
         throw new ConvexError(`${file.path} is a folder in Flint`);
       }
-      if (existing) {
+      if (isFolder) await ctx.db.delete(existing._id);
+      else if (existing) {
         if (hasContent && !existing.storageId) {
           if (existing.content === file.content) continue;
           await recordVersion(ctx, existing, file.content!, "user");
@@ -213,15 +229,6 @@ export const syncFromDisk = mutation({
         storageId: file.storageId,
         updatedAt: now,
       });
-    }
-
-    for (const raw of args.deletes) {
-      const existing = await resolvePath(
-        ctx,
-        args.projectId,
-        normalizePath(raw),
-      );
-      if (existing?.type === "file") await deleteTree(ctx, existing);
     }
     await ctx.db.patch(args.projectId, { updatedAt: now });
   },
