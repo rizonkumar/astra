@@ -1,16 +1,30 @@
-import type { WebContainer } from "@webcontainer/api";
+import type { WebContainer, WebContainerProcess } from "@webcontainer/api";
 import { describe, expect, it } from "vitest";
 
 import {
   BranchRunner,
   type BranchHost,
+  type BranchServerState,
   type ExecOptions,
 } from "./branch-runner";
-import type { BranchLayerRow, WorkspaceSync } from "./branch-workspace";
+import {
+  COMMAND_PORTS_DIR,
+  type BranchLayerRow,
+  type WorkspaceSync,
+} from "./branch-workspace";
 import type { MountedEntry } from "./file-tree";
 import type { CommandResult } from "./preview-runtime";
 
 const OK: CommandResult = { exitCode: 0, output: "ok" };
+
+interface FakeServer {
+  script: string;
+  port: string;
+  /** Folder it marks its ports in. */
+  ports: string;
+  killed: boolean;
+  exit: (code: number) => void;
+}
 
 /** A container that keeps written files in memory and records what it ran. */
 const setup = ({
@@ -24,7 +38,10 @@ const setup = ({
   const syncs: WorkspaceSync[] = [];
   const removed: string[] = [];
   const commands: { dir: string; command: string }[] = [];
-  const ports: string[] = [];
+  /** Ports marked in each folder. */
+  const ports: Record<string, string[]> = {};
+  const servers: FakeServer[] = [];
+  const reported: Record<string, BranchServerState | null> = {};
   let syncExit = 0;
   const container = {
     workdir: "/home/project",
@@ -34,7 +51,7 @@ const setup = ({
         written.set(path, content);
       },
       rm: async () => undefined,
-      readdir: async () => ports,
+      readdir: async (path: string) => ports[path] ?? [],
     },
     spawn: async (name: string, args: string[]) => {
       if (name === "rm") removed.push(args[1]);
@@ -55,6 +72,28 @@ const setup = ({
         content,
       })),
     installCommand: () => "npm install",
+    devCommand: () => "npm run dev",
+    spawnServer: async (script, { env }) => {
+      let exit: (code: number) => void = () => undefined;
+      const server: FakeServer = {
+        script,
+        port: env.PORT,
+        ports: env.FLINT_BRANCH_PORTS.replace("/home/project/", ""),
+        killed: false,
+        exit: (code) => exit(code),
+      };
+      servers.push(server);
+      return {
+        exit: new Promise<number>((resolve) => (exit = resolve)),
+        kill: () => {
+          server.killed = true;
+          exit(143);
+        },
+      } as WebContainerProcess;
+    },
+    onServer: ({ id }, state) => {
+      reported[id] = state;
+    },
     exec: async (script, options) => {
       const [guard, ...rest] = script.split("\n");
       const command = rest.join("\n");
@@ -71,6 +110,8 @@ const setup = ({
     removed,
     commands,
     ports,
+    servers,
+    reported,
     failSync: (exit: number) => {
       syncExit = exit;
     },
@@ -194,10 +235,103 @@ describe("BranchRunner", () => {
 
   it("knows the ports its commands opened", async () => {
     const { runner, ports } = setup();
-    ports.push("4000");
-    expect(await runner.ownsPort(4000)).toBe(false);
+    ports[COMMAND_PORTS_DIR] = ["4000"];
+    expect(await runner.takePort(4000, "http://4000")).toBe(false);
     await runner.run(branch("one"), [], "npm test");
-    expect(await runner.ownsPort(4000)).toBe(true);
-    expect(await runner.ownsPort(5173)).toBe(false);
+    expect(await runner.takePort(4000, "http://4000")).toBe(true);
+    expect(await runner.takePort(5173, "http://5173")).toBe(false);
+  });
+});
+
+describe("BranchRunner dev servers", () => {
+  const PACKAGE = { "package.json": "{}", "a.ts": "main" };
+
+  it("installs, starts in the branch's folder and shows its first port", async () => {
+    const { runner, commands, servers, ports, reported } = setup({
+      main: PACKAGE,
+    });
+    await runner.serve(branch("one"), edit);
+    expect(ran(commands)).toEqual(["npm install"]);
+    expect(servers[0].script).toBe(
+      `cd ${commands[0].dir} || exit 1\nnpm run dev`,
+    );
+    expect(reported.one).toMatchObject({ status: "starting" });
+
+    ports[servers[0].ports] = ["4301", "9229"];
+    expect(await runner.takePort(4301, "http://app")).toBe(true);
+    expect(await runner.takePort(9229, "http://tool")).toBe(true);
+    expect(await runner.takePort(3000, "http://main")).toBe(false);
+    expect(reported.one).toEqual({
+      status: "running",
+      previewUrl: "http://app",
+      error: null,
+    });
+    runner.releasePort(4301, "http://app");
+    expect(reported.one).toMatchObject({
+      status: "starting",
+      previewUrl: null,
+    });
+  });
+
+  it("gives a running server the latest files instead of starting another", async () => {
+    const { runner, main, syncs, servers } = setup();
+    await runner.serve(branch("one"), edit);
+    await runner.serve(branch("one"), [{ ...edit[0], content: "newer" }]);
+    main["b.ts"] = "added on main";
+    await runner.refreshAll();
+    expect(servers).toHaveLength(1);
+    expect(syncs.map(({ files }) => files)).toEqual([
+      { "a.ts": "branch" },
+      { "a.ts": "newer" },
+      { "b.ts": "added on main" },
+    ]);
+  });
+
+  it("runs two branches' servers on different ports", async () => {
+    const { runner, servers } = setup();
+    await Promise.all([
+      runner.serve(branch("one"), []),
+      runner.serve(branch("two"), []),
+    ]);
+    expect(servers[0].port).not.toBe(servers[1].port);
+    expect(servers[0].ports).not.toBe(servers[1].ports);
+  });
+
+  it("reports a failed install, and doesn't retry on its own", async () => {
+    const { runner, commands, servers, reported } = setup({
+      main: PACKAGE,
+      exec: async () => ({ exitCode: 1, output: "E404" }),
+    });
+    await runner.serve(branch("one"), []);
+    await runner.serve(branch("one"), edit);
+    expect(reported.one).toMatchObject({
+      status: "error",
+      error: "`npm install` exited with code 1",
+    });
+    expect(ran(commands)).toHaveLength(1);
+    expect(servers).toEqual([]);
+  });
+
+  it("reports a server that exits, but not one it stopped", async () => {
+    const { runner, servers, reported } = setup();
+    await runner.serve(branch("one"), []);
+    servers[0].exit(1);
+    await expect.poll(() => reported.one?.status).toBe("error");
+
+    await runner.serve(branch("two"), []);
+    runner.stopServer("two");
+    expect(servers[1].killed).toBe(true);
+    await Promise.resolve();
+    expect(reported.two).toBeNull();
+  });
+
+  it("drops a branch without a server before one with", async () => {
+    const { runner, servers, reported } = setup();
+    await runner.serve(branch("one"), []);
+    for (const id of ["two", "three", "four"]) {
+      await runner.run(branch(id), [], "ls");
+    }
+    expect(servers[0].killed).toBe(false);
+    expect(reported.one).toMatchObject({ status: "starting" });
   });
 });

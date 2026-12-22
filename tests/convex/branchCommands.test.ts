@@ -114,5 +114,16 @@ describe("commands on a branch", () => {
         .withIdentity({ subject: "someone-else" })
         .query(api.branches.layer, page(null)),
     ).rejects.toThrow();
+
+    // A preview keeps watching a branch that gets merged or discarded.
+    const live = { ...page(null), live: true };
+    await env.t.run((ctx) => ctx.db.patch(branchId, { status: "discarded" }));
+    await expect(
+      env.asOwner.query(api.branches.layer, page(null)),
+    ).rejects.toThrow();
+    expect(await env.asOwner.query(api.branches.layer, live)).toMatchObject({
+      page: [],
+      isDone: true,
+    });
   });
 });

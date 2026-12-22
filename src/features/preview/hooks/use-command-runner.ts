@@ -85,7 +85,8 @@ const sleep = (ms: number) =>
  * the terminal and the work log) and
  * reports the result back to the waiting agent.
  *
- * Returns the runtime once it was loaded, for a terminal view; null before.
+ * Returns the runtime once it was loaded, for a terminal view (null before),
+ * and `load` to have it without a command, e.g. to start a preview.
  */
 export const useCommandRunner = (projectId: Id<"projects">) => {
   // False during SSR so nothing registers early.
@@ -182,5 +183,5 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
     }
   }, [runtime, queued, claim, reportOutput, convex]);
 
-  return runtime;
+  return { runtime, load: () => setWanted(true) };
 };

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+
 import { test as base, expect, type Page } from "@playwright/test";
 import { ConvexHttpClient } from "convex/browser";
 
@@ -26,7 +28,7 @@ export const uniqueName = (label: string) =>
 
 export type TemplateId = "vite-react" | "nextjs" | "express" | "static";
 
-interface Backend {
+export interface Backend {
   client: ConvexHttpClient;
   /** Creates a project from a starter; it is deleted after the test. */
   seedProject: (
@@ -102,6 +104,19 @@ export const test = base.extend<{ backend: Backend }>({
 });
 
 export { expect };
+
+/** What the app's server uses to talk to Convex, so the spec can act as the agent. */
+export const internalKey = () => {
+  const name = "FLINT_CONVEX_INTERNAL_KEY";
+  const file = existsSync(".env.local")
+    ? readFileSync(".env.local", "utf8")
+    : "";
+  const value =
+    process.env[name] ??
+    new RegExp(`^${name}=["']?([^"'\\n]+)`, "m").exec(file)?.[1];
+  if (!value) throw new Error(`Set ${name} to run this spec.`);
+  return value;
+};
 
 /** Waits for the dashboard's hero, i.e. the app is signed in and loaded. */
 export const openDashboard = async (page: Page) => {

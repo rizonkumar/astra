@@ -124,7 +124,7 @@ export const ISSUE_NOTE =
 
 /** For runs on a thread branch: where the edits and commands go. */
 export const BRANCH_NOTE =
-  "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand runs in this branch's own folder with its own installed packages, so commands see your changes and never touch the main files. The preview shows the main files, not this branch: check your work with builds, type-checks and tests.";
+  "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand runs in this branch's own folder with its own installed packages, so commands see your changes and never touch the main files. The user can switch the preview between the main files and this branch.";
 
 /**
  * For a message that is plain conversation: the first model call has no

@@ -17,6 +17,7 @@ import {
 import {
   BranchRunner,
   type BranchRef,
+  type BranchServerState,
   type ExecOptions,
 } from "./branch-runner";
 import type { BranchLayerRow } from "./branch-workspace";
@@ -36,6 +37,8 @@ export const DEFAULT_DEV_COMMAND = "npm run dev";
 
 /** Branches whose output is kept; the one that ran longest ago goes first. */
 const MAX_BRANCH_OUTPUTS = 8;
+/** How long a branch's dev server outlives the last preview showing it. */
+const BRANCH_SERVER_GRACE_MS = 60_000;
 /** Raw output kept per agent command, before escape codes are stripped. */
 const MAX_COMMAND_RAW_LENGTH = MAX_COMMAND_OUTPUT_CHARS * 4;
 /** Terminal output attached to a failure for "Fix with agent". */
@@ -72,6 +75,12 @@ export interface PreviewState {
   agentCommand: string | null;
   /** Thread branches that printed something, oldest first. */
   branchOutputs: BranchOutput[];
+  /** Dev servers of thread branches, by branch id. */
+  branchServers: Record<string, BranchServer>;
+  issue: PreviewIssue | null;
+}
+
+export interface BranchServer extends BranchServerState {
   issue: PreviewIssue | null;
 }
 
@@ -108,6 +117,7 @@ const INITIAL_STATE: PreviewState = {
   canRunCommands: false,
   agentCommand: null,
   branchOutputs: [],
+  branchServers: {},
   issue: null,
 };
 
@@ -156,6 +166,8 @@ export class PreviewRuntime {
   private lastCommand: string | null = null;
   /** Whether a boot goes on to the dev server (the Preview pane is open). */
   private wantsDevServer = false;
+  /** Who shows each branch's preview now, by branch id. */
+  private readonly branchHolders = new Map<string, number>();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -180,8 +192,11 @@ export class PreviewRuntime {
   /** Changed variables: a dev server only reads them when it starts, so it restarts. */
   applyEnv = (env: EnvVars) => {
     this.setEnv(env);
-    if (!this.wantsDevServer || this.state.status === "idle") return false;
-    this.restart();
+    const branches = Object.keys(this.state.branchServers).length > 0;
+    if (this.state.status === "idle" || !(this.wantsDevServer || branches)) {
+      return false;
+    }
+    this.reload();
     return true;
   };
 
@@ -247,6 +262,16 @@ export class PreviewRuntime {
     void this.boot(this.run);
   };
 
+  /**
+   * Restarts everything that ran. Main's dev server only if it was wanted;
+   * branches' are started again by the previews showing them.
+   */
+  reload = (settings?: PreviewSettings) => {
+    const { wantsDevServer } = this;
+    this.restart(settings);
+    this.wantsDevServer = wantsDevServer;
+  };
+
   dismissIssue = () => this.setState({ issue: null });
 
   /** Reads the container's files (installed packages), or null before the install. */
@@ -292,6 +317,53 @@ export class PreviewRuntime {
     }
   };
 
+  /**
+   * Runs a branch's dev server next to main's, or gives a running one the
+   * branch's latest files. Waits for the container, which the caller boots.
+   */
+  serveBranch = async (branch: BranchRef, layer: BranchLayerRow[]) => {
+    await this.whenRunnable();
+    try {
+      await this.branches?.serve(branch, layer);
+    } catch (error) {
+      this.branchLog(branch).write(
+        `\n[flint] File sync failed: ${errorMessage(error)}\n`,
+      );
+    }
+  };
+
+  restartBranch = async (branch: BranchRef, layer: BranchLayerRow[]) => {
+    this.branches?.stopServer(branch.id);
+    await this.serveBranch(branch, layer);
+  };
+
+  dismissBranchIssue = (id: string) => {
+    const server = this.state.branchServers[id];
+    if (server) this.setBranchServer(id, { ...server, issue: null });
+  };
+
+  /**
+   * Keeps a branch's dev server running until the returned release is
+   * called, and a little longer: switching away and back shouldn't restart it.
+   */
+  retainBranch = (id: string) => {
+    this.branchHolders.set(id, (this.branchHolders.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = (this.branchHolders.get(id) ?? 1) - 1;
+      if (left > 0) {
+        this.branchHolders.set(id, left);
+        return;
+      }
+      this.branchHolders.delete(id);
+      setTimeout(() => {
+        if (!this.branchHolders.has(id)) this.branches?.stopServer(id);
+      }, BRANCH_SERVER_GRACE_MS);
+    };
+  };
+
   /** Kills processes, tears the container down and returns to `idle`. */
   reset = () => {
     this.run++;
@@ -323,6 +395,8 @@ export class PreviewRuntime {
     if (!container) return;
     this.syncQueue = this.syncQueue
       .then(() => this.applyDiff(container, files))
+      .then(() => this.branches?.refreshAll())
+      .then(() => undefined)
       .catch((error) =>
         this.writeOutput(
           `\n[flint] File sync failed: ${errorMessage(error)}\n`,
@@ -372,6 +446,30 @@ export class PreviewRuntime {
     return log;
   }
 
+  private setBranchServer(id: string, server: BranchServer | null) {
+    const branchServers = { ...this.state.branchServers };
+    if (server) branchServers[id] = server;
+    else delete branchServers[id];
+    this.setState({ branchServers });
+  }
+
+  private onBranchServer(
+    { id, name }: BranchRef,
+    server: BranchServerState | null,
+  ) {
+    if (!server) return this.setBranchServer(id, null);
+    const log = this.branchLog({ id, name });
+    let issue = this.state.branchServers[id]?.issue ?? null;
+    if (server.status === "error") {
+      log.write(`\n[flint] ${server.error}\n`);
+      issue = {
+        title: `Preview of ${name}`,
+        output: this.redact(toPlainText(log.text)).slice(-MAX_ISSUE_OUTPUT),
+      };
+    } else if (server.status === "installing") issue = null;
+    this.setBranchServer(id, { ...server, issue });
+  }
+
   private setBranchCommand(run: number, id: string, command: string | null) {
     if (run !== this.run) return;
     this.setState({
@@ -399,7 +497,7 @@ export class PreviewRuntime {
             this.openPorts.add(port);
           } else {
             this.openPorts.delete(port);
-            this.branches?.releasePort(port);
+            this.branches?.releasePort(port, url);
           }
           if (type === "close" && url === this.state.previewUrl) {
             this.setState({ status: "starting", previewUrl: null });
@@ -415,14 +513,17 @@ export class PreviewRuntime {
           ) {
             return;
           }
-          this.setState({
-            issue: {
-              title: "Preview error",
-              output: this.redact(
-                [message.message, message.stack].filter(Boolean).join("\n"),
-              ),
-            },
-          });
+          const issue = {
+            title: "Preview error",
+            output: this.redact(
+              [message.message, message.stack].filter(Boolean).join("\n"),
+            ),
+          };
+          const branch = Object.entries(this.state.branchServers).find(
+            ([, server]) => server.previewUrl?.includes(`--${message.port}--`),
+          );
+          if (branch) this.setBranchServer(branch[0], { ...branch[1], issue });
+          else this.setState({ issue });
         }),
       );
 
@@ -444,7 +545,16 @@ export class PreviewRuntime {
         mainFiles: () => snapshotFiles(this.files).values(),
         installCommand: () =>
           this.settings.installCommand || DEFAULT_INSTALL_COMMAND,
+        devCommand: () => this.settings.devCommand || DEFAULT_DEV_COMMAND,
         exec: (script, options) => this.exec(run, container, script, options),
+        spawnServer: async (script, { label, branch, env }) => {
+          const log = this.branchLog(branch);
+          log.write(`\n$ ${label}\n`);
+          return this.spawnTo(run, container, log, "jsh", ["-c", script], env);
+        },
+        onServer: (branch, server) => {
+          if (isCurrent()) this.onBranchServer(branch, server);
+        },
       });
       this.sync(this.files);
 
@@ -472,7 +582,7 @@ export class PreviewRuntime {
    */
   private async showServer(run: number, port: number, url: string) {
     this.openPorts.add(port);
-    if (await this.branches?.ownsPort(port)) return;
+    if (await this.branches?.takePort(port, url)) return;
     if (
       run === this.run &&
       !this.state.previewUrl &&
@@ -526,7 +636,21 @@ export class PreviewRuntime {
   ) {
     this.lastCommand = [command, ...args].join(" ");
     this.writeOutput(`\n$ ${this.lastCommand}\n`);
-    const process = await container.spawn(command, args, { env: this.env });
+    return this.spawnTo(run, container, this.output, command, args);
+  }
+
+  /** Starts a process that prints to `log` for as long as it runs. */
+  private async spawnTo(
+    run: number,
+    container: WebContainer,
+    log: OutputLog,
+    command: string,
+    args: string[],
+    env?: Record<string, string>,
+  ) {
+    const process = await container.spawn(command, args, {
+      env: mergeEnv(this.env, env),
+    });
     // A reset while spawning was in flight already killed everything it knew
     // about; this process is new, so stop it here.
     if (run !== this.run) {
@@ -538,7 +662,7 @@ export class PreviewRuntime {
       .pipeTo(
         new WritableStream({
           write: (chunk) => {
-            if (run === this.run) this.writeOutput(chunk);
+            if (run === this.run) log.write(chunk);
           },
         }),
       )
