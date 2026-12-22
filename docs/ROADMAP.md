@@ -18,16 +18,16 @@ What we're building next, in order. Tick an item when its PR is merged, and add 
 - [ ] **Send feedback** from the app, with the page and browser if the sender agrees.
 - [ ] **Launch basics.** A sitemap, `robots.txt`, and the picture on every shared link.
 - [ ] **How far new people get.** Times of the first key, project and reply, without cookies or content.
-
-## Later
-
-- [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **Databases for apps.** An app built in Flint has nowhere to keep its data. People would connect their own Supabase or Neon project, so Flint pays for no servers.
   - Done when: the agent writes the tables and migrations, the user approves each one before it runs, and a panel shows the rows.
 - [ ] **CSS and Tailwind help.** Code intelligence covers TypeScript and JavaScript only.
   - Done when: class names are suggested, colours show a swatch, and mistakes in CSS are marked.
 - [ ] **The agent remembers your project.** The same correction has to be given in every thread.
   - Done when: after a correction it offers to save it as a project rule, and nothing is saved without a yes.
+
+## Later
+
+- [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **Install Flint as an app.** It only lives in a browser tab.
   - Done when: it installs with its own window and icon, and says when a run finishes while Flint is closed.
 

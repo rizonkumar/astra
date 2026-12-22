@@ -63,8 +63,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         </li>
         <li>
           <strong>Keys and tokens you add:</strong> for model providers, tool
-          servers and deploys, and the environment variables of your projects.
-          They are encrypted before they are stored.
+          servers and deploys, the environment variables of your projects, and
+          the connection to a database if you add one. They are encrypted before
+          they are stored. What is in your database stays there: Flint shows it
+          to you, and the agent sends the tables and rows it reads to the model
+          you picked.
         </li>
         <li>
           <strong>Usage:</strong> how many tokens each run used and what it cost

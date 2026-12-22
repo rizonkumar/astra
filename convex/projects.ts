@@ -311,6 +311,12 @@ export const removeContents = internalMutation({
       () =>
         deleteAll(
           ctx.db
+            .query("projectDatabases")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
             .query("deployments")
             .withIndex("by_project_created", (q) =>
               q.eq("projectId", projectId),

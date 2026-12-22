@@ -18,6 +18,16 @@ import { getModelLabel } from "@/lib/ai/model-ref";
 import { getContextLimit } from "@/lib/ai/providers";
 import { convex, getInternalKey } from "@/lib/convex-server";
 import { budgetStop } from "@/features/usage/server/budget";
+import {
+  applyChange,
+  CHANGE_DATABASE_TOOL,
+  failChange,
+  formatDatabaseNote,
+  reviewChange,
+  saveChange,
+  skipChange,
+  type AppliedChange,
+} from "@/features/database/server/agent-tools";
 import { toMcpToolSet } from "@/features/mcp/lib/toolset";
 import {
   callMcpTool,
@@ -384,7 +394,7 @@ export const processMessage = inngest.createFunction(
                 history.findLast((m) => m.role === "assistant"),
               ),
             });
-      const [, attached, rules, userRules, images, overview, env] =
+      const [, attached, rules, userRules, images, overview, env, database] =
         await Promise.all([
           convex.mutation(api.system.updateMessage, {
             internalKey,
@@ -416,6 +426,12 @@ export const processMessage = inngest.createFunction(
             internalKey,
             projectId,
           }),
+          // Null for a member's run: the database is the owner's.
+          convex.query(api.projectDatabases.getForServer, {
+            internalKey,
+            ownerId: userId,
+            projectId,
+          }),
         ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
@@ -443,6 +459,7 @@ export const processMessage = inngest.createFunction(
         rules,
         userRules,
         envNames: env?.names ?? [],
+        database: database?.provider ?? null,
         images,
       };
     });
@@ -503,6 +520,7 @@ export const processMessage = inngest.createFunction(
       branchId: context.branchId,
       userId,
       pull: context.review,
+      database: context.database !== null,
     };
 
     // Conversational messages skip the summary call: they need an answer now.
@@ -635,6 +653,35 @@ export const processMessage = inngest.createFunction(
       );
     };
 
+    /** changeDatabase: show the SQL, wait for a yes, run it, keep it as a file. */
+    const changeDatabase = async (stepId: string, input: unknown) => {
+      const reviewed = await step.run(`${stepId}-review`, () =>
+        reviewChange(input, toolContext),
+      );
+      if ("output" in reviewed) return reviewed.output;
+      const answered = await waitForApproval(stepId);
+      if (answered !== "approved") {
+        return step.run(`${stepId}-skip`, () =>
+          skipChange(reviewed.name, toolContext, answered),
+        );
+      }
+      let applied: AppliedChange;
+      try {
+        applied = await step.run(`${stepId}-apply`, () =>
+          applyChange(`${runId}:${stepId}`, reviewed, toolContext),
+        );
+      } catch {
+        return step.run(`${stepId}-fail`, () =>
+          failChange(reviewed.name, toolContext),
+        );
+      }
+      if ("output" in applied) return applied.output;
+      const { path } = applied;
+      return step.run(`${stepId}-save`, () =>
+        saveChange(reviewed, path, toolContext),
+      );
+    };
+
     /** Screenshots taken this turn, shown to the model after its tool results. */
     let screenshots: MessageImage[] = [];
     /** viewPreview: the browser opens the page, then reports like a command. */
@@ -703,8 +750,15 @@ export const processMessage = inngest.createFunction(
       messageId,
       runId,
     };
+    // A schedule's run has nobody to approve a change.
+    const canChangeDatabase =
+      context.database !== null && mode === "agent" && !context.unattended;
     const allBuiltInTools = context.supportsTools
-      ? getToolDefinitions(mode, { review: Boolean(context.review) })
+      ? getToolDefinitions(mode, {
+          review: Boolean(context.review),
+          database: context.database !== null,
+          databaseChanges: canChangeDatabase,
+        })
       : undefined;
     // Small local models get the core file tools only (plus what the
     // request clearly asks for) and no MCP tools: a big toolset confuses them.
@@ -786,6 +840,9 @@ export const processMessage = inngest.createFunction(
           return describeCheck(result);
         });
       }
+      if (call.toolName === CHANGE_DATABASE_TOOL && canChangeDatabase) {
+        return changeDatabase(stepId, call.input);
+      }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
       return step.run(stepId, () => executeToolCall(call, toolContext));
     };
@@ -797,6 +854,9 @@ export const processMessage = inngest.createFunction(
       (context.review && !chatOnly ? REVIEW_NOTE : "") +
       (context.unattended && !chatOnly ? SCHEDULE_NOTE : "") +
       (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
+      (context.database && !chatOnly
+        ? formatDatabaseNote(context.database, { canChange: canChangeDatabase })
+        : "") +
       formatRules(projectRules, context.userRules, {
         reference: context.small || chatOnly,
       }) +

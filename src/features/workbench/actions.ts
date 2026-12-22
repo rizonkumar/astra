@@ -40,6 +40,7 @@ import {
   useAppearance,
 } from "@/features/settings/store/use-appearance";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import {
@@ -198,6 +199,14 @@ const GENERAL_ACTIONS = [
     category: "General",
     keywords: ["env", ".env", "secrets", "api keys", "config"],
     run: ({ projectId }) => openEnvDialog(projectId),
+  },
+  {
+    id: "workbench.database",
+    needs: "own",
+    label: "Connect a database…",
+    category: "General",
+    keywords: ["supabase", "neon", "postgres", "sql", "tables", "data"],
+    run: ({ projectId }) => openDatabaseDialog(projectId),
   },
   {
     id: "workbench.people",

@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import {
   CalendarClockIcon,
   EllipsisIcon,
+  DatabaseIcon,
   KeyRoundIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
@@ -30,8 +31,10 @@ import {
 } from "@/components/ui/tooltip";
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { DatabaseDialog } from "@/features/database/components/database-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
 import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
+import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import { cn } from "@/lib/utils";
@@ -122,6 +125,10 @@ const ThreadMenu = ({
               <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
                 <KeyRoundIcon />
                 Environment variables…
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openDatabaseDialog(projectId)}>
+                <DatabaseIcon />
+                Database…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => openSchedulesDialog(projectId)}>
                 <CalendarClockIcon />
@@ -335,6 +342,7 @@ export const AgentHeader = ({
         <>
           <DeployDialog />
           <EnvDialog />
+          <DatabaseDialog />
           <SchedulesDialog />
         </>
       )}

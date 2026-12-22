@@ -31,6 +31,7 @@ import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { DeployButton } from "@/features/deploy/components/deploy-button";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
+import { DatabaseDialog } from "@/features/database/components/database-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
 import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
 import { PresentPeople } from "@/features/members/components/present-people";
@@ -292,6 +293,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       </div>
       <DeployDialog />
       <EnvDialog />
+      <DatabaseDialog />
       <SchedulesDialog />
     </nav>
   );

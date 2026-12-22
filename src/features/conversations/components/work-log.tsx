@@ -2,6 +2,7 @@
 
 import {
   BookTextIcon,
+  DatabaseIcon,
   ChevronRightIcon,
   CircleHelpIcon,
   EyeIcon,
@@ -47,6 +48,9 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   searchWeb: GlobeIcon,
   scrapeUrls: GlobeIcon,
   npmVersions: PackageIcon,
+  describeDatabase: DatabaseIcon,
+  queryDatabase: DatabaseIcon,
+  changeDatabase: DatabaseIcon,
   runCommand: SquareTerminalIcon,
   checkCode: ListChecksIcon,
   viewPreview: EyeIcon,

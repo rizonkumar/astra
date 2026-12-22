@@ -5,6 +5,7 @@ import {
   ChevronDownIcon,
   DownloadIcon,
   FolderSyncIcon,
+  DatabaseIcon,
   KeyRoundIcon,
   RefreshCwIcon,
   RocketIcon,
@@ -32,6 +33,7 @@ import { useFolderSync } from "@/features/folder-sync/hooks/use-folder-sync";
 import { useFolderSyncStore } from "@/features/folder-sync/lib/engine";
 import { UNSUPPORTED_REASON } from "@/features/folder-sync/lib/support";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
@@ -156,6 +158,10 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
             <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
               <KeyRoundIcon />
               Environment variables…
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openDatabaseDialog(projectId)}>
+              <DatabaseIcon />
+              Database…
             </DropdownMenuItem>
           </>
         )}
