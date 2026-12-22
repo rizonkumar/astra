@@ -10,6 +10,7 @@ import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useAgentActions } from "../hooks/use-agent-actions";
 import { useComposerStore } from "../store/use-composer-store";
 import type { Message } from "../types";
+import { useTimeline } from "./timeline-context";
 
 type Proposal = NonNullable<Message["proposal"]>;
 
@@ -34,6 +35,7 @@ export const PlanProposalCard = ({
   disabled: boolean;
 }) => {
   const { sendMessage } = useAgentActions();
+  const { canEdit } = useTimeline();
   const { chatModel } = useAiSettings();
   const setMode = useComposerStore((store) => store.setMode);
   const [building, setBuilding] = useState(false);
@@ -102,17 +104,21 @@ export const PlanProposalCard = ({
         </ul>
       )}
 
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          onClick={() => void build()}
-          disabled={disabled || building}
-          title={disabled ? "Wait for the running reply to finish" : undefined}
-        >
-          <HammerIcon aria-hidden />
-          Build
-        </Button>
-      </div>
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            onClick={() => void build()}
+            disabled={disabled || building}
+            title={
+              disabled ? "Wait for the running reply to finish" : undefined
+            }
+          >
+            <HammerIcon aria-hidden />
+            Build
+          </Button>
+        </div>
+      )}
     </section>
   );
 };

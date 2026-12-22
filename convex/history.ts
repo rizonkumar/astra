@@ -5,17 +5,22 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { touchProject } from "./lib/files";
-import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import {
+  verifyAuth,
+  verifyProjectAccess,
+  type ProjectNeed,
+} from "./lib/guards";
 import { recordVersion } from "./lib/versions";
 
-const requireOwnedVersion = async (
+const requireVersion = async (
   ctx: QueryCtx,
   versionId: Id<"fileVersions">,
+  need: ProjectNeed,
 ) => {
   await verifyAuth(ctx);
   const version = await ctx.db.get(versionId);
   if (!version) throw new ConvexError("Version not found");
-  await verifyProjectAccess(ctx, version.projectId);
+  await verifyProjectAccess(ctx, version.projectId, need);
   return version;
 };
 
@@ -29,7 +34,7 @@ export const listVersions = query({
     await verifyAuth(ctx);
     const file = await ctx.db.get(args.fileId);
     if (!file) return { page: [], isDone: true, continueCursor: "" };
-    await verifyProjectAccess(ctx, file.projectId);
+    await verifyProjectAccess(ctx, file.projectId, "view");
 
     const result = await ctx.db
       .query("fileVersions")
@@ -51,7 +56,7 @@ export const listVersions = query({
 export const getVersion = query({
   args: { versionId: v.id("fileVersions") },
   handler: async (ctx, args) => {
-    const version = await requireOwnedVersion(ctx, args.versionId);
+    const version = await requireVersion(ctx, args.versionId, "view");
     return {
       _id: version._id,
       fileId: version.fileId,
@@ -69,7 +74,7 @@ export const getVersion = query({
 export const restoreVersion = mutation({
   args: { versionId: v.id("fileVersions") },
   handler: async (ctx, args) => {
-    const version = await requireOwnedVersion(ctx, args.versionId);
+    const version = await requireVersion(ctx, args.versionId, "edit");
     const file = await ctx.db.get(version.fileId);
     if (!file) throw new ConvexError("This file was deleted");
     if (file.storageId) throw new ConvexError("Binary files have no history");

@@ -217,3 +217,106 @@ export interface Props { style?: CSS.Style }`,
     expect(codes(service, "a.ts")).toEqual([2322]);
   });
 });
+
+/** The text after `edits`, which are in order and don't overlap. */
+const edited = (
+  text: string,
+  edits: { from: number; to: number; text: string }[],
+) =>
+  [...edits]
+    .reverse()
+    .reduce(
+      (result, edit) =>
+        result.slice(0, edit.from) + edit.text + result.slice(edit.to),
+      text,
+    );
+
+describe("rename", () => {
+  const USE = `import { add } from "./util";
+const total = add(1, 2);
+export const all = { add, total };
+`;
+  const files = { "src/a.ts": USE, "src/util.ts": UTIL };
+
+  it("changes a name in every file, keeping what others see the same", () => {
+    const service = create(files);
+    const position = UTIL.indexOf("add =");
+    expect(service.renameTarget("src/util.ts", position)).toMatchObject({
+      name: "add",
+      files: expect.arrayContaining(["src/util.ts", "src/a.ts"]),
+    });
+    const changes = service.rename("src/util.ts", position, "sum");
+    const after = Object.fromEntries(
+      changes.map(({ path, edits }) => [
+        path,
+        edited(files[path as keyof typeof files], edits),
+      ]),
+    );
+    expect(after["src/util.ts"]).toContain("export const sum =");
+    service.setFiles(
+      Object.entries(after).map(([path, text]) => ({ path, text })),
+    );
+    service.setPackages([], true);
+    expect(codes(service, "src/a.ts")).toEqual([]);
+    expect(after["src/a.ts"]).toMatchInlineSnapshot(`
+      "import { sum } from "./util";
+      const total = sum(1, 2);
+      export const all = { add: sum, total };
+      "
+    `);
+  });
+
+  it("renames an import at its export, but an alias only here", () => {
+    const service = create({
+      ...files,
+      "src/b.ts": `import { add as plus } from "./util";\nplus(1, 2);\n`,
+    });
+    expect(service.rename("src/a.ts", USE.indexOf("add(1"), "sum").length).toBe(
+      3,
+    );
+    const alias = service.rename("src/b.ts", 40, "more");
+    expect(alias.map(({ path }) => path)).toEqual(["src/b.ts"]);
+    expect(alias[0].edits).toHaveLength(2);
+  });
+
+  it("won't rename what the project doesn't own", () => {
+    const service = create({ "a.ts": "console.log(1);\n" });
+    expect(service.renameTarget("a.ts", 9)).toHaveProperty("error");
+    expect(service.rename("a.ts", 9, "x")).toEqual([]);
+  });
+});
+
+describe("fixes", () => {
+  it("offers an import for an unknown name, and adds all of them at once", () => {
+    const text = `add(1, 2);\nless(3);\n`;
+    const service = create({
+      "src/a.ts": text,
+      "src/util.ts": `${UTIL}export const less = (a: number) => a - 1;\n`,
+    });
+    const [problem] = service.diagnostics("src/a.ts");
+    const [fix] = service.fixes(
+      "src/a.ts",
+      problem.from,
+      problem.to,
+      problem.code,
+    );
+    expect(edited(text, fix.edits)).toContain(
+      'import { add } from "./util";\n',
+    );
+    expect(edited(text, service.addMissingImports("src/a.ts"))).toContain(
+      'import { add, less } from "./util";\n',
+    );
+  });
+
+  it("sorts imports and drops the unused ones", () => {
+    const text = `import { b } from "./b";\nimport { unused, a } from "./a";\nb(a);\n`;
+    const service = create({
+      "main.ts": text,
+      "a.ts": "export const a = 1;\nexport const unused = 2;\n",
+      "b.ts": "export const b = (n: number) => n;\n",
+    });
+    expect(edited(text, service.organizeImports("main.ts"))).toBe(
+      `import { a } from "./a";\nimport { b } from "./b";\nb(a);\n`,
+    );
+  });
+});

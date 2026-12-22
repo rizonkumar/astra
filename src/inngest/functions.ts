@@ -1,6 +1,10 @@
 import { generateTitle } from "@/features/conversations/inngest/generate-title";
 import { processMessage } from "@/features/conversations/inngest/process-message";
 import { deployProject } from "@/features/deploy/server/deploy-function";
+import {
+  checkSchedules,
+  runSchedule,
+} from "@/features/schedules/server/functions";
 import { gitSync } from "@/features/source-control/server/sync-function";
 
 /** Every background function Flint serves through `/api/inngest`. */
@@ -9,4 +13,6 @@ export const functions = [
   processMessage,
   gitSync,
   deployProject,
+  checkSchedules,
+  runSchedule,
 ];

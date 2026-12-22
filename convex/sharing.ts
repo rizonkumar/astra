@@ -8,36 +8,17 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
-
-/** 18 random bytes → 24 base64url characters (144 bits). */
-const TOKEN_BYTES = 18;
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24}$/;
+import { generateToken, isToken } from "./lib/tokens";
 
 /** Shared projects larger than this are listed only up to the cap. */
 const MAX_SHARED_ENTRIES = 2000;
 
-const BASE64URL =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-const generateToken = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(TOKEN_BYTES));
-  let token = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const chunk = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
-    token +=
-      BASE64URL[(chunk >> 18) & 63] +
-      BASE64URL[(chunk >> 12) & 63] +
-      BASE64URL[(chunk >> 6) & 63] +
-      BASE64URL[chunk & 63];
-  }
-  return token;
-};
-
 const findSharedProject = (ctx: QueryCtx, token: string) =>
-  TOKEN_PATTERN.test(token)
+  isToken(token)
     ? ctx.db
         .query("projects")
         .withIndex("by_share_token", (q) => q.eq("shareToken", token))
+        .filter((q) => q.eq(q.field("deletedAt"), undefined))
         .unique()
     : Promise.resolve(null);
 

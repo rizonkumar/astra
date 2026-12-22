@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { toast } from "sonner";
 
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { fetchProjectEnv } from "../lib/client";
@@ -19,9 +21,11 @@ export const useProjectEnv = (
   projectId: Id<"projects">,
   wanted: boolean,
 ): EnvVars | undefined => {
+  // Only the owner has them; for others the app runs without.
+  const { isOwner, isLoading } = useProjectAccess(wanted ? projectId : null);
   const summary = useQuery(
     api.projectEnv.summary,
-    wanted ? { projectId } : "skip",
+    wanted && isOwner ? { projectId } : "skip",
   );
   const updatedAt = summary?.updatedAt;
   const [loaded, setLoaded] = useState<{
@@ -48,6 +52,7 @@ export const useProjectEnv = (
     };
   }, [projectId, updatedAt]);
 
+  if (wanted && !isLoading && !isOwner) return NONE;
   if (summary === undefined) return undefined;
   if (summary === null) return NONE;
   return loaded?.projectId === projectId ? loaded.env : undefined;

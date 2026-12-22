@@ -2,7 +2,6 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { agentHref } from "@/features/agent/lib/routes";
 import {
@@ -10,12 +9,15 @@ import {
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
 import { useFilePath } from "@/features/projects/hooks/use-files";
+import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
+import { ViewerNote } from "@/features/members/components/viewer-note";
+import { useCanManageThread } from "@/features/members/hooks/use-people";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import {
   useProjectThreads,
-  useRemoveConversation,
   useThreadMessages,
 } from "../hooks/use-conversations";
 import { useThreadActions } from "../hooks/use-thread-actions";
@@ -26,9 +28,6 @@ import { ConversationEmptyState } from "./conversation-empty-state";
 import { ConversationHeader } from "./conversation-header";
 import { PastConversationsDialog } from "./past-conversations-dialog";
 import { ThreadTimeline } from "./thread-timeline";
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 /** Path of the file open in the editor, attached to prompts by default. */
 const useActiveFilePath = (projectId: Id<"projects">) => {
@@ -66,7 +65,7 @@ export const ConversationSidebar = ({
   );
 
   const threads = useProjectThreads(projectId);
-  const removeConversation = useRemoveConversation();
+  const deleteThread = useDeleteThread();
   const activeFilePath = useActiveFilePath(projectId);
 
   const active =
@@ -79,7 +78,11 @@ export const ConversationSidebar = ({
     projectId,
     conversationId: activeId,
     onConversationCreated: setSelectedId,
+    threadModel: active?.modelRef,
   });
+
+  const { canEdit } = useProjectAccess(projectId);
+  const canManage = useCanManageThread(projectId, activeId);
 
   const running = thread.messages.some((m) => m.status === "processing");
 
@@ -87,11 +90,7 @@ export const ConversationSidebar = ({
     if (!activeId) return;
     const remaining = threads.results.filter((c) => c._id !== activeId);
     setSelectedId(remaining[0]?._id ?? null);
-    try {
-      await removeConversation({ id: activeId });
-    } catch (error) {
-      toast.error(errorText(error));
-    }
+    if (!(await deleteThread(activeId))) setSelectedId(activeId);
   };
 
   const loading = threads.status === "LoadingFirstPage";
@@ -103,8 +102,8 @@ export const ConversationSidebar = ({
     >
       <ConversationHeader
         title={active?.title ?? DEFAULT_CONVERSATION_TITLE}
-        canDelete={activeId !== null}
-        onNew={() => void actions.newThread()}
+        canDelete={canManage}
+        onNew={canEdit ? () => void actions.newThread() : undefined}
         onShowHistory={() => setHistoryOpen(true)}
         onDelete={() => void handleDelete()}
       />
@@ -123,32 +122,42 @@ export const ConversationSidebar = ({
           )
         }
         emptyState={
-          <ConversationEmptyState
-            onPick={(prompt) =>
-              void actions.send({
-                text: prompt,
-                mode: useComposerStore.getState().mode,
-              })
-            }
-          />
+          canEdit ? (
+            <ConversationEmptyState
+              onPick={(prompt) =>
+                void actions.send({
+                  text: prompt,
+                  mode: useComposerStore.getState().mode,
+                })
+              }
+            />
+          ) : (
+            <p className="text-muted-foreground px-4 py-6 text-[13px]">
+              No messages yet. What others ask the agent shows up here.
+            </p>
+          )
         }
       />
 
       <div className="shrink-0 p-2 pt-0">
-        <Composer
-          projectId={projectId}
-          density="compact"
-          running={running}
-          threadId={activeId}
-          messages={thread.messages}
-          modelRef={actions.chatModel}
-          onModelChange={actions.setChatModel}
-          onSubmit={actions.send}
-          onStop={() => void actions.stop()}
-          activeFilePath={activeFilePath}
-          onNewThread={() => void actions.newThread()}
-          onCompact={actions.compact}
-        />
+        {canEdit ? (
+          <Composer
+            projectId={projectId}
+            density="compact"
+            running={running}
+            threadId={activeId}
+            messages={thread.messages}
+            modelRef={actions.chatModel}
+            onModelChange={actions.setChatModel}
+            onSubmit={actions.send}
+            onStop={() => void actions.stop()}
+            activeFilePath={activeFilePath}
+            onNewThread={() => void actions.newThread()}
+            onCompact={actions.compact}
+          />
+        ) : (
+          <ViewerNote projectId={projectId} />
+        )}
       </div>
 
       <PastConversationsDialog

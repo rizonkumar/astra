@@ -1,8 +1,41 @@
 import { writeFile } from "node:fs/promises";
 
 import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { expect, internalKey, test } from "./helpers";
+
+type Step = NonNullable<NonNullable<Doc<"commands">["view"]>["steps"]>[number];
+
+const FORM = `import { useState } from "react";
+
+export function App() {
+  const [name, setName] = useState("");
+  const [size, setSize] = useState("s");
+  if (location.search) {
+    return <p>Page two, {sessionStorage.getItem("greeting")}</p>;
+  }
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        sessionStorage.setItem("greeting", \`hello \${name} (\${size})\`);
+      }}
+    >
+      <label>
+        Your name
+        <input value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label htmlFor="size">Size</label>
+      <select id="size" value={size} onChange={(event) => setSize(event.target.value)}>
+        <option value="s">Small</option>
+        <option value="l">Large</option>
+      </select>
+      <button disabled={!name}>Send</button>
+      <a href="?next=1">Next page</a>
+    </form>
+  );
+}
+`;
 
 /** Boots a real WebContainer and installs from npm, so it isn't run by default. */
 test.describe("the agent's look at the preview", () => {
@@ -45,7 +78,7 @@ test.describe("the agent's look at the preview", () => {
           path: "src/App.tsx",
           edits: [{ find, replace }],
         });
-      const enqueue = (start: boolean) =>
+      const enqueue = (start: boolean, steps?: Step[]) =>
         client.mutation(api.commands.enqueue, {
           internalKey: key,
           projectId,
@@ -53,10 +86,10 @@ test.describe("the agent's look at the preview", () => {
           ...run,
           command: "/",
           kind: "view",
-          view: { path: "/", width: 1280, height: 800, start },
+          view: { path: "/", width: 1280, height: 800, start, steps },
         });
-      const look = async (start: boolean) => {
-        const queued = await enqueue(start);
+      const look = async (start: boolean, steps?: Step[]) => {
+        const queued = await enqueue(start, steps);
         if (queued.status !== "queued") throw new Error(queued.status);
         const { commandId } = queued;
         await client.mutation(api.system.appendToolActivity, {
@@ -112,9 +145,37 @@ test.describe("the agent's look at the preview", () => {
       expect(broken.output).toContain("broken thing");
       expect(broken.exitCode).toBeGreaterThan(0);
 
+      // It can use the app: a form with React state, a link that loads another
+      // page, and a control that isn't there.
+      const target = { internalKey: key, projectId, branchId, run };
+      await client.mutation(api.system.deleteFiles, {
+        ...target,
+        paths: ["src/App.tsx"],
+      });
+      await client.mutation(api.system.createFiles, {
+        ...target,
+        files: [{ path: "src/App.tsx", content: FORM }],
+      });
+      const used = await look(false, [
+        { action: "type", target: "Your name", value: "Ada" },
+        { action: "select", target: "Size", value: "Large" },
+        { action: "click", target: "Send" },
+        { action: "click", target: "Next page" },
+        { action: "click", target: "Missing" },
+        { action: "click", target: "Send" },
+      ]);
+      expect(used.output).toContain('1. Typed into field "Your name"');
+      expect(used.output).toContain('2. Selected "Large" in dropdown "Size"');
+      expect(used.output).toContain('3. Clicked button "Send"');
+      expect(used.output).toContain('4. Clicked link "Next page"');
+      expect(used.output).toContain(
+        '5. Failed: nothing on the page is called "Missing"',
+      );
+      expect(used.output).toContain("Page two, hello Ada (l)");
+
       await expect(
         page.getByRole("button", { name: "Enlarge the screenshot of /" }),
-      ).toHaveCount(2);
+      ).toHaveCount(3);
       if (process.env.SHOTS) {
         const name = `${process.env.SHOTS}/view-${onBranch ? "branch" : "main"}`;
         await writeFile(`${name}.jpg`, image);

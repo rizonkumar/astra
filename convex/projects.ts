@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id, TableNames } from "./_generated/dataModel";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import {
   internalMutation,
   mutation,
@@ -11,8 +11,16 @@ import {
 import { isTemplateId } from "../src/features/templates/catalog";
 import { STARTERS } from "../src/features/templates/registry";
 import { deleteProjectFilesBatch } from "./lib/files";
-import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import {
+  findProjectAccess,
+  getLiveProject,
+  verifyAuth,
+  verifyProjectAccess,
+  type ProjectRole,
+} from "./lib/guards";
 import { ensureFolder, splitPath } from "./lib/paths";
+import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
+import { syncThreadLists } from "./lib/threads";
 
 const projectName = (name: string) => {
   const trimmed = name.trim();
@@ -22,12 +30,52 @@ const projectName = (name: string) => {
   return trimmed;
 };
 
-const ownedProjects = async (ctx: QueryCtx) => {
-  const identity = await verifyAuth(ctx);
-  return ctx.db
+/** A project as someone in it sees it, with what they are in it. */
+export type ProjectView = Doc<"projects"> & { role: ProjectRole };
+
+const viewAs = (project: Doc<"projects">, role: ProjectRole): ProjectView => ({
+  ...project,
+  // The public link is the owner's to give out.
+  ...(role !== "owner" && { shareToken: undefined }),
+  role,
+});
+
+const ownedProjects = (ctx: QueryCtx, userId: string) =>
+  ctx.db
     .query("projects")
-    .withIndex("by_owner", (q) => q.eq("ownerId", identity.subject))
-    .order("desc");
+    .withIndex("by_owner", (q) => q.eq("ownerId", userId))
+    .order("desc")
+    .filter((q) => q.eq(q.field("deletedAt"), undefined));
+
+/** Projects of others that someone was invited to; more than this is rare. */
+const MAX_SHARED = 100;
+
+const sharedProjects = async (ctx: QueryCtx, userId: string) => {
+  const memberships = await ctx.db
+    .query("projectMembers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .order("desc")
+    .take(MAX_SHARED);
+  const projects = await Promise.all(
+    memberships.map(async ({ projectId, role }) => {
+      const project = await getLiveProject(ctx, projectId);
+      return project && viewAs(project, role);
+    }),
+  );
+  return projects.filter((project) => project !== null);
+};
+
+/** The projects someone may open, newest first: their own and shared ones. */
+export const listProjects = async (ctx: QueryCtx, limit?: number) => {
+  const { subject } = await verifyAuth(ctx);
+  const owned = ownedProjects(ctx, subject);
+  const [own, shared] = await Promise.all([
+    limit === undefined ? owned.collect() : owned.take(limit),
+    sharedProjects(ctx, subject),
+  ]);
+  return [...own.map((project) => viewAs(project, "owner")), ...shared]
+    .sort((a, b) => b._creationTime - a._creationTime)
+    .slice(0, limit);
 };
 
 export const create = mutation({
@@ -84,19 +132,20 @@ export const createFromTemplate = mutation({
 
 export const getPartial = query({
   args: { limit: v.number() },
-  handler: async (ctx, args) => (await ownedProjects(ctx)).take(args.limit),
+  handler: (ctx, args) => listProjects(ctx, args.limit),
 });
 
 export const get = query({
   args: {},
-  handler: async (ctx) => (await ownedProjects(ctx)).collect(),
+  handler: (ctx) => listProjects(ctx),
 });
 
+/** Null once it is deleted or the visitor is taken out of it, so an open page can close. */
 export const getById = query({
   args: { id: v.id("projects") },
   handler: async (ctx, args) => {
-    const { project } = await verifyProjectAccess(ctx, args.id);
-    return project;
+    const access = await findProjectAccess(ctx, args.id, "view");
+    return access && viewAs(access.project, access.role);
   },
 });
 
@@ -132,18 +181,14 @@ export const updateSettings = mutation({
   },
 });
 
-/**
- * Deletes a project right away; its files (and stored binaries), messages and
- * conversations are removed in background batches by `removeContents`.
- */
+/** Moves a project to Recently deleted, where it waits 30 days. */
 export const remove = mutation({
   args: { id: v.id("projects") },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.id);
-    await ctx.db.delete(args.id);
-    await ctx.scheduler.runAfter(0, internal.projects.removeContents, {
-      projectId: args.id,
-    });
+    await cancelProcessing(ctx, await getProcessingInProject(ctx, args.id));
+    await ctx.db.patch(args.id, { deletedAt: Date.now() });
+    await syncThreadLists(ctx, args.id);
   },
 });
 
@@ -208,8 +253,36 @@ export const removeContents = internalMutation({
       async () =>
         deleteAll(
           await ctx.db
-            .query("commandRunners")
+            .query("projectMembers")
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("projectPresence")
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("projectInvites")
             .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("schedules")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
+            .query("commandRunners")
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
             .take(CONTENT_BATCH),
         ),
       async () =>

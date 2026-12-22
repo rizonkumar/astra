@@ -53,6 +53,7 @@ import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-stor
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { detectLineEnding } from "@/lib/line-endings";
 import { cn } from "@/lib/utils";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useProblemCounts } from "../panel/problems";
@@ -194,7 +195,13 @@ const LineEndingItem = ({
   );
 };
 
-const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
+const FileStatus = ({
+  fileId,
+  canEdit,
+}: {
+  fileId: Id<"files">;
+  canEdit: boolean;
+}) => {
   const file = useFile(fileId);
   const cursor = useEditorStore((store) => store.cursor);
   if (!file || file.storageId) return null;
@@ -214,7 +221,9 @@ const FileStatus = ({ fileId }: { fileId: Id<"files"> }) => {
       <StatusItem className="hidden lg:flex" title="File encoding">
         UTF-8
       </StatusItem>
-      <LineEndingItem fileId={fileId} content={file.content ?? ""} />
+      {canEdit && (
+        <LineEndingItem fileId={fileId} content={file.content ?? ""} />
+      )}
       <StatusButton
         title="Language mode: search all commands"
         className="hidden sm:flex"
@@ -306,6 +315,7 @@ const UsageMeter = ({ projectId }: { projectId: Id<"projects"> }) => {
 export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
   const aiFeatures = useAiFeatures();
+  const { isOwner, canEdit } = useProjectAccess(projectId);
 
   return (
     <footer
@@ -313,18 +323,18 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
       <div className="flex min-w-0 items-stretch">
-        <BranchItem projectId={projectId} />
+        {isOwner && <BranchItem projectId={projectId} />}
         <EditorBranchItem projectId={projectId} />
-        <FolderSyncStatusItem projectId={projectId} />
+        {canEdit && <FolderSyncStatusItem projectId={projectId} />}
         <ProblemsItem />
-        {activeTabId && (
+        {activeTabId && canEdit && (
           <span className="hidden sm:contents">
             <SaveIndicator fileId={activeTabId} />
           </span>
         )}
       </div>
       <div className="flex min-w-0 items-stretch">
-        {activeTabId && <FileStatus fileId={activeTabId} />}
+        {activeTabId && <FileStatus fileId={activeTabId} canEdit={canEdit} />}
         <EditorPreferencesButton />
         {aiFeatures && <AiStatusItems projectId={projectId} />}
       </div>

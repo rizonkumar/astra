@@ -2,11 +2,13 @@
 
 import { useQuery } from "convex/react";
 import {
+  CalendarClockIcon,
   EllipsisIcon,
   KeyRoundIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
   RocketIcon,
+  UsersIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -29,8 +31,14 @@ import {
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
+import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import { cn } from "@/lib/utils";
+import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
+import { PresentPeople } from "@/features/members/components/present-people";
+import { useCanManageThread } from "@/features/members/hooks/use-people";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -58,6 +66,8 @@ const ThreadMenu = ({
   onRename: () => void;
 }) => {
   const thread = useQuery(api.conversations.getById, { id: threadId });
+  const { isOwner } = useProjectAccess(projectId);
+  const canManage = useCanManageThread(projectId, threadId);
   const actions = useThreadMenuActions();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = {
@@ -91,6 +101,7 @@ const ThreadMenu = ({
           <ThreadMenuItems
             kind="dropdown"
             thread={ref}
+            canManage={canManage}
             onRename={onRename}
             onTogglePin={() => void actions.togglePin(ref)}
             onCopyLink={() => void actions.copyLink(ref)}
@@ -98,14 +109,26 @@ const ThreadMenu = ({
             onDelete={() => setConfirmDelete(true)}
           />
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
-            <RocketIcon />
-            Deploy project…
+          <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
+            <UsersIcon />
+            People…
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
-            <KeyRoundIcon />
-            Environment variables…
-          </DropdownMenuItem>
+          {isOwner && (
+            <>
+              <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
+                <RocketIcon />
+                Deploy project…
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
+                <KeyRoundIcon />
+                Environment variables…
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openSchedulesDialog(projectId)}>
+                <CalendarClockIcon />
+                Scheduled tasks…
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <DeleteThreadDialog
@@ -119,17 +142,20 @@ const ThreadMenu = ({
 
 /** The thread's title in the breadcrumb; double-click (or Rename) edits it in place. */
 const ThreadTitle = ({
+  projectId,
   threadId,
   title,
   editing,
   onEditingChange,
 }: {
+  projectId: Id<"projects">;
   threadId: Id<"conversations">;
   title: string;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
 }) => {
   const actions = useThreadMenuActions();
+  const canManage = useCanManageThread(projectId, threadId);
   if (editing) {
     return (
       <InlineTitleInput
@@ -146,12 +172,15 @@ const ThreadTitle = ({
         <span
           className="hover:bg-muted/70 cursor-text truncate rounded-md px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)"
           aria-current="page"
-          onDoubleClick={() => onEditingChange(true)}
+          onDoubleClick={() => canManage && onEditingChange(true)}
         >
           {title}
         </span>
       </TooltipTrigger>
-      <TooltipContent>{title} · double-click to rename</TooltipContent>
+      <TooltipContent>
+        {title}
+        {canManage && " · double-click to rename"}
+      </TooltipContent>
     </Tooltip>
   );
 };
@@ -240,6 +269,7 @@ export const AgentHeader = ({
                 </span>
                 {threadId ? (
                   <ThreadTitle
+                    projectId={project._id}
                     threadId={threadId}
                     title={threadTitle}
                     editing={editingTitle}
@@ -260,6 +290,7 @@ export const AgentHeader = ({
       </nav>
 
       <div className="flex shrink-0 items-center gap-1">
+        {project && <PresentPeople projectId={project._id} />}
         {children}
         {project && (
           <LayoutSwitch
@@ -304,6 +335,7 @@ export const AgentHeader = ({
         <>
           <DeployDialog />
           <EnvDialog />
+          <SchedulesDialog />
         </>
       )}
     </header>

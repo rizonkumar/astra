@@ -7,6 +7,8 @@ import { FolderSyncHost } from "@/features/folder-sync/components/folder-sync-ho
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
+import { ProjectGate } from "@/features/members/components/project-gate";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Navbar } from "./navbar";
@@ -20,6 +22,7 @@ export const ProjectIdLayout = ({
   children: ReactNode;
   projectId: Id<"projects">;
 }) => {
+  const { canEdit } = useProjectAccess(projectId);
   const zen = useWorkspaceStore((store) => store.zen);
 
   useEffect(() => {
@@ -30,15 +33,17 @@ export const ProjectIdLayout = ({
   }, []);
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden [&_svg.lucide]:stroke-[1.5]">
-      <div className={cn(zen && "md:hidden")}>
-        <Navbar projectId={projectId} />
+    <ProjectGate projectId={projectId} inEditor>
+      <div className="flex h-dvh w-full flex-col overflow-hidden [&_svg.lucide]:stroke-[1.5]">
+        <div className={cn(zen && "md:hidden")}>
+          <Navbar projectId={projectId} />
+        </div>
+        <main className="min-h-0 flex-1">{children}</main>
+        <div className={cn("hidden", !zen && "md:block")}>
+          <StatusBar projectId={projectId} />
+        </div>
+        {canEdit && <FolderSyncHost projectId={projectId} />}
       </div>
-      <main className="min-h-0 flex-1">{children}</main>
-      <div className={cn("hidden", !zen && "md:block")}>
-        <StatusBar projectId={projectId} />
-      </div>
-      <FolderSyncHost projectId={projectId} />
-    </div>
+    </ProjectGate>
   );
 };

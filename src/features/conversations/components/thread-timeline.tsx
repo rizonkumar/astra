@@ -23,6 +23,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { usePeople } from "@/features/members/hooks/use-people";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -172,6 +174,9 @@ export const ThreadTimeline = ({
       );
 
   const projectFiles = useTimelinePaths(messages);
+  const projectId = messages[0]?.projectId ?? null;
+  const { canEdit } = useProjectAccess(projectId);
+  const { authorOf } = usePeople(projectId);
 
   if (isLoading) {
     return (
@@ -198,7 +203,9 @@ export const ThreadTimeline = ({
         onRetry,
         onReview,
         reviewingId,
-        onEditFrom: setEditing,
+        canEdit,
+        authorOf,
+        onEditFrom: canEdit ? setEditing : undefined,
       }}
     >
       <Conversation>

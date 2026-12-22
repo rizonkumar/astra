@@ -22,6 +22,7 @@ import {
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -207,12 +208,14 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   // Read straight from settings: the full AI settings hook also lists models.
   const autocompleteEnabled =
     useQuery(api.settings.get)?.autocompleteEnabled ?? true;
+  const { canEdit } = useProjectAccess(projectId);
   const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
   const { review, source, closed, handlersRef, summary } = useFileReview(
     fileId,
     group,
-    !branchId,
+    // Keep and Undo change the file: people who only view don't review.
+    !branchId && canEdit,
   );
 
   // "Next file" lands on the file's first change.
@@ -230,7 +233,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   }, [fileName]);
 
   const handleChange = useCallback(
-    (content: string) => schedule(fileId, content),
+    (content: string, base: string) => schedule(fileId, content, base),
     [schedule, fileId],
   );
 
@@ -273,7 +276,8 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
           fileId={file._id}
           fileName={file.name}
           value={file.content ?? ""}
-          canSyncRemote={saveState === undefined || saveState === "saved"}
+          saveState={saveState}
+          readOnly={!canEdit}
           autocompleteEnabled={autocompleteEnabled}
           onChange={handleChange}
           // The service has the project's files, not the branch's.

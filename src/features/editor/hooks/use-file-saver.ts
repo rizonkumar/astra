@@ -21,11 +21,12 @@ export const useFileSaver = (branchId?: Id<"branches"> | null) => {
   const saveOnBranch = useMutation(api.branches.saveFile);
   return useMemo(() => {
     const save: SaveFile = branchId
-      ? ({ id, content }) => saveOnBranch({ branchId, fileId: id, content })
+      ? ({ id, content, base }) =>
+          saveOnBranch({ branchId, fileId: id, content, base })
       : updateFile;
     return {
-      schedule: (fileId: Id<"files">, content: string) =>
-        scheduleSave(fileId, content, save),
+      schedule: (fileId: Id<"files">, content: string, base?: string) =>
+        scheduleSave(fileId, content, save, base),
       flush: (fileId: Id<"files">) => flushSave(fileId, save),
       flushAll: () => flushAllSaves(save),
     };

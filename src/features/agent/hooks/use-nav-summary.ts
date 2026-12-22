@@ -13,7 +13,10 @@ import { isNeedsYou, useThreadBoard } from "../lib/thread-state";
 export const useNavSummary = (activeProjectId: Id<"projects"> | null) => {
   const projects = useQuery(api.projects.get);
   const board = useThreadBoard();
-  const newThreadProject = activeProjectId ?? projects?.[0]?._id;
+  const newThreadProject =
+    (projects?.find(({ _id }) => _id === activeProjectId)?.role !== "viewer" &&
+      activeProjectId) ||
+    projects?.find(({ role }) => role !== "viewer")?._id;
   const reviewCount = board?.filter((t) => isNeedsYou(t.state)).length ?? 0;
   return { projects, board, newThreadProject, reviewCount };
 };

@@ -3,9 +3,9 @@ import { z } from "zod";
 
 import {
   dispatchCancellations,
-  requireOwnedConversation,
-  requireOwnedMessage,
-  requireOwnedProject,
+  requireConversation,
+  requireMessage,
+  requireEditableProject,
 } from "@/features/conversations/server/agent-runs";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
@@ -33,20 +33,20 @@ export const POST = handleRoute("messages/cancel", async (request: Request) => {
     | { conversationId: Id<"conversations"> }
     | { projectId: Id<"projects"> };
   if ("conversationId" in body) {
-    const conversation = await requireOwnedConversation(
+    const conversation = await requireConversation(
       userId,
       body.conversationId as Id<"conversations">,
     );
     target = { conversationId: conversation._id };
   } else if ("messageId" in body) {
-    const message = await requireOwnedMessage(
+    const message = await requireMessage(
       userId,
       body.messageId as Id<"messages">,
     );
     target = { messageId: message._id };
   } else {
     const projectId = body.projectId as Id<"projects">;
-    await requireOwnedProject(userId, projectId);
+    await requireEditableProject(userId, projectId);
     target = { projectId };
   }
 

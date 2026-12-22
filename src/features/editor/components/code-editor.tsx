@@ -7,7 +7,7 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
-import { useEffect, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 
@@ -19,6 +19,7 @@ import {
   detectLineEnding,
   restoreLineEndings,
 } from "@/lib/line-endings";
+import { mergeTexts, textChanges } from "@/lib/merge";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { customSetup } from "../extensions/custom-setup";
@@ -42,14 +43,23 @@ import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { themeExtensions } from "../extensions/theme";
 import { loadVim } from "../extensions/vim";
-import { getPendingContent } from "../lib/autosave";
+import {
+  getPendingContent,
+  getQueuedSave,
+  isBeingSaved,
+  onFileSaved,
+} from "../lib/autosave";
 import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
 import {
   useEditorPreferences,
   type EditorPreferences,
 } from "../store/use-editor-preferences";
-import { useEditorStore, type GroupIndex } from "../store/use-editor-store";
+import {
+  useEditorStore,
+  type GroupIndex,
+  type SaveState,
+} from "../store/use-editor-store";
 import {
   registerLineEndingConverter,
   useLineEndings,
@@ -60,11 +70,14 @@ interface CodeEditorProps {
   group: GroupIndex;
   fileId: Id<"files">;
   fileName: string;
-  /** Latest content from the server; applied when the user has no unsaved edits. */
+  /** Latest content from the server; unsaved edits are merged into it. */
   value: string;
-  canSyncRemote: boolean;
+  saveState: SaveState | undefined;
+  /** Someone who may only look: no edits, and none of the tools that make them. */
+  readOnly?: boolean;
   autocompleteEnabled: boolean;
-  onChange: (value: string) => void;
+  /** `base` is the server's text the edit was made to. */
+  onChange: (value: string, base: string) => void;
   /** Errors, completions and types; only where the project's own files show. */
   intelligence?: boolean;
   /** The agent run to review inline; null for none. */
@@ -162,7 +175,8 @@ export const CodeEditor = ({
   fileId,
   fileName,
   value,
-  canSyncRemote,
+  saveState,
+  readOnly = false,
   autocompleteEnabled,
   onChange,
   intelligence: intelligenceAllowed = false,
@@ -174,10 +188,15 @@ export const CodeEditor = ({
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
-  const { autocompleteDelay, aiFeatures, vimMode } = preferences;
+  const { autocompleteDelay, vimMode } = preferences;
+  const aiFeatures = preferences.aiFeatures && !readOnly;
   const intelEnabled = intelligenceAllowed && preferences.codeIntelligence;
   /** The file's text with its own line endings (the editor's is LF). */
   const rawRef = useRef("");
+  /** The server's text the editor's own is based on. */
+  const baseRef = useRef("");
+  /** Bumped when a write went through, to look at the server's text again. */
+  const [savedCount, countSaved] = useReducer((count: number) => count + 1, 0);
   /** The file before the agent run under review, if any. */
   const reviewBeforeRef = useRef<string | undefined>(undefined);
   const compartments = useRef({
@@ -186,6 +205,7 @@ export const CodeEditor = ({
     intel: new Compartment(),
     preferences: new Compartment(),
     vim: new Compartment(),
+    readOnly: new Compartment(),
   });
 
   useEffect(() => {
@@ -202,6 +222,7 @@ export const CodeEditor = ({
       intel,
       preferences: preferencesCompartment,
       vim,
+      readOnly: readOnlyCompartment,
     } = compartments.current;
 
     const reportCursor = (view: EditorView, state: EditorState) => {
@@ -217,6 +238,7 @@ export const CodeEditor = ({
     };
 
     const doc = getPendingContent(fileId) ?? value;
+    baseRef.current = getQueuedSave(fileId)?.base ?? value;
     const { setEnding } = useLineEndings.getState();
     const setRaw = (raw: string) => {
       rawRef.current = raw;
@@ -230,6 +252,7 @@ export const CodeEditor = ({
         extensions: [
           // First, so Vim sees a key before the other keymaps do.
           vim.of([]),
+          readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
           themeExtensions(),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
@@ -262,7 +285,7 @@ export const CodeEditor = ({
                 reviewBeforeRef.current,
               ),
             );
-            onChangeRef.current(rawRef.current);
+            onChangeRef.current(rawRef.current, baseRef.current);
             syncPeers(fileId, update);
           }),
         ],
@@ -271,19 +294,25 @@ export const CodeEditor = ({
     viewRef.current = view;
     reportCursor(view, view.state);
     const unregister = registerEditorView(group, fileId, view, editorCommands);
+    const stopListening = onFileSaved((saved, content) => {
+      if (saved !== fileId) return;
+      baseRef.current = content;
+      countSaved();
+    });
     const unregisterConverter = registerLineEndingConverter(
       fileId,
       (to, save) => {
         const raw = convertLineEndings(rawRef.current, to);
         if (raw === rawRef.current) return;
         setRaw(raw);
-        if (save) onChangeRef.current(raw);
+        if (save) onChangeRef.current(raw, baseRef.current);
       },
     );
 
     return () => {
       unregister();
       unregisterConverter();
+      stopListening();
       view.destroy();
       viewRef.current = null;
       if (cursorOwner === view) {
@@ -343,6 +372,14 @@ export const CodeEditor = ({
   }, [preferences]);
 
   useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.readOnly.reconfigure(
+        EditorState.readOnly.of(readOnly),
+      ),
+    });
+  }, [readOnly]);
+
+  useEffect(() => {
     const { vim } = compartments.current;
     const apply = (extension: Extension) =>
       viewRef.current?.dispatch({ effects: vim.reconfigure(extension) });
@@ -372,24 +409,31 @@ export const CodeEditor = ({
     }
   }, [reviewClosed]);
 
+  // Someone else (or the agent) changed the file. Without unsaved edits their
+  // text shows; with some, their changes are merged in under the cursor.
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || !canSyncRemote) return;
-    const { doc } = view.state;
-    rawRef.current = value;
-    useLineEndings.getState().setEnding(fileId, detectLineEnding(value));
-    // Only the line endings differ: nothing to change in the editor.
-    // CodeMirror stores \n only, so clamp against the normalized length.
-    const normalized = value.replace(/\r\n/g, "\n");
-    if (doc.toString() === normalized) return;
-    view.dispatch({
-      changes: { from: 0, to: doc.length, insert: normalized },
-      selection: {
-        anchor: Math.min(view.state.selection.main.anchor, normalized.length),
-      },
-      annotations: remoteEdit,
-    });
-  }, [value, canSyncRemote, fileId]);
+    // While a write is on its way the server's text is about to change again.
+    if (!view || isBeingSaved(fileId)) return;
+    const queued = getQueuedSave(fileId);
+    // A write that failed for good: the text here is the only copy.
+    if (!queued && saveState === "error") return;
+    if (queued && value === baseRef.current) return;
+
+    const raw = queued
+      ? mergeTexts(baseRef.current, rawRef.current, value)
+      : value;
+    baseRef.current = value;
+    rawRef.current = raw;
+    useLineEndings.getState().setEnding(fileId, detectLineEnding(raw));
+    // CodeMirror stores \n only; the line endings alone change nothing in it.
+    const changes = textChanges(
+      view.state.doc.toString(),
+      raw.replace(/\r\n/g, "\n"),
+    );
+    if (changes.length > 0) view.dispatch({ changes, annotations: remoteEdit });
+    if (queued) onChangeRef.current(raw, value);
+  }, [value, saveState, savedCount, fileId]);
 
   return (
     <EditorContextMenu viewRef={viewRef}>

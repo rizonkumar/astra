@@ -44,6 +44,7 @@ import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -286,6 +287,7 @@ export const SearchPanel = ({
 
   const replaceInFiles = useMutation(api.search.replaceInFiles);
   const { flushAll } = useFileSaver();
+  const { canEdit } = useProjectAccess(projectId);
 
   // Focus (and optionally seed) on ⌘⇧F.
   const request = useWorkbenchStore((store) => store.searchRequest);
@@ -340,7 +342,8 @@ export const SearchPanel = ({
     Boolean(query) && (result === undefined || query !== debouncedQuery);
   const found = visible?.result.ok ? visible.result : null;
   const error = visible && !visible.result.ok ? visible.result.error : null;
-  const previewReplacement = showReplace && replacement ? replacement : null;
+  const previewReplacement =
+    canEdit && showReplace && replacement ? replacement : null;
 
   const toggleOption = (key: keyof SearchOptions) =>
     setOptions((current) => ({ ...current, [key]: !current[key] }));
@@ -493,17 +496,19 @@ export const SearchPanel = ({
         <h2 className="label-micro">Search</h2>
       </header>
       <div className="flex shrink-0 gap-1 border-b p-2">
-        <button
-          type="button"
-          aria-label={showReplace ? "Hide replace" : "Show replace"}
-          aria-expanded={showReplace}
-          onClick={() => setShowReplace(!showReplace)}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground flex w-5 shrink-0 items-start justify-center rounded-sm pt-1.5 outline-none focus-visible:outline-2 pointer-coarse:w-8 pointer-coarse:pt-3"
-        >
-          <ChevronRightIcon
-            className={cn("size-3.5", showReplace && "rotate-90")}
-          />
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            aria-label={showReplace ? "Hide replace" : "Show replace"}
+            aria-expanded={showReplace}
+            onClick={() => setShowReplace(!showReplace)}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground flex w-5 shrink-0 items-start justify-center rounded-sm pt-1.5 outline-none focus-visible:outline-2 pointer-coarse:w-8 pointer-coarse:pt-3"
+          >
+            <ChevronRightIcon
+              className={cn("size-3.5", showReplace && "rotate-90")}
+            />
+          </button>
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <FieldShell invalid={Boolean(error)}>
             <input
@@ -535,7 +540,7 @@ export const SearchPanel = ({
               </button>
             ))}
           </FieldShell>
-          {showReplace && (
+          {canEdit && showReplace && (
             <FieldShell>
               <input
                 value={replacement}

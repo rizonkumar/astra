@@ -44,6 +44,20 @@ export const gitSyncState = v.object({
  */
 export const commandKind = v.union(v.literal("check"), v.literal("view"));
 
+/** One thing the agent does in the app before it looks at it. */
+export const previewStep = v.object({
+  action: v.union(
+    v.literal("click"),
+    v.literal("type"),
+    v.literal("select"),
+    v.literal("press"),
+  ),
+  /** What it is done to: the text or label of a control, or a CSS selector. */
+  target: v.optional(v.string()),
+  /** The text to type, the option to select or the key to press. */
+  value: v.optional(v.string()),
+});
+
 /** A page of the app to look at, for a "view". */
 export const previewView = v.object({
   /** Path in the app, e.g. "/settings?tab=1". */
@@ -55,6 +69,7 @@ export const previewView = v.object({
    * approve commands: the agent could have changed what the script runs.
    */
   start: v.boolean(),
+  steps: v.optional(v.array(previewStep)),
 });
 
 export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
@@ -235,6 +250,8 @@ export const branchPullRequest = v.object({
   state: v.union(v.literal("open"), v.literal("closed"), v.literal("merged")),
   /** The head commit Flint pushed. */
   headSha: v.string(),
+  /** The branch's `updatedAt` when Flint pushed; another one means new changes. */
+  pushedAt: v.optional(v.number()),
   updatedAt: v.number(),
 });
 
@@ -247,10 +264,21 @@ export const deployStatus = v.union(
   v.literal("canceled"),
 );
 
+export const scheduleEvery = v.union(
+  v.literal("day"),
+  v.literal("weekdays"),
+  v.literal("week"),
+);
+
+/** What someone invited to a project may do (see `lib/guards.ts`). */
+export const memberRole = v.union(v.literal("editor"), v.literal("viewer"));
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
     ownerId: v.string(),
+    /** The owner's name, for the people they share it with. */
+    ownerName: v.optional(v.string()),
     updatedAt: v.number(),
     importStatus: v.optional(importStatus),
     importError: v.optional(v.string()),
@@ -266,6 +294,8 @@ export default defineSchema({
     template: v.optional(v.string()),
     /** Set while a read-only public share link is active. */
     shareToken: v.optional(v.string()),
+    /** When the owner deleted it; removed for good 30 days later. */
+    deletedAt: v.optional(v.number()),
     /** GitHub repository this project syncs with (Source Control panel). */
     git: v.optional(
       v.object({
@@ -283,7 +313,44 @@ export default defineSchema({
     ),
   })
     .index("by_owner", ["ownerId"])
+    .index("by_owner_deleted", ["ownerId", "deletedAt"])
+    .index("by_deleted", ["deletedAt"])
     .index("by_share_token", ["shareToken"]),
+
+  /** People invited to a project; its owner isn't one of them. */
+  projectMembers: defineTable({
+    projectId: v.id("projects"),
+    userId: v.string(),
+    role: memberRole,
+    /** As their account had it when they last opened the project. */
+    name: v.string(),
+    imageUrl: v.optional(v.string()),
+  })
+    .index("by_project_user", ["projectId", "userId"])
+    .index("by_user", ["userId"]),
+
+  /** Links that let whoever opens them join a project, until they expire. */
+  projectInvites: defineTable({
+    projectId: v.id("projects"),
+    token: v.string(),
+    role: memberRole,
+    /** Who invites, for the page the link opens. */
+    invitedBy: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_token", ["token"]),
+
+  /** Who has a shared project open, and which file (see `members.ts`). */
+  projectPresence: defineTable({
+    projectId: v.id("projects"),
+    userId: v.string(),
+    name: v.string(),
+    imageUrl: v.optional(v.string()),
+    /** The file in front of them; unset outside the editor. */
+    fileId: v.optional(v.id("files")),
+    seenAt: v.number(),
+  }).index("by_project_user", ["projectId", "userId"]),
 
   files: defineTable({
     projectId: v.id("projects"),
@@ -308,8 +375,16 @@ export default defineSchema({
 
   conversations: defineTable({
     projectId: v.id("projects"),
-    /** Denormalized for the cross-project thread list in the Agent workspace. */
+    /**
+     * Whose thread lists show it. Unset while the thread or its project is
+     * deleted, so lists across projects skip it without reading the project;
+     * `startedBy` then says who gets it back (see `lib/threads.ts`).
+     */
     ownerId: v.optional(v.string()),
+    startedBy: v.optional(v.string()),
+    /** When and by whom it was deleted; removed for good 30 days later. */
+    deletedAt: v.optional(v.number()),
+    deletedBy: v.optional(v.string()),
     title: v.string(),
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
@@ -339,6 +414,15 @@ export default defineSchema({
      */
     onBranch: v.optional(v.boolean()),
     branchId: v.optional(v.id("branches")),
+    /**
+     * Threads with the same id were given the same task with different models,
+     * each on its own branch, to compare and keep one.
+     */
+    comparisonId: v.optional(v.string()),
+    /** The model such a thread keeps using, whatever the composer's is. */
+    modelRef: v.optional(v.string()),
+    /** The schedule that started it (see `schedules`). */
+    scheduleId: v.optional(v.id("schedules")),
     /** The GitHub issue the thread was started from; its pull request closes it. */
     issue: v.optional(v.object({ number: v.number(), url: v.string() })),
     /**
@@ -357,11 +441,45 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])
     .index("by_owner_updated", ["ownerId", "updatedAt"])
-    .index("by_owner_pinned", ["ownerId", "pinnedAt"]),
+    .index("by_owner_pinned", ["ownerId", "pinnedAt"])
+    .index("by_comparison", ["comparisonId"])
+    .index("by_deleted_by", ["deletedBy", "deletedAt"])
+    .index("by_deleted", ["deletedAt"]),
+
+  /** Tasks the agent does by itself at set times (see `schedules.ts`). */
+  schedules: defineTable({
+    projectId: v.id("projects"),
+    name: v.string(),
+    prompt: v.string(),
+    /** The model to use; unset for whatever the chat model is then. */
+    modelRef: v.optional(v.string()),
+    every: scheduleEvery,
+    weekday: v.number(),
+    minute: v.number(),
+    timeZone: v.string(),
+    /** Open a pull request with the changes when a run is done. */
+    openPr: v.boolean(),
+    /** Unset while the schedule is paused. */
+    nextRunAt: v.optional(v.number()),
+    lastRunAt: v.optional(v.number()),
+    lastThreadId: v.optional(v.id("conversations")),
+    /** The background job of the last run, so a retry doesn't start it twice. */
+    lastRunKey: v.optional(v.string()),
+    /** Why the last run didn't start, or didn't open its pull request. */
+    lastError: v.optional(v.string()),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_next_run", ["nextRunAt"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),
     projectId: v.id("projects"),
+    /**
+     * Who wrote it or, for a reply, whose keys, budget and browser its run
+     * uses. Unset on messages from before projects could be shared, which
+     * are the owner's.
+     */
+    userId: v.optional(v.string()),
     role: messageRole,
     content: v.string(),
     status: v.optional(messageStatus),
@@ -422,7 +540,8 @@ export default defineSchema({
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"])
     .index("by_conversation_status", ["conversationId", "status"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_user_status", ["userId", "status"]),
 
   /**
    * File snapshots taken before an agent run changed a file, so the run's
@@ -547,6 +666,8 @@ export default defineSchema({
    */
   commands: defineTable({
     projectId: v.id("projects"),
+    /** Whose browser runs it: whoever started the agent run. */
+    userId: v.optional(v.string()),
     messageId: v.id("messages"),
     runId: v.string(),
     /** Set on branch threads: the command runs against this branch's files. */
@@ -579,8 +700,9 @@ export default defineSchema({
    */
   commandRunners: defineTable({
     projectId: v.id("projects"),
+    userId: v.optional(v.string()),
     lastSeen: v.number(),
-  }).index("by_project", ["projectId"]),
+  }).index("by_project_user", ["projectId", "userId"]),
 
   /**
    * The repository state at the last pull/push: one row per path. Local

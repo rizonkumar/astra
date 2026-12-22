@@ -104,7 +104,7 @@ describe("the agent's checks", () => {
       });
       await env.t.mutation(api.commands.complete, {
         internalKey: KEY,
-        ownerId: OWNER,
+        userId: OWNER,
         commandId,
         exitCode: 0,
         output: "ok",
@@ -133,6 +133,9 @@ describe("the agent's checks", () => {
       ctx.db.patch(conversationId, { status: "completed" }),
     );
     await env.asOwner.mutation(api.conversations.remove, {
+      id: conversationId,
+    });
+    await env.asOwner.mutation(api.trash.deleteThreadForever, {
       id: conversationId,
     });
     expect(await env.t.run((ctx) => ctx.storage.getUrl(image))).toBeNull();

@@ -15,6 +15,7 @@ import {
 import { flushSave, scheduleSave } from "@/features/editor/lib/autosave";
 import type { GroupIndex } from "@/features/editor/store/use-editor-store";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -66,6 +67,7 @@ export const BranchPathFile = ({
   const { autocompleteEnabled } = useAiSettings();
   const key = useMemo(() => branchFileKey(branchId, path), [branchId, path]);
   const saveState = useSaveState(key);
+  const { canEdit } = useProjectAccess(projectId);
   const name = path.slice(path.lastIndexOf("/") + 1);
 
   useEffect(() => {
@@ -80,9 +82,13 @@ export const BranchPathFile = ({
   );
 
   const handleChange = useCallback(
-    (content: string) =>
-      scheduleSave(key, content, ({ content: text }) =>
-        savePath({ branchId, path, content: text }),
+    (content: string, base: string) =>
+      scheduleSave(
+        key,
+        content,
+        (args) =>
+          savePath({ branchId, path, content: args.content, base: args.base }),
+        base,
       ),
     [key, savePath, branchId, path],
   );
@@ -144,7 +150,8 @@ export const BranchPathFile = ({
             fileId={key}
             fileName={name}
             value={file.content}
-            canSyncRemote={saveState === undefined || saveState === "saved"}
+            saveState={saveState}
+            readOnly={!canEdit}
             autocompleteEnabled={autocompleteEnabled}
             onChange={handleChange}
           />

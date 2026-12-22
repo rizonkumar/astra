@@ -1,5 +1,6 @@
 "use client";
 
+import { useAction } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,6 +11,7 @@ import {
   type IssueSummary,
 } from "@/features/source-control/lib/issues";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, ComposerSubmission } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
@@ -28,15 +30,19 @@ export const useThreadActions = ({
   conversationId,
   onConversationCreated,
   onBranch = false,
+  threadModel,
 }: {
   projectId: Id<"projects">;
   conversationId: Id<"conversations"> | null;
   onConversationCreated: (id: Id<"conversations">) => void;
   /** New threads run on their own branch (the Agent layout's default). */
   onBranch?: boolean;
+  /** The model this thread keeps using (one of two tries at a task). */
+  threadModel?: string | null;
 }) => {
   const [retryingId, setRetryingId] = useState<Id<"messages"> | null>(null);
   const createConversation = useCreateConversation();
+  const copyAttachment = useAction(api.conversations.copyAttachment);
   const {
     sendMessage,
     retryMessage,
@@ -44,7 +50,21 @@ export const useThreadActions = ({
     cancelConversation,
     compactConversation,
   } = useAgentActions();
-  const { chatModel, setChatModel } = useAiSettings();
+  const settings = useAiSettings();
+  /** Another model picked for a thread that has its own. */
+  const [picked, setPicked] = useState<{
+    for: Id<"conversations"> | null;
+    modelRef: string;
+  } | null>(null);
+  const ownModel =
+    threadModel && picked?.for === conversationId
+      ? picked.modelRef
+      : threadModel;
+  const chatModel = ownModel ?? settings.chatModel;
+  const setChatModel = (modelRef: string) => {
+    if (threadModel) setPicked({ for: conversationId, modelRef });
+    else void settings.setChatModel(modelRef);
+  };
 
   /**
    * The thread a send is creating, or created, while `conversationId` was
@@ -123,6 +143,68 @@ export const useThreadActions = ({
     }
   };
 
+  /**
+   * Gives the same task to the chat model and to `otherModel`, each in a new
+   * thread on its own branch, and opens the first.
+   */
+  const startingBoth = useRef(false);
+  const sendToBoth = async (
+    submission: ComposerSubmission,
+    otherModel: string,
+  ) => {
+    if (startingBoth.current) return false;
+    startingBoth.current = true;
+    const { text, mode, context, attachments } = submission;
+    const pending = usePendingMcpOff.getState();
+    const mcpOff = pending.off[projectId] ?? [];
+    const id = crypto.randomUUID();
+    const start = async (modelRef: string, images: typeof attachments) => {
+      const conversationId = await createConversation({
+        projectId,
+        title: DEFAULT_CONVERSATION_TITLE,
+        comparison: { id, modelRef },
+        ...(mcpOff.length > 0 && { mcpOff }),
+      });
+      await sendMessage({
+        conversationId,
+        message: text,
+        modelRef,
+        mode,
+        context,
+        attachments: images,
+      });
+      return conversationId;
+    };
+    try {
+      // Before either is sent: a sent image can't be copied any more.
+      const copies =
+        attachments &&
+        (await Promise.all(
+          attachments.map(async (image) => ({
+            ...image,
+            storageId: await copyAttachment({
+              projectId,
+              storageId: image.storageId,
+            }),
+          })),
+        ));
+      const first = await start(chatModel, attachments);
+      pending.take(projectId);
+      try {
+        await start(otherModel, copies);
+      } catch (error) {
+        toast.error(`The second model didn't start: ${errorText(error)}`);
+      }
+      onConversationCreated(first);
+      return true;
+    } catch (error) {
+      toast.error(errorText(error));
+      return false;
+    } finally {
+      startingBoth.current = false;
+    }
+  };
+
   /** Starts the agent on a GitHub issue, in a new thread on its own branch. */
   const startingIssue = useRef(false);
   const startFromIssue = async (issue: IssueSummary) => {
@@ -190,9 +272,10 @@ export const useThreadActions = ({
 
   return {
     chatModel,
-    setChatModel: (modelRef: string) => void setChatModel(modelRef),
+    setChatModel,
     newThread,
     send,
+    sendToBoth,
     startFromIssue,
     retry,
     stop,

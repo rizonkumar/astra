@@ -65,6 +65,19 @@ const message = z.discriminatedUnion("type", [
       .catch(null),
     title: clipped(200),
     text: clipped(4_000),
+    /** Buttons, links and fields on the page, by name. */
+    controls: z
+      .array(clipped(100))
+      .transform((names) => names.slice(0, 40))
+      .catch([]),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("acted"),
+    index: z.number().int().nonnegative(),
+    ok: z.boolean(),
+    /** What was done, or why it couldn't be. */
+    text: clipped(400),
   }),
 ]);
 export type PreviewMessage = z.infer<typeof message>;

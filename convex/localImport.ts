@@ -81,7 +81,7 @@ export const createProject = mutation({
 export const writeBatch = mutation({
   args: { projectId: v.id("projects"), entries: v.array(entry) },
   handler: async (ctx, args) => {
-    const { ownerId, project } = await verifyProjectAccess(ctx, args.projectId);
+    const { userId, project } = await verifyProjectAccess(ctx, args.projectId);
     if (project.importStatus !== "importing") {
       throw new ConvexError("This project is not importing");
     }
@@ -93,7 +93,7 @@ export const writeBatch = mutation({
     for (const file of args.entries) {
       const { parentId, name, existing } = await resolveEntry(
         ctx,
-        ownerId,
+        userId,
         args.projectId,
         file,
       );
@@ -173,7 +173,7 @@ export const syncFromDisk = mutation({
     deletes: v.array(v.string()),
   },
   handler: async (ctx, args) => {
-    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
     if (args.entries.length + args.deletes.length > MAX_SYNC_CHANGES) {
       throw new ConvexError("Too many changes in one batch");
     }
@@ -182,7 +182,7 @@ export const syncFromDisk = mutation({
     for (const file of args.entries) {
       const { hasContent, parentId, name, existing } = await resolveEntry(
         ctx,
-        ownerId,
+        userId,
         args.projectId,
         file,
       );

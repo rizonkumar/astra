@@ -21,6 +21,8 @@ export type SelectedEntry = Pick<
 /** Stable callbacks: rows read these without re-rendering on tree changes. */
 export interface ExplorerActions {
   projectId: Id<"projects">;
+  /** False for people who only view the project: nothing here changes it. */
+  canEdit: boolean;
   setExpanded: (folderId: Id<"files">, open: boolean) => void;
   select: (item: SelectedEntry) => void;
   openFile: (fileId: Id<"files">, pinned?: boolean) => void;
@@ -46,6 +48,8 @@ export interface ExplorerState {
   changedPaths: ReadonlySet<string>;
   /** Folders holding at least one of `changedPaths`. */
   changedFolders: ReadonlySet<string>;
+  /** Others in the project, by the file they have open. */
+  peopleByFile: ReadonlyMap<Id<"files">, string>;
 }
 
 export const ExplorerActionsContext = createContext<ExplorerActions | null>(

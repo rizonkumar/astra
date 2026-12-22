@@ -73,6 +73,31 @@ export interface CodeLocation {
   external: boolean;
 }
 
+/** Edits to one file, as offsets into its text with \n line breaks. */
+export interface FileEdits {
+  path: string;
+  /** Length of the text the offsets fit, to notice when it has changed. */
+  length: number;
+  /** `old` is the text each edit replaces, for the same reason. */
+  edits: (TextEdit & { old: string })[];
+}
+
+/** What can be renamed at a position, or why nothing can. */
+export type RenameTarget =
+  | {
+      name: string;
+      /** Places the name is used, and the files they are in. */
+      places: number;
+      files: string[];
+    }
+  | { error: string };
+
+export interface CodeFix {
+  title: string;
+  /** Edits to the file the problem is in. */
+  edits: TextEdit[];
+}
+
 export interface TsApi {
   setFiles: (files: SourceText[]) => void;
   /** Adds type files of installed packages; `complete` once every import was looked up. */
@@ -89,6 +114,15 @@ export interface TsApi {
   hover: (path: string, position: number) => HoverInfo | null;
   definition: (path: string, position: number) => CodeLocation[];
   references: (path: string, position: number) => CodeLocation[];
+  renameTarget: (path: string, position: number) => RenameTarget;
+  /** Every edit that gives the symbol its new name; empty if it can't be. */
+  rename: (path: string, position: number, name: string) => FileEdits[];
+  /** Fixes for one reported problem. */
+  fixes: (path: string, from: number, to: number, code: number) => CodeFix[];
+  /** Imports for every name in the file that another module exports. */
+  addMissingImports: (path: string) => TextEdit[];
+  /** Sorts imports and drops the ones nothing uses. */
+  organizeImports: (path: string) => TextEdit[];
 }
 
 export type TsMethod = keyof TsApi;

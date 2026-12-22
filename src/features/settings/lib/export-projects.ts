@@ -69,7 +69,9 @@ export const exportAllProjects = async (
   convex: ConvexReactClient,
   onProgress?: (done: number, total: number) => void,
 ) => {
-  const projects = await convex.query(api.projects.get, {});
+  const projects = (await convex.query(api.projects.get, {})).filter(
+    ({ role }) => role === "owner",
+  );
   const encoder = new TextEncoder();
   const taken = new Set<string>();
   const entries: ZipEntry[] = [];

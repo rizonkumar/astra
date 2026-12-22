@@ -1,7 +1,15 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, Link2Icon } from "lucide-react";
+import { PopoverClose } from "@radix-ui/react-popover";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  Link2Icon,
+  UsersIcon,
+} from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -15,6 +23,7 @@ import {
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -130,7 +139,29 @@ export const SharePopover = ({ projectId }: { projectId: Id<"projects"> }) => {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-80 flex-col gap-4">
-        <div className="flex flex-col gap-1">
+        <PopoverClose asChild>
+          <button
+            type="button"
+            onClick={() => openPeopleDialog(projectId)}
+            className="hover:bg-muted/60 focus-visible:outline-ring -mx-2 -mt-2 -mb-1 flex items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors duration-(--duration-fast) focus-visible:outline-2"
+          >
+            <UsersIcon
+              aria-hidden
+              className="text-muted-foreground size-4 shrink-0"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">Invite people</span>
+              <span className="text-muted-foreground block text-xs">
+                Work on this project together
+              </span>
+            </span>
+            <ChevronRightIcon
+              aria-hidden
+              className="text-faint-foreground size-4 shrink-0"
+            />
+          </button>
+        </PopoverClose>
+        <div className="flex flex-col gap-1 border-t pt-3">
           <p className="text-sm font-medium">Share a read-only link</p>
           <p className="text-muted-foreground text-xs">
             Anyone with the link can browse the files and clone a copy. They

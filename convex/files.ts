@@ -17,25 +17,35 @@ import {
   toFileEntry,
   touchProject,
 } from "./lib/files";
-import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import {
+  verifyAuth,
+  verifyProjectAccess,
+  type ProjectNeed,
+} from "./lib/guards";
 import { normalizePath, resolvePath } from "./lib/paths";
 import { claimFileUpload } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
+import { restoreLineEndings } from "../src/lib/line-endings";
+import { mergeTexts } from "../src/lib/merge";
 
 /**
  * Resolves to null for a deleted file so open tabs and breadcrumbs can react
  * instead of throwing; still rejects files in someone else's project.
  */
-const findAccessibleFile = async (ctx: QueryCtx, fileId: Id<"files">) => {
+const findAccessibleFile = async (
+  ctx: QueryCtx,
+  fileId: Id<"files">,
+  need: ProjectNeed = "view",
+) => {
   await verifyAuth(ctx);
   const file = await ctx.db.get(fileId);
   if (!file) return null;
-  await verifyProjectAccess(ctx, file.projectId);
+  await verifyProjectAccess(ctx, file.projectId, need);
   return file;
 };
 
 const verifyFileAccess = async (ctx: MutationCtx, fileId: Id<"files">) => {
-  const file = await findAccessibleFile(ctx, fileId);
+  const file = await findAccessibleFile(ctx, fileId, "edit");
   if (!file) {
     throw new ConvexError("File not found");
   }
@@ -51,7 +61,7 @@ const verifyFileAccess = async (ctx: MutationCtx, fileId: Id<"files">) => {
 export const getFiles = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     return await ctx.db
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
@@ -65,7 +75,7 @@ const RECENT_FILES = 5;
 export const recentFiles = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const entries = await ctx.db
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
@@ -120,7 +130,7 @@ const PREVIEW_IMAGE = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$/i;
 export const contextFileInfo = query({
   args: { projectId: v.id("projects"), paths: v.array(v.string()) },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     return await Promise.all(
       args.paths.slice(0, MAX_INFO_PATHS).map(async (path) => {
         let file = null;
@@ -229,7 +239,7 @@ export const prettierConfig = query({
 export const getFolderContents = query({
   args: { projectId: v.id("projects"), parentId: v.optional(v.id("files")) },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const children = await getChildren(ctx, args.projectId, args.parentId);
     return children.sort(compareEntries).map(toFileEntry);
   },
@@ -244,7 +254,7 @@ const createArgs = {
 export const createFile = mutation({
   args: { ...createArgs, content: v.string() },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "edit");
     const name = assertValidName(args.name);
     await assertParentFolder(ctx, args.projectId, args.parentId);
     await assertUniqueName(ctx, args.projectId, args.parentId, name);
@@ -266,7 +276,7 @@ export const createFile = mutation({
 export const createFolder = mutation({
   args: createArgs,
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "edit");
     const name = assertValidName(args.name);
     await assertParentFolder(ctx, args.projectId, args.parentId);
     await assertUniqueName(ctx, args.projectId, args.parentId, name);
@@ -288,7 +298,7 @@ export const createFolder = mutation({
 export const generateUploadUrl = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "edit");
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -297,11 +307,11 @@ export const generateUploadUrl = mutation({
 export const createBinaryFile = mutation({
   args: { ...createArgs, storageId: v.id("_storage") },
   handler: async (ctx, args) => {
-    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
     const name = assertValidName(args.name);
     await assertParentFolder(ctx, args.projectId, args.parentId);
     await assertUniqueName(ctx, args.projectId, args.parentId, name);
-    await claimFileUpload(ctx, ownerId, args.projectId, args.storageId);
+    await claimFileUpload(ctx, userId, args.projectId, args.storageId);
 
     const now = Date.now();
     const id = await ctx.db.insert("files", {
@@ -366,17 +376,91 @@ export const deleteFile = mutation({
 });
 
 export const updateFile = mutation({
-  args: { id: v.id("files"), content: v.string() },
+  args: {
+    id: v.id("files"),
+    content: v.string(),
+    /** The text the edit was made to: what others saved since is merged in. */
+    base: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const file = await verifyFileAccess(ctx, args.id);
     if (file.storageId) {
       throw new ConvexError("Binary files cannot be edited");
     }
-    if (file.content === args.content) return;
+    const current = file.content ?? "";
+    const content =
+      args.base === undefined
+        ? args.content
+        : mergeTexts(args.base, args.content, current);
+    if (content === file.content) return;
 
-    await recordVersion(ctx, file, args.content, "user");
+    await recordVersion(ctx, file, content, "user");
     const now = Date.now();
-    await ctx.db.patch(args.id, { content: args.content, updatedAt: now });
+    await ctx.db.patch(args.id, { content, updatedAt: now });
     await touchProject(ctx, file.projectId, now);
+  },
+});
+
+/** The most files one rename may touch, so it fits a single transaction. */
+const MAX_FILES_PER_EDIT = 200;
+
+/**
+ * Applies edits to several files at once (a renamed symbol): all of them or,
+ * if any file no longer has the text the edits were made for, none.
+ * Offsets are into the text with `\n` line breaks, as the editor has it.
+ */
+export const applyEdits = mutation({
+  args: {
+    projectId: v.id("projects"),
+    files: v.array(
+      v.object({
+        id: v.id("files"),
+        length: v.number(),
+        edits: v.array(
+          v.object({
+            from: v.number(),
+            to: v.number(),
+            old: v.string(),
+            text: v.string(),
+          }),
+        ),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId, "edit");
+    if (args.files.length > MAX_FILES_PER_EDIT) {
+      throw new ConvexError(
+        `This would change more than ${MAX_FILES_PER_EDIT} files`,
+      );
+    }
+    const now = Date.now();
+    for (const { id, length, edits } of args.files) {
+      const file = await ctx.db.get(id);
+      const text = file?.content?.replace(/\r\n?/g, "\n") ?? "";
+      const fits =
+        file?.projectId === args.projectId &&
+        !file.storageId &&
+        text.length === length &&
+        edits.every(({ from, to, old }) => text.slice(from, to) === old);
+      if (!fits) {
+        throw new ConvexError("The files changed in the meantime. Try again.");
+      }
+      let next = "";
+      let at = 0;
+      for (const edit of [...edits].sort((a, b) => a.from - b.from)) {
+        if (edit.from < at) throw new ConvexError("The edits overlap");
+        next += text.slice(at, edit.from) + edit.text;
+        at = edit.to;
+      }
+      const content = restoreLineEndings(
+        file.content ?? "",
+        next + text.slice(at),
+      );
+      if (content === file.content) continue;
+      await recordVersion(ctx, file, content, "user");
+      await ctx.db.patch(id, { content, updatedAt: now });
+    }
+    if (args.files.length > 0) await touchProject(ctx, args.projectId, now);
   },
 });

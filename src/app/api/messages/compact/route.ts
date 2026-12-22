@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { isUsable } from "@/features/conversations/lib/thread-memory";
-import { requireOwnedConversation } from "@/features/conversations/server/agent-runs";
+import { requireConversation } from "@/features/conversations/server/agent-runs";
 import { summarizeThread } from "@/features/conversations/server/summarize-thread";
 import { requireBudget } from "@/features/usage/server/budget";
 import { describeAiError, estimateCostUsd, resolveModel } from "@/lib/ai";
@@ -36,7 +36,7 @@ export const POST = handleRoute(
     const userId = await requireUserId();
     limit(userId);
     const body = await parseBody(request, bodySchema);
-    const conversation = await requireOwnedConversation(
+    const conversation = await requireConversation(
       userId,
       body.conversationId as Id<"conversations">,
     );
@@ -84,6 +84,7 @@ export const POST = handleRoute(
     const saved = await convex.mutation(api.system.setThreadMemory, {
       internalKey,
       conversationId: conversation._id,
+      userId,
       throughMessageId: through._id,
       summary: result.summary,
       usage: {

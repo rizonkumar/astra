@@ -25,6 +25,11 @@ import {
   findReferences,
   goToDefinition,
 } from "@/features/intellisense/lib/navigation";
+import {
+  organizeImports,
+  showQuickFixes,
+  startRename,
+} from "@/features/intellisense/lib/refactor";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -125,6 +130,7 @@ const EditorItems = ({
   view: EditorView;
   hasSelection: boolean;
 }) => {
+  const { readOnly } = view.state;
   const modifier = useModifierKey();
   const key = (letter: string) =>
     modifier === "⌘" ? `⌘${letter}` : `Ctrl+${letter}`;
@@ -133,13 +139,15 @@ const EditorItems = ({
   const convex = useConvex();
   const definitionShortcut = useShortcutText("editor.goToDefinition");
   const referencesShortcut = useShortcutText("editor.findReferences");
+  const renameShortcut = useShortcutText("editor.renameSymbol");
+  const fixShortcut = useShortcutText("editor.quickFix");
   const formatShortcut = useShortcutText("editor.format");
   const paletteShortcut = useShortcutText("workbench.commandPalette");
 
   return (
     <>
       <ContextMenuItem
-        disabled={!hasSelection}
+        disabled={!hasSelection || readOnly}
         onSelect={() => void copy(view, true)}
       >
         Cut
@@ -153,6 +161,7 @@ const EditorItems = ({
         <ContextMenuShortcut>{key("C")}</ContextMenuShortcut>
       </ContextMenuItem>
       <ContextMenuItem
+        disabled={readOnly}
         onSelect={() => void paste(view, modifier === "⌘" ? "⌘" : "Ctrl+")}
       >
         Paste
@@ -173,6 +182,26 @@ const EditorItems = ({
               <ContextMenuShortcut>{referencesShortcut}</ContextMenuShortcut>
             )}
           </ContextMenuItem>
+          {!readOnly && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => void startRename()}>
+                Rename symbol…
+                {renameShortcut && (
+                  <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut>
+                )}
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => void showQuickFixes()}>
+                Quick fix…
+                {fixShortcut && (
+                  <ContextMenuShortcut>{fixShortcut}</ContextMenuShortcut>
+                )}
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => void organizeImports()}>
+                Tidy imports
+              </ContextMenuItem>
+            </>
+          )}
         </>
       )}
       <ContextMenuSeparator />
@@ -190,16 +219,20 @@ const EditorItems = ({
         Find
         <ContextMenuShortcut>{key("F")}</ContextMenuShortcut>
       </ContextMenuItem>
-      <ContextMenuItem onSelect={() => toggleComment(view)}>
-        Toggle line comment
-        <ContextMenuShortcut>{key("/")}</ContextMenuShortcut>
-      </ContextMenuItem>
-      <ContextMenuItem onSelect={() => void formatDocument(convex)}>
-        Format document
-        {formatShortcut && (
-          <ContextMenuShortcut>{formatShortcut}</ContextMenuShortcut>
-        )}
-      </ContextMenuItem>
+      {!readOnly && (
+        <>
+          <ContextMenuItem onSelect={() => toggleComment(view)}>
+            Toggle line comment
+            <ContextMenuShortcut>{key("/")}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void formatDocument(convex)}>
+            Format document
+            {formatShortcut && (
+              <ContextMenuShortcut>{formatShortcut}</ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem
         onSelect={() =>

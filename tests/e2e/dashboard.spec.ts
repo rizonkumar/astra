@@ -6,7 +6,12 @@ import {
   uniqueName,
 } from "./helpers";
 
-test("dashboard loads with starters and the project list", async ({ page }) => {
+test("dashboard loads with starters and the project list", async ({
+  page,
+  backend,
+}) => {
+  // The list has its filter once there is a project.
+  await backend.seedProject("static", "listed");
   await openDashboard(page);
 
   const starters = page.getByRole("region", { name: "Or start from" });

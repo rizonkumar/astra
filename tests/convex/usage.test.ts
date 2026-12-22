@@ -283,6 +283,7 @@ describe("stopping at the budget", () => {
     });
     return seedMessage(env, threadId, projectId, {
       status: "processing",
+      userId: OWNER,
       runId: "run",
       modelId: "openai:gpt-5.4",
       startedAt: Date.now(),

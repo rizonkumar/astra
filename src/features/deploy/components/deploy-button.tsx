@@ -5,6 +5,7 @@ import { RocketIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -13,9 +14,14 @@ import { openDeployDialog } from "../store/use-deploy-dialog";
 
 /** "Deploy" in the editor top bar, beside Share; spins while a deploy runs. */
 export const DeployButton = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const history = useQuery(api.deployments.list, { projectId });
+  const { isOwner } = useProjectAccess(projectId);
+  const history = useQuery(
+    api.deployments.list,
+    isOwner ? { projectId } : "skip",
+  );
   const latest = history?.[0];
   const running = latest !== undefined && !isFinished(latest.status);
+  if (!isOwner) return null;
   return (
     <Button
       variant="ghost"

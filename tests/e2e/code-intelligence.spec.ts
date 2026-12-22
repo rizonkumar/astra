@@ -1,3 +1,4 @@
+import { api } from "../../convex/_generated/api";
 import { expect, test } from "./helpers";
 
 test("TypeScript errors, completions, definitions and references", async ({
@@ -60,6 +61,73 @@ test("TypeScript errors, completions, definitions and references", async ({
   await expect(
     page.locator(".cm-activeLine", { hasText: "export const double" }),
   ).toBeVisible();
+});
+
+test("renames a symbol in every file, fixes imports and tidies them", async ({
+  page,
+  backend,
+}) => {
+  const projectId = await backend.seedProject("vite-react", "refactor");
+  const createFile = (name: string, content: string) =>
+    backend.client.mutation(api.files.createFile, { projectId, name, content });
+  await createFile("maths.ts", "export const add = (a: number) => a + 1;\n");
+  await createFile(
+    "other.ts",
+    'import { add } from "./maths";\n\nexport const three = add(2);\n',
+  );
+  await createFile(
+    "main.ts",
+    'import { add } from "./maths";\n\nadd(1);\nthree;\n',
+  );
+  page.setDefaultTimeout(8_000);
+  await page.goto(`/projects/${projectId}`);
+  const tree = page.getByRole("tree", { name: "Project files" });
+  await tree.getByRole("treeitem", { name: "main.ts" }).click();
+  const editor = page.getByRole("textbox", { name: "Editor: main.ts" });
+  const shoot = async (name: string) => {
+    if (!process.env.SHOTS) return;
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  };
+
+  const error = editor.locator(".cm-lintRange-error");
+  await expect(error).toHaveText("three", { timeout: 30_000 });
+  await error.hover();
+  await expect(page.locator(".cm-fix").first()).toBeVisible();
+  await shoot("refactor-tooltip");
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".cm-tooltip-hover")).toHaveCount(0);
+
+  // Rename: the open file changes in its editor, the others are saved.
+  await editor.getByText("add", { exact: true }).last().click();
+  await page.keyboard.press("F2");
+  const rename = page.getByRole("dialog", { name: "Rename symbol" });
+  await expect(rename).toContainText("5 places in 3 files");
+  await shoot("refactor-rename");
+  await page.keyboard.type("1x");
+  await expect(rename.getByRole("button", { name: "Rename" })).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("increment");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Renamed 5 places in 3 files")).toBeVisible();
+  await expect(editor).toContainText("increment(1);");
+  const text = async (name: string) => {
+    const files = await backend.client.query(api.files.getFiles, { projectId });
+    return files.find((file) => file.name === name)?.content;
+  };
+  expect(await text("maths.ts")).toContain("export const increment =");
+  expect(await text("other.ts")).toContain("three = increment(2)");
+
+  // The fix for the unknown name adds its import.
+  await editor.getByText("three", { exact: true }).click();
+  await page.keyboard.press("Control+Alt+.");
+  const fixes = page.getByRole("dialog", { name: "Quick fix" });
+  await expect(fixes.getByRole("option").first()).toBeVisible();
+  await shoot("refactor-fixes");
+  await fixes.getByRole("option", { name: /import .*\.\/other/i }).click();
+  await expect(editor).toContainText('from "./other"');
+  await expect(error).toHaveCount(0);
+  await expect.poll(() => text("main.ts")).toContain('from "./other"');
 });
 
 test("checks code against its packages' types once they are installed", async ({

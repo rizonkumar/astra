@@ -162,6 +162,28 @@ const editorTheme = EditorView.theme({
     color: "var(--muted-foreground)",
     opacity: "1",
   },
+  ".cm-fixes:not(:empty)": {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "4px 12px",
+    marginTop: "4px",
+  },
+  ".cm-fix": {
+    padding: "0",
+    textAlign: "left",
+    font: "inherit",
+    fontWeight: "500",
+    color: "var(--foreground)",
+    background: "none",
+    border: "none",
+    cursor: "pointer",
+    textDecoration: "underline",
+    textDecorationColor: "var(--border)",
+    textUnderlineOffset: "3px",
+  },
+  ".cm-fix:hover, .cm-fix:focus-visible": {
+    textDecorationColor: "currentColor",
+  },
   ".cm-type-info": {
     maxHeight: "260px",
     overflow: "auto",

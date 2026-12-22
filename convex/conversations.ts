@@ -1,14 +1,21 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
-import { internal } from "./_generated/api";
+import { parseModelRef } from "../src/lib/ai/model-ref";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  action,
+  internalQuery,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
 import { undoBranchRuns } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
-import { verifyProjectAccess } from "./lib/guards";
+import { getLiveThread, verifyProjectAccess } from "./lib/guards";
 import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
 import {
   FLINT_RULES_PATH,
@@ -17,11 +24,9 @@ import {
   capRules,
   pickActiveRules,
 } from "./lib/rules";
-import {
-  deleteCommands,
-  deleteOwnedAttachments,
-  getUpload,
-} from "./lib/uploads";
+import { starterOf } from "./lib/threads";
+import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
+import { deleteCommands, deleteAttachments, getUpload } from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
@@ -35,39 +40,46 @@ const normalizeTitle = (title: string) => {
 };
 
 /**
- * Loads a conversation the signed-in user owns. Returns null when it no longer
+ * Loads a thread of a project the caller is in. Returns null when it no longer
  * exists (e.g. just deleted) so subscribed queries settle instead of throwing.
  */
-const findOwnedConversation = async (
+const findThread = async (
   ctx: QueryCtx,
   conversationId: Id<"conversations">,
 ) => {
-  const conversation = await ctx.db.get(conversationId);
+  const conversation = await getLiveThread(ctx, conversationId);
   if (!conversation) return null;
-  await verifyProjectAccess(ctx, conversation.projectId);
+  await verifyProjectAccess(ctx, conversation.projectId, "view");
   return conversation;
 };
 
-const getOwnedConversation = async (
+/** The thread with the caller's access to its project, which must allow editing. */
+const getEditableThread = async (
   ctx: QueryCtx,
   conversationId: Id<"conversations">,
 ) => {
-  const conversation = await findOwnedConversation(ctx, conversationId);
-  if (!conversation) {
-    throw new ConvexError("Conversation not found");
-  }
-  return conversation;
-};
-
-/** The conversation with the owner of its project, for mutations that need both. */
-const getOwnedConversationWithOwner = async (
-  ctx: QueryCtx,
-  conversationId: Id<"conversations">,
-) => {
-  const conversation = await ctx.db.get(conversationId);
+  const conversation = await getLiveThread(ctx, conversationId);
   if (!conversation) throw new ConvexError("Conversation not found");
-  const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
-  return { conversation, ownerId };
+  const access = await verifyProjectAccess(ctx, conversation.projectId, "edit");
+  return { conversation, ...access };
+};
+
+/**
+ * For what changes a thread in its starter's lists (its name, pin, archive)
+ * or removes it: that is up to whoever started it, and the project's owner.
+ */
+const getManagedThread = async (
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">,
+) => {
+  const thread = await getEditableThread(ctx, conversationId);
+  const { conversation, project, role, userId } = thread;
+  if (role !== "owner" && starterOf(conversation, project) !== userId) {
+    throw new ConvexError(
+      "Only whoever started this thread or the project's owner can do that",
+    );
+  }
+  return thread;
 };
 
 /** Thread list row: the conversation without anything heavy. */
@@ -79,6 +91,9 @@ const toThread = (conversation: Doc<"conversations">) => ({
   status: conversation.status ?? null,
   pinnedAt: conversation.pinnedAt ?? null,
   archivedAt: conversation.archivedAt ?? null,
+  modelRef: conversation.modelRef ?? null,
+  /** Who started it; null on old threads, which are the project owner's. */
+  startedBy: conversation.startedBy ?? conversation.ownerId ?? null,
 });
 
 const emptyPage = { page: [], isDone: true, continueCursor: "" };
@@ -93,31 +108,57 @@ export const create = mutation({
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
     /** An issue of the project's GitHub repository to work on. */
     issueNumber: v.optional(v.number()),
+    /** One of two threads that try the same task with different models. */
+    comparison: v.optional(v.object({ id: v.string(), modelRef: v.string() })),
   },
   handler: async (ctx, args) => {
-    const { ownerId, project } = await verifyProjectAccess(ctx, args.projectId);
+    const { userId, project } = await verifyProjectAccess(
+      ctx,
+      args.projectId,
+      "edit",
+    );
     const { git } = project;
 
     const { issueNumber } = args;
     if (issueNumber !== undefined) {
+      // Reading issues takes the owner's GitHub account.
+      if (project.ownerId !== userId) {
+        throw new ConvexError(
+          "Only the project's owner can start from an issue",
+        );
+      }
       if (!git) throw new ConvexError("This project isn't on GitHub");
       if (!Number.isInteger(issueNumber) || issueNumber < 1) {
         throw new ConvexError("Invalid issue number");
       }
     }
 
+    const { comparison } = args;
+    if (
+      comparison &&
+      (!/^[\w-]{8,64}$/.test(comparison.id) ||
+        !parseModelRef(comparison.modelRef))
+    ) {
+      throw new ConvexError("Invalid comparison");
+    }
+
     const mcpOff: Id<"mcpServers">[] = [];
     for (const serverId of new Set(args.mcpOff ?? [])) {
       const server = await ctx.db.get(serverId);
-      if (server?.ownerId === ownerId) mcpOff.push(serverId);
+      if (server?.ownerId === userId) mcpOff.push(serverId);
     }
 
     return await ctx.db.insert("conversations", {
       projectId: args.projectId,
-      ownerId,
+      ownerId: userId,
       title: normalizeTitle(args.title),
       updatedAt: Date.now(),
-      ...(args.onBranch && { onBranch: true }),
+      // Two tries at one task would overwrite each other on main.
+      ...((args.onBranch || comparison) && { onBranch: true }),
+      ...(comparison && {
+        comparisonId: comparison.id,
+        modelRef: comparison.modelRef,
+      }),
       ...(mcpOff.length > 0 && { mcpOff }),
       ...(git &&
         issueNumber !== undefined && {
@@ -132,24 +173,37 @@ export const create = mutation({
 
 export const getById = query({
   args: { id: v.id("conversations") },
-  handler: async (ctx, args) => findOwnedConversation(ctx, args.id),
+  handler: async (ctx, args) => findThread(ctx, args.id),
 });
 
 /** A project's threads, most recently active first. */
 export const listByProject = query({
   args: {
     projectId: v.id("projects"),
+    /** Only threads the other people in the project started. */
+    fromOthers: v.optional(v.boolean()),
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    const { userId, project } = await verifyProjectAccess(
+      ctx,
+      args.projectId,
+      "view",
+    );
 
     const result = await ctx.db
       .query("conversations")
       .withIndex("by_project_updated", (q) => q.eq("projectId", args.projectId))
       .order("desc")
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .filter((q) =>
+        args.fromOthers ? q.neq(q.field("ownerId"), userId) : true,
+      )
       .paginate(args.paginationOpts);
-    return { ...result, page: result.page.map(toThread) };
+    const page = args.fromOthers
+      ? result.page.filter((thread) => starterOf(thread, project) !== userId)
+      : result.page;
+    return { ...result, page: page.map(toThread) };
   },
 });
 
@@ -179,7 +233,7 @@ export const listMessages = query({
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
-    if (!(await findOwnedConversation(ctx, args.conversationId))) {
+    if (!(await findThread(ctx, args.conversationId))) {
       return emptyPage;
     }
 
@@ -204,7 +258,7 @@ const THREAD_CONTEXT_SCAN = 20;
 export const threadContext = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    const conversation = await findOwnedConversation(ctx, args.conversationId);
+    const conversation = await findThread(ctx, args.conversationId);
     if (!conversation) return null;
     const recent = await ctx.db
       .query("messages")
@@ -243,7 +297,7 @@ export const attachmentUrls = query({
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     if (!message?.attachments) return {};
-    await verifyProjectAccess(ctx, message.projectId);
+    await verifyProjectAccess(ctx, message.projectId, "view");
 
     const entries = await Promise.all(
       message.attachments.map(
@@ -259,7 +313,7 @@ export const attachmentUrls = query({
 export const generateAttachmentUploadUrl = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "edit");
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -268,7 +322,7 @@ export const generateAttachmentUploadUrl = mutation({
 export const registerAttachment = mutation({
   args: { projectId: v.id("projects"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
-    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
     const [stored, existing] = await Promise.all([
       ctx.db.system.get(args.storageId),
       getUpload(ctx, args.storageId),
@@ -283,7 +337,7 @@ export const registerAttachment = mutation({
       );
     }
     await ctx.db.insert("uploads", {
-      ownerId,
+      ownerId: userId,
       projectId: args.projectId,
       storageId: args.storageId,
       createdAt: Date.now(),
@@ -291,11 +345,44 @@ export const registerAttachment = mutation({
   },
 });
 
+/** Whether the caller uploaded this image to this project and hasn't sent it. */
+export const ownsUpload = internalQuery({
+  args: { projectId: v.id("projects"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
+    const upload = await getUpload(ctx, args.storageId);
+    return (
+      upload?.ownerId === userId &&
+      upload.projectId === args.projectId &&
+      !upload.consumed
+    );
+  },
+});
+
+/**
+ * A second copy of an image attached in the composer, to send it in two
+ * threads: each message owns its images, so deleting one keeps the other's.
+ */
+export const copyAttachment = action({
+  args: { projectId: v.id("projects"), storageId: v.id("_storage") },
+  handler: async (ctx, args): Promise<Id<"_storage">> => {
+    const owned = await ctx.runQuery(internal.conversations.ownsUpload, args);
+    const image = owned ? await ctx.storage.get(args.storageId) : null;
+    if (!image) throw new ConvexError("Attach the image again.");
+    const storageId = await ctx.storage.store(image);
+    await ctx.runMutation(api.conversations.registerAttachment, {
+      projectId: args.projectId,
+      storageId,
+    });
+    return storageId;
+  },
+});
+
 /** Rule files the agent will read on its next run, in prompt order. */
 export const projectRules = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
 
     const found = await Promise.all(
       RULES_PATHS.map(async (path) => {
@@ -329,7 +416,7 @@ export const projectRules = query({
 export const createRulesFile = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "edit");
 
     const existing = await resolvePath(ctx, args.projectId, FLINT_RULES_PATH);
     if (existing) {
@@ -361,7 +448,7 @@ export const rename = mutation({
     title: v.string(),
   },
   handler: async (ctx, args) => {
-    await getOwnedConversation(ctx, args.id);
+    await getManagedThread(ctx, args.id);
     await ctx.db.patch(args.id, { title: normalizeTitle(args.title) });
   },
 });
@@ -370,7 +457,7 @@ export const rename = mutation({
 export const setPinned = mutation({
   args: { id: v.id("conversations"), pinned: v.boolean() },
   handler: async (ctx, args) => {
-    await getOwnedConversation(ctx, args.id);
+    await getManagedThread(ctx, args.id);
     await ctx.db.patch(args.id, {
       pinnedAt: args.pinned ? Date.now() : undefined,
     });
@@ -381,7 +468,7 @@ export const setPinned = mutation({
 export const setArchived = mutation({
   args: { id: v.id("conversations"), archived: v.boolean() },
   handler: async (ctx, args) => {
-    await getOwnedConversation(ctx, args.id);
+    await getManagedThread(ctx, args.id);
     await ctx.db.patch(args.id, {
       archivedAt: args.archived ? Date.now() : undefined,
       // An archived thread leaves the pinned list too.
@@ -397,7 +484,7 @@ export const setArchived = mutation({
 export const setSettled = mutation({
   args: { id: v.id("conversations"), settled: v.boolean() },
   handler: async (ctx, args) => {
-    await getOwnedConversation(ctx, args.id);
+    await getManagedThread(ctx, args.id);
     await ctx.db.patch(args.id, {
       settledAt: args.settled ? Date.now() : undefined,
     });
@@ -421,59 +508,24 @@ export const listPinned = query({
   },
 });
 
-/** Deletes a conversation with its messages, their images, commands and review checkpoints. */
+/** Moves a thread to Recently deleted, where it waits 30 days. */
 export const remove = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, args) => {
-    const { conversation, ownerId } = await getOwnedConversationWithOwner(
+    const { conversation, project, userId } = await getManagedThread(
       ctx,
       args.id,
     );
-
-    const [messages, checkpoints] = await Promise.all([
-      ctx.db
-        .query("messages")
-        .withIndex("by_conversation", (q) => q.eq("conversationId", args.id))
-        .collect(),
-      ctx.db
-        .query("checkpoints")
-        .withIndex("by_conversation", (q) => q.eq("conversationId", args.id))
-        .collect(),
-    ]);
-
-    const commands = (
-      await Promise.all(
-        messages.map((message) =>
-          ctx.db
-            .query("commands")
-            .withIndex("by_message", (q) => q.eq("messageId", message._id))
-            .collect(),
-        ),
-      )
-    ).flat();
-
-    await Promise.all([
-      ...messages.map((message) => ctx.db.delete(message._id)),
-      deleteCommands(ctx, ownerId, commands),
-      deleteOwnedAttachments(
-        ctx,
-        ownerId,
-        messages.flatMap((message) => message.attachments ?? []),
-      ),
-      ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
-    ]);
-    // The thread's branch goes with it (its rows in the background).
-    if (conversation.branchId) {
-      await ctx.db.patch(conversation.branchId, {
-        status: "discarded",
-        conversationId: undefined,
-      });
-      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
-        branchId: conversation.branchId,
-        remove: true,
-      });
-    }
-    await ctx.db.delete(args.id);
+    await cancelProcessing(
+      ctx,
+      await getProcessingInConversation(ctx, conversation),
+    );
+    await ctx.db.patch(args.id, {
+      deletedAt: Date.now(),
+      deletedBy: userId,
+      ownerId: undefined,
+      startedBy: starterOf(conversation, project),
+    });
   },
 });
 
@@ -490,7 +542,7 @@ export const rewindTo = mutation({
     if (!message || message.role !== "user") {
       throw new ConvexError("Message not found");
     }
-    const { conversation, ownerId } = await getOwnedConversationWithOwner(
+    const { conversation } = await getEditableThread(
       ctx,
       message.conversationId,
     );
@@ -537,14 +589,14 @@ export const rewindTo = mutation({
         .query("commands")
         .withIndex("by_message", (q) => q.eq("messageId", reply._id))
         .collect();
-      await deleteCommands(ctx, ownerId, commands);
+      await deleteCommands(ctx, conversation.projectId, commands);
     }
 
     await Promise.all([
       ...later.map((m) => ctx.db.delete(m._id)),
-      deleteOwnedAttachments(
+      deleteAttachments(
         ctx,
-        ownerId,
+        conversation.projectId,
         later.flatMap((m) => m.attachments ?? []),
       ),
     ]);

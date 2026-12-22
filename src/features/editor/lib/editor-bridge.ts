@@ -59,6 +59,11 @@ export const getPeerViews = (fileId: FileId, view: EditorView) =>
     editor.fileId === fileId && editor.view !== view ? [editor.view] : [],
   );
 
+/** An editor that shows `fileId`, focused or not. */
+export const getViewOfFile = (fileId: FileId) =>
+  [...mounted.values()].find((editor) => editor.fileId === fileId)?.view ??
+  null;
+
 /** Kept in step with the editor store's focused group by the editor pane. */
 export const setFocusedEditorGroup = (group: GroupIndex) => {
   focusedGroup = group;

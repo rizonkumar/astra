@@ -26,6 +26,7 @@ import { useSaveState } from "@/features/editor/hooks/use-editor";
 import { askAgent } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { cn } from "@/lib/utils";
+import { PersonAvatar } from "@/features/members/components/person-avatar";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -55,7 +56,7 @@ export const useDropTarget = (
   parentPath: string,
   onLinger?: () => void,
 ) => {
-  const { moveInto, uploadInto } = useExplorerActions();
+  const { canEdit, moveInto, uploadInto } = useExplorerActions();
   const [isOver, setIsOver] = useState(false);
   const timer = useRef<number | undefined>(undefined);
 
@@ -71,7 +72,7 @@ export const useDropTarget = (
     isOver,
     handlers: {
       onDragOver: (event: DragEvent) => {
-        if (!acceptsDrop(event)) return;
+        if (!canEdit || !acceptsDrop(event)) return;
         const dragged = getDragged();
         if (dragged && !canDropOn(dragged, parentId, parentPath)) {
           // Onto itself, its own subtree or where it already is: no drop.
@@ -96,7 +97,7 @@ export const useDropTarget = (
         }
       },
       onDrop: (event: DragEvent) => {
-        if (!acceptsDrop(event)) return;
+        if (!canEdit || !acceptsDrop(event)) return;
         event.preventDefault();
         event.stopPropagation();
         leave();
@@ -162,6 +163,8 @@ interface TreeRowProps {
   isTabbable: boolean;
   isChanged: boolean;
   hasChangesInside: boolean;
+  /** Others who have the file open, by name. */
+  people?: string;
 }
 
 const TreeRow = memo(function TreeRow({
@@ -175,6 +178,7 @@ const TreeRow = memo(function TreeRow({
   isTabbable,
   isChanged,
   hasChangesInside,
+  people,
 }: TreeRowProps) {
   const {
     select,
@@ -183,6 +187,7 @@ const TreeRow = memo(function TreeRow({
     setRenamingId,
     startCreating,
     requestDelete,
+    canEdit,
   } = useExplorerActions();
   const saveState = useSaveState(item.type === "file" ? item._id : null);
   const addToAgent = useAddToAgent();
@@ -224,7 +229,7 @@ const TreeRow = memo(function TreeRow({
           data-type={item.type}
           data-parent-id={(prefix[0] ?? item).parentId ?? ""}
           data-open={isOpen}
-          draggable
+          draggable={canEdit}
           onDragStart={(event) => {
             event.dataTransfer.setData(TREE_DRAG_TYPE, item._id);
             event.dataTransfer.effectAllowed = "move";
@@ -284,6 +289,14 @@ const TreeRow = memo(function TreeRow({
             ))}
             {item.name}
           </span>
+          {people && (
+            <span role="img" aria-label={`Open by ${people}`} title={people}>
+              <PersonAvatar
+                name={people}
+                className="size-4 [&_[data-slot=avatar-fallback]]:text-[7px]"
+              />
+            </span>
+          )}
           {isDirty && (
             <span
               aria-label="Unsaved changes"
@@ -318,24 +331,28 @@ const TreeRow = memo(function TreeRow({
           actionRan.current = false;
         }}
       >
-        <ContextMenuItem
-          onSelect={() => act(() => startCreating("file", createIn))}
-        >
-          New file…
-        </ContextMenuItem>
-        <ContextMenuItem
-          onSelect={() => act(() => startCreating("folder", createIn))}
-        >
-          New folder…
-        </ContextMenuItem>
-        <ContextMenuSeparator />
+        {canEdit && (
+          <>
+            <ContextMenuItem
+              onSelect={() => act(() => startCreating("file", createIn))}
+            >
+              New file…
+            </ContextMenuItem>
+            <ContextMenuItem
+              onSelect={() => act(() => startCreating("folder", createIn))}
+            >
+              New folder…
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
         {!isFolder && (
           <ContextMenuItem onSelect={() => act(() => openFile(item._id, true))}>
             Open
             <ContextMenuShortcut>↵</ContextMenuShortcut>
           </ContextMenuItem>
         )}
-        {!isFolder && aiFeatures && (
+        {!isFolder && aiFeatures && canEdit && (
           <ContextMenuItem
             onSelect={() => act(() => void addToAgent(item._id, path))}
           >
@@ -349,18 +366,24 @@ const TreeRow = memo(function TreeRow({
         <ContextMenuItem onSelect={() => void copyPath(item.name)}>
           Copy name
         </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => act(() => setRenamingId(item._id))}>
-          Rename…
-          <ContextMenuShortcut>F2</ContextMenuShortcut>
-        </ContextMenuItem>
-        <ContextMenuItem
-          variant="destructive"
-          onSelect={() => act(() => requestDelete(item))}
-        >
-          Delete…
-          <ContextMenuShortcut>Del</ContextMenuShortcut>
-        </ContextMenuItem>
+        {canEdit && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              onSelect={() => act(() => setRenamingId(item._id))}
+            >
+              Rename…
+              <ContextMenuShortcut>F2</ContextMenuShortcut>
+            </ContextMenuItem>
+            <ContextMenuItem
+              variant="destructive"
+              onSelect={() => act(() => requestDelete(item))}
+            >
+              Delete…
+              <ContextMenuShortcut>Del</ContextMenuShortcut>
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -397,6 +420,7 @@ export const TreeNode = memo(function TreeNode({
     creating,
     changedPaths,
     changedFolders,
+    peopleByFile,
   } = useExplorerState();
   const renameFile = useRenameFile();
   const isFolder = item.type === "folder";
@@ -468,6 +492,7 @@ export const TreeNode = memo(function TreeNode({
       isTabbable={selectedId === item._id || (selectedId === null && isFirst)}
       isChanged={changedPaths.has(path)}
       hasChangesInside={changedFolders.has(path)}
+      people={peopleByFile.get(item._id)}
     />
   );
 

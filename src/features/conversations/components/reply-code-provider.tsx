@@ -75,6 +75,7 @@ export const ReplyCodeProvider = ({
   const openInEditor = useOpenInEditor();
   const { flush } = useFileSaver();
   const {
+    canEdit,
     onReview,
     projectFiles: { files, isLoading },
   } = useTimeline();
@@ -219,8 +220,13 @@ export const ReplyCodeProvider = ({
 
   const streaming = message.status === "processing";
   const actions = useMemo<CodeActions>(
-    () => ({ resolveFile, openFile, applyCode, streaming }),
-    [resolveFile, openFile, applyCode, streaming],
+    () => ({
+      resolveFile,
+      openFile,
+      applyCode: canEdit ? applyCode : undefined,
+      streaming,
+    }),
+    [resolveFile, openFile, canEdit, applyCode, streaming],
   );
 
   const close = (ok: boolean) => {

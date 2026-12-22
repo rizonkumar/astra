@@ -243,7 +243,7 @@ export const useLocalImport = () => {
         if (projectId) {
           // Cancelled or failed half way: don't leave a partial project.
           void convex
-            .mutation(api.projects.remove, { id: projectId })
+            .mutation(api.trash.deleteProject, { id: projectId })
             .catch(() => undefined);
         }
         if (isAbort(error) || signal.aborted) return;

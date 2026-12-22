@@ -8,6 +8,7 @@ import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { formatDocument } from "@/features/editor/lib/format-document";
 import { registerWorkbenchSave } from "@/features/editor/lib/save-bridge";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { saveNow, type ActionContext } from "../actions";
@@ -19,12 +20,14 @@ export const useActionContext = (
   const router = useRouter();
   const convex = useConvex();
   const { flushAll } = useFileSaver();
+  const { role } = useProjectAccess(projectId);
   const createRulesFile = useCreateRulesFile(projectId);
 
   const context = useMemo<ActionContext>(
     () => ({
       projectId,
       isDesktop,
+      role,
       navigate: router.push,
       saveAll: async () => {
         if (useEditorPreferences.getState().formatOnSave) {
@@ -35,7 +38,7 @@ export const useActionContext = (
       format: () => formatDocument(convex),
       createRulesFile,
     }),
-    [projectId, isDesktop, router, convex, flushAll, createRulesFile],
+    [projectId, isDesktop, role, router, convex, flushAll, createRulesFile],
   );
 
   useEffect(

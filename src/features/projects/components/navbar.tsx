@@ -32,6 +32,8 @@ import { DeployButton } from "@/features/deploy/components/deploy-button";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
+import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
+import { PresentPeople } from "@/features/members/components/present-people";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
 import { cn } from "@/lib/utils";
@@ -41,9 +43,10 @@ import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
 import { getProjectActivity } from "../lib/project-status";
 import { ProjectMenu } from "./project-menu";
+import type { ProjectView } from "../../../../convex/projects";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
-const ProjectName = ({ project }: { project: Doc<"projects"> }) => {
+const ProjectName = ({ project }: { project: ProjectView }) => {
   const renameProject = useRenameProject();
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -57,6 +60,16 @@ const ProjectName = ({ project }: { project: Doc<"projects"> }) => {
     );
   };
 
+  if (project.role !== "owner") {
+    return (
+      <span
+        title={project.name}
+        className="flex h-7 max-w-[min(16rem,45vw)] items-center px-1.5 text-[13px] font-medium"
+      >
+        <span className="truncate">{project.name}</span>
+      </span>
+    );
+  }
   if (draft !== null) {
     return (
       <input
@@ -237,17 +250,28 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <>
           <ProjectName project={project} />
           <ProjectMenu projectId={projectId} />
-          <span className="max-sm:hidden">
-            <SaveStatus project={project} />
-          </span>
+          {project.role === "viewer" ? (
+            <span className="text-muted-foreground bg-muted shrink-0 rounded-sm px-1.5 py-0.5 text-[11px]">
+              View only
+            </span>
+          ) : (
+            <span className="max-sm:hidden">
+              <SaveStatus project={project} />
+            </span>
+          )}
         </>
       ) : (
         <Skeleton className="ml-1.5 h-3.5 w-32" />
       )}
 
       <div className="ml-auto flex items-center gap-0.5">
-        <DeployButton projectId={projectId} />
-        <SharePopover projectId={projectId} />
+        <PresentPeople projectId={projectId} className="mr-1" />
+        {project?.role === "owner" && (
+          <>
+            <DeployButton projectId={projectId} />
+            <SharePopover projectId={projectId} />
+          </>
+        )}
         {aiFeatures && (
           <span className="mr-1">
             <LayoutSwitch projectId={projectId} current="editor" />
@@ -266,6 +290,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
       </div>
       <DeployDialog />
       <EnvDialog />
+      <SchedulesDialog />
     </nav>
   );
 };

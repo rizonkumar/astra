@@ -1,6 +1,7 @@
-import { expect, openDashboard, test } from "./helpers";
+import { expect, offerAllModels, openDashboard, test } from "./helpers";
 
 test("model picker opens and filters by search", async ({ page }) => {
+  await offerAllModels(page);
   await openDashboard(page);
   // The "Getting started" card has a picker too, until it is dismissed.
   const trigger = page
@@ -27,15 +28,13 @@ test("model picker opens and filters by search", async ({ page }) => {
     if (await provider.isVisible()) await provider.click({ timeout: 2_000 });
     await expect(options.first()).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 45_000 });
-  const total = await options.count();
 
-  // Search for the first listed model by the start of its name.
+  // Search, across providers, for the first listed model by the start of its name.
   const firstName = (await options.first().innerText())
     .trim()
     .split(/[\s·:]/)[0];
   await search.fill(firstName);
   await expect(options.first()).toContainText(firstName);
-  expect(await options.count()).toBeLessThanOrEqual(total);
   for (const text of await options.allInnerTexts()) {
     expect(text.toLowerCase()).toContain(firstName.toLowerCase());
   }

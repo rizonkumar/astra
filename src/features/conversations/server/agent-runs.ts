@@ -6,50 +6,79 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { ProjectRole } from "../../../../convex/lib/guards";
 import { messageCancelled, messageSent } from "../inngest/events";
 
-/** Loads a conversation the user owns, or throws a 404. */
-export const requireOwnedConversation = async (
+/** Agent runs change the project, so they take someone who may edit it. */
+const requireEditor = (role: ProjectRole | null, what: string) => {
+  if (role === null) throw new HttpError(404, `${what} not found`);
+  if (role === "viewer") {
+    throw new HttpError(403, "You can view this project but not change it.");
+  }
+};
+
+/** Loads a conversation in a project the user may edit, or throws. */
+export const requireConversation = async (
   userId: string,
   conversationId: Id<"conversations">,
 ) => {
   const found = await convex.query(api.system.getConversation, {
     internalKey: getInternalKey(),
     conversationId,
+    userId,
   });
-  if (!found || found.ownerId !== userId) {
-    throw new HttpError(404, "Conversation not found");
-  }
+  if (!found) throw new HttpError(404, "Conversation not found");
+  requireEditor(found.role, "Conversation");
   return found.conversation;
 };
 
-/** Loads a message the user owns, or throws a 404. */
-export const requireOwnedMessage = async (
+/** Loads a message in a project the user may edit, or throws. */
+export const requireMessage = async (
   userId: string,
   messageId: Id<"messages">,
 ) => {
   const found = await convex.query(api.system.getMessage, {
     internalKey: getInternalKey(),
     messageId,
+    userId,
   });
-  if (!found || found.ownerId !== userId) {
-    throw new HttpError(404, "Message not found");
+  if (!found) throw new HttpError(404, "Message not found");
+  requireEditor(found.role, "Message");
+  return found.message;
+};
+
+/**
+ * Loads a reply whose run the user started. Its questions can be approvals to
+ * use their tools and their browser, so nobody else may answer them.
+ */
+export const requireOwnRun = async (
+  userId: string,
+  messageId: Id<"messages">,
+) => {
+  const found = await convex.query(api.system.getMessage, {
+    internalKey: getInternalKey(),
+    messageId,
+    userId,
+  });
+  if (!found) throw new HttpError(404, "Message not found");
+  requireEditor(found.role, "Message");
+  if ((found.message.userId ?? found.ownerId) !== userId) {
+    throw new HttpError(403, "Only whoever started this run can answer.");
   }
   return found.message;
 };
 
-/** Throws a 404 unless the user owns the project. */
-export const requireOwnedProject = async (
+/** Throws unless the user may edit the project. */
+export const requireEditableProject = async (
   userId: string,
   projectId: Id<"projects">,
 ) => {
-  const ownerId = await convex.query(api.system.getProjectOwner, {
+  const role = await convex.query(api.system.getRole, {
     internalKey: getInternalKey(),
     projectId,
+    userId,
   });
-  if (ownerId !== userId) {
-    throw new HttpError(404, "Project not found");
-  }
+  requireEditor(role, "Project");
 };
 
 /**

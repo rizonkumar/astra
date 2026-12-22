@@ -57,6 +57,7 @@ describe("system.resetMessageForRetry", () => {
     });
     await env.t.mutation(api.system.resetMessageForRetry, {
       internalKey: KEY,
+      userId: OWNER,
       messageId,
     });
     const message = await getDoc(env, messageId);
@@ -67,7 +68,7 @@ describe("system.resetMessageForRetry", () => {
   });
 });
 
-describe("conversations.remove", () => {
+describe("trash.deleteThreadForever", () => {
   it("deletes the thread's commands with its messages", async () => {
     const env = setup();
     const projectId = await seedProject(env);
@@ -77,6 +78,9 @@ describe("conversations.remove", () => {
     const commandId = await seedCommand(env, message);
 
     await env.asOwner.mutation(api.conversations.remove, {
+      id: conversationId,
+    });
+    await env.asOwner.mutation(api.trash.deleteThreadForever, {
       id: conversationId,
     });
     expect(await env.t.run((ctx) => ctx.db.get(commandId))).toBeNull();

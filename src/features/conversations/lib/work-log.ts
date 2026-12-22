@@ -65,6 +65,10 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Fetched ${plural(n, "page", "pages")}`,
     byPath: false,
   },
+  npmVersions: {
+    label: (n) => `Checked npm ${times(n)}`,
+    byPath: false,
+  },
   runCommand: {
     label: (n) => `Ran ${plural(n, "command", "commands")}`,
     byPath: false,

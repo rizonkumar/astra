@@ -40,6 +40,10 @@ interface TimelineContextValue {
   onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
   /** The reply whose changes are open in the review panel. */
   reviewingId?: Id<"messages"> | null;
+  /** False for people who only view the project. */
+  canEdit: boolean;
+  /** Who a message is from; null when it is the reader. */
+  authorOf: (message: Message) => string | null;
   /** Restores the project to before a user message and refills the composer. */
   onEditFrom?: (message: Message) => void;
 }

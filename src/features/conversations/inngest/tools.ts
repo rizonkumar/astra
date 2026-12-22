@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { convex } from "@/lib/convex-server";
 import { getFirecrawl, scrapeUrls, searchWeb } from "@/lib/firecrawl";
+import { latestVersions, NPM_NAME } from "@/lib/npm-versions";
 
 import { api } from "../../../../convex/_generated/api";
 import {
@@ -119,6 +120,30 @@ const scrapeUrlsTool = defineTool({
         ),
       ].join("\n\n"),
       failed: missing.length > 0,
+    };
+  },
+});
+
+const npmVersionsTool = defineTool({
+  description:
+    "Get the latest version of npm packages from the npm registry. Use it before adding or updating a dependency instead of guessing a version; it works without a browser.",
+  inputSchema: z.object({
+    packages: z
+      .array(z.string().trim().max(214).regex(NPM_NAME))
+      .min(1)
+      .max(60)
+      .describe('Package names, e.g. ["react", "@types/react"]'),
+  }),
+  failureSummary: ({ packages }) =>
+    summarize("Couldn't look up", packages, "packages"),
+  run: async ({ packages }) => {
+    const found = await latestVersions([...new Set(packages)]);
+    return {
+      summary: summarize("Looked up", packages, "packages"),
+      output: found
+        .map(({ name, version }) => `${name}: ${version ?? "not found"}`)
+        .join("\n"),
+      failed: found.every(({ version }) => version === null),
     };
   },
 });
@@ -272,6 +297,7 @@ const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
         ...writeTools,
         updateRules: updateRulesTool,
         updatePlan: updatePlanTool,
+        npmVersions: npmVersionsTool,
         ...web,
       };
   }

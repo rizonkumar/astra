@@ -5,6 +5,7 @@ import { PinIcon, SearchIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePeople } from "@/features/members/hooks/use-people";
 import { api } from "../../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
 import { type BoardThread } from "../../lib/thread-state";
@@ -148,6 +149,65 @@ export const PinnedThreads = ({
           />
         ))}
       </ul>
+    </section>
+  );
+};
+
+const OTHERS_SHOWN = 6;
+
+/**
+ * The open project's threads that other people started. The list by time
+ * holds the reader's own, so without this they would be out of reach there.
+ */
+export const OthersThreads = ({
+  projectId,
+  activeThreadId,
+  now,
+  onNavigate,
+}: {
+  projectId: Id<"projects">;
+  activeThreadId: Id<"conversations"> | null;
+  now: number;
+  onNavigate: () => void;
+}) => {
+  const { people, authorOf } = usePeople(projectId);
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.conversations.listByProject,
+    // Someone is in it besides the reader.
+    people?.members.length ? { projectId, fromOthers: true } : "skip",
+    { initialNumItems: OTHERS_SHOWN },
+  );
+  const threads = results.filter((thread) => thread.archivedAt === null);
+  if (threads.length === 0) return null;
+  return (
+    <section aria-label="From others in this project" className="mb-2">
+      <GroupLabel>From others in this project</GroupLabel>
+      <ul className="flex flex-col gap-px">
+        {threads.map((thread) => (
+          <ProjectThreadRow
+            key={thread._id}
+            thread={thread}
+            boardThread={undefined}
+            active={thread._id === activeThreadId}
+            activeThreadId={activeThreadId}
+            now={now}
+            author={authorOf({ userId: thread.startedBy ?? undefined })}
+            canManage={people?.role === "owner"}
+            indent={false}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </ul>
+      {(status === "CanLoadMore" || status === "LoadingMore") && (
+        <button
+          type="button"
+          disabled={status === "LoadingMore"}
+          onClick={() => loadMore(OTHERS_SHOWN * 2)}
+          className="text-faint-foreground hover:text-foreground focus-visible:outline-ring h-7 w-full rounded-md px-2 text-left text-xs focus-visible:outline-2 pointer-coarse:h-10"
+        >
+          {status === "LoadingMore" ? "Loading…" : "Show more"}
+        </button>
+      )}
     </section>
   );
 };

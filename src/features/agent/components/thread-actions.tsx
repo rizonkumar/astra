@@ -34,10 +34,12 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { agentHref } from "../lib/routes";
 
 const errorText = (error: unknown) =>
@@ -67,7 +69,7 @@ export const useThreadMenuActions = () => {
   const setPinned = useMutation(api.conversations.setPinned);
   const setArchived = useMutation(api.conversations.setArchived);
   const setSettled = useMutation(api.conversations.setSettled);
-  const removeMutation = useMutation(api.conversations.remove);
+  const deleteThread = useDeleteThread();
 
   return {
     rename: async (id: Id<"conversations">, title: string) => {
@@ -136,14 +138,12 @@ export const useThreadMenuActions = () => {
       }
     },
     remove: (thread: ThreadRef, activeThreadId?: string | null) => {
-      removeMutation({ id: thread._id })
-        .then(() => {
-          // Leave the open thread only once it is gone.
-          if (activeThreadId === thread._id) {
-            router.replace(agentHref(thread.projectId));
-          }
-        })
-        .catch((error: unknown) => toast.error(errorText(error)));
+      void deleteThread(thread._id).then((deleted) => {
+        // Leave the open thread only once it is gone.
+        if (deleted && activeThreadId === thread._id) {
+          router.replace(agentHref(thread.projectId));
+        }
+      });
     },
   };
 };
@@ -200,6 +200,7 @@ export const MENU_PARTS: Record<
 export const ThreadMenuItems = ({
   kind,
   thread,
+  canManage = true,
   onRename,
   onTogglePin,
   onToggleSettled,
@@ -209,6 +210,8 @@ export const ThreadMenuItems = ({
 }: {
   kind: MenuKind;
   thread: ThreadRef;
+  /** False for someone else's thread in a shared project: only Copy link. */
+  canManage?: boolean;
   /** Omitted where titles can't be edited in place (Board cards). */
   onRename?: () => void;
   onTogglePin: () => void;
@@ -220,19 +223,19 @@ export const ThreadMenuItems = ({
   const { Item, Separator } = MENU_PARTS[kind];
   return (
     <>
-      {onRename && (
+      {canManage && onRename && (
         <Item onSelect={onRename}>
           <PencilIcon />
           Rename
         </Item>
       )}
-      {!thread.archived && (
+      {canManage && !thread.archived && (
         <Item onSelect={onTogglePin}>
           {thread.pinned ? <PinOffIcon /> : <PinIcon />}
           {thread.pinned ? "Unpin" : "Pin to top"}
         </Item>
       )}
-      {onToggleSettled && thread.settle && !thread.archived && (
+      {canManage && onToggleSettled && thread.settle && !thread.archived && (
         <Item onSelect={onToggleSettled}>
           {thread.settle === "settle" ? (
             <CircleCheckIcon />
@@ -248,15 +251,19 @@ export const ThreadMenuItems = ({
           Copy link
         </Item>
       )}
-      <Item onSelect={onToggleArchive}>
-        {thread.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-        {thread.archived ? "Restore" : "Archive"}
-      </Item>
-      <Separator />
-      <Item variant="destructive" onSelect={onDelete}>
-        <Trash2Icon />
-        Delete
-      </Item>
+      {canManage && (
+        <>
+          <Item onSelect={onToggleArchive}>
+            {thread.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+            {thread.archived ? "Restore" : "Archive"}
+          </Item>
+          <Separator />
+          <Item variant="destructive" onSelect={onDelete}>
+            <Trash2Icon />
+            Delete
+          </Item>
+        </>
+      )}
     </>
   );
 };
@@ -276,8 +283,8 @@ export const DeleteThreadDialog = ({
       <AlertDialogHeader>
         <AlertDialogTitle>Delete this thread?</AlertDialogTitle>
         <AlertDialogDescription>
-          Its messages are removed for good. Files the agent changed stay as
-          they are.
+          Files the agent changed stay as they are. You can restore it from
+          Recently deleted for {TRASH_DAYS} days.
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>

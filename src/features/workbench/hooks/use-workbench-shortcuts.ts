@@ -148,6 +148,7 @@ export const useWorkbenchShortcuts = (context: ActionContext) => {
 
       const inEditor = Boolean(target?.closest(".cm-editor"));
       if (action.outsideEditorOnly && inEditor) return;
+      if (action.insideEditorOnly && !inEditor) return;
       // Keys without ⌘/Ctrl type text: never in fields, and in the code
       // editor only with ⌥ (⌥W, ⌥Z), so a plain-letter binding can't eat typing.
       if (!usesCommandModifier(binding)) {

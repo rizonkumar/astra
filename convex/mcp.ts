@@ -12,6 +12,7 @@ import { mutation, query, type QueryCtx } from "./_generated/server";
 import {
   validateInternalKey,
   verifyAuth,
+  getProjectRole,
   verifyProjectAccess,
 } from "./lib/guards";
 import {
@@ -122,7 +123,7 @@ const checkProjects = async (
   }
   for (const projectId of projectIds) {
     const project = await ctx.db.get(projectId);
-    if (!project || project.ownerId !== ownerId) {
+    if (!project || !(await getProjectRole(ctx, project, ownerId))) {
       throw new ConvexError("Project not found");
     }
   }
@@ -238,7 +239,7 @@ export const forThread = query({
     conversationId: v.optional(v.id("conversations")),
   },
   handler: async (ctx, args) => {
-    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
     const conversation = args.conversationId
       ? await ctx.db.get(args.conversationId)
       : null;
@@ -246,7 +247,7 @@ export const forThread = query({
       conversation && conversation.projectId === args.projectId
         ? (conversation.mcpOff ?? [])
         : [];
-    const servers = await listOwned(ctx, ownerId);
+    const servers = await listOwned(ctx, userId);
     return servers
       .filter((server) => server.enabled && appliesTo(server, args.projectId))
       .sort((a, b) => a.createdAt - b.createdAt)
@@ -275,8 +276,12 @@ export const setThreadServer = mutation({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new ConvexError("Thread not found");
-    const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
-    await getOwned(ctx, ownerId, args.serverId);
+    const { userId } = await verifyProjectAccess(
+      ctx,
+      conversation.projectId,
+      "edit",
+    );
+    await getOwned(ctx, userId, args.serverId);
     const others = (conversation.mcpOff ?? []).filter(
       (id) => id !== args.serverId,
     );

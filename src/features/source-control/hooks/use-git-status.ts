@@ -5,6 +5,8 @@ import { useConvex, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -48,7 +50,8 @@ const fetchChanges = (
  */
 export const useGitStatus = (projectId: Id<"projects">) => {
   const convex = useConvex();
-  const status = useQuery(api.git.status, { projectId });
+  const { isOwner, isLoading } = useProjectAccess(projectId);
+  const status = useQuery(api.git.status, isOwner ? { projectId } : "skip");
   const [loaded, setLoaded] = useState<{
     projectId: Id<"projects">;
     changes: GitChanges;
@@ -79,6 +82,9 @@ export const useGitStatus = (projectId: Id<"projects">) => {
     };
   }, [convex, projectId, revision, attempt]);
 
+  if (!isLoading && !isOwner) {
+    return { connected: false as const, ownerOnly: true as const };
+  }
   if (!status?.connected) return status;
   if (loaded?.projectId === projectId) {
     // A failed refresh keeps showing the previous list.

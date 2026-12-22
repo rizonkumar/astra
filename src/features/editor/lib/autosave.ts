@@ -11,6 +11,8 @@ type FileId = Id<"files">;
 export type SaveFile = (args: {
   id: FileId;
   content: string;
+  /** The text the edit was made to; the server merges what came after it. */
+  base?: string;
 }) => Promise<unknown>;
 
 /**
@@ -22,6 +24,7 @@ const pending = new Map<
   FileId,
   {
     content: string;
+    base: string | undefined;
     failures: number;
     timer: ReturnType<typeof setTimeout>;
     save: SaveFile;
@@ -31,18 +34,29 @@ const pending = new Map<
 /** Content being written right now, until the write settles. */
 const inFlight = new Map<FileId, string>();
 
+/** Hears about each write that went through, with the text that was sent. */
+const savedListeners = new Set<(fileId: FileId, content: string) => void>();
+export const onFileSaved = (
+  listener: (fileId: FileId, content: string) => void,
+) => {
+  savedListeners.add(listener);
+  return () => void savedListeners.delete(listener);
+};
+
 const setSaveState = (fileId: FileId, state: SaveState) =>
   useEditorStore.getState().setSaveState(fileId, state);
 
 const queueSave = (
   fileId: FileId,
   content: string,
+  base: string | undefined,
   save: SaveFile,
   failures: number,
   delay: number,
 ) => {
   pending.set(fileId, {
     content,
+    base,
     failures,
     save,
     timer: setTimeout(
@@ -70,8 +84,13 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
   setSaveState(fileId, "saving");
   inFlight.set(fileId, entry.content);
   try {
-    await save({ id: fileId, content: entry.content });
-    if (!pending.has(fileId)) setSaveState(fileId, "saved");
+    await save({ id: fileId, content: entry.content, base: entry.base });
+    // What was typed meanwhile was typed onto the text that is saved now.
+    const next = pending.get(fileId);
+    if (next && next.base !== undefined) next.base = entry.content;
+    else if (!next) setSaveState(fileId, "saved");
+    inFlight.delete(fileId);
+    for (const listener of savedListeners) listener(fileId, entry.content);
   } catch (error) {
     if (!pending.has(fileId)) {
       if (!(error instanceof ConvexError)) {
@@ -80,7 +99,7 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
           RETRY_BASE_MS * 2 ** (failures - 1),
           RETRY_MAX_MS,
         );
-        queueSave(fileId, entry.content, save, failures, delay);
+        queueSave(fileId, entry.content, entry.base, save, failures, delay);
       }
       setSaveState(fileId, "error");
     }
@@ -90,21 +109,31 @@ export const flushSave = async (fileId: FileId, save: SaveFile) => {
   }
 };
 
-/** Debounces a write of `content`; the newest content always wins. */
+/**
+ * Debounces a write of `content`; the newest content always wins. `base` is
+ * the server's text the content came from.
+ */
 export const scheduleSave = (
   fileId: FileId,
   content: string,
   save: SaveFile,
+  base?: string,
 ) => {
   const existing = pending.get(fileId);
   if (existing) clearTimeout(existing.timer);
-  queueSave(fileId, content, save, 0, AUTOSAVE_DELAY_MS);
+  queueSave(fileId, content, base, save, 0, AUTOSAVE_DELAY_MS);
   setSaveState(fileId, "dirty");
 };
 
 /** The newest unsaved content of a file (queued or being written), if any. */
 export const getPendingContent = (fileId: FileId) =>
   pending.get(fileId)?.content ?? inFlight.get(fileId);
+
+/** Unsaved edits that wait to be written, and the text they were made to. */
+export const getQueuedSave = (fileId: FileId) => pending.get(fileId);
+
+/** A write of the file is on its way: the server's text is about to change. */
+export const isBeingSaved = (fileId: FileId) => inFlight.has(fileId);
 
 export const flushAllSaves = (save: SaveFile) =>
   Promise.all([...pending.keys()].map((fileId) => flushSave(fileId, save)));

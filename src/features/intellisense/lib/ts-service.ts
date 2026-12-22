@@ -3,10 +3,14 @@ import type * as TS from "typescript";
 import { isCodeFile, isConfigFile } from "./code-files";
 import { packageOf } from "./packages";
 import type {
+  CodeFix,
   CodeLocation,
   CompletionDetails,
+  FileEdits,
   HoverInfo,
+  RenameTarget,
   SourceText,
+  TextEdit,
   TsApi,
   TsCompletion,
   TsCompletions,
@@ -17,6 +21,11 @@ const ROOT = "/project";
 const LIB_ROOT = "/typescript-lib";
 const MAX_COMPLETIONS = 300;
 const MAX_REFERENCES = 1_000;
+/** Names in imports and `{ shorthand }` keep meaning what they meant. */
+const RENAME_PREFERENCES: TS.UserPreferences = {
+  providePrefixAndSuffixTextForRename: true,
+  allowRenameOfImportPath: false,
+};
 
 /**
  * Errors that hold whether or not packages' types are loaded. Until they are,
@@ -282,6 +291,162 @@ export class TsService implements TsApi {
         ?.slice(0, MAX_REFERENCES),
     );
 
+  renameTarget = (path: string, position: number): RenameTarget => {
+    const name = absolute(path);
+    const info = this.languageService().getRenameInfo(
+      name,
+      position,
+      RENAME_PREFERENCES,
+    );
+    if (!info.canRename) return { error: info.localizedErrorMessage };
+    const spans = this.renameSpans(name, position);
+    if (!spans) return { error: "This name comes from a package." };
+    return {
+      name: this.files
+        .get(name)!
+        .text.slice(
+          info.triggerSpan.start,
+          info.triggerSpan.start + info.triggerSpan.length,
+        ),
+      places: spans.length,
+      files: [...new Set(spans.map(({ fileName }) => relative(fileName)))],
+    };
+  };
+
+  rename = (path: string, position: number, name: string): FileEdits[] => {
+    const byFile = new Map<string, FileEdits>();
+    for (const span of this.renameSpans(absolute(path), position) ?? []) {
+      const { fileName, textSpan, prefixText = "", suffixText = "" } = span;
+      const { text } = this.files.get(fileName)!;
+      const file = byFile.get(fileName) ?? {
+        path: relative(fileName),
+        length: text.length,
+        edits: [],
+      };
+      const from = textSpan.start;
+      const to = from + textSpan.length;
+      file.edits.push({
+        from,
+        to,
+        text: `${prefixText}${name}${suffixText}`,
+        old: text.slice(from, to),
+      });
+      byFile.set(fileName, file);
+    }
+    for (const { edits } of byFile.values()) {
+      edits.sort((a, b) => a.from - b.from);
+    }
+    return [...byFile.values()];
+  };
+
+  fixes = (path: string, from: number, to: number, code: number): CodeFix[] => {
+    const name = absolute(path);
+    return this.languageService()
+      .getCodeFixesAtPosition(name, from, to, [code], this.formatting(), {})
+      .filter(({ changes }) =>
+        changes.every(({ fileName }) => fileName === name),
+      )
+      .map(({ description, changes }) => ({
+        title: description,
+        edits: this.editsIn(name, changes),
+      }));
+  };
+
+  addMissingImports = (path: string) => {
+    const name = absolute(path);
+    return this.editsIn(
+      name,
+      this.languageService().getCombinedCodeFix(
+        { type: "file", fileName: name },
+        "fixMissingImport",
+        this.formatting(),
+        {},
+      ).changes,
+    );
+  };
+
+  organizeImports = (path: string) => {
+    const name = absolute(path);
+    return this.editsIn(
+      name,
+      this.languageService().organizeImports(
+        { type: "file", fileName: name },
+        this.formatting(),
+        {},
+      ),
+    );
+  };
+
+  /**
+   * Where to rename from. An imported name is renamed at its export, so it
+   * changes everywhere rather than getting an alias in this file. One that
+   * already has an alias (`a as b`) stays a matter of this file.
+   */
+  private renameOrigin(name: string, position: number) {
+    const service = this.languageService();
+    const here = { name, position };
+    const definitions = service.getDefinitionAtPosition(name, position) ?? [];
+    if (definitions.length !== 1) return here;
+    const [{ fileName, textSpan }] = definitions;
+    if (fileName === name || !this.isOwn(fileName)) return here;
+    const nameAt = (file: string, span: TS.TextSpan) =>
+      this.files.get(file)?.text.slice(span.start, span.start + span.length);
+    const info = service.getRenameInfo(name, position, RENAME_PREFERENCES);
+    return info.canRename &&
+      nameAt(name, info.triggerSpan) === nameAt(fileName, textSpan)
+      ? { name: fileName, position: textSpan.start }
+      : here;
+  }
+
+  private isOwn(name: string) {
+    return name.startsWith(`${ROOT}/`) && !name.includes("/node_modules/");
+  }
+
+  /** Where a name is used; null when some of it isn't the project's to change. */
+  private renameSpans(name: string, position: number) {
+    const service = this.languageService();
+    if (!service.getRenameInfo(name, position, RENAME_PREFERENCES).canRename) {
+      return null;
+    }
+    const origin = this.renameOrigin(name, position);
+    const spans =
+      service.findRenameLocations(
+        origin.name,
+        origin.position,
+        false,
+        false,
+        RENAME_PREFERENCES,
+      ) ?? [];
+    const own = spans.every(({ fileName }) => this.isOwn(fileName));
+    return own && spans.length > 0 ? spans : null;
+  }
+
+  private formatting(): TS.FormatCodeSettings {
+    return {
+      ...this.ts.getDefaultFormatCodeSettings("\n"),
+      indentSize: 2,
+      tabSize: 2,
+    };
+  }
+
+  private editsIn(
+    name: string,
+    changes: readonly TS.FileTextChanges[],
+  ): TextEdit[] {
+    const text = this.files.get(name)?.text ?? "";
+    return changes
+      .filter(({ fileName }) => fileName === name)
+      .flatMap(({ textChanges }) =>
+        textChanges.map(({ span, newText }) => ({
+          from: span.start,
+          to: span.start + span.length,
+          text: toLf(newText),
+        })),
+      )
+      .filter((edit) => text.slice(edit.from, edit.to) !== edit.text)
+      .sort((a, b) => a.from - b.from);
+  }
+
   private write(name: string, text: string) {
     const version = (this.files.get(name)?.version ?? 0) + 1;
     this.files.set(name, { text, version });
@@ -510,8 +675,7 @@ export class TsService implements TsApi {
       );
       const start = file.getPositionOfLineAndCharacter(line, 0);
       const end = file.text.indexOf("\n", start);
-      const external =
-        !fileName.startsWith(`${ROOT}/`) || fileName.includes("/node_modules/");
+      const external = !this.isOwn(fileName);
       return [
         {
           path: external

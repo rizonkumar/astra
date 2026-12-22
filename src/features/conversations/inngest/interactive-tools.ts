@@ -16,6 +16,7 @@ import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import {
   COMMAND_TIMEOUT_MS,
   MAX_COMMANDS_PER_RUN,
+  MAX_STEPS_PER_VIEW,
   MAX_VIEWS_PER_RUN,
 } from "../../../../convex/lib/commands";
 import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
@@ -285,10 +286,35 @@ const viewPreviewInput = z.object({
     .default("/")
     .describe('Path in the app, e.g. "/" or "/settings?tab=profile"'),
   device: z.enum(["desktop", "phone"]).default("desktop"),
+  steps: z
+    .array(
+      z.object({
+        action: z.enum(["click", "type", "select", "press"]),
+        target: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            'The control\'s visible text or label, e.g. "Save", or a CSS selector',
+          ),
+        value: z
+          .string()
+          .max(1000)
+          .optional()
+          .describe(
+            'Text to type (replaces what is there), option to select, or key to press, e.g. "Enter"',
+          ),
+      }),
+    )
+    .max(MAX_STEPS_PER_VIEW)
+    .optional()
+    .describe("Done in order on the page before looking at it"),
 });
 
 export const viewPreviewTool = tool({
-  description: `Open a page of the running app and see it: a screenshot (if you can see images), the errors in its console and its visible text. Use it after changing how something looks or behaves in the browser, and to look into an error on a page. Starts the dev server when needed, so the first look can take a minute or two. The page is opened fresh, without the user's clicks, input or sign-in. At most ${MAX_VIEWS_PER_RUN} per reply.`,
+  description: `Open a page of the running app and see it: a screenshot (if you can see images), the errors in its console and its visible text. Use it after changing how something looks or behaves in the browser, and to look into an error on a page. Starts the dev server when needed, so the first look can take a minute or two. Give steps to try the app: click buttons and links, type into fields, select options, press keys; you see the page after the last one. The page is opened fresh each time, without the user's clicks, input or sign-in, so repeat the steps that lead to what you want to see. Only do what tests your change: steps act on the real app, so don't delete data, pay or send messages with them. At most ${MAX_VIEWS_PER_RUN} per reply.`,
   inputSchema: viewPreviewInput,
 });
 
@@ -304,9 +330,16 @@ export const queueView = async (
   if (!parsed.success) {
     return { output: describeInputError(VIEW_PREVIEW_TOOL, parsed.error) };
   }
-  const { path, device } = parsed.data;
+  const { path, device, steps = [] } = parsed.data;
   const label = device === "phone" ? `${path} on a phone` : path;
   const settings = await loadServerAiSettings(userId);
+  const mayAct = (settings?.commandApproval ?? "auto") === "auto";
+  if (steps.length > 0 && !mayAct) {
+    return {
+      output:
+        "Error: the user approves commands themselves, so you can't click or type in their app. Look at the page without steps, and tell the user what to try.",
+    };
+  }
 
   let queued: FunctionReturnType<typeof api.commands.enqueue>;
   try {
@@ -320,7 +353,8 @@ export const queueView = async (
       view: {
         path,
         ...VIEW_SIZES[device],
-        start: (settings?.commandApproval ?? "auto") === "auto",
+        start: mayAct,
+        ...(steps.length > 0 && { steps }),
       },
     });
   } catch (error) {
@@ -343,7 +377,7 @@ export const queueView = async (
     runId: ctx.runId,
     activity: {
       tool: VIEW_PREVIEW_TOOL,
-      summary: `Looked at ${label}`,
+      summary: steps.length > 0 ? `Tried out ${label}` : `Looked at ${label}`,
       status: "ok",
       commandId: queued.commandId,
     },

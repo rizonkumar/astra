@@ -25,6 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 
 const IconAction = ({
   label,
@@ -54,7 +55,8 @@ const IconAction = ({
 interface ConversationHeaderProps {
   title: string;
   canDelete: boolean;
-  onNew: () => void;
+  /** Omitted for people who only view the project. */
+  onNew?: () => void;
   onShowHistory: () => void;
   onDelete: () => void;
 }
@@ -79,9 +81,11 @@ export const ConversationHeader = ({
       <IconAction label="Past conversations" onClick={onShowHistory}>
         <HistoryIcon />
       </IconAction>
-      <IconAction label="New conversation" onClick={onNew}>
-        <PlusIcon />
-      </IconAction>
+      {onNew && (
+        <IconAction label="New conversation" onClick={onNew}>
+          <PlusIcon />
+        </IconAction>
+      )}
       {canDelete && (
         <DropdownMenu>
           <Tooltip>
@@ -116,8 +120,8 @@ export const ConversationHeader = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
             <AlertDialogDescription>
-              Its messages are removed for good. Files the agent changed stay as
-              they are.
+              Files the agent changed stay as they are. You can restore it from
+              Recently deleted for {TRASH_DAYS} days.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

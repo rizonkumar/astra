@@ -58,6 +58,7 @@ import {
   formatEnvNames,
   formatRules,
   ISSUE_NOTE,
+  SCHEDULE_NOTE,
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
   WRAP_UP_NOTE,
@@ -416,6 +417,10 @@ export const processMessage = inngest.createFunction(
         mode,
         branchId,
         fromIssue: Boolean(found.conversation.issue),
+        // Only the schedule's own message; later ones are the user's.
+        unattended:
+          Boolean(found.conversation.scheduleId) &&
+          history.filter((m) => m.role === "user").length === 1,
         supportsTools,
         modelRef: resolved.modelRef,
         history,
@@ -763,6 +768,7 @@ export const processMessage = inngest.createFunction(
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
       (context.fromIssue ? ISSUE_NOTE : "") +
+      (context.unattended && !chatOnly ? SCHEDULE_NOTE : "") +
       (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
       formatRules(projectRules, context.userRules, {
         reference: context.small || chatOnly,

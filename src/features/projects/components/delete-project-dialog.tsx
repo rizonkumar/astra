@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
 import {
@@ -13,7 +14,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
+import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { useRemoveProject } from "../hooks/use-projects";
 
 interface DeleteProjectDialogProps {
@@ -29,12 +32,21 @@ export const DeleteProjectDialog = ({
   onDeleted,
 }: DeleteProjectDialogProps) => {
   const removeProject = useRemoveProject();
+  const restoreProject = useMutation(api.trash.restoreProject);
 
   const handleDelete = () => {
     if (!project) return;
     removeProject({ id: project._id })
       .then(() => {
-        toast.success(`Deleted ${project.name}`);
+        toast(`Deleted ${project.name}`, {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void restoreProject({ id: project._id }).catch(() =>
+                toast.error("Couldn't bring the project back"),
+              ),
+          },
+        });
         onDeleted?.();
       })
       .catch(() => toast.error("Couldn't delete the project"));
@@ -46,8 +58,8 @@ export const DeleteProjectDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {project?.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently removes the project, its files and its agent
-            conversations. It can&apos;t be undone.
+            Its files and agent threads go with it. You can restore it from
+            Recently deleted for {TRASH_DAYS} days.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

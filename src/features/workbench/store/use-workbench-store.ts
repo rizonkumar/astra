@@ -7,6 +7,8 @@ export type WorkbenchOverlay =
   | "quickOpen"
   | "goToLine"
   | "references"
+  | "renameSymbol"
+  | "quickFix"
   | "shortcuts"
   | "editorPreferences";
 

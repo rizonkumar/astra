@@ -20,12 +20,19 @@ import {
   RUNNER_STALE_MS,
   tailOutput,
 } from "./lib/commands";
-import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
+import {
+  findProjectAccess,
+  validateInternalKey,
+  verifyProjectAccess,
+} from "./lib/guards";
 import { resolveWriteBranch } from "./lib/threadBranch";
 import { getUpload } from "./lib/uploads";
 import { commandKind, previewView } from "./schema";
 
 const internalKey = v.string();
+
+/** Queued commands looked at; a project has a few at most. */
+const MAX_QUEUED = 100;
 
 const budgetOf = (kind: Doc<"commands">["kind"]) =>
   kind === "check"
@@ -37,14 +44,23 @@ const budgetOf = (kind: Doc<"commands">["kind"]) =>
 const getOwnedCommand = async (ctx: QueryCtx, commandId: Id<"commands">) => {
   const command = await ctx.db.get(commandId);
   if (!command) throw new ConvexError("Command not found");
-  await verifyProjectAccess(ctx, command.projectId);
+  const { userId, project } = await verifyProjectAccess(
+    ctx,
+    command.projectId,
+    "edit",
+  );
+  if ((command.userId ?? project.ownerId) !== userId) {
+    throw new ConvexError("This command runs in someone else's browser");
+  }
   return command;
 };
 
-const findRunner = (ctx: QueryCtx, projectId: Id<"projects">) =>
+const findRunner = (ctx: QueryCtx, projectId: Id<"projects">, userId: string) =>
   ctx.db
     .query("commandRunners")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .withIndex("by_project_user", (q) =>
+      q.eq("projectId", projectId).eq("userId", userId),
+    )
     .unique();
 
 /* ─────────────────────────────── Agent (server) ─────────────────────────────── */
@@ -70,7 +86,11 @@ export const enqueue = mutation({
     const message = await requireActiveRun(ctx, args.projectId, args);
     await resolveWriteBranch(ctx, args.projectId, args.branchId, message);
 
-    const runner = await findRunner(ctx, args.projectId);
+    const project = await ctx.db.get(args.projectId);
+    if (!project) throw new ConvexError("Project not found");
+    // In the browser of whoever started the run, never someone else's.
+    const userId = message.userId ?? project.ownerId;
+    const runner = await findRunner(ctx, args.projectId, userId);
     if (!runner || Date.now() - runner.lastSeen > RUNNER_STALE_MS) {
       return { status: "no_runner" as const };
     }
@@ -88,6 +108,7 @@ export const enqueue = mutation({
 
     const commandId = await ctx.db.insert("commands", {
       projectId: args.projectId,
+      userId,
       messageId: args.messageId,
       runId: args.runId,
       command: args.command,
@@ -127,13 +148,14 @@ export const expire = mutation({
 });
 
 /**
- * Settles a running command for its project owner (called by the completion
+ * Settles a running command for whoever ran it (called by the completion
  * route). `not_running` means it already settled, e.g. it timed out.
  */
 export const complete = mutation({
   args: {
     internalKey,
-    ownerId: v.string(),
+    /** Whose browser reports it. */
+    userId: v.string(),
     commandId: v.id("commands"),
     exitCode: v.number(),
     output: v.string(),
@@ -144,7 +166,11 @@ export const complete = mutation({
 
     const command = await ctx.db.get(args.commandId);
     const project = command && (await ctx.db.get(command.projectId));
-    if (!command || project?.ownerId !== args.ownerId) {
+    if (
+      !command ||
+      !project ||
+      (command.userId ?? project.ownerId) !== args.userId
+    ) {
       return { result: "not_found" as const };
     }
     if (command.status !== "running") return { result: "not_running" as const };
@@ -152,12 +178,12 @@ export const complete = mutation({
     const status: "completed" | "failed" =
       args.exitCode === 0 ? "completed" : "failed";
     const output = tailOutput(args.output);
-    // Only an image this owner just uploaded to this project.
+    // Only an image they just uploaded to this project.
     const upload = args.imageId && (await getUpload(ctx, args.imageId));
     const imageId =
       command.kind === "view" &&
       upload &&
-      upload.ownerId === args.ownerId &&
+      upload.ownerId === args.userId &&
       upload.projectId === command.projectId &&
       !upload.consumed
         ? upload.storageId
@@ -180,13 +206,14 @@ export const complete = mutation({
 export const heartbeat = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
-    const runner = await findRunner(ctx, args.projectId);
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
+    const runner = await findRunner(ctx, args.projectId, userId);
     if (runner) {
       await ctx.db.patch(runner._id, { lastSeen: Date.now() });
     } else {
       await ctx.db.insert("commandRunners", {
         projectId: args.projectId,
+        userId,
         lastSeen: Date.now(),
       });
     }
@@ -197,13 +224,20 @@ export const heartbeat = mutation({
 export const listQueued = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
-    return ctx.db
+    const { userId, project } = await verifyProjectAccess(
+      ctx,
+      args.projectId,
+      "edit",
+    );
+    const queued = await ctx.db
       .query("commands")
       .withIndex("by_project_status", (q) =>
         q.eq("projectId", args.projectId).eq("status", "queued"),
       )
-      .take(MAX_COMMANDS_PER_RUN);
+      .take(MAX_QUEUED);
+    return queued.filter(
+      (command) => (command.userId ?? project.ownerId) === userId,
+    );
   },
 });
 
@@ -225,6 +259,8 @@ export const claim = mutation({
     if (command.status !== "queued") return false;
     if (command.branchId && !args.knowsBranches) return false;
     if (command.kind && !args.kinds?.includes(command.kind)) return false;
+    // It would open the page and skip the clicks.
+    if (command.view?.steps && !args.kinds?.includes("steps")) return false;
 
     const message = await ctx.db.get(command.messageId);
     if (message?.status !== "processing" || message.runId !== command.runId) {
@@ -261,10 +297,10 @@ export const reportOutput = mutation({
 export const get = query({
   args: { commandId: v.id("commands") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
     const command = await ctx.db.get(args.commandId);
-    const project = command && (await ctx.db.get(command.projectId));
-    return identity && project?.ownerId === identity.subject ? command : null;
+    return command && (await findProjectAccess(ctx, command.projectId, "view"))
+      ? command
+      : null;
   },
 });
 
@@ -272,7 +308,9 @@ export const get = query({
 export const imageUrl = query({
   args: { commandId: v.id("commands") },
   handler: async (ctx, args) => {
-    const command = await getOwnedCommand(ctx, args.commandId);
+    const command = await ctx.db.get(args.commandId);
+    if (!command) throw new ConvexError("Command not found");
+    await verifyProjectAccess(ctx, command.projectId, "view");
     return command.imageId ? ctx.storage.getUrl(command.imageId) : null;
   },
 });
@@ -298,10 +336,13 @@ const parseTestCounts = (output: string) => {
 export const summaryByMessage = query({
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
     const message = await ctx.db.get(args.messageId);
-    const project = message && (await ctx.db.get(message.projectId));
-    if (!identity || project?.ownerId !== identity.subject) return null;
+    if (
+      !message ||
+      !(await findProjectAccess(ctx, message.projectId, "view"))
+    ) {
+      return null;
+    }
 
     const rows = await ctx.db
       .query("commands")

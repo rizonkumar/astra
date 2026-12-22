@@ -272,11 +272,13 @@ export const PreviewView = ({
         >
           <PanelBottomIcon strokeWidth={1.5} />
         </IconButton>
-        <PreviewSettingsPopover
-          projectId={projectId}
-          settings={project?.settings}
-          onSave={restartAll}
-        />
+        {project?.role === "owner" && (
+          <PreviewSettingsPopover
+            projectId={projectId}
+            settings={project.settings}
+            onSave={restartAll}
+          />
+        )}
         {trailing && (
           <>
             <span aria-hidden className="bg-border mx-1 h-4 w-px shrink-0" />

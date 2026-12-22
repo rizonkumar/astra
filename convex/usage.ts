@@ -8,7 +8,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { validateInternalKey, verifyAuth } from "./lib/guards";
+import { getProjectRole, validateInternalKey, verifyAuth } from "./lib/guards";
 import {
   aggregateDaily,
   reachedBudget,
@@ -60,7 +60,9 @@ export const summary = query({
         const project = await ctx.db.get("projects", projectId);
         projectNames.set(
           projectId,
-          project && project.ownerId === ownerId ? project.name : null,
+          project && (await getProjectRole(ctx, project, ownerId))
+            ? project.name
+            : null,
         );
       }
       return projectNames.get(projectId) ?? null;
@@ -197,11 +199,11 @@ export const backfill = internalMutation({
         .withIndex("by_message", (q) => q.eq("messageId", message._id))
         .first();
       if (counted) continue;
-      if (!owners.has(message.projectId)) {
+      if (!message.userId && !owners.has(message.projectId)) {
         const project = await ctx.db.get("projects", message.projectId);
         owners.set(message.projectId, project?.ownerId ?? null);
       }
-      const ownerId = owners.get(message.projectId);
+      const ownerId = message.userId ?? owners.get(message.projectId);
       if (!ownerId) continue;
       await recordRunUsage(ctx, {
         ownerId,

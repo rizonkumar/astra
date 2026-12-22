@@ -37,14 +37,17 @@ const refreshed = new Set<string>();
 export const PullRequestLink = ({
   branchId,
   pr,
+  refresh = true,
   className,
 }: {
   branchId: Id<"branches">;
   pr: PullRequestInfo;
+  /** Ask GitHub for its state once; only the project's owner may. */
+  refresh?: boolean;
   className?: string;
 }) => {
   useEffect(() => {
-    if (pr.state !== "open" || refreshed.has(branchId)) return;
+    if (!refresh || pr.state !== "open" || refreshed.has(branchId)) return;
     refreshed.add(branchId);
     void fetch("/api/branches/pull-request", {
       method: "POST",
@@ -59,7 +62,7 @@ export const PullRequestLink = ({
         refreshed.delete(branchId);
       },
     );
-  }, [branchId, pr.state]);
+  }, [branchId, pr.state, refresh]);
 
   const state = STATE[pr.state];
   const Icon = state.icon;
