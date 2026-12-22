@@ -2,23 +2,43 @@
 
 What we're building next, in order. Tick an item when its PR is merged, and add the PR number.
 
-## Now (PR #32)
+## Now
 
-- [ ] **Tests panel.** Tests only ran as a command, with the result as text.
-  - Done when: it lists the project's tests, runs all, one file or one test in the browser, and one click hands a failure to the agent.
-- [ ] **Page check.** Nothing said whether a page is accessible or slow.
-  - Done when: a check of the page in the preview lists the problems, points at them, and hands them to the agent.
-- [ ] **Teammates' cursors.** You saw which file someone had open, but not where they were.
-- [ ] **Who changed each line**, and names in the file history.
-- [ ] **Merge editor.** A conflict meant taking one whole version and losing the other.
-  - Done when: a file changed on both sides can be merged part by part, on thread branches and after a GitHub pull, with a result you can edit.
-- [ ] **Screenshots in the README.**
+- [ ] **Secrets stay out of share links.** A public link showed a project's `.env` files.
+  - Done when: they show neither in the link nor in copies people make from it.
+- [ ] **Large copies, pulls and rewinds.** Copying a large shared project could stop halfway without saying so, a GitHub pull didn't say when it skipped files, and rewinding a very long thread could fail.
+- [ ] **Review a pull request.** The agent could follow up on its own pull requests but not read anyone else's.
+  - Done when: you pick an open pull request, the agent drafts comments on its lines, and only the ones you choose are posted.
+- [ ] **Fork a thread** from any message, keeping the original.
+- [ ] **ESLint in the editor.** Lint errors only showed when someone ran the command.
+  - Done when: the project's own ESLint shows its errors in the editor and the Problems panel, and the agent fixes the ones it caused.
+- [ ] **Markdown preview.** READMEs could only be read as source.
 
 ## Later
 
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **Databases for apps.** An app built in Flint has nowhere to keep its data. People would connect their own Supabase or Neon project, so Flint pays for no servers.
   - Done when: the agent writes the tables and migrations, the user approves each one before it runs, and a panel shows the rows.
+- [ ] **CSS and Tailwind help.** Code intelligence covers TypeScript and JavaScript only.
+  - Done when: class names are suggested, colours show a swatch, and mistakes in CSS are marked.
+- [ ] **The agent remembers your project.** The same correction has to be given in every thread.
+  - Done when: after a correction it offers to save it as a project rule, and nothing is saved without a yes.
+- [ ] **Install Flint as an app.** It only lives in a browser tab.
+  - Done when: it installs with its own window and icon, and says when a run finishes while Flint is closed.
+- [ ] **Delete my account and data.** There is no way to remove everything at once.
+  - Done when: one confirmed action deletes the projects, threads, files, keys and the account.
+
+## Done (PR #32)
+
+- [x] **Tests panel.** Tests only ran as a command, with the result as text.
+  - Done when: it lists the project's tests, runs all, one file or one test in the browser, and one click hands a failure to the agent.
+- [x] **Page check.** Nothing said whether a page is accessible or slow.
+  - Done when: a check of the page in the preview lists the problems, points at them, and hands them to the agent.
+- [x] **Teammates' cursors.** You saw which file someone had open, but not where they were.
+- [x] **Who changed each line**, and names in the file history.
+- [x] **Merge editor.** A conflict meant taking one whole version and losing the other.
+  - Done when: a file changed on both sides can be merged part by part, on thread branches and after a GitHub pull, with a result you can edit.
+- [x] **Screenshots in the README.**
 
 ## Done (PR #31)
 
