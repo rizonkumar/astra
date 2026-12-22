@@ -11,7 +11,8 @@ import type { AgentMode } from "../types";
 
 export type SlashGroup = "mode" | "action" | "skill";
 export type SkillSource = "builtin" | "project" | "user";
-export type SlashAction = "new" | "model" | "rules" | "mcp" | "clear" | "help";
+export type SlashAction =
+  "new" | "compact" | "model" | "rules" | "mcp" | "clear" | "help";
 
 export type SlashCommand =
   | { kind: "mode"; name: AgentMode; description: string }
@@ -157,6 +158,11 @@ export const MODE_COMMANDS: SlashCommand[] = [
 
 export const ACTION_COMMANDS: SlashCommand[] = [
   { kind: "action", name: "new", description: "Start a new thread" },
+  {
+    kind: "action",
+    name: "compact",
+    description: "Summarise this thread to free up context",
+  },
   { kind: "action", name: "model", description: "Choose the model" },
   { kind: "action", name: "rules", description: "Open the agent's rules" },
   { kind: "action", name: "mcp", description: "MCP servers for this thread" },

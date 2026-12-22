@@ -62,6 +62,13 @@ export const useAgentActions = () => {
     [],
   );
 
+  /** Summarises a thread's messages so far into the agent's memory. */
+  const compactConversation = useCallback(
+    (input: { conversationId: Id<"conversations">; modelRef?: string }) =>
+      postJson<{ messages: number }>("/api/messages/compact", input),
+    [],
+  );
+
   const answerQuestions = useCallback(
     (input: { messageId: Id<"messages">; answers: (string | null)[] }) =>
       postJson<{ ok: true }>("/api/messages/answer", input),
@@ -73,6 +80,7 @@ export const useAgentActions = () => {
     retryMessage,
     cancelProject,
     cancelConversation,
+    compactConversation,
     answerQuestions,
   };
 };

@@ -23,9 +23,10 @@ import {
   formatTokens,
   meterFor,
 } from "../lib/context-meter";
-import { CONTEXT_MESSAGES } from "../constants";
 
 const CLOSE_DELAY = 150;
+const ACTION =
+  "text-foreground h-auto p-0 text-xs underline underline-offset-2 pointer-coarse:h-10";
 
 const shortLabel = (ref: string) =>
   getModelLabel(ref)
@@ -68,6 +69,8 @@ interface ContextMeterProps {
   modelRef: string;
   availableModels: AvailableModelsResponse | null | undefined;
   onNewThread?: () => void;
+  /** Summarises the thread; absent while a reply runs. */
+  onCompact?: () => void;
 }
 
 /**
@@ -80,6 +83,7 @@ export const ContextMeter = ({
   modelRef,
   availableModels,
   onNewThread,
+  onCompact,
 }: ContextMeterProps) => {
   const usage = useQuery(
     api.conversations.threadContext,
@@ -160,22 +164,40 @@ export const ContextMeter = ({
         </p>
         <p className="text-muted-foreground">
           {level === "ok"
-            ? `Each reply reads the last ${CONTEXT_MESSAGES} messages; older ones are left out.`
-            : "Start a new thread for a fresh context."}
+            ? "Older messages are summarised as the thread grows."
+            : "Compact summarises the thread so far; a new thread starts empty."}
         </p>
-        {level === "full" && onNewThread && (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className="text-foreground h-auto self-start p-0 text-xs underline underline-offset-2"
-            onClick={() => {
-              setOpen(false);
-              onNewThread();
-            }}
-          >
-            New thread
-          </Button>
+        {level !== "ok" && (onCompact || onNewThread) && (
+          <div className="flex gap-3">
+            {onCompact && (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                className={ACTION}
+                onClick={() => {
+                  setOpen(false);
+                  onCompact();
+                }}
+              >
+                Compact
+              </Button>
+            )}
+            {onNewThread && (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                className={ACTION}
+                onClick={() => {
+                  setOpen(false);
+                  onNewThread();
+                }}
+              >
+                New thread
+              </Button>
+            )}
+          </div>
         )}
       </PopoverContent>
     </Popover>

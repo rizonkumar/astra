@@ -1,6 +1,6 @@
 export const DEFAULT_CONVERSATION_TITLE = "New conversation";
 
-/** Messages of history an agent run sends; older ones are left out. */
+/** Messages a run sends word for word before it summarises the older ones. */
 export const CONTEXT_MESSAGES = 12;
 
 /** Prompts offered in an empty conversation. */

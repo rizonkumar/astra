@@ -1,7 +1,6 @@
 import "server-only";
 
 import {
-  type FilePart,
   type ModelMessage,
   type ToolModelMessage,
   type UserModelMessage,
@@ -31,7 +30,10 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { COMMAND_TIMEOUT_MS } from "../../../../convex/lib/commands";
 import { MCP_APPROVE } from "../../../../convex/lib/mcp";
-import { ASK_USER_TIMEOUT_MS } from "../../../../convex/lib/runs";
+import {
+  ASK_USER_TIMEOUT_MS,
+  RUN_HEARTBEAT_MS,
+} from "../../../../convex/lib/runs";
 import {
   commandCompleted,
   messageCancelled,
@@ -43,8 +45,10 @@ import {
   loadMessageImages,
   prependUserText,
   toImageParts,
-  toUserModelMessage,
 } from "../server/message-images";
+import { summarizeThread } from "../server/summarize-thread";
+import { toModelHistory } from "../server/thread-history";
+import { splitHistory } from "../lib/thread-memory";
 import { buildContextBlock } from "../server/context-block";
 import { loadProjectRules, loadUserRules } from "../server/project-rules";
 import {
@@ -101,6 +105,8 @@ const COMMAND_WAIT_SLICE_MS = 30_000;
 const COMMAND_WAIT_SLICES = Math.ceil(
   (COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS,
 );
+/** A summary that takes longer than this is given up for this reply. */
+const SUMMARY_TIMEOUT_MS = 2 * 60_000;
 /** A small model's last turn needs this many real words to stand as the reply. */
 const MIN_REPLY_WORDS = 4;
 const GENERIC_ERROR = "The model request failed. Please try again.";
@@ -133,26 +139,82 @@ const errorCodeOf = (error: unknown) => {
     : undefined;
 };
 
-/** Previous messages as model input, starting with a user turn. */
-const toModelHistory = (
-  messages: Doc<"messages">[],
-  imageParts: Record<string, FilePart[]>,
-): ModelMessage[] => {
-  const usable = messages.filter((m) =>
-    m.role === "user"
-      ? m.content.trim() || m.attachments?.length
-      : m.content.trim() && m.status === "completed",
-  );
-  const firstUser = usable.findIndex((m) => m.role === "user");
-  if (firstUser === -1) return [];
+/**
+ * Fits the thread to the run: older messages are folded into the saved
+ * summary once there are too many of them, and the rest go word for word. A
+ * summary that can't be written never fails the reply; the run then sends
+ * the latest messages, as it did before.
+ */
+const recallThread = async ({
+  resolve,
+  messageId,
+  runId,
+  conversationId,
+  history,
+  summary,
+  canCompact,
+}: {
+  resolve: () => ReturnType<typeof resolveModel>;
+  messageId: Id<"messages">;
+  runId: string;
+  conversationId: Id<"conversations">;
+  history: Doc<"messages">[];
+  summary: string | null;
+  canCompact: boolean;
+}) => {
+  const asIs = {
+    summary,
+    firstId: history.at(-CONTEXT_MESSAGES)?._id ?? history[0]?._id,
+    usage: { inputTokens: 0, outputTokens: 0 },
+  };
+  if (!canCompact) return asIs;
 
-  return usable
-    .slice(firstUser)
-    .map((m) =>
-      m.role === "user"
-        ? toUserModelMessage(m, imageParts[m._id])
-        : { role: "assistant", content: m.content },
+  const internalKey = getInternalKey();
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), SUMMARY_TIMEOUT_MS);
+  // Keeps the run from looking dead, and stops the call once it's cancelled.
+  const heartbeat = setInterval(() => {
+    convex
+      .mutation(api.system.updateMessage, { internalKey, messageId, runId })
+      .then((running) => {
+        if (!running) abort.abort();
+      })
+      .catch((error) => {
+        console.warn("[process-message] heartbeat failed", error);
+      });
+  }, RUN_HEARTBEAT_MS);
+  try {
+    const resolved = await resolve();
+    const { older, recent } = splitHistory(
+      history,
+      getContextLimit(resolved.modelRef),
     );
+    const through = older.at(-1);
+    if (!through) return { ...asIs, firstId: history[0]?._id };
+    const next = await summarizeThread({
+      resolved,
+      messages: older,
+      previous: summary ?? undefined,
+      abortSignal: abort.signal,
+    });
+    await convex.mutation(api.system.setThreadMemory, {
+      internalKey,
+      conversationId,
+      throughMessageId: through._id,
+      summary: next.summary,
+    });
+    return {
+      summary: next.summary,
+      firstId: recent[0]?._id,
+      usage: next.usage,
+    };
+  } catch (error) {
+    console.warn("[process-message] couldn't summarise the thread", error);
+    return asIs;
+  } finally {
+    clearTimeout(timeout);
+    clearInterval(heartbeat);
+  }
 };
 
 /** The files a successful write call changed, for the fallback summary. */
@@ -220,20 +282,20 @@ export const processMessage = inngest.createFunction(
     };
 
     const context = await step.run("load-context", async () => {
-      const [found, reply, history, resolved] = await Promise.all([
+      const [found, reply, thread, resolved] = await Promise.all([
         convex.query(api.system.getConversation, {
           internalKey,
           conversationId,
         }),
         convex.query(api.system.getMessage, { internalKey, messageId }),
-        convex.query(api.system.getRecentMessages, {
+        convex.query(api.system.getThreadHistory, {
           internalKey,
           conversationId,
           beforeMessageId: messageId,
-          limit: CONTEXT_MESSAGES,
         }),
         resolve(true),
       ]);
+      const history = thread.messages;
       if (!found) throw new NonRetriableError("Conversation not found.");
       // A branch thread's run reads and writes its branch, never main.
       const branchId = found.conversation.onBranch
@@ -305,6 +367,8 @@ export const processMessage = inngest.createFunction(
         supportsTools,
         modelRef: resolved.modelRef,
         history,
+        summary: thread.summary,
+        canCompact: thread.canCompact,
         contextBlock:
           approvedPlan + (overview ? `${overview}\n\n` : "") + attached.text,
         contextImages: attached.images,
@@ -350,12 +414,28 @@ export const processMessage = inngest.createFunction(
       branchId: context.branchId,
     };
 
+    // Conversational messages skip the summary call: they need an answer now.
+    const recalled = await step.run("recall-thread", () =>
+      recallThread({
+        resolve,
+        messageId,
+        runId,
+        conversationId,
+        history: context.history as Doc<"messages">[],
+        summary: context.summary,
+        canCompact: context.canCompact && !chatOnly,
+      }),
+    );
+    const firstKept = context.history.findIndex(
+      (message) => message._id === recalled.firstId,
+    );
     const messages = toModelHistory(
-      context.history,
+      context.history.slice(Math.max(0, firstKept)) as Doc<"messages">[],
       // Ollama can't fetch image URLs; send its images inline.
       await toImageParts(context.images, {
         inline: isLocalModelRef(context.modelRef),
       }),
+      recalled.summary ?? undefined,
     );
     const latest = messages.findLast(
       (m): m is UserModelMessage => m.role === "user",
@@ -564,7 +644,7 @@ export const processMessage = inngest.createFunction(
     };
     /** Reasoning streamed by earlier model calls, for the "Thought" row. */
     const reasoningParts: string[] = [];
-    const tokens = { inputTokens: 0, outputTokens: 0 };
+    const tokens = { ...recalled.usage };
     /** Usage summed over the run's model calls, with a cost estimate when the price is known. */
     const runUsage = () =>
       tokens.inputTokens + tokens.outputTokens > 0

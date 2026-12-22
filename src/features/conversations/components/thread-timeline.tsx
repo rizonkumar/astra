@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { ArrowDownIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
@@ -26,11 +26,15 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { ThreadMessages } from "../hooks/use-conversations";
+import {
+  useConversation,
+  type ThreadMessages,
+} from "../hooks/use-conversations";
 import { useTimelinePaths } from "../hooks/use-timeline-paths";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { AgentMode, Message } from "../types";
+import { MemoryDivider } from "./memory-divider";
 import { AssistantMessage, UserMessage } from "./message-item";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
 
@@ -129,6 +133,7 @@ export const ThreadTimeline = ({
   const latestReply = messages.findLast((m) => m.role === "assistant");
   const conversationId = messages[0]?.conversationId ?? null;
   const running = messages.some((m) => m.status === "processing");
+  const memory = useConversation(conversationId)?.memory;
   const [editing, setEditing] = useState<Message | null>(null);
 
   const filesByMessage = useQuery(
@@ -212,13 +217,18 @@ export const ThreadTimeline = ({
               {loadingEarlier ? "Loading…" : "Load earlier messages"}
             </Button>
           )}
-          {messages.map((message) =>
-            message.role === "user" ? (
-              <UserMessage key={message._id} message={message} />
-            ) : (
-              <AssistantMessage key={message._id} message={message} />
-            ),
-          )}
+          {messages.map((message) => (
+            <Fragment key={message._id}>
+              {message.role === "user" ? (
+                <UserMessage message={message} />
+              ) : (
+                <AssistantMessage message={message} />
+              )}
+              {memory?.throughMessageId === message._id && (
+                <MemoryDivider summary={memory.summary} />
+              )}
+            </Fragment>
+          ))}
         </ConversationContent>
         <ScrollOverlays />
       </Conversation>

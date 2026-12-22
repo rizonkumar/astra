@@ -100,6 +100,8 @@ interface ComposerProps {
   activeFilePath?: string | null;
   /** Starts a new thread (the /new command). */
   onNewThread?: () => void;
+  /** Summarises the thread (the /compact command and the context meter). */
+  onCompact?: () => void;
 }
 
 const toSnippet = (detail: AskAgentDetail): ContextSnippet => ({
@@ -150,6 +152,7 @@ export const Composer = ({
   onStop,
   activeFilePath,
   onNewThread,
+  onCompact,
 }: ComposerProps) => {
   const [value, setValue] = useState(
     () => useComposerStore.getState().draft?.text ?? "",
@@ -450,6 +453,7 @@ export const Composer = ({
       }
       setValue(command.name === "clear" ? "" : rest);
       if (command.name === "new") onNewThread?.();
+      if (command.name === "compact") onCompact?.();
       if (command.name === "model") setModelPickerOpen(true);
       if (command.name === "rules" && !requestRulesPopover()) {
         openSettings("agent");
@@ -879,6 +883,7 @@ export const Composer = ({
           onAddImages={images.add}
           onOpenPicker={openPicker}
           onNewThread={onNewThread}
+          onCompact={onCompact}
           running={running}
           hasContent={text.length > 0 || images.images.length > 0}
           canSend={canSend}

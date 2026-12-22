@@ -120,6 +120,7 @@ export const AgentWorkspace = ({
       onSubmit={actions.send}
       onStop={() => void actions.stop()}
       onNewThread={() => router.push(agentHref(projectId))}
+      onCompact={actions.compact}
     />
   );
 

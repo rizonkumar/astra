@@ -67,6 +67,7 @@ interface ComposerToolbarProps {
   /** Opens the "@" context picker. */
   onOpenPicker: () => void;
   onNewThread?: () => void;
+  onCompact?: () => void;
   running: boolean;
   /** The message has text or images, so a run in progress can queue it. */
   hasContent: boolean;
@@ -94,6 +95,7 @@ export const ComposerToolbar = ({
   onAddImages,
   onOpenPicker,
   onNewThread,
+  onCompact,
   running,
   hasContent,
   canSend,
@@ -245,6 +247,7 @@ export const ComposerToolbar = ({
         modelRef={modelRef}
         availableModels={availableModels}
         onNewThread={onNewThread}
+        onCompact={running ? undefined : onCompact}
       />
       {running && hasContent && (
         <Button

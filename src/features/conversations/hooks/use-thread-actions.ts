@@ -33,8 +33,13 @@ export const useThreadActions = ({
 }) => {
   const [retryingId, setRetryingId] = useState<Id<"messages"> | null>(null);
   const createConversation = useCreateConversation();
-  const { sendMessage, retryMessage, cancelProject, cancelConversation } =
-    useAgentActions();
+  const {
+    sendMessage,
+    retryMessage,
+    cancelProject,
+    cancelConversation,
+    compactConversation,
+  } = useAgentActions();
   const { chatModel, setChatModel } = useAiSettings();
 
   /**
@@ -136,6 +141,28 @@ export const useThreadActions = ({
     }
   };
 
+  /** Summarises the thread so far; a second call while one runs is ignored. */
+  const compacting = useRef(false);
+  const compact = () => {
+    if (!conversationId) {
+      toast("There's nothing to summarise yet");
+      return;
+    }
+    if (compacting.current) return;
+    compacting.current = true;
+    const request = compactConversation({
+      conversationId,
+      modelRef: chatModel,
+    }).finally(() => {
+      compacting.current = false;
+    });
+    toast.promise(request, {
+      loading: "Summarising the thread…",
+      success: "Thread summarised",
+      error: errorText,
+    });
+  };
+
   return {
     chatModel,
     setChatModel: (modelRef: string) => void setChatModel(modelRef),
@@ -143,6 +170,7 @@ export const useThreadActions = ({
     send,
     retry,
     stop,
+    compact,
     retryingId,
   };
 };

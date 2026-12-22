@@ -301,6 +301,18 @@ export default defineSchema({
      */
     onBranch: v.optional(v.boolean()),
     branchId: v.optional(v.id("branches")),
+    /**
+     * Summary of the thread's older messages, up to and including
+     * `throughMessageId`; runs send it instead of those messages.
+     */
+    memory: v.optional(
+      v.object({
+        summary: v.string(),
+        throughMessageId: v.id("messages"),
+        /** `_creationTime` of that message, to compare without reading it. */
+        throughTime: v.number(),
+      }),
+    ),
   })
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])

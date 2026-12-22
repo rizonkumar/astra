@@ -44,6 +44,7 @@ import {
 } from "./lib/branches";
 import { deleteTree, findChild } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
+import { MAX_THREAD_HISTORY, MAX_THREAD_SUMMARY_CHARS } from "./lib/runs";
 import { getUpload } from "./lib/uploads";
 import {
   createPathResolver,
@@ -485,6 +486,109 @@ export const getRecentMessages = query({
       .take(args.limit);
 
     return messages.reverse();
+  },
+});
+
+/**
+ * What a run (or /compact, without `beforeMessageId`) knows of a thread: the
+ * summary of its older messages and the messages after it, oldest first. A
+ * retry of a reply the summary already covers gets no summary, since that
+ * would tell it what happened later; `canCompact` is false for it.
+ */
+export const getThreadHistory = query({
+  args: {
+    internalKey,
+    conversationId: v.id("conversations"),
+    beforeMessageId: v.optional(v.id("messages")),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const conversation = await ctx.db.get(args.conversationId);
+    const anchor = args.beforeMessageId
+      ? await ctx.db.get(args.beforeMessageId)
+      : null;
+    if (!conversation || (args.beforeMessageId && !anchor)) {
+      return { summary: null, messages: [], canCompact: false };
+    }
+    const before = anchor?._creationTime ?? Number.POSITIVE_INFINITY;
+    const { memory } = conversation;
+    const covered = memory !== undefined && memory.throughTime >= before;
+    const after = memory && !covered ? memory.throughTime : 0;
+
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q
+          .eq("conversationId", args.conversationId)
+          .gt("_creationTime", after)
+          .lt("_creationTime", before),
+      )
+      .order("desc")
+      .take(MAX_THREAD_HISTORY);
+
+    return {
+      summary: covered ? null : (memory?.summary ?? null),
+      // Reasoning is long and never sent back to a model.
+      messages: messages
+        .reverse()
+        .map((message) => ({ ...message, reasoning: undefined })),
+      canCompact: !covered,
+    };
+  },
+});
+
+/**
+ * Saves the summary of a thread up to `throughMessageId`. Returns false, and
+ * changes nothing, when that message is gone (the thread was rewound) or a
+ * newer summary is already there.
+ */
+export const setThreadMemory = mutation({
+  args: {
+    internalKey,
+    conversationId: v.id("conversations"),
+    throughMessageId: v.id("messages"),
+    summary: v.string(),
+    /** For /compact, which has no run to add its tokens to. */
+    usage: v.optional(tokenUsage),
+    modelId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const conversation = await ctx.db.get(args.conversationId);
+    const through = await ctx.db.get(args.throughMessageId);
+    if (!conversation || through?.conversationId !== conversation._id) {
+      return false;
+    }
+    if (args.usage) {
+      const project = await ctx.db.get(conversation.projectId);
+      if (project) {
+        await recordRunUsage(ctx, {
+          ownerId: project.ownerId,
+          at: Date.now(),
+          projectId: conversation.projectId,
+          conversationId: conversation._id,
+          messageId: through._id,
+          modelId: args.modelId,
+          ...args.usage,
+        });
+      }
+    }
+    if (
+      conversation.memory &&
+      conversation.memory.throughTime >= through._creationTime
+    ) {
+      return false;
+    }
+    await ctx.db.patch(conversation._id, {
+      memory: {
+        summary: args.summary.slice(0, MAX_THREAD_SUMMARY_CHARS),
+        throughMessageId: through._id,
+        throughTime: through._creationTime,
+      },
+    });
+    return true;
   },
 });
 
