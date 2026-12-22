@@ -301,6 +301,8 @@ export default defineSchema({
      * only meaningful while `status` is "processing".
      */
     awaitingAnswer: v.optional(v.boolean()),
+    /** The latest run stopped at the monthly budget; it didn't break. */
+    budgetReached: v.optional(v.boolean()),
     /** When the user pinned the thread to the top of the sidebar. */
     pinnedAt: v.optional(v.number()),
     /** When the user archived the thread; hidden from lists and the Board. */

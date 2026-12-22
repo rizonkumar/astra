@@ -50,6 +50,7 @@ const glyphFor = (state: ThreadState | undefined, unread: boolean) => {
     case "failed":
       return <CircleAlertIcon className="text-destructive" />;
     case "interrupted":
+    case "budget":
       return <CirclePauseIcon className="text-muted-foreground" />;
     case "needs_you":
       return <CircleHelpIcon className="text-warning" />;
@@ -69,7 +70,8 @@ const glyphFor = (state: ThreadState | undefined, unread: boolean) => {
 /**
  * Leading glyph of a thread row, by state: a spinner while the agent works,
  * a filled dot when a result waits to be read or reviewed, a check when
- * done, "!" when it failed, a pause when it was interrupted, "?" when it
+ * done, "!" when it failed, a pause when it was interrupted or the budget
+ * ran out, "?" when it
  * needs the user, a dash when stopped.
  */
 export const StatusGlyph = ({
@@ -130,8 +132,11 @@ export const StateLine = ({
     case "failed":
       return <span className="text-destructive truncate">Failed</span>;
     case "interrupted":
+    case "budget":
       return (
-        <span className="text-muted-foreground truncate">Interrupted</span>
+        <span className="text-muted-foreground truncate">
+          {STATE_LABEL[state]}
+        </span>
       );
     case "review":
       return (
