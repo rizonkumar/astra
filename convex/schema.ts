@@ -129,6 +129,16 @@ export const planProposal = v.object({
   ),
 });
 
+/** A rule the agent suggests keeping for the project; only the user saves it. */
+export const ruleOffer = v.object({
+  rule: v.string(),
+  status: v.union(
+    v.literal("open"),
+    v.literal("saved"),
+    v.literal("dismissed"),
+  ),
+});
+
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
 
 /** When the agent's shell commands wait for the user's approval. */
@@ -633,6 +643,8 @@ export default defineSchema({
     questions: v.optional(agentQuestions),
     /** Plan-mode replies only: the plan the user can build. */
     proposal: v.optional(planProposal),
+    /** Assistant messages only: a correction worth keeping as a project rule. */
+    ruleOffer: v.optional(ruleOffer),
     /** Copies in a forked thread only: when the original was sent. */
     sentAt: v.optional(v.number()),
     /** User messages only: the Plan-mode reply whose plan this message builds. */

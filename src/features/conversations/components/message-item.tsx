@@ -48,6 +48,7 @@ import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
 import { MessageImages } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
+import { RuleOfferCard } from "./rule-offer-card";
 import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
@@ -472,6 +473,12 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
               proposal={message.proposal}
               disabled={running || timelineRunning}
             />
+          </div>
+        )}
+
+        {message.ruleOffer && !running && (
+          <div className={TURN_TEXT}>
+            <RuleOfferCard message={message} offer={message.ruleOffer} />
           </div>
         )}
 

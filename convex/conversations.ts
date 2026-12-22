@@ -11,7 +11,7 @@ import {
   query,
   type QueryCtx,
 } from "./_generated/server";
-import { takeStorage } from "./lib/accountLimits";
+import { takeStorage, takeText } from "./lib/accountLimits";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
 import { sizeOf } from "./lib/batches";
 import { recount, undoBranchRun } from "./lib/branches";
@@ -23,7 +23,9 @@ import {
   FLINT_RULES_PATH,
   RULES_PATHS,
   RULES_TEMPLATE,
+  appendRememberedRule,
   capRules,
+  hasRule,
   pickActiveRules,
 } from "./lib/rules";
 import { starterOf } from "./lib/threads";
@@ -34,6 +36,7 @@ import {
   getUpload,
   startUpload,
 } from "./lib/uploads";
+import { recordVersion } from "./lib/versions";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
@@ -460,6 +463,54 @@ export const createRulesFile = mutation({
       updatedAt: now,
     });
     await ctx.db.patch(args.projectId, { updatedAt: now });
+    return fileId;
+  },
+});
+
+/**
+ * The user's answer to a rule the agent suggested keeping. Saving adds it to
+ * `.flint/rules.md`; returns that file, or null when nothing was saved.
+ */
+export const answerRuleOffer = mutation({
+  args: { messageId: v.id("messages"), save: v.boolean() },
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message) throw new ConvexError("Message not found");
+    const { projectId, ruleOffer } = message;
+    await verifyProjectAccess(ctx, projectId, "edit");
+    // Answered already, e.g. in another tab.
+    if (ruleOffer?.status !== "open") return null;
+
+    await ctx.db.patch(message._id, {
+      ruleOffer: { ...ruleOffer, status: args.save ? "saved" : "dismissed" },
+    });
+    if (!args.save) return null;
+
+    const existing = await resolvePath(ctx, projectId, FLINT_RULES_PATH);
+    if (existing && (existing.type !== "file" || existing.storageId)) {
+      throw new ConvexError(`"${FLINT_RULES_PATH}" is not a text file`);
+    }
+    const current = existing?.content ?? "";
+    if (existing && hasRule(current, ruleOffer.rule)) return existing._id;
+    const content = appendRememberedRule(current, ruleOffer.rule);
+    await takeText(ctx, projectId, content, current);
+    const now = Date.now();
+    if (existing) {
+      await recordVersion(ctx, existing, content, "user");
+      await ctx.db.patch(existing._id, { content, updatedAt: now });
+      await touchProject(ctx, projectId, now);
+      return existing._id;
+    }
+    const { parentPath, name } = splitPath(FLINT_RULES_PATH);
+    const fileId = await ctx.db.insert("files", {
+      projectId,
+      parentId: await ensureFolder(ctx, projectId, parentPath),
+      name,
+      type: "file",
+      content,
+      updatedAt: now,
+    });
+    await touchProject(ctx, projectId, now);
     return fileId;
   },
 });

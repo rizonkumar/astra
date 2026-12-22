@@ -36,6 +36,7 @@ const CODING_AGENT_SYSTEM_PROMPT = `You are Flint, an expert software engineer w
 
 <memory>
 - When the user asks you to remember something for this project ("remember…", "from now on…", "always…", "never…"), call updateRules with that rule as one short, self-contained sentence, then confirm in one line. Don't edit .flint/rules.md with other tools for this.
+- When the user corrects how you did something and the correction would hold for later work in this project too, make the change, then call offerRule once with it. It only asks them; it saves nothing.
 </memory>
 
 <reply>

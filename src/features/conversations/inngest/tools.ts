@@ -91,6 +91,35 @@ const updateRulesTool = defineTool({
   },
 });
 
+const offerRuleTool = defineTool({
+  description: `Ask the user whether to keep a rule for this project, as a card with a Save button. Call it at most once per reply, when the user corrected how you work and the same correction would apply to later requests in this project ("use our Button component", "we don't use default exports"). Nothing is saved until they click. Not for one-off changes, facts the code already shows, or a rule the project already has. When they ask you to remember something, call updateRules instead.`,
+  inputSchema: z.object({
+    rule: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_REMEMBERED_RULE_CHARS)
+      .describe(
+        'The rule as one short, self-contained sentence, e.g. "Use the Button component in src/ui, never a plain <button>."',
+      ),
+  }),
+  silent: true,
+  failureSummary: () => "Failed to suggest a rule",
+  run: async ({ rule }, ctx) => {
+    await convex.mutation(api.system.setRuleOffer, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      rule,
+    });
+    return {
+      summary: "Suggested a rule",
+      output:
+        "The user sees the rule with a Save button. It is not saved yet: don't say it is, and don't mention the card.",
+    };
+  },
+});
+
 const scrapeUrlsTool = defineTool({
   description:
     "Fetch web pages (docs, references, examples) as Markdown. Use when the user shares a URL or you need current documentation.",
@@ -297,6 +326,7 @@ const getModeTools = (mode: AgentMode): Record<string, AgentTool> => {
         ...readTools,
         ...writeTools,
         updateRules: updateRulesTool,
+        offerRule: offerRuleTool,
         updatePlan: updatePlanTool,
         npmVersions: npmVersionsTool,
         ...web,

@@ -68,6 +68,17 @@ Flint's agent reads this file at the start of every run. Keep it short and speci
 - Files or folders the agent should never change.
 `;
 
+/** Whether a rules file already has `rule` as one of its bullets. */
+export const hasRule = (existing: string, rule: string) => {
+  const plain = (text: string) =>
+    text
+      .replace(/^\s*[-*]\s+/, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  return existing.split("\n").some((line) => plain(line) === plain(rule));
+};
+
 /** `.flint/rules.md` with `rule` appended as a bullet under "Remembered". */
 export const appendRememberedRule = (existing: string | null, rule: string) => {
   const line = `- ${rule.replace(/\s+/g, " ").trim()}`;

@@ -319,6 +319,7 @@ const INPUT_EXAMPLES: Record<string, string> = {
   renameFile: '{"path": "src/a.ts", "newName": "b.ts"}',
   createFolder: '{"path": "src/components"}',
   updateRules: '{"rule": "Use pnpm, never npm."}',
+  offerRule: '{"rule": "Use pnpm, never npm."}',
   updatePlan:
     '{"steps": [{"title": "Add the footer", "status": "in_progress"}]}',
   runCommand: '{"command": "npm run build"}',

@@ -51,6 +51,7 @@ import {
   roleAllows,
   validateInternalKey,
 } from "./lib/guards";
+import { MAX_REMEMBERED_RULE_CHARS } from "./lib/rules";
 import { MAX_THREAD_HISTORY, MAX_THREAD_SUMMARY_CHARS } from "./lib/runs";
 import {
   cancelProcessing,
@@ -437,6 +438,7 @@ export const resetMessageForRetry = mutation({
       reasoning: undefined,
       questions: undefined,
       proposal: undefined,
+      ruleOffer: undefined,
       notice: undefined,
       contextTokens: undefined,
       contextLimit: undefined,
@@ -778,6 +780,23 @@ export const setProposal = mutation({
     if (!(await getRunningMessage(ctx, args))) return false;
     await ctx.db.patch(args.messageId, {
       proposal: args.proposal,
+      lastActivityAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** Asks the user whether to keep a rule; the latest call wins. */
+export const setRuleOffer = mutation({
+  args: { internalKey, ...runArgs, rule: v.string() },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    if (!(await getRunningMessage(ctx, args))) return false;
+    await ctx.db.patch(args.messageId, {
+      ruleOffer: {
+        rule: args.rule.slice(0, MAX_REMEMBERED_RULE_CHARS),
+        status: "open",
+      },
       lastActivityAt: Date.now(),
     });
     return true;
