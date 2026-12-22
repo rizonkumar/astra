@@ -177,12 +177,13 @@ const THREAD_CONTEXT_SCAN = 20;
 /**
  * How full the thread's context window is, for the composer's meter: from
  * the latest assistant reply that recorded it, or null when none has (a new
- * thread, or replies from before it was recorded).
+ * thread, one compacted since, or replies from before it was recorded).
  */
 export const threadContext = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    if (!(await findOwnedConversation(ctx, args.conversationId))) return null;
+    const conversation = await findOwnedConversation(ctx, args.conversationId);
+    if (!conversation) return null;
     const recent = await ctx.db
       .query("messages")
       .withIndex("by_conversation", (q) =>
@@ -196,6 +197,14 @@ export const threadContext = query({
         message.contextTokens !== undefined &&
         message.contextLimit !== undefined,
     );
+    // Compacted since that reply: its numbers no longer describe the thread.
+    if (
+      reply &&
+      conversation.memory &&
+      conversation.memory.throughTime >= reply._creationTime
+    ) {
+      return null;
+    }
     return reply
       ? {
           used: reply.contextTokens!,
@@ -531,6 +540,11 @@ export const rewindTo = mutation({
     await ctx.db.patch(conversation._id, {
       status: previousReply?.status,
       updatedAt: Date.now(),
+      // A summary that covers a removed message would still mention it.
+      ...(conversation.memory &&
+        conversation.memory.throughTime >= message._creationTime && {
+          memory: undefined,
+        }),
     });
     if (reverted) await touchProject(ctx, conversation.projectId);
 

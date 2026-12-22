@@ -19,7 +19,7 @@ import {
 
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
-type Toggle = "wordWrap" | "lineNumbers";
+type Toggle = "wordWrap" | "lineNumbers" | "codeIntelligence";
 
 const TOGGLES: { key: Toggle; label: string; description: string }[] = [
   {
@@ -31,6 +31,11 @@ const TOGGLES: { key: Toggle; label: string; description: string }[] = [
     key: "lineNumbers",
     label: "Line numbers",
     description: "Show numbers in the gutter.",
+  },
+  {
+    key: "codeIntelligence",
+    label: "Code intelligence",
+    description: "Errors, completions and types for TypeScript and JavaScript.",
   },
 ];
 
@@ -47,6 +52,7 @@ export const EditorSection = () => {
         minimapRender,
         minimapSize,
         lineNumbers,
+        codeIntelligence,
         autocompleteDelay,
       }) => ({
         fontSize,
@@ -57,6 +63,7 @@ export const EditorSection = () => {
         minimapRender,
         minimapSize,
         lineNumbers,
+        codeIntelligence,
         autocompleteDelay,
       }),
     ),

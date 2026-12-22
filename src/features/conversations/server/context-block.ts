@@ -9,8 +9,9 @@ import {
   imageTypeOf,
   type BinaryInfo,
 } from "../lib/binary-files";
+import { isPickedElement } from "../lib/context-files";
 import { escapeXmlAttribute, escapeXmlText } from "../lib/xml";
-import type { MessageContext } from "../types";
+import type { ContextSnippet, MessageContext } from "../types";
 import type { MessageImage } from "./message-images";
 
 /** Attached files are capped per file and in total to protect the context window. */
@@ -19,6 +20,11 @@ const MAX_CONTEXT_TOTAL_CHARS = 100_000;
 
 const fence = (path: string, code: string, range?: string) =>
   `<file path="${escapeXmlAttribute(path)}"${range ? ` lines="${range}"` : ""}>\n${escapeXmlText(code, "file")}\n</file>`;
+
+const snippetLines = ({ path, fromLine, toLine }: ContextSnippet) => {
+  if (isPickedElement(path)) return undefined;
+  return fromLine === toLine ? `${fromLine}` : `${fromLine}-${toLine}`;
+};
 
 /**
  * Reads the files and snippets attached to the user's message into a block
@@ -79,13 +85,7 @@ export const buildContextBlock = async (
       return `<file path="${escapeXmlAttribute(file.path)}">This file couldn't be read: ${escapeXmlText(file.error ?? "", "file")}</file>`;
     }),
     ...context.snippets.map((snippet) =>
-      fence(
-        snippet.path,
-        take(snippet.code),
-        snippet.fromLine === snippet.toLine
-          ? `${snippet.fromLine}`
-          : `${snippet.fromLine}-${snippet.toLine}`,
-      ),
+      fence(snippet.path, take(snippet.code), snippetLines(snippet)),
     ),
   ];
 

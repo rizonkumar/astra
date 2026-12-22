@@ -5,7 +5,7 @@
 
 /** At or above this share the meter turns to the warning tone. */
 export const CONTEXT_HIGH = 80;
-/** At or above this share the tooltip offers a new thread. */
+/** At or above this share the window is nearly used up. */
 export const CONTEXT_FULL = 95;
 
 /** Whole percent used, 0–100; under 1% of a non-empty window reads 1. */

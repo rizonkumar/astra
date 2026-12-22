@@ -64,6 +64,12 @@ export const setFocusedEditorGroup = (group: GroupIndex) => {
   focusedGroup = group;
 };
 
+/** The focused editor with the file it shows. */
+export const getActiveEditor = () => {
+  const editor = active();
+  return editor ? { fileId: editor.fileId, view: editor.view } : null;
+};
+
 export const getActiveEditorView = () => active()?.view ?? null;
 
 export const getEditorView = (group: GroupIndex) =>
@@ -71,7 +77,8 @@ export const getEditorView = (group: GroupIndex) =>
 
 /** Runs an editor command on the focused editor, if one is mounted. */
 export const runEditorCommand = (
-  command: "toggleComment" | "openSearchPanel" | "openReplacePanel",
+  command:
+    "toggleComment" | "openSearchPanel" | "openReplacePanel" | "nextProblem",
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);

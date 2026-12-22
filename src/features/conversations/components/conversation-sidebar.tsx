@@ -138,6 +138,7 @@ export const ConversationSidebar = ({
           onStop={() => void actions.stop()}
           activeFilePath={activeFilePath}
           onNewThread={() => void actions.newThread()}
+          onCompact={actions.compact}
         />
       </div>
 

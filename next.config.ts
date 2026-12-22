@@ -41,6 +41,12 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       {
+        // An isolated page may only start workers that carry this header too
+        // (the editor's TypeScript service).
+        source: "/_next/static/:path*",
+        headers: [crossOriginIsolationHeaders[0]],
+      },
+      {
         source: "/projects/:path*",
         headers: crossOriginIsolationHeaders,
       },

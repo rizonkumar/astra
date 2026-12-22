@@ -276,6 +276,8 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
           canSyncRemote={saveState === undefined || saveState === "saved"}
           autocompleteEnabled={autocompleteEnabled}
           onChange={handleChange}
+          // The service has the project's files, not the branch's.
+          intelligence={!branchId}
           reviewSource={source}
           reviewClosed={closed}
           reviewHandlers={handlersRef}

@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 export type MainView = "code" | "preview";
 export type MobilePane = "files" | "code" | "preview" | "agent";
-export type PanelTab = "terminal" | "output" | "problems";
+export type PanelTab = "terminal" | "output" | "console" | "problems";
 
 interface WorkspaceStore {
   hydrated: boolean;
@@ -15,7 +15,7 @@ interface WorkspaceStore {
   mobilePane: MobilePane;
   /** Zen mode: only the editor; not persisted. */
   zen: boolean;
-  /** Bottom panel (Terminal · Output · Problems), VS Code style. */
+  /** Bottom panel (Terminal · Output · Console · Problems), VS Code style. */
   showPanel: boolean;
   panelSize: number;
   panelTab: PanelTab;

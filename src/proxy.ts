@@ -12,8 +12,9 @@ const isClerkConfigured = Boolean(
  *
  * Invariant: this middleware only attaches the session, it does not call
  * `auth.protect()`. Every route handler must therefore authenticate itself
- * (`requireUserId()` via `handleRoute`); the only unauthenticated API routes
- * are `/api/inngest` (signature-verified) and the dev-only `/api/dev-auth/token`.
+ * (`requireUserId()` via `handleRoute`); the only unauthenticated ones are
+ * `/api/inngest` (signature-verified), the dev-only `/api/dev-auth/token` and
+ * `/typescript-libs` (TypeScript's public library files, prerendered).
  */
 export default isClerkConfigured
   ? clerkMiddleware()

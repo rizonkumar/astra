@@ -58,6 +58,14 @@ const BottomPanel = dynamic(
 );
 
 /** Keeps the Problems count current; loads with the WebContainer runtime. */
+const CodeIntelligence = dynamic(
+  () =>
+    import("@/features/intellisense/components/code-intelligence").then(
+      (module) => module.CodeIntelligence,
+    ),
+  { ssr: false },
+);
+
 const ProblemsTracker = dynamic(
   () =>
     import("./panel/problems-tracker").then((module) => module.ProblemsTracker),
@@ -523,6 +531,7 @@ export const ProjectIdView = ({ projectId }: ProjectIdViewProps) => {
     <>
       <CommandRunner key={projectId} projectId={projectId} />
       <ProblemsTracker key={`problems-${projectId}`} projectId={projectId} />
+      <CodeIntelligence key={`intel-${projectId}`} projectId={projectId} />
       <Workbench projectId={projectId} isDesktop={isDesktop} />
       {isDesktop ? (
         <DesktopWorkspace projectId={projectId} />

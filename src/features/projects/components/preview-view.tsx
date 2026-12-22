@@ -4,10 +4,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import {
   CheckIcon,
-  ExternalLinkIcon,
   FileJsonIcon,
   PanelBottomIcon,
-  RefreshCwIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
   WrenchIcon,
@@ -21,9 +19,19 @@ import { PreviewBranchNote } from "@/features/branches/components/preview-branch
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
+import { PreviewFrame } from "@/features/preview/components/preview-frame";
+import {
+  DeviceMenu,
+  OpenInNewTab,
+  PickElementButton,
+  PreviewAddress,
+  PreviewNavigation,
+} from "@/features/preview/components/preview-toolbar";
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
+import { usePreviewFrame } from "@/features/preview/hooks/use-preview-frame";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
+import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import type {
   PreviewIssue,
   PreviewStatus,
@@ -132,7 +140,9 @@ const FixWithAgentButton = ({
   useAiFeatures() ? (
     <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
       <WrenchIcon strokeWidth={1.5} />
-      Fix with agent
+      <span className={cn(size === "xs" && "@max-2xl:sr-only")}>
+        Fix with agent
+      </span>
     </Button>
   ) : null;
 
@@ -157,7 +167,7 @@ export const PreviewView = ({
   const outputOpen = useWorkspaceStore(
     (store) => store.showPanel && store.panelTab === "output",
   );
-  const [frameKey, setFrameKey] = useState(0);
+  const [device, setDevice] = useState<PreviewDevice>("responsive");
 
   if (active && !activated) {
     setActivated(true);
@@ -175,6 +185,8 @@ export const PreviewView = ({
       enabled:
         activated && isIsolated && hasPackageJson && project !== undefined,
     });
+  const frame = usePreviewFrame(previewUrl);
+  const running = previewUrl !== null;
 
   // A dev server that never opens a port: say where to look.
   const [slowStatus, setSlowStatus] = useState<PreviewStatus | null>(null);
@@ -235,12 +247,10 @@ export const PreviewView = ({
     }
     if (previewUrl) {
       return (
-        <iframe
-          key={frameKey}
-          src={previewUrl}
-          title="App preview"
+        <PreviewFrame
+          state={frame}
+          device={device}
           allow="cross-origin-isolated; clipboard-read; clipboard-write"
-          className="size-full border-0 bg-white"
         />
       );
     }
@@ -261,9 +271,11 @@ export const PreviewView = ({
 
   return (
     <div className="bg-background flex h-full flex-col">
-      <div className="bg-sidebar flex h-9 shrink-0 items-center gap-1 border-b px-1">
+      <div className="bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 pointer-coarse:h-11">
         <IconButton
           label="Restart container"
+          // Preview settings can restart it too, so it gives way first.
+          className={cn(running && "@max-2xl:hidden")}
           onClick={() => restart()}
           disabled={!isIsolated || !hasPackageJson}
           disabledReason={
@@ -274,38 +286,21 @@ export const PreviewView = ({
         >
           <RotateCcwIcon strokeWidth={1.5} />
         </IconButton>
-        <IconButton
-          label="Reload preview"
-          onClick={() => setFrameKey((key) => key + 1)}
-          disabled={!previewUrl}
-          disabledReason="The app isn't running yet"
-        >
-          <RefreshCwIcon strokeWidth={1.5} />
-        </IconButton>
-        <div
-          className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"
-          aria-live="polite"
-        >
-          {isBusy && <Spinner className="size-3" />}
-          <span className={cn("truncate", previewUrl && "text-foreground")}>
-            {previewUrl ?? STATUS_LABEL[status]}
-          </span>
-        </div>
-        {previewUrl ? (
-          <IconButton label="Open in new tab" asChild>
-            <a href={previewUrl} target="_blank" rel="noopener noreferrer">
-              <ExternalLinkIcon strokeWidth={1.5} />
-            </a>
-          </IconButton>
+        <PreviewNavigation state={frame} running={running} />
+        {running ? (
+          <PreviewAddress state={frame} />
         ) : (
-          <IconButton
-            label="Open in new tab"
-            disabled
-            disabledReason="The app isn't running yet"
+          <div
+            className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"
+            aria-live="polite"
           >
-            <ExternalLinkIcon strokeWidth={1.5} />
-          </IconButton>
+            {isBusy && <Spinner className="size-3" />}
+            <span className="truncate">{STATUS_LABEL[status]}</span>
+          </div>
         )}
+        <PickElementButton state={frame} running={running} />
+        <DeviceMenu device={device} onChange={setDevice} />
+        <OpenInNewTab state={frame} running={running} />
         {issue && status !== "error" && (
           <div className="flex shrink-0 items-center">
             <FixWithAgentButton issue={issue} size="xs" />

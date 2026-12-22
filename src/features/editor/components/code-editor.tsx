@@ -5,6 +5,9 @@ import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { intelligence } from "@/features/intellisense/extensions/intelligence";
+import { isCodeFile } from "@/features/intellisense/lib/code-files";
+import { requestIntel } from "@/features/intellisense/store/use-intel-store";
 import {
   convertLineEndings,
   detectLineEnding,
@@ -55,6 +58,8 @@ interface CodeEditorProps {
   canSyncRemote: boolean;
   autocompleteEnabled: boolean;
   onChange: (value: string) => void;
+  /** Errors, completions and types; only where the project's own files show. */
+  intelligence?: boolean;
   /** The agent run to review inline; null for none. */
   reviewSource?: ReviewSource | null;
   /** The review is closed on the server: only pending hunks show again. */
@@ -62,6 +67,16 @@ interface CodeEditorProps {
   /** Persists inline review actions; read on each action. */
   reviewHandlers?: { current: ReviewHandlers | null };
 }
+
+/** The language service's features for a TypeScript or JavaScript file. */
+const intelExtensions = (
+  fileId: Id<"files">,
+  fileName: string,
+  enabled: boolean,
+) =>
+  enabled && isCodeFile(fileName)
+    ? intelligence(fileId, { typescript: /tsx?$/i.test(fileName) })
+    : [];
 
 /** Quick edit, the selection actions and autocomplete; none when AI is off. */
 const aiExtensions = (
@@ -89,6 +104,7 @@ const selectPreferences = ({
   minimapRender,
   minimapSize,
   lineNumbers,
+  codeIntelligence,
   autocompleteDelay,
   aiFeatures,
 }: EditorPreferences): EditorPreferences => ({
@@ -100,6 +116,7 @@ const selectPreferences = ({
   minimapRender,
   minimapSize,
   lineNumbers,
+  codeIntelligence,
   autocompleteDelay,
   aiFeatures,
 });
@@ -137,6 +154,7 @@ export const CodeEditor = ({
   canSyncRemote,
   autocompleteEnabled,
   onChange,
+  intelligence: intelligenceAllowed = false,
   reviewSource = null,
   reviewClosed = false,
   reviewHandlers,
@@ -146,6 +164,7 @@ export const CodeEditor = ({
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
   const { autocompleteDelay, aiFeatures } = preferences;
+  const intelEnabled = intelligenceAllowed && preferences.codeIntelligence;
   /** The file's text with its own line endings (the editor's is LF). */
   const rawRef = useRef("");
   /** The file before the agent run under review, if any. */
@@ -153,6 +172,7 @@ export const CodeEditor = ({
   const compartments = useRef({
     language: new Compartment(),
     ai: new Compartment(),
+    intel: new Compartment(),
     preferences: new Compartment(),
   });
 
@@ -167,6 +187,7 @@ export const CodeEditor = ({
     const {
       language,
       ai,
+      intel,
       preferences: preferencesCompartment,
     } = compartments.current;
 
@@ -206,6 +227,7 @@ export const CodeEditor = ({
               autocompleteDelay,
             ),
           ),
+          intel.of(intelExtensions(fileId, fileName, intelEnabled)),
           review(reviewHandlers ?? { current: null }),
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
@@ -287,6 +309,15 @@ export const CodeEditor = ({
       ),
     });
   }, [fileName, aiFeatures, autocompleteEnabled, autocompleteDelay]);
+
+  useEffect(() => {
+    if (intelEnabled && isCodeFile(fileName)) requestIntel();
+    viewRef.current?.dispatch({
+      effects: compartments.current.intel.reconfigure(
+        intelExtensions(fileId, fileName, intelEnabled),
+      ),
+    });
+  }, [fileId, fileName, intelEnabled]);
 
   useEffect(() => {
     viewRef.current?.dispatch({

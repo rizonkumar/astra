@@ -6,6 +6,7 @@ export type WorkbenchOverlay =
   | "commandPalette"
   | "quickOpen"
   | "goToLine"
+  | "references"
   | "shortcuts"
   | "editorPreferences";
 

@@ -1,0 +1,219 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import * as ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+import { PackageTypes, type TypesFs } from "./package-types";
+import { packageOf, packagesIn, typesPackageOf } from "./packages";
+import { TsService } from "./ts-service";
+
+const folder = path.join(process.cwd(), "node_modules/typescript/lib");
+const libs = Object.fromEntries(
+  readdirSync(folder)
+    .filter((name) => /^lib\..*d\.ts$/.test(name))
+    .map((name) => [name, readFileSync(path.join(folder, name), "utf8")]),
+);
+
+const create = (files: Record<string, string>) => {
+  const service = new TsService(ts, libs);
+  service.setFiles(
+    Object.entries(files).map(([name, text]) => ({ path: name, text })),
+  );
+  return service;
+};
+
+const codes = (service: TsService, name: string) =>
+  service
+    .diagnostics(name)
+    .filter(({ severity }) => severity !== "unused")
+    .map(({ code }) => code);
+
+const UTIL = `/** Adds two numbers. */
+export const add = (a: number, b: number) => a + b;
+`;
+
+describe("diagnostics", () => {
+  it("reports type errors with positions", () => {
+    const service = create({
+      "src/a.ts": `import { add } from "./util";\nadd("1", 2);\n`,
+      "src/util.ts": UTIL,
+    });
+    service.setPackages([], true);
+    const [error] = service.diagnostics("src/a.ts");
+    expect(error).toMatchObject({
+      code: 2345,
+      severity: "error",
+      line: 2,
+      column: 5,
+    });
+  });
+
+  it("holds back errors that missing package types could cause", () => {
+    const service = create({
+      "a.ts": `import { z } from "zod";
+import logo from "./logo.svg";
+import { gone } from "./gone";
+export const env = process.env.X;
+const fixed = 1;
+fixed = 2;
+missing();
+export { z, logo, gone };
+`,
+    });
+    expect(codes(service, "a.ts").sort()).toEqual([2304, 2307, 2588]);
+    service.setPackages([], true);
+    expect(codes(service, "a.ts")).toContain(2580);
+    expect(codes(service, "a.ts").filter((code) => code === 2307)).toHaveLength(
+      3,
+    );
+  });
+
+  it("fades unused code instead of reporting it", () => {
+    const service = create({ "a.ts": "const unused = 1;\nexport {};\n" });
+    expect(service.diagnostics("a.ts")).toMatchObject([{ severity: "unused" }]);
+  });
+
+  it("follows edits and deletions in other files", () => {
+    const service = create({
+      "a.ts": `import { add } from "./util";\nadd(1, 2);\n`,
+      "util.ts": UTIL,
+    });
+    expect(service.diagnostics("a.ts")).toEqual([]);
+    service.setFiles([{ path: "util.ts", text: "export const sub = 1;" }]);
+    service.setPackages([], true);
+    expect(codes(service, "a.ts")).toEqual([2305]);
+    service.setFiles([{ path: "util.ts", text: null }]);
+    expect(codes(service, "a.ts")).toEqual([2307]);
+  });
+
+  it("uses the project's configuration, including Vite's references", () => {
+    const source = {
+      "src/a.ts": "export const f = (x) => x;\n",
+      "tsconfig.json": `{ "files": [], "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.app.json" }] }`,
+      "tsconfig.node.json": `{ "compilerOptions": {} }`,
+    };
+    const strict = create({
+      ...source,
+      "tsconfig.app.json": `{ /* comment */ "compilerOptions": { "strict": true } }`,
+    });
+    strict.setPackages([], true);
+    expect(codes(strict, "src/a.ts")).toEqual([7006]);
+    const loose = create({
+      ...source,
+      "tsconfig.app.json": `{ "compilerOptions": { "strict": false } }`,
+    });
+    loose.setPackages([], true);
+    expect(codes(loose, "src/a.ts")).toEqual([]);
+  });
+
+  it("keeps offsets in step with an editor that only has LF", () => {
+    const service = create({ "a.ts": "const a = 1;\r\na = 2;\r\nexport {};" });
+    expect(service.diagnostics("a.ts")[0]).toMatchObject({ from: 13, to: 14 });
+  });
+});
+
+describe("editing help", () => {
+  const files = {
+    "src/a.ts": `import { add } from "./util";\nconst total = add(1, 2);\ntotal.toFi`,
+    "src/util.ts": UTIL,
+    "src/b.ts": "ad",
+  };
+
+  it("completes members by type", () => {
+    const service = create(files);
+    const result = service.completions("src/a.ts", files["src/a.ts"].length);
+    expect(result?.entries[0]).toMatchObject({ label: "toFixed" });
+    expect(result?.from).toBe(files["src/a.ts"].length - 4);
+  });
+
+  it("offers an import and the edit that adds it", () => {
+    const service = create(files);
+    const entry = service
+      .completions("src/b.ts", 2)
+      ?.entries.find(({ label, source }) => label === "add" && source);
+    expect(entry).toBeDefined();
+    const details = service.completionDetails("src/b.ts", 2, entry!);
+    expect(details?.edits[0].text).toMatch(/import \{ add \} from "\.\/util";/);
+    expect(details?.documentation).toBe("Adds two numbers.");
+  });
+
+  it("shows types, definitions and references", () => {
+    const service = create(files);
+    const at = files["src/a.ts"].indexOf("add(1");
+    expect(service.hover("src/a.ts", at)).toMatchObject({
+      signature: expect.stringContaining("add(a: number, b: number): number"),
+      documentation: "Adds two numbers.",
+    });
+    expect(service.definition("src/a.ts", at)).toMatchObject([
+      { path: "src/util.ts", line: 2, column: 13, external: false },
+    ]);
+    expect(service.references("src/a.ts", at)).toHaveLength(3);
+    const toFixed = service.definition(
+      "src/a.ts",
+      files["src/a.ts"].indexOf("total ="),
+    );
+    expect(toFixed).toHaveLength(1);
+  });
+});
+
+describe("packages", () => {
+  it("names the package behind an import", () => {
+    expect(packageOf("@scope/a/b")).toBe("@scope/a");
+    expect(packageOf("react/jsx-runtime")).toBe("react");
+    expect(packageOf("node:fs")).toBe("@types/node");
+    expect(packageOf("fs/promises")).toBe("@types/node");
+    expect(packageOf("./a")).toBeNull();
+    expect(packageOf("@/lib/a")).toBeNull();
+    expect(typesPackageOf("@scope/a")).toBe("@types/scope__a");
+    expect([
+      ...packagesIn(
+        `/// <reference types="node" />\nimport type { A } from "csstype";\nexport * from "./b";`,
+      ),
+    ]).toEqual(["csstype", "@types/node"]);
+  });
+
+  const container = (files: Record<string, string>): TypesFs => ({
+    readdir: async (folderPath) => {
+      const names = new Map<string, boolean>();
+      for (const name of Object.keys(files)) {
+        if (!name.startsWith(`${folderPath}/`)) continue;
+        const [first, ...rest] = name.slice(folderPath.length + 1).split("/");
+        names.set(first, rest.length > 0);
+      }
+      if (names.size === 0) throw new Error("ENOENT");
+      return [...names].map(([name, isFolder]) => ({
+        name,
+        isDirectory: () => isFolder,
+      }));
+    },
+    readFile: async (name) => files[name],
+  });
+
+  it("loads types, @types fallbacks and what they import", async () => {
+    const types = new PackageTypes(
+      container({
+        "node_modules/react/package.json": "{}",
+        "node_modules/react/index.js": "",
+        "node_modules/@types/react/package.json": `{ "types": "index.d.ts" }`,
+        "node_modules/@types/react/index.d.ts": `import * as CSS from "csstype";
+export interface Props { style?: CSS.Style }`,
+        "node_modules/csstype/package.json": `{ "types": "index.d.ts" }`,
+        "node_modules/csstype/index.d.ts":
+          "export type Style = { color: string };",
+      }),
+    );
+    const files = await types.load(["react", "missing"]);
+    expect(files.map(({ path: name }) => name)).toContain(
+      "node_modules/csstype/index.d.ts",
+    );
+    expect(await types.load(["react"])).toEqual([]);
+
+    const service = create({
+      "a.ts": `import type { Props } from "react";\nexport const p: Props = { style: { color: 1 } };\n`,
+    });
+    expect(service.neededPackages()).toEqual(["react"]);
+    service.setPackages(files, true);
+    expect(codes(service, "a.ts")).toEqual([2322]);
+  });
+});

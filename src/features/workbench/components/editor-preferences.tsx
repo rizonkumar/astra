@@ -62,6 +62,7 @@ export const EditorPreferencesForm = () => {
         wordWrap,
         minimap,
         lineNumbers,
+        codeIntelligence,
         autocompleteDelay,
       }) => ({
         fontSize,
@@ -69,6 +70,7 @@ export const EditorPreferencesForm = () => {
         wordWrap,
         minimap,
         lineNumbers,
+        codeIntelligence,
         autocompleteDelay,
       }),
     ),
@@ -144,6 +146,11 @@ export const EditorPreferencesForm = () => {
         label="Line numbers"
         checked={prefs.lineNumbers}
         onToggle={() => togglePreference("lineNumbers")}
+      />
+      <SwitchRow
+        label="Code intelligence"
+        checked={prefs.codeIntelligence}
+        onToggle={() => togglePreference("codeIntelligence")}
       />
       <div className="flex flex-col gap-2 pt-1">
         <div className="flex items-center justify-between">

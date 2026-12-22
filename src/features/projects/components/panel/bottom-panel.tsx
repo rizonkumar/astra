@@ -32,6 +32,11 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import {
+  ConsoleActions,
+  ConsoleView,
+} from "@/features/preview/components/console-view";
+import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import {
@@ -43,6 +48,7 @@ import {
   getSharedRuntime,
   retainSharedRuntime,
 } from "@/features/preview/lib/shared-runtime";
+import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { openFileAt } from "@/features/workbench/lib/workspace";
@@ -58,7 +64,7 @@ import {
   type PanelTab,
 } from "../workspace/use-workspace-store";
 import { closeTerminal, type Session, type Terminals } from "./terminals";
-import { useProblemCounts, useProblemsStore, type Problem } from "./problems";
+import { useProblemCounts, useProblems, type Problem } from "./problems";
 
 const tabId = (tab: PanelTab) => `panel-tab-${tab}`;
 const panelId = (tab: PanelTab) => `panel-view-${tab}`;
@@ -66,6 +72,7 @@ const panelId = (tab: PanelTab) => `panel-view-${tab}`;
 const TABS: { id: PanelTab; label: string }[] = [
   { id: "terminal", label: "Terminal" },
   { id: "output", label: "Output" },
+  { id: "console", label: "Console" },
   { id: "problems", label: "Problems" },
 ];
 
@@ -205,7 +212,10 @@ const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
 };
 
 const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const problems = useProblemsStore((store) => store.problems);
+  const problems = useProblems();
+  const typesPending = useIntelStore(
+    (store) => store.session !== null && !store.packagesLoaded,
+  );
   const { files } = useProjectPaths(projectId, problems.length > 0);
   const byPath = useMemo(
     () => new Map(files.map((file) => [file.path, file.id])),
@@ -223,7 +233,9 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
   if (problems.length === 0) {
     return (
       <EmptyState icon={CircleCheckIcon} className="size-full py-4">
-        No problems in the dev server or command output.
+        {typesPending
+          ? "No problems found. Start the preview or a terminal to check your code against its packages' types too."
+          : "No problems in the open files or the dev server's output."}
       </EmptyState>
     );
   }
@@ -233,7 +245,8 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
     if (!fileId) return;
     openFileAt(projectId, fileId, {
       isDesktop: window.matchMedia(DESKTOP_QUERY).matches,
-      target: { line: problem.line, column: problem.column },
+      // Problems count columns from 1, the editor from 0.
+      target: { line: problem.line, column: problem.column - 1 },
     });
   };
 
@@ -360,7 +373,7 @@ const Lazy = ({
   );
 };
 
-/** VS Code style bottom panel: Terminal · Output · Problems (⌘J). */
+/** VS Code style bottom panel: Terminal · Output · Console · Problems (⌘J). */
 export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { panelTab, panelMaximized, openPanel, setShowPanel, setMaximized } =
     useWorkspaceStore(
@@ -373,6 +386,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
       })),
     );
   const { errors, warnings } = useProblemCounts();
+  const consoleErrors = useConsoleErrorCount();
   const toggleShortcut = useShortcutText("view.togglePanel");
 
   const nextId = useRef(2);
@@ -431,7 +445,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         >
           {TABS.map(({ id, label }) => {
             const selected = panelTab === id;
-            const count = id === "problems" ? errors + warnings : 0;
+            let count = 0;
+            if (id === "problems") count = errors + warnings;
+            if (id === "console") count = consoleErrors;
             return (
               <button
                 key={id}
@@ -474,6 +490,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
               </IconButton>
             </>
           )}
+          {panelTab === "console" && <ConsoleActions />}
           {panelTab === "terminal" && (
             <>
               {sessions.length > 1 && (
@@ -600,6 +617,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         </Lazy>
         <Lazy tab="output" active={panelTab === "output"}>
           <OutputView projectId={projectId} />
+        </Lazy>
+        <Lazy tab="console" active={panelTab === "console"}>
+          <ConsoleView />
         </Lazy>
         <Lazy tab="problems" active={panelTab === "problems"}>
           <SectionErrorBoundary label="problems" className="size-full py-4">

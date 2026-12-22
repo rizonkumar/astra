@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 
 export type ProblemSeverity = "error" | "warning";
@@ -158,24 +159,60 @@ export const parseProblems = (output: string): Problem[] => {
 };
 
 interface ProblemsStore {
+  /** From the dev server's and commands' output. */
   problems: Problem[];
+  /** Live from the editor's language service, for each open file. */
+  editorProblems: ReadonlyMap<string, Problem[]>;
   setProblems: (problems: Problem[]) => void;
+  setEditorProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
 }
 
-/** Problems parsed from the dev-server and agent command output of the open project. */
+const problemKey = ({ path, line, message }: Problem) =>
+  `${path}:${line}:${message}`;
+
+/**
+ * One list from both sources. The editor knows the current text, so for a
+ * file it checks, older TypeScript errors from the output are left out.
+ */
+export const mergeProblems = (
+  output: Problem[],
+  editor: ReadonlyMap<string, Problem[]>,
+): Problem[] => {
+  if (editor.size === 0) return output;
+  const live = [...editor.values()].flat();
+  const known = new Set(live.map(problemKey));
+  return [
+    ...live,
+    ...output.filter(
+      (problem) =>
+        !(problem.source === "ts" && editor.has(problem.path)) &&
+        !known.has(problemKey(problem)),
+    ),
+  ];
+};
+
+/** The open project's problems, from its output and from the editor. */
 export const useProblemsStore = create<ProblemsStore>((set) => ({
   problems: [],
+  editorProblems: new Map(),
   setProblems: (problems) => set({ problems }),
+  setEditorProblems: (editorProblems) => set({ editorProblems }),
 }));
+
+export const useProblems = () => {
+  const output = useProblemsStore((store) => store.problems);
+  const editor = useProblemsStore((store) => store.editorProblems);
+  return useMemo(() => mergeProblems(output, editor), [output, editor]);
+};
 
 const count = (problems: Problem[], severity: ProblemSeverity) =>
   problems.filter((problem) => problem.severity === severity).length;
 
 /** Error and warning counts, for the status bar and the panel tab. */
 export const useProblemCounts = () => {
-  const errors = useProblemsStore((store) => count(store.problems, "error"));
-  const warnings = useProblemsStore((store) =>
-    count(store.problems, "warning"),
-  );
-  return { errors, warnings };
+  const problems = useProblems();
+  return {
+    errors: count(problems, "error"),
+    warnings: count(problems, "warning"),
+  };
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseProblems } from "./problems";
+import { mergeProblems, parseProblems, type Problem } from "./problems";
 
 describe("parseProblems", () => {
   it("parses tsc output", () => {
@@ -45,5 +45,33 @@ describe("parseProblems", () => {
       ].join("\n"),
     );
     expect(problems).toEqual([]);
+  });
+});
+
+describe("mergeProblems", () => {
+  const problem = (path: string, message: string, source = "ts"): Problem => ({
+    path,
+    line: 1,
+    column: 1,
+    severity: "error",
+    message,
+    source,
+  });
+
+  it("prefers live errors for files the editor checks", () => {
+    const output = [
+      problem("a.ts", "stale"),
+      problem("a.ts", "lint", "eslint"),
+      problem("b.ts", "from build"),
+    ];
+    const editor = new Map([["a.ts", [problem("a.ts", "live")]]]);
+    expect(mergeProblems(output, editor).map(({ message }) => message)).toEqual(
+      ["live", "lint", "from build"],
+    );
+    expect(
+      mergeProblems(output, new Map([["a.ts", []]])).map(
+        ({ message }) => message,
+      ),
+    ).toEqual(["lint", "from build"]);
   });
 });
