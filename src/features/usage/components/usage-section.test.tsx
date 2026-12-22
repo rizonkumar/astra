@@ -9,7 +9,7 @@ const queries = vi.hoisted(() => ({
 vi.mock("convex/react", () => ({
   useQuery: (ref: string) =>
     ref === "usage:budget" ? queries.budget : queries.summary,
-  useMutation: () => vi.fn(),
+  useMutation: () => ({ withOptimisticUpdate: () => vi.fn() }),
 }));
 
 vi.mock("../../../../convex/_generated/api", () => ({

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { isUsable } from "@/features/conversations/lib/thread-memory";
 import { requireOwnedConversation } from "@/features/conversations/server/agent-runs";
 import { summarizeThread } from "@/features/conversations/server/summarize-thread";
-import { describeAiError, resolveModel } from "@/lib/ai";
+import { requireBudget } from "@/features/usage/server/budget";
+import { describeAiError, estimateCostUsd, resolveModel } from "@/lib/ai";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import {
   handleRoute,
@@ -42,6 +43,8 @@ export const POST = handleRoute(
     if (conversation.status === "processing") {
       throw new HttpError(409, "Wait for the reply to finish, then compact");
     }
+
+    await requireBudget(userId, body.modelRef);
 
     const internalKey = getInternalKey();
     const { summary, messages } = await convex.query(
@@ -83,7 +86,10 @@ export const POST = handleRoute(
       conversationId: conversation._id,
       throughMessageId: through._id,
       summary: result.summary,
-      usage: result.usage,
+      usage: {
+        ...result.usage,
+        costUsd: estimateCostUsd(resolved.modelRef, result.usage),
+      },
       modelId: resolved.modelRef,
     });
     if (!saved) {

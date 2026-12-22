@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireOwnedMessage } from "@/features/conversations/server/agent-runs";
+import { requireBudget } from "@/features/usage/server/budget";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
@@ -28,6 +29,7 @@ export const POST = handleRoute("messages/retry", async (request: Request) => {
     userId,
     body.messageId as Id<"messages">,
   );
+  await requireBudget(userId, body.modelRef);
 
   const { cancelledMessageIds, runId } = await convex.mutation(
     api.system.resetMessageForRetry,

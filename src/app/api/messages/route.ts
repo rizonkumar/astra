@@ -7,6 +7,7 @@ import {
   MAX_SNIPPET_CHARS,
 } from "@/features/conversations/constants";
 import { requireOwnedConversation } from "@/features/conversations/server/agent-runs";
+import { requireBudget } from "@/features/usage/server/budget";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
@@ -80,6 +81,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
   const conversationId = body.conversationId as Id<"conversations">;
 
   await requireOwnedConversation(userId, conversationId);
+  await requireBudget(userId, body.modelRef);
 
   const { assistantMessageId, projectId, cancelledMessageIds, runId } =
     await convex.mutation(api.system.startExchange, {

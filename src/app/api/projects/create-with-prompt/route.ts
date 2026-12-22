@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { DEFAULT_CONVERSATION_TITLE } from "@/features/conversations/constants";
 import { randomProjectName } from "@/features/projects/utils/random-project-name";
+import { requireBudget } from "@/features/usage/server/budget";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
@@ -65,6 +66,7 @@ export const POST = handleRoute(
     const userId = await requireUserId();
     limit(userId);
     const { prompt, modelRef } = await parseBody(request, bodySchema);
+    await requireBudget(userId, modelRef);
 
     const { projectId, conversationId, assistantMessageId, runId } =
       await convex.mutation(api.system.createProjectForServer, {

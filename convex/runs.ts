@@ -13,6 +13,7 @@ import {
   INTERRUPTED_MESSAGE,
   STALE_RUN_MS,
 } from "./lib/runs";
+import { recordMessageUsage } from "./lib/usage";
 
 /** Replies checked per sweep; the cron runs every minute. */
 const SWEEP_LIMIT = 200;
@@ -59,6 +60,7 @@ const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
     completedAt: now,
   });
   await sealRun(ctx, message._id);
+  await recordMessageUsage(ctx, message, now);
   const conversation = await ctx.db.get(message.conversationId);
   if (conversation?.status === "processing") {
     await ctx.db.patch(conversation._id, { status: "failed" });

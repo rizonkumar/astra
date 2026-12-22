@@ -5,6 +5,7 @@ import { NonRetriableError } from "inngest";
 
 import {
   describeAiError,
+  estimateCostUsd,
   toFriendlyAiMessage,
   type resolveModel,
   type ProviderId,
@@ -74,6 +75,8 @@ export interface ModelTurnParams {
   /** Text and reasoning of earlier turns, shown together with this one's. */
   textParts: string[];
   reasoningParts: string[];
+  /** What the run's earlier calls used, saved together with this one's. */
+  spent: { inputTokens: number; outputTokens: number };
 }
 
 /**
@@ -96,6 +99,7 @@ export const runModelTurn = async ({
   turn,
   textParts,
   reasoningParts,
+  spent,
 }: ModelTurnParams) => {
   const { model, provider, providerOptions } = await resolve();
   const abort = new AbortController();
@@ -214,14 +218,20 @@ export const runModelTurn = async ({
       outputTokens: usage.outputTokens ?? 0,
     };
     // How full the window is now: this call's prompt plus its answer.
-    // Recorded after every call, so a run stopped later keeps it.
+    // Recorded after every call with the run's usage so far, so a run
+    // stopped later keeps both.
     const contextTokens = usageTotals.inputTokens + usageTotals.outputTokens;
     if (contextTokens > 0) {
+      const total = {
+        inputTokens: spent.inputTokens + usageTotals.inputTokens,
+        outputTokens: spent.outputTokens + usageTotals.outputTokens,
+      };
       await convex.mutation(api.system.updateMessage, {
         internalKey,
         messageId,
         runId,
         contextTokens,
+        usage: { ...total, costUsd: estimateCostUsd(modelRef, total) },
       });
     }
 

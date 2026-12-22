@@ -56,7 +56,7 @@ import {
   splitPath,
 } from "./lib/paths";
 import { ensureThreadBranch, resolveWriteBranch } from "./lib/threadBranch";
-import { recordRunUsage } from "./lib/usage";
+import { recordMessageUsage, recordRunUsage } from "./lib/usage";
 import { recordVersion } from "./lib/versions";
 import {
   agentMode,
@@ -194,7 +194,10 @@ const cancelProcessing = async (
       ctx.db.patch(m._id, { status: "cancelled", completedAt: now }),
     ),
   );
-  for (const message of processing) await sealRun(ctx, message._id);
+  for (const message of processing) {
+    await sealRun(ctx, message._id);
+    await recordMessageUsage(ctx, message, now);
+  }
   const conversationIds = new Set(processing.map((m) => m.conversationId));
   await Promise.all(
     [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
@@ -631,6 +634,8 @@ export const updateMessage = mutation({
     contextTokens: v.optional(v.number()),
     /** The run's context window in tokens. */
     contextLimit: v.optional(v.number()),
+    /** The run's usage so far, so a stopped run's spend still counts. */
+    usage: v.optional(tokenUsage),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -650,6 +655,7 @@ export const updateMessage = mutation({
       ...(args.contextLimit !== undefined && {
         contextLimit: args.contextLimit,
       }),
+      ...(args.usage && { usage: args.usage }),
       lastActivityAt: Date.now(),
     });
     return true;
@@ -684,20 +690,12 @@ export const finishMessage = mutation({
       ...(args.content !== undefined && { content: args.content }),
       ...(args.usage && { usage: args.usage }),
     });
-    if (args.usage) {
-      const project = await ctx.db.get(message.projectId);
-      if (project) {
-        await recordRunUsage(ctx, {
-          ownerId: project.ownerId,
-          at: now,
-          projectId: message.projectId,
-          conversationId: message.conversationId,
-          messageId: message._id,
-          modelId: message.modelId,
-          ...args.usage,
-        });
-      }
-    }
+    // Without a final count (the run crashed), what it saved so far stands.
+    await recordMessageUsage(
+      ctx,
+      { ...message, usage: args.usage ?? message.usage },
+      now,
+    );
     await sealRun(ctx, message._id);
     await touchConversation(ctx, message.conversationId, args.status);
     return true;

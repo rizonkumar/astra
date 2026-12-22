@@ -136,6 +136,15 @@ const describeFailure = (message: Message) => {
         tone: "neutral" as const,
         switchable: false,
       };
+    case "budget":
+      return {
+        title: "Monthly budget reached",
+        error,
+        tone: "neutral" as const,
+        switchable: false,
+        pickModel: true,
+        settings: "usage" as const,
+      };
     case "tool_call":
       return {
         title: error,
@@ -164,6 +173,7 @@ const describeFailure = (message: Message) => {
 const turnVerb = (message: Message) => {
   if (message.status === "cancelled") return "Stopped";
   if (message.errorCode === "interrupted") return "Interrupted";
+  if (message.errorCode === "budget") return "Stopped";
   return message.status === "failed" ? "Failed" : "Worked";
 };
 

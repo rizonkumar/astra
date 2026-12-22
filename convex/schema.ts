@@ -9,12 +9,14 @@ export const importStatus = v.union(
 
 /**
  * Why a reply failed, when the UI offers a specific way out: "interrupted"
- * (the run stopped responding, see `convex/runs.ts`), "tool_call" (the model
+ * (the run stopped responding, see `convex/runs.ts`), "budget" (the monthly budget is used up
+ * and set to stop runs), "tool_call" (the model
  * kept sending tool calls Flint couldn't read), "no_tools" (the model can't
  * call tools at all).
  */
 export const runErrorCode = v.union(
   v.literal("interrupted"),
+  v.literal("budget"),
   v.literal("tool_call"),
   v.literal("no_tools"),
 );
@@ -605,8 +607,10 @@ export default defineSchema({
      * menu), "dismissed" hides them for good.
      */
     onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
-    /** Soft monthly spending limit in USD; the composer warns at 80% and 100%. */
+    /** Monthly spending limit in USD; the composer warns at 80% and 100%. */
     monthlyBudgetUsd: v.optional(v.number()),
+    /** At 100% of the budget, refuse new runs and stop running ones. */
+    stopAtBudget: v.optional(v.boolean()),
     providerKeys: v.array(
       v.object({
         provider: providerId,

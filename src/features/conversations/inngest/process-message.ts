@@ -17,6 +17,7 @@ import {
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { getContextLimit } from "@/lib/ai/providers";
 import { convex, getInternalKey } from "@/lib/convex-server";
+import { budgetStop } from "@/features/usage/server/budget";
 import { toMcpToolSet } from "@/features/mcp/lib/toolset";
 import {
   callMcpTool,
@@ -123,6 +124,9 @@ const MAX_BROKEN_TURNS = 3;
 /** The model kept sending tool calls Flint couldn't read. */
 class ToolCallError extends Error {}
 
+/** The monthly budget is used up and set to stop runs. */
+class BudgetError extends Error {}
+
 /** A tool result that reports the call itself was unreadable. */
 const isBrokenCallOutput = (output: string) =>
   /^Error: (?:invalid input for|unknown tool)/.test(output);
@@ -134,6 +138,7 @@ const modelName = (modelRef: string) =>
 /** The error card's kind, which decides the actions it offers. */
 const errorCodeOf = (error: unknown) => {
   if (error instanceof ToolCallError) return "tool_call" as const;
+  if (error instanceof BudgetError) return "budget" as const;
   return errorMessage(error) === NO_TOOLS_MESSAGE
     ? ("no_tools" as const)
     : undefined;
@@ -380,6 +385,29 @@ export const processMessage = inngest.createFunction(
         images,
       };
     });
+
+    /**
+     * Checked before the first model call and again before each later one, so
+     * a running reply stops between steps; the tools it asked for have run.
+     */
+    const checkBudget = (turn: number) =>
+      step.run(`check-budget-${turn}`, () =>
+        budgetStop(userId, context.modelRef),
+      );
+    const refused = await checkBudget(0);
+    if (refused) {
+      await step.run("mark-failed", () =>
+        convex.mutation(api.system.finishMessage, {
+          internalKey,
+          messageId,
+          runId,
+          status: "failed",
+          error: refused,
+          errorCode: "budget",
+        }),
+      );
+      return { status: "failed" };
+    }
 
     // One work-log row for the rules this run follows. A conversational
     // message gets only the user's own rules (e.g. a language), unlogged.
@@ -658,6 +686,9 @@ export const processMessage = inngest.createFunction(
     const callCounts = new Map<string, number>();
     try {
       for (let turn = 0; turn < maxSteps; turn++) {
+        const overBudget = turn > 0 && (await checkBudget(turn));
+        if (overBudget) throw new BudgetError(overBudget);
+
         // One durable step per model call: a retry or replay never repeats
         // earlier model calls or tool side effects.
         const result = await step.run(`model-turn-${turn}`, () =>
@@ -676,6 +707,7 @@ export const processMessage = inngest.createFunction(
             turn,
             textParts,
             reasoningParts,
+            spent: { ...tokens },
           }),
         );
 

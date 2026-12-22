@@ -8,9 +8,14 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { verifyAuth } from "./lib/guards";
-import { aggregateDaily, recordRunUsage } from "./lib/usage";
-import { getOrCreateSettings } from "./lib/userSettings";
+import { validateInternalKey, verifyAuth } from "./lib/guards";
+import {
+  aggregateDaily,
+  reachedBudget,
+  recordRunUsage,
+  spentSince,
+} from "./lib/usage";
+import { findSettings, getOrCreateSettings } from "./lib/userSettings";
 
 /** More rollup rows than this (years of heavy use) are left out and flagged. */
 const MAX_DAILY_ROWS = 8_000;
@@ -111,25 +116,38 @@ export const budget = query({
     assertDay(monthStart);
     const ownerId = identity.subject;
 
-    const settings = await ctx.db
-      .query("userSettings")
-      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
-      .unique();
+    const settings = await findSettings(ctx, ownerId);
     const budgetUsd = settings?.monthlyBudgetUsd ?? null;
-    if (budgetUsd === null) return { budgetUsd, spentUsd: 0 };
-
-    let spentUsd = 0;
-    const rows = ctx.db
-      .query("usageDaily")
-      .withIndex("by_owner_day", (q) =>
-        q.eq("ownerId", ownerId).gte("day", monthStart),
-      );
-    for await (const row of rows) spentUsd += row.costUsd;
-    return { budgetUsd, spentUsd };
+    const stopAtBudget = settings?.stopAtBudget === true;
+    if (budgetUsd === null) return { budgetUsd, spentUsd: 0, stopAtBudget };
+    const spentUsd = await spentSince(ctx, ownerId, monthStart);
+    return { budgetUsd, spentUsd, stopAtBudget };
   },
 });
 
-/** Sets or clears (null) the soft monthly budget. */
+/** The budget a run must stop for right now, or null (see `reachedBudget`). */
+export const reachedForServer = query({
+  args: { internalKey: v.string(), ownerId: v.string() },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    return await reachedBudget(ctx, args.ownerId, Date.now());
+  },
+});
+
+/** Whether runs stop once the budget is used up, instead of only warning. */
+export const setStopAtBudget = mutation({
+  args: { stop: v.boolean() },
+  handler: async (ctx, { stop }) => {
+    const identity = await verifyAuth(ctx);
+    const settings = await getOrCreateSettings(ctx, identity.subject);
+    await ctx.db.patch("userSettings", settings._id, {
+      stopAtBudget: stop || undefined,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Sets or clears (null) the monthly budget. */
 export const setMonthlyBudget = mutation({
   args: { budgetUsd: v.union(v.number(), v.null()) },
   handler: async (ctx, { budgetUsd }) => {
@@ -172,6 +190,8 @@ export const backfill = internalMutation({
     let added = 0;
     for (const message of page.page) {
       if (message.role !== "assistant" || !message.usage) continue;
+      // A running reply is counted when it settles.
+      if (message.status === "processing") continue;
       const counted = await ctx.db
         .query("usageRuns")
         .withIndex("by_message", (q) => q.eq("messageId", message._id))

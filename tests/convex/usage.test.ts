@@ -4,7 +4,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { aggregateDaily } from "../../convex/lib/usage";
 import { seedConversation, seedMessage, seedProject } from "./seed";
-import { setup } from "./setup";
+import { OWNER, setup, STRANGER } from "./setup";
 
 type Env = ReturnType<typeof setup>;
 
@@ -209,6 +209,7 @@ describe("monthly budget", () => {
     expect(await env.asOwner.query(api.usage.budget, { monthStart })).toEqual({
       budgetUsd: null,
       spentUsd: 0,
+      stopAtBudget: false,
     });
 
     await env.asOwner.mutation(api.usage.setMonthlyBudget, { budgetUsd: 20 });
@@ -236,11 +237,12 @@ describe("monthly budget", () => {
     expect(await env.asOwner.query(api.usage.budget, { monthStart })).toEqual({
       budgetUsd: 20,
       spentUsd: 17,
+      stopAtBudget: false,
     });
     // Next month starts from zero.
     expect(
       await env.asOwner.query(api.usage.budget, { monthStart: "2026-07-01" }),
-    ).toEqual({ budgetUsd: 20, spentUsd: 0 });
+    ).toEqual({ budgetUsd: 20, spentUsd: 0, stopAtBudget: false });
 
     await env.asOwner.mutation(api.usage.setMonthlyBudget, { budgetUsd: null });
     expect(
@@ -255,6 +257,124 @@ describe("monthly budget", () => {
     ).rejects.toThrow();
     await expect(
       env.asOwner.mutation(api.usage.setMonthlyBudget, { budgetUsd: -5 }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("stopping at the budget", () => {
+  const reached = (env: Env) =>
+    env.t.query(api.usage.reachedForServer, {
+      internalKey: KEY,
+      ownerId: OWNER,
+    });
+  const spend = (env: Env, projectId: Id<"projects">, costUsd: number) =>
+    finishRun(env, projectId, "openai:gpt-5.4", {
+      inputTokens: 1,
+      outputTokens: 1,
+      costUsd,
+    });
+  const running = async (
+    env: Env,
+    projectId: Id<"projects">,
+    costUsd: number,
+  ) => {
+    const threadId = await seedConversation(env, projectId, {
+      status: "processing",
+    });
+    return seedMessage(env, threadId, projectId, {
+      status: "processing",
+      runId: "run",
+      modelId: "openai:gpt-5.4",
+      startedAt: Date.now(),
+      usage: { inputTokens: 1, outputTokens: 1, costUsd },
+    });
+  };
+
+  it("only stops runs when asked to, at 100%, in the same month", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    await env.asOwner.mutation(api.usage.setMonthlyBudget, { budgetUsd: 10 });
+    await spend(env, projectId, 9.99);
+    await env.asOwner.mutation(api.usage.setStopAtBudget, { stop: true });
+    expect(await reached(env)).toBeNull();
+    await spend(env, projectId, 0.01);
+    expect(await reached(env)).toEqual({ budgetUsd: 10 });
+
+    await env.asOwner.mutation(api.usage.setStopAtBudget, { stop: false });
+    expect(await reached(env)).toBeNull();
+    await env.asOwner.mutation(api.usage.setStopAtBudget, { stop: true });
+    vi.setSystemTime(START + 20 * DAY_MS);
+    expect(await reached(env)).toBeNull();
+  });
+
+  it("never stops runs without a budget, or for someone else's spend", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    await env.asOwner.mutation(api.usage.setStopAtBudget, { stop: true });
+    await spend(env, projectId, 50);
+    expect(await reached(env)).toBeNull();
+    await env.asStranger.mutation(api.usage.setMonthlyBudget, { budgetUsd: 1 });
+    await env.asStranger.mutation(api.usage.setStopAtBudget, { stop: true });
+    expect(
+      await env.t.query(api.usage.reachedForServer, {
+        internalKey: KEY,
+        ownerId: STRANGER,
+      }),
+    ).toBeNull();
+  });
+
+  it("counts what runs in progress have spent, across threads", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    await env.asOwner.mutation(api.usage.setMonthlyBudget, { budgetUsd: 10 });
+    await env.asOwner.mutation(api.usage.setStopAtBudget, { stop: true });
+    await running(env, projectId, 6);
+    expect(await reached(env)).toBeNull();
+    await running(env, projectId, 4);
+    expect(await reached(env)).toEqual({ budgetUsd: 10 });
+  });
+
+  it("counts a stopped, crashed or interrupted run's spend exactly once", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const total = async () =>
+      (await env.asOwner.query(api.usage.summary, {}))!.totals;
+
+    const stopped = await running(env, projectId, 1);
+    // Still running: a backfill must not count it early.
+    await env.t.mutation(internal.usage.backfill, {});
+    expect((await total()).runs).toBe(0);
+    for (let i = 0; i < 2; i++) {
+      await env.t.mutation(api.system.cancelProcessingMessages, {
+        internalKey: KEY,
+        messageId: stopped,
+      });
+    }
+    expect(await total()).toMatchObject({ runs: 1, costUsd: 1 });
+
+    const crashed = await running(env, projectId, 2);
+    await env.t.mutation(api.system.finishMessage, {
+      internalKey: KEY,
+      messageId: crashed,
+      runId: "run",
+      status: "failed",
+      error: "Crashed",
+    });
+    expect(await total()).toMatchObject({ runs: 2, costUsd: 3 });
+
+    await running(env, projectId, 4);
+    vi.setSystemTime(START + 60 * 60_000);
+    await env.t.mutation(internal.runs.recoverStaleRuns, {});
+    expect(await total()).toMatchObject({ runs: 3, costUsd: 7 });
+  });
+
+  it("needs the internal key", async () => {
+    const env = setup();
+    await expect(
+      env.t.query(api.usage.reachedForServer, {
+        internalKey: "wrong",
+        ownerId: OWNER,
+      }),
     ).rejects.toThrow();
   });
 });

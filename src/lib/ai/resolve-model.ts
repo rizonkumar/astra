@@ -146,6 +146,16 @@ export interface ResolvedModel {
   parameterCount?: number;
 }
 
+/** The model a request uses: `modelRef`, else the saved choice, else the default. */
+export const pickModelRef = async (
+  settings: ServerAiSettings,
+  purpose: ModelPurpose,
+  modelRef?: string,
+) =>
+  modelRef ??
+  (purpose === "chat" ? settings?.chatModel : settings?.completionModel) ??
+  (await resolveDefaultModelRefs(settings))[purpose];
+
 /**
  * Picks the model for a request: explicit `modelRef`, else the user's saved
  * choice for `purpose`, else the server default. Uses the user's own key for
@@ -164,12 +174,7 @@ export async function resolveModel(opts: {
     opts.settings === undefined
       ? await loadServerAiSettings(opts.userId)
       : opts.settings;
-  const savedRef =
-    opts.purpose === "chat" ? settings?.chatModel : settings?.completionModel;
-  const modelRef =
-    opts.modelRef ??
-    savedRef ??
-    (await resolveDefaultModelRefs(settings))[opts.purpose];
+  const modelRef = await pickModelRef(settings, opts.purpose, opts.modelRef);
 
   const parsed = parseModelRef(modelRef);
   if (!parsed) {

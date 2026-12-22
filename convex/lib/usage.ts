@@ -5,7 +5,8 @@
  * instead of every message the user ever sent.
  */
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { findSettings } from "./userSettings";
 
 export const UNKNOWN_MODEL = "unknown";
 
@@ -84,6 +85,92 @@ export const recordRunUsage = async (ctx: MutationCtx, run: RunUsage) => {
       unpricedRuns: costUsd === undefined ? 1 : 0,
     });
   }
+};
+
+/**
+ * Adds a settled reply's saved usage to the rollups. Stopped and interrupted
+ * runs count too: the model calls they made were paid for. Call it once, as
+ * the reply leaves "processing".
+ */
+export const recordMessageUsage = async (
+  ctx: MutationCtx,
+  message: Doc<"messages">,
+  at: number,
+) => {
+  if (!message.usage) return;
+  const project = await ctx.db.get("projects", message.projectId);
+  if (!project) return;
+  await recordRunUsage(ctx, {
+    ownerId: project.ownerId,
+    at,
+    projectId: message.projectId,
+    conversationId: message.conversationId,
+    messageId: message._id,
+    modelId: message.modelId,
+    ...message.usage,
+  });
+};
+
+/** First UTC day of a timestamp's month, "YYYY-MM-01". */
+export const monthStartOf = (at: number) => `${utcDay(at).slice(0, 8)}01`;
+
+/** What finished runs cost since `fromDay` (UTC, inclusive). */
+export const spentSince = async (
+  ctx: QueryCtx,
+  ownerId: string,
+  fromDay: string,
+) => {
+  let spentUsd = 0;
+  const rows = ctx.db
+    .query("usageDaily")
+    .withIndex("by_owner_day", (q) =>
+      q.eq("ownerId", ownerId).gte("day", fromDay),
+    );
+  for await (const row of rows) spentUsd += row.costUsd;
+  return spentUsd;
+};
+
+/** Threads looked at for runs in progress, most recently active first. */
+const MAX_ACTIVE_THREADS = 100;
+
+/** What the user's running replies have cost so far; not in the rollups yet. */
+const spentInProgress = async (ctx: QueryCtx, ownerId: string) => {
+  const threads = await ctx.db
+    .query("conversations")
+    .withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId))
+    .order("desc")
+    .take(MAX_ACTIVE_THREADS);
+  let spentUsd = 0;
+  for (const thread of threads) {
+    if (thread.status !== "processing") continue;
+    const running = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation_status", (q) =>
+        q.eq("conversationId", thread._id).eq("status", "processing"),
+      )
+      .collect();
+    for (const reply of running) spentUsd += reply.usage?.costUsd ?? 0;
+  }
+  return spentUsd;
+};
+
+/**
+ * The budget when it must stop runs now: the user set one, asked for runs to
+ * stop at 100%, and this month's spend (runs in progress included) reached
+ * it. Null while runs may go on.
+ */
+export const reachedBudget = async (
+  ctx: QueryCtx,
+  ownerId: string,
+  now: number,
+) => {
+  const settings = await findSettings(ctx, ownerId);
+  const budgetUsd = settings?.monthlyBudgetUsd;
+  if (!budgetUsd || !settings.stopAtBudget) return null;
+  const spentUsd =
+    (await spentSince(ctx, ownerId, monthStartOf(now))) +
+    (await spentInProgress(ctx, ownerId));
+  return spentUsd >= budgetUsd ? { budgetUsd } : null;
 };
 
 /** Totals, rows grouped by a key, and per-day rows by model. */
