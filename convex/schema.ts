@@ -368,6 +368,13 @@ export default defineSchema({
      */
     onBranch: v.optional(v.boolean()),
     branchId: v.optional(v.id("branches")),
+    /**
+     * Threads with the same id were given the same task with different models,
+     * each on its own branch, to compare and keep one.
+     */
+    comparisonId: v.optional(v.string()),
+    /** The model such a thread keeps using, whatever the composer's is. */
+    modelRef: v.optional(v.string()),
     /** The GitHub issue the thread was started from; its pull request closes it. */
     issue: v.optional(v.object({ number: v.number(), url: v.string() })),
     /**
@@ -387,6 +394,7 @@ export default defineSchema({
     .index("by_project_updated", ["projectId", "updatedAt"])
     .index("by_owner_updated", ["ownerId", "updatedAt"])
     .index("by_owner_pinned", ["ownerId", "pinnedAt"])
+    .index("by_comparison", ["comparisonId"])
     .index("by_deleted_by", ["deletedBy", "deletedAt"])
     .index("by_deleted", ["deletedAt"]),
 

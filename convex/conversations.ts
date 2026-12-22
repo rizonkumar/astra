@@ -1,8 +1,16 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
+import { parseModelRef } from "../src/lib/ai/model-ref";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  action,
+  internalQuery,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
 import { undoBranchRuns } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
@@ -79,6 +87,7 @@ const toThread = (conversation: Doc<"conversations">) => ({
   status: conversation.status ?? null,
   pinnedAt: conversation.pinnedAt ?? null,
   archivedAt: conversation.archivedAt ?? null,
+  modelRef: conversation.modelRef ?? null,
 });
 
 const emptyPage = { page: [], isDone: true, continueCursor: "" };
@@ -93,6 +102,8 @@ export const create = mutation({
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
     /** An issue of the project's GitHub repository to work on. */
     issueNumber: v.optional(v.number()),
+    /** One of two threads that try the same task with different models. */
+    comparison: v.optional(v.object({ id: v.string(), modelRef: v.string() })),
   },
   handler: async (ctx, args) => {
     const { ownerId, project } = await verifyProjectAccess(ctx, args.projectId);
@@ -106,6 +117,15 @@ export const create = mutation({
       }
     }
 
+    const { comparison } = args;
+    if (
+      comparison &&
+      (!/^[\w-]{8,64}$/.test(comparison.id) ||
+        !parseModelRef(comparison.modelRef))
+    ) {
+      throw new ConvexError("Invalid comparison");
+    }
+
     const mcpOff: Id<"mcpServers">[] = [];
     for (const serverId of new Set(args.mcpOff ?? [])) {
       const server = await ctx.db.get(serverId);
@@ -117,7 +137,12 @@ export const create = mutation({
       ownerId,
       title: normalizeTitle(args.title),
       updatedAt: Date.now(),
-      ...(args.onBranch && { onBranch: true }),
+      // Two tries at one task would overwrite each other on main.
+      ...((args.onBranch || comparison) && { onBranch: true }),
+      ...(comparison && {
+        comparisonId: comparison.id,
+        modelRef: comparison.modelRef,
+      }),
       ...(mcpOff.length > 0 && { mcpOff }),
       ...(git &&
         issueNumber !== undefined && {
@@ -289,6 +314,39 @@ export const registerAttachment = mutation({
       storageId: args.storageId,
       createdAt: Date.now(),
     });
+  },
+});
+
+/** Whether the caller uploaded this image to this project and hasn't sent it. */
+export const ownsUpload = internalQuery({
+  args: { projectId: v.id("projects"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const upload = await getUpload(ctx, args.storageId);
+    return (
+      upload?.ownerId === ownerId &&
+      upload.projectId === args.projectId &&
+      !upload.consumed
+    );
+  },
+});
+
+/**
+ * A second copy of an image attached in the composer, to send it in two
+ * threads: each message owns its images, so deleting one keeps the other's.
+ */
+export const copyAttachment = action({
+  args: { projectId: v.id("projects"), storageId: v.id("_storage") },
+  handler: async (ctx, args): Promise<Id<"_storage">> => {
+    const owned = await ctx.runQuery(internal.conversations.ownsUpload, args);
+    const image = owned ? await ctx.storage.get(args.storageId) : null;
+    if (!image) throw new ConvexError("Attach the image again.");
+    const storageId = await ctx.storage.store(image);
+    await ctx.runMutation(api.conversations.registerAttachment, {
+      projectId: args.projectId,
+      storageId,
+    });
+    return storageId;
   },
 });
 

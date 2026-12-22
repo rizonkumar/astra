@@ -8,7 +8,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
-import { verifyProjectAccess } from "./lib/guards";
+import { getLiveThread, verifyProjectAccess } from "./lib/guards";
 import { resolvePath } from "./lib/paths";
 
 /** Threads the status view looks at (most recently active first). */
@@ -247,6 +247,84 @@ export const board = query({
               : null,
           };
         }),
+    );
+  },
+});
+
+/** Replies whose cost is added up per try. */
+const MAX_COMPARED_REPLIES = 50;
+
+/**
+ * The tries at one task with different models that `conversationId` is one
+ * of, oldest first, with how each is doing. Empty once only one is left.
+ */
+export const comparison = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const thread = await getLiveThread(ctx, args.conversationId);
+    if (!thread?.comparisonId) return [];
+    await verifyProjectAccess(ctx, thread.projectId);
+    const { projectId, comparisonId } = thread;
+    const tries = (
+      await ctx.db
+        .query("conversations")
+        .withIndex("by_comparison", (q) => q.eq("comparisonId", comparisonId))
+        .take(4)
+    ).filter(
+      (other) => other.projectId === projectId && other.deletedAt === undefined,
+    );
+    if (tries.length < 2) return [];
+
+    return await Promise.all(
+      tries.map(async (attempt) => {
+        const messages = await ctx.db
+          .query("messages")
+          .withIndex("by_conversation", (q) =>
+            q.eq("conversationId", attempt._id),
+          )
+          .order("desc")
+          .take(MAX_COMPARED_REPLIES);
+        const replies = messages.filter(({ role }) => role === "assistant");
+        const reply = replies[0] ?? null;
+        const branch = attempt.branchId
+          ? await ctx.db.get(attempt.branchId)
+          : null;
+        const running = attempt.status === "processing";
+        const costs = replies.flatMap(({ usage }) => usage?.costUsd ?? []);
+        return {
+          _id: attempt._id,
+          modelRef: attempt.modelRef!,
+          state: deriveThreadState({
+            reply,
+            running,
+            status: attempt.status,
+            reviewable: branch?.status === "open" && branch.changes > 0,
+          }),
+          activity: running ? await liveStatus(ctx, reply) : null,
+          /** What the model said it did, for reading side by side. */
+          answer: running ? "" : (reply?.content ?? ""),
+          error: reply?.error ?? null,
+          branch: branch && {
+            _id: branch._id,
+            status: branch.status,
+            changes: branch.changes,
+          },
+          /** Null when no reply's price is known (local models). */
+          costUsd: costs.length
+            ? costs.reduce((sum, cost) => sum + cost, 0)
+            : null,
+          tokens: replies.reduce(
+            (sum, { usage }) =>
+              sum + (usage ? usage.inputTokens + usage.outputTokens : 0),
+            0,
+          ),
+          workedMs: replies.reduce(
+            (sum, { startedAt, completedAt }) =>
+              sum + (startedAt && completedAt ? completedAt - startedAt : 0),
+            0,
+          ),
+        };
+      }),
     );
   },
 });

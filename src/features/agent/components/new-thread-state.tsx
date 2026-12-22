@@ -29,6 +29,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { CompareModelButton } from "@/features/compare/components/compare-model-button";
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
 import { prefillAgent } from "@/features/editor/lib/agent-bridge";
@@ -277,6 +278,9 @@ export const NewThreadState = ({
   onIssue,
   onBranch,
   onBranchChange,
+  chatModel,
+  compareWith,
+  onCompareWithChange,
 }: {
   project: Doc<"projects"> | null | undefined;
   /** The composer, placed by the workspace. */
@@ -288,7 +292,13 @@ export const NewThreadState = ({
   /** The new thread works on its own branch instead of main. */
   onBranch: boolean;
   onBranchChange: (onBranch: boolean) => void;
+  chatModel: string;
+  /** A second model that gets the same task, on a branch of its own. */
+  compareWith: string | null;
+  onCompareWithChange: (modelRef: string | null) => void;
 }) => {
+  let branchLabel = onBranch ? "New branch" : "Work on main";
+  if (compareWith) branchLabel = "Two new branches";
   const plan = () => prefillAgent(PLAN_PROMPT);
 
   return (
@@ -331,17 +341,16 @@ export const NewThreadState = ({
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  aria-pressed={onBranch}
+                  aria-pressed={onBranch || compareWith !== null}
+                  disabled={compareWith !== null}
                   onClick={() => onBranchChange(!onBranch)}
                   className={cn(
                     pickerClass,
-                    onBranch && "bg-muted/60 text-foreground",
+                    (onBranch || compareWith) && "bg-muted/60 text-foreground",
                   )}
                 >
                   <GitBranchPlusIcon />
-                  <span className="truncate">
-                    {onBranch ? "New branch" : "Work on main"}
-                  </span>
+                  <span className="truncate">{branchLabel}</span>
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" className="max-w-64">
@@ -350,6 +359,12 @@ export const NewThreadState = ({
                   : "The thread edits the main files directly."}
               </TooltipContent>
             </Tooltip>
+            <CompareModelButton
+              chatModel={chatModel}
+              value={compareWith}
+              onChange={onCompareWithChange}
+              className={pickerClass}
+            />
             <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
               <DropdownMenuItem
                 disabled

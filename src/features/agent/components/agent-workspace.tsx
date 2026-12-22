@@ -11,6 +11,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { ThreadBranchChip } from "@/features/branches/components/thread-branch-chip";
+import { ComparisonBar } from "@/features/compare/components/comparison-bar";
 import { Composer } from "@/features/conversations/components/composer";
 import { ThreadTimeline } from "@/features/conversations/components/thread-timeline";
 import {
@@ -74,7 +75,10 @@ export const AgentWorkspace = ({
     onConversationCreated: (id) =>
       router.replace(agentHref(projectId, { thread: id })),
     onBranch: newThreadOnBranch,
+    threadModel: conversation?.modelRef,
   });
+  /** The second model a new thread's task also goes to. */
+  const [compareWith, setCompareWith] = useState<string | null>(null);
 
   // The selected run belongs to the thread it was picked in.
   const selectedRun = reviewRun.thread === threadId ? reviewRun.run : null;
@@ -119,7 +123,11 @@ export const AgentWorkspace = ({
       messages={thread.messages}
       modelRef={actions.chatModel}
       onModelChange={actions.setChatModel}
-      onSubmit={actions.send}
+      onSubmit={(submission) =>
+        !threadId && compareWith
+          ? actions.sendToBoth(submission, compareWith)
+          : actions.send(submission)
+      }
       onStop={() => void actions.stop()}
       onNewThread={() => router.push(agentHref(projectId))}
       onCompact={actions.compact}
@@ -145,6 +153,7 @@ export const AgentWorkspace = ({
         <main className="flex min-w-0 flex-1 flex-col">
           {threadId ? (
             <>
+              <ComparisonBar projectId={projectId} threadId={threadId} />
               <ThreadTimeline
                 thread={thread}
                 density="roomy"
@@ -175,6 +184,9 @@ export const AgentWorkspace = ({
                 onIssue={(issue) => void actions.startFromIssue(issue)}
                 onBranch={newThreadOnBranch}
                 onBranchChange={setNewThreadOnBranch}
+                chatModel={actions.chatModel}
+                compareWith={compareWith}
+                onCompareWithChange={setCompareWith}
               />
             </div>
           )}

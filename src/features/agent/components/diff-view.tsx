@@ -173,6 +173,8 @@ interface DiffViewProps {
   onOpenInEditor?: () => void;
   /** Lines only, without the path header (e.g. inline in the chat). */
   bare?: boolean;
+  /** Only for reading: no Undo / Keep under each change. */
+  readOnly?: boolean;
   /** Lets the user comment on lines, for the agent of this thread. */
   commentsFor?: Id<"conversations"> | null;
 }
@@ -235,6 +237,7 @@ const DiffContent = ({
   onHunk,
   onOpenInEditor,
   bare = false,
+  readOnly = false,
   commentsFor = null,
 }: DiffViewProps & {
   diff: DiffData | undefined;
@@ -462,7 +465,7 @@ const DiffContent = ({
                     </div>
                   );
                 }
-                const endHunk = hunkEnds.get(row.line);
+                const endHunk = readOnly ? undefined : hunkEnds.get(row.line);
                 return (
                   <Fragment key={index}>
                     <div

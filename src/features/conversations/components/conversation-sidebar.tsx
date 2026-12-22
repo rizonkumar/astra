@@ -75,6 +75,7 @@ export const ConversationSidebar = ({
     projectId,
     conversationId: activeId,
     onConversationCreated: setSelectedId,
+    threadModel: active?.modelRef,
   });
 
   const running = thread.messages.some((m) => m.status === "processing");

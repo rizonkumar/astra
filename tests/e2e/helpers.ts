@@ -5,6 +5,7 @@ import { ConvexHttpClient } from "convex/browser";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import type { AvailableModelsResponse } from "../../src/lib/ai/model-ref";
 
 /**
  * Shared setup for the specs. They run against the local, no-login mode
@@ -125,3 +126,24 @@ export const openDashboard = async (page: Page) => {
     page.getByRole("heading", { name: "What are we building?" }),
   ).toBeVisible();
 };
+
+/** Offers every hosted model as if its key was saved, so pickers have something to list. */
+export const offerAllModels = (page: Page) =>
+  page.route("**/api/models", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as AvailableModelsResponse;
+    await route.fulfill({
+      json: {
+        ...body,
+        providers: body.providers.map((provider) => ({
+          ...provider,
+          available: provider.available || provider.id !== "ollama",
+        })),
+        models: body.models.map((model) => ({
+          ...model,
+          available: true,
+          reason: undefined,
+        })),
+      },
+    });
+  });
