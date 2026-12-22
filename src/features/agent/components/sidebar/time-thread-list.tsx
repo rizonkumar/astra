@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  ChevronRightIcon,
-  GitBranchIcon,
-  MessagesSquareIcon,
-} from "lucide-react";
+import { ChevronRightIcon, MessagesSquareIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
@@ -41,7 +37,6 @@ const TimeThreadRow = ({
   onNavigate: () => void;
 }) => {
   const unread = useIsUnread(thread, activeThreadId);
-  const branch = project?.git?.branch;
   return (
     <ThreadRowFrame
       thread={{ ...thread, archived: false, settle: settleOption(thread) }}
@@ -76,15 +71,10 @@ const TimeThreadRow = ({
             <RowTime at={thread.updatedAt} now={now} />
           </span>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4">
-            <span className="max-w-[45%] shrink-0 truncate">
+            {/* Gives way first: the state is what the row is scanned for. */}
+            <span className="max-w-[45%] min-w-[25%] truncate">
               {project?.name ?? "Project"}
             </span>
-            {branch && (
-              <span className="flex min-w-0 shrink items-center gap-0.5">
-                <GitBranchIcon aria-hidden className="size-3 shrink-0" />
-                <span className="truncate font-mono text-[11px]">{branch}</span>
-              </span>
-            )}
             <span aria-hidden>·</span>
             <StateLine
               threadId={thread._id}

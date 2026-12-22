@@ -6,6 +6,16 @@ import { EyeIcon, EyeOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { HTTPError } from "ky";
 import { toast } from "sonner";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,10 +25,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { fieldBase, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -85,7 +94,8 @@ const EnvRow = ({
   };
   return (
     <li className="flex flex-col gap-1">
-      <div className="flex items-start gap-1.5 max-sm:flex-wrap">
+      {/* Phones: the name and its bin, then the value on a row of its own. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
         <Input
           aria-label="Name"
           aria-invalid={error !== null}
@@ -98,41 +108,51 @@ const EnvRow = ({
           spellCheck={false}
           onPaste={paste}
           onChange={(event) => onChange({ name: event.target.value })}
-          className="h-8 font-mono text-xs max-sm:basis-full sm:w-2/5 md:text-xs pointer-coarse:h-10"
+          className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
         />
-        <Textarea
-          aria-label={`Value of ${label}`}
-          value={row.value}
-          rows={1}
-          placeholder="Value"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          data-1p-ignore
-          data-lpignore="true"
-          onChange={(event) => onChange({ value: event.target.value })}
+        {/* The frame holds the padding, so a long value never touches its edge. */}
+        <div
           className={cn(
-            "max-h-32 min-h-8 min-w-0 flex-1 resize-none py-1.5 font-mono text-xs break-all md:text-xs pointer-coarse:min-h-10 pointer-coarse:py-2.5",
-            !shown &&
-              "max-h-8 overflow-hidden whitespace-pre [-webkit-text-security:disc] pointer-coarse:max-h-10",
+            fieldBase,
+            "has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-background has-[textarea:focus-visible]:outline-ring flex items-start pl-2.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 max-sm:col-span-2 max-sm:row-start-2",
           )}
-        />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={shown ? `Hide ${label}` : `Show ${label}`}
-          aria-pressed={shown}
-          className="text-muted-foreground size-8 pointer-coarse:size-10"
-          onClick={() => setShown(!shown)}
         >
-          {shown ? <EyeOffIcon /> : <EyeIcon />}
-        </Button>
+          <textarea
+            aria-label={`Value of ${label}`}
+            value={row.value}
+            rows={1}
+            placeholder="Value"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-1p-ignore
+            data-lpignore="true"
+            onChange={(event) => onChange({ value: event.target.value })}
+            className={cn(
+              "placeholder:text-muted-foreground field-sizing-content max-h-32 min-w-0 flex-1 resize-none bg-transparent py-[7px] font-mono text-xs leading-4 break-all outline-none pointer-coarse:py-[11px]",
+              !shown &&
+                "max-h-[30px] overflow-hidden whitespace-pre [-webkit-text-security:disc] pointer-coarse:max-h-[38px]",
+            )}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+            aria-pressed={shown}
+            title={shown ? "Hide value" : "Show value"}
+            className="text-muted-foreground size-[30px] shrink-0 rounded-[inherit] focus-visible:-outline-offset-2 pointer-coarse:size-[38px]"
+            onClick={() => setShown(!shown)}
+          >
+            {shown ? <EyeOffIcon /> : <EyeIcon />}
+          </Button>
+        </div>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           aria-label={`Remove ${label}`}
+          title="Remove"
           className="text-muted-foreground size-8 pointer-coarse:size-10"
           onClick={onRemove}
         >
@@ -158,9 +178,14 @@ const applyToPreview = async (projectId: Id<"projects">, env: EnvVars) => {
 const EnvForm = ({
   projectId,
   initial,
+  onDirtyChange,
+  onCancel,
 }: {
   projectId: Id<"projects">;
   initial: EnvVars;
+  onDirtyChange: (dirty: boolean) => void;
+  /** Asks first when there are edits. */
+  onCancel: () => void;
 }) => {
   const close = useEnvDialog((state) => state.close);
   const [rows, setRows] = useState(() => toRows(initial));
@@ -174,6 +199,7 @@ const EnvForm = ({
       .map((row) => [row.name.trim(), row.value]),
   );
   const changed = JSON.stringify(env) !== JSON.stringify(initial);
+  useEffect(() => onDirtyChange(changed), [changed, onDirtyChange]);
   const invalid = rows.some((row) => rowError(row, rows) !== null);
 
   const update = (id: number, patch: Partial<Row>) =>
@@ -213,6 +239,7 @@ const EnvForm = ({
           ? "Environment variables saved. Restarting the preview."
           : "Environment variables saved",
       );
+      onDirtyChange(false);
       close();
     } catch (cause) {
       const body =
@@ -234,7 +261,7 @@ const EnvForm = ({
       }}
       className="flex min-h-0 min-w-0 flex-col gap-4"
     >
-      <ul className="-mx-1 flex min-h-0 flex-col gap-2 overflow-y-auto p-1 max-sm:gap-4">
+      <ul className="-mx-1 flex min-h-0 flex-col gap-2 overflow-y-auto p-1 max-sm:gap-5">
         {rows.map((row) => (
           <EnvRow
             key={row.id}
@@ -268,7 +295,7 @@ const EnvForm = ({
           Add variable
         </Button>
         <p className="text-faint-foreground text-xs">
-          Or paste a whole .env file into a name.
+          Or paste a whole .env file into a name field.
         </p>
       </div>
       {error && (
@@ -281,7 +308,7 @@ const EnvForm = ({
           type="button"
           variant="ghost"
           className="pointer-coarse:h-10"
-          onClick={close}
+          onClick={onCancel}
         >
           Cancel
         </Button>
@@ -298,7 +325,15 @@ const EnvForm = ({
   );
 };
 
-const EnvDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
+const EnvDialogBody = ({
+  projectId,
+  onDirtyChange,
+  onCancel,
+}: {
+  projectId: Id<"projects">;
+  onDirtyChange: (dirty: boolean) => void;
+  onCancel: () => void;
+}) => {
   const summary = useQuery(api.projectEnv.summary, { projectId });
   const [initial, setInitial] = useState<EnvVars | null>(null);
   const [failed, setFailed] = useState(false);
@@ -325,9 +360,9 @@ const EnvDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
       <DialogHeader>
         <DialogTitle>Environment variables</DialogTitle>
         <DialogDescription>
-          The preview, terminals and the agent&apos;s commands get these. Code
-          that runs there can read them, so use development keys. They are
-          stored encrypted and never go to GitHub, shared links or exports.
+          The preview, terminals and the agent&apos;s commands can read these,
+          so use development keys. Stored encrypted, and never sent to GitHub,
+          shared links or exports.
         </DialogDescription>
       </DialogHeader>
       {failed && (
@@ -353,7 +388,14 @@ const EnvDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
           <Skeleton className="h-8 w-full" />
         </div>
       )}
-      {initial && <EnvForm projectId={projectId} initial={initial} />}
+      {initial && (
+        <EnvForm
+          projectId={projectId}
+          initial={initial}
+          onDirtyChange={onDirtyChange}
+          onCancel={onCancel}
+        />
+      )}
     </>
   );
 };
@@ -362,11 +404,47 @@ const EnvDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
 export const EnvDialog = () => {
   const projectId = useEnvDialog((state) => state.projectId);
   const close = useEnvDialog((state) => state.close);
+  const [dirty, setDirty] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const requestClose = () => (dirty ? setConfirming(true) : close());
   return (
-    <Dialog open={projectId !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="flex max-h-[min(90dvh,40rem)] flex-col sm:max-w-xl">
-        {projectId && <EnvDialogBody key={projectId} projectId={projectId} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog
+        open={projectId !== null}
+        onOpenChange={(open) => !open && requestClose()}
+      >
+        <DialogContent className="flex max-h-[min(90dvh,40rem)] flex-col sm:max-w-xl">
+          {projectId && (
+            <EnvDialogBody
+              key={projectId}
+              projectId={projectId}
+              onDirtyChange={setDirty}
+              onCancel={requestClose}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The variables you edited haven&apos;t been saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setDirty(false);
+                close();
+              }}
+            >
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };

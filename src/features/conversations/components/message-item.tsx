@@ -143,7 +143,9 @@ const describeFailure = (message: Message) => {
         tone: "neutral" as const,
         switchable: false,
         pickModel: true,
+        pickModelLabel: "Use a local model",
         settings: "usage" as const,
+        settingsLabel: "Change budget",
       };
     case "tool_call":
       return {
@@ -449,6 +451,8 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
             tone={failure.tone}
             onRetry={canRetry ? () => onRetry(message._id) : undefined}
             retrying={retryingId === message._id}
+            settingsLabel={failure.settingsLabel}
+            pickModelLabel={failure.pickModelLabel}
             onPickModel={
               canRetry && (failure.switchable || failure.pickModel)
                 ? () => setModelPickerOpen(true)
@@ -481,13 +485,13 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
       </div>
 
       {!running && files.length > 0 && (
-        <div className={TURN_TEXT}>
+        <div className={cn(TURN_TEXT, "pt-1")}>
           <ChangedFilesCard messageId={message._id} files={files} />
         </div>
       )}
 
       {!running && branchFiles.length > 0 && branchRuns && (
-        <div className={TURN_TEXT}>
+        <div className={cn(TURN_TEXT, "pt-1")}>
           <BranchRunCard
             messageId={message._id}
             branchName={branchRuns.branch.name}
