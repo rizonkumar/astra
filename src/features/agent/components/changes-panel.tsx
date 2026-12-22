@@ -33,6 +33,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useOpenInEditor } from "../hooks/use-open-in-editor";
 import type { ReviewRun } from "../lib/review-run";
+import { ReviewCommentsBar } from "./review-comments";
 
 const DiffView = dynamic(
   () => import("./diff-view").then((module) => module.DiffView),
@@ -257,6 +258,7 @@ export const ChangesPanel = ({
             <DiffView
               key={activeFile._id}
               checkpointId={activeFile._id}
+              commentsFor={conversationId}
               onOpenInEditor={() =>
                 void openInEditor(projectId, activeFile.path, conversationId)
               }
@@ -352,6 +354,12 @@ export const ChangesPanel = ({
       </header>
 
       {content}
+
+      <ReviewCommentsBar
+        key={conversationId}
+        threadId={conversationId}
+        running={running}
+      />
 
       <AlertDialog open={confirmRevertAll} onOpenChange={setConfirmRevertAll}>
         <AlertDialogContent>

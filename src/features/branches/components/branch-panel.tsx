@@ -39,6 +39,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ReviewCommentsBar } from "@/features/agent/components/review-comments";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -336,6 +337,7 @@ export const BranchPanel = ({
               key={active.path}
               branchId={branchId}
               path={active.path}
+              commentsFor={branch.conversationId}
               onOpenInEditor={
                 onOpenInEditor && active.kind === "modified"
                   ? () => onOpenInEditor(active.path)
@@ -478,6 +480,14 @@ export const BranchPanel = ({
       )}
 
       {content}
+
+      {open && (
+        <ReviewCommentsBar
+          key={branch.conversationId}
+          threadId={branch.conversationId}
+          running={running}
+        />
+      )}
 
       <ConflictDialog
         branchId={branchId}

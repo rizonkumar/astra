@@ -2,7 +2,13 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CheckIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  MessageSquarePlusIcon,
+  PlusIcon,
+  SquareArrowOutUpRightIcon,
+  Undo2Icon,
+} from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -27,6 +33,12 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { placeKey, placeOf, type ReviewComment } from "../lib/review-comments";
+import {
+  useReviewComments,
+  useThreadComments,
+} from "../store/use-review-comments";
+import { CommentEditor, CommentNote } from "./review-comments";
 
 const LINE_STYLES = {
   add: "bg-diff-add/10",
@@ -61,12 +73,15 @@ const HunkActions = ({
   busy,
   disabled,
   onAction,
+  onComment,
 }: {
   hunk: AgentHunk;
   total: number;
   busy: "keep" | "undo" | null;
   disabled: boolean;
   onAction: (action: "keep" | "undo") => void;
+  /** Comments on the change's last line; the way in for the keyboard. */
+  onComment?: () => void;
 }) => {
   const edited = hunk.state === "edited";
   return (
@@ -83,6 +98,21 @@ const HunkActions = ({
         Change {hunk.id + 1} of {total}
         {edited && " · you edited these lines"}
       </span>
+      {onComment && (
+        <span role="cell" className="shrink-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={`Comment on change ${hunk.id + 1}`}
+            onClick={onComment}
+            className="pointer-coarse:h-10"
+          >
+            <MessageSquarePlusIcon className="size-3.5" />
+            Comment
+          </Button>
+        </span>
+      )}
       {hunk.state === "kept" || hunk.state === "undone" ? (
         <span
           role="cell"
@@ -143,6 +173,8 @@ interface DiffViewProps {
   onOpenInEditor?: () => void;
   /** Lines only, without the path header (e.g. inline in the chat). */
   bare?: boolean;
+  /** Lets the user comment on lines, for the agent of this thread. */
+  commentsFor?: Id<"conversations"> | null;
 }
 
 /**
@@ -203,6 +235,7 @@ const DiffContent = ({
   onHunk,
   onOpenInEditor,
   bare = false,
+  commentsFor = null,
 }: DiffViewProps & {
   diff: DiffData | undefined;
   onHunk: (hunkId: number, action: "keep" | "undo") => Promise<unknown>;
@@ -212,6 +245,21 @@ const DiffContent = ({
     index: number;
     action: "keep" | "undo";
   } | null>(null);
+  /** The line whose comment is being written, by `placeKey`. */
+  const [writing, setWriting] = useState<string | null>(null);
+  const threadComments = useThreadComments(commentsFor);
+  const { save: saveComment, remove: removeComment } =
+    useReviewComments.getState();
+  const path = diff?.path;
+  const comments = useMemo(
+    () =>
+      new Map(
+        threadComments
+          .filter((comment) => comment.path === path)
+          .map((comment) => [placeKey(comment), comment]),
+      ),
+    [threadComments, path],
+  );
 
   const lines = useMemo(
     () =>
@@ -282,6 +330,49 @@ const DiffContent = ({
     onHunk(hunk.id, action)
       .catch((error: unknown) => toast.error(errorText(error)))
       .finally(() => setBusy(null));
+  };
+
+  /** The comment on a line, or the box to write it. */
+  const renderComment = (line: DiffLine) => {
+    if (!commentsFor || !diff) return null;
+    const place = placeOf(line);
+    const key = placeKey(place);
+    const found = comments.get(key);
+    // The file changed since: this is no longer the line it was left on.
+    const comment: ReviewComment | undefined =
+      found?.code === line.text ? found : undefined;
+    if (writing !== key && !comment) return null;
+    return (
+      <div role="row" className="bg-background border-y font-sans">
+        <div role="cell" aria-colspan={DIFF_COLUMNS}>
+          {writing === key ? (
+            <CommentEditor
+              initial={comment?.text}
+              line={place.line}
+              onCancel={() => setWriting(null)}
+              onSave={(text) => {
+                saveComment(commentsFor, {
+                  id: comment?.id,
+                  path: diff.path,
+                  ...place,
+                  code: line.text,
+                  text,
+                });
+                setWriting(null);
+              }}
+            />
+          ) : (
+            comment && (
+              <CommentNote
+                comment={comment}
+                onEdit={() => setWriting(key)}
+                onRemove={() => removeComment(commentsFor, comment.id)}
+              />
+            )
+          )}
+        </div>
+      </div>
+    );
   };
 
   if (diff === undefined) {
@@ -377,12 +468,29 @@ const DiffContent = ({
                     <div
                       role="row"
                       className={cn(
-                        "flex min-w-max",
+                        "group/line relative flex min-w-max",
                         undoneRows.has(row.line)
                           ? "text-muted-foreground bg-muted/40"
                           : LINE_STYLES[row.line.type],
                       )}
                     >
+                      {commentsFor && (
+                        // One per line, so not a tab stop: with the keyboard,
+                        // "Comment" under each change does the same.
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={`Comment on line ${placeOf(row.line).line}`}
+                          onClick={() =>
+                            setWriting(placeKey(placeOf(row.line)))
+                          }
+                          className="absolute inset-y-0 left-0 z-[1] flex w-20 items-center pl-0.5"
+                        >
+                          <span className="bg-primary text-primary-foreground flex size-4 items-center justify-center rounded-[4px] opacity-0 group-hover/line:opacity-100">
+                            <PlusIcon aria-hidden className="size-3" />
+                          </span>
+                        </button>
+                      )}
                       <span
                         role="cell"
                         className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
@@ -414,6 +522,7 @@ const DiffContent = ({
                         {row.line.text || " "}
                       </span>
                     </div>
+                    {renderComment(row.line)}
                     {endHunk && (
                       <HunkActions
                         hunk={endHunk}
@@ -421,6 +530,11 @@ const DiffContent = ({
                         busy={busy?.index === endHunk.id ? busy.action : null}
                         disabled={diff.running || busy !== null}
                         onAction={(action) => act(endHunk, action)}
+                        onComment={
+                          commentsFor
+                            ? () => setWriting(placeKey(placeOf(row.line)))
+                            : undefined
+                        }
                       />
                     )}
                   </Fragment>
