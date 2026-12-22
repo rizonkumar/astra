@@ -1,8 +1,14 @@
 "use client";
 
-import { Compartment, EditorState, Transaction } from "@codemirror/state";
+import {
+  Compartment,
+  EditorState,
+  Transaction,
+  type Extension,
+} from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 
 import { intelligence } from "@/features/intellisense/extensions/intelligence";
@@ -35,6 +41,7 @@ import {
 import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { themeExtensions } from "../extensions/theme";
+import { loadVim } from "../extensions/vim";
 import { getPendingContent } from "../lib/autosave";
 import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
@@ -105,6 +112,8 @@ const selectPreferences = ({
   minimapSize,
   lineNumbers,
   codeIntelligence,
+  formatOnSave,
+  vimMode,
   autocompleteDelay,
   aiFeatures,
 }: EditorPreferences): EditorPreferences => ({
@@ -117,6 +126,8 @@ const selectPreferences = ({
   minimapSize,
   lineNumbers,
   codeIntelligence,
+  formatOnSave,
+  vimMode,
   autocompleteDelay,
   aiFeatures,
 });
@@ -163,7 +174,7 @@ export const CodeEditor = ({
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
-  const { autocompleteDelay, aiFeatures } = preferences;
+  const { autocompleteDelay, aiFeatures, vimMode } = preferences;
   const intelEnabled = intelligenceAllowed && preferences.codeIntelligence;
   /** The file's text with its own line endings (the editor's is LF). */
   const rawRef = useRef("");
@@ -174,6 +185,7 @@ export const CodeEditor = ({
     ai: new Compartment(),
     intel: new Compartment(),
     preferences: new Compartment(),
+    vim: new Compartment(),
   });
 
   useEffect(() => {
@@ -189,6 +201,7 @@ export const CodeEditor = ({
       ai,
       intel,
       preferences: preferencesCompartment,
+      vim,
     } = compartments.current;
 
     const reportCursor = (view: EditorView, state: EditorState) => {
@@ -215,6 +228,8 @@ export const CodeEditor = ({
       state: EditorState.create({
         doc,
         extensions: [
+          // First, so Vim sees a key before the other keymaps do.
+          vim.of([]),
           themeExtensions(),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
@@ -326,6 +341,23 @@ export const CodeEditor = ({
       ),
     });
   }, [preferences]);
+
+  useEffect(() => {
+    const { vim } = compartments.current;
+    const apply = (extension: Extension) =>
+      viewRef.current?.dispatch({ effects: vim.reconfigure(extension) });
+    if (!vimMode) return apply([]);
+    let current = true;
+    loadVim().then(
+      (extension) => {
+        if (current) apply(extension);
+      },
+      () => toast.error("Couldn't load Vim mode", { id: "vim" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [vimMode]);
 
   useEffect(() => {
     reviewBeforeRef.current = reviewSource?.before;

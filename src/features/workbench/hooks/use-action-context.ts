@@ -1,28 +1,47 @@
+import { useConvex } from "convex/react";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-rules";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 
+import { formatDocument } from "@/features/editor/lib/format-document";
+import { registerWorkbenchSave } from "@/features/editor/lib/save-bridge";
+import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { ActionContext } from "../actions";
+import { saveNow, type ActionContext } from "../actions";
 
 export const useActionContext = (
   projectId: Id<"projects">,
   isDesktop: boolean,
 ) => {
   const router = useRouter();
+  const convex = useConvex();
   const { flushAll } = useFileSaver();
   const createRulesFile = useCreateRulesFile(projectId);
 
-  return useMemo<ActionContext>(
+  const context = useMemo<ActionContext>(
     () => ({
       projectId,
       isDesktop,
       navigate: router.push,
-      saveAll: flushAll,
+      saveAll: async () => {
+        if (useEditorPreferences.getState().formatOnSave) {
+          await formatDocument(convex, { quiet: true });
+        }
+        await flushAll();
+      },
+      format: () => formatDocument(convex),
       createRulesFile,
     }),
-    [projectId, isDesktop, router, flushAll, createRulesFile],
+    [projectId, isDesktop, router, convex, flushAll, createRulesFile],
   );
+
+  useEffect(
+    () => registerWorkbenchSave(() => saveNow(context.saveAll)),
+    [context],
+  );
+
+  return context;
 };

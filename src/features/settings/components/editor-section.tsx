@@ -19,9 +19,17 @@ import {
 
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
-type Toggle = "wordWrap" | "lineNumbers" | "codeIntelligence";
+type Toggle =
+  "wordWrap" | "lineNumbers" | "codeIntelligence" | "formatOnSave" | "vimMode";
 
-const TOGGLES: { key: Toggle; label: string; description: string }[] = [
+interface ToggleRow {
+  key: Toggle;
+  label: string;
+  description: string;
+  keywords?: string;
+}
+
+const DISPLAY: ToggleRow[] = [
   {
     key: "wordWrap",
     label: "Word wrap",
@@ -32,10 +40,26 @@ const TOGGLES: { key: Toggle; label: string; description: string }[] = [
     label: "Line numbers",
     description: "Show numbers in the gutter.",
   },
+];
+
+const CODING: ToggleRow[] = [
   {
     key: "codeIntelligence",
     label: "Code intelligence",
     description: "Errors, completions and types for TypeScript and JavaScript.",
+  },
+  {
+    key: "formatOnSave",
+    label: "Format on save",
+    description:
+      "⌘S formats the open file with Prettier and your project's config. Autosave doesn't.",
+    keywords: "prettier format document indent",
+  },
+  {
+    key: "vimMode",
+    label: "Vim mode",
+    description: "Vim keys in the editor. :w saves, like ⌘S.",
+    keywords: "vi vim keybindings modal normal insert",
   },
 ];
 
@@ -53,6 +77,8 @@ export const EditorSection = () => {
         minimapSize,
         lineNumbers,
         codeIntelligence,
+        formatOnSave,
+        vimMode,
         autocompleteDelay,
       }) => ({
         fontSize,
@@ -64,6 +90,8 @@ export const EditorSection = () => {
         minimapSize,
         lineNumbers,
         codeIntelligence,
+        formatOnSave,
+        vimMode,
         autocompleteDelay,
       }),
     ),
@@ -151,11 +179,31 @@ export const EditorSection = () => {
       </SettingsGroup>
 
       <SettingsGroup title="Display">
-        {TOGGLES.map(({ key, label, description }) => (
+        {DISPLAY.map(({ key, label, description, keywords }) => (
           <SettingsRow
             key={key}
             label={label}
             description={description}
+            keywords={keywords}
+            htmlFor={`settings-editor-${key}`}
+            inline
+          >
+            <Switch
+              id={`settings-editor-${key}`}
+              checked={prefs[key]}
+              onCheckedChange={() => togglePreference(key)}
+            />
+          </SettingsRow>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup title="Coding">
+        {CODING.map(({ key, label, description, keywords }) => (
+          <SettingsRow
+            key={key}
+            label={label}
+            description={description}
+            keywords={keywords}
             htmlFor={`settings-editor-${key}`}
             inline
           >
