@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MergeEditor } from "@/features/merge/components/merge-editor";
 import { diffLines, splitLines } from "@/lib/diff";
 import { cn } from "@/lib/utils";
 
@@ -83,29 +84,62 @@ const Side = ({
   );
 };
 
+/** The versions a merged text was made from, to refuse it once they change. */
+export interface MergedFile {
+  path: string;
+  content: string;
+  main: string;
+  branch: string;
+}
+
 /**
- * Main's and the branch's version of a conflicting file side by side, lines
- * each changed since the branch started marked; take either one.
+ * Main's and the branch's version of a conflicting file, to merge line by
+ * line or to take either one whole. A file one side deleted can't be merged,
+ * so there it only shows both.
  */
 export const ConflictDialog = ({
   branchId,
   path,
   onOpenChange,
   onTake,
+  onSaveMerged,
+  readOnly,
   busy,
 }: {
   branchId: Id<"branches">;
   path: string | null;
   onOpenChange: (open: boolean) => void;
   onTake: (path: string, take: "branch" | "main") => void;
+  onSaveMerged: (file: MergedFile) => void;
+  readOnly: boolean;
   busy: boolean;
 }) => {
   const sides = useQuery(
     api.branches.conflictFile,
     path ? { branchId, path } : "skip",
   );
+  const takeButtons = path && !readOnly && (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={busy}
+        onClick={() => onTake(path, "main")}
+      >
+        Take main
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={busy || sides?.mainIsFolder}
+        onClick={() => onTake(path, "branch")}
+      >
+        Take branch
+      </Button>
+    </>
+  );
 
-  let body: ReactNode = null;
+  let body: ReactNode;
   if (sides === undefined) {
     body = (
       <div className="flex flex-1 gap-3" aria-hidden>
@@ -113,37 +147,66 @@ export const ConflictDialog = ({
         <Skeleton className="h-full flex-1 max-sm:hidden" />
       </div>
     );
-  } else if (sides === null) {
+  } else if (sides === null || !sides.conflict) {
     body = (
       <p className="text-muted-foreground text-[13px]">
-        This file no longer differs from main.
+        This file no longer conflicts with main.
       </p>
+    );
+  } else if (
+    sides.main !== undefined &&
+    sides.branch !== undefined &&
+    !sides.truncated
+  ) {
+    const { main, branch } = sides;
+    body = (
+      <MergeEditor
+        key={sides.path}
+        base={sides.base}
+        theirs={main}
+        mine={branch}
+        names={{ theirs: "main", mine: "branch" }}
+        readOnly={readOnly}
+        busy={busy}
+        onSave={(content) =>
+          onSaveMerged({ path: sides.path, content, main, branch })
+        }
+      >
+        {takeButtons}
+      </MergeEditor>
     );
   } else {
     body = (
-      <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row">
-        <Side
-          label="Main"
-          text={sides.mainIsFolder ? undefined : sides.main}
-          base={sides.base}
-          missing={
-            sides.mainIsFolder
-              ? "Main has a folder at this path now."
-              : "Main deleted or renamed this file."
-          }
-        />
-        <Side
-          label="Branch"
-          text={sides.branch}
-          base={sides.base}
-          missing="The branch deletes this file."
-        />
-      </div>
+      <>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row">
+          <Side
+            label="Main"
+            text={sides.mainIsFolder ? undefined : sides.main}
+            base={sides.base}
+            missing={
+              sides.mainIsFolder
+                ? "Main has a folder at this path now."
+                : "Main has no text here: it deleted, renamed or replaced this file."
+            }
+          />
+          <Side
+            label="Branch"
+            text={sides.branch}
+            base={sides.base}
+            missing="The branch deletes this file."
+          />
+        </div>
+        {takeButtons && <DialogFooter>{takeButtons}</DialogFooter>}
+      </>
     );
   }
   return (
     <Dialog open={path !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(44rem,90dvh)] flex-col gap-3 sm:max-w-5xl">
+      <DialogContent
+        className="flex h-[min(44rem,90dvh)] flex-col gap-3 sm:max-w-5xl"
+        // A stray click next to the dialog shouldn't lose a half-done merge.
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="truncate pr-8 font-mono text-[13px]">
             {path}
@@ -154,23 +217,6 @@ export const ConflictDialog = ({
           </DialogDescription>
         </DialogHeader>
         {body}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!path || busy}
-            onClick={() => path && onTake(path, "main")}
-          >
-            Take main
-          </Button>
-          <Button
-            type="button"
-            disabled={!path || busy || sides?.mainIsFolder}
-            onClick={() => path && onTake(path, "branch")}
-          >
-            Take branch
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

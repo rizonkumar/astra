@@ -29,18 +29,59 @@ const sideOf = (
   return result;
 };
 
+/** Part of a file compared on both sides: the same on both, or changed. */
+export type MergeRegion =
+  | { kind: "same"; lines: string[] }
+  | {
+      kind: "change";
+      /** Who changed it; "both" is a conflict. */
+      by: "mine" | "theirs" | "both";
+      /** What was there before, or null when that isn't known. */
+      base: string[] | null;
+      mine: string[];
+      theirs: string[];
+    };
+
+const sameLines = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((line, index) => line === b[index]);
+
 /**
- * `mine` with the changes `theirs` made to `base` since. Where both changed
- * the same lines mine stay; where both only added lines, both are kept.
+ * Two versions of a file cut into the parts that agree and those that don't.
+ * Without the text both started from, every difference is a conflict.
  */
-export const mergeTexts = (base: string, mine: string, theirs: string) => {
-  if (theirs === base || theirs === mine) return mine;
-  if (mine === base) return theirs;
+export const mergeRegions = (
+  base: string | undefined,
+  mine: string,
+  theirs: string,
+): MergeRegion[] => {
+  const regions: MergeRegion[] = [];
+  const same = (more: string[]) => {
+    const last = regions.at(-1);
+    if (last?.kind === "same") last.lines.push(...more);
+    else if (more.length > 0) regions.push({ kind: "same", lines: [...more] });
+  };
+
+  if (base === undefined) {
+    const theirLines = lines(theirs);
+    let at = 0;
+    for (const hunk of hunksOf(theirLines, lines(mine))) {
+      same(theirLines.slice(at, hunk.oldStart));
+      regions.push({
+        kind: "change",
+        by: "both",
+        base: null,
+        mine: hunk.newLines,
+        theirs: hunk.oldLines,
+      });
+      at = endOf(hunk);
+    }
+    same(theirLines.slice(at));
+    return regions;
+  }
 
   const baseLines = lines(base);
   const left = hunksOf(baseLines, lines(mine));
   const right = hunksOf(baseLines, lines(theirs));
-  const result: string[] = [];
   let at = 0;
 
   while (left.length > 0 || right.length > 0) {
@@ -65,16 +106,45 @@ export const mergeTexts = (base: string, mine: string, theirs: string) => {
 
     const ours = sideOf(baseLines, from, to, group.left);
     const others = sideOf(baseLines, from, to, group.right);
-    result.push(...baseLines.slice(at, from));
-    if (group.left.length === 0) result.push(...others);
-    else if (group.right.length === 0) result.push(...ours);
-    else if (to === from && ours.join("\n") !== others.join("\n")) {
-      result.push(...others, ...ours);
-    } else result.push(...ours);
+    same(baseLines.slice(at, from));
+    if (sameLines(ours, others)) same(ours);
+    else {
+      regions.push({
+        kind: "change",
+        by:
+          group.left.length === 0
+            ? "theirs"
+            : group.right.length === 0
+              ? "mine"
+              : "both",
+        base: baseLines.slice(from, to),
+        mine: ours,
+        theirs: others,
+      });
+    }
     at = to;
   }
-  result.push(...baseLines.slice(at));
-  return result.join("\n");
+  same(baseLines.slice(at));
+  return regions;
+};
+
+/**
+ * `mine` with the changes `theirs` made to `base` since. Where both changed
+ * the same lines mine stay; where both only added lines, both are kept.
+ */
+export const mergeTexts = (base: string, mine: string, theirs: string) => {
+  if (theirs === base || theirs === mine) return mine;
+  if (mine === base) return theirs;
+  return mergeRegions(base, mine, theirs)
+    .flatMap((region) => {
+      if (region.kind === "same") return region.lines;
+      if (region.by === "theirs") return region.theirs;
+      if (region.by === "both" && region.base?.length === 0) {
+        return [...region.theirs, ...region.mine];
+      }
+      return region.mine;
+    })
+    .join("\n");
 };
 
 export interface TextChange {

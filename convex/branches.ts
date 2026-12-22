@@ -334,14 +334,18 @@ export const conflictFile = query({
     const row = await getEntry(ctx, branch._id, normalizePath(args.path));
     if (!row) return null;
     const conflict = await conflictOf(ctx, row);
+    const base = capped(row.baseExisted ? (row.baseContent ?? "") : undefined);
+    const main = capped(conflict?.main ?? undefined);
+    const mine = capped(row.kind === "file" ? (row.content ?? "") : undefined);
     return {
       path: row.path,
       conflict: conflict !== null,
       mainIsFolder: conflict?.folder ?? false,
-      base: capped(row.baseExisted ? (row.baseContent ?? "") : undefined).text,
-      main: capped(conflict?.main ?? undefined).text,
-      branch: capped(row.kind === "file" ? (row.content ?? "") : undefined)
-        .text,
+      base: base.text,
+      main: main.text,
+      branch: mine.text,
+      /** Some text was left out, so the sides can't be merged from here. */
+      truncated: base.truncated || main.truncated || mine.truncated,
     };
   },
 });
@@ -486,6 +490,40 @@ export const resolve = mutation({
     const branch = await requireOpen(ctx, args.branchId);
     await assertIdle(ctx, branch);
     await resolveConflict(ctx, branch, normalizePath(args.path), args.take);
+  },
+});
+
+/**
+ * Settles one conflict with a text put together from both versions. Refused
+ * when either side changed since, so nobody's newer text is dropped.
+ */
+export const resolveMerged = mutation({
+  args: {
+    branchId: v.id("branches"),
+    path: v.string(),
+    content: v.string(),
+    /** The versions the text was made from. */
+    main: v.string(),
+    branch: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const branch = await requireOpen(ctx, args.branchId);
+    await assertIdle(ctx, branch);
+    const path = normalizePath(args.path);
+    const row = await getEntry(ctx, branch._id, path);
+    const conflict = row && (await conflictOf(ctx, row));
+    if (
+      !conflict ||
+      conflict.main !== args.main ||
+      row.kind !== "file" ||
+      (row.content ?? "") !== args.branch
+    ) {
+      throw new ConvexError(
+        "This file changed while you were merging it. Check it again, then save.",
+      );
+    }
+    await resolveConflict(ctx, branch, path, "branch");
+    await writeBranchFile(ctx, branch, path, args.content, { agent: false });
   },
 });
 

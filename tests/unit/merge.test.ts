@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeTexts, textChanges } from "@/lib/merge";
+import { mergeRegions, mergeTexts, textChanges } from "@/lib/merge";
 
 const BASE = "one\ntwo\nthree\nfour\nfive";
 
@@ -78,5 +78,64 @@ describe("textChanges", () => {
     expect(
       textChanges("one\ntwo words\nend", "one\ntwo big words\nend"),
     ).toEqual([{ from: 8, to: 8, insert: "big " }]);
+  });
+});
+
+describe("mergeRegions", () => {
+  it("tells one side's changes from conflicts", () => {
+    expect(
+      mergeRegions(
+        BASE,
+        BASE.replace("two", "mine").replace("five", "5"),
+        BASE.replace("two", "theirs").replace("four", "4"),
+      ),
+    ).toEqual([
+      { kind: "same", lines: ["one"] },
+      {
+        kind: "change",
+        by: "both",
+        base: ["two"],
+        mine: ["mine"],
+        theirs: ["theirs"],
+      },
+      { kind: "same", lines: ["three"] },
+      {
+        kind: "change",
+        by: "theirs",
+        base: ["four"],
+        mine: ["four"],
+        theirs: ["4"],
+      },
+      {
+        kind: "change",
+        by: "mine",
+        base: ["five"],
+        mine: ["5"],
+        theirs: ["five"],
+      },
+    ]);
+  });
+
+  it("doesn't ask about a change both sides made", () => {
+    const both = BASE.replace("two", "2");
+    expect(mergeRegions(BASE, both, `${both}\nsix`)).toEqual([
+      { kind: "same", lines: ["one", "2", "three", "four", "five"] },
+      { kind: "change", by: "theirs", base: [], mine: [], theirs: ["six"] },
+    ]);
+  });
+
+  it("makes every difference a conflict without a base", () => {
+    expect(mergeRegions(undefined, "a\nmine\nc", "a\ntheirs\nc\nd")).toEqual([
+      { kind: "same", lines: ["a"] },
+      {
+        kind: "change",
+        by: "both",
+        base: null,
+        mine: ["mine"],
+        theirs: ["theirs"],
+      },
+      { kind: "same", lines: ["c"] },
+      { kind: "change", by: "both", base: null, mine: [], theirs: ["d"] },
+    ]);
   });
 });

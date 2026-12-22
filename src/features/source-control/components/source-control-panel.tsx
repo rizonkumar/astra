@@ -44,6 +44,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -52,7 +53,7 @@ import { useGitStatus, type ConnectedGitStatus } from "../hooks/use-git-status";
 import { errorMessage, postGit } from "../lib/client";
 import type { CommitSummary, GitChange } from "../lib/types";
 import { BranchPicker } from "./branch-picker";
-import { ChangeDiffDialog } from "./change-diff-dialog";
+import { ChangeDiffDialog, type MergedChange } from "./change-diff-dialog";
 import { ChangesSection } from "./changes-list";
 import { CommitBox } from "./commit-box";
 import { CommitHistory } from "./commit-history";
@@ -199,6 +200,7 @@ const ConnectedPanel = ({
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const keepMine = useMutation(api.git.keepMine);
+  const resolveMerged = useMutation(api.git.resolveMerged);
   const disconnect = useMutation(api.git.disconnect);
 
   const history = useGitRequest<{
@@ -303,6 +305,19 @@ const ConnectedPanel = ({
     void keepMine({ projectId, path: change.path }).catch((error: unknown) =>
       toast.error(errorMessage(error)),
     );
+  };
+
+  const saveMerged = (file: MergedChange) => {
+    void resolveMerged({ projectId, ...file })
+      .then(() => {
+        setViewing(null);
+        toast.success(`Merged ${file.path}`);
+      })
+      .catch((error: unknown) =>
+        toast.error(
+          getMutationErrorMessage(error, "Couldn't save the merged file."),
+        ),
+      );
   };
 
   return (
@@ -471,6 +486,7 @@ const ConnectedPanel = ({
             : setDiscarding([change.path])
         }
         onKeepMine={resolveKeepMine}
+        onSaveMerged={saveMerged}
       />
 
       <AlertDialog

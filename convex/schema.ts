@@ -740,6 +740,8 @@ export default defineSchema({
     fileUpdatedAt: v.number(),
     /** The file synced at this path; another file there means "maybe changed". */
     fileId: v.optional(v.id("files")),
+    /** For a conflict: the blob both sides changed, to merge them from. */
+    mergeBaseSha: v.optional(v.string()),
   })
     .index("by_project", ["projectId"])
     .index("by_project_path", ["projectId", "path"]),
