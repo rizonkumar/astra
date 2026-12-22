@@ -8,6 +8,7 @@ import {
 } from "@/features/conversations/constants";
 import { requireConversation } from "@/features/conversations/server/agent-runs";
 import { requireBudget } from "@/features/usage/server/budget";
+import { resolveModel } from "@/lib/ai";
 import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
@@ -82,6 +83,8 @@ export const POST = handleRoute("messages", async (request: Request) => {
 
   await requireConversation(userId, conversationId);
   await requireBudget(userId, body.modelRef);
+  // Fails here, before anything is saved, when there is no key for the model.
+  await resolveModel({ userId, purpose: "chat", modelRef: body.modelRef });
 
   const { assistantMessageId, projectId, cancelledRuns, runId } =
     await convex.mutation(api.system.startExchange, {

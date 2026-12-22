@@ -52,6 +52,8 @@ http.createServer((request, response) => {
 test("the Checks tab says how to start", async ({ page, backend }) => {
   const projectId = await backend.seedProject("static", "checks");
   await page.goto(`/projects/${projectId}`);
+  // Shortcuts work once the workspace shows.
+  await expect(page.getByRole("tree")).toBeVisible();
   await page.keyboard.press("Control+j");
   await page.getByRole("tab", { name: "Checks" }).click();
   await expect(

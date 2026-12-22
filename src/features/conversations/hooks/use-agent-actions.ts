@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 
+import { ensureModel } from "@/features/onboarding/store/use-connect-model";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, MessageAttachment, MessageContext } from "../types";
 
@@ -18,6 +20,10 @@ const postJson = async <T>(url: string, body: unknown): Promise<T> => {
   return data as T;
 };
 
+/** `postJson` for what starts a run: asks for a key first when there is none. */
+const postRun = async <T>(url: string, body: { modelRef?: string }) =>
+  postJson<T>(url, { ...body, modelRef: await ensureModel(body.modelRef) });
+
 /** Client calls to the agent's API routes. Each throws a user-facing error. */
 export const useAgentActions = () => {
   const sendMessage = useCallback(
@@ -30,7 +36,7 @@ export const useAgentActions = () => {
       attachments?: MessageAttachment[];
       /** A Plan-mode reply whose plan this Agent run builds. */
       buildsPlan?: Id<"messages">;
-    }) => postJson<{ messageId: Id<"messages"> }>("/api/messages", input),
+    }) => postRun<{ messageId: Id<"messages"> }>("/api/messages", input),
     [],
   );
 
@@ -39,7 +45,7 @@ export const useAgentActions = () => {
       messageId: Id<"messages">;
       modelRef?: string;
       mode?: AgentMode;
-    }) => postJson<{ messageId: Id<"messages"> }>("/api/messages/retry", input),
+    }) => postRun<{ messageId: Id<"messages"> }>("/api/messages/retry", input),
     [],
   );
 

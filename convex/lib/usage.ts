@@ -7,6 +7,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { findSettings } from "./userSettings";
+import { reachMilestone } from "./milestones";
 
 export const UNKNOWN_MODEL = "unknown";
 
@@ -36,6 +37,7 @@ export interface RunUsage {
 
 /** Adds one finished run to the rollups. */
 export const recordRunUsage = async (ctx: MutationCtx, run: RunUsage) => {
+  await reachMilestone(ctx, run.ownerId, "replyAt");
   const day = utcDay(run.at);
   const modelId = run.modelId || UNKNOWN_MODEL;
   // Local runs are free even when an older run stored no cost.

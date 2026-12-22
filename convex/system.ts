@@ -83,6 +83,7 @@ import {
   tokenUsage,
   toolActivity,
 } from "./schema";
+import { reachMilestone } from "./lib/milestones";
 
 const internalKey = v.string();
 
@@ -174,6 +175,7 @@ export const createProjectForServer = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     await assertProjectRoom(ctx, args.ownerId);
+    await reachMilestone(ctx, args.ownerId, "projectAt");
 
     const now = Date.now();
     const projectId = await ctx.db.insert("projects", {

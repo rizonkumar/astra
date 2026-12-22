@@ -7,13 +7,17 @@ import {
   type LegalSection,
 } from "@/features/legal/components/legal-page";
 import { getOperator, type Operator } from "@/features/legal/lib/operator";
+import { socialMetadata } from "@/lib/social-metadata";
 import { PRIVACY_HREF } from "@/lib/routes";
 
 import { TRASH_DAYS } from "../../../convex/lib/trashLimits";
 
+const DESCRIPTION = "What Flint keeps about you, why, and who else gets it.";
+
 export const metadata: Metadata = {
   title: "Privacy policy",
-  description: "What Flint keeps about you, why, and who else gets it.",
+  description: DESCRIPTION,
+  ...socialMetadata("Privacy policy", DESCRIPTION),
   alternates: { canonical: PRIVACY_HREF },
 };
 
@@ -65,6 +69,15 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         <li>
           <strong>Usage:</strong> how many tokens each run used and what it cost
           by our estimate, to show it to you and to apply your budget.
+        </li>
+        <li>
+          <strong>Your first steps:</strong> when you first opened Flint, added
+          a key, made a project and got a reply. Only the times, to see where
+          people get stuck.
+        </li>
+        <li>
+          <strong>Feedback you send:</strong> your message and, unless you
+          untick them, the page and browser you were using.
         </li>
         <li>
           <strong>Technical data:</strong> when something breaks we may record

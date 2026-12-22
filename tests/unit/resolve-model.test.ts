@@ -99,18 +99,38 @@ describe("resolveDefaultModelRefs", () => {
     });
   });
 
-  it("keeps the cloud defaults when the user saved a key", async () => {
-    const settings = settingsWith({
+  const withKey = (provider: "google" | "openai") =>
+    settingsWith({
       providerKeys: [
-        { provider: "openai", encryptedKey: "x", hint: "1234", updatedAt: 0 },
+        { provider, encryptedKey: "x", hint: "1234", updatedAt: 0 },
       ],
     });
-    expect(await resolveDefaultModelRefs(settings, local)).toEqual(BUILT_IN);
+
+  it("keeps the cloud defaults when the user saved a key for them", async () => {
+    expect(await resolveDefaultModelRefs(withKey("google"), local)).toEqual(
+      BUILT_IN,
+    );
   });
 
-  it("keeps the cloud defaults when the server has a key", async () => {
+  it("uses the provider the user has a key for", async () => {
+    expect(await resolveDefaultModelRefs(withKey("openai"), local)).toEqual({
+      chat: "openai:gpt-5.5",
+      completion: "openai:gpt-5.4-mini",
+    });
+    // The server's choice is no use to someone without a key for it.
+    vi.stubEnv("FLINT_DEFAULT_CHAT_MODEL", "anthropic:claude-opus-5-5");
+    expect((await resolveDefaultModelRefs(withKey("openai"), local)).chat).toBe(
+      "openai:gpt-5.5",
+    );
+  });
+
+  it("uses the provider the server has a key for", async () => {
     vi.stubEnv("GROQ_API_KEY", "gsk_test");
-    expect(await resolveDefaultModelRefs(null, local)).toEqual(BUILT_IN);
+    // Groq's one model does both.
+    expect(await resolveDefaultModelRefs(null, local)).toEqual({
+      chat: "groq:openai/gpt-oss-120b",
+      completion: "groq:openai/gpt-oss-120b",
+    });
   });
 
   it("keeps the cloud defaults when Ollama is not running", async () => {

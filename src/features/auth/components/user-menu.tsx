@@ -1,7 +1,13 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { ChartColumnIcon, CompassIcon, MoonIcon, SunIcon } from "lucide-react";
+import {
+  ChartColumnIcon,
+  CompassIcon,
+  MessageSquareIcon,
+  MoonIcon,
+  SunIcon,
+} from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -15,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { openFeedback } from "@/features/feedback/store/use-feedback-dialog";
 import { useReopenGettingStarted } from "@/features/onboarding/components/getting-started";
 import { toggleColorScheme } from "@/features/settings/store/use-appearance";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
@@ -90,6 +97,10 @@ const LocalUserMenu = () => {
           <ChartColumnIcon />
           Usage and cost
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openFeedback}>
+          <MessageSquareIcon />
+          Send feedback
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -110,6 +121,11 @@ const ClerkUserMenu = () => {
           label="Usage and cost"
           labelIcon={<ChartColumnIcon className="size-4" />}
           onClick={() => openSettings("usage")}
+        />
+        <UserButton.Action
+          label="Send feedback"
+          labelIcon={<MessageSquareIcon className="size-4" />}
+          onClick={openFeedback}
         />
       </UserButton.MenuItems>
     </UserButton>

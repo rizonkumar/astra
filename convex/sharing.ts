@@ -27,6 +27,7 @@ import { findChild } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 import { ensureFolder } from "./lib/paths";
 import { generateToken, isToken } from "./lib/tokens";
+import { reachMilestone } from "./lib/milestones";
 
 /** The public view lists at most this many entries of a project. */
 const MAX_LISTED_ENTRIES = 2000;
@@ -271,6 +272,7 @@ export const cloneShared = mutation({
     const source = await findSharedProject(ctx, args.token);
     if (!source) throw new ConvexError("This share link is no longer active");
     await assertProjectRoom(ctx, identity.subject);
+    await reachMilestone(ctx, identity.subject, "projectAt");
     // Asked for the whole copy now: it can't stop halfway for lack of room.
     const size = await getSize(ctx, source._id);
     await assertStorageRoom(ctx, identity.subject, size?.bytes);

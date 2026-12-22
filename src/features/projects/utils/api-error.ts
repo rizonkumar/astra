@@ -1,5 +1,7 @@
 import { isHTTPError } from "ky";
 
+import { NoModelError } from "@/features/onboarding/store/use-connect-model";
+
 /** Pulls the `{ error }` message our route handlers return, with a fallback. */
 export const getApiErrorMessage = (error: unknown, fallback: string) => {
   if (
@@ -11,5 +13,6 @@ export const getApiErrorMessage = (error: unknown, fallback: string) => {
   ) {
     return error.data.error;
   }
+  if (error instanceof NoModelError) return error.message;
   return fallback;
 };

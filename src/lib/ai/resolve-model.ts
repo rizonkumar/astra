@@ -61,14 +61,22 @@ const getUserKey = (settings: ServerAiSettings, provider: ProviderId) => {
   }
 };
 
-/** True when the user, or a server that shares its keys, has one for any cloud provider. */
-const hasCloudKey = (settings: ServerAiSettings) =>
-  PROVIDER_IDS.some(
+/** The cloud providers the user, or a server that shares its keys, has a key for. */
+const providersWithKey = (settings: ServerAiSettings) =>
+  PROVIDER_IDS.filter(
     (id) =>
       id !== "ollama" &&
       (settings?.providerKeys.some((key) => key.provider === id) ||
         getEnvKey(id) !== undefined),
   );
+
+/** The first model of `provider` that suits the purpose. */
+const firstModelRef = (provider: ProviderId, purpose: ModelPurpose) => {
+  const { models } = PROVIDER_CATALOG[provider];
+  const tier = purpose === "chat" ? "smart" : "fast";
+  const model = models.find((entry) => entry.tier === tier) ?? models[0];
+  return formatModelRef(provider, model.id);
+};
 
 const OLLAMA_STATUS_TTL_MS = 30_000;
 const OLLAMA_STATUS_MAX_ENTRIES = 100;
@@ -104,14 +112,24 @@ const discoverOllamaCached = (baseUrl: string | null | undefined) => {
  * Default model per purpose for this user. With no cloud key anywhere and
  * Ollama running, that is the best installed local model (see
  * `pickOllamaDefaults`) instead of a Gemini model nobody can call. A
- * deployment's FLINT_DEFAULT_*_MODEL always wins.
+ * deployment's FLINT_DEFAULT_*_MODEL wins over that. A default whose provider
+ * has no key gives way to a model of a provider that has one.
  */
 export const resolveDefaultModelRefs = async (
   settings: ServerAiSettings,
   ollama?: OllamaStatus,
 ): Promise<Record<ModelPurpose, string>> => {
   const defaults = getDefaultModelRefs();
-  if (hasCloudKey(settings)) return defaults;
+  const keyed = providersWithKey(settings);
+  if (keyed.length > 0) {
+    const usable = (purpose: ModelPurpose) => {
+      const provider = parseModelRef(defaults[purpose])?.provider;
+      return provider === "ollama" || (provider && keyed.includes(provider))
+        ? defaults[purpose]
+        : firstModelRef(keyed[0], purpose);
+    };
+    return { chat: usable("chat"), completion: usable("completion") };
+  }
   const status =
     ollama ?? (await discoverOllamaCached(settings?.ollamaBaseUrl));
   if (status.status !== "running") return defaults;

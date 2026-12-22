@@ -8,11 +8,15 @@ import {
 } from "@/features/legal/components/legal-page";
 import { getOperator, type Operator } from "@/features/legal/lib/operator";
 import { LICENSE_URL } from "@/features/marketing/lib/content";
+import { socialMetadata } from "@/lib/social-metadata";
 import { TERMS_HREF } from "@/lib/routes";
+
+const DESCRIPTION = "The rules for using Flint, in plain words.";
 
 export const metadata: Metadata = {
   title: "Terms of service",
-  description: "The rules for using Flint, in plain words.",
+  description: DESCRIPTION,
+  ...socialMetadata("Terms of service", DESCRIPTION),
   alternates: { canonical: TERMS_HREF },
 };
 

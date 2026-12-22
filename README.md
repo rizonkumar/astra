@@ -90,7 +90,7 @@ Pick separate models for the agent and for autocomplete. Keys you add are encryp
 | OpenRouter | `OPENROUTER_API_KEY`           | Any model on OpenRouter.                         |
 | Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
-Everyone brings their own keys, added in **Settings → Models & keys** (<kbd>⌘,</kbd>). Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
+Everyone brings their own keys. Flint asks for one the first time it needs it, and **Settings → Providers** (<kbd>⌘,</kbd>) has them all. Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
 
 ### Ollama
 
@@ -161,7 +161,7 @@ npm run dev:local                                    # local Convex backend + Ne
 
 Open http://localhost:3000 (the Inngest dashboard is on http://localhost:8288). `dev:local` runs the Inngest dev server from the `inngest-cli` devDependency, whose binary is fetched by an install script; `package.json` allows it under `allowScripts`. If `node_modules/.bin/inngest` is missing, run `npm install-scripts approve inngest-cli && npm rebuild inngest-cli`.
 
-For models, add a key in **Settings → Models & keys** or run [Ollama](#ollama). With no cloud key, Flint picks the largest installed Ollama model that can call tools and fits in memory as the default (pull one first, e.g. `ollama pull qwen2.5-coder`).
+For models, add a key in **Settings → Providers** or run [Ollama](#ollama). With no cloud key, Flint picks the largest installed Ollama model that can call tools and fits in memory as the default (pull one first, e.g. `ollama pull qwen2.5-coder`).
 
 Local mode is for development only: it signs **everyone** who can reach the dev server in as the same user. It only turns on when `FLINT_DEV_AUTH=1` / `NEXT_PUBLIC_FLINT_DEV_AUTH=1` are set, Clerk keys are absent, the request is addressed to `localhost`, and `NODE_ENV` isn't `production` (production builds ignore it and `/api/dev-auth/token` returns 404). Connecting GitHub needs Clerk; public imports work with `GITHUB_TOKEN`.
 
@@ -200,6 +200,9 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 - **Legal pages.** `/privacy` and `/terms` are drafts that describe what Flint does with data. Have a lawyer check them, and set `FLINT_LEGAL_NAME`, `FLINT_LEGAL_EMAIL` and `FLINT_LEGAL_LAW` so they name you.
 - **Account deletion.** Turn off "Allow users to delete their accounts" in Clerk. Clerk's own button removes only the sign-in and leaves the data; the one in Flint's settings removes both.
 - **Content Security Policy.** [`src/lib/security/csp.ts`](src/lib/security/csp.ts) lists every host a page may talk to. Add a host there before you use a new outside service in the browser. Scripts need the request's nonce, so every page is rendered per request.
+- **How far people get.** `npx convex run milestones:report '{"days":30}'` counts who joined, added a key, made a project and got a reply. It stores times only.
+- **Feedback.** "Send feedback" in the account menu saves messages in Convex. Read them with `npx convex run feedback:recent` or in the dashboard's `feedback` table.
+- **Site address.** Set `NEXT_PUBLIC_APP_URL` before you build: shared links, `robots.txt` and the sitemap use it.
 - **Deploy Convex and the app together** (`npx convex deploy`), because the app calls functions the old backend doesn't have.
 
 ## Scripts

@@ -25,6 +25,7 @@ import {
 } from "./lib/paths";
 import { claimFileUpload, deleteStoredBlob } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
+import { reachMilestone } from "./lib/milestones";
 
 /** Matches the client's batch cap; keeps one call well under Convex limits. */
 const MAX_ENTRIES_PER_BATCH = 50;
@@ -71,6 +72,7 @@ export const createProject = mutation({
     const name = args.name.trim().slice(0, 100);
     if (!name) throw new ConvexError("Project name cannot be empty");
     await assertProjectRoom(ctx, identity.subject);
+    await reachMilestone(ctx, identity.subject, "projectAt");
     return await ctx.db.insert("projects", {
       name,
       ownerId: identity.subject,

@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { isAuthConfigured } from "@/features/auth/lib/public-env";
 import { SharedProjectView } from "@/features/sharing/components/shared-project-view";
+import { socialMetadata } from "@/lib/social-metadata";
 import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
@@ -23,11 +24,14 @@ export const generateMetadata = async ({
   params,
 }: SharePageProps): Promise<Metadata> => {
   const shared = await getSharedProject((await params).token);
+  if (!shared) return { title: "Shared project" };
+  const title = shared.name;
+  const description = `Read-only view of ${shared.name}, shared from Flint.`;
+  // Without these a pasted link would show the homepage's title.
   return {
-    title: shared ? shared.name : "Shared project",
-    description: shared
-      ? `Read-only view of ${shared.name}, shared from Flint.`
-      : undefined,
+    title,
+    description,
+    ...socialMetadata(title, description),
   };
 };
 

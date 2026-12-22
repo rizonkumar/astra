@@ -11,6 +11,7 @@ import {
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
+import { reachMilestone } from "./lib/milestones";
 import { MAX_USER_RULES_CHARS } from "./lib/rules";
 import { findSettings, getOrCreateSettings } from "./lib/userSettings";
 import {
@@ -244,6 +245,7 @@ export const upsertKeyForServer = mutation({
       throw new ConvexError("Key payload too large");
     }
     const settings = await getOrCreateSettings(ctx, args.ownerId);
+    await reachMilestone(ctx, args.ownerId, "keyAt");
     const now = Date.now();
     await ctx.db.patch(settings._id, {
       providerKeys: [

@@ -19,6 +19,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
 import {
@@ -39,6 +40,7 @@ export const NewProjectDialog = ({
   onOpenChange,
 }: NewProjectDialogProps) => {
   const router = useRouter();
+  const { chatModel } = useAiSettings();
   const projectHref = useProjectHref();
   const modifier = useModifierKey();
   const fieldId = useId();
@@ -59,7 +61,7 @@ export const NewProjectDialog = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const { projectId } = await createProjectFromPrompt(trimmed);
+      const { projectId } = await createProjectFromPrompt(trimmed, chatModel);
       toast.success("Project created. The agent is building it now.");
       setPrompt("");
       onOpenChange(false);

@@ -2,11 +2,14 @@
 
 import { ExternalLinkIcon } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
+import { openFeedback } from "@/features/feedback/store/use-feedback-dialog";
 import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 import { useAvailableModels } from "../hooks/use-available-models";
 
 import packageJson from "../../../../package.json";
+import { useSettingsDialog } from "../store/use-settings-dialog";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 const REPO_URL = "https://github.com/rizonkumar/astra";
@@ -26,6 +29,7 @@ const ExternalLink = ({ href, label }: { href: string; label: string }) => (
 
 export const AboutSection = () => {
   const { data } = useAvailableModels();
+  const setSettingsOpen = useSettingsDialog((state) => state.setOpen);
   const keyed = data?.providers.filter((p) => p.available).length;
   let keysLabel = "…";
   if (data) keysLabel = data.canStoreKeys ? "Enabled" : "Disabled";
@@ -47,6 +51,23 @@ export const AboutSection = () => {
           inline
         >
           <ExternalLink href={REPO_URL} label="GitHub" />
+        </SettingsRow>
+        <SettingsRow
+          label="Feedback"
+          description="Report a problem or share an idea."
+          keywords="bug support contact help"
+          inline
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSettingsOpen(false);
+              openFeedback();
+            }}
+          >
+            Send feedback
+          </Button>
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title="Legal">

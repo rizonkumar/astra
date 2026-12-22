@@ -16,6 +16,7 @@ import { assertProjectRoom, assertStorageRoom } from "./lib/accountLimits";
 import { deleteProjectFilesBatch } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { importStatus } from "./schema";
+import { reachMilestone } from "./lib/milestones";
 
 const getProjectOrThrow = async (
   ctx: QueryCtx | MutationCtx,
@@ -42,6 +43,7 @@ export const createImportProject = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     await assertProjectRoom(ctx, args.ownerId);
+    await reachMilestone(ctx, args.ownerId, "projectAt");
     await assertStorageRoom(ctx, args.ownerId);
     return await ctx.db.insert("projects", {
       name: args.name,
