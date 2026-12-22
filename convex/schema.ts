@@ -283,6 +283,8 @@ export default defineSchema({
     template: v.optional(v.string()),
     /** Set while a read-only public share link is active. */
     shareToken: v.optional(v.string()),
+    /** When the owner deleted it; removed for good 30 days later. */
+    deletedAt: v.optional(v.number()),
     /** GitHub repository this project syncs with (Source Control panel). */
     git: v.optional(
       v.object({
@@ -300,6 +302,8 @@ export default defineSchema({
     ),
   })
     .index("by_owner", ["ownerId"])
+    .index("by_owner_deleted", ["ownerId", "deletedAt"])
+    .index("by_deleted", ["deletedAt"])
     .index("by_share_token", ["shareToken"]),
 
   files: defineTable({
@@ -325,8 +329,16 @@ export default defineSchema({
 
   conversations: defineTable({
     projectId: v.id("projects"),
-    /** Denormalized for the cross-project thread list in the Agent workspace. */
+    /**
+     * Whose thread lists show it. Unset while the thread or its project is
+     * deleted, so lists across projects skip it without reading the project;
+     * `startedBy` then says who gets it back (see `lib/threads.ts`).
+     */
     ownerId: v.optional(v.string()),
+    startedBy: v.optional(v.string()),
+    /** When and by whom it was deleted; removed for good 30 days later. */
+    deletedAt: v.optional(v.number()),
+    deletedBy: v.optional(v.string()),
     title: v.string(),
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
@@ -374,7 +386,9 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_project_updated", ["projectId", "updatedAt"])
     .index("by_owner_updated", ["ownerId", "updatedAt"])
-    .index("by_owner_pinned", ["ownerId", "pinnedAt"]),
+    .index("by_owner_pinned", ["ownerId", "pinnedAt"])
+    .index("by_deleted_by", ["deletedBy", "deletedAt"])
+    .index("by_deleted", ["deletedAt"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),

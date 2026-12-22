@@ -2,7 +2,6 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { agentHref } from "@/features/agent/lib/routes";
 import {
@@ -10,12 +9,12 @@ import {
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
 import { useFilePath } from "@/features/projects/hooks/use-files";
+import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import {
   useProjectThreads,
-  useRemoveConversation,
   useThreadMessages,
 } from "../hooks/use-conversations";
 import { useThreadActions } from "../hooks/use-thread-actions";
@@ -26,9 +25,6 @@ import { ConversationEmptyState } from "./conversation-empty-state";
 import { ConversationHeader } from "./conversation-header";
 import { PastConversationsDialog } from "./past-conversations-dialog";
 import { ThreadTimeline } from "./thread-timeline";
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 /** Path of the file open in the editor, attached to prompts by default. */
 const useActiveFilePath = (projectId: Id<"projects">) => {
@@ -66,7 +62,7 @@ export const ConversationSidebar = ({
   );
 
   const threads = useProjectThreads(projectId);
-  const removeConversation = useRemoveConversation();
+  const deleteThread = useDeleteThread();
   const activeFilePath = useActiveFilePath(projectId);
 
   const active =
@@ -87,11 +83,7 @@ export const ConversationSidebar = ({
     if (!activeId) return;
     const remaining = threads.results.filter((c) => c._id !== activeId);
     setSelectedId(remaining[0]?._id ?? null);
-    try {
-      await removeConversation({ id: activeId });
-    } catch (error) {
-      toast.error(errorText(error));
-    }
+    if (!(await deleteThread(activeId))) setSelectedId(activeId);
   };
 
   const loading = threads.status === "LoadingFirstPage";

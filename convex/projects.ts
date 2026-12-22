@@ -13,6 +13,8 @@ import { STARTERS } from "../src/features/templates/registry";
 import { deleteProjectFilesBatch } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 import { ensureFolder, splitPath } from "./lib/paths";
+import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
+import { syncThreadLists } from "./lib/threads";
 
 const projectName = (name: string) => {
   const trimmed = name.trim();
@@ -27,7 +29,8 @@ const ownedProjects = async (ctx: QueryCtx) => {
   return ctx.db
     .query("projects")
     .withIndex("by_owner", (q) => q.eq("ownerId", identity.subject))
-    .order("desc");
+    .order("desc")
+    .filter((q) => q.eq(q.field("deletedAt"), undefined));
 };
 
 export const create = mutation({
@@ -132,18 +135,14 @@ export const updateSettings = mutation({
   },
 });
 
-/**
- * Deletes a project right away; its files (and stored binaries), messages and
- * conversations are removed in background batches by `removeContents`.
- */
+/** Moves a project to Recently deleted, where it waits 30 days. */
 export const remove = mutation({
   args: { id: v.id("projects") },
   handler: async (ctx, args) => {
     await verifyProjectAccess(ctx, args.id);
-    await ctx.db.delete(args.id);
-    await ctx.scheduler.runAfter(0, internal.projects.removeContents, {
-      projectId: args.id,
-    });
+    await cancelProcessing(ctx, await getProcessingInProject(ctx, args.id));
+    await ctx.db.patch(args.id, { deletedAt: Date.now() });
+    await syncThreadLists(ctx, args.id);
   },
 });
 

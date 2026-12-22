@@ -2,7 +2,7 @@
 
 import { useUser } from "@clerk/nextjs";
 import { useConvex } from "convex/react";
-import { DownloadIcon, Trash2Icon } from "lucide-react";
+import { ArchiveRestoreIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,7 +23,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { DEV_USER } from "@/features/auth/lib/dev-auth-shared";
 import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
 
+import { RecentlyDeletedDialog } from "@/features/trash/components/recently-deleted";
+
 import { api } from "../../../../convex/_generated/api";
+import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { exportAllProjects } from "../lib/export-projects";
 import { useSettingsDialog } from "../store/use-settings-dialog";
 import { SettingsGroup, SettingsRow } from "./settings-row";
@@ -155,6 +158,22 @@ const ExportRow = () => {
   );
 };
 
+const RecentlyDeletedRow = () => {
+  const [open, setOpen] = useState(false);
+  return (
+    <SettingsRow
+      label="Recently deleted"
+      description={`Projects and threads you deleted in the last ${TRASH_DAYS} days.`}
+    >
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <ArchiveRestoreIcon className="size-4 stroke-[1.5]" />
+        Show
+      </Button>
+      <RecentlyDeletedDialog open={open} onOpenChange={setOpen} />
+    </SettingsRow>
+  );
+};
+
 const CONFIRM_WORD = "delete";
 
 const DeleteDataRow = () => {
@@ -173,12 +192,13 @@ const DeleteDataRow = () => {
       const projects = await convex.query(api.projects.get, {});
       for (const project of projects) {
         try {
-          await convex.mutation(api.projects.remove, { id: project._id });
+          await convex.mutation(api.trash.deleteProject, { id: project._id });
           deleted++;
         } catch {
           failed++;
         }
       }
+      await convex.mutation(api.trash.empty, {});
       if (failed > 0) {
         toast.error(
           `Deleted ${deleted} of ${projects.length} projects. ${failed} couldn't be deleted, try again`,
@@ -264,6 +284,7 @@ export const AccountSection = () => (
     {isDevAuthEnabled ? <LocalProfile /> : <ClerkProfile />}
     <SettingsGroup title="Your data">
       <ExportRow />
+      <RecentlyDeletedRow />
       <DeleteDataRow />
     </SettingsGroup>
   </div>

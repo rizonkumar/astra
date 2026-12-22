@@ -38,6 +38,7 @@ const findSharedProject = (ctx: QueryCtx, token: string) =>
     ? ctx.db
         .query("projects")
         .withIndex("by_share_token", (q) => q.eq("shareToken", token))
+        .filter((q) => q.eq(q.field("deletedAt"), undefined))
         .unique()
     : Promise.resolve(null);
 

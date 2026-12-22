@@ -43,6 +43,7 @@ import {
 import { StackMark } from "@/features/templates/components/stack-mark";
 import { StartProjectDialog } from "@/features/templates/components/start-project-dialog";
 import { StarterStrip } from "@/features/templates/components/starter-gallery";
+import { RecentlyDeletedButton } from "@/features/trash/components/recently-deleted";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
   CommandKbd,
@@ -368,6 +369,7 @@ export const ProjectsView = () => {
           onOpenLocal={() => setOpenDialog("local")}
           onboarding={aiFeatures && gettingStarted.visible !== false}
         />
+        <RecentlyDeletedButton />
       </main>
 
       {dragging ? (

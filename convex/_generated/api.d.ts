@@ -36,7 +36,10 @@ import type * as lib_rules from "../lib/rules.js";
 import type * as lib_runs from "../lib/runs.js";
 import type * as lib_searchLimits from "../lib/searchLimits.js";
 import type * as lib_skills from "../lib/skills.js";
+import type * as lib_stopRuns from "../lib/stopRuns.js";
 import type * as lib_threadBranch from "../lib/threadBranch.js";
+import type * as lib_threads from "../lib/threads.js";
+import type * as lib_trashLimits from "../lib/trashLimits.js";
 import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_usage from "../lib/usage.js";
 import type * as lib_userSettings from "../lib/userSettings.js";
@@ -52,6 +55,7 @@ import type * as sharing from "../sharing.js";
 import type * as skills from "../skills.js";
 import type * as system from "../system.js";
 import type * as threadBoard from "../threadBoard.js";
+import type * as trash from "../trash.js";
 import type * as usage from "../usage.js";
 
 import type {
@@ -89,7 +93,10 @@ declare const fullApi: ApiFromModules<{
   "lib/runs": typeof lib_runs;
   "lib/searchLimits": typeof lib_searchLimits;
   "lib/skills": typeof lib_skills;
+  "lib/stopRuns": typeof lib_stopRuns;
   "lib/threadBranch": typeof lib_threadBranch;
+  "lib/threads": typeof lib_threads;
+  "lib/trashLimits": typeof lib_trashLimits;
   "lib/uploads": typeof lib_uploads;
   "lib/usage": typeof lib_usage;
   "lib/userSettings": typeof lib_userSettings;
@@ -105,6 +112,7 @@ declare const fullApi: ApiFromModules<{
   skills: typeof skills;
   system: typeof system;
   threadBoard: typeof threadBoard;
+  trash: typeof trash;
   usage: typeof usage;
 }>;
 

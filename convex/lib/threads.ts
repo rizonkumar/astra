@@ -1,0 +1,107 @@
+/** Deleting threads, and keeping each one in the right people's lists. */
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { getLiveProject } from "./guards";
+import { deleteCommands, deleteOwnedAttachments } from "./uploads";
+
+/** Threads looked at per step when a whole project changes. */
+const LISTING_BATCH = 200;
+
+/** Whose thread it is: who started it, or for old threads the project owner. */
+export const starterOf = (
+  thread: Doc<"conversations">,
+  project: Doc<"projects">,
+) => thread.startedBy ?? thread.ownerId ?? project.ownerId;
+
+/**
+ * Puts every thread of a project in, or out of, the list of whoever started
+ * it, from the way things are now: a deleted thread or project is in no list.
+ * Safe to run again at any time.
+ */
+export const syncThreadLists = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  cursor: string | null = null,
+) => {
+  const project = await ctx.db.get(projectId);
+  if (!project) return;
+  const live = (await getLiveProject(ctx, projectId)) !== null;
+  const { page, isDone, continueCursor } = await ctx.db
+    .query("conversations")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .paginate({ cursor, numItems: LISTING_BATCH });
+  for (const thread of page) {
+    const starter = starterOf(thread, project);
+    const ownerId =
+      live && thread.deletedAt === undefined ? starter : undefined;
+    if (thread.ownerId !== ownerId) {
+      await ctx.db.patch(thread._id, { ownerId, startedBy: starter });
+    }
+  }
+  if (!isDone) {
+    await ctx.scheduler.runAfter(0, internal.trash.syncLists, {
+      projectId,
+      cursor: continueCursor,
+    });
+  }
+};
+
+/**
+ * Deletes a thread for good, with its messages, their images, commands and
+ * review checkpoints. `ownerId` is whose uploads may be deleted with it.
+ */
+export const deleteThread = async (
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  ownerId: string,
+) => {
+  const [messages, checkpoints] = await Promise.all([
+    ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", conversation._id),
+      )
+      .collect(),
+    ctx.db
+      .query("checkpoints")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", conversation._id),
+      )
+      .collect(),
+  ]);
+
+  const commands = (
+    await Promise.all(
+      messages.map((message) =>
+        ctx.db
+          .query("commands")
+          .withIndex("by_message", (q) => q.eq("messageId", message._id))
+          .collect(),
+      ),
+    )
+  ).flat();
+
+  await Promise.all([
+    ...messages.map((message) => ctx.db.delete(message._id)),
+    deleteCommands(ctx, ownerId, commands),
+    deleteOwnedAttachments(
+      ctx,
+      ownerId,
+      messages.flatMap((message) => message.attachments ?? []),
+    ),
+    ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
+  ]);
+  // The thread's branch goes with it (its rows in the background).
+  if (conversation.branchId) {
+    await ctx.db.patch(conversation.branchId, {
+      status: "discarded",
+      conversationId: undefined,
+    });
+    await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
+      branchId: conversation.branchId,
+      remove: true,
+    });
+  }
+  await ctx.db.delete(conversation._id);
+};

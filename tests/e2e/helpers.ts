@@ -95,7 +95,7 @@ export const test = base.extend<{ backend: Backend }>({
 
     for (const id of created) {
       await client
-        .mutation(api.projects.remove, { id: id as Id<"projects"> })
+        .mutation(api.trash.deleteProject, { id: id as Id<"projects"> })
         .catch(() => {
           // Already gone (e.g. the spec deleted it).
         });

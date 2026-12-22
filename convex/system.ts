@@ -43,8 +43,17 @@ import {
   type BranchDoc,
 } from "./lib/branches";
 import { deleteTree, findChild } from "./lib/files";
-import { validateInternalKey } from "./lib/guards";
+import {
+  getLiveProject,
+  getLiveThread,
+  validateInternalKey,
+} from "./lib/guards";
 import { MAX_THREAD_HISTORY, MAX_THREAD_SUMMARY_CHARS } from "./lib/runs";
+import {
+  cancelProcessing,
+  getProcessingInConversation,
+  getProcessingInProject,
+} from "./lib/stopRuns";
 import { getUpload } from "./lib/uploads";
 import {
   createPathResolver,
@@ -105,10 +114,10 @@ export const getConversation = query({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const conversation = await ctx.db.get(args.conversationId);
+    const conversation = await getLiveThread(ctx, args.conversationId);
     if (!conversation) return null;
 
-    const project = await ctx.db.get(conversation.projectId);
+    const project = await getLiveProject(ctx, conversation.projectId);
     if (!project) return null;
 
     return { conversation, ownerId: project.ownerId };
@@ -119,7 +128,7 @@ export const getProjectOwner = query({
   args: { internalKey, projectId: v.id("projects") },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const project = await ctx.db.get(args.projectId);
+    const project = await getLiveProject(ctx, args.projectId);
     return project?.ownerId ?? null;
   },
 });
@@ -188,65 +197,6 @@ export const createProjectForServer = mutation({
 
 /* ──────────────────────────────── Messages ──────────────────────────────── */
 
-const cancelProcessing = async (
-  ctx: MutationCtx,
-  messages: Doc<"messages">[],
-) => {
-  const processing = messages.filter((m) => m.status === "processing");
-  const now = Date.now();
-  await Promise.all(
-    processing.map((m) =>
-      ctx.db.patch(m._id, { status: "cancelled", completedAt: now }),
-    ),
-  );
-  for (const message of processing) {
-    await sealRun(ctx, message._id);
-    await recordMessageUsage(ctx, message, now);
-  }
-  const conversationIds = new Set(processing.map((m) => m.conversationId));
-  await Promise.all(
-    [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
-  );
-  // Commands the stopped runs left waiting would otherwise spin forever.
-  for (const message of processing) {
-    const commands = await ctx.db
-      .query("commands")
-      .withIndex("by_message", (q) => q.eq("messageId", message._id))
-      .collect();
-    await Promise.all(
-      commands
-        .filter((c) => c.status === "queued" || c.status === "running")
-        .map((c) =>
-          ctx.db.patch(c._id, { status: "timed_out", updatedAt: now }),
-        ),
-    );
-  }
-  return processing.map((m) => m._id);
-};
-
-const getProcessingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
-  ctx.db
-    .query("messages")
-    .withIndex("by_project_status", (q) =>
-      q.eq("projectId", projectId).eq("status", "processing"),
-    )
-    .collect();
-
-/**
- * Replies still running in one thread. Threads run independently: a new
- * message only replaces its own thread's run, never another thread's.
- */
-const getProcessingInConversation = (
-  ctx: QueryCtx,
-  conversation: Pick<Doc<"conversations">, "_id">,
-) =>
-  ctx.db
-    .query("messages")
-    .withIndex("by_conversation_status", (q) =>
-      q.eq("conversationId", conversation._id).eq("status", "processing"),
-    )
-    .collect();
-
 /** Message plus the owner of its project, for ownership checks. */
 export const getMessage = query({
   args: { internalKey, messageId: v.id("messages") },
@@ -256,7 +206,7 @@ export const getMessage = query({
     const message = await ctx.db.get(args.messageId);
     if (!message) return null;
 
-    const project = await ctx.db.get(message.projectId);
+    const project = await getLiveProject(ctx, message.projectId);
     if (!project) return null;
 
     return { message, ownerId: project.ownerId };
@@ -325,12 +275,12 @@ export const startExchange = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    const conversation = await ctx.db.get(args.conversationId);
+    const conversation = await getLiveThread(ctx, args.conversationId);
     if (!conversation) {
       throw new ConvexError("Conversation not found");
     }
     const { projectId } = conversation;
-    const project = await ctx.db.get(projectId);
+    const project = await getLiveProject(ctx, projectId);
     if (!project) {
       throw new ConvexError("Project not found");
     }
@@ -416,16 +366,15 @@ export const resetMessageForRetry = mutation({
       throw new ConvexError("This reply is already running");
     }
 
-    const conversation = await ctx.db.get(message.conversationId);
+    const conversation = await getLiveThread(ctx, message.conversationId);
     if (!conversation) throw new ConvexError("Conversation not found");
     const cancelledMessageIds = await cancelProcessing(
       ctx,
       await getProcessingInConversation(ctx, conversation),
     );
-    const project = await ctx.db.get(message.projectId);
-    if (project) {
-      await ensureThreadBranch(ctx, conversation, project.ownerId, "");
-    }
+    const project = await getLiveProject(ctx, message.projectId);
+    if (!project) throw new ConvexError("Project not found");
+    await ensureThreadBranch(ctx, conversation, project.ownerId, "");
 
     const runId = crypto.randomUUID();
     await ctx.db.patch(args.messageId, {

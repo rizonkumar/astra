@@ -25,6 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 
 const IconAction = ({
   label,
@@ -116,8 +117,8 @@ export const ConversationHeader = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
             <AlertDialogDescription>
-              Its messages are removed for good. Files the agent changed stay as
-              they are.
+              Files the agent changed stay as they are. You can restore it from
+              Recently deleted for {TRASH_DAYS} days.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

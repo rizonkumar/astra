@@ -135,6 +135,9 @@ describe("the agent's checks", () => {
     await env.asOwner.mutation(api.conversations.remove, {
       id: conversationId,
     });
+    await env.asOwner.mutation(api.trash.deleteThreadForever, {
+      id: conversationId,
+    });
     expect(await env.t.run((ctx) => ctx.storage.getUrl(image))).toBeNull();
   });
 

@@ -25,7 +25,7 @@ import {
 } from "./_generated/server";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
-import { verifyProjectAccess } from "./lib/guards";
+import { getLiveThread, verifyProjectAccess } from "./lib/guards";
 import { createPathResolver, fileIdAtPath, resolvePath } from "./lib/paths";
 import {
   ALREADY_REVIEWED,
@@ -733,15 +733,23 @@ export const reopenReview = mutation({
 const filePath = (ctx: QueryCtx, file: Doc<"files">) =>
   createPathResolver(ctx)(file);
 
-const pendingInProject = (ctx: QueryCtx, projectId: Id<"projects">) =>
-  ctx.db
+/** Changes waiting for review, but not those of threads that were deleted. */
+const pendingInProject = async (ctx: QueryCtx, projectId: Id<"projects">) => {
+  const pending = await ctx.db
     .query("checkpoints")
     .withIndex("by_project_status", (q) =>
       q.eq("projectId", projectId).eq("status", "pending"),
     )
     .order("desc")
-    .take(MAX_FILES_PER_RUN)
-    .then((all) => all.filter((c) => !c.isFolder));
+    .take(MAX_FILES_PER_RUN);
+  const threads = new Map<Id<"conversations">, boolean>();
+  for (const { conversationId } of pending) {
+    if (threads.has(conversationId)) continue;
+    const live = (await getLiveThread(ctx, conversationId)) !== null;
+    threads.set(conversationId, live);
+  }
+  return pending.filter((c) => !c.isFolder && threads.get(c.conversationId));
+};
 
 /**
  * The newest agent run with changes still to review in a file, for the

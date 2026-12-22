@@ -37,7 +37,12 @@ import {
   writeBranchFile,
   type BranchFile,
 } from "./lib/branches";
-import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
+import {
+  getLiveProject,
+  getLiveThread,
+  validateInternalKey,
+  verifyProjectAccess,
+} from "./lib/guards";
 import { createPathResolver, fileIdAtPath, normalizePath } from "./lib/paths";
 import {
   ALREADY_REVIEWED,
@@ -226,7 +231,15 @@ export const listOpen = query({
       )
       .order("desc")
       .take(50);
-    return branches.map(summary);
+    // A deleted thread's branch waits with it.
+    const threads = await Promise.all(
+      branches.map(({ conversationId }) =>
+        conversationId ? getLiveThread(ctx, conversationId) : null,
+      ),
+    );
+    return branches
+      .filter(({ conversationId }, index) => !conversationId || threads[index])
+      .map(summary);
   },
 });
 
@@ -588,7 +601,7 @@ export const getForPush = query({
     validateInternalKey(args.internalKey);
     const branch = await ctx.db.get(args.branchId);
     if (!branch) return null;
-    const project = await ctx.db.get(branch.projectId);
+    const project = await getLiveProject(ctx, branch.projectId);
     if (!project) return null;
     const rows = await listEntries(ctx, branch._id);
     const conversation = branch.conversationId

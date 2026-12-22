@@ -1,14 +1,13 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
-import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
 import { undoBranchRuns } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
-import { verifyProjectAccess } from "./lib/guards";
+import { getLiveThread, verifyProjectAccess } from "./lib/guards";
 import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
 import {
   FLINT_RULES_PATH,
@@ -17,6 +16,7 @@ import {
   capRules,
   pickActiveRules,
 } from "./lib/rules";
+import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
 import {
   deleteCommands,
   deleteOwnedAttachments,
@@ -42,7 +42,7 @@ const findOwnedConversation = async (
   ctx: QueryCtx,
   conversationId: Id<"conversations">,
 ) => {
-  const conversation = await ctx.db.get(conversationId);
+  const conversation = await getLiveThread(ctx, conversationId);
   if (!conversation) return null;
   await verifyProjectAccess(ctx, conversation.projectId);
   return conversation;
@@ -64,7 +64,7 @@ const getOwnedConversationWithOwner = async (
   ctx: QueryCtx,
   conversationId: Id<"conversations">,
 ) => {
-  const conversation = await ctx.db.get(conversationId);
+  const conversation = await getLiveThread(ctx, conversationId);
   if (!conversation) throw new ConvexError("Conversation not found");
   const { ownerId } = await verifyProjectAccess(ctx, conversation.projectId);
   return { conversation, ownerId };
@@ -148,6 +148,7 @@ export const listByProject = query({
       .query("conversations")
       .withIndex("by_project_updated", (q) => q.eq("projectId", args.projectId))
       .order("desc")
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .paginate(args.paginationOpts);
     return { ...result, page: result.page.map(toThread) };
   },
@@ -421,7 +422,7 @@ export const listPinned = query({
   },
 });
 
-/** Deletes a conversation with its messages, their images, commands and review checkpoints. */
+/** Moves a thread to Recently deleted, where it waits 30 days. */
 export const remove = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, args) => {
@@ -429,51 +430,16 @@ export const remove = mutation({
       ctx,
       args.id,
     );
-
-    const [messages, checkpoints] = await Promise.all([
-      ctx.db
-        .query("messages")
-        .withIndex("by_conversation", (q) => q.eq("conversationId", args.id))
-        .collect(),
-      ctx.db
-        .query("checkpoints")
-        .withIndex("by_conversation", (q) => q.eq("conversationId", args.id))
-        .collect(),
-    ]);
-
-    const commands = (
-      await Promise.all(
-        messages.map((message) =>
-          ctx.db
-            .query("commands")
-            .withIndex("by_message", (q) => q.eq("messageId", message._id))
-            .collect(),
-        ),
-      )
-    ).flat();
-
-    await Promise.all([
-      ...messages.map((message) => ctx.db.delete(message._id)),
-      deleteCommands(ctx, ownerId, commands),
-      deleteOwnedAttachments(
-        ctx,
-        ownerId,
-        messages.flatMap((message) => message.attachments ?? []),
-      ),
-      ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
-    ]);
-    // The thread's branch goes with it (its rows in the background).
-    if (conversation.branchId) {
-      await ctx.db.patch(conversation.branchId, {
-        status: "discarded",
-        conversationId: undefined,
-      });
-      await ctx.scheduler.runAfter(0, internal.branches.purgeEntries, {
-        branchId: conversation.branchId,
-        remove: true,
-      });
-    }
-    await ctx.db.delete(args.id);
+    await cancelProcessing(
+      ctx,
+      await getProcessingInConversation(ctx, conversation),
+    );
+    await ctx.db.patch(args.id, {
+      deletedAt: Date.now(),
+      deletedBy: ownerId,
+      ownerId: undefined,
+      startedBy: conversation.startedBy ?? conversation.ownerId ?? ownerId,
+    });
   },
 });
 

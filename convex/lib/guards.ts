@@ -11,12 +11,27 @@ export const verifyAuth = async (ctx: Ctx) => {
   return identity;
 };
 
+/** The project, unless it doesn't exist or waits in Recently deleted. */
+export const getLiveProject = async (ctx: Ctx, projectId: Id<"projects">) => {
+  const project = await ctx.db.get(projectId);
+  return project && project.deletedAt === undefined ? project : null;
+};
+
+/** The thread, unless it doesn't exist or waits in Recently deleted. */
+export const getLiveThread = async (
+  ctx: Ctx,
+  conversationId: Id<"conversations">,
+) => {
+  const thread = await ctx.db.get(conversationId);
+  return thread && thread.deletedAt === undefined ? thread : null;
+};
+
 export const verifyProjectAccess = async (
   ctx: Ctx,
   projectId: Id<"projects">,
 ): Promise<{ ownerId: string; project: Doc<"projects"> }> => {
   const identity = await verifyAuth(ctx);
-  const project = await ctx.db.get(projectId);
+  const project = await getLiveProject(ctx, projectId);
 
   if (!project) {
     throw new Error("Project not found");

@@ -51,6 +51,3 @@ export type ThreadMessages = ReturnType<typeof useThreadMessages>;
 
 export const useCreateConversation = () =>
   useMutation(api.conversations.create);
-
-export const useRemoveConversation = () =>
-  useMutation(api.conversations.remove);

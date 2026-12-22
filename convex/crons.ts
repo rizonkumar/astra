@@ -11,4 +11,7 @@ crons.interval(
   internal.runs.recoverStaleRuns,
 );
 
+/** Deleted projects and threads are kept for 30 days (see `trash.ts`). */
+crons.interval("purge the trash", { hours: 6 }, internal.trash.purge);
+
 export default crons;
