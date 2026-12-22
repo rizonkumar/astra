@@ -3,6 +3,7 @@ import "server-only";
 import { Client, DatabaseError } from "pg";
 
 import type { DatabaseConnection } from "../lib/connection";
+import { privateReference } from "../lib/sql";
 import { SUPABASE_ROOT_CA } from "../lib/supabase-ca";
 import type { DatabaseTable, TableRows } from "../lib/types";
 
@@ -222,8 +223,13 @@ export const readTable = (
  * anything: the transaction is read-only, and the extended protocol takes a
  * single statement, so nothing can end that transaction and start another.
  */
-export const queryRows = (connection: DatabaseConnection, sql: string) =>
-  read(connection, async (client) => {
+export const queryRows = async (
+  connection: DatabaseConnection,
+  sql: string,
+) => {
+  const refused = privateReference(sql);
+  if (refused) throw new DatabaseFailure(refused, true);
+  return read(connection, async (client) => {
     // Not in the driver's types yet; without values it would take several
     // statements at once.
     const extended = { queryMode: "extended" };
@@ -242,6 +248,7 @@ export const queryRows = (connection: DatabaseConnection, sql: string) =>
       hasMore: rows.length > MAX_QUERY_ROWS,
     };
   });
+};
 
 /**
  * Applies a change: all of it, or none when any part fails. `id` is noted in

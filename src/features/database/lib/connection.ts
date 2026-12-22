@@ -48,6 +48,14 @@ const providerOf = (host: string): DatabaseProvider | null => {
   return null;
 };
 
+/** Copied from docs a string may come as `psql "postgres://…"` or in quotes. */
+export const cleanConnectionString = (text: string) =>
+  text
+    .trim()
+    .replace(/^psql\s+/, "")
+    .replace(/^(['"])(.*)\1$/s, "$2")
+    .trim();
+
 /**
  * The parts of a connection string. Only hosts of Supabase and Neon are let
  * through, so it can't point the server at anything else; `extraHosts` are
@@ -58,12 +66,7 @@ export const parseConnectionString = (
   text: string,
   extraHosts: readonly string[] = [],
 ): DatabaseConnection => {
-  // Copied from docs it may come as `psql "postgres://…"` or in quotes.
-  const url = text
-    .trim()
-    .replace(/^psql\s+/, "")
-    .replace(/^(['"])(.*)\1$/s, "$2");
-  const match = PATTERN.exec(url);
+  const match = PATTERN.exec(cleanConnectionString(text));
   if (!match) {
     throw new ConnectionStringError(
       "That isn't a connection string. It starts with postgresql:// and has a user, a password, a host and a database.",
@@ -161,7 +164,9 @@ export const appVariables = (
     packageJson: string | null;
   },
 ): Record<string, string> => {
-  if (provider !== "supabase") return { DATABASE_URL: connectionString.trim() };
+  if (provider !== "supabase") {
+    return { DATABASE_URL: cleanConnectionString(connectionString) };
+  }
   // Its database password isn't for the app: supabase-js uses the web API.
   const prefix = publicPrefix(packageJson);
   return {

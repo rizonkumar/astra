@@ -14,7 +14,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { useAgentActions } from "@/features/conversations/hooks/use-agent-actions";
 import type { Message } from "@/features/conversations/types";
-import { deletions } from "@/features/database/lib/migrations";
+import { deletions } from "@/features/database/lib/sql";
 import { allowEntriesFor } from "@/lib/shell-command";
 
 import { api } from "../../../../convex/_generated/api";

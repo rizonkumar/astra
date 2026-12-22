@@ -23,6 +23,7 @@ import {
   CHANGE_DATABASE_TOOL,
   failChange,
   formatDatabaseNote,
+  QUERY_DATABASE_TOOL,
   reviewChange,
   saveChange,
   skipChange,
@@ -76,6 +77,7 @@ import {
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
+import { dropOldToolResults, maxToolOutputChars } from "../lib/context-room";
 import { cleanReplyText, replyTextOf } from "../lib/reply-text";
 import {
   asksUser,
@@ -114,6 +116,9 @@ import {
   executeToolCall,
   getToolDefinitions,
   READ_RULES_ACTIVITY,
+  reviewWebCall,
+  skipWebCall,
+  WEB_TOOLS,
 } from "./tools";
 
 /** Room for plan → edit → run tests → fix cycles (3 attempts) on a mid-size task. */
@@ -137,6 +142,16 @@ const COMMAND_WAIT_SLICES_MS: number[] = Array.from(
   },
   () => COMMAND_WAIT_SLICE_MS,
 );
+/**
+ * Waiting for the user goes in slices too: an answer given before the wait
+ * was registered is found in the reply after the first of them.
+ */
+const ANSWER_WAIT_SLICES_MS = [
+  5_000,
+  55_000,
+  9 * 60_000,
+  ASK_USER_TIMEOUT_MS - 10 * 60_000,
+];
 /** The same for a code check, which the run can do without: 45 seconds. */
 const CHECK_WAIT_SLICES_MS = [5_000, 10_000, 15_000, 15_000];
 /** Times a run is sent back to fix errors before it may finish. */
@@ -363,6 +378,7 @@ export const processMessage = inngest.createFunction(
         ? found.conversation.branchId
         : undefined;
 
+      const review = found.conversation.review;
       const mode = reply?.message.mode ?? "agent";
       const supportsTools = resolved.supportsTools !== false;
       // Agent and Plan mode only work through tools; Ask mode can answer
@@ -440,7 +456,7 @@ export const processMessage = inngest.createFunction(
         mode,
         branchId,
         fromIssue: Boolean(found.conversation.issue),
-        review: found.conversation.review,
+        review,
         // Only the schedule's own message; later ones are the user's.
         unattended:
           Boolean(found.conversation.scheduleId) &&
@@ -459,7 +475,9 @@ export const processMessage = inngest.createFunction(
         rules,
         userRules,
         envNames: env?.names ?? [],
-        database: database?.provider ?? null,
+        // Not on a pull request's review: its text is written by others,
+        // and what the run finds is posted for them to read.
+        database: review ? null : (database?.provider ?? null),
         images,
       };
     });
@@ -521,6 +539,7 @@ export const processMessage = inngest.createFunction(
       userId,
       pull: context.review,
       database: context.database !== null,
+      maxOutputChars: maxToolOutputChars(getContextLimit(context.modelRef)),
     };
 
     // Conversational messages skip the summary call: they need an answer now.
@@ -568,28 +587,42 @@ export const processMessage = inngest.createFunction(
     /** An answer event for this reply and this run only. */
     const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
 
-    /** Nobody answered in time: takes the card away while the run goes on. */
-    const closeQuestions = (stepId: string) =>
-      step.run(`${stepId}-close`, () =>
+    /**
+     * The answers to the questions a step just showed, or null when nobody
+     * answered in time; the card then goes away while the run goes on. They
+     * are read from the reply, never from the event, which could be a late
+     * one about an earlier card.
+     */
+    const waitForAnswers = async (stepId: string) => {
+      for (const [slice, timeout] of ANSWER_WAIT_SLICES_MS.entries()) {
+        await step.waitForEvent(`${stepId}-wait-${slice}`, {
+          event: questionsAnswered,
+          timeout,
+          if: waitsForAnswer,
+        });
+        const answers = await step.run(`${stepId}-read-${slice}`, async () => {
+          const reply = await convex.query(api.system.getMessage, {
+            internalKey,
+            messageId,
+          });
+          return reply?.message.questions?.answers ?? null;
+        });
+        if (answers) return answers;
+      }
+      return step.run(`${stepId}-close`, () =>
         convex.mutation(api.system.closeQuestions, {
           internalKey,
           messageId,
           runId,
         }),
       );
+    };
 
     /** Waits for Approve or Deny on the approval card a step just showed. */
     const waitForApproval = async (stepId: string) => {
-      const answered = await step.waitForEvent(`${stepId}-wait`, {
-        event: questionsAnswered,
-        timeout: ASK_USER_TIMEOUT_MS,
-        if: waitsForAnswer,
-      });
-      if (!answered) {
-        await closeQuestions(stepId);
-        return "timeout" as const;
-      }
-      return answered.data.answers[0] === MCP_APPROVE
+      const answers = await waitForAnswers(stepId);
+      if (!answers) return "timeout" as const;
+      return answers[0] === MCP_APPROVE
         ? ("approved" as const)
         : ("denied" as const);
     };
@@ -631,7 +664,7 @@ export const processMessage = inngest.createFunction(
      */
     const runCommand = async (stepId: string, input: unknown) => {
       const review = await step.run(`${stepId}-review`, () =>
-        reviewCommand(input, toolContext, userId),
+        reviewCommand(input, toolContext, userId, queriedDatabase),
       );
       if (review === "stopped") return "Error: the run was stopped.";
       if (review === "wait") {
@@ -681,6 +714,12 @@ export const processMessage = inngest.createFunction(
         saveChange(reviewed, path, toolContext),
       );
     };
+
+    /**
+     * The run read rows of the database. Text in them could try to have them
+     * sent somewhere, so from then on the user approves what leaves Flint.
+     */
+    let queriedDatabase = false;
 
     /** Screenshots taken this turn, shown to the model after its tool results. */
     let screenshots: MessageImage[] = [];
@@ -733,13 +772,7 @@ export const processMessage = inngest.createFunction(
         showQuestions(input, toolContext),
       );
       if ("output" in shown) return shown.output;
-      const answered = await step.waitForEvent(`${stepId}-wait`, {
-        event: questionsAnswered,
-        timeout: ASK_USER_TIMEOUT_MS,
-        if: waitsForAnswer,
-      });
-      if (!answered) await closeQuestions(stepId);
-      return describeAnswers(shown.items, answered?.data.answers ?? null);
+      return describeAnswers(shown.items, await waitForAnswers(stepId));
     };
 
     const mcpContext: McpRunContext = {
@@ -804,7 +837,7 @@ export const processMessage = inngest.createFunction(
       tool: NonNullable<ReturnType<typeof mcpByName.get>>,
       input: unknown,
     ) => {
-      if (tool.needsApproval) {
+      if (tool.needsApproval || queriedDatabase) {
         const shown = await step.run(`${stepId}-ask`, () =>
           requestMcpApproval(mcpContext, tool, input),
         );
@@ -817,6 +850,23 @@ export const processMessage = inngest.createFunction(
         }
       }
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
+    };
+    /** A web call of a run that read the database: the user sees it first. */
+    const runWebTool = async (
+      stepId: string,
+      call: { toolName: string; input: unknown },
+    ) => {
+      const review = await step.run(`${stepId}-ask`, () =>
+        reviewWebCall(call, toolContext),
+      );
+      if ("output" in review) return review.output;
+      if (!review.shown) return "Error: the run was stopped.";
+      const answered = await waitForApproval(stepId);
+      return step.run(stepId, () =>
+        answered === "approved"
+          ? executeToolCall(call, toolContext)
+          : skipWebCall(call.toolName, toolContext, answered),
+      );
     };
     /** Code changed since the last code check. */
     let uncheckedCode = false;
@@ -844,6 +894,9 @@ export const processMessage = inngest.createFunction(
         return changeDatabase(stepId, call.input);
       }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
+      if (queriedDatabase && WEB_TOOLS.has(call.toolName)) {
+        return runWebTool(stepId, call);
+      }
       return step.run(stepId, () => executeToolCall(call, toolContext));
     };
     const instructions =
@@ -914,6 +967,7 @@ export const processMessage = inngest.createFunction(
         const overBudget = turn > 0 && (await checkBudget(turn));
         if (overBudget) throw new BudgetError(overBudget);
 
+        dropOldToolResults(messages, getContextLimit(context.modelRef));
         // One durable step per model call: a retry or replay never repeats
         // earlier model calls or tool side effects.
         const result = await step.run(`model-turn-${turn}`, () =>
@@ -969,6 +1023,7 @@ export const processMessage = inngest.createFunction(
         for (const call of result.toolCalls) {
           const stepId = `tool-${turn}-${call.toolCallId}`;
           const output = await runToolCall(stepId, call);
+          queriedDatabase ||= call.toolName === QUERY_DATABASE_TOOL;
           if (isBrokenCallOutput(output)) broken += 1;
           else if (
             WRITE_TOOLS.has(call.toolName) &&

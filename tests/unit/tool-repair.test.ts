@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   coerceToSchema,
+  cuttableFields,
   findTextToolCalls,
   repairToolCall,
   resolveToolName,
@@ -122,11 +123,29 @@ describe("coerceToSchema", () => {
     ).toEqual({ steps: [{ title: "One", status: "done" }] });
   });
 
-  it("truncates over-long strings and lists", () => {
+  it("makes no choice for the model other than a pending step", () => {
+    const schema: JSONSchema7 = {
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        change: { type: "string", enum: ["create", "edit"] },
+      },
+      required: ["path", "change"],
+    };
+    expect(coerceToSchema("a.ts", schema)).toEqual({ path: "a.ts" });
+  });
+
+  it("leaves over-long values that aren't only shown for validation", () => {
+    const input = { title: "A very long plan title", steps: [] };
+    expect(coerceToSchema(input, planSchema)).toEqual(input);
+  });
+
+  it("truncates over-long strings and lists that are only shown", () => {
     expect(
       coerceToSchema(
         { title: "A very long plan title", steps: ["a", "b", "c"] },
         planSchema,
+        cuttableFields("updatePlan"),
       ),
     ).toEqual({
       title: "A very lon",

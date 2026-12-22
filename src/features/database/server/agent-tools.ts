@@ -8,6 +8,7 @@ import {
   describeError,
   describeInputError,
   parseToolInput,
+  recordActivity as recordToolActivity,
   truncate,
   writeArgs,
   type AgentToolContext,
@@ -17,6 +18,7 @@ import { convex } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import { PROVIDER_LABELS, type DatabaseProvider } from "../lib/connection";
 import { MAX_MIGRATION_CHARS, migrationPath } from "../lib/migrations";
+import { transactionStatement } from "../lib/sql";
 import type { DatabaseTable } from "../lib/types";
 import { loadDatabase } from "./connection";
 import {
@@ -27,6 +29,7 @@ import {
 } from "./postgres";
 
 export const CHANGE_DATABASE_TOOL = "changeDatabase";
+export const QUERY_DATABASE_TOOL = "queryDatabase";
 
 const MAX_OUTPUT_CHARS = 20_000;
 
@@ -146,15 +149,10 @@ const recordActivity = (
   summary: string,
   failed = false,
 ) =>
-  convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity: {
-      tool: CHANGE_DATABASE_TOOL,
-      summary,
-      status: failed ? "error" : "ok",
-    },
+  recordToolActivity(ctx, {
+    tool: CHANGE_DATABASE_TOOL,
+    summary,
+    status: failed ? "error" : "ok",
   });
 
 export type ReviewedChange =
@@ -170,6 +168,12 @@ export const reviewChange = async (
     return { output: describeInputError(CHANGE_DATABASE_TOOL, parsed.error) };
   }
   const { name, sql } = parsed.data;
+  const transaction = transactionStatement(sql);
+  if (transaction) {
+    return {
+      output: `Error: leave out ${transaction}. The change already runs in one transaction, so all of it applies or none.`,
+    };
+  }
   let found;
   try {
     found = await requireRunDatabase(ctx);
@@ -277,7 +281,7 @@ export const formatDatabaseNote = (
   const code =
     provider === "supabase"
       ? "In the app's code use @supabase/supabase-js with the project's SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY variables (they may have a VITE_ or NEXT_PUBLIC_ prefix). If they aren't listed under Environment variables, ask the user to add them. The publishable key is public, so turn on row level security for every table you create, in the same change, and add policies for exactly what the app needs."
-      : "In the app's server code use @neondatabase/serverless with the DATABASE_URL variable: it works over HTTP. Never read DATABASE_URL in code that runs in the browser; an app without a server needs a small one, or API routes, for its data.";
+      : "In the app's server code use @neondatabase/serverless with the DATABASE_URL variable: it works over HTTP. The app has that variable in the preview; runCommand only gets a stand-in for it, so a script that reads or changes the database can't work there: use the database tools instead. Never read DATABASE_URL in code that runs in the browser; an app without a server needs a small one, or API routes, for its data.";
   return `\n\n# Database\n\nThe user connected their own Postgres database (${PROVIDER_LABELS[provider]}). describeDatabase shows its tables and queryDatabase reads rows.${
     canChange
       ? " changeDatabase is the only way to change it, and the user approves each change."

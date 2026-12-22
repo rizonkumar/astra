@@ -62,7 +62,23 @@ const describeApiCallError = (
   if (/does not support tools/i.test(text)) {
     return { status: 400, message: NO_TOOLS_MESSAGE };
   }
-  if (status === 401 || status === 403) {
+  if (
+    status === 402 ||
+    /insufficient_quota|credit balance|out of credits/i.test(text) ||
+    // A 429 also mentions billing when it is only a limit per minute.
+    ((status === 400 || status === 403) && /billing/i.test(text))
+  ) {
+    return {
+      status: 400,
+      message: `Your ${label} account has no credit left, or billing isn't set up. Add credit there, or switch models in Settings → Models.`,
+    };
+  }
+  if (
+    status === 401 ||
+    status === 403 ||
+    // Google answers 400 to a wrong key.
+    (status === 400 && /api[ _]key (?:not valid|invalid)/i.test(text))
+  ) {
     return {
       status: 400,
       message: `${label} rejected the API key. Update it in Settings → Providers.`,

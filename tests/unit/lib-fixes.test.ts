@@ -59,6 +59,30 @@ describe("undoPendingInText", () => {
   });
 });
 
+describe("describeAiError account problems", () => {
+  const failed = (statusCode: number, responseBody: string) =>
+    describeAiError(
+      new APICallError({
+        message: "failed",
+        url: "https://example.com",
+        requestBodyValues: {},
+        statusCode,
+        responseBody,
+      }),
+      "openai",
+    )?.message;
+
+  it("tells an empty account from a wrong key and a rate limit", () => {
+    expect(failed(402, "")).toMatch(/no credit/);
+    expect(failed(400, "Your credit balance is too low")).toMatch(/no credit/);
+    expect(failed(429, "insufficient_quota")).toMatch(/no credit/);
+    expect(failed(429, "check your plan and billing details")).toMatch(
+      /rate limit/,
+    );
+    expect(failed(400, "API key not valid.")).toMatch(/rejected the API key/);
+  });
+});
+
 describe("describeAiError connection failures", () => {
   const withCause = (code: string, nested = false) => {
     const root = Object.assign(new Error("connect failed"), { code });

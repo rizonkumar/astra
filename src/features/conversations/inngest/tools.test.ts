@@ -164,4 +164,37 @@ describe("readFiles fallback", () => {
     );
     expect(output).toContain("found it");
   });
+
+  it("names the files that no longer fit instead of overflowing", async () => {
+    query.mockResolvedValue([
+      { path: "a.ts", content: "a".repeat(900) },
+      { path: "b.ts", content: "b".repeat(900) },
+      { path: "c.ts", content: "short" },
+    ]);
+    const output = await executeToolCall(
+      { toolName: "readFiles", input: { paths: ["a.ts", "b.ts", "c.ts"] } },
+      { ...ctx, maxOutputChars: 2_000 },
+    );
+    expect(output).toContain("a".repeat(900));
+    expect(output).toContain("=== b.ts ===\nNot shown");
+    expect(output).toContain("short");
+  });
+});
+
+describe("the work log", () => {
+  it("doesn't make a finished call run again when it can't be written", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mutation.mockImplementation(async (_ref, args: { activity?: unknown }) => {
+      if (args.activity) throw new Error("offline");
+      return [{ path: "a.ts" }];
+    });
+    const output = await executeToolCall(
+      {
+        toolName: "createFiles",
+        input: { files: [{ path: "a.ts", content: "" }] },
+      },
+      ctx,
+    );
+    expect(output).toBe("Created: a.ts");
+  });
 });

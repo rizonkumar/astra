@@ -134,6 +134,22 @@ const mergeEnv = (project: EnvVars, own: EnvVars = {}): EnvVars => ({
     }),
 });
 
+/**
+ * What the agent's own commands get. Database addresses are swapped for one
+ * that goes nowhere, so a command can't change the database without the
+ * approval that `changeDatabase` asks for; a build that only checks that the
+ * variable is there still works.
+ */
+export const withoutDatabases = (env: EnvVars): EnvVars =>
+  Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [
+      name,
+      /^\s*["']?postgres(?:ql)?:\/\//i.test(value)
+        ? "postgresql://flint:hidden@database.invalid/hidden"
+        : value,
+    ]),
+  );
+
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -797,7 +813,7 @@ export class PreviewRuntime {
     try {
       echo(`\n${byUser ? "" : "\u001b[2m[agent]\u001b[22m "}$ ${label}\n`);
       const process = await container.spawn("jsh", ["-c", script], {
-        env: mergeEnv(this.env, env),
+        env: mergeEnv(byUser ? this.env : withoutDatabases(this.env), env),
       });
       if (run !== this.run) {
         this.killQuietly(process);
