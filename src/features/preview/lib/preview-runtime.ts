@@ -46,6 +46,7 @@ const MAX_ISSUE_OUTPUT = 8_000;
 /** Exit codes the shell convention uses for "timed out" and "not runnable". */
 const EXIT_TIMED_OUT = 124;
 const EXIT_NOT_RUNNABLE = 127;
+const EXIT_STOPPED = 130;
 
 /** `ready`: booted and installed for agent commands, no dev server yet. */
 export type PreviewStatus =
@@ -109,6 +110,8 @@ const NOT_RUNNING: CommandResult = {
   exitCode: EXIT_NOT_RUNNABLE,
   output: "The browser container is not running.",
 };
+
+const STOPPED: CommandResult = { exitCode: EXIT_STOPPED, output: "Stopped." };
 
 const INITIAL_STATE: PreviewState = {
   status: "idle",
@@ -274,6 +277,15 @@ export class PreviewRuntime {
 
   dismissIssue = () => this.setState({ issue: null });
 
+  /** Writes a file only the container has, e.g. next to its packages. */
+  writeToolFile = async (path: string, content: string) => {
+    const { container } = this;
+    if (!container) throw new Error(NOT_RUNNING.output);
+    const parent = parentPath(path);
+    if (parent) await container.fs.mkdir(parent, { recursive: true });
+    await container.fs.writeFile(path, content);
+  };
+
   /** Reads the container's files (installed packages), or null before the install. */
   installedFiles = () => {
     const { container } = this;
@@ -289,14 +301,24 @@ export class PreviewRuntime {
    * Runs an agent command after any earlier one, echoing it to the terminal.
    * `onOutput` receives the plain-text tail as it grows. Never rejects.
    */
-  runCommand = (command: string, onOutput?: (output: string) => void) => {
+  runCommand = (command: string, onOutput?: (output: string) => void) =>
+    this.enqueue(command, { label: command, onOutput });
+
+  /**
+   * Runs a command the user asked for, e.g. their tests, in the same queue.
+   * `label` is what the terminal shows; aborting `signal` stops it.
+   */
+  runUserCommand = (command: string, label: string, signal: AbortSignal) =>
+    this.enqueue(command, { label, signal, byUser: true });
+
+  private enqueue(command: string, options: Omit<ExecOptions, "timeoutMs">) {
     // A rejected earlier command must not stop the ones queued after it.
     const result = this.commandQueue
       .catch(() => undefined)
-      .then(() => this.executeCommand(command, onOutput));
+      .then(() => this.executeCommand(command, options));
     this.commandQueue = result;
     return result;
-  };
+  }
 
   /**
    * Runs an agent command against a thread branch: main's latest files with
@@ -693,7 +715,7 @@ export class PreviewRuntime {
 
   private async executeCommand(
     command: string,
-    onOutput?: (output: string) => void,
+    options: Omit<ExecOptions, "timeoutMs">,
   ): Promise<CommandResult> {
     const run = this.run;
     try {
@@ -701,10 +723,10 @@ export class PreviewRuntime {
       await this.syncQueue;
       const container = this.container;
       if (!container || !this.state.canRunCommands) return NOT_RUNNING;
+      if (options.signal?.aborted) return STOPPED;
       return await this.exec(run, container, command, {
-        label: command,
+        ...options,
         timeoutMs: COMMAND_TIMEOUT_MS,
-        onOutput,
       });
     } catch (error) {
       return { exitCode: EXIT_NOT_RUNNABLE, output: errorMessage(error) };
@@ -719,7 +741,15 @@ export class PreviewRuntime {
     run: number,
     container: WebContainer,
     script: string,
-    { label, branch, env, timeoutMs, onOutput }: ExecOptions,
+    {
+      label,
+      branch,
+      env,
+      timeoutMs,
+      onOutput,
+      signal,
+      byUser = false,
+    }: ExecOptions,
   ): Promise<CommandResult> {
     let raw = "";
     let timedOut = false;
@@ -730,11 +760,13 @@ export class PreviewRuntime {
     };
     const active = branch ? `${label} (${branch.name})` : label;
 
-    this.setActive(run, [...this.activeCommands, active]);
+    // Only the agent's commands show as "Agent is running …".
+    if (!byUser) this.setActive(run, [...this.activeCommands, active]);
     if (branch) this.setBranchCommand(run, branch.id, label);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop: (() => void) | undefined;
     try {
-      echo(`\n\u001b[2m[agent]\u001b[22m $ ${label}\n`);
+      echo(`\n${byUser ? "" : "\u001b[2m[agent]\u001b[22m "}$ ${label}\n`);
       const process = await container.spawn("jsh", ["-c", script], {
         env: mergeEnv(this.env, env),
       });
@@ -750,6 +782,9 @@ export class PreviewRuntime {
         timedOut = true;
         process.kill();
       }, timeoutMs);
+      stop = () => this.killQuietly(process);
+      signal?.addEventListener("abort", stop);
+      if (signal?.aborted) stop();
 
       process.output
         .pipeTo(
@@ -771,11 +806,18 @@ export class PreviewRuntime {
         echo(`\n[flint] ${notice}\n`);
         return { exitCode: EXIT_TIMED_OUT, output: `${plain()}\n${notice}` };
       }
+      if (signal?.aborted) {
+        echo("\n[flint] Stopped.\n");
+        return STOPPED;
+      }
       return { exitCode, output: plain() };
     } finally {
       clearTimeout(timer);
-      const index = this.activeCommands.indexOf(active);
-      this.setActive(run, this.activeCommands.toSpliced(index, 1));
+      if (stop) signal?.removeEventListener("abort", stop);
+      if (!byUser) {
+        const index = this.activeCommands.indexOf(active);
+        this.setActive(run, this.activeCommands.toSpliced(index, 1));
+      }
       if (branch) this.setBranchCommand(run, branch.id, null);
     }
   }

@@ -13,6 +13,7 @@ import { useLatestRun } from "@/features/projects/components/workspace/use-lates
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { useSourceControlSummary } from "@/features/source-control/hooks/use-source-control-summary";
+import { useFailedTestCount } from "@/features/test-runner/store/use-test-store";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -109,9 +110,10 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const counts: Partial<Record<SidebarView, number>> = {
     sourceControl: sourceControl.changedCount,
+    tests: useFailedTestCount(projectId),
   };
-  const withCount = (label: string, count = 0) =>
-    count > 0 ? `${label} (${count} changed)` : label;
+  const withCount = (label: string, count = 0, what = "changed") =>
+    count > 0 ? `${label} (${count} ${what})` : label;
 
   return (
     <nav
@@ -132,7 +134,11 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
             <ActivityItem
               key={value}
               role="tab"
-              label={withCount(label, counts[value])}
+              label={withCount(
+                label,
+                counts[value],
+                value === "tests" ? "failing" : undefined,
+              )}
               action={action}
               isActive={isActive}
               aria-selected={isActive}

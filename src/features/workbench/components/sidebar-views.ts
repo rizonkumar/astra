@@ -1,5 +1,6 @@
 import {
   FilesIcon,
+  FlaskConicalIcon,
   GitBranchIcon,
   HistoryIcon,
   SearchIcon,
@@ -30,6 +31,12 @@ export const SIDEBAR_VIEWS: SidebarViewInfo[] = [
     label: "Source Control",
     icon: GitBranchIcon,
     action: "view.sourceControl",
+  },
+  {
+    value: "tests",
+    label: "Tests",
+    icon: FlaskConicalIcon,
+    action: "view.tests",
   },
   {
     value: "history",

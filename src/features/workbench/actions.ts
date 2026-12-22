@@ -47,6 +47,8 @@ import {
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
+import { useTestStore } from "@/features/test-runner/store/use-test-store";
+
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ProjectRole } from "../../../convex/lib/guards";
 import type { Keybinding } from "@/features/keybindings/core";
@@ -364,6 +366,23 @@ const VIEW_ACTIONS = [
     keybinding: { key: "G", ctrl: true, shift: true },
     keywords: ["git", "github", "commit", "branch", "changes"],
     run: (context) => showView(context, "sourceControl"),
+  },
+  {
+    id: "view.tests",
+    label: "Show tests",
+    category: "View",
+    keywords: ["testing", "vitest", "jest"],
+    run: (context) => showView(context, "tests"),
+  },
+  {
+    id: "tests.runAll",
+    label: "Run all tests",
+    category: "View",
+    keywords: ["testing", "vitest", "jest", "check"],
+    run: (context) => {
+      showView(context, "tests");
+      useTestStore.getState().requestRun(context.projectId, { kind: "all" });
+    },
   },
   {
     id: "view.history",
