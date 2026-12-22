@@ -2,7 +2,7 @@
 
 What we're building next, in order. Tick an item when its PR is merged, and add the PR number.
 
-## Now (one PR)
+## Now (PR #28)
 
 - [ ] **Agent memory.** Summarise older messages instead of dropping them, keep what a stopped or failed reply already did, and add `/compact`.
 - [ ] **Preview.** Pick an element and ask the agent to change it, phone / tablet / desktop widths, a URL bar with back and forward, and a Console tab.
