@@ -9,6 +9,7 @@ import {
   OTHER,
   pickSeries,
   rangeStartDay,
+  parseAmount,
 } from "./usage";
 
 const cell = (fields: Partial<Parameters<typeof costText>[0]> = {}) => ({
@@ -97,5 +98,16 @@ describe("budgetLevel", () => {
     expect(budgetLevel(8, 10)).toBe("near");
     expect(budgetLevel(10, 10)).toBe("over");
     expect(budgetLevel(100, null)).toBeNull();
+  });
+});
+
+describe("parseAmount", () => {
+  it("reads thousands and either decimal mark, and nothing else", () => {
+    expect(
+      ["20", "$1,250.50", "1,000", "12,50", "0.5"].map(parseAmount),
+    ).toEqual([20, 1250.5, 1000, 12.5, 0.5]);
+    for (const text of ["", "1e3", "0x10", "1.000,50", "-5", "1,2345"]) {
+      expect(parseAmount(text), text).toBeNaN();
+    }
   });
 });

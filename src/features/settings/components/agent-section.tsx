@@ -7,9 +7,14 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { NotificationsField } from "@/features/notifications/components/notifications-field";
-import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-rules";
+import {
+  useCreateRulesFile,
+  useOpenProjectFile,
+  useProjectRules,
+} from "@/features/conversations/hooks/use-project-rules";
 import { useComposerStore } from "@/features/conversations/store/use-composer-store";
 import { AGENT_MODES, type AgentMode } from "@/features/conversations/types";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FLINT_RULES_PATH } from "../../../../convex/lib/rules";
@@ -25,14 +30,26 @@ const MAX_AGENT_STEPS = 40;
 
 const RulesButton = ({ projectId }: { projectId: Id<"projects"> }) => {
   const createRulesFile = useCreateRulesFile(projectId);
+  const openFile = useOpenProjectFile(projectId);
+  const { canEdit } = useProjectAccess(projectId);
+  const rules = useProjectRules(projectId);
   const close = useSettingsDialog((state) => state.setOpen);
+  // A viewer can read the rules but not start a file for them.
+  const existing = canEdit ? undefined : rules?.at(-1)?.fileId;
+  if (!canEdit && !existing) {
+    return (
+      <span className="text-faint-foreground text-xs">
+        {rules ? "No rules yet" : "Loading…"}
+      </span>
+    );
+  }
   return (
     <Button
       variant="outline"
       size="sm"
       onClick={() => {
         close(false);
-        void createRulesFile();
+        void (existing ? openFile(existing) : createRulesFile());
       }}
     >
       <FileTextIcon className="size-4 stroke-[1.5]" />

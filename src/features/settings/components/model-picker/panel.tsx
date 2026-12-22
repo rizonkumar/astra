@@ -2,6 +2,7 @@
 
 import { CheckIcon, EyeIcon, PlusIcon, StarIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import {
   Command,
@@ -348,6 +349,12 @@ export const ModelPickerPanel = ({
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();
+                      if (!isFavorite && favorites.length >= MAX_FAVORITES) {
+                        toast(
+                          `You can have ${MAX_FAVORITES} favourites. Remove one first.`,
+                        );
+                        return;
+                      }
                       toggleFavorite(model.ref);
                     }}
                     className={cn(

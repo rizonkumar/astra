@@ -10,6 +10,10 @@ import {
   type GroupIndex,
 } from "@/features/editor/store/use-editor-store";
 import { revealInEditor } from "@/features/editor/lib/editor-bridge";
+import {
+  isDesktopViewport,
+  showMainView,
+} from "@/features/workbench/lib/workspace";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -42,6 +46,7 @@ const OpenEditorRow = memo(function OpenEditorRow({
   const store = useEditorStore.getState;
 
   const open = () => {
+    showMainView(isDesktopViewport(), "code");
     store().setActiveTab(projectId, fileId, { group });
     revealInEditor(fileId);
   };

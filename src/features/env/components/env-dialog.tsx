@@ -3,7 +3,6 @@
 import { useEffect, useId, useState, type ClipboardEvent } from "react";
 import { useQuery } from "convex/react";
 import { EyeIcon, EyeOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { HTTPError } from "ky";
 import { toast } from "sonner";
 
 import {
@@ -29,6 +28,7 @@ import { fieldBase, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -243,13 +243,9 @@ const EnvForm = ({
       onDirtyChange(false);
       close();
     } catch (cause) {
-      const body =
-        cause instanceof HTTPError
-          ? ((await cause.response.json().catch(() => null)) as {
-              error?: string;
-            } | null)
-          : null;
-      setError(body?.error ?? "Couldn't save the variables. Try again.");
+      setError(
+        getApiErrorMessage(cause, "Couldn't save the variables. Try again."),
+      );
       setSaving(false);
     }
   };

@@ -24,6 +24,10 @@ import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import {
+  isDesktopViewport,
+  showMainView,
+} from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
 import { usePresent } from "@/features/members/hooks/use-presence";
@@ -59,6 +63,9 @@ type FileId = Id<"files">;
 
 /** How long a reveal waits for lazily loaded folders to render the row. */
 const REVEAL_FRAMES = 60;
+
+/** The last reveal request handled, by any explorer. */
+let lastReveal = 0;
 
 const rowsIn = (tree: HTMLElement) => [
   ...tree.querySelectorAll<HTMLElement>('[role="treeitem"]'),
@@ -188,6 +195,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const startCreating = useCallback(
     (type: EntryType, parentId: FileId | undefined) => {
       if (parentId) setExpanded(parentId, true);
+      setTreeCollapsed(false);
       setCreating({ type, parentId });
     },
     [setExpanded],
@@ -203,13 +211,15 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   // "New file" / "New folder" and "Reveal" requests from the workbench.
   useEffect(() => {
     let cancelReveal: (() => void) | null = null;
-    const unsubscribe = useWorkbenchStore.subscribe((state, previous) => {
-      const { createRequest, revealRequest, clearCreateRequest } = state;
+    const handle = () => {
+      const { createRequest, revealRequest, clearCreateRequest } =
+        useWorkbenchStore.getState();
       if (createRequest) {
         clearCreateRequest();
         startCreating(createRequest.value, targetFolder(selectedRef.current));
       }
-      if (revealRequest && revealRequest !== previous.revealRequest) {
+      if (revealRequest && revealRequest.nonce > lastReveal) {
+        lastReveal = revealRequest.nonce;
         setRevealId(revealRequest.value);
         setTreeCollapsed(false);
         cancelReveal?.();
@@ -218,7 +228,10 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           revealRequest.value,
         );
       }
-    });
+    };
+    // Asked for while another view was in the explorer's place.
+    handle();
+    const unsubscribe = useWorkbenchStore.subscribe(handle);
     return () => {
       unsubscribe();
       cancelReveal?.();
@@ -273,8 +286,11 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       canEdit,
       setExpanded,
       select: setSelectedItem,
-      openFile: (fileId, pinned) =>
-        useEditorStore.getState().openFile(projectId, fileId, { pinned }),
+      openFile: (fileId, pinned) => {
+        // The active file too: the preview, or on phones the tree, covers it.
+        showMainView(isDesktopViewport(), "code");
+        useEditorStore.getState().openFile(projectId, fileId, { pinned });
+      },
       setRenamingId,
       startCreating,
       finishCreating,

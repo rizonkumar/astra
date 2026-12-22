@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { MAX_USER_RULES_CHARS } from "../../../../convex/lib/rules";
+import { useSettingsDialog } from "../store/use-settings-dialog";
 
 const PLACEHOLDER = `- Reply in British English.
 - Prefer small, focused commits and explain trade-offs briefly.
@@ -27,7 +28,8 @@ export const MyRulesField = () => {
   const settings = useQuery(api.settings.get);
   const update = useMutation(api.settings.update);
   const saved = settings?.myRules ?? "";
-  const [draft, setDraft] = useState<string | null>(null);
+  const draft = useSettingsDialog((state) => state.rulesDraft);
+  const setDraft = useSettingsDialog((state) => state.setRulesDraft);
   const [saving, setSaving] = useState(false);
   const id = useId();
   const countId = useId();
