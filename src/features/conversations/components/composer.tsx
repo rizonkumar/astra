@@ -40,6 +40,7 @@ import {
   type SlashCommand,
 } from "../lib/slash-commands";
 import { useMessageQueue } from "../hooks/use-message-queue";
+import { useVoiceInput } from "../hooks/use-voice-input";
 import { isPickKey, listboxStep, stepIndex } from "../lib/listbox-keys";
 import { findMention } from "../lib/mention";
 import { pickToolModel, pickVisionModel } from "../lib/model-fallback";
@@ -183,6 +184,7 @@ export const Composer = ({
   // re-renders can't send the same message twice.
   const inFlight = useRef(false);
   const images = useImageAttachments(projectId);
+  const voice = useVoiceInput(setValue);
   const { data: availableModels } = useAvailableModels();
   const listId = useId();
   const inputId = useId();
@@ -532,6 +534,7 @@ export const Composer = ({
       !toolsBlocked;
     if (!sendable || inFlight.current) return;
     inFlight.current = true;
+    voice.cancel();
     const contextPaths = activeFile ? [activeFile, ...paths] : paths;
     const context =
       contextPaths.length || snippets.length
@@ -836,6 +839,8 @@ export const Composer = ({
           aria-controls={mention || slash ? listId : undefined}
           aria-activedescendant={activeDescendant}
           onChange={(event) => {
+            // Typing takes over: more dictation would overwrite it.
+            voice.cancel();
             setValue(event.target.value);
             updateMention(event.target.value, event.target.selectionStart);
           }}
@@ -881,6 +886,12 @@ export const Composer = ({
           availableModels={availableModels}
           imageCount={images.images.length}
           onAddImages={images.add}
+          voice={voice}
+          onToggleVoice={() => {
+            if (voice.listening) voice.stop();
+            else voice.start(value);
+            textareaRef.current?.focus();
+          }}
           onOpenPicker={openPicker}
           onNewThread={onNewThread}
           onCompact={onCompact}

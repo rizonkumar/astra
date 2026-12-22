@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   ImageIcon,
   ListChecksIcon,
+  MicIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
   SquareIcon,
@@ -36,6 +37,7 @@ import { cn } from "@/lib/utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { MAX_ATTACHMENTS } from "../../../../convex/lib/attachments";
 import { ACCEPT_IMAGES } from "../lib/attachments";
+import type { VoiceInput } from "../hooks/use-voice-input";
 import { isLocalModelRef } from "../lib/run-profile";
 import { AGENT_MODES, type AgentMode } from "../types";
 import { ContextMeter } from "./context-meter";
@@ -73,6 +75,8 @@ interface ComposerToolbarProps {
   hasContent: boolean;
   canSend: boolean;
   onStop: () => void;
+  voice: VoiceInput;
+  onToggleVoice: () => void;
 }
 
 /**
@@ -100,6 +104,8 @@ export const ComposerToolbar = ({
   hasContent,
   canSend,
   onStop,
+  voice,
+  onToggleVoice,
 }: ComposerToolbarProps) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const currentMode =
@@ -249,6 +255,37 @@ export const ComposerToolbar = ({
         onNewThread={onNewThread}
         onCompact={running ? undefined : onCompact}
       />
+      {voice.supported && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Voice input"
+              aria-pressed={voice.listening}
+              onClick={onToggleVoice}
+              className={cn(
+                "shrink-0 rounded-full",
+                voice.listening
+                  ? "bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:hover:bg-foreground/90"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <MicIcon
+                className={cn(
+                  voice.listening && "animate-pulse motion-reduce:animate-none",
+                )}
+              />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-56">
+            {voice.listening
+              ? "Listening. Click to stop."
+              : "Voice input. Your browser may send the audio to its speech service."}
+          </TooltipContent>
+        </Tooltip>
+      )}
       {running && hasContent && (
         <Button
           type="submit"
