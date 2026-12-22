@@ -29,9 +29,12 @@ import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { agentHref, editorHref } from "@/features/agent/lib/routes";
 import { stackLabel } from "@/features/templates/components/stack-mark";
 import { cn } from "@/lib/utils";
+import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
+import { PeopleDialog } from "@/features/members/components/people-dialog";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import type { ProjectView } from "../../../../convex/projects";
 import { useProjects } from "../hooks/use-projects";
 import { getProjectIcon } from "../utils/get-project-icon";
 import { DeleteProjectDialog } from "./delete-project-dialog";
@@ -89,7 +92,7 @@ const stackLine = (project: Doc<"projects">) => {
 };
 
 interface ProjectCardProps {
-  project: Doc<"projects">;
+  project: ProjectView;
   activity: Activity | undefined;
   now: number;
   onRename: () => void;
@@ -127,6 +130,11 @@ const ProjectCard = ({
           </Link>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
             <span className="shrink-0">{stackLine(project)}</span>
+            {project.role !== "owner" && (
+              <span className="truncate" title="Shared with you">
+                · Shared by {project.ownerName ?? "someone"}
+              </span>
+            )}
             {project.git ? (
               <>
                 <span aria-hidden>·</span>
@@ -191,8 +199,10 @@ const ProjectCard = ({
             onOpenAgent={
               aiFeatures ? () => router.push(agentHref(project._id)) : undefined
             }
+            isOwner={project.role === "owner"}
             onRename={onRename}
             onDuplicate={onDuplicate}
+            onPeople={() => openPeopleDialog(project._id)}
             onDelete={onDelete}
           />
         </div>
@@ -315,6 +325,7 @@ export const ProjectsList = ({
 
   return (
     <section aria-labelledby="projects-heading" className="flex flex-col gap-3">
+      <PeopleDialog />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id="projects-heading" className="label-micro">
           Projects

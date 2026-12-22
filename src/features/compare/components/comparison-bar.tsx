@@ -19,6 +19,7 @@ import { useAgentActions } from "@/features/conversations/hooks/use-agent-action
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
+import { useCanManageThread } from "@/features/members/hooks/use-people";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -79,6 +80,7 @@ export const ComparisonBar = ({
   const attempts =
     useQuery(api.threadBoard.comparison, { conversationId: threadId }) ?? [];
   const keep = useKeepAttempt(projectId, attempts);
+  const canManage = useCanManageThread(projectId, threadId);
   const [comparing, setComparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const current = attempts.find(({ _id }) => _id === threadId);
@@ -126,19 +128,21 @@ export const ComparisonBar = ({
           <ColumnsIcon />
           Compare
         </Button>
-        <Button
-          variant="secondary"
-          size="xs"
-          disabled={busy}
-          onClick={() => keepOne(current)}
-        >
-          Keep this one
-        </Button>
+        {canManage && (
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={busy}
+            onClick={() => keepOne(current)}
+          >
+            Keep this one
+          </Button>
+        )}
       </div>
       {comparing && (
         <ComparisonDialog
           attempts={attempts}
-          onKeep={keepOne}
+          onKeep={canManage ? keepOne : undefined}
           onOpenChange={setComparing}
         />
       )}

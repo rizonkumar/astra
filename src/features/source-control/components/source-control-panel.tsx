@@ -6,6 +6,7 @@ import {
   CheckIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
+  GitBranchIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
   UnlinkIcon,
@@ -546,6 +547,15 @@ export const SourceControlPanel = ({
     );
   } else if (status.connected) {
     body = <ConnectedPanel projectId={projectId} status={status} />;
+  } else if ("ownerOnly" in status) {
+    body = (
+      <>
+        <PanelHeader />
+        <EmptyState icon={GitBranchIcon} title="GitHub is up to the owner">
+          Only the owner of this project can link a repository, push and pull.
+        </EmptyState>
+      </>
+    );
   } else if ("loadError" in status) {
     body = (
       <>

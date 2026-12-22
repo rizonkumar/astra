@@ -3,7 +3,8 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { ProjectView } from "../../../../convex/projects";
 
 /** Shared by blank and template creation: both take a project name. */
 const insertCreatedProject: OptimisticUpdate<{ name: string }> = (
@@ -13,11 +14,12 @@ const insertCreatedProject: OptimisticUpdate<{ name: string }> = (
   const projects = localStore.getQuery(api.projects.get);
 
   const now = Date.now();
-  const optimistic: Doc<"projects"> = {
+  const optimistic: ProjectView = {
     _id: crypto.randomUUID() as Id<"projects">,
     _creationTime: now,
     name: args.name,
     ownerId: "optimistic",
+    role: "owner",
     updatedAt: now,
   };
   if (projects !== undefined) {
@@ -39,7 +41,7 @@ const insertCreatedProject: OptimisticUpdate<{ name: string }> = (
 /** Applies `update` to every cached project list (full and limited). */
 const updateProjectLists = (
   localStore: OptimisticLocalStore,
-  update: (projects: Doc<"projects">[]) => Doc<"projects">[],
+  update: (projects: ProjectView[]) => ProjectView[],
 ) => {
   const projects = localStore.getQuery(api.projects.get);
   if (projects !== undefined) {
@@ -58,7 +60,7 @@ const applyRename: OptimisticUpdate<
   FunctionArgs<typeof api.projects.rename>
 > = (localStore, args) => {
   const now = Date.now();
-  const rename = (project: Doc<"projects">) =>
+  const rename = (project: ProjectView) =>
     project._id === args.id
       ? { ...project, name: args.name, updatedAt: now }
       : project;

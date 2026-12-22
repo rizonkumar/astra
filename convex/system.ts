@@ -46,6 +46,8 @@ import { deleteTree, findChild } from "./lib/files";
 import {
   getLiveProject,
   getLiveThread,
+  getProjectRole,
+  roleAllows,
   validateInternalKey,
 } from "./lib/guards";
 import { MAX_THREAD_HISTORY, MAX_THREAD_SUMMARY_CHARS } from "./lib/runs";
@@ -108,9 +110,19 @@ const touchConversation = (
 
 /* ────────────────────────────── Conversations ────────────────────────────── */
 
-/** Conversation plus the owner of its project, for ownership checks. */
+const roleOf = async (
+  ctx: QueryCtx,
+  project: Doc<"projects">,
+  userId: string | undefined,
+) => (userId ? await getProjectRole(ctx, project, userId) : null);
+
+/** A thread, with what `userId` is in its project. */
 export const getConversation = query({
-  args: { internalKey, conversationId: v.id("conversations") },
+  args: {
+    internalKey,
+    conversationId: v.id("conversations"),
+    userId: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
@@ -120,16 +132,17 @@ export const getConversation = query({
     const project = await getLiveProject(ctx, conversation.projectId);
     if (!project) return null;
 
-    return { conversation, ownerId: project.ownerId };
+    return { conversation, role: await roleOf(ctx, project, args.userId) };
   },
 });
 
-export const getProjectOwner = query({
-  args: { internalKey, projectId: v.id("projects") },
+/** What `userId` is in a project; null when it isn't theirs to see. */
+export const getRole = query({
+  args: { internalKey, projectId: v.id("projects"), userId: v.string() },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     const project = await getLiveProject(ctx, args.projectId);
-    return project?.ownerId ?? null;
+    return project && (await getProjectRole(ctx, project, args.userId));
   },
 });
 
@@ -176,6 +189,7 @@ export const createProjectForServer = mutation({
     await ctx.db.insert("messages", {
       conversationId,
       projectId,
+      userId: args.ownerId,
       role: "user",
       content: args.prompt,
       mode: "agent",
@@ -184,6 +198,7 @@ export const createProjectForServer = mutation({
     const assistantMessageId = await ctx.db.insert("messages", {
       conversationId,
       projectId,
+      userId: args.ownerId,
       role: "assistant",
       content: "",
       status: "processing",
@@ -197,9 +212,13 @@ export const createProjectForServer = mutation({
 
 /* ──────────────────────────────── Messages ──────────────────────────────── */
 
-/** Message plus the owner of its project, for ownership checks. */
+/** A message, with its project's owner and what `userId` is in it. */
 export const getMessage = query({
-  args: { internalKey, messageId: v.id("messages") },
+  args: {
+    internalKey,
+    messageId: v.id("messages"),
+    userId: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
@@ -209,12 +228,16 @@ export const getMessage = query({
     const project = await getLiveProject(ctx, message.projectId);
     if (!project) return null;
 
-    return { message, ownerId: project.ownerId };
+    return {
+      message,
+      ownerId: project.ownerId,
+      role: await roleOf(ctx, project, args.userId),
+    };
   },
 });
 
 /**
- * Checks that every attachment is a fresh upload the project's owner
+ * Checks that every attachment is a fresh upload the sender
  * registered for this project and hasn't used yet, whose stored type and size
  * match the claim and the limits. Marks the uploads used; returns the
  * attachments with the stored values.
@@ -222,6 +245,7 @@ export const getMessage = query({
 const verifyAttachments = async (
   ctx: MutationCtx,
   project: Doc<"projects">,
+  userId: string,
   attachments: Infer<typeof messageAttachment>[],
 ) => {
   if (attachments.length > MAX_ATTACHMENTS) {
@@ -239,7 +263,7 @@ const verifyAttachments = async (
       if (
         !stored ||
         !upload ||
-        upload.ownerId !== project.ownerId ||
+        upload.ownerId !== userId ||
         upload.projectId !== project._id ||
         upload.consumed ||
         Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
@@ -265,6 +289,8 @@ export const startExchange = mutation({
   args: {
     internalKey,
     conversationId: v.id("conversations"),
+    /** Who sends it and whose keys the run uses; unset for the owner. */
+    userId: v.optional(v.string()),
     content: v.string(),
     mode: agentMode,
     context: v.optional(messageContext),
@@ -284,9 +310,15 @@ export const startExchange = mutation({
     if (!project) {
       throw new ConvexError("Project not found");
     }
+    const userId = args.userId ?? project.ownerId;
+    // Checked here too: they may have been removed since the request began.
+    if (!roleAllows(await getProjectRole(ctx, project, userId), "edit")) {
+      throw new ConvexError("You can view this project but not change it");
+    }
     const attachments = await verifyAttachments(
       ctx,
       project,
+      userId,
       args.attachments ?? [],
     );
     if (args.buildsPlan) {
@@ -306,13 +338,14 @@ export const startExchange = mutation({
     const branchId = await ensureThreadBranch(
       ctx,
       conversation,
-      project.ownerId,
+      userId,
       args.content,
     );
 
     await ctx.db.insert("messages", {
       conversationId: args.conversationId,
       projectId,
+      userId,
       role: "user",
       content: args.content,
       mode: args.mode,
@@ -324,6 +357,7 @@ export const startExchange = mutation({
     const assistantMessageId = await ctx.db.insert("messages", {
       conversationId: args.conversationId,
       projectId,
+      userId,
       role: "assistant",
       content: "",
       status: "processing",
@@ -332,9 +366,13 @@ export const startExchange = mutation({
     });
     await touchConversation(ctx, args.conversationId, "processing");
 
-    // Backfill threads created before conversations carried their owner.
+    // In nobody's list: from before threads had an owner, or whoever started
+    // it left the project. It is now the sender's.
     if (!conversation.ownerId) {
-      await ctx.db.patch(args.conversationId, { ownerId: project.ownerId });
+      await ctx.db.patch(args.conversationId, {
+        ownerId: userId,
+        startedBy: userId,
+      });
     }
 
     return {
@@ -352,6 +390,8 @@ export const resetMessageForRetry = mutation({
   args: {
     internalKey,
     messageId: v.id("messages"),
+    /** Who retries it, with their own keys. */
+    userId: v.string(),
     /** Run the retry in another mode, e.g. Ask after a tool-call failure. */
     mode: v.optional(agentMode),
   },
@@ -374,10 +414,14 @@ export const resetMessageForRetry = mutation({
     );
     const project = await getLiveProject(ctx, message.projectId);
     if (!project) throw new ConvexError("Project not found");
-    await ensureThreadBranch(ctx, conversation, project.ownerId, "");
+    if (!roleAllows(await getProjectRole(ctx, project, args.userId), "edit")) {
+      throw new ConvexError("You can view this project but not change it");
+    }
+    await ensureThreadBranch(ctx, conversation, args.userId, "");
 
     const runId = crypto.randomUUID();
     await ctx.db.patch(args.messageId, {
+      userId: args.userId,
       content: "",
       status: "processing",
       error: undefined,
@@ -509,6 +553,8 @@ export const setThreadMemory = mutation({
     /** For /compact, which has no run to add its tokens to. */
     usage: v.optional(tokenUsage),
     modelId: v.optional(v.string()),
+    /** Whose keys /compact used. */
+    userId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -522,7 +568,7 @@ export const setThreadMemory = mutation({
       const project = await ctx.db.get(conversation.projectId);
       if (project) {
         await recordRunUsage(ctx, {
-          ownerId: project.ownerId,
+          ownerId: args.userId ?? project.ownerId,
           at: Date.now(),
           projectId: conversation.projectId,
           conversationId: conversation._id,

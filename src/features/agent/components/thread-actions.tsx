@@ -200,6 +200,7 @@ export const MENU_PARTS: Record<
 export const ThreadMenuItems = ({
   kind,
   thread,
+  canManage = true,
   onRename,
   onTogglePin,
   onToggleSettled,
@@ -209,6 +210,8 @@ export const ThreadMenuItems = ({
 }: {
   kind: MenuKind;
   thread: ThreadRef;
+  /** False for someone else's thread in a shared project: only Copy link. */
+  canManage?: boolean;
   /** Omitted where titles can't be edited in place (Board cards). */
   onRename?: () => void;
   onTogglePin: () => void;
@@ -220,19 +223,19 @@ export const ThreadMenuItems = ({
   const { Item, Separator } = MENU_PARTS[kind];
   return (
     <>
-      {onRename && (
+      {canManage && onRename && (
         <Item onSelect={onRename}>
           <PencilIcon />
           Rename
         </Item>
       )}
-      {!thread.archived && (
+      {canManage && !thread.archived && (
         <Item onSelect={onTogglePin}>
           {thread.pinned ? <PinOffIcon /> : <PinIcon />}
           {thread.pinned ? "Unpin" : "Pin to top"}
         </Item>
       )}
-      {onToggleSettled && thread.settle && !thread.archived && (
+      {canManage && onToggleSettled && thread.settle && !thread.archived && (
         <Item onSelect={onToggleSettled}>
           {thread.settle === "settle" ? (
             <CircleCheckIcon />
@@ -248,15 +251,19 @@ export const ThreadMenuItems = ({
           Copy link
         </Item>
       )}
-      <Item onSelect={onToggleArchive}>
-        {thread.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-        {thread.archived ? "Restore" : "Archive"}
-      </Item>
-      <Separator />
-      <Item variant="destructive" onSelect={onDelete}>
-        <Trash2Icon />
-        Delete
-      </Item>
+      {canManage && (
+        <>
+          <Item onSelect={onToggleArchive}>
+            {thread.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+            {thread.archived ? "Restore" : "Archive"}
+          </Item>
+          <Separator />
+          <Item variant="destructive" onSelect={onDelete}>
+            <Trash2Icon />
+            Delete
+          </Item>
+        </>
+      )}
     </>
   );
 };

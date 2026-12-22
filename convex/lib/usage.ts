@@ -98,10 +98,13 @@ export const recordMessageUsage = async (
   at: number,
 ) => {
   if (!message.usage) return;
-  const project = await ctx.db.get("projects", message.projectId);
-  if (!project) return;
+  const ownerId =
+    message.userId ??
+    (await ctx.db.get("projects", message.projectId))?.ownerId;
+  if (!ownerId) return;
   await recordRunUsage(ctx, {
-    ownerId: project.ownerId,
+    // Whoever started the run: it used their keys.
+    ownerId,
     at,
     projectId: message.projectId,
     conversationId: message.conversationId,
@@ -130,28 +133,15 @@ export const spentSince = async (
   return spentUsd;
 };
 
-/** Threads looked at for runs in progress, most recently active first. */
-const MAX_ACTIVE_THREADS = 100;
-
 /** What the user's running replies have cost so far; not in the rollups yet. */
-const spentInProgress = async (ctx: QueryCtx, ownerId: string) => {
-  const threads = await ctx.db
-    .query("conversations")
-    .withIndex("by_owner_updated", (q) => q.eq("ownerId", ownerId))
-    .order("desc")
-    .take(MAX_ACTIVE_THREADS);
-  let spentUsd = 0;
-  for (const thread of threads) {
-    if (thread.status !== "processing") continue;
-    const running = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation_status", (q) =>
-        q.eq("conversationId", thread._id).eq("status", "processing"),
-      )
-      .collect();
-    for (const reply of running) spentUsd += reply.usage?.costUsd ?? 0;
-  }
-  return spentUsd;
+const spentInProgress = async (ctx: QueryCtx, userId: string) => {
+  const running = await ctx.db
+    .query("messages")
+    .withIndex("by_user_status", (q) =>
+      q.eq("userId", userId).eq("status", "processing"),
+    )
+    .collect();
+  return running.reduce((sum, reply) => sum + (reply.usage?.costUsd ?? 0), 0);
 };
 
 /**

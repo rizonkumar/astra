@@ -57,6 +57,7 @@ describe("system.resetMessageForRetry", () => {
     });
     await env.t.mutation(api.system.resetMessageForRetry, {
       internalKey: KEY,
+      userId: OWNER,
       messageId,
     });
     const message = await getDoc(env, messageId);

@@ -13,6 +13,7 @@ import {
 import {
   ACTION_CATEGORIES,
   ACTIONS,
+  isActionEnabled,
   runAction,
   type ActionContext,
 } from "../actions";
@@ -47,7 +48,7 @@ const ShortcutsContent = ({ context }: { context: ActionContext }) => {
     () =>
       new Set(
         ACTIONS.filter(
-          (action) => action.run && (action.isEnabled?.(context) ?? true),
+          (action) => action.run && isActionEnabled(action, context),
         ).map((action) => action.id),
       ),
     [context],

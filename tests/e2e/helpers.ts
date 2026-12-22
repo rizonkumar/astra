@@ -1,3 +1,4 @@
+import { createPrivateKey, createSign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
 import { test as base, expect, type Page } from "@playwright/test";
@@ -5,6 +6,11 @@ import { ConvexHttpClient } from "convex/browser";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import {
+  DEV_AUTH_AUDIENCE,
+  DEV_AUTH_ISSUER,
+  DEV_AUTH_KEY_ID,
+} from "../../src/features/auth/lib/dev-auth-shared";
 import type { AvailableModelsResponse } from "../../src/lib/ai/model-ref";
 
 /**
@@ -106,9 +112,8 @@ export const test = base.extend<{ backend: Backend }>({
 
 export { expect };
 
-/** What the app's server uses to talk to Convex, so the spec can act as the agent. */
-export const internalKey = () => {
-  const name = "FLINT_CONVEX_INTERNAL_KEY";
+/** A value from the environment, else from `.env.local`. */
+const localEnv = (name: string) => {
   const file = existsSync(".env.local")
     ? readFileSync(".env.local", "utf8")
     : "";
@@ -117,6 +122,40 @@ export const internalKey = () => {
     new RegExp(`^${name}=["']?([^"'\\n]+)`, "m").exec(file)?.[1];
   if (!value) throw new Error(`Set ${name} to run this spec.`);
   return value;
+};
+
+/** What the app's server uses to talk to Convex, so the spec can act as the agent. */
+export const internalKey = () => localEnv("FLINT_CONVEX_INTERNAL_KEY");
+
+const base64url = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/** A Convex client signed in as someone other than the browser's user. */
+export const signInAs = (id: string, name: string) => {
+  const key = createPrivateKey(
+    localEnv("FLINT_DEV_AUTH_PRIVATE_KEY").replace(/\\n/g, "\n"),
+  );
+  const now = Math.floor(Date.now() / 1000);
+  const input = [
+    { alg: "RS256", typ: "JWT", kid: DEV_AUTH_KEY_ID },
+    {
+      iss: DEV_AUTH_ISSUER,
+      aud: DEV_AUTH_AUDIENCE,
+      sub: id,
+      name,
+      iat: now,
+      exp: now + 3600,
+    },
+  ]
+    .map(base64url)
+    .join(".");
+  const signature = createSign("RSA-SHA256")
+    .update(input)
+    .sign(key)
+    .toString("base64url");
+  const client = new ConvexHttpClient(CONVEX_URL);
+  client.setAuth(`${input}.${signature}`);
+  return client;
 };
 
 /** Waits for the dashboard's hero, i.e. the app is signed in and loaded. */

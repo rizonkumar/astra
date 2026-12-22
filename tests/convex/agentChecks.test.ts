@@ -104,7 +104,7 @@ describe("the agent's checks", () => {
       });
       await env.t.mutation(api.commands.complete, {
         internalKey: KEY,
-        ownerId: OWNER,
+        userId: OWNER,
         commandId,
         exitCode: 0,
         output: "ok",

@@ -81,6 +81,7 @@ import { requestRulesPopover } from "./rules-indicator";
 import { McpApprovalCard } from "@/features/mcp/components/mcp-approval-card";
 import { requestMcpPopover } from "@/features/mcp/components/mcp-indicator";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { usePeople } from "@/features/members/hooks/use-people";
 
 interface ComposerProps {
   projectId: Id<"projects">;
@@ -236,6 +237,9 @@ export const Composer = ({
       message.questions &&
       !message.questions.answers,
   );
+  // Only whoever started a run may answer it: it uses their keys and browser.
+  const { authorOf } = usePeople(projectId);
+  const waitingFor = pendingQuestions && authorOf(pendingQuestions);
 
   useEffect(() => {
     void useComposerStore.persist.rehydrate();
@@ -682,7 +686,14 @@ export const Composer = ({
       <span className="sr-only" aria-live="polite">
         {modeFlash > 0 ? `${currentMode.label} mode` : ""}
       </span>
-      {pendingQuestions?.questions?.approval ? (
+      {pendingQuestions && waitingFor ? (
+        <p
+          role="status"
+          className="bg-card edge-paper text-muted-foreground rounded-xl px-3 py-2.5 text-[13px]"
+        >
+          The agent asked {waitingFor} something. It goes on once they answer.
+        </p>
+      ) : pendingQuestions?.questions?.approval ? (
         <McpApprovalCard
           key={`${pendingQuestions._id}-${pendingQuestions.questions.approval.tool}-${pendingQuestions.questions.approval.args}`}
           message={pendingQuestions}

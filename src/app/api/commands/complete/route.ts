@@ -41,7 +41,7 @@ export const POST = handleRoute(
 
     const settled = await convex.mutation(api.commands.complete, {
       internalKey: getInternalKey(),
-      ownerId: userId,
+      userId,
       commandId,
       exitCode: body.exitCode,
       output: body.output,

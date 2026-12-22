@@ -23,6 +23,7 @@ import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -54,12 +55,15 @@ interface VersionDetailProps {
   versionId: Id<"fileVersions">;
   current: string;
   fileName: string;
+  /** Restoring changes the file. */
+  canEdit: boolean;
 }
 
 const VersionDetail = ({
   versionId,
   current,
   fileName,
+  canEdit,
 }: VersionDetailProps) => {
   const version = useQuery(api.history.getVersion, { versionId });
   const restoreVersion = useMutation(api.history.restoreVersion);
@@ -96,43 +100,45 @@ const VersionDetail = ({
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {new Date(version.createdAt).toLocaleString()}
         </span>
-        <AlertDialog>
-          <DisabledReason
-            reason={isCurrent && "This version matches the current text"}
-          >
-            <AlertDialogTrigger asChild>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={isCurrent || isRestoring}
-              >
-                {isRestoring ? (
-                  <Spinner className="size-3.5" />
-                ) : (
-                  <RotateCcwIcon className="size-3.5" />
-                )}
-                {isRestoring ? "Restoring…" : "Restore"}
-              </Button>
-            </AlertDialogTrigger>
-          </DisabledReason>
-          <AlertDialogContent className="sm:max-w-md">
-            <AlertDialogHeader>
-              <AlertDialogTitle>Restore this version?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {fileName} goes back to how it was{" "}
-                {relativeTime(version.createdAt)}. The current text is saved to
-                history first, so you can undo this.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={() => void restore()}>
-                Restore
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        {canEdit && (
+          <AlertDialog>
+            <DisabledReason
+              reason={isCurrent && "This version matches the current text"}
+            >
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={isCurrent || isRestoring}
+                >
+                  {isRestoring ? (
+                    <Spinner className="size-3.5" />
+                  ) : (
+                    <RotateCcwIcon className="size-3.5" />
+                  )}
+                  {isRestoring ? "Restoring…" : "Restore"}
+                </Button>
+              </AlertDialogTrigger>
+            </DisabledReason>
+            <AlertDialogContent className="sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Restore this version?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {fileName} goes back to how it was{" "}
+                  {relativeTime(version.createdAt)}. The current text is saved
+                  to history first, so you can undo this.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => void restore()}>
+                  Restore
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <VersionDiff before={version.content} after={current} />
@@ -155,6 +161,7 @@ export const FileHistoryPanel = ({
   fileId,
 }: FileHistoryPanelProps) => {
   const file = useQuery(api.files.getFile, fileId ? { id: fileId } : "skip");
+  const { canEdit } = useProjectAccess(projectId);
   const { results, status, loadMore } = usePaginatedQuery(
     api.history.listVersions,
     fileId ? { fileId } : "skip",
@@ -265,6 +272,7 @@ export const FileHistoryPanel = ({
 
       {selectedId ? (
         <VersionDetail
+          canEdit={canEdit}
           key={selectedId}
           versionId={selectedId}
           current={file.content ?? ""}

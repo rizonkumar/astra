@@ -32,12 +32,15 @@ export const ThreadRowFrame = ({
   thread,
   activeThreadId,
   height,
+  canManage,
   children,
 }: {
   thread: ThreadRef;
   activeThreadId: Id<"conversations"> | null;
   /** Row height class, so the rename field keeps the row's size. */
   height: string;
+  /** False for someone else's thread, unless the project is the reader's. */
+  canManage?: boolean;
   children: ReactNode;
 }) => {
   const actions = useThreadMenuActions();
@@ -49,6 +52,7 @@ export const ThreadRowFrame = ({
     <ThreadMenuItems
       kind={kind}
       thread={thread}
+      canManage={canManage}
       onRename={() => setRenaming(true)}
       onTogglePin={() => void actions.togglePin(thread)}
       onToggleSettled={() => actions.toggleSettled(thread)}

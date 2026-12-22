@@ -58,6 +58,7 @@ import { ProjectGroup } from "./sidebar/project-thread-list";
 import { ByTime } from "./sidebar/time-thread-list";
 import {
   ArchivedThreads,
+  OthersThreads,
   PinnedThreads,
   SearchResults,
 } from "./sidebar/thread-sections";
@@ -253,6 +254,14 @@ export const AgentSidebar = ({
           now={now}
           onNavigate={onNavigate}
         />
+        {grouping === "time" && activeProjectId && (
+          <OthersThreads
+            projectId={activeProjectId}
+            activeThreadId={activeThreadId}
+            now={now}
+            onNavigate={onNavigate}
+          />
+        )}
         {grouping === "time" ? (
           <ByTime
             board={board}

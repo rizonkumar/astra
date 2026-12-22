@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { questionsAnswered } from "@/features/conversations/inngest/events";
-import { requireOwnedMessage } from "@/features/conversations/server/agent-runs";
+import { requireOwnRun } from "@/features/conversations/server/agent-runs";
 import { inngest } from "@/inngest/client";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import {
@@ -28,10 +28,7 @@ export const POST = handleRoute("messages/answer", async (request: Request) => {
   const userId = await requireUserId();
   limit(userId);
   const body = await parseBody(request, bodySchema);
-  const message = await requireOwnedMessage(
-    userId,
-    body.messageId as Id<"messages">,
-  );
+  const message = await requireOwnRun(userId, body.messageId as Id<"messages">);
 
   // Check before saving: an answer to a message with no run can't be retried.
   if (!message.runId) {

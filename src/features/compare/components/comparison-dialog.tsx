@@ -63,7 +63,8 @@ const Column = ({
 }: {
   attempt: Attempt;
   files: Files;
-  onKeep: () => void;
+  /** Omitted for people who may not decide. */
+  onKeep?: () => void;
 }) => {
   const added = files?.reduce((sum, file) => sum + (file.added ?? 0), 0) ?? 0;
   const removed =
@@ -79,9 +80,11 @@ const Column = ({
         <h3 className="min-w-0 flex-1 truncate text-[13px] font-medium">
           {getModelLabel(attempt.modelRef)}
         </h3>
-        <Button size="xs" onClick={onKeep}>
-          Keep this one
-        </Button>
+        {onKeep && (
+          <Button size="xs" onClick={onKeep}>
+            Keep this one
+          </Button>
+        )}
       </div>
       <p className="text-muted-foreground text-xs tabular-nums">
         {attempt.activity ?? STATE_LABEL[attempt.state]}
@@ -200,7 +203,7 @@ export const ComparisonDialog = ({
   onOpenChange,
 }: {
   attempts: Attempt[];
-  onKeep: (attempt: Attempt) => void;
+  onKeep?: (attempt: Attempt) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
   const [first, second] = attempts;
@@ -228,7 +231,7 @@ export const ComparisonDialog = ({
                 key={attempt._id}
                 attempt={attempt}
                 files={files[index]}
-                onKeep={() => onKeep(attempt)}
+                onKeep={onKeep && (() => onKeep(attempt))}
               />
             ))}
           </div>

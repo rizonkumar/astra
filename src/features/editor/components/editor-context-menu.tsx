@@ -130,6 +130,7 @@ const EditorItems = ({
   view: EditorView;
   hasSelection: boolean;
 }) => {
+  const { readOnly } = view.state;
   const modifier = useModifierKey();
   const key = (letter: string) =>
     modifier === "⌘" ? `⌘${letter}` : `Ctrl+${letter}`;
@@ -146,7 +147,7 @@ const EditorItems = ({
   return (
     <>
       <ContextMenuItem
-        disabled={!hasSelection}
+        disabled={!hasSelection || readOnly}
         onSelect={() => void copy(view, true)}
       >
         Cut
@@ -160,6 +161,7 @@ const EditorItems = ({
         <ContextMenuShortcut>{key("C")}</ContextMenuShortcut>
       </ContextMenuItem>
       <ContextMenuItem
+        disabled={readOnly}
         onSelect={() => void paste(view, modifier === "⌘" ? "⌘" : "Ctrl+")}
       >
         Paste
@@ -180,22 +182,26 @@ const EditorItems = ({
               <ContextMenuShortcut>{referencesShortcut}</ContextMenuShortcut>
             )}
           </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => void startRename()}>
-            Rename symbol…
-            {renameShortcut && (
-              <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut>
-            )}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => void showQuickFixes()}>
-            Quick fix…
-            {fixShortcut && (
-              <ContextMenuShortcut>{fixShortcut}</ContextMenuShortcut>
-            )}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => void organizeImports()}>
-            Tidy imports
-          </ContextMenuItem>
+          {!readOnly && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => void startRename()}>
+                Rename symbol…
+                {renameShortcut && (
+                  <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut>
+                )}
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => void showQuickFixes()}>
+                Quick fix…
+                {fixShortcut && (
+                  <ContextMenuShortcut>{fixShortcut}</ContextMenuShortcut>
+                )}
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => void organizeImports()}>
+                Tidy imports
+              </ContextMenuItem>
+            </>
+          )}
         </>
       )}
       <ContextMenuSeparator />
@@ -213,16 +219,20 @@ const EditorItems = ({
         Find
         <ContextMenuShortcut>{key("F")}</ContextMenuShortcut>
       </ContextMenuItem>
-      <ContextMenuItem onSelect={() => toggleComment(view)}>
-        Toggle line comment
-        <ContextMenuShortcut>{key("/")}</ContextMenuShortcut>
-      </ContextMenuItem>
-      <ContextMenuItem onSelect={() => void formatDocument(convex)}>
-        Format document
-        {formatShortcut && (
-          <ContextMenuShortcut>{formatShortcut}</ContextMenuShortcut>
-        )}
-      </ContextMenuItem>
+      {!readOnly && (
+        <>
+          <ContextMenuItem onSelect={() => toggleComment(view)}>
+            Toggle line comment
+            <ContextMenuShortcut>{key("/")}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void formatDocument(convex)}>
+            Format document
+            {formatShortcut && (
+              <ContextMenuShortcut>{formatShortcut}</ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem
         onSelect={() =>

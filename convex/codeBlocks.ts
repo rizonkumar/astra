@@ -32,7 +32,7 @@ export const apply = mutation({
     if (!message || message.role !== "assistant") {
       throw new ConvexError("Reply not found");
     }
-    await verifyProjectAccess(ctx, message.projectId);
+    await verifyProjectAccess(ctx, message.projectId, "edit");
     if (message.status === "processing") {
       throw new ConvexError("Wait for the reply to finish before applying it.");
     }

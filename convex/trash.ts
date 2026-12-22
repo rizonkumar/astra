@@ -13,7 +13,12 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { getLiveProject, verifyAuth, verifyProjectAccess } from "./lib/guards";
+import {
+  getLiveProject,
+  getProjectRole,
+  verifyAuth,
+  verifyProjectAccess,
+} from "./lib/guards";
 import { deleteThread, starterOf, syncThreadLists } from "./lib/threads";
 import { TRASH_DAYS } from "./lib/trashLimits";
 
@@ -83,7 +88,7 @@ const getDeletedThread = async (ctx: QueryCtx, id: Id<"conversations">) => {
   if (thread?.deletedAt === undefined || thread.deletedBy !== subject) {
     throw new ConvexError("Thread not found");
   }
-  const { project } = await verifyProjectAccess(ctx, thread.projectId);
+  const { project } = await verifyProjectAccess(ctx, thread.projectId, "edit");
   return { thread, project };
 };
 
@@ -100,10 +105,13 @@ export const restoreThread = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, { id }) => {
     const { thread, project } = await getDeletedThread(ctx, id);
+    const starter = starterOf(thread, project);
+    const stillIn = await getProjectRole(ctx, project, starter);
     await ctx.db.patch(id, {
       deletedAt: undefined,
       deletedBy: undefined,
-      ownerId: starterOf(thread, project),
+      // Someone who left the project gets no thread of it back.
+      ownerId: stillIn ? starter : undefined,
     });
   },
 });
@@ -131,8 +139,8 @@ export const deleteProject = mutation({
 export const deleteThreadForever = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, { id }) => {
-    const { thread, project } = await getDeletedThread(ctx, id);
-    await deleteThread(ctx, thread, starterOf(thread, project));
+    const { thread } = await getDeletedThread(ctx, id);
+    await deleteThread(ctx, thread);
   },
 });
 
@@ -175,8 +183,7 @@ export const removeThread = internalMutation({
     const thread = await ctx.db.get(id);
     // Restored, or removed with its project, since this was scheduled.
     if (thread?.deletedAt === undefined) return;
-    const project = await ctx.db.get(thread.projectId);
-    if (project) await deleteThread(ctx, thread, starterOf(thread, project));
+    await deleteThread(ctx, thread);
   },
 });
 

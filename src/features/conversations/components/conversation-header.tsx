@@ -55,7 +55,8 @@ const IconAction = ({
 interface ConversationHeaderProps {
   title: string;
   canDelete: boolean;
-  onNew: () => void;
+  /** Omitted for people who only view the project. */
+  onNew?: () => void;
   onShowHistory: () => void;
   onDelete: () => void;
 }
@@ -80,9 +81,11 @@ export const ConversationHeader = ({
       <IconAction label="Past conversations" onClick={onShowHistory}>
         <HistoryIcon />
       </IconAction>
-      <IconAction label="New conversation" onClick={onNew}>
-        <PlusIcon />
-      </IconAction>
+      {onNew && (
+        <IconAction label="New conversation" onClick={onNew}>
+          <PlusIcon />
+        </IconAction>
+      )}
       {canDelete && (
         <DropdownMenu>
           <Tooltip>

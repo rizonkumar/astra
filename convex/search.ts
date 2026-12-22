@@ -153,7 +153,7 @@ export const listEntries = query({
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const result = await ctx.db
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
@@ -186,7 +186,7 @@ export const searchContent = query({
     branchId: v.optional(v.id("branches")),
   },
   handler: async (ctx, args): Promise<SearchResult> => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     validateQuery(args.query);
     const layer = args.branchId
       ? await branchLayer(ctx, args.projectId, args.branchId)
@@ -396,7 +396,7 @@ export const replaceInFiles = mutation({
     paths: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "edit");
     validateQuery(args.query);
     const paths = args.paths ?? [];
     if (args.fileIds.length + paths.length > MAX_REPLACE_BATCH) {

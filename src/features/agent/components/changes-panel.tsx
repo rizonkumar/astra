@@ -28,6 +28,7 @@ import {
   totalHunks,
 } from "@/features/conversations/components/changed-files";
 import { cn } from "@/lib/utils";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -95,6 +96,7 @@ export const ChangesPanel = ({
   const revertRun = useMutation(api.checkpoints.revertRun);
   const acceptRun = useMutation(api.checkpoints.acceptRun);
   const openInEditor = useOpenInEditor();
+  const { canEdit } = useProjectAccess(projectId);
 
   const files = useMemo(() => changes?.files ?? [], [changes]);
   const activeFile =
@@ -212,7 +214,7 @@ export const ChangesPanel = ({
                     )
                   )}
                 </button>
-                {file.status === "pending" && (
+                {canEdit && file.status === "pending" && (
                   <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -258,7 +260,8 @@ export const ChangesPanel = ({
             <DiffView
               key={activeFile._id}
               checkpointId={activeFile._id}
-              commentsFor={conversationId}
+              readOnly={!canEdit}
+              commentsFor={canEdit ? conversationId : null}
               onOpenInEditor={() =>
                 void openInEditor(projectId, activeFile.path, conversationId)
               }
@@ -310,7 +313,7 @@ export const ChangesPanel = ({
           </label>
         )}
         <div className="ml-auto flex items-center gap-1">
-          {pending > 0 && (
+          {canEdit && pending > 0 && (
             <>
               <Button
                 type="button"
@@ -355,11 +358,13 @@ export const ChangesPanel = ({
 
       {content}
 
-      <ReviewCommentsBar
-        key={conversationId}
-        threadId={conversationId}
-        running={running}
-      />
+      {canEdit && (
+        <ReviewCommentsBar
+          key={conversationId}
+          threadId={conversationId}
+          running={running}
+        />
+      )}
 
       <AlertDialog open={confirmRevertAll} onOpenChange={setConfirmRevertAll}>
         <AlertDialogContent>

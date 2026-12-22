@@ -15,7 +15,7 @@ test("deleted projects can be undone, restored or removed for good", async ({
     await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
   };
   await page.goto("/projects");
-  const card = page.getByRole("link", { name: project.name, exact: true });
+  const card = page.getByRole("link", { name: project!.name, exact: true });
   const remove = async () => {
     await card.hover();
     await page
@@ -36,7 +36,7 @@ test("deleted projects can be undone, restored or removed for good", async ({
   await remove();
   await page.getByRole("button", { name: /^Recently deleted/ }).click();
   const dialog = page.getByRole("dialog", { name: "Recently deleted" });
-  const row = dialog.getByRole("listitem").filter({ hasText: project.name });
+  const row = dialog.getByRole("listitem").filter({ hasText: project!.name });
   await expect(row).toContainText("30 days left");
   await shoot("trash-list");
   await page.setViewportSize({ width: 375, height: 720 });

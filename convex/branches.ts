@@ -42,6 +42,7 @@ import {
   getLiveThread,
   validateInternalKey,
   verifyProjectAccess,
+  type ProjectNeed,
 } from "./lib/guards";
 import { createPathResolver, fileIdAtPath, normalizePath } from "./lib/paths";
 import {
@@ -51,25 +52,34 @@ import {
   MAX_STATS_CHARS,
 } from "./lib/reviewLimits";
 import { branchPullRequest } from "./schema";
+import { mergeTexts } from "../src/lib/merge";
 
 /** Rows also hold the text of main and of the agent, so pages are bounded. */
 const LAYER_PAGE_BYTES = 4 * 1024 * 1024;
 
-const getOwnedBranch = async (ctx: QueryCtx, branchId: Id<"branches">) => {
+const findBranch = async (
+  ctx: QueryCtx,
+  branchId: Id<"branches">,
+  need: ProjectNeed = "view",
+) => {
   const branch = await ctx.db.get(branchId);
   if (!branch) return null;
-  await verifyProjectAccess(ctx, branch.projectId);
+  await verifyProjectAccess(ctx, branch.projectId, need);
   return branch;
 };
 
-const requireOwnedBranch = async (ctx: QueryCtx, branchId: Id<"branches">) => {
-  const branch = await getOwnedBranch(ctx, branchId);
+const requireBranch = async (
+  ctx: QueryCtx,
+  branchId: Id<"branches">,
+  need: ProjectNeed = "view",
+) => {
+  const branch = await findBranch(ctx, branchId, need);
   if (!branch) throw new ConvexError("This branch no longer exists.");
   return branch;
 };
 
 const requireOpen = async (ctx: QueryCtx, branchId: Id<"branches">) => {
-  const branch = await requireOwnedBranch(ctx, branchId);
+  const branch = await requireBranch(ctx, branchId, "edit");
   if (branch.status !== "open") {
     throw new ConvexError(`This branch was already ${branch.status}.`);
   }
@@ -137,7 +147,7 @@ export const forConversation = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation?.branchId) return null;
-    const branch = await getOwnedBranch(ctx, conversation.branchId);
+    const branch = await findBranch(ctx, conversation.branchId);
     return branch ? summary(branch) : null;
   },
 });
@@ -151,7 +161,7 @@ export const runChanges = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation?.branchId) return null;
-    const branch = await getOwnedBranch(ctx, conversation.branchId);
+    const branch = await findBranch(ctx, conversation.branchId);
     if (!branch || branch.status !== "open") return null;
     const byRun = await runPaths(ctx, branch);
     const result: Record<
@@ -190,8 +200,8 @@ export const layer = query({
   },
   handler: async (ctx, args) => {
     const branch = args.live
-      ? await getOwnedBranch(ctx, args.branchId)
-      : await requireOwnedBranch(ctx, args.branchId);
+      ? await findBranch(ctx, args.branchId)
+      : await requireBranch(ctx, args.branchId);
     if (args.live && branch?.status !== "open") {
       return { page: [], isDone: true, continueCursor: "" };
     }
@@ -214,7 +224,7 @@ export const layer = query({
 export const get = query({
   args: { branchId: v.id("branches") },
   handler: async (ctx, args) => {
-    const branch = await getOwnedBranch(ctx, args.branchId);
+    const branch = await findBranch(ctx, args.branchId);
     return branch ? summary(branch) : null;
   },
 });
@@ -223,7 +233,7 @@ export const get = query({
 export const listOpen = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const branches = await ctx.db
       .query("branches")
       .withIndex("by_project_status", (q) =>
@@ -250,7 +260,7 @@ export const listOpen = query({
 export const changes = query({
   args: { branchId: v.id("branches") },
   handler: async (ctx, args) => {
-    const branch = await getOwnedBranch(ctx, args.branchId);
+    const branch = await findBranch(ctx, args.branchId);
     if (!branch) return null;
     const rows = await listEntries(ctx, branch._id);
     const files = [];
@@ -286,7 +296,7 @@ export const changes = query({
 export const fileDiff = query({
   args: { branchId: v.id("branches"), path: v.string() },
   handler: async (ctx, args) => {
-    const branch = await getOwnedBranch(ctx, args.branchId);
+    const branch = await findBranch(ctx, args.branchId);
     if (!branch) return null;
     const row = await getEntry(ctx, branch._id, normalizePath(args.path));
     if (!row) return null;
@@ -319,7 +329,7 @@ export const fileDiff = query({
 export const conflictFile = query({
   args: { branchId: v.id("branches"), path: v.string() },
   handler: async (ctx, args) => {
-    const branch = await getOwnedBranch(ctx, args.branchId);
+    const branch = await findBranch(ctx, args.branchId);
     if (!branch) return null;
     const row = await getEntry(ctx, branch._id, normalizePath(args.path));
     if (!row) return null;
@@ -343,7 +353,7 @@ export const conflictFile = query({
 export const fileOnBranch = query({
   args: { branchId: v.id("branches"), fileId: v.id("files") },
   handler: async (ctx, args) => {
-    const branch = await getOwnedBranch(ctx, args.branchId);
+    const branch = await findBranch(ctx, args.branchId);
     const file = await ctx.db.get(args.fileId);
     if (!branch || !file || file.projectId !== branch.projectId) return null;
     const path = await pathOf(ctx, file);
@@ -366,7 +376,7 @@ export const fileOnBranch = query({
 export const fileAtPath = query({
   args: { branchId: v.id("branches"), path: v.string() },
   handler: async (ctx, args) => {
-    const branch = await getOwnedBranch(ctx, args.branchId);
+    const branch = await findBranch(ctx, args.branchId);
     if (!branch) return null;
     const path = normalizePath(args.path);
     const node = await readNode(ctx, branch.projectId, branch._id, path);
@@ -541,12 +551,20 @@ export const purgeEntries = internalMutation({
   },
 });
 
+/** What an editor saves, with what others saved to the file since merged in. */
+const mergedInto = (
+  node: { content?: string },
+  { base, content }: { base?: string; content: string },
+) =>
+  base === undefined ? content : mergeTexts(base, content, node.content ?? "");
+
 /** An editor save while viewing a branch: the text goes to the branch. */
 export const saveFile = mutation({
   args: {
     branchId: v.id("branches"),
     fileId: v.id("files"),
     content: v.string(),
+    base: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const branch = await requireOpen(ctx, args.branchId);
@@ -556,10 +574,11 @@ export const saveFile = mutation({
     }
     if (file.storageId) throw new ConvexError("Binary files can't be edited");
     const path = await pathOf(ctx, file);
-    if (!(await readNode(ctx, branch.projectId, branch._id, path))) {
-      throw new ConvexError("This file was deleted on the branch.");
-    }
-    await writeBranchFile(ctx, branch, path, args.content, { agent: false });
+    const node = await readNode(ctx, branch.projectId, branch._id, path);
+    if (!node) throw new ConvexError("This file was deleted on the branch.");
+    await writeBranchFile(ctx, branch, path, mergedInto(node, args), {
+      agent: false,
+    });
   },
 });
 
@@ -569,6 +588,7 @@ export const savePath = mutation({
     branchId: v.id("branches"),
     path: v.string(),
     content: v.string(),
+    base: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const branch = await requireOpen(ctx, args.branchId);
@@ -576,7 +596,9 @@ export const savePath = mutation({
     const node = await readNode(ctx, branch.projectId, branch._id, path);
     if (!node) throw new ConvexError("This file was deleted on the branch.");
     if (node.type !== "file") throw new ConvexError(`"${path}" is a folder.`);
-    await writeBranchFile(ctx, branch, path, args.content, { agent: false });
+    await writeBranchFile(ctx, branch, path, mergedInto(node, args), {
+      agent: false,
+    });
   },
 });
 
@@ -584,7 +606,7 @@ export const savePath = mutation({
 export const mainFileId = query({
   args: { projectId: v.id("projects"), path: v.string() },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     return await fileIdAtPath(ctx, args.projectId, args.path);
   },
 });

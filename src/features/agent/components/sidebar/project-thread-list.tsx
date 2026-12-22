@@ -35,8 +35,10 @@ import { useProjectThreads } from "@/features/conversations/hooks/use-conversati
 import type { ThreadSummary } from "@/features/conversations/types";
 import { DeleteProjectDialog } from "@/features/projects/components/delete-project-dialog";
 import { RenameProjectDialog } from "@/features/projects/components/rename-project-dialog";
+import type { ProjectView } from "../../../../../convex/projects";
+import { usePeople } from "@/features/members/hooks/use-people";
 import { cn } from "@/lib/utils";
-import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 import { agentHref, editorHref } from "../../lib/routes";
 import {
   fallbackThreadState,
@@ -65,6 +67,8 @@ export const ProjectThreadRow = ({
   activeThreadId,
   now,
   showProject,
+  author,
+  canManage,
   indent = true,
   onNavigate,
 }: {
@@ -74,6 +78,9 @@ export const ProjectThreadRow = ({
   activeThreadId: Id<"conversations"> | null;
   now: number;
   showProject?: string;
+  /** Who started it, when that is someone else. */
+  author?: string | null;
+  canManage?: boolean;
   /** Rows under a project heading line up with its name. */
   indent?: boolean;
   onNavigate: () => void;
@@ -94,6 +101,7 @@ export const ProjectThreadRow = ({
       }}
       activeThreadId={activeThreadId}
       height="h-8 pointer-coarse:h-10"
+      canManage={canManage}
     >
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
@@ -120,6 +128,7 @@ export const ProjectThreadRow = ({
           {showProject && (
             <span className="text-faint-foreground"> · {showProject}</span>
           )}
+          {author && <span className="text-faint-foreground"> · {author}</span>}
         </span>
         <RowTime at={thread.updatedAt} now={now} />
       </Link>
@@ -144,6 +153,7 @@ export const ProjectThreads = ({
     projectId,
     THREADS_PER_PROJECT,
   );
+  const { people, authorOf } = usePeople(projectId);
 
   if (status === "LoadingFirstPage") {
     return (
@@ -174,6 +184,11 @@ export const ProjectThreads = ({
           active={thread._id === activeThreadId}
           activeThreadId={activeThreadId}
           now={now}
+          author={authorOf({ userId: thread.startedBy ?? undefined })}
+          canManage={
+            people?.role === "owner" ||
+            (people?.role === "editor" && thread.startedBy === people.userId)
+          }
           onNavigate={onNavigate}
         />
       ))}
@@ -199,6 +214,7 @@ export const ProjectThreads = ({
  */
 const ProjectMenuItems = ({
   kind,
+  role,
   settleCount,
   onNewThread,
   onOpenEditor,
@@ -207,6 +223,7 @@ const ProjectMenuItems = ({
   onDelete,
 }: {
   kind: MenuKind;
+  role: ProjectView["role"];
   settleCount: number;
   onNewThread: () => void;
   onOpenEditor: () => void;
@@ -217,29 +234,37 @@ const ProjectMenuItems = ({
   const { Item, Separator } = MENU_PARTS[kind];
   return (
     <>
-      <Item onSelect={onNewThread}>
-        <SquarePenIcon />
-        New thread
-      </Item>
+      {role !== "viewer" && (
+        <Item onSelect={onNewThread}>
+          <SquarePenIcon />
+          New thread
+        </Item>
+      )}
       <Item onSelect={onOpenEditor}>
         <CodeXmlIcon />
         Open in Editor
       </Item>
-      <Item onSelect={onRename}>
-        <PencilIcon />
-        Rename…
-      </Item>
+      {role === "owner" && (
+        <Item onSelect={onRename}>
+          <PencilIcon />
+          Rename…
+        </Item>
+      )}
       {settleCount > 0 && (
         <Item onSelect={onSettleAll}>
           <CircleCheckIcon />
           Settle {settleCount} thread{settleCount === 1 ? "" : "s"}
         </Item>
       )}
-      <Separator />
-      <Item variant="destructive" onSelect={onDelete}>
-        <Trash2Icon />
-        Delete project…
-      </Item>
+      {role === "owner" && (
+        <>
+          <Separator />
+          <Item variant="destructive" onSelect={onDelete}>
+            <Trash2Icon />
+            Delete project…
+          </Item>
+        </>
+      )}
     </>
   );
 };
@@ -253,7 +278,7 @@ export const ProjectGroup = ({
   now,
   onNavigate,
 }: {
-  project: Doc<"projects">;
+  project: ProjectView;
   expanded: boolean;
   active: boolean;
   boardById: Map<Id<"conversations">, BoardThread>;
@@ -281,6 +306,7 @@ export const ProjectGroup = ({
   const items = (kind: MenuKind) => (
     <ProjectMenuItems
       kind={kind}
+      role={project.role}
       settleCount={settleable.length}
       onNewThread={() => {
         router.push(agentHref(project._id));
@@ -336,25 +362,27 @@ export const ProjectGroup = ({
               {items("dropdown")}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-xs"
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <Link
-                  href={agentHref(project._id)}
-                  aria-label={`New thread in ${project.name}`}
-                  onClick={onNavigate}
+          {project.role !== "viewer" && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-muted-foreground hover:text-foreground"
                 >
-                  <PlusIcon />
-                </Link>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>New thread</TooltipContent>
-          </Tooltip>
+                  <Link
+                    href={agentHref(project._id)}
+                    aria-label={`New thread in ${project.name}`}
+                    onClick={onNavigate}
+                  >
+                    <PlusIcon />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>New thread</TooltipContent>
+            </Tooltip>
+          )}
         </div>
       </div>
       {expanded && (

@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { Wordmark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 
 import { SignInCta } from "./sign-in-cta";
+
+/** This page's address, so an invite or a thread link survives signing in. */
+const usePageUrl = () => {
+  const pathname = usePathname();
+  return typeof window === "undefined"
+    ? pathname
+    : `${pathname}${window.location.search}`;
+};
 
 /** Shown on app routes when the visitor is signed out. */
 export const SignInRequiredView = () => (
@@ -22,7 +31,7 @@ export const SignInRequiredView = () => (
         Projects, conversations and saved keys belong to your account.
       </p>
       <div className="mt-8 flex flex-wrap gap-2">
-        <SignInCta>
+        <SignInCta returnTo={usePageUrl()}>
           <Button size="lg">Sign in to Flint</Button>
         </SignInCta>
         <Button size="lg" variant="outline" asChild>

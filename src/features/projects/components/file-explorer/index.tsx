@@ -26,6 +26,7 @@ import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
+import { usePresent } from "@/features/members/hooks/use-presence";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import {
@@ -117,6 +118,8 @@ const focusRowWhenRendered = (
 
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const project = useProject(projectId);
+  const canEdit = project?.role !== "viewer";
+  const present = usePresent(projectId);
   const aiFeatures = useAiFeatures();
   const rootFiles = useFolderContents({ projectId });
   const { activeTabId } = useEditor(projectId);
@@ -267,6 +270,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const actions = useMemo<ExplorerActions>(
     () => ({
       projectId,
+      canEdit,
       setExpanded,
       select: setSelectedItem,
       openFile: (fileId, pinned) =>
@@ -280,6 +284,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     }),
     [
       projectId,
+      canEdit,
       setExpanded,
       startCreating,
       finishCreating,
@@ -290,6 +295,16 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const changedFolders = useMemo(() => foldersOf(changedPaths), [changedPaths]);
 
+  const peopleByFile = useMemo(() => {
+    const names = new Map<FileId, string>();
+    for (const { fileId, name } of present) {
+      if (!fileId) continue;
+      const others = names.get(fileId);
+      names.set(fileId, others ? `${others}, ${name}` : name);
+    }
+    return names;
+  }, [present]);
+
   const state = useMemo<ExplorerState>(
     () => ({
       expanded,
@@ -299,6 +314,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       creating,
       changedPaths,
       changedFolders,
+      peopleByFile,
     }),
     [
       expanded,
@@ -308,6 +324,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       creating,
       changedPaths,
       changedFolders,
+      peopleByFile,
     ],
   );
 
@@ -357,14 +374,14 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         else actions.openFile(id, true);
         break;
       case "F2":
-        setRenamingId(id);
+        if (canEdit) setRenamingId(id);
         break;
       case "Delete":
       case "Backspace":
         if (event.key === "Backspace" && !(event.metaKey || event.ctrlKey))
           return;
         // Act on the focused row, never on a different selection.
-        if (selected?._id === id) setDeleteTarget(selected);
+        if (canEdit && selected?._id === id) setDeleteTarget(selected);
         break;
       default:
         return;
@@ -410,27 +427,35 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
               </span>
             </button>
             <div className="section-actions flex items-center">
-              <IconButton
-                label="New file"
-                className="size-6"
-                onClick={() => startCreating("file", targetFolder(selected))}
-              >
-                <FilePlusIcon />
-              </IconButton>
-              <IconButton
-                label="New folder"
-                className="size-6"
-                onClick={() => startCreating("folder", targetFolder(selected))}
-              >
-                <FolderPlusIcon />
-              </IconButton>
-              <IconButton
-                label="Upload files"
-                className="size-6"
-                onClick={() => uploadInputRef.current?.click()}
-              >
-                <UploadIcon />
-              </IconButton>
+              {canEdit && (
+                <>
+                  <IconButton
+                    label="New file"
+                    className="size-6"
+                    onClick={() =>
+                      startCreating("file", targetFolder(selected))
+                    }
+                  >
+                    <FilePlusIcon />
+                  </IconButton>
+                  <IconButton
+                    label="New folder"
+                    className="size-6"
+                    onClick={() =>
+                      startCreating("folder", targetFolder(selected))
+                    }
+                  >
+                    <FolderPlusIcon />
+                  </IconButton>
+                  <IconButton
+                    label="Upload files"
+                    className="size-6"
+                    onClick={() => uploadInputRef.current?.click()}
+                  >
+                    <UploadIcon />
+                  </IconButton>
+                </>
+              )}
               <IconButton
                 label="Collapse folders"
                 className="size-6"
@@ -458,19 +483,23 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                   size="inline"
                   className="px-4 py-3"
                   action={
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => startCreating("file", undefined)}
-                    >
-                      <FilePlusIcon />
-                      New file
-                    </Button>
+                    canEdit && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => startCreating("file", undefined)}
+                      >
+                        <FilePlusIcon />
+                        New file
+                      </Button>
+                    )
                   }
                 >
-                  {aiFeatures
-                    ? "No files yet. Drop some here or ask the agent."
-                    : "No files yet. Drop some here."}
+                  {!canEdit
+                    ? "No files yet."
+                    : aiFeatures
+                      ? "No files yet. Drop some here or ask the agent."
+                      : "No files yet. Drop some here."}
                 </EmptyState>
               ) : (
                 <div

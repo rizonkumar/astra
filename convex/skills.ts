@@ -107,7 +107,7 @@ export const remove = mutation({
 export const projectCommands = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const commands: { dir: string; fileName: string; content: string }[] = [];
     for (const dir of PROJECT_COMMAND_DIRS) {
       let folder = null;

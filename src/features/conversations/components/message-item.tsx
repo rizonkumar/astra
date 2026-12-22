@@ -188,7 +188,8 @@ const footerClass = (alwaysVisible: boolean) =>
   );
 
 const UserMessageView = ({ message }: { message: Message }) => {
-  const { running, onEditFrom } = useTimeline();
+  const { running, onEditFrom, authorOf } = useTimeline();
+  const author = authorOf(message);
   const context = message.context;
   const hasContext =
     context && (context.paths.length > 0 || context.snippets.length > 0);
@@ -204,6 +205,11 @@ const UserMessageView = ({ message }: { message: Message }) => {
 
   return (
     <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
+      {author && (
+        <span className="text-muted-foreground -mb-0.5 max-w-[85%] truncate px-1 text-xs">
+          {author}
+        </span>
+      )}
       {message.content && (
         <div className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap">
           {message.content}
@@ -296,6 +302,8 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     onRetry,
     onReview,
     running: timelineRunning,
+    canEdit,
+    authorOf,
   } = useTimeline();
   const [workOpen, setWorkOpen] = useState(false);
   const rating = useFeedbackStore((store) => store.ratings[message._id]);
@@ -325,12 +333,15 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
 
   let workingLabel = "Working";
   if (waiting) {
-    workingLabel = message.questions?.approval
-      ? "Waiting for your approval"
-      : "Waiting for your answer";
+    const whose = authorOf(message);
+    const what = message.questions?.approval ? "approval" : "answer";
+    workingLabel = whose
+      ? `Waiting for ${what} from ${whose}`
+      : `Waiting for your ${what}`;
   }
 
   const canRetry =
+    canEdit &&
     isLatest &&
     !running &&
     (message.status !== "completed" || liveFiles.length === 0);

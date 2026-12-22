@@ -270,10 +270,15 @@ export const scheduleEvery = v.union(
   v.literal("week"),
 );
 
+/** What someone invited to a project may do (see `lib/guards.ts`). */
+export const memberRole = v.union(v.literal("editor"), v.literal("viewer"));
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
     ownerId: v.string(),
+    /** The owner's name, for the people they share it with. */
+    ownerName: v.optional(v.string()),
     updatedAt: v.number(),
     importStatus: v.optional(importStatus),
     importError: v.optional(v.string()),
@@ -311,6 +316,41 @@ export default defineSchema({
     .index("by_owner_deleted", ["ownerId", "deletedAt"])
     .index("by_deleted", ["deletedAt"])
     .index("by_share_token", ["shareToken"]),
+
+  /** People invited to a project; its owner isn't one of them. */
+  projectMembers: defineTable({
+    projectId: v.id("projects"),
+    userId: v.string(),
+    role: memberRole,
+    /** As their account had it when they last opened the project. */
+    name: v.string(),
+    imageUrl: v.optional(v.string()),
+  })
+    .index("by_project_user", ["projectId", "userId"])
+    .index("by_user", ["userId"]),
+
+  /** Links that let whoever opens them join a project, until they expire. */
+  projectInvites: defineTable({
+    projectId: v.id("projects"),
+    token: v.string(),
+    role: memberRole,
+    /** Who invites, for the page the link opens. */
+    invitedBy: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_token", ["token"]),
+
+  /** Who has a shared project open, and which file (see `members.ts`). */
+  projectPresence: defineTable({
+    projectId: v.id("projects"),
+    userId: v.string(),
+    name: v.string(),
+    imageUrl: v.optional(v.string()),
+    /** The file in front of them; unset outside the editor. */
+    fileId: v.optional(v.id("files")),
+    seenAt: v.number(),
+  }).index("by_project_user", ["projectId", "userId"]),
 
   files: defineTable({
     projectId: v.id("projects"),
@@ -434,6 +474,12 @@ export default defineSchema({
   messages: defineTable({
     conversationId: v.id("conversations"),
     projectId: v.id("projects"),
+    /**
+     * Who wrote it or, for a reply, whose keys, budget and browser its run
+     * uses. Unset on messages from before projects could be shared, which
+     * are the owner's.
+     */
+    userId: v.optional(v.string()),
     role: messageRole,
     content: v.string(),
     status: v.optional(messageStatus),
@@ -494,7 +540,8 @@ export default defineSchema({
     .index("by_conversation", ["conversationId"])
     .index("by_project_status", ["projectId", "status"])
     .index("by_conversation_status", ["conversationId", "status"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_user_status", ["userId", "status"]),
 
   /**
    * File snapshots taken before an agent run changed a file, so the run's
@@ -619,6 +666,8 @@ export default defineSchema({
    */
   commands: defineTable({
     projectId: v.id("projects"),
+    /** Whose browser runs it: whoever started the agent run. */
+    userId: v.optional(v.string()),
     messageId: v.id("messages"),
     runId: v.string(),
     /** Set on branch threads: the command runs against this branch's files. */
@@ -651,8 +700,9 @@ export default defineSchema({
    */
   commandRunners: defineTable({
     projectId: v.id("projects"),
+    userId: v.optional(v.string()),
     lastSeen: v.number(),
-  }).index("by_project", ["projectId"]),
+  }).index("by_project_user", ["projectId", "userId"]),
 
   /**
    * The repository state at the last pull/push: one row per path. Local

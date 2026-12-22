@@ -79,7 +79,7 @@ export const AgentHome = () => {
   const setStatus = (value: string) =>
     router.replace(value === "all" ? "/agent" : `/agent?status=${value}`);
 
-  const newThreadProject = projects?.[0]?._id;
+  const newThreadProject = projects?.find(({ role }) => role !== "viewer")?._id;
   const columns = COLUMNS.filter(
     (column) => status === "all" || column.id === status,
   );

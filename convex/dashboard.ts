@@ -13,9 +13,7 @@ import {
 } from "./_generated/server";
 import { getChildren } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
-
-/** Recent threads scanned for the per-project "last activity" line. */
-const ACTIVITY_THREADS = 200;
+import { listProjects } from "./projects";
 
 /**
  * Per project: the latest agent thread and the last file an agent run
@@ -27,20 +25,21 @@ export const activity = query({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return {};
 
-    const threads = await ctx.db
-      .query("conversations")
-      .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
-      .order("desc")
-      .take(ACTIVITY_THREADS);
-
-    const latest = new Map<Id<"projects">, (typeof threads)[number]>();
-    for (const thread of threads) {
-      if (thread.archivedAt !== undefined) continue;
-      if (!latest.has(thread.projectId)) latest.set(thread.projectId, thread);
-    }
-
+    const projects = await listProjects(ctx);
     const entries = await Promise.all(
-      [...latest.values()].map(async (thread) => {
+      projects.map(async ({ _id: projectId }) => {
+        const thread = await ctx.db
+          .query("conversations")
+          .withIndex("by_project_updated", (q) => q.eq("projectId", projectId))
+          .order("desc")
+          .filter((q) =>
+            q.and(
+              q.eq(q.field("deletedAt"), undefined),
+              q.eq(q.field("archivedAt"), undefined),
+            ),
+          )
+          .first();
+        if (!thread) return null;
         const edit = await ctx.db
           .query("checkpoints")
           .withIndex("by_project", (q) => q.eq("projectId", thread.projectId))
@@ -59,9 +58,10 @@ export const activity = query({
         ] as const;
       }),
     );
-    return Object.fromEntries(entries) as Record<
+    const found = entries.filter((entry) => entry !== null);
+    return Object.fromEntries(found) as Record<
       Id<"projects">,
-      (typeof entries)[number][1]
+      (typeof found)[number][1]
     >;
   },
 });
@@ -76,10 +76,10 @@ const COPY_BATCH = 200;
 export const duplicate = mutation({
   args: { id: v.id("projects") },
   handler: async (ctx, args) => {
-    const { project } = await verifyProjectAccess(ctx, args.id);
+    const { project, userId } = await verifyProjectAccess(ctx, args.id, "view");
     const copyId = await ctx.db.insert("projects", {
       name: `${project.name} copy`.slice(0, 100),
-      ownerId: project.ownerId,
+      ownerId: userId,
       template: project.template,
       settings: project.settings,
       importStatus: "importing",

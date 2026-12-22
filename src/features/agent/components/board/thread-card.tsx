@@ -41,6 +41,7 @@ import { useBranchActions } from "@/features/branches/hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "@/features/branches/lib/constants";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import type { Doc } from "../../../../../convex/_generated/dataModel";
 import { shortRelativeTime } from "../../lib/relative-time";
 import { agentHref } from "../../lib/routes";
@@ -292,6 +293,7 @@ const BranchCardMenu = ({
 }) => {
   const router = useRouter();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const { isOwner } = useProjectAccess(thread.projectId);
   const reviewHref = agentHref(thread.projectId, { thread: thread._id });
   const actions = useBranchActions(branch._id, {
     onConflicts: (conflicts) => {
@@ -319,6 +321,7 @@ const BranchCardMenu = ({
             <PullRequestLink
               branchId={branch._id}
               pr={branch.pr}
+              refresh={isOwner}
               className="bg-card max-sm:hidden"
             />
           )
@@ -337,7 +340,7 @@ const BranchCardMenu = ({
               <GitMergeIcon />
               Merge to main
             </DropdownMenuItem>
-            {onGithub ? (
+            {!isOwner ? null : onGithub ? (
               <DropdownMenuItem
                 disabled={!ready || busy}
                 onSelect={() => void actions.openPullRequest()}

@@ -9,6 +9,7 @@ import {
   RefreshCwIcon,
   RocketIcon,
   TriangleAlertIcon,
+  UsersIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,6 +35,8 @@ import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
+import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -121,6 +124,7 @@ const SyncItems = ({ projectId }: { projectId: Id<"projects"> }) => {
 export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
   const zip = useDownloadZip(projectId);
   const aiFeatures = useAiFeatures();
+  const { isOwner, canEdit } = useProjectAccess(projectId);
   return (
     <DropdownMenu>
       <Tooltip>
@@ -139,15 +143,23 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
         <TooltipContent>Project</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
-          <RocketIcon />
-          Deploy…
+        <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
+          <UsersIcon />
+          People…
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
-          <KeyRoundIcon />
-          Environment variables…
-        </DropdownMenuItem>
-        {aiFeatures && (
+        {isOwner && (
+          <>
+            <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
+              <RocketIcon />
+              Deploy…
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
+              <KeyRoundIcon />
+              Environment variables…
+            </DropdownMenuItem>
+          </>
+        )}
+        {isOwner && aiFeatures && (
           <DropdownMenuItem onSelect={() => openSchedulesDialog(projectId)}>
             <CalendarClockIcon />
             Scheduled tasks…
@@ -157,7 +169,7 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
         <DropdownMenuLabel className="label-micro py-1">
           Local folder
         </DropdownMenuLabel>
-        <SyncItems projectId={projectId} />
+        {canEdit && <SyncItems projectId={projectId} />}
         <DropdownMenuItem
           disabled={zip.downloading}
           onSelect={() => void zip.download()}

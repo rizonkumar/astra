@@ -233,7 +233,7 @@ export const ChangedFilesCard = ({
   messageId: Id<"messages">;
   files: ChangedFile[];
 }) => {
-  const { onReview, reviewingId, running } = useTimeline();
+  const { onReview, reviewingId, running, canEdit } = useTimeline();
   const [collapsed, setCollapsed] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
@@ -279,7 +279,7 @@ export const ChangedFilesCard = ({
             />
           </span>
         </div>
-        {pending > 0 && (
+        {pending > 0 && canEdit && (
           <Button
             type="button"
             variant="ghost"

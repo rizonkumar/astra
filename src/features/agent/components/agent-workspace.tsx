@@ -20,6 +20,8 @@ import {
 } from "@/features/conversations/hooks/use-conversations";
 import { useThreadActions } from "@/features/conversations/hooks/use-thread-actions";
 import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
+import { ViewerNote } from "@/features/members/components/viewer-note";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -114,7 +116,10 @@ export const AgentWorkspace = ({
       />
     );
 
-  const composer = (
+  const { canEdit } = useProjectAccess(projectId);
+  const composer = !canEdit ? (
+    <ViewerNote projectId={projectId} />
+  ) : (
     <Composer
       projectId={projectId}
       density="roomy"
@@ -176,6 +181,7 @@ export const AgentWorkspace = ({
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <NewThreadState
+                canEdit={canEdit}
                 project={project}
                 composer={composer}
                 onSend={(prompt) =>

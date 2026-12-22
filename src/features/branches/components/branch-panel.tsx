@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/tooltip";
 import { ReviewCommentsBar } from "@/features/agent/components/review-comments";
 import { cn } from "@/lib/utils";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -94,6 +95,7 @@ export const BranchPanel = ({
   const [resolving, setResolving] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const { canEdit, isOwner } = useProjectAccess(project._id);
   const actions = useBranchActions(branchId, {
     onConflicts: (conflicts) => {
       toast.error(conflicts.message);
@@ -213,24 +215,28 @@ export const BranchPanel = ({
                   >
                     Compare
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={resolving || running}
-                    onClick={() => take(file.path, "main")}
-                  >
-                    Take main
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="xs"
-                    disabled={resolving || running}
-                    onClick={() => take(file.path, "branch")}
-                  >
-                    Take branch
-                  </Button>
+                  {canEdit && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={resolving || running}
+                        onClick={() => take(file.path, "main")}
+                      >
+                        Take main
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        disabled={resolving || running}
+                        onClick={() => take(file.path, "branch")}
+                      >
+                        Take branch
+                      </Button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -285,48 +291,50 @@ export const BranchPanel = ({
                     </span>
                   )}
                 </button>
-                <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Undo ${file.path} on the branch`}
-                        disabled={running || fileBusy}
-                        onClick={() =>
-                          void fileAction(() =>
-                            undoFile({ branchId, path: file.path }),
-                          )
-                        }
-                      >
-                        <Undo2Icon />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Undo (take main&apos;s)</TooltipContent>
-                  </Tooltip>
-                  {file.hunks.pending !== 0 && file.kind !== "deleted" && (
+                {canEdit && (
+                  <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-xs"
-                          aria-label={`Keep ${file.path}`}
-                          disabled={fileBusy}
+                          aria-label={`Undo ${file.path} on the branch`}
+                          disabled={running || fileBusy}
                           onClick={() =>
                             void fileAction(() =>
-                              keepFile({ branchId, path: file.path }),
+                              undoFile({ branchId, path: file.path }),
                             )
                           }
                         >
-                          <CheckIcon />
+                          <Undo2Icon />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Keep all changes</TooltipContent>
+                      <TooltipContent>Undo (take main&apos;s)</TooltipContent>
                     </Tooltip>
-                  )}
-                </span>
+                    {file.hunks.pending !== 0 && file.kind !== "deleted" && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Keep ${file.path}`}
+                            disabled={fileBusy}
+                            onClick={() =>
+                              void fileAction(() =>
+                                keepFile({ branchId, path: file.path }),
+                              )
+                            }
+                          >
+                            <CheckIcon />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Keep all changes</TooltipContent>
+                      </Tooltip>
+                    )}
+                  </span>
+                )}
               </li>
             );
           })}
@@ -337,7 +345,8 @@ export const BranchPanel = ({
               key={active.path}
               branchId={branchId}
               path={active.path}
-              commentsFor={branch.conversationId}
+              readOnly={!canEdit}
+              commentsFor={canEdit ? branch.conversationId : null}
               onOpenInEditor={
                 onOpenInEditor && active.kind === "modified"
                   ? () => onOpenInEditor(active.path)
@@ -376,8 +385,14 @@ export const BranchPanel = ({
             </span>
           )}
         </span>
-        {branch.pr && <PullRequestLink branchId={branchId} pr={branch.pr} />}
-        {open && (
+        {branch.pr && (
+          <PullRequestLink
+            branchId={branchId}
+            pr={branch.pr}
+            refresh={isOwner}
+          />
+        )}
+        {open && canEdit && (
           <span className="flex shrink-0 items-center gap-1">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -416,7 +431,7 @@ export const BranchPanel = ({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                {onGithub ? (
+                {!isOwner ? null : onGithub ? (
                   <DropdownMenuItem
                     disabled={files.length === 0 || actions.busy !== null}
                     onSelect={() => void actions.openPullRequest()}
@@ -431,7 +446,7 @@ export const BranchPanel = ({
                     {NOT_ON_GITHUB}
                   </p>
                 )}
-                <DropdownMenuSeparator />
+                {isOwner && <DropdownMenuSeparator />}
                 <DropdownMenuItem
                   variant="destructive"
                   disabled={running || actions.busy !== null}
@@ -462,7 +477,7 @@ export const BranchPanel = ({
         </p>
       )}
 
-      {open && branch.pr?.state === "open" && (
+      {open && isOwner && branch.pr?.state === "open" && (
         <PullFeedbackSection
           key={branchId}
           branchId={branchId}
@@ -481,7 +496,7 @@ export const BranchPanel = ({
 
       {content}
 
-      {open && (
+      {open && canEdit && (
         <ReviewCommentsBar
           key={branch.conversationId}
           threadId={branch.conversationId}

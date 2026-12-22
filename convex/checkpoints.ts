@@ -25,7 +25,11 @@ import {
 } from "./_generated/server";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
-import { getLiveThread, verifyProjectAccess } from "./lib/guards";
+import {
+  getLiveThread,
+  verifyProjectAccess,
+  type ProjectNeed,
+} from "./lib/guards";
 import { createPathResolver, fileIdAtPath, resolvePath } from "./lib/paths";
 import {
   ALREADY_REVIEWED,
@@ -38,10 +42,14 @@ import { recordVersion } from "./lib/versions";
 /** Files listed for one run; runs rarely touch more. */
 const MAX_FILES_PER_RUN = 200;
 
-const getOwnedMessage = async (ctx: QueryCtx, messageId: Id<"messages">) => {
+const getMessage = async (
+  ctx: QueryCtx,
+  messageId: Id<"messages">,
+  need: ProjectNeed,
+) => {
   const message = await ctx.db.get(messageId);
   if (!message) throw new ConvexError("Reply not found");
-  await verifyProjectAccess(ctx, message.projectId);
+  await verifyProjectAccess(ctx, message.projectId, need);
   return message;
 };
 
@@ -55,13 +63,14 @@ const getCheckpointMessage = async (
   return message;
 };
 
-const getOwnedCheckpoint = async (
+const getCheckpoint = async (
   ctx: QueryCtx,
   checkpointId: Id<"checkpoints">,
+  need: ProjectNeed,
 ) => {
   const checkpoint = await ctx.db.get(checkpointId);
   if (!checkpoint) throw new ConvexError("Change not found");
-  await verifyProjectAccess(ctx, checkpoint.projectId);
+  await verifyProjectAccess(ctx, checkpoint.projectId, need);
   return checkpoint;
 };
 
@@ -182,7 +191,7 @@ const hunkCounts = (
 export const beforeRun = query({
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
-    await getOwnedMessage(ctx, args.messageId);
+    await getMessage(ctx, args.messageId, "view");
     const rows = await ctx.db
       .query("checkpoints")
       .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
@@ -203,7 +212,7 @@ export const beforeRun = query({
 export const listByMessage = query({
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
-    const message = await getOwnedMessage(ctx, args.messageId);
+    const message = await getMessage(ctx, args.messageId, "view");
     const checkpoints = await fileCheckpoints(ctx, message._id);
 
     const files = await Promise.all(
@@ -259,7 +268,7 @@ export const filesByConversation = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return {};
-    await verifyProjectAccess(ctx, conversation.projectId);
+    await verifyProjectAccess(ctx, conversation.projectId, "view");
 
     const checkpoints = await ctx.db
       .query("checkpoints")
@@ -330,7 +339,7 @@ export const runsByConversation = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return [];
-    await verifyProjectAccess(ctx, conversation.projectId);
+    await verifyProjectAccess(ctx, conversation.projectId, "view");
 
     const checkpoints = await ctx.db
       .query("checkpoints")
@@ -366,7 +375,7 @@ export const runsByConversation = query({
 export const getDiff = query({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
-    const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
+    const checkpoint = await getCheckpoint(ctx, args.checkpointId, "view");
     const { text } = await currentText(ctx, checkpoint);
     const before = capped(
       checkpoint.existedBefore ? checkpoint.before : undefined,
@@ -398,7 +407,7 @@ export const getDiff = query({
 export const findFile = query({
   args: { projectId: v.id("projects"), path: v.string() },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     return await fileIdAtPath(ctx, args.projectId, args.path);
   },
 });
@@ -529,7 +538,7 @@ const EDITED_FILES = (count: number) =>
 export const revertFile = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
-    const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
+    const checkpoint = await getCheckpoint(ctx, args.checkpointId, "edit");
     const message = await getCheckpointMessage(ctx, checkpoint);
     assertNotRunning(message);
     if (checkpoint.status !== "pending") return { message: null };
@@ -544,7 +553,7 @@ export const revertFile = mutation({
 export const revertRun = mutation({
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
-    const message = await getOwnedMessage(ctx, args.messageId);
+    const message = await getMessage(ctx, args.messageId, "edit");
     assertNotRunning(message);
 
     const pending = await ctx.db
@@ -569,7 +578,7 @@ export const revertRun = mutation({
 export const acceptFile = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
-    const checkpoint = await getOwnedCheckpoint(ctx, args.checkpointId);
+    const checkpoint = await getCheckpoint(ctx, args.checkpointId, "edit");
     if (checkpoint.status !== "pending") return;
     await keepPending(ctx, [checkpoint]);
   },
@@ -578,7 +587,7 @@ export const acceptFile = mutation({
 export const acceptRun = mutation({
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
-    const message = await getOwnedMessage(ctx, args.messageId);
+    const message = await getMessage(ctx, args.messageId, "edit");
     const checkpoints = await ctx.db
       .query("checkpoints")
       .withIndex("by_message", (q) => q.eq("messageId", message._id))
@@ -612,7 +621,7 @@ const getReviewable = async (
   ctx: MutationCtx,
   checkpointId: Id<"checkpoints">,
 ) => {
-  const original = await getOwnedCheckpoint(ctx, checkpointId);
+  const original = await getCheckpoint(ctx, checkpointId, "edit");
   if (original.isFolder) throw new ConvexError("Folders have no hunks");
   if (original.status !== "pending") throw new ConvexError(ALREADY_REVIEWED);
   assertNotRunning(await getCheckpointMessage(ctx, original));
@@ -679,7 +688,7 @@ export const undoHunk = mutation({
 export const syncReview = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
-    const original = await getOwnedCheckpoint(ctx, args.checkpointId);
+    const original = await getCheckpoint(ctx, args.checkpointId, "edit");
     if (original.status !== "pending" || original.isFolder) return;
     const message = await getCheckpointMessage(ctx, original);
     if (message.status === "processing") return;
@@ -697,7 +706,7 @@ export const syncReview = mutation({
 export const reopenReview = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
-    const original = await getOwnedCheckpoint(ctx, args.checkpointId);
+    const original = await getCheckpoint(ctx, args.checkpointId, "edit");
     if (original.status === "pending" || original.isFolder) return false;
     // Reviews closed before kept hunks were recorded can't tell kept from open.
     if (original.keptIds === undefined && original.status !== "reverted") {
@@ -760,7 +769,7 @@ export const reviewForFile = query({
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);
     if (!file || file.type !== "file" || file.storageId) return null;
-    await verifyProjectAccess(ctx, file.projectId);
+    await verifyProjectAccess(ctx, file.projectId, "view");
     const path = await filePath(ctx, file);
     for (const checkpoint of await pendingInProject(ctx, file.projectId)) {
       if (checkpoint.path !== path) continue;
@@ -788,7 +797,7 @@ export const reviewForFile = query({
 export const pendingFiles = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const seen = new Set<string>();
     const files: { path: string; fileId: Id<"files"> }[] = [];
     for (const checkpoint of await pendingInProject(ctx, args.projectId)) {

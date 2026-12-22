@@ -2,8 +2,8 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { getLiveProject } from "./guards";
-import { deleteCommands, deleteOwnedAttachments } from "./uploads";
+import { getLiveProject, getProjectRole } from "./guards";
+import { deleteCommands, deleteAttachments } from "./uploads";
 
 /** Threads looked at per step when a whole project changes. */
 const LISTING_BATCH = 200;
@@ -16,7 +16,8 @@ export const starterOf = (
 
 /**
  * Puts every thread of a project in, or out of, the list of whoever started
- * it, from the way things are now: a deleted thread or project is in no list.
+ * it, from the way things are now: a deleted thread or project is in no list,
+ * and neither is a thread of someone who left the project.
  * Safe to run again at any time.
  */
 export const syncThreadLists = async (
@@ -27,6 +28,14 @@ export const syncThreadLists = async (
   const project = await ctx.db.get(projectId);
   if (!project) return;
   const live = (await getLiveProject(ctx, projectId)) !== null;
+  const roles = new Map<string, boolean>();
+  const isIn = async (userId: string) => {
+    const known = roles.get(userId);
+    if (known !== undefined) return known;
+    const found = (await getProjectRole(ctx, project, userId)) !== null;
+    roles.set(userId, found);
+    return found;
+  };
   const { page, isDone, continueCursor } = await ctx.db
     .query("conversations")
     .withIndex("by_project", (q) => q.eq("projectId", projectId))
@@ -34,7 +43,9 @@ export const syncThreadLists = async (
   for (const thread of page) {
     const starter = starterOf(thread, project);
     const ownerId =
-      live && thread.deletedAt === undefined ? starter : undefined;
+      live && thread.deletedAt === undefined && (await isIn(starter))
+        ? starter
+        : undefined;
     if (thread.ownerId !== ownerId) {
       await ctx.db.patch(thread._id, { ownerId, startedBy: starter });
     }
@@ -49,12 +60,11 @@ export const syncThreadLists = async (
 
 /**
  * Deletes a thread for good, with its messages, their images, commands and
- * review checkpoints. `ownerId` is whose uploads may be deleted with it.
+ * review checkpoints.
  */
 export const deleteThread = async (
   ctx: MutationCtx,
   conversation: Doc<"conversations">,
-  ownerId: string,
 ) => {
   const [messages, checkpoints] = await Promise.all([
     ctx.db
@@ -84,10 +94,10 @@ export const deleteThread = async (
 
   await Promise.all([
     ...messages.map((message) => ctx.db.delete(message._id)),
-    deleteCommands(ctx, ownerId, commands),
-    deleteOwnedAttachments(
+    deleteCommands(ctx, conversation.projectId, commands),
+    deleteAttachments(
       ctx,
-      ownerId,
+      conversation.projectId,
       messages.flatMap((message) => message.attachments ?? []),
     ),
     ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),

@@ -44,9 +44,11 @@ import {
   findFolderSyncEngine,
   useFolderSyncStore,
 } from "@/features/folder-sync/lib/engine";
+import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 
 import type { Id } from "../../../convex/_generated/dataModel";
+import type { ProjectRole } from "../../../convex/lib/guards";
 import type { Keybinding } from "@/features/keybindings/core";
 import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
 import {
@@ -58,6 +60,8 @@ import {
 export interface ActionContext {
   projectId: Id<"projects">;
   isDesktop: boolean;
+  /** What the user is in this project; null while it loads. */
+  role: ProjectRole | null;
   navigate: (href: string) => void;
   /** Writes unsaved edits, formatting the open file first when that's on. */
   saveAll: () => Promise<unknown>;
@@ -88,6 +92,8 @@ export interface WorkbenchAction extends MaybeAi {
   insideEditorOnly?: boolean;
   /** Let other listeners see the key too (⌘L also focuses the agent composer). */
   propagate?: boolean;
+  /** Not offered to people who only view ("edit") or don't own ("own") the project. */
+  needs?: "edit" | "own";
   isEnabled?: (context: ActionContext) => boolean;
   /** Omitted for keys that only exist as documentation (e.g. quick edit's ⌘K). */
   run?: (context: ActionContext) => void;
@@ -175,6 +181,7 @@ const GENERAL_ACTIONS = [
   },
   {
     id: "workbench.deploy",
+    needs: "own",
     label: "Deploy…",
     category: "General",
     keywords: ["publish", "vercel", "netlify", "hosting", "ship"],
@@ -182,13 +189,22 @@ const GENERAL_ACTIONS = [
   },
   {
     id: "workbench.environment",
+    needs: "own",
     label: "Environment variables…",
     category: "General",
     keywords: ["env", ".env", "secrets", "api keys", "config"],
     run: ({ projectId }) => openEnvDialog(projectId),
   },
   {
+    id: "workbench.people",
+    label: "People…",
+    category: "General",
+    keywords: ["invite", "share", "members", "team", "collaborate", "leave"],
+    run: ({ projectId }) => openPeopleDialog(projectId),
+  },
+  {
     id: "workbench.schedules",
+    needs: "own",
     label: "Scheduled tasks…",
     category: "General",
     ai: true,
@@ -232,6 +248,7 @@ export const saveNow = (saveAll: ActionContext["saveAll"]) =>
 const FILE_ACTIONS = [
   {
     id: "file.syncToFolder",
+    needs: "edit",
     label: "Sync to folder…",
     category: "File",
     keywords: ["local", "disk", "folder sync", "reconnect", "write back"],
@@ -250,6 +267,7 @@ const FILE_ACTIONS = [
   },
   {
     id: "file.pullFromDisk",
+    needs: "edit",
     label: "Pull from disk",
     category: "File",
     keywords: ["local", "folder", "sync", "refresh"],
@@ -262,6 +280,7 @@ const FILE_ACTIONS = [
   },
   {
     id: "file.newFile",
+    needs: "edit",
     label: "New file",
     category: "File",
     keywords: ["create"],
@@ -272,6 +291,7 @@ const FILE_ACTIONS = [
   },
   {
     id: "file.newFolder",
+    needs: "edit",
     label: "New folder",
     category: "File",
     keywords: ["create", "directory"],
@@ -282,6 +302,7 @@ const FILE_ACTIONS = [
   },
   {
     id: "file.save",
+    needs: "edit",
     label: "Save all",
     category: "File",
     keybinding: { key: "S", mod: true },
@@ -507,6 +528,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.renameSymbol",
+    needs: "edit",
     label: "Rename symbol…",
     category: "Editor",
     keybinding: { key: "F2" },
@@ -517,6 +539,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.quickFix",
+    needs: "edit",
     label: "Quick fix…",
     category: "Editor",
     keybinding: { key: ".", mod: true, alt: true },
@@ -527,6 +550,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.addMissingImports",
+    needs: "edit",
     label: "Add missing imports",
     category: "Editor",
     keywords: ["typescript", "fix"],
@@ -535,6 +559,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.organizeImports",
+    needs: "edit",
     label: "Tidy imports",
     category: "Editor",
     keywords: ["organize", "sort", "unused", "remove", "typescript"],
@@ -552,6 +577,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.format",
+    needs: "edit",
     label: "Format document",
     category: "Editor",
     keybinding: { key: "F", shift: true, alt: true },
@@ -598,6 +624,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.replace",
+    needs: "edit",
     label: "Replace in file",
     category: "Editor",
     keybinding: { key: "F", mod: true, alt: true },
@@ -608,6 +635,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.toggleComment",
+    needs: "edit",
     label: "Toggle line comment",
     category: "Editor",
     keybinding: { key: "/", mod: true },
@@ -617,6 +645,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.quickEdit",
+    needs: "edit",
     label: "Edit selection with AI",
     category: "Editor",
     ai: true,
@@ -742,6 +771,7 @@ const AGENT_ACTIONS = [
   },
   {
     id: "agent.createRulesFile",
+    needs: "edit",
     label: "Create rules file",
     category: "Agent",
     keywords: ["flint rules", "instructions", "agents.md", "conventions"],
@@ -807,14 +837,25 @@ export const ACTION_CATEGORIES: readonly ActionCategory[] = [
   "Theme",
 ];
 
+/** Whether the user may run an action now: their role, then its own check. */
+export const isActionEnabled = (
+  { needs, isEnabled }: WorkbenchAction,
+  context: ActionContext,
+) => {
+  const { role } = context;
+  if (needs === "own" && role !== "owner") return false;
+  if (needs === "edit" && role === "viewer") return false;
+  return isEnabled?.(context) ?? true;
+};
+
 /** Actions the palette can run right now (none that need AI while it is off). */
 export const runnableActions = (context: ActionContext): WorkbenchAction[] =>
   withoutAiWhenOff(ACTIONS, aiFeaturesOn()).filter(
-    (action) => action.run && (action.isEnabled?.(context) ?? true),
+    (action) => action.run && isActionEnabled(action, context),
   );
 
 export const runAction = (action: WorkbenchAction, context: ActionContext) => {
-  if (action.isEnabled?.(context) === false) return;
+  if (!isActionEnabled(action, context)) return;
   if (action.ai && !aiFeaturesOn()) return;
   action.run?.(context);
 };

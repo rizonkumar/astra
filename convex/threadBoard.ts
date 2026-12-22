@@ -263,7 +263,7 @@ export const comparison = query({
   handler: async (ctx, args) => {
     const thread = await getLiveThread(ctx, args.conversationId);
     if (!thread?.comparisonId) return [];
-    await verifyProjectAccess(ctx, thread.projectId);
+    await verifyProjectAccess(ctx, thread.projectId, "view");
     const { projectId, comparisonId } = thread;
     const tries = (
       await ctx.db
@@ -390,7 +390,7 @@ export const runStat = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
-    await verifyProjectAccess(ctx, conversation.projectId);
+    await verifyProjectAccess(ctx, conversation.projectId, "view");
 
     // A branch thread: its open branch against main, from the layer's rows.
     const branch = conversation.branchId
@@ -465,7 +465,7 @@ export const runStat = query({
 export const backgroundTasks = query({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId);
+    await verifyProjectAccess(ctx, args.projectId, "view");
     const [running, queued] = await Promise.all(
       (["running", "queued"] as const).map((status) =>
         ctx.db

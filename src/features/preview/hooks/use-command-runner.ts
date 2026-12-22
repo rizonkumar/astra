@@ -9,6 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 import ky from "ky";
 
 import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -126,7 +127,11 @@ const sleep = (ms: number) =>
  */
 export const useCommandRunner = (projectId: Id<"projects">) => {
   // False during SSR so nothing registers early.
-  const isolated = useCrossOriginIsolated(false);
+  const crossOriginIsolated = useCrossOriginIsolated(false);
+  // Commands run for whoever started the agent, which viewers can't.
+  const { role } = useProjectAccess(projectId);
+  const isolated =
+    crossOriginIsolated && (role === "owner" || role === "editor");
   const convex = useConvex();
   const heartbeat = useMutation(api.commands.heartbeat);
   const claim = useMutation(api.commands.claim);

@@ -7,6 +7,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   Trash2Icon,
+  UsersIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -24,8 +25,11 @@ interface ProjectRowActionsProps {
   onOpenEditor: () => void;
   /** Omitted while AI features are off (no Agent layout). */
   onOpenAgent?: () => void;
+  /** Rename, People and Delete are the owner's; others can leave. */
+  isOwner: boolean;
   onRename: () => void;
   onDuplicate: () => void;
+  onPeople: () => void;
   onDelete: () => void;
   className?: string;
 }
@@ -34,8 +38,10 @@ export const ProjectRowActions = ({
   projectName,
   onOpenEditor,
   onOpenAgent,
+  isOwner,
   onRename,
   onDuplicate,
+  onPeople,
   onDelete,
   className,
 }: ProjectRowActionsProps) => (
@@ -63,19 +69,29 @@ export const ProjectRowActions = ({
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onRename}>
-        <PencilIcon />
-        Rename
-      </DropdownMenuItem>
+      {isOwner && (
+        <DropdownMenuItem onSelect={onRename}>
+          <PencilIcon />
+          Rename
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={onDuplicate}>
         <CopyIcon />
         Duplicate
       </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-        <Trash2Icon />
-        Delete
+      <DropdownMenuItem onSelect={onPeople}>
+        <UsersIcon />
+        People…
       </DropdownMenuItem>
+      {isOwner && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+            <Trash2Icon />
+            Delete
+          </DropdownMenuItem>
+        </>
+      )}
     </DropdownMenuContent>
   </DropdownMenu>
 );

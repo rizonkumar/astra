@@ -189,7 +189,10 @@ const DeleteDataRow = () => {
     let deleted = 0;
     let failed = 0;
     try {
-      const projects = await convex.query(api.projects.get, {});
+      // Projects of others that the user is in stay.
+      const projects = (await convex.query(api.projects.get, {})).filter(
+        ({ role }) => role === "owner",
+      );
       for (const project of projects) {
         try {
           await convex.mutation(api.trash.deleteProject, { id: project._id });

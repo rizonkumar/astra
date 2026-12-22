@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import type { ProjectView } from "../../../../convex/projects";
 import { useNow } from "../hooks/use-now";
 import { shortRelativeTime } from "../lib/relative-time";
 import { agentHref, editorHref } from "../lib/routes";
@@ -273,6 +274,7 @@ const ProjectHeading = ({
  */
 export const NewThreadState = ({
   project,
+  canEdit,
   composer,
   onSend,
   onIssue,
@@ -282,7 +284,9 @@ export const NewThreadState = ({
   compareWith,
   onCompareWithChange,
 }: {
-  project: Doc<"projects"> | null | undefined;
+  project: ProjectView | null | undefined;
+  /** False for people who only view: the project and its threads, no more. */
+  canEdit: boolean;
   /** The composer, placed by the workspace. */
   composer: ReactNode;
   /** Sends a prompt right away (read-only "Ask" mode). */
@@ -308,113 +312,118 @@ export const NewThreadState = ({
       <div className="flex w-full max-w-3xl flex-col">
         <div className="flex min-w-0 flex-col gap-1 px-1 pb-3">
           <ProjectHeading project={project} />
-          <div className="-mx-0.5 flex min-w-0 flex-wrap items-center gap-x-1">
-            <Picker
-              label="Base branch"
-              icon={<GitBranchIcon />}
-              value={project?.git?.branch ?? "main"}
-            >
-              {project?.git ? (
-                <DropdownMenuItem disabled>
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                    {project.git.owner}/{project.git.repo} ·{" "}
-                    {project.git.branch}
-                  </span>
-                  <CheckIcon />
-                </DropdownMenuItem>
-              ) : (
-                <p className="text-muted-foreground px-2 pb-1.5 text-xs">
-                  The project&apos;s main files. Not on GitHub: link a repo in
-                  Source control to start threads from issues and open pull
-                  requests from branches.
-                </p>
-              )}
-              {project && (
-                <DropdownMenuItem asChild>
-                  <Link href={editorHref(project._id)}>
-                    Source control in the Editor
-                  </Link>
-                </DropdownMenuItem>
-              )}
-            </Picker>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-pressed={onBranch || compareWith !== null}
-                  disabled={compareWith !== null}
-                  onClick={() => onBranchChange(!onBranch)}
-                  className={cn(
-                    pickerClass,
-                    (onBranch || compareWith) && "bg-muted/60 text-foreground",
-                  )}
-                >
-                  <GitBranchPlusIcon />
-                  <span className="truncate">{branchLabel}</span>
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-64">
-                {onBranch
-                  ? "The thread works on its own branch, flint/…, so several threads can run at once. Review it, then merge it into main."
-                  : "The thread edits the main files directly."}
-              </TooltipContent>
-            </Tooltip>
-            <CompareModelButton
-              chatModel={chatModel}
-              value={compareWith}
-              onChange={onCompareWithChange}
-              className={pickerClass}
-            />
-            <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
-              <DropdownMenuItem
-                disabled
-                className="flex-col items-start gap-0.5"
+          {canEdit && (
+            <div className="-mx-0.5 flex min-w-0 flex-wrap items-center gap-x-1">
+              <Picker
+                label="Base branch"
+                icon={<GitBranchIcon />}
+                value={project?.git?.branch ?? "main"}
               >
-                <span className="flex w-full items-center gap-2">
-                  <span className="flex-1">Browser</span>
-                  <CheckIcon />
-                </span>
-                <span className="text-muted-foreground text-xs">
-                  Commands and the dev server run in this tab (WebContainer).
-                </span>
-              </DropdownMenuItem>
-            </Picker>
-          </div>
+                {project?.git ? (
+                  <DropdownMenuItem disabled>
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                      {project.git.owner}/{project.git.repo} ·{" "}
+                      {project.git.branch}
+                    </span>
+                    <CheckIcon />
+                  </DropdownMenuItem>
+                ) : (
+                  <p className="text-muted-foreground px-2 pb-1.5 text-xs">
+                    The project&apos;s main files. Not on GitHub: link a repo in
+                    Source control to start threads from issues and open pull
+                    requests from branches.
+                  </p>
+                )}
+                {project && (
+                  <DropdownMenuItem asChild>
+                    <Link href={editorHref(project._id)}>
+                      Source control in the Editor
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+              </Picker>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-pressed={onBranch || compareWith !== null}
+                    disabled={compareWith !== null}
+                    onClick={() => onBranchChange(!onBranch)}
+                    className={cn(
+                      pickerClass,
+                      (onBranch || compareWith) &&
+                        "bg-muted/60 text-foreground",
+                    )}
+                  >
+                    <GitBranchPlusIcon />
+                    <span className="truncate">{branchLabel}</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-64">
+                  {onBranch
+                    ? "The thread works on its own branch, flint/…, so several threads can run at once. Review it, then merge it into main."
+                    : "The thread edits the main files directly."}
+                </TooltipContent>
+              </Tooltip>
+              <CompareModelButton
+                chatModel={chatModel}
+                value={compareWith}
+                onChange={onCompareWithChange}
+                className={pickerClass}
+              />
+              <Picker label="Environment" icon={<GlobeIcon />} value="Browser">
+                <DropdownMenuItem
+                  disabled
+                  className="flex-col items-start gap-0.5"
+                >
+                  <span className="flex w-full items-center gap-2">
+                    <span className="flex-1">Browser</span>
+                    <CheckIcon />
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    Commands and the dev server run in this tab (WebContainer).
+                  </span>
+                </DropdownMenuItem>
+              </Picker>
+            </div>
+          )}
         </div>
 
         {composer}
 
-        <div
-          role="group"
-          aria-label="Suggestions"
-          className="flex flex-wrap items-center gap-x-0.5 gap-y-1 pt-2"
-        >
-          <Suggestion
-            icon={<ListChecksIcon />}
-            label="Plan a new idea"
-            disabled={!project}
-            onClick={plan}
-          />
-          <Suggestion
-            icon={<FileDiffIcon />}
-            label="Review changes"
-            disabled={!project}
-            onClick={() => prefillAgent(REVIEW_PROMPT)}
-          />
-          <Suggestion
-            icon={<BookOpenIcon />}
-            label="Explain this project"
-            disabled={!project}
-            onClick={() => onSend(EXPLAIN_PROMPT)}
-          />
-          {project?.git && (
-            <IssuePicker
-              projectId={project._id}
-              onPick={onIssue}
-              className={suggestionClass}
+        {canEdit && (
+          <div
+            role="group"
+            aria-label="Suggestions"
+            className="flex flex-wrap items-center gap-x-0.5 gap-y-1 pt-2"
+          >
+            <Suggestion
+              icon={<ListChecksIcon />}
+              label="Plan a new idea"
+              disabled={!project}
+              onClick={plan}
             />
-          )}
-        </div>
+            <Suggestion
+              icon={<FileDiffIcon />}
+              label="Review changes"
+              disabled={!project}
+              onClick={() => prefillAgent(REVIEW_PROMPT)}
+            />
+            <Suggestion
+              icon={<BookOpenIcon />}
+              label="Explain this project"
+              disabled={!project}
+              onClick={() => onSend(EXPLAIN_PROMPT)}
+            />
+            {project?.git && project.role === "owner" && (
+              <IssuePicker
+                projectId={project._id}
+                onPick={onIssue}
+                className={suggestionClass}
+              />
+            )}
+          </div>
+        )}
 
         {project && <RecentThreads projectId={project._id} />}
       </div>

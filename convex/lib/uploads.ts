@@ -1,7 +1,7 @@
 /**
  * Composer image uploads, bound to the uploader and project by `uploads`
  * rows (registered right after the upload), so a message can only attach
- * and deletion can only remove blobs the project's owner uploaded.
+ * and deletion can only remove blobs uploaded to its project.
  */
 import { ConvexError } from "convex/values";
 
@@ -18,16 +18,16 @@ export const getUpload = (
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .unique();
 
-/** Deletes the blobs (and upload rows) of attachments `ownerId` uploaded; others are left alone. */
-export const deleteOwnedAttachments = async (
+/** Deletes the blobs (and upload rows) uploaded to this project; others are left alone. */
+export const deleteAttachments = async (
   ctx: MutationCtx,
-  ownerId: string,
+  projectId: Id<"projects">,
   attachments: { storageId: Id<"_storage"> }[],
 ) => {
   await Promise.all(
     attachments.map(async ({ storageId }) => {
       const upload = await getUpload(ctx, storageId);
-      if (upload?.ownerId !== ownerId) return;
+      if (upload?.projectId !== projectId) return;
       await ctx.storage.delete(storageId);
       await ctx.db.delete(upload._id);
     }),
@@ -38,11 +38,11 @@ export const deleteOwnedAttachments = async (
  * Binds a blob to the project file it is about to back. The blob must be a
  * fresh upload nobody else has claimed: a storage id seen elsewhere can't be
  * attached to another user's file (and later deleted with it). Claiming again
- * from the same owner and project (a retried batch, a folder re-sync) is fine.
+ * from the same person and project (a retried batch, a folder re-sync) is fine.
  */
 export const claimFileUpload = async (
   ctx: MutationCtx,
-  ownerId: string,
+  userId: string,
   projectId: Id<"projects">,
   storageId: Id<"_storage">,
 ) => {
@@ -51,7 +51,7 @@ export const claimFileUpload = async (
     getUpload(ctx, storageId),
   ]);
   if (existing) {
-    if (existing.ownerId === ownerId && existing.projectId === projectId) {
+    if (existing.ownerId === userId && existing.projectId === projectId) {
       // A composer upload reused as a file blob must not also back a message.
       if (!existing.consumed) {
         await ctx.db.patch(existing._id, { consumed: true });
@@ -63,7 +63,7 @@ export const claimFileUpload = async (
     Date.now() - stored._creationTime <= ATTACHMENT_UPLOAD_TTL_MS
   ) {
     await ctx.db.insert("uploads", {
-      ownerId,
+      ownerId: userId,
       projectId,
       storageId,
       createdAt: Date.now(),
@@ -77,14 +77,14 @@ export const claimFileUpload = async (
 /** Deletes commands with the screenshots they took. */
 export const deleteCommands = async (
   ctx: MutationCtx,
-  ownerId: string,
+  projectId: Id<"projects">,
   commands: Doc<"commands">[],
 ) => {
   await Promise.all([
     ...commands.map((command) => ctx.db.delete(command._id)),
-    deleteOwnedAttachments(
+    deleteAttachments(
       ctx,
-      ownerId,
+      projectId,
       commands.flatMap(({ imageId }) =>
         imageId ? [{ storageId: imageId }] : [],
       ),
