@@ -10,9 +10,11 @@ import {
   FileTextIcon,
   FileXIcon,
   FolderPlusIcon,
+  GitPullRequestIcon,
   GlobeIcon,
   ListChecksIcon,
   ListTreeIcon,
+  MessageSquareIcon,
   SearchIcon,
   PackageIcon,
   SquareTerminalIcon,
@@ -54,6 +56,9 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   deleteFiles: FileXIcon,
   createFolder: FolderPlusIcon,
   askUser: CircleHelpIcon,
+  readPullRequest: GitPullRequestIcon,
+  readPullFile: FileTextIcon,
+  commentOnPull: MessageSquareIcon,
 };
 
 /** Paths read as their file name; the full path stays in the tooltip. */

@@ -91,6 +91,17 @@ export const deleteThread = async (
   );
   if (!checkpoints.done) return void (await later());
 
+  const comments = await takeBatch(
+    ctx.db
+      .query("pullComments")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", conversation._id),
+      ),
+    200,
+  );
+  await Promise.all(comments.batch.map(({ _id }) => ctx.db.delete(_id)));
+  if (!comments.done) return void (await later());
+
   const { batch: messages, done } = await takeBatch(
     ctx.db
       .query("messages")

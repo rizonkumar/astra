@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { ArrowDownIcon } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { usePeople } from "@/features/members/hooks/use-people";
+import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
@@ -32,6 +33,7 @@ import {
   useConversation,
   type ThreadMessages,
 } from "../hooks/use-conversations";
+import { useOpenThread } from "../hooks/use-open-thread";
 import { useTimelinePaths } from "../hooks/use-timeline-paths";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
@@ -135,8 +137,11 @@ export const ThreadTimeline = ({
   const latestReply = messages.findLast((m) => m.role === "assistant");
   const conversationId = messages[0]?.conversationId ?? null;
   const running = messages.some((m) => m.status === "processing");
-  const memory = useConversation(conversationId)?.memory;
+  const conversation = useConversation(conversationId);
+  const memory = conversation?.memory;
+  const onBranch = conversation?.onBranch === true;
   const [editing, setEditing] = useState<Message | null>(null);
+  const [forkingId, setForkingId] = useState<Id<"messages"> | null>(null);
 
   const filesByMessage = useQuery(
     api.checkpoints.filesByConversation,
@@ -146,7 +151,13 @@ export const ThreadTimeline = ({
     api.branches.runChanges,
     conversationId ? { conversationId } : "skip",
   );
+  const pullReview = useQuery(
+    api.pullReviews.list,
+    conversation?.review ? { conversationId: conversation._id } : "skip",
+  );
   const rewindTo = useMutation(api.conversations.rewindTo);
+  const fork = useAction(api.forks.fork);
+  const openThread = useOpenThread();
   const setDraft = useComposerStore((store) => store.setDraft);
 
   useEffect(() => {
@@ -155,10 +166,32 @@ export const ThreadTimeline = ({
 
   const editFrom = async (message: Message) => {
     try {
-      const restored = await rewindTo({ messageId: message._id });
+      let restored = await rewindTo({ messageId: message._id });
+      // A long thread goes back a stretch at a time.
+      while (!restored.done) {
+        restored = await rewindTo({ messageId: message._id });
+      }
       setDraft({ text: restored.content, mode: restored.mode });
     } catch (error) {
       toast.error(errorText(error));
+    }
+  };
+
+  const forkFrom = async (message: Message) => {
+    setForkingId(message._id);
+    try {
+      const { thread: forked, draft } = await fork({ messageId: message._id });
+      openThread(forked);
+      if (draft) setDraft({ text: draft.text, mode: draft.mode ?? "agent" });
+      toast.success("Forked into a new thread", {
+        description: onBranch
+          ? "It has a branch of its own. This thread stays as it is."
+          : "It works on the project's files as they are now.",
+      });
+    } catch (error) {
+      toast.error(getMutationErrorMessage(error, "Couldn't fork the thread."));
+    } finally {
+      setForkingId(null);
     }
   };
 
@@ -197,6 +230,7 @@ export const ThreadTimeline = ({
         projectFiles,
         filesByMessage,
         branchRuns,
+        pullReview,
         latestReplyId: latestReply?._id ?? null,
         running,
         retryingId,
@@ -206,6 +240,8 @@ export const ThreadTimeline = ({
         canEdit,
         authorOf,
         onEditFrom: canEdit ? setEditing : undefined,
+        onFork: canEdit ? (message) => void forkFrom(message) : undefined,
+        forkingId,
       }}
     >
       <Conversation>

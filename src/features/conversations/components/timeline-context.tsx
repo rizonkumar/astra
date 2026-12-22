@@ -21,6 +21,10 @@ export type BranchRuns = NonNullable<
   FunctionReturnType<typeof api.branches.runChanges>
 >;
 
+export type PullReview = NonNullable<
+  FunctionReturnType<typeof api.pullReviews.list>
+>;
+
 interface TimelineContextValue {
   density: TimelineDensity;
   /** The project's files, loaded once for every reply's code links. */
@@ -29,6 +33,8 @@ interface TimelineContextValue {
   filesByMessage: Record<string, ChangedFile[]> | undefined;
   /** On a branch thread: files each reply changed on the branch. */
   branchRuns?: BranchRuns | null;
+  /** On a thread that reviews a pull request: the comments each reply drafted. */
+  pullReview?: PullReview | null;
   /** The newest reply: the only one offered Retry, and its footer stays visible. */
   latestReplyId: Id<"messages"> | null;
   /** A reply is running in this thread. */
@@ -46,6 +52,10 @@ interface TimelineContextValue {
   authorOf: (message: Message) => string | null;
   /** Restores the project to before a user message and refills the composer. */
   onEditFrom?: (message: Message) => void;
+  /** Starts a new thread with everything up to a message. */
+  onFork?: (message: Message) => void;
+  /** The message a fork is being made from right now. */
+  forkingId?: Id<"messages"> | null;
 }
 
 const TimelineContext = createContext<TimelineContextValue | null>(null);

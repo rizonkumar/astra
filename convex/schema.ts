@@ -264,6 +264,13 @@ export const deployStatus = v.union(
   v.literal("canceled"),
 );
 
+/** A line of the diff a drafted pull request comment is shown under. */
+export const pullSnippetLine = v.object({
+  type: v.union(v.literal("add"), v.literal("del"), v.literal("context")),
+  line: v.union(v.number(), v.null()),
+  text: v.string(),
+});
+
 export const scheduleEvery = v.union(
   v.literal("day"),
   v.literal("weekdays"),
@@ -315,6 +322,8 @@ export default defineSchema({
         sync: v.optional(gitSyncState),
         /** Paths a pull changed remotely while they had local changes too. */
         conflicts: v.optional(v.array(v.string())),
+        /** What the last pull left out, until the owner has read it. */
+        note: v.optional(v.string()),
       }),
     ),
   })
@@ -447,6 +456,15 @@ export default defineSchema({
     scheduleId: v.optional(v.id("schedules")),
     /** The GitHub issue the thread was started from; its pull request closes it. */
     issue: v.optional(v.object({ number: v.number(), url: v.string() })),
+    /** The GitHub pull request the thread reviews (see `pullReviews.ts`). */
+    review: v.optional(
+      v.object({
+        owner: v.string(),
+        repo: v.string(),
+        number: v.number(),
+        url: v.string(),
+      }),
+    ),
     /**
      * Summary of the thread's older messages, up to and including
      * `throughMessageId`; runs send it instead of those messages.
@@ -467,6 +485,29 @@ export default defineSchema({
     .index("by_comparison", ["comparisonId"])
     .index("by_deleted_by", ["deletedBy", "deletedAt"])
     .index("by_deleted", ["deletedAt"]),
+
+  /** Comments the agent drafted on a pull request (see `pullReviews.ts`). */
+  pullComments: defineTable({
+    projectId: v.id("projects"),
+    conversationId: v.id("conversations"),
+    /** The reply that drafted it. */
+    messageId: v.id("messages"),
+    path: v.string(),
+    /** In the new version of the file. */
+    line: v.number(),
+    body: v.string(),
+    /** The commit it was written about. */
+    headSha: v.string(),
+    snippet: v.array(pullSnippetLine),
+    /** Being sent to GitHub since then. */
+    postingAt: v.optional(v.number()),
+    postedAt: v.optional(v.number()),
+    /** The review on GitHub, once posted. */
+    url: v.optional(v.string()),
+  })
+    .index("by_conversation", ["conversationId"])
+    .index("by_message", ["messageId"])
+    .index("by_project", ["projectId"]),
 
   /** Tasks the agent does by itself at set times (see `schedules.ts`). */
   schedules: defineTable({
@@ -556,6 +597,8 @@ export default defineSchema({
     questions: v.optional(agentQuestions),
     /** Plan-mode replies only: the plan the user can build. */
     proposal: v.optional(planProposal),
+    /** Copies in a forked thread only: when the original was sent. */
+    sentAt: v.optional(v.number()),
     /** User messages only: the Plan-mode reply whose plan this message builds. */
     buildsPlan: v.optional(v.id("messages")),
   })
@@ -761,6 +804,8 @@ export default defineSchema({
     createdAt: v.number(),
     /** Set once a message uses the upload, so it can't be attached twice. */
     consumed: v.optional(v.boolean()),
+    /** Copies of its message in forked threads, which show the same image. */
+    copies: v.optional(v.number()),
   })
     .index("by_storage", ["storageId"])
     .index("by_project", ["projectId"]),

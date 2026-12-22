@@ -20,6 +20,10 @@ export interface AgentToolContext {
   mode: AgentMode;
   /** Set on branch threads: files are read and written on this branch. */
   branchId?: Id<"branches">;
+  /** Whose run it is: GitHub is read with their account. */
+  userId: string;
+  /** Set on threads that review a pull request. */
+  pull?: { owner: string; repo: string; number: number };
 }
 
 export interface ToolOutcome {

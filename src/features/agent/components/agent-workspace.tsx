@@ -106,6 +106,7 @@ export const AgentWorkspace = ({
         threadId={threadId}
         threadTitle={conversation?.title}
         issue={conversation?.issue}
+        review={conversation?.review}
         thread={thread}
         runs={runs}
         runId={selectedRun}
@@ -188,6 +189,7 @@ export const AgentWorkspace = ({
                   void actions.send({ text: prompt, mode: "ask" })
                 }
                 onIssue={(issue) => void actions.startFromIssue(issue)}
+                onPull={(pull) => void actions.reviewPull(pull)}
                 onBranch={newThreadOnBranch}
                 onBranchChange={setNewThreadOnBranch}
                 chatModel={actions.chatModel}

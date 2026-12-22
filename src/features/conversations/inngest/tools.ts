@@ -3,6 +3,7 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
+import { pullTools } from "@/features/pull-review/server/tools";
 import { convex } from "@/lib/convex-server";
 import { getFirecrawl, scrapeUrls, searchWeb } from "@/lib/firecrawl";
 import { latestVersions, NPM_NAME } from "@/lib/npm-versions";
@@ -282,7 +283,7 @@ export const PROPOSE_PLAN_TOOL = "proposePlan";
  * Tools available in a mode. Ask and Plan modes only get read-only tools, so
  * the restriction is enforced by what the model can call, not by the prompt.
  */
-const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
+const getModeTools = (mode: AgentMode): Record<string, AgentTool> => {
   const web: Record<string, AgentTool> = getFirecrawl()
     ? { searchWeb: searchWebTool, scrapeUrls: scrapeUrlsTool }
     : {};
@@ -303,13 +304,22 @@ const getAgentTools = (mode: AgentMode): Record<string, AgentTool> => {
   }
 };
 
+/** A mode's tools, with those for the pull request on a review thread. */
+const getAgentTools = (mode: AgentMode, review: boolean) => ({
+  ...getModeTools(mode),
+  ...(review && pullTools),
+});
+
 /**
  * Tool schemas for the model. They intentionally have no `execute`: the
  * agent loop runs each call in its own durable Inngest step instead.
  */
-export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
+export const getToolDefinitions = (
+  mode: AgentMode,
+  { review = false } = {},
+): ToolSet => ({
   ...Object.fromEntries(
-    Object.entries(getAgentTools(mode)).map(([name, definition]) => [
+    Object.entries(getAgentTools(mode, review)).map(([name, definition]) => [
       name,
       tool({
         description: definition.description,
@@ -334,7 +344,9 @@ export const executeToolCall = async (
   call: { toolName: string; input: unknown },
   ctx: AgentToolContext,
 ): Promise<string> => {
-  const definition = getAgentTools(ctx.mode)[call.toolName];
+  const review = ctx.pull !== undefined;
+  const tools: Record<string, AgentTool> = getAgentTools(ctx.mode, review);
+  const definition = tools[call.toolName];
   if (!definition) {
     if (ctx.mode === "ask") {
       return `Error: "${call.toolName}" is not available in Ask mode, which is read-only. Describe the change instead and suggest switching to Agent mode.`;
@@ -342,7 +354,7 @@ export const executeToolCall = async (
     if (ctx.mode === "plan") {
       return `Error: "${call.toolName}" is not available in Plan mode, which is read-only. Put the change in your plan with ${PROPOSE_PLAN_TOOL}; the user builds it in Agent mode.`;
     }
-    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getToolDefinitions(ctx.mode)).join(", ")}.\n${TOOL_ERROR_NOTE}`;
+    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getToolDefinitions(ctx.mode, { review })).join(", ")}.\n${TOOL_ERROR_NOTE}`;
   }
 
   const parsed = parseToolInput(

@@ -1,5 +1,6 @@
 import { toggleComment } from "@codemirror/commands";
 import { nextDiagnostic } from "@codemirror/lint";
+import { language } from "@codemirror/language";
 import { openSearchPanel } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -47,6 +48,8 @@ export const editorCommands = {
     view.focus();
   },
   outline: getOutline,
+  isMarkdown: (view: EditorView) =>
+    view.state.facet(language)?.name === "markdown",
 };
 
 export type EditorCommands = typeof editorCommands;

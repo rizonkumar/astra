@@ -33,6 +33,8 @@ import { CompareModelButton } from "@/features/compare/components/compare-model-
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
 import { prefillAgent } from "@/features/editor/lib/agent-bridge";
+import { PullPicker } from "@/features/pull-review/components/pull-picker";
+import type { PullSummary } from "@/features/pull-review/lib/pulls";
 import { IssuePicker } from "@/features/source-control/components/issue-picker";
 import type { IssueSummary } from "@/features/source-control/lib/issues";
 import { cn } from "@/lib/utils";
@@ -278,6 +280,7 @@ export const NewThreadState = ({
   composer,
   onSend,
   onIssue,
+  onPull,
   onBranch,
   onBranchChange,
   chatModel,
@@ -293,6 +296,8 @@ export const NewThreadState = ({
   onSend: (prompt: string) => void;
   /** Starts the agent on a GitHub issue. */
   onIssue: (issue: IssueSummary) => void;
+  /** Has the agent review a GitHub pull request. */
+  onPull: (pull: PullSummary) => void;
   /** The new thread works on its own branch instead of main. */
   onBranch: boolean;
   onBranchChange: (onBranch: boolean) => void;
@@ -416,11 +421,18 @@ export const NewThreadState = ({
               onClick={() => onSend(EXPLAIN_PROMPT)}
             />
             {project?.git && project.role === "owner" && (
-              <IssuePicker
-                projectId={project._id}
-                onPick={onIssue}
-                className={suggestionClass}
-              />
+              <>
+                <IssuePicker
+                  projectId={project._id}
+                  onPick={onIssue}
+                  className={suggestionClass}
+                />
+                <PullPicker
+                  projectId={project._id}
+                  onPick={onPull}
+                  className={suggestionClass}
+                />
+              </>
             )}
           </div>
         )}

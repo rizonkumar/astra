@@ -58,6 +58,7 @@ import {
   formatEnvNames,
   formatRules,
   ISSUE_NOTE,
+  REVIEW_NOTE,
   SCHEDULE_NOTE,
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
@@ -76,6 +77,7 @@ import {
   wantsChange,
 } from "../lib/run-profile";
 import { runModelTurn, toStepError, joinText } from "./model-turn";
+import { pullTools } from "@/features/pull-review/server/tools";
 import { touchesCode, WRITE_TOOLS } from "../lib/work-log";
 import { describeProject } from "./file-tools";
 import {
@@ -125,9 +127,9 @@ const COMMAND_WAIT_SLICES_MS: number[] = Array.from(
   },
   () => COMMAND_WAIT_SLICE_MS,
 );
-/** The same for a type check, which the run can do without: 45 seconds. */
+/** The same for a code check, which the run can do without: 45 seconds. */
 const CHECK_WAIT_SLICES_MS = [5_000, 10_000, 15_000, 15_000];
-/** Times a run is sent back to fix type errors before it may finish. */
+/** Times a run is sent back to fix errors before it may finish. */
 const MAX_FIX_ROUNDS = 2;
 /** A summary that takes longer than this is given up for this reply. */
 const SUMMARY_TIMEOUT_MS = 2 * 60_000;
@@ -408,6 +410,7 @@ export const processMessage = inngest.createFunction(
                 runId,
                 mode,
                 branchId,
+                userId,
               }),
           convex.query(api.projectEnv.getForServer, {
             internalKey,
@@ -421,6 +424,7 @@ export const processMessage = inngest.createFunction(
         mode,
         branchId,
         fromIssue: Boolean(found.conversation.issue),
+        review: found.conversation.review,
         // Only the schedule's own message; later ones are the user's.
         unattended:
           Boolean(found.conversation.scheduleId) &&
@@ -497,6 +501,8 @@ export const processMessage = inngest.createFunction(
       runId,
       mode,
       branchId: context.branchId,
+      userId,
+      pull: context.review,
     };
 
     // Conversational messages skip the summary call: they need an answer now.
@@ -664,7 +670,7 @@ export const processMessage = inngest.createFunction(
       return describeView(label, result, { withImage: url !== null });
     };
 
-    /** The new type errors in what the run changed; null when it can't tell. */
+    /** The new errors in what the run changed; null when it can't tell. */
     const checkCode = async (stepId: string) => {
       const commandId = await step.run(`${stepId}-queue`, () =>
         queueCheck(toolContext),
@@ -698,17 +704,20 @@ export const processMessage = inngest.createFunction(
       runId,
     };
     const allBuiltInTools = context.supportsTools
-      ? getToolDefinitions(mode)
+      ? getToolDefinitions(mode, { review: Boolean(context.review) })
       : undefined;
     // Small local models get the core file tools only (plus what the
     // request clearly asks for) and no MCP tools: a big toolset confuses them.
     const builtInTools =
       allBuiltInTools && context.small
         ? Object.fromEntries(
-            pickSmallModelTools(
-              Object.keys(allBuiltInTools),
-              context.latestText,
-            ).map((name) => [name, allBuiltInTools[name]]),
+            [
+              ...pickSmallModelTools(
+                Object.keys(allBuiltInTools),
+                context.latestText,
+              ),
+              ...(context.review ? Object.keys(pullTools) : []),
+            ].map((name) => [name, allBuiltInTools[name]]),
           )
         : allBuiltInTools;
     // The user's MCP servers add their tools; outside Agent mode only the
@@ -755,7 +764,7 @@ export const processMessage = inngest.createFunction(
       }
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
     };
-    /** Code changed since the last type check. */
+    /** Code changed since the last code check. */
     let uncheckedCode = false;
     let fixRounds = 0;
     /** Routes one tool call to the MCP, command, question or built-in path. */
@@ -785,6 +794,7 @@ export const processMessage = inngest.createFunction(
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
       (context.fromIssue ? ISSUE_NOTE : "") +
+      (context.review && !chatOnly ? REVIEW_NOTE : "") +
       (context.unattended && !chatOnly ? SCHEDULE_NOTE : "") +
       (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
       formatRules(projectRules, context.userRules, {
@@ -800,7 +810,7 @@ export const processMessage = inngest.createFunction(
       ? smallModelNotice(modelName(context.modelRef))
       : `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`;
     const textParts: string[] = [];
-    /** A reply held back for type errors, for when no later one comes. */
+    /** A reply held back for errors, for when no later one comes. */
     let unfinishedReply = "";
     /** Files the run changed, for a small model's fallback summary. */
     const written: { verb: "Edited" | "Created"; path: string }[] = [];
@@ -875,7 +885,7 @@ export const processMessage = inngest.createFunction(
         tokens.outputTokens += result.usage.outputTokens;
         messages.push(...(result.responseMessages as ModelMessage[]));
         if (!result.madeToolCalls || wrapUp) {
-          // Done, as far as the model knows: it gets the type errors its
+          // Done, as far as the model knows: it gets the errors its
           // changes brought in and goes on, while there is room to.
           if (
             context.small ||

@@ -19,10 +19,14 @@ import {
   useEditorBranchPath,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
+import { isMarkdownFile } from "@/features/markdown-preview/lib/document";
+import { useMarkdownPreviewOpen } from "@/features/markdown-preview/store/use-markdown-preview";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -188,6 +192,15 @@ const CodeEditor = dynamic(
   { ssr: false, loading: EditorSkeleton },
 );
 
+/** The Markdown parser loads with the first preview. */
+const MarkdownPreview = dynamic(
+  () =>
+    import("@/features/markdown-preview/components/markdown-preview").then(
+      (module) => module.MarkdownPreview,
+    ),
+  { ssr: false, loading: () => <div className="flex-1 @xl:border-l" /> },
+);
+
 interface ActiveFileProps {
   projectId: Id<"projects">;
   group: GroupIndex;
@@ -211,6 +224,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   const { canEdit } = useProjectAccess(projectId);
   const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
+  const previewOpen = useMarkdownPreviewOpen(fileId);
   const { review, source, closed, handlersRef, summary } = useFileReview(
     fileId,
     group,
@@ -257,6 +271,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   }
   if (!file) return <EditorSkeleton />;
   if (file.storageId) return <BinaryFileView file={file} />;
+  const showPreview = previewOpen && isMarkdownFile(file.name);
 
   return (
     <div className="flex size-full flex-col">
@@ -269,24 +284,40 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
           summary={summary}
         />
       )}
-      <div className="min-h-0 flex-1">
-        <CodeEditor
-          key={`${branchId ?? "main"}:${file._id}`}
-          group={group}
-          fileId={file._id}
-          fileName={file.name}
-          value={file.content ?? ""}
-          saveState={saveState}
-          readOnly={!canEdit}
-          autocompleteEnabled={autocompleteEnabled}
-          onChange={handleChange}
-          // The service has the project's files, not the branch's.
-          intelligence={!branchId}
-          mainProjectId={branchId ? null : file.projectId}
-          reviewSource={source}
-          reviewClosed={closed}
-          reviewHandlers={handlersRef}
-        />
+      <div className="@container flex min-h-0 flex-1">
+        <div
+          className={cn(
+            "h-full min-w-0 flex-1",
+            // Too narrow for both: the preview takes the source's place.
+            showPreview && "@max-xl:hidden",
+          )}
+        >
+          <CodeEditor
+            key={`${branchId ?? "main"}:${file._id}`}
+            group={group}
+            fileId={file._id}
+            fileName={file.name}
+            value={file.content ?? ""}
+            saveState={saveState}
+            readOnly={!canEdit}
+            autocompleteEnabled={autocompleteEnabled}
+            onChange={handleChange}
+            // The service has the project's files, not the branch's.
+            intelligence={!branchId}
+            mainProjectId={branchId ? null : file.projectId}
+            reviewSource={source}
+            reviewClosed={closed}
+            reviewHandlers={handlersRef}
+          />
+        </div>
+        {showPreview && (
+          <MarkdownPreview
+            projectId={projectId}
+            group={group}
+            fileId={file._id}
+            saved={file.content ?? ""}
+          />
+        )}
       </div>
     </div>
   );

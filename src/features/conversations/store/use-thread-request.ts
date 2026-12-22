@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-interface RequestedThread {
+export interface RequestedThread {
   _id: Id<"conversations">;
   projectId: Id<"projects">;
 }

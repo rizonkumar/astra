@@ -7,6 +7,10 @@ import { toast } from "sonner";
 import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import {
+  pullReviewPrompt,
+  type PullSummary,
+} from "@/features/pull-review/lib/pulls";
+import {
   issuePrompt,
   type IssueSummary,
 } from "@/features/source-control/lib/issues";
@@ -20,6 +24,11 @@ import { useCreateConversation } from "./use-conversations";
 
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
+
+const titleOf = (issue?: IssueSummary, pull?: PullSummary) => {
+  if (pull) return `Review #${pull.number}: ${pull.title.trim()}`;
+  return issue?.title.trim() || DEFAULT_CONVERSATION_TITLE;
+};
 
 /**
  * Send / retry / stop for one thread, shared by the editor's agent panel and
@@ -82,14 +91,19 @@ export const useThreadActions = ({
     }
   }, [conversationId]);
 
-  const createThread = async (issue?: IssueSummary) => {
+  const createThread = async ({
+    issue,
+    pull,
+  }: { issue?: IssueSummary; pull?: PullSummary } = {}) => {
     const pending = usePendingMcpOff.getState();
     const mcpOff = pending.off[projectId] ?? [];
     const id = await createConversation({
       projectId,
-      title: issue?.title.trim() || DEFAULT_CONVERSATION_TITLE,
-      ...((onBranch || issue) && { onBranch: true }),
+      title: titleOf(issue, pull),
+      // A review changes nothing, so it needs no branch.
+      ...(((onBranch && !pull) || issue) && { onBranch: true }),
       ...(issue && { issueNumber: issue.number }),
+      ...(pull && { reviewNumber: pull.number }),
       ...(mcpOff.length > 0 && { mcpOff }),
     });
     pending.take(projectId);
@@ -205,25 +219,35 @@ export const useThreadActions = ({
     }
   };
 
-  /** Starts the agent on a GitHub issue, in a new thread on its own branch. */
-  const startingIssue = useRef(false);
-  const startFromIssue = async (issue: IssueSummary) => {
-    if (startingIssue.current) return;
-    startingIssue.current = true;
+  /** Starts a thread about something on GitHub; a second click is ignored. */
+  const starting = useRef(false);
+  const startFrom = async (
+    source: { issue?: IssueSummary; pull?: PullSummary },
+    message: string,
+    mode: AgentMode,
+  ) => {
+    if (starting.current) return;
+    starting.current = true;
     try {
-      const id = await createThread(issue);
+      const id = await createThread(source);
       await sendMessage({
         conversationId: id,
-        message: issuePrompt(issue),
+        message,
         modelRef: chatModel,
-        mode: "agent",
+        mode,
       });
     } catch (error) {
       toast.error(errorText(error));
     } finally {
-      startingIssue.current = false;
+      starting.current = false;
     }
   };
+  /** The agent works on an issue, in a new thread on its own branch. */
+  const startFromIssue = (issue: IssueSummary) =>
+    startFrom({ issue }, issuePrompt(issue), "agent");
+  /** The agent reads a pull request and drafts comments on it. */
+  const reviewPull = (pull: PullSummary) =>
+    startFrom({ pull }, pullReviewPrompt(pull), "ask");
 
   /** Runs a reply again with the current model, optionally in another mode. */
   const retry = async (messageId: Id<"messages">, mode?: AgentMode) => {
@@ -277,6 +301,7 @@ export const useThreadActions = ({
     send,
     sendToBoth,
     startFromIssue,
+    reviewPull,
     retry,
     stop,
     compact,

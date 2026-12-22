@@ -3,6 +3,7 @@
 import {
   CheckIcon,
   CopyIcon,
+  GitForkIcon,
   MessageCircleQuestionIcon,
   PencilLineIcon,
   RotateCcwIcon,
@@ -21,12 +22,14 @@ import {
 import { Markdown } from "@/components/ai-elements/markdown";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
+import { PullCommentsCard } from "@/features/pull-review/components/pull-comments-card";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
@@ -122,6 +125,21 @@ const CopyAction = ({ text, label }: { text: string; label: string }) => {
   );
 };
 
+/** Goes on in a new thread that has everything up to this message. */
+const ForkAction = ({ message }: { message: Message }) => {
+  const { onFork, forkingId } = useTimeline();
+  if (!onFork) return null;
+  return (
+    <FooterAction
+      label="Fork into a new thread"
+      disabled={Boolean(forkingId)}
+      onClick={() => onFork(message)}
+    >
+      {forkingId === message._id ? <Spinner /> : <GitForkIcon />}
+    </FooterAction>
+  );
+};
+
 /** How a failed reply's error card reads, by why it failed. */
 const describeFailure = (message: Message) => {
   const error = message.error ?? "Something went wrong.";
@@ -190,6 +208,7 @@ const footerClass = (alwaysVisible: boolean) =>
 const UserMessageView = ({ message }: { message: Message }) => {
   const { running, onEditFrom, authorOf } = useTimeline();
   const author = authorOf(message);
+  const sentAt = message.sentAt ?? message._creationTime;
   const context = message.context;
   const hasContext =
     context && (context.paths.length > 0 || context.snippets.length > 0);
@@ -262,10 +281,10 @@ const UserMessageView = ({ message }: { message: Message }) => {
           </span>
         )}
         <time
-          dateTime={new Date(message._creationTime).toISOString()}
+          dateTime={new Date(sentAt).toISOString()}
           className="text-faint-foreground mr-1 tabular-nums"
         >
-          {formatStamp(message._creationTime)}
+          {formatStamp(sentAt)}
         </time>
         {message.content && (
           <CopyAction text={message.content} label="Copy message" />
@@ -281,6 +300,7 @@ const UserMessageView = ({ message }: { message: Message }) => {
             <PencilLineIcon />
           </FooterAction>
         )}
+        <ForkAction message={message} />
       </div>
     </div>
   );
@@ -297,6 +317,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     density,
     filesByMessage,
     branchRuns,
+    pullReview,
     latestReplyId,
     retryingId,
     onRetry,
@@ -323,6 +344,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     [message.content, message.modelId, running],
   );
   const files = filesByMessage?.[message._id] ?? [];
+  const pullComments = pullReview?.byMessage[message._id] ?? [];
   const branchFiles = branchRuns?.byRun[message._id] ?? [];
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
@@ -495,6 +517,18 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
         )}
       </div>
 
+      {pullReview && pullComments.length > 0 && (
+        <div className={cn(TURN_TEXT, "pt-1")}>
+          <PullCommentsCard
+            review={pullReview.review}
+            conversationId={message.conversationId}
+            comments={pullComments}
+            running={running}
+            canEdit={canEdit}
+          />
+        </div>
+      )}
+
       {!running && files.length > 0 && (
         <div className={cn(TURN_TEXT, "pt-1")}>
           <ChangedFilesCard messageId={message._id} files={files} />
@@ -544,6 +578,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
               <RotateCcwIcon />
             </FooterAction>
           )}
+          <ForkAction message={message} />
           {message.status === "completed" && (
             <>
               <FooterAction

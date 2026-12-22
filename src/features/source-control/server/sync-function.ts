@@ -121,11 +121,16 @@ const describeSkipped = (skipped: {
   return notes.length > 0 ? notes.join(" ") : undefined;
 };
 
-const finish = (job: SyncJob, headSha: string | undefined) =>
+const finish = (
+  job: SyncJob,
+  headSha: string | undefined,
+  note?: string | null,
+) =>
   convex.mutation(api.git.finishSync, {
     internalKey: job.internalKey,
     projectId: job.projectId,
     headSha,
+    note,
   });
 
 const clearAll = async (job: SyncJob, what: "files" | "baseline") => {
@@ -350,7 +355,9 @@ const pull = async (
   }
 
   await step.run("finish-pull", async () => {
-    await finish(job, head?.sha);
+    // An import shows its own note next to the project's name.
+    const note = operation.importing ? null : (plan.warning ?? null);
+    await finish(job, head?.sha, note);
     if (operation.importing) {
       await convex.mutation(api.github.setImportStatus, {
         internalKey,

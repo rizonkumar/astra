@@ -178,6 +178,45 @@ const SyncBanner = ({
   );
 };
 
+/** Files the last pull left out, until the user has read it. */
+const PullNote = ({
+  projectId,
+  note,
+}: {
+  projectId: Id<"projects">;
+  note: string;
+}) => {
+  const dismiss = useMutation(api.git.dismissNote);
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 border-b px-3 py-2 text-xs"
+    >
+      <CircleAlertIcon
+        aria-hidden
+        className="text-warning mt-0.5 size-3.5 shrink-0 stroke-[1.5]"
+      />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium">Some files weren&apos;t pulled</span>
+        <span className="text-muted-foreground"> · {note}</span>
+      </p>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="Dismiss"
+        onClick={() =>
+          void dismiss({ projectId }).catch((error: unknown) =>
+            toast.error(errorMessage(error)),
+          )
+        }
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
+};
+
 const ConnectedPanel = ({
   projectId,
   status,
@@ -185,7 +224,7 @@ const ConnectedPanel = ({
   projectId: Id<"projects">;
   status: ConnectedGitStatus;
 }) => {
-  const { owner, repo, branch, headSha, changes, sync } = status;
+  const { owner, repo, branch, headSha, changes, sync, note } = status;
   const repoUrl = `https://github.com/${owner}/${repo}`;
   const busy = sync?.state === "running";
 
@@ -435,6 +474,7 @@ const ConnectedPanel = ({
         status={status}
         onRetryPull={() => void pull()}
       />
+      {note && !sync && <PullNote projectId={projectId} note={note} />}
 
       <CommitBox
         message={message}

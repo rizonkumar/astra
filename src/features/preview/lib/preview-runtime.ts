@@ -291,6 +291,24 @@ export class PreviewRuntime {
     await container.fs.writeFile(path, content);
   };
 
+  /**
+   * Starts a Node script of Flint's own next to the project's packages. It
+   * isn't shown in the output, and stops with the container.
+   */
+  startTool = async (script: string) => {
+    const { container, run } = this;
+    if (!container) throw new Error(NOT_RUNNING.output);
+    const process = await container.spawn("node", [script], {
+      env: { NO_COLOR: "1" },
+    });
+    if (run !== this.run) {
+      this.killQuietly(process);
+      throw new Error("The browser container was reset.");
+    }
+    this.trackProcess(process);
+    return process;
+  };
+
   /** Reads the container's files (installed packages), or null before the install. */
   installedFiles = () => {
     const { container } = this;

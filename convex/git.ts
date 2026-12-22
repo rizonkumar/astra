@@ -152,8 +152,16 @@ export const status = query({
   handler: async (ctx, args) => {
     const { project } = await verifyProjectAccess(ctx, args.projectId);
     if (!project.git) return { connected: false as const };
-    const { owner, repo, branch, headSha, lastSyncedAt, sync, conflicts } =
-      project.git;
+    const {
+      owner,
+      repo,
+      branch,
+      headSha,
+      lastSyncedAt,
+      sync,
+      conflicts,
+      note,
+    } = project.git;
     return {
       connected: true as const,
       owner,
@@ -162,6 +170,7 @@ export const status = query({
       headSha,
       lastSyncedAt,
       sync,
+      note,
       revision: [
         project.updatedAt,
         lastSyncedAt ?? 0,
@@ -581,6 +590,8 @@ export const finishSync = mutation({
     internalKey: v.string(),
     projectId: v.id("projects"),
     headSha: v.optional(v.string()),
+    /** What a pull left out, or null; a push leaves the last pull's note. */
+    note: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -589,6 +600,7 @@ export const finishSync = mutation({
       headSha: args.headSha,
       lastSyncedAt: Date.now(),
       sync: undefined,
+      ...(args.note !== undefined && { note: args.note ?? undefined }),
     });
   },
 });
@@ -600,6 +612,16 @@ export const dismissSyncError = mutation({
     const { project } = await verifyProjectAccess(ctx, args.projectId);
     if (project.git?.sync?.state !== "failed") return;
     await patchGit(ctx, project, { sync: undefined });
+  },
+});
+
+/** Clears the note about what the last pull left out. */
+export const dismissNote = mutation({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    if (!project.git?.note) return;
+    await patchGit(ctx, project, { note: undefined });
   },
 });
 

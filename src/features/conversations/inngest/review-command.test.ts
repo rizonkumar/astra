@@ -12,6 +12,7 @@ const ctx = {
   projectId: "p1" as never,
   messageId: "m1" as never,
   runId: "r1",
+  userId: "user_1",
   mode: "agent" as const,
 };
 const review = (command: string) => reviewCommand({ command }, ctx, "user");

@@ -168,3 +168,59 @@ test("checks code against its packages' types once they are installed", async ({
     await page.screenshot({ path: `${process.env.SHOTS}/intel-packages.png` });
   }
 });
+
+test("shows what the project's own ESLint says, with its fixes", async ({
+  page,
+  backend: { client, seedProject },
+}) => {
+  test.skip(
+    process.env.E2E_PREVIEW !== "1",
+    "Needs network access for npm install; set E2E_PREVIEW=1",
+  );
+  test.setTimeout(240_000);
+  const projectId = await seedProject("vite-react", "eslint");
+  const files = await client.query(api.files.getFiles, { projectId });
+  const manifest = files.find(({ name }) => name === "package.json")!;
+  const parsed = JSON.parse(manifest.content!) as {
+    devDependencies: Record<string, string>;
+  };
+  parsed.devDependencies.eslint = "^9.0.0";
+  await client.mutation(api.files.updateFile, {
+    id: manifest._id,
+    content: JSON.stringify(parsed, null, 2),
+  });
+  await client.mutation(api.files.createFile, {
+    projectId,
+    name: "eslint.config.js",
+    content:
+      'export default [{ files: ["**/*.js"], rules: { "no-var": "error" } }];\n',
+  });
+  await client.mutation(api.files.createFile, {
+    projectId,
+    name: "old.js",
+    content: "var count = 1;\nconsole.log(count);\n",
+  });
+
+  await page.goto(`/projects/${projectId}`);
+  await page.getByRole("treeitem", { name: "old.js" }).click();
+  const editor = page.getByRole("textbox", { name: "Editor: old.js" });
+  await expect(editor).toBeVisible();
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Preview address" }),
+  ).toBeVisible({ timeout: 180_000 });
+  await page.getByRole("tab", { name: "Code" }).click();
+  const error = editor.locator(".cm-lintRange-error");
+  await expect(error).toHaveText("var count = 1;", { timeout: 60_000 });
+  await expect(page.getByTitle(/^1 error, 0 warnings/)).toBeVisible();
+  await error.hover();
+  const tooltip = page.locator(".cm-tooltip-lint");
+  await expect(tooltip).toContainText("Unexpected var");
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/eslint.png` });
+  }
+  await tooltip.getByRole("button", { name: "Fix no-var" }).click();
+  await expect(editor).toContainText("let count = 1;");
+  await expect(error).toHaveCount(0);
+  await expect(page.getByTitle(/^0 errors, 0 warnings/)).toBeVisible();
+});

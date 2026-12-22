@@ -12,6 +12,7 @@ import {
   type Problem,
 } from "@/features/projects/components/panel/problems";
 import { useFiles } from "@/features/projects/hooks/use-files";
+import { useLintProblems } from "@/features/lint/hooks/use-lint-problems";
 import { getSharedRuntime } from "@/features/preview/lib/shared-runtime";
 import { buildPaths } from "@/lib/file-paths";
 
@@ -216,6 +217,7 @@ const Service = ({ projectId }: { projectId: Id<"projects"> }) => {
   useProjectFiles(session, projectId);
   usePackageTypes(session, projectId);
   useOpenFileProblems(session, projectId);
+  useLintProblems(session, projectId);
   return null;
 };
 

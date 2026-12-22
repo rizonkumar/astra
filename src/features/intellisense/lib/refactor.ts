@@ -7,6 +7,7 @@ import {
   getPendingContent,
   type SaveFile,
 } from "@/features/editor/lib/autosave";
+import { getLinter } from "@/features/lint/lib/project-linter";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 
@@ -108,6 +109,9 @@ export const renameEverywhere = async (
   }
 };
 
+/** Loading ESLint takes seconds; the other fixes don't wait for that. */
+const LINT_WAIT_MS = 1_000;
+
 /** Opens the list of fixes for the problems on the cursor's line. */
 export const showQuickFixes = async () => {
   const at = target();
@@ -126,6 +130,15 @@ export const showQuickFixes = async () => {
         ),
       ),
     );
+    const linted = await Promise.race([
+      getLinter(session.projectId).lint(path, doc.toString()),
+      new Promise<null>((resolve) => setTimeout(resolve, LINT_WAIT_MS, null)),
+    ]);
+    const lintFixes = (linted ?? [])
+      .filter(({ from, to }) => from <= line.to && to >= line.from)
+      .flatMap(({ message, fixes }) =>
+        fixes.map((fix): QuickFix => ({ ...fix, problem: message })),
+      );
     const [missing, tidy] = await Promise.all([
       session.call("addMissingImports", path),
       session.call("organizeImports", path),
@@ -136,6 +149,7 @@ export const showQuickFixes = async () => {
     ];
     const items = [
       ...found.flat(),
+      ...lintFixes,
       ...wholeFile.filter(({ edits }) => edits.length > 0),
     ];
     if (items.length === 0) {

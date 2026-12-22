@@ -12,7 +12,8 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
-import { undoBranchRuns } from "./lib/branches";
+import { sizeOf } from "./lib/batches";
+import { recount, undoBranchRun } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
 import { getLiveThread, verifyProjectAccess } from "./lib/guards";
@@ -108,6 +109,8 @@ export const create = mutation({
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
     /** An issue of the project's GitHub repository to work on. */
     issueNumber: v.optional(v.number()),
+    /** An open pull request of that repository to review. */
+    reviewNumber: v.optional(v.number()),
     /** One of two threads that try the same task with different models. */
     comparison: v.optional(v.object({ id: v.string(), modelRef: v.string() })),
   },
@@ -119,17 +122,18 @@ export const create = mutation({
     );
     const { git } = project;
 
-    const { issueNumber } = args;
-    if (issueNumber !== undefined) {
-      // Reading issues takes the owner's GitHub account.
+    const { issueNumber, reviewNumber } = args;
+    for (const number of [issueNumber, reviewNumber]) {
+      if (number === undefined) continue;
+      // Reading them takes the owner's GitHub account.
       if (project.ownerId !== userId) {
         throw new ConvexError(
-          "Only the project's owner can start from an issue",
+          "Only the project's owner can start from an issue or pull request",
         );
       }
       if (!git) throw new ConvexError("This project isn't on GitHub");
-      if (!Number.isInteger(issueNumber) || issueNumber < 1) {
-        throw new ConvexError("Invalid issue number");
+      if (!Number.isInteger(number) || number < 1) {
+        throw new ConvexError("Invalid number");
       }
     }
 
@@ -165,6 +169,15 @@ export const create = mutation({
           issue: {
             number: issueNumber,
             url: `https://github.com/${git.owner}/${git.repo}/issues/${issueNumber}`,
+          },
+        }),
+      ...(git &&
+        reviewNumber !== undefined && {
+          review: {
+            owner: git.owner,
+            repo: git.repo,
+            number: reviewNumber,
+            url: `https://github.com/${git.owner}/${git.repo}/pull/${reviewNumber}`,
           },
         }),
     });
@@ -529,11 +542,19 @@ export const remove = mutation({
   },
 });
 
+/** Bytes of messages, snapshots and output one step of `rewindTo` undoes. */
+const REWIND_BYTES = 2 * 1024 * 1024;
+const REWIND_MESSAGES = 50;
+
 /**
  * "Edit from here": puts the project back the way it was before `messageId`
  * (a user message) was sent, by reverting every change the agent made from
  * that turn on, newest run first, then removes that message and everything
  * after it. The client refills the composer with the message's text.
+ *
+ * A long thread takes several calls: while this returns `done: false`, call
+ * it again. Each call removes the newest messages with their changes, so
+ * stopping in between leaves a shorter thread that still matches the files.
  */
 export const rewindTo = mutation({
   args: { messageId: v.id("messages") },
@@ -546,67 +567,85 @@ export const rewindTo = mutation({
       ctx,
       message.conversationId,
     );
+    const running = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation_status", (q) =>
+        q
+          .eq("conversationId", conversation._id)
+          .eq("status", "processing")
+          .gte("_creationTime", message._creationTime),
+      )
+      .first();
+    if (running) {
+      throw new ConvexError(
+        "The agent is still working. Stop it before editing an earlier message.",
+      );
+    }
 
-    const later = await ctx.db
+    // A branch thread's runs changed its branch, not main: undo them there.
+    const branch = conversation.branchId
+      ? await ctx.db.get(conversation.branchId)
+      : null;
+    let reverted = false;
+    let branchRestored = false;
+    let bytes = 0;
+    const removed: Doc<"messages">[] = [];
+    const later = ctx.db
       .query("messages")
       .withIndex("by_conversation", (q) =>
         q
           .eq("conversationId", conversation._id)
           .gte("_creationTime", message._creationTime),
       )
-      .collect();
-    if (later.some((m) => m.status === "processing")) {
-      throw new ConvexError(
-        "The agent is still working. Stop it before editing an earlier message.",
-      );
-    }
-
-    let reverted = false;
-    const replies = later.filter((m) => m.role === "assistant").reverse();
-    // A branch thread's runs changed its branch, not main: undo them there.
-    const branch = conversation.branchId
-      ? await ctx.db.get(conversation.branchId)
-      : null;
-    if (branch?.status === "open") {
-      await undoBranchRuns(
-        ctx,
-        branch,
-        replies.map((reply) => reply._id),
-      );
-    }
-    for (const reply of replies) {
-      const checkpoints = await ctx.db
-        .query("checkpoints")
-        .withIndex("by_message", (q) => q.eq("messageId", reply._id))
-        .collect();
-      const live = checkpoints.filter((c) => c.status !== "reverted");
-      if (live.length > 0) {
-        await revertCheckpoints(ctx, live);
-        reverted = true;
+      .order("desc");
+    for await (const next of later) {
+      removed.push(next);
+      bytes += sizeOf(next);
+      if (next.role === "assistant") {
+        if (branch?.status === "open") {
+          const undone = await undoBranchRun(ctx, branch, next._id);
+          bytes += undone.bytes;
+          branchRestored ||= undone.restored;
+        }
+        const checkpoints = await ctx.db
+          .query("checkpoints")
+          .withIndex("by_message", (q) => q.eq("messageId", next._id))
+          .collect();
+        const live = checkpoints.filter((c) => c.status !== "reverted");
+        if (live.length > 0) {
+          await revertCheckpoints(ctx, live);
+          reverted = true;
+        }
+        await Promise.all(checkpoints.map((c) => ctx.db.delete(c._id)));
+        const commands = await ctx.db
+          .query("commands")
+          .withIndex("by_message", (q) => q.eq("messageId", next._id))
+          .collect();
+        await deleteCommands(ctx, conversation.projectId, commands);
+        const comments = await ctx.db
+          .query("pullComments")
+          .withIndex("by_message", (q) => q.eq("messageId", next._id))
+          .collect();
+        await Promise.all(comments.map(({ _id }) => ctx.db.delete(_id)));
+        bytes += sizeOf(checkpoints) + sizeOf(commands);
       }
-      await Promise.all(checkpoints.map((c) => ctx.db.delete(c._id)));
-      const commands = await ctx.db
-        .query("commands")
-        .withIndex("by_message", (q) => q.eq("messageId", reply._id))
-        .collect();
-      await deleteCommands(ctx, conversation.projectId, commands);
+      if (removed.length >= REWIND_MESSAGES || bytes >= REWIND_BYTES) break;
     }
 
     await Promise.all([
-      ...later.map((m) => ctx.db.delete(m._id)),
+      ...removed.map((m) => ctx.db.delete(m._id)),
       deleteAttachments(
         ctx,
         conversation.projectId,
-        later.flatMap((m) => m.attachments ?? []),
+        removed.flatMap((m) => m.attachments ?? []),
       ),
     ]);
+    const oldest = removed[removed.length - 1]._creationTime;
     // The thread list shows the latest remaining reply's status.
     const previousReply = await ctx.db
       .query("messages")
       .withIndex("by_conversation", (q) =>
-        q
-          .eq("conversationId", conversation._id)
-          .lt("_creationTime", message._creationTime),
+        q.eq("conversationId", conversation._id).lt("_creationTime", oldest),
       )
       .order("desc")
       .filter((q) => q.eq(q.field("role"), "assistant"))
@@ -616,12 +655,15 @@ export const rewindTo = mutation({
       updatedAt: Date.now(),
       // A summary that covers a removed message would still mention it.
       ...(conversation.memory &&
-        conversation.memory.throughTime >= message._creationTime && {
-          memory: undefined,
-        }),
+        conversation.memory.throughTime >= oldest && { memory: undefined }),
     });
     if (reverted) await touchProject(ctx, conversation.projectId);
+    if (branch && branchRestored) await recount(ctx, branch);
 
-    return { content: message.content, mode: message.mode ?? "agent" };
+    return {
+      done: removed.some((m) => m._id === message._id),
+      content: message.content,
+      mode: message.mode ?? "agent",
+    };
   },
 });

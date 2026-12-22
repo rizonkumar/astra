@@ -73,5 +73,9 @@ describe("mergeProblems", () => {
         ({ message }) => message,
       ),
     ).toEqual(["lint", "from build"]);
+    const lint = new Map([["a.ts", [problem("a.ts", "now", "eslint eqeqeq")]]]);
+    expect(
+      mergeProblems(output, editor, lint).map(({ message }) => message),
+    ).toEqual(["live", "now", "from build"]);
   });
 });

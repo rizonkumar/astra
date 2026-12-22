@@ -19,6 +19,8 @@ interface IconButtonProps extends Omit<
   shortcut?: string;
   /** While disabled, the tooltip says why (a disabled button gets no hover, so it hangs on a wrapper). */
   disabledReason?: string;
+  /** For a button that turns something on and off: whether it is on. */
+  pressed?: boolean;
   children: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export const IconButton = ({
   label,
   shortcut,
   disabledReason,
+  pressed,
   className,
   children,
   ...props
@@ -37,8 +40,10 @@ export const IconButton = ({
       variant="ghost"
       size="icon"
       aria-label={label}
+      aria-pressed={pressed}
       className={cn(
         "text-muted-foreground hover:text-foreground size-7 rounded-sm [&_svg:not([class*='size-'])]:size-4",
+        pressed && "bg-muted text-foreground",
         className,
       )}
       {...props}

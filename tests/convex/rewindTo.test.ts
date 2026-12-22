@@ -75,6 +75,7 @@ describe("conversations.rewindTo", () => {
     const thread = await twoTurns(env);
 
     expect(await rewind(env, thread.ask2)).toEqual({
+      done: true,
       content: "second",
       mode: "plan",
     });
@@ -101,6 +102,7 @@ describe("conversations.rewindTo", () => {
     const thread = await twoTurns(env);
 
     expect(await rewind(env, thread.ask1)).toEqual({
+      done: true,
       content: "first",
       mode: "ask",
     });
@@ -134,7 +136,11 @@ describe("conversations.rewindTo", () => {
       role: "user",
       content: "hi",
     });
-    expect(await rewind(env, ask)).toEqual({ content: "hi", mode: "agent" });
+    expect(await rewind(env, ask)).toEqual({
+      done: true,
+      content: "hi",
+      mode: "agent",
+    });
   });
 
   it("refuses while the agent is still working", async () => {
@@ -166,5 +172,38 @@ describe("conversations.rewindTo", () => {
       }),
     ).rejects.toThrow("Unauthorized");
     expect(await messagesOf(env, thread.conversationId)).toHaveLength(4);
+  });
+
+  it("takes a long thread back in steps, newest changes first", async () => {
+    const env = setup();
+    const projectId = await seedProject(env, { "a.ts": "v0" });
+    const conversationId = await seedConversation(env, projectId);
+    const asks: Id<"messages">[] = [];
+    for (let turn = 1; turn <= 40; turn++) {
+      asks.push(
+        await seedMessage(env, conversationId, projectId, {
+          role: "user",
+          content: `turn ${turn}`,
+        }),
+      );
+      const reply = await seedMessage(env, conversationId, projectId);
+      const doc = (await getDoc(env, reply))!;
+      await seedCheckpoint(env, doc, "a.ts", { before: `v${turn - 1}` });
+    }
+    await writeFile(env, projectId, "a.ts", "v40");
+
+    const first = await rewind(env, asks[0]);
+    expect(first.done).toBe(false);
+    // What is left still matches the file.
+    const left = await messagesOf(env, conversationId);
+    expect(left).toHaveLength(30);
+    expect(await readFile(env, projectId, "a.ts")).toBe("v15");
+
+    expect(await rewind(env, asks[0])).toMatchObject({
+      done: true,
+      content: "turn 1",
+    });
+    expect(await messagesOf(env, conversationId)).toEqual([]);
+    expect(await readFile(env, projectId, "a.ts")).toBe("v0");
   });
 });
