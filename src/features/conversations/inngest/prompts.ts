@@ -112,6 +112,12 @@ export const getSystemPrompt = (
   return small ? SMALL_AGENT_SYSTEM_PROMPT : CODING_AGENT_SYSTEM_PROMPT;
 };
 
+/** The names of the project's environment variables, so code can use them. */
+export const formatEnvNames = (names: string[]) =>
+  names.length
+    ? `\n\n# Environment variables\n\nThe user set these for the project; the preview and runCommand have them: ${names.join(", ")}. You only see names; values are redacted from output. Read them from the environment in code, and don't print them or write them to files. If the code needs another one, ask the user to add it under Environment variables in the project menu.`
+    : "";
+
 /** For runs on a thread branch: where the edits and commands go. */
 export const BRANCH_NOTE =
   "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand runs in this branch's own folder with its own installed packages, so commands see your changes and never touch the main files. The preview shows the main files, not this branch: check your work with builds, type-checks and tests.";

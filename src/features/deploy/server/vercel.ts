@@ -109,10 +109,13 @@ export const createVercelDeployment = (
     name,
     files,
     settings,
+    env,
   }: {
     name: string;
     files: { file: string; sha: string; size: number }[];
     settings: BuildSettings;
+    /** Set for the build and for the running site. */
+    env?: Record<string, string>;
   },
 ) =>
   requestJson<VercelDeployment>(
@@ -127,6 +130,7 @@ export const createVercelDeployment = (
         name,
         files,
         target: "production",
+        ...(env && Object.keys(env).length > 0 && { env, build: { env } }),
         projectSettings: {
           framework: VERCEL_FRAMEWORK[settings.framework],
           buildCommand: orNull(settings.buildCommand),

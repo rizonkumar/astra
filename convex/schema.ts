@@ -701,6 +701,19 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_owner_target", ["ownerId", "target"]),
 
+  /**
+   * A project's environment variables, all in one payload encrypted on the
+   * Next.js server (`src/lib/crypto.ts`). One row per project.
+   */
+  projectEnv: defineTable({
+    projectId: v.id("projects"),
+    /** Safe to show, and told to the agent; the values never are. */
+    names: v.array(v.string()),
+    /** The `{ NAME: value }` JSON from `encryptSecret`. */
+    encrypted: v.string(),
+    updatedAt: v.number(),
+  }).index("by_project", ["projectId"]),
+
   /** One row per deploy, newest first in the deploy history. */
   deployments: defineTable({
     projectId: v.id("projects"),

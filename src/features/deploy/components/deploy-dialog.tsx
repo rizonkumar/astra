@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useNow } from "@/features/agent/hooks/use-now";
 import { useProject } from "@/features/projects/hooks/use-projects";
@@ -164,11 +165,14 @@ const DeployForm = ({
     build: useId(),
     output: useId(),
     install: useId(),
+    env: useId(),
   };
   const tokens = useQuery(api.deployments.tokens);
   const detected = useDetectedFramework(projectId);
   const [name, setName] = useState(projectName);
   const [settings, setSettings] = useState<BuildSettings | null>(null);
+  const env = useQuery(api.projectEnv.summary, { projectId });
+  const [includeEnv, setIncludeEnv] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const info = DEPLOY_TARGETS[target];
@@ -188,7 +192,13 @@ const DeployForm = ({
       const response = await fetch("/api/deploy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId, target, name, settings: current }),
+        body: JSON.stringify({
+          projectId,
+          target,
+          name,
+          settings: current,
+          includeEnv: includeEnv && Boolean(env),
+        }),
       });
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -363,6 +373,27 @@ const DeployForm = ({
               </Field>
             </CollapsibleContent>
           </Collapsible>
+        )}
+
+        {env && target === "vercel" && (
+          <div className="flex items-start gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Label htmlFor={ids.env} className="text-[13px] font-medium">
+                Send environment variables
+              </Label>
+              <p
+                className="text-faint-foreground truncate font-mono text-xs"
+                title={env.names.join(", ")}
+              >
+                {env.names.join(", ")}
+              </p>
+            </div>
+            <Switch
+              id={ids.env}
+              checked={includeEnv}
+              onCheckedChange={setIncludeEnv}
+            />
+          </div>
         )}
 
         {target === "netlify" && current && current.framework !== "static" && (

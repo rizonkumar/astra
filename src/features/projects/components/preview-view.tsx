@@ -181,9 +181,7 @@ export const PreviewView = ({
     useWebContainer({
       projectId,
       files,
-      settings: project?.settings,
-      enabled:
-        activated && isIsolated && hasPackageJson && project !== undefined,
+      enabled: activated && isIsolated && hasPackageJson,
     });
   const frame = usePreviewFrame(previewUrl);
   const running = previewUrl !== null;

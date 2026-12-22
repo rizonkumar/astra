@@ -8,6 +8,8 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import ky from "ky";
 
+import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RUNNER_HEARTBEAT_MS } from "../../../../convex/lib/commands";
@@ -102,10 +104,7 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
   if (!wanted && queued && queued.length > 0) setWanted(true);
 
   const [runtime, setRuntime] = useState<PreviewRuntime | null>(null);
-  const project = useQuery(
-    api.projects.getById,
-    wanted ? { id: projectId } : "skip",
-  );
+  const configured = useRuntimeConfig(runtime, projectId, wanted);
   const files = useQuery(api.files.getFiles, wanted ? { projectId } : "skip");
   const seen = useRef(new Set<Id<"commands">>());
 
@@ -137,19 +136,10 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
     };
   }, [wanted, projectId]);
 
-  const installCommand = project?.settings?.installCommand;
-  const devCommand = project?.settings?.devCommand;
-  const settingsLoaded = project !== undefined;
-
-  useEffect(() => {
-    if (!runtime || !settingsLoaded) return;
-    runtime.configure({ installCommand, devCommand });
-  }, [runtime, settingsLoaded, installCommand, devCommand]);
-
   // Boots in the background (no dev server) and keeps files in sync.
   useEffect(() => {
-    if (runtime && files && settingsLoaded) runtime.prepare(files);
-  }, [runtime, files, settingsLoaded]);
+    if (runtime && files && configured) runtime.prepare(files);
+  }, [runtime, files, configured]);
 
   useEffect(() => {
     if (!runtime || !queued) return;

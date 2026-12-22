@@ -24,6 +24,8 @@ interface ShellTerminalProps {
   /** Receives the session's controls once mounted (null on unmount). */
   onControls: (controls: ShellControls | null) => void;
   onExit?: (code: number) => void;
+  /** The project's environment variables, read when the shell starts. */
+  getEnv: () => Record<string, string>;
 }
 
 const dim = (text: string) => `\u001b[2m${text}\u001b[22m`;
@@ -33,16 +35,22 @@ const dim = (text: string) => `\u001b[2m${text}\u001b[22m`;
  * sure the shared runtime is booting before this mounts, so the container it
  * attaches to already has the project's files.
  */
-export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
+export const ShellTerminal = ({
+  onControls,
+  onExit,
+  getEnv,
+}: ShellTerminalProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const onExitRef = useRef(onExit);
   const onControlsRef = useRef(onControls);
+  const getEnvRef = useRef(getEnv);
   useTerminalTheme(terminalRef, containerRef);
 
   useEffect(() => {
     onExitRef.current = onExit;
     onControlsRef.current = onControls;
+    getEnvRef.current = getEnv;
   });
 
   useEffect(() => {
@@ -92,6 +100,7 @@ export const ShellTerminal = ({ onControls, onExit }: ShellTerminalProps) => {
         if (disposed) return;
         const shell = await container.spawn("jsh", {
           terminal: { cols: terminal.cols, rows: terminal.rows },
+          env: getEnvRef.current(),
         });
         if (disposed) {
           shell.kill();

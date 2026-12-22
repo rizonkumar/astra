@@ -5,6 +5,7 @@ import {
   type WebContainerProcess,
 } from "@webcontainer/api";
 
+import { redactEnv, type EnvVars } from "@/features/env/lib/env-vars";
 import { parseCommand } from "@/lib/shell-command";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -110,6 +111,16 @@ const INITIAL_STATE: PreviewState = {
   issue: null,
 };
 
+/** Flint's own variables win, but its Node options join the project's. */
+const mergeEnv = (project: EnvVars, own: EnvVars = {}): EnvVars => ({
+  ...project,
+  ...own,
+  ...(project.NODE_OPTIONS &&
+    own.NODE_OPTIONS && {
+      NODE_OPTIONS: `${own.NODE_OPTIONS} ${project.NODE_OPTIONS}`,
+    }),
+});
+
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -132,6 +143,8 @@ export class PreviewRuntime {
   private syncQueue: Promise<void> = Promise.resolve();
   private files: Doc<"files">[] = [];
   private settings: PreviewSettings = {};
+  /** The project's environment variables, for every process it starts. */
+  private env: EnvVars = {};
   /** Agent commands run one at a time, in order. */
   private commandQueue: Promise<unknown> = Promise.resolve();
   /** Labels of the agent commands running now: main's and the branches'. */
@@ -156,6 +169,24 @@ export class PreviewRuntime {
   configure = (settings: PreviewSettings) => {
     this.settings = settings;
   };
+
+  /** Variables for processes started from now on. */
+  setEnv = (env: EnvVars) => {
+    this.env = env;
+  };
+
+  getEnv = () => this.env;
+
+  /** Changed variables: a dev server only reads them when it starts, so it restarts. */
+  applyEnv = (env: EnvVars) => {
+    this.setEnv(env);
+    if (!this.wantsDevServer || this.state.status === "idle") return false;
+    this.restart();
+    return true;
+  };
+
+  /** `text` without the values of the project's secret variables. */
+  redact = (text: string) => redactEnv(text, this.env);
 
   /**
    * For the Preview pane: boots on first call (through to the dev server);
@@ -312,7 +343,9 @@ export class PreviewRuntime {
       previewUrl: null,
       issue: {
         title: this.lastCommand ? `$ ${this.lastCommand}` : "Preview error",
-        output: toPlainText(this.output.text).slice(-MAX_ISSUE_OUTPUT),
+        output: this.redact(toPlainText(this.output.text)).slice(
+          -MAX_ISSUE_OUTPUT,
+        ),
       },
     });
   }
@@ -385,9 +418,9 @@ export class PreviewRuntime {
           this.setState({
             issue: {
               title: "Preview error",
-              output: [message.message, message.stack]
-                .filter(Boolean)
-                .join("\n"),
+              output: this.redact(
+                [message.message, message.stack].filter(Boolean).join("\n"),
+              ),
             },
           });
         }),
@@ -493,7 +526,7 @@ export class PreviewRuntime {
   ) {
     this.lastCommand = [command, ...args].join(" ");
     this.writeOutput(`\n$ ${this.lastCommand}\n`);
-    const process = await container.spawn(command, args);
+    const process = await container.spawn(command, args, { env: this.env });
     // A reset while spawning was in flight already killed everything it knew
     // about; this process is new, so stop it here.
     if (run !== this.run) {
@@ -563,7 +596,7 @@ export class PreviewRuntime {
   ): Promise<CommandResult> {
     let raw = "";
     let timedOut = false;
-    const plain = () => tailOutput(toPlainText(raw));
+    const plain = () => tailOutput(this.redact(toPlainText(raw)));
     const log = branch ? this.branchLog(branch) : this.output;
     const echo = (data: string) => {
       if (run === this.run) log.write(data);
@@ -575,7 +608,9 @@ export class PreviewRuntime {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       echo(`\n\u001b[2m[agent]\u001b[22m $ ${label}\n`);
-      const process = await container.spawn("jsh", ["-c", script], { env });
+      const process = await container.spawn("jsh", ["-c", script], {
+        env: mergeEnv(this.env, env),
+      });
       if (run !== this.run) {
         this.killQuietly(process);
         return {

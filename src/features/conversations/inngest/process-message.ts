@@ -54,6 +54,7 @@ import { buildContextBlock } from "../server/context-block";
 import { loadProjectRules, loadUserRules } from "../server/project-rules";
 import {
   formatApprovedPlan,
+  formatEnvNames,
   formatRules,
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
@@ -337,7 +338,7 @@ export const processMessage = inngest.createFunction(
                 latestUser?.context?.snippets.length,
               ),
             });
-      const [, attached, rules, userRules, images, overview] =
+      const [, attached, rules, userRules, images, overview, env] =
         await Promise.all([
           convex.mutation(api.system.updateMessage, {
             internalKey,
@@ -364,6 +365,10 @@ export const processMessage = inngest.createFunction(
                 mode,
                 branchId,
               }),
+          convex.query(api.projectEnv.getForServer, {
+            internalKey,
+            projectId,
+          }),
         ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
@@ -384,6 +389,7 @@ export const processMessage = inngest.createFunction(
         latestText,
         rules,
         userRules,
+        envNames: env?.names ?? [],
         images,
       };
     });
@@ -650,6 +656,7 @@ export const processMessage = inngest.createFunction(
       getSystemPrompt(mode, { small: context.small }) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
+      (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
       formatRules(projectRules, context.userRules, {
         reference: context.small || chatOnly,
       }) +

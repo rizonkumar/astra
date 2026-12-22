@@ -32,6 +32,7 @@ import {
   useAppearance,
 } from "@/features/settings/store/use-appearance";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import {
   findFolderSyncEngine,
   useFolderSyncStore,
@@ -169,6 +170,13 @@ const GENERAL_ACTIONS = [
     category: "General",
     keywords: ["publish", "vercel", "netlify", "hosting", "ship"],
     run: ({ projectId }) => openDeployDialog(projectId),
+  },
+  {
+    id: "workbench.environment",
+    label: "Environment variables…",
+    category: "General",
+    keywords: ["env", ".env", "secrets", "api keys", "config"],
+    run: ({ projectId }) => openEnvDialog(projectId),
   },
   {
     id: "workbench.turnOffAi",

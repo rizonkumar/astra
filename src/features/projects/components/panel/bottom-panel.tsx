@@ -31,6 +31,7 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
+import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
@@ -91,10 +92,7 @@ const useShellRuntime = (projectId: Id<"projects">, wanted: boolean) => {
   const enabled = wanted && isolated;
   const runtime = getSharedRuntime(projectId);
   const files = useQuery(api.files.getFiles, enabled ? { projectId } : "skip");
-  const project = useQuery(
-    api.projects.getById,
-    enabled ? { id: projectId } : "skip",
-  );
+  const configured = useRuntimeConfig(runtime, projectId, enabled);
   const { status } = useSyncExternalStore(
     runtime.subscribe,
     runtime.getSnapshot,
@@ -108,15 +106,9 @@ const useShellRuntime = (projectId: Id<"projects">, wanted: boolean) => {
     [enabled, projectId],
   );
 
-  const installCommand = project?.settings?.installCommand;
-  const devCommand = project?.settings?.devCommand;
-  const projectLoaded = project !== undefined;
-
   useEffect(() => {
-    if (!enabled || !files || !projectLoaded) return;
-    runtime.configure({ installCommand, devCommand });
-    runtime.prepare(files);
-  }, [enabled, files, projectLoaded, runtime, installCommand, devCommand]);
+    if (enabled && files && configured) runtime.prepare(files);
+  }, [enabled, files, configured, runtime]);
 
   return { isolated, ready };
 };
@@ -187,6 +179,7 @@ const TerminalView = ({
               else controls.delete(id);
             }}
             onExit={() => onExit(id)}
+            getEnv={getSharedRuntime(projectId).getEnv}
           />
         </div>
       ))}

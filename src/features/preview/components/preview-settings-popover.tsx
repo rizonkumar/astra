@@ -1,8 +1,8 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { useMutation } from "convex/react";
-import { SlidersHorizontalIcon } from "lucide-react";
+import { useMutation, useQuery } from "convex/react";
+import { KeyRoundIcon, SlidersHorizontalIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
+import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -38,6 +39,7 @@ export const PreviewSettingsPopover = ({
   const id = useId();
   const updateSettings = useMutation(api.projects.updateSettings);
   const [open, setOpen] = useState(false);
+  const env = useQuery(api.projectEnv.summary, open ? { projectId } : "skip");
   const [isSaving, setIsSaving] = useState(false);
   const [installCommand, setInstallCommand] = useState("");
   const [devCommand, setDevCommand] = useState("");
@@ -116,6 +118,20 @@ export const PreviewSettingsPopover = ({
               Must start a server; the preview opens on its first port.
             </FieldDescription>
           </Field>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              openEnvDialog(projectId);
+            }}
+            className="bg-muted/60 hover:bg-muted focus-visible:outline-ring flex min-h-8 items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:min-h-10"
+          >
+            <KeyRoundIcon aria-hidden className="size-3.5 stroke-[1.5]" />
+            Environment variables
+            <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+              {env ? env.names.length : "None"}
+            </span>
+          </button>
           <Button type="submit" size="sm" disabled={isSaving}>
             {isSaving && <Spinner />}
             Save and restart

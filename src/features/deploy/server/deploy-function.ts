@@ -5,6 +5,8 @@ import { NonRetriableError } from "inngest";
 
 import { inngest } from "@/inngest/client";
 import { convex, getInternalKey } from "@/lib/convex-server";
+import { redactEnv } from "@/features/env/lib/env-vars";
+import { loadProjectEnv } from "@/features/env/server/project-env";
 import { redactSecrets } from "@/lib/redact-secrets";
 
 import { api } from "../../../../convex/_generated/api";
@@ -89,7 +91,8 @@ export const deployProject = inngest.createFunction(
     },
   },
   async ({ event, step }) => {
-    const { deploymentId, projectId, userId, settings } = event.data;
+    const { deploymentId, projectId, userId, settings, includeEnv } =
+      event.data;
     const internalKey = getInternalKey();
 
     const row = await step.run("load", () =>
@@ -141,6 +144,11 @@ export const deployProject = inngest.createFunction(
           name: row.name,
           files,
           settings,
+          // Read here, never returned: step results are stored.
+          env:
+            includeEnv && target === "vercel"
+              ? await loadProjectEnv(projectId)
+              : undefined,
           siteId,
           // A failed log write must not fail the deploy.
           onLog: (line) =>
@@ -177,8 +185,11 @@ export const deployProject = inngest.createFunction(
             providerDeployId: started.providerDeployId,
           });
           let logUpdate: { log: string } | { appendLog: string } | object = {};
-          if (progress.log) logUpdate = { log: progress.log };
-          else if (progress.status !== last) {
+          if (progress.log) {
+            // A build can print the variables it was given.
+            const env = includeEnv ? await loadProjectEnv(projectId) : {};
+            logUpdate = { log: redactEnv(progress.log, env) };
+          } else if (progress.status !== last) {
             logUpdate = { appendLog: `State: ${progress.status}` };
           }
           await update(deploymentId, {

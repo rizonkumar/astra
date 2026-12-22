@@ -1,13 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-import type { Doc } from "../../../../convex/_generated/dataModel";
-import type { PreviewSettings } from "../lib/preview-runtime";
+import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
+
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { getSharedRuntime, retainSharedRuntime } from "../lib/shared-runtime";
 
 interface UseWebContainerOptions {
-  projectId: string;
+  projectId: Id<"projects">;
   files: Doc<"files">[] | undefined;
-  settings: PreviewSettings | undefined;
   /** Boots the container once true; files keep syncing while it stays true. */
   enabled: boolean;
 }
@@ -20,7 +20,6 @@ interface UseWebContainerOptions {
 export const useWebContainer = ({
   projectId,
   files,
-  settings,
   enabled,
 }: UseWebContainerOptions) => {
   const runtime = getSharedRuntime(projectId);
@@ -30,16 +29,11 @@ export const useWebContainer = ({
     runtime.getSnapshot,
   );
 
-  const installCommand = settings?.installCommand;
-  const devCommand = settings?.devCommand;
+  const configured = useRuntimeConfig(runtime, projectId, enabled);
 
   useEffect(() => {
-    runtime.configure({ installCommand, devCommand });
-  }, [runtime, installCommand, devCommand]);
-
-  useEffect(() => {
-    if (enabled && files) runtime.start(files);
-  }, [runtime, enabled, files]);
+    if (enabled && files && configured) runtime.start(files);
+  }, [runtime, enabled, files, configured]);
 
   useEffect(() => retainSharedRuntime(projectId), [projectId]);
 
