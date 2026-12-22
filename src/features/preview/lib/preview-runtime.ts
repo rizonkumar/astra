@@ -14,6 +14,12 @@ import {
   tailOutput,
 } from "../../../../convex/lib/commands";
 import {
+  BranchRunner,
+  type BranchRef,
+  type ExecOptions,
+} from "./branch-runner";
+import type { BranchLayerRow } from "./branch-workspace";
+import {
   buildFileTree,
   parentPath,
   snapshotFiles,
@@ -60,7 +66,7 @@ export interface PreviewState {
   error: string | null;
   /** True once the install step settled; agent commands can run from then on. */
   canRunCommands: boolean;
-  /** The agent command running right now, if any. */
+  /** The agent command running right now, if any; the latest of several. */
   agentCommand: string | null;
   issue: PreviewIssue | null;
 }
@@ -85,6 +91,11 @@ export interface TerminalSource {
   attachTerminal: (sink: TerminalSink) => () => void;
   clearOutput: () => void;
 }
+
+const NOT_RUNNING: CommandResult = {
+  exitCode: EXIT_NOT_RUNNABLE,
+  output: "The browser container is not running.",
+};
 
 const INITIAL_STATE: PreviewState = {
   status: "idle",
@@ -119,6 +130,12 @@ export class PreviewRuntime implements TerminalSource {
   private settings: PreviewSettings = {};
   /** Agent commands run one at a time, in order. */
   private commandQueue: Promise<unknown> = Promise.resolve();
+  /** Labels of the agent commands running now: main's and the branches'. */
+  private activeCommands: string[] = [];
+  /** Commands of thread branches, in folders of their own. */
+  private branches: BranchRunner | null = null;
+  /** Ports open in the container, whoever opened them. */
+  private openPorts = new Set<number>();
   private lastCommand: string | null = null;
   /** Whether a boot goes on to the dev server (the Preview pane is open). */
   private wantsDevServer = false;
@@ -234,6 +251,25 @@ export class PreviewRuntime implements TerminalSource {
     return result;
   };
 
+  /**
+   * Runs an agent command against a thread branch: main's latest files with
+   * the branch's changes over them, in a folder of the branch's own. Main's
+   * files, packages and preview stay as they are. Never rejects.
+   */
+  runBranchCommand = async (
+    branch: BranchRef,
+    layer: BranchLayerRow[],
+    command: string,
+    onOutput?: (output: string) => void,
+  ): Promise<CommandResult> => {
+    if (!this.branches || !this.state.canRunCommands) return NOT_RUNNING;
+    try {
+      return await this.branches.run(branch, layer, command, onOutput);
+    } catch (error) {
+      return { exitCode: EXIT_NOT_RUNNABLE, output: errorMessage(error) };
+    }
+  };
+
   /** Kills processes, tears the container down and returns to `idle`. */
   reset = () => {
     this.run++;
@@ -250,6 +286,9 @@ export class PreviewRuntime implements TerminalSource {
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
     this.unsubscribers = [];
     this.container = null;
+    this.branches = null;
+    this.activeCommands = [];
+    this.openPorts = new Set();
     this.mounted = new Map();
     this.syncQueue = Promise.resolve();
     void teardownWebContainer();
@@ -301,19 +340,18 @@ export class PreviewRuntime implements TerminalSource {
       if (!isCurrent()) return;
 
       this.unsubscribers.push(
-        container.on("server-ready", (_port, url) => {
-          // The first server owns the preview; later ones (another port, a
-          // tool the dev server started) don't replace it until it closes.
-          if (isCurrent() && !this.state.previewUrl) {
-            this.setState({ status: "running", previewUrl: url });
-          }
+        container.on("server-ready", (port, url) => {
+          void this.showServer(run, port, url);
         }),
-        container.on("port", (_port, type, url) => {
-          if (
-            isCurrent() &&
-            type === "close" &&
-            url === this.state.previewUrl
-          ) {
+        container.on("port", (port, type, url) => {
+          if (!isCurrent()) return;
+          if (type === "open") {
+            this.openPorts.add(port);
+          } else {
+            this.openPorts.delete(port);
+            this.branches?.releasePort(port);
+          }
+          if (type === "close" && url === this.state.previewUrl) {
             this.setState({ status: "starting", previewUrl: null });
           }
         }),
@@ -351,6 +389,13 @@ export class PreviewRuntime implements TerminalSource {
       if (!isCurrent()) return;
       this.mounted = snapshot;
       this.container = container;
+      this.branches = new BranchRunner({
+        container,
+        mainFiles: () => snapshotFiles(this.files).values(),
+        installCommand: () =>
+          this.settings.installCommand || DEFAULT_INSTALL_COMMAND,
+        exec: (script, options) => this.exec(run, container, script, options),
+      });
       this.sync(this.files);
 
       this.setState({ status: "installing" });
@@ -367,6 +412,23 @@ export class PreviewRuntime implements TerminalSource {
       else this.setState({ status: "ready" });
     } catch (error) {
       if (isCurrent()) this.fail(errorMessage(error));
+    }
+  }
+
+  /**
+   * Shows a server that just opened in the preview. The first one owns it;
+   * later ones (another port, a tool the dev server started) don't replace it
+   * until it closes, and a branch command's test server never shows.
+   */
+  private async showServer(run: number, port: number, url: string) {
+    this.openPorts.add(port);
+    if (await this.branches?.ownsPort(port)) return;
+    if (
+      run === this.run &&
+      !this.state.previewUrl &&
+      this.openPorts.has(port)
+    ) {
+      this.setState({ status: "running", previewUrl: url });
     }
   }
 
@@ -457,27 +519,46 @@ export class PreviewRuntime implements TerminalSource {
     onOutput?: (output: string) => void,
   ): Promise<CommandResult> {
     const run = this.run;
-    let raw = "";
-    let timedOut = false;
-    let started = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const plain = () => tailOutput(toPlainText(raw));
-
     try {
       // Run against the latest files, not a half-applied sync.
       await this.syncQueue;
       const container = this.container;
-      if (!container || !this.state.canRunCommands) {
-        return {
-          exitCode: EXIT_NOT_RUNNABLE,
-          output: "The browser container is not running.",
-        };
-      }
+      if (!container || !this.state.canRunCommands) return NOT_RUNNING;
+      return await this.exec(run, container, command, {
+        label: command,
+        timeoutMs: COMMAND_TIMEOUT_MS,
+        onOutput,
+      });
+    } catch (error) {
+      return { exitCode: EXIT_NOT_RUNNABLE, output: errorMessage(error) };
+    }
+  }
 
-      started = true;
-      this.setState({ agentCommand: command });
-      this.writeOutput(`\n\u001b[2m[agent]\u001b[22m $ ${command}\n`);
-      const process = await container.spawn("jsh", ["-c", command]);
+  /**
+   * Runs `script` in a shell until it exits or times out. The terminal shows
+   * it live when nothing else runs; next to another command its output
+   * follows in one piece at the end, so the two don't mix.
+   */
+  private async exec(
+    run: number,
+    container: WebContainer,
+    script: string,
+    { label, env, timeoutMs, onOutput }: ExecOptions,
+  ): Promise<CommandResult> {
+    let raw = "";
+    let timedOut = false;
+    const plain = () => tailOutput(toPlainText(raw));
+    const live = this.activeCommands.length === 0;
+    const echo = (data: string) => {
+      if (run === this.run) this.writeOutput(data);
+    };
+    const heading = `\n\u001b[2m[agent]\u001b[22m $ ${label}\n`;
+
+    this.setActive(run, [...this.activeCommands, label]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (live) echo(heading);
+      const process = await container.spawn("jsh", ["-c", script], { env });
       if (run !== this.run) {
         this.killQuietly(process);
         return {
@@ -489,14 +570,14 @@ export class PreviewRuntime implements TerminalSource {
       timer = setTimeout(() => {
         timedOut = true;
         process.kill();
-      }, COMMAND_TIMEOUT_MS);
+      }, timeoutMs);
 
       process.output
         .pipeTo(
           new WritableStream({
             write: (chunk) => {
               if (run !== this.run) return;
-              this.writeOutput(chunk);
+              if (live) this.writeOutput(chunk);
               raw = (raw + chunk).slice(-MAX_COMMAND_RAW_LENGTH);
               onOutput?.(plain());
             },
@@ -505,19 +586,25 @@ export class PreviewRuntime implements TerminalSource {
         .catch(() => undefined);
 
       const exitCode = await process.exit;
+      if (!live) echo(heading + raw);
 
       if (timedOut) {
         const notice = `Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes.`;
-        this.writeOutput(`\n[flint] ${notice}\n`);
+        echo(`\n[flint] ${notice}\n`);
         return { exitCode: EXIT_TIMED_OUT, output: `${plain()}\n${notice}` };
       }
       return { exitCode, output: plain() };
-    } catch (error) {
-      return { exitCode: EXIT_NOT_RUNNABLE, output: errorMessage(error) };
     } finally {
       clearTimeout(timer);
-      if (started && run === this.run) this.setState({ agentCommand: null });
+      const index = this.activeCommands.indexOf(label);
+      this.setActive(run, this.activeCommands.toSpliced(index, 1));
     }
+  }
+
+  private setActive(run: number, commands: string[]) {
+    if (run !== this.run) return;
+    this.activeCommands = commands;
+    this.setState({ agentCommand: commands.at(-1) ?? null });
   }
 
   private async applyDiff(container: WebContainer, files: Doc<"files">[]) {

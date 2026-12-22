@@ -161,7 +161,11 @@ export const queueCommand = async (
 
   if (LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))) {
     return refuse(
-      "Error: this command keeps running (dev server or watch mode). The Preview tab already runs the dev server and reloads on file changes. Run a command that exits, e.g. a build, a type-check or tests in run mode.",
+      `Error: this command keeps running (dev server or watch mode). ${
+        ctx.branchId
+          ? "The preview shows the main files; the user sees this branch there after merging it."
+          : "The Preview tab already runs the dev server and reloads on file changes."
+      } Run a command that exits, e.g. a build, a type-check or tests in run mode.`,
     );
   }
 
@@ -171,6 +175,7 @@ export const queueCommand = async (
       ...keyArgs(ctx),
       messageId: ctx.messageId,
       runId: ctx.runId,
+      branchId: ctx.branchId,
       command,
     });
   } catch (error) {

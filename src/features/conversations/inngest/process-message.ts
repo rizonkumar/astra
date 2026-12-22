@@ -575,7 +575,7 @@ export const processMessage = inngest.createFunction(
       runId,
     };
     const allBuiltInTools = context.supportsTools
-      ? getToolDefinitions(mode, { onBranch: Boolean(context.branchId) })
+      ? getToolDefinitions(mode)
       : undefined;
     // Small local models get the core file tools only (plus what the
     // request clearly asks for) and no MCP tools: a big toolset confuses them.
@@ -640,11 +640,7 @@ export const processMessage = inngest.createFunction(
     ) => {
       const mcpTool = mcpByName.get(call.toolName);
       if (mcpTool) return runMcpTool(stepId, mcpTool, call.input);
-      if (
-        call.toolName === RUN_COMMAND_TOOL &&
-        mode === "agent" &&
-        !context.branchId
-      ) {
+      if (call.toolName === RUN_COMMAND_TOOL && mode === "agent") {
         return runCommand(stepId, call.input);
       }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);

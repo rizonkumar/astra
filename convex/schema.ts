@@ -526,6 +526,8 @@ export default defineSchema({
     projectId: v.id("projects"),
     messageId: v.id("messages"),
     runId: v.string(),
+    /** Set on branch threads: the command runs against this branch's files. */
+    branchId: v.optional(v.id("branches")),
     command: v.string(),
     status: v.union(
       v.literal("queued"),

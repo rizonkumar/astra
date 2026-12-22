@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import {
+  useConvex,
+  useMutation,
+  useQuery,
+  type ConvexReactClient,
+} from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import ky from "ky";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RUNNER_HEARTBEAT_MS } from "../../../../convex/lib/commands";
+import type { BranchLayerRow } from "../lib/branch-workspace";
 import type { CommandResult, PreviewRuntime } from "../lib/preview-runtime";
 import { useCrossOriginIsolated } from "./use-cross-origin-isolated";
 
@@ -41,6 +48,29 @@ const createThrottledReporter = (send: (output: string) => void) => {
   };
 };
 
+const LAYER_PAGE = 100;
+
+/** A branch as it is right now: its name and every changed path. */
+const loadBranch = async (
+  convex: ConvexReactClient,
+  branchId: Id<"branches">,
+) => {
+  const branch = await convex.query(api.branches.get, { branchId });
+  const layer: BranchLayerRow[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const result: FunctionReturnType<typeof api.branches.layer> =
+      await convex.query(api.branches.layer, {
+        branchId,
+        paginationOpts: { numItems: LAYER_PAGE, cursor },
+      });
+    layer.push(...result.page);
+    if (result.isDone) break;
+    cursor = result.continueCursor;
+  }
+  return { ref: { id: branchId, name: branch?.name ?? "branch" }, layer };
+};
+
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -49,7 +79,8 @@ const sleep = (ms: number) =>
  * cross-origin isolated page: heart-beats so the agent knows commands can
  * run, and on the first queued command lazily loads the WebContainer runtime
  * (shared with the Preview pane), boots it in the background, claims each
- * command, runs it (output streams to the terminal and the work log) and
+ * command, runs it against main or its thread's branch (output streams to
+ * the terminal and the work log) and
  * reports the result back to the waiting agent.
  *
  * Returns the runtime once it was loaded, for a terminal view; null before.
@@ -57,6 +88,7 @@ const sleep = (ms: number) =>
 export const useCommandRunner = (projectId: Id<"projects">) => {
   // False during SSR so nothing registers early.
   const isolated = useCrossOriginIsolated(false);
+  const convex = useConvex();
   const heartbeat = useMutation(api.commands.heartbeat);
   const claim = useMutation(api.commands.claim);
   const reportOutput = useMutation(api.commands.reportOutput);
@@ -121,7 +153,20 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
 
   useEffect(() => {
     if (!runtime || !queued) return;
-    for (const { _id: commandId, command } of queued) {
+    const runOnBranch = async (
+      branchId: Id<"branches">,
+      command: string,
+      onOutput: (output: string) => void,
+    ): Promise<CommandResult> => {
+      try {
+        const { ref, layer } = await loadBranch(convex, branchId);
+        return await runtime.runBranchCommand(ref, layer, command, onOutput);
+      } catch (error) {
+        console.error("[command-runner] couldn't load the branch", error);
+        return { exitCode: 1, output: "Couldn't load the branch's files." };
+      }
+    };
+    for (const { _id: commandId, command, branchId } of queued) {
       if (seen.current.has(commandId)) continue;
       seen.current.add(commandId);
 
@@ -130,12 +175,14 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
           if (!runtime.getSnapshot().canRunCommands) {
             await sleep(COLD_CLAIM_DELAY_MS);
           }
-          if (!(await claim({ commandId }))) return;
+          if (!(await claim({ commandId, knowsBranches: true }))) return;
           await runtime.whenRunnable();
           const reporter = createThrottledReporter((output) => {
             reportOutput({ commandId, output }).catch(() => undefined);
           });
-          const result = await runtime.runCommand(command, reporter.push);
+          const result = branchId
+            ? await runOnBranch(branchId, command, reporter.push)
+            : await runtime.runCommand(command, reporter.push);
           reporter.stop();
           await completeCommand(commandId, result);
         } catch (error) {
@@ -143,7 +190,7 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
         }
       })();
     }
-  }, [runtime, queued, claim, reportOutput]);
+  }, [runtime, queued, claim, reportOutput, convex]);
 
   return runtime;
 };
