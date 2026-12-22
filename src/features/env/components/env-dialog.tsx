@@ -94,8 +94,9 @@ const EnvRow = ({
   };
   return (
     <li className="flex flex-col gap-1">
-      {/* Phones: the name and its bin, then the value on a row of its own. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
+      {/* Phones: name over value, with their icons in one column beside them.
+          The last column hangs out a little, to line up with the dialog's ✕. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto]">
         <Input
           aria-label="Name"
           aria-invalid={error !== null}
@@ -114,7 +115,7 @@ const EnvRow = ({
         <div
           className={cn(
             fieldBase,
-            "has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-background has-[textarea:focus-visible]:outline-ring flex items-start pl-2.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 max-sm:col-span-2 max-sm:row-start-2",
+            "has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-background has-[textarea:focus-visible]:outline-ring flex items-start px-2.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 max-sm:col-start-1 max-sm:row-start-2",
           )}
         >
           <textarea
@@ -134,26 +135,26 @@ const EnvRow = ({
                 "max-h-[30px] overflow-hidden whitespace-pre [-webkit-text-security:disc] pointer-coarse:max-h-[38px]",
             )}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={shown ? `Hide ${label}` : `Show ${label}`}
-            aria-pressed={shown}
-            title={shown ? "Hide value" : "Show value"}
-            className="text-muted-foreground size-[30px] shrink-0 rounded-[inherit] focus-visible:-outline-offset-2 pointer-coarse:size-[38px]"
-            onClick={() => setShown(!shown)}
-          >
-            {shown ? <EyeOffIcon /> : <EyeIcon />}
-          </Button>
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+          aria-pressed={shown}
+          title={shown ? "Hide value" : "Show value"}
+          className="text-muted-foreground size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:-mr-2 pointer-coarse:size-10 max-sm:pointer-coarse:-mr-1.5"
+          onClick={() => setShown(!shown)}
+        >
+          {shown ? <EyeOffIcon /> : <EyeIcon />}
+        </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           aria-label={`Remove ${label}`}
           title="Remove"
-          className="text-muted-foreground size-8 pointer-coarse:size-10"
+          className="text-muted-foreground -mr-2 size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:row-start-1 pointer-coarse:-mr-1.5 pointer-coarse:size-10"
           onClick={onRemove}
         >
           <Trash2Icon />
@@ -261,7 +262,7 @@ const EnvForm = ({
       }}
       className="flex min-h-0 min-w-0 flex-col gap-4"
     >
-      <ul className="-mx-1 flex min-h-0 flex-col gap-2 overflow-y-auto p-1 max-sm:gap-5">
+      <ul className="-mx-2 flex min-h-0 flex-col gap-2 overflow-y-auto px-2 py-1 max-sm:gap-5">
         {rows.map((row) => (
           <EnvRow
             key={row.id}
