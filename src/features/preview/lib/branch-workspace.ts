@@ -92,6 +92,8 @@ export const isInstallCommand = (command: string) =>
  */
 export const FLINT_DIR = "node_modules/.flint";
 export const PORTS_DIR = `${FLINT_DIR}/ports`;
+/** Ports opened by branch commands; each branch dev server has its own folder. */
+export const COMMAND_PORTS_DIR = `${PORTS_DIR}/commands`;
 export const PORT_HOOK_PATH = `${FLINT_DIR}/port-hook.cjs`;
 
 /**

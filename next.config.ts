@@ -25,7 +25,7 @@ const securityHeaders = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=()",
+    value: "camera=(), microphone=(self), geolocation=(), payment=()",
   },
   // Browsers ignore this over plain http (local development).
   {

@@ -9,6 +9,9 @@ import { PREVIEW_SOURCE } from "./preview-script";
 const clipped = (max: number) =>
   z.string().transform((text) => text.slice(0, max));
 
+/** About 4 MB of image. */
+const MAX_CAPTURE_CHARS = 5_500_000;
+
 const consoleLevel = z.enum(["log", "info", "warn", "error", "debug"]);
 export type ConsoleLevel = z.infer<typeof consoleLevel>;
 
@@ -49,6 +52,19 @@ const message = z.discriminatedUnion("type", [
   z.object({
     source: z.literal(PREVIEW_SOURCE),
     type: z.literal("pick-cancelled"),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("captured"),
+    /** The page as a JPEG, or null when it couldn't be drawn. */
+    image: z
+      .string()
+      .max(MAX_CAPTURE_CHARS)
+      .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/)
+      .nullable()
+      .catch(null),
+    title: clipped(200),
+    text: clipped(4_000),
   }),
 ]);
 export type PreviewMessage = z.infer<typeof message>;

@@ -27,6 +27,8 @@ const PRESENT: [RegExp, string][] = [
   [/^Searched /, "Searching "],
   [/^Listed /, "Listing "],
   [/^Ran /, "Running "],
+  [/^Checked /, "Checking "],
+  [/^Looked at /, "Looking at "],
   [/^Created /, "Creating "],
   [/^Renamed /, "Renaming "],
   [/^Updated the plan$/, "Planning"],
@@ -64,6 +66,11 @@ const latestReply = async (
   return recent.find((message) => message.role === "assistant") ?? null;
 };
 
+const describeRunning = ({ kind, command }: Doc<"commands">) => {
+  if (kind === "check") return "Checking types";
+  return `${kind === "view" ? "Looking at" : "Running"} ${command}`;
+};
+
 /** What a running reply is doing right now, in a few words. */
 const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
   if (!reply) return "Starting";
@@ -73,7 +80,7 @@ const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
     .order("desc")
     .first();
   if (command && (command.status === "running" || command.status === "queued"))
-    return `Running ${command.command}`;
+    return describeRunning(command);
   const step = reply.plan?.find((item) => item.status === "in_progress");
   const last = reply.toolActivity?.at(-1);
   if (last && last.tool !== "updatePlan") return toPresent(last.summary);
@@ -86,6 +93,8 @@ const doneSummary = (reply: Doc<"messages"> | null) => {
   if (!reply) return "";
   if (reply.status === "failed" && reply.errorCode === "interrupted")
     return "Interrupted";
+  if (reply.status === "failed" && reply.errorCode === "budget")
+    return "Budget reached";
   if (reply.status === "failed")
     return reply.error ? firstLine(reply.error) : "Failed";
   if (reply.status === "cancelled") return "Stopped";
@@ -105,7 +114,8 @@ const awaitsAnswer = (reply: Doc<"messages"> | null) => {
 /**
  * Where a thread stands, for the sidebar subtitle and the Board's columns:
  * working → needs_you → review (pending changes) → done / failed / stopped,
- * or interrupted when the run died without settling (see `runs.ts`).
+ * or interrupted when the run died without settling (see `runs.ts`), or
+ * budget when it stopped at the monthly budget.
  */
 export type ThreadState =
   | "working"
@@ -114,6 +124,7 @@ export type ThreadState =
   | "done"
   | "failed"
   | "interrupted"
+  | "budget"
   | "stopped";
 
 /** States a user can settle: finished ones that still ask for attention. */
@@ -121,6 +132,7 @@ const SETTLEABLE: ReadonlySet<ThreadState> = new Set([
   "review",
   "failed",
   "interrupted",
+  "budget",
   "stopped",
 ]);
 
@@ -139,7 +151,8 @@ const deriveThreadState = ({
   if (awaitsAnswer(reply)) return "needs_you";
   if (running) return "working";
   if (status === "failed") {
-    return reply?.errorCode === "interrupted" ? "interrupted" : "failed";
+    const code = reply?.errorCode;
+    return code === "interrupted" || code === "budget" ? code : "failed";
   }
   if (status === "cancelled") return "stopped";
   return reviewable ? "review" : "done";
@@ -238,6 +251,16 @@ export const board = query({
   },
 });
 
+const attentionStatus = (thread: Doc<"conversations">) => {
+  if (thread.status === "processing" && thread.awaitingAnswer) {
+    return "waiting" as const;
+  }
+  if (thread.status === "failed" && thread.budgetReached) {
+    return "budget" as const;
+  }
+  return thread.status!;
+};
+
 /** Threads notifications watch; runs in more at once are rare. */
 const WATCHED_THREADS = 30;
 
@@ -262,10 +285,7 @@ export const attention = query({
         _id: thread._id,
         projectId: thread.projectId,
         title: thread.title,
-        status:
-          thread.status === "processing" && thread.awaitingAnswer
-            ? ("waiting" as const)
-            : thread.status!,
+        status: attentionStatus(thread),
       }));
   },
 });

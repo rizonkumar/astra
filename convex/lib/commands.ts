@@ -9,6 +9,12 @@ export const MAX_COMMAND_OUTPUT_CHARS = 16_000;
 /** Commands one agent run may queue. */
 export const MAX_COMMANDS_PER_RUN = 15;
 
+/** Type checks one agent run may queue; they cost a few seconds each. */
+export const MAX_CHECKS_PER_RUN = 10;
+
+/** Looks at the preview one agent run may take; each screenshot costs tokens. */
+export const MAX_VIEWS_PER_RUN = 6;
+
 /** How often a tab that can run commands reports in. */
 export const RUNNER_HEARTBEAT_MS = 10_000;
 

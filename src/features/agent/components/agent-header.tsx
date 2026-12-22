@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import {
   EllipsisIcon,
+  KeyRoundIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
   RocketIcon,
@@ -27,6 +28,8 @@ import {
 } from "@/components/ui/tooltip";
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { EnvDialog } from "@/features/env/components/env-dialog";
+import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -98,6 +101,10 @@ const ThreadMenu = ({
           <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
             <RocketIcon />
             Deploy project…
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
+            <KeyRoundIcon />
+            Environment variables…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -293,7 +300,12 @@ export const AgentHeader = ({
           />
         )}
       </div>
-      {project && <DeployDialog />}
+      {project && (
+        <>
+          <DeployDialog />
+          <EnvDialog />
+        </>
+      )}
     </header>
   );
 };

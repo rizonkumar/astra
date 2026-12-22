@@ -14,6 +14,7 @@ export const NOTICE: Partial<Record<ThreadStatus, string>> = {
   waiting: "Waiting for your answer",
   completed: "Finished",
   failed: "Stopped with an error",
+  budget: "Stopped: monthly budget reached",
 };
 
 export const statusesOf = (threads: WatchedThread[]) =>

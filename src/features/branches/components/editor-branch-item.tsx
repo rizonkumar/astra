@@ -44,6 +44,10 @@ export const EditorBranchItem = ({
     if (branches && viewing && !current) setBranch(projectId, null);
   }, [branches, viewing, current, projectId, setBranch]);
 
+  // On main with nothing to switch to, it would only repeat the Git branch.
+  if (!viewing && !branches?.length) return null;
+  const count = branches?.length ?? 0;
+
   const select = (branchId: Id<"branches"> | null) => {
     setOpen(false);
     if (branchId === viewing) return;
@@ -62,7 +66,7 @@ export const EditorBranchItem = ({
           title={
             current
               ? `Viewing ${current.name}: edits save to this branch`
-              : "Viewing main: switch to a thread branch"
+              : `Viewing main: switch to one of ${count} open thread ${count === 1 ? "branch" : "branches"}`
           }
           className={cn(
             "hover:bg-muted/70 hover:text-foreground flex h-full max-w-48 shrink-0 items-center gap-1.5 px-2 whitespace-nowrap transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
@@ -71,7 +75,9 @@ export const EditorBranchItem = ({
           )}
         >
           <GitForkIcon className="size-3.5 shrink-0" />
-          <span className="truncate">{current?.name ?? "main"}</span>
+          <span className="truncate">
+            {current?.name ?? `${count} ${count === 1 ? "branch" : "branches"}`}
+          </span>
           {current && current.changes > 0 && (
             <span className="text-faint-foreground tabular-nums">
               {current.changes}

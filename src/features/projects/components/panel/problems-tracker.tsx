@@ -37,7 +37,7 @@ export const ProblemsTracker = ({ projectId }: { projectId: string }) => {
       }, PARSE_DELAY_MS);
     };
 
-    const detach = runtime.attachTerminal({
+    const detach = runtime.output.attachTerminal({
       write: (data) => {
         raw = trimToLines(raw + data);
         schedule();

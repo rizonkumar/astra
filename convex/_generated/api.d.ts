@@ -43,6 +43,7 @@ import type * as lib_userSettings from "../lib/userSettings.js";
 import type * as lib_versions from "../lib/versions.js";
 import type * as localImport from "../localImport.js";
 import type * as mcp from "../mcp.js";
+import type * as projectEnv from "../projectEnv.js";
 import type * as projects from "../projects.js";
 import type * as runs from "../runs.js";
 import type * as search from "../search.js";
@@ -95,6 +96,7 @@ declare const fullApi: ApiFromModules<{
   "lib/versions": typeof lib_versions;
   localImport: typeof localImport;
   mcp: typeof mcp;
+  projectEnv: typeof projectEnv;
   projects: typeof projects;
   runs: typeof runs;
   search: typeof search;

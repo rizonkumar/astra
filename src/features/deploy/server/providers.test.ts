@@ -101,6 +101,30 @@ describe("Vercel", () => {
     expect(body.files).toContainEqual({ file: "index.html", sha, size: 11 });
   });
 
+  it("sets the project's variables for the build and the site", async () => {
+    const { fetch, calls } = mockFetch({
+      "POST /v2/files": () => json({}),
+      "POST /v13/deployments": () => json({ id: "dpl_1" }),
+    });
+    const env = { API_KEY: "secret" };
+    const deploy = (vars: Record<string, string>) =>
+      startDeploy(fetch, {
+        target: "vercel",
+        token: TOKEN,
+        name: "my-site",
+        files,
+        settings: vite,
+        env: vars,
+      });
+    await deploy(env);
+    await deploy({});
+    const [withEnv, without] = calls
+      .filter((call) => call.url.includes("/v13/deployments"))
+      .map((call) => JSON.parse(String(call.init.body)));
+    expect(withEnv).toMatchObject({ env, build: { env } });
+    expect(without).not.toHaveProperty("env");
+  });
+
   it("reports build progress, the log tail and the final URL", async () => {
     const { fetch } = mockFetch({
       "GET /v13/deployments/dpl_1": () =>

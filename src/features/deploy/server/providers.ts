@@ -54,6 +54,7 @@ export const startDeploy = async (
     name,
     files,
     settings,
+    env,
     siteId,
     onLog,
     onSite,
@@ -63,6 +64,8 @@ export const startDeploy = async (
     name: string;
     files: DeployFile[];
     settings: BuildSettings;
+    /** Vercel: the project's variables. Netlify gets built files only. */
+    env?: Record<string, string>;
     /** Netlify: the site earlier deploys of this project went to. */
     siteId?: string | null;
     onLog?: (line: string) => Promise<unknown> | void;
@@ -78,6 +81,7 @@ export const startDeploy = async (
       name,
       files: refs,
       settings,
+      env,
     });
     return {
       providerDeployId: deployment.id,

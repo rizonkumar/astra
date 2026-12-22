@@ -44,6 +44,7 @@ const bodySchema = z.object({
       ),
     installCommand: command,
   }),
+  includeEnv: z.boolean().default(false),
 });
 
 const limit = createRateLimiter({ limit: 10, windowMs: 60_000 });
@@ -79,6 +80,7 @@ export const POST = handleRoute("deploy", async (request: Request) => {
         projectId: body.projectId,
         userId,
         settings: body.settings,
+        includeEnv: body.includeEnv,
       }),
     );
   } catch (error) {

@@ -50,6 +50,7 @@ const glyphFor = (state: ThreadState | undefined, unread: boolean) => {
     case "failed":
       return <CircleAlertIcon className="text-destructive" />;
     case "interrupted":
+    case "budget":
       return <CirclePauseIcon className="text-muted-foreground" />;
     case "needs_you":
       return <CircleHelpIcon className="text-warning" />;
@@ -69,8 +70,8 @@ const glyphFor = (state: ThreadState | undefined, unread: boolean) => {
 /**
  * Leading glyph of a thread row, by state: a spinner while the agent works,
  * a filled dot when a result waits to be read or reviewed, a check when
- * done, "!" when it failed, a pause when it was interrupted, "?" when it
- * needs the user, a dash when stopped.
+ * done, "!" when it failed, a pause when it was interrupted or the budget ran
+ * out, "?" when it needs the user, a dash when stopped.
  */
 export const StatusGlyph = ({
   state,
@@ -126,17 +127,20 @@ export const StateLine = ({
         <span className="truncate">{activity ?? STATE_LABEL.working}</span>
       );
     case "needs_you":
-      return <span className="text-warning truncate">Needs you</span>;
+      return <span className="text-warning shrink-0">Needs you</span>;
     case "failed":
-      return <span className="text-destructive truncate">Failed</span>;
+      return <span className="text-destructive shrink-0">Failed</span>;
     case "interrupted":
+    case "budget":
       return (
-        <span className="text-muted-foreground truncate">Interrupted</span>
+        <span className="text-muted-foreground shrink-0">
+          {STATE_LABEL[state]}
+        </span>
       );
     case "review":
       return (
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="text-foreground/80 truncate">Ready for review</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="text-foreground/80">Ready for review</span>
           <DiffStat conversationId={threadId} />
         </span>
       );

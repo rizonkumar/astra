@@ -3,6 +3,7 @@
 import { toggleComment } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
+import { useConvex } from "convex/react";
 import { useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -29,6 +30,7 @@ import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-stor
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
+import { formatDocument } from "../lib/format-document";
 import { MINIMAP_CHOICES } from "../lib/minimap-options";
 import {
   useEditorPreferences,
@@ -128,8 +130,10 @@ const EditorItems = ({
     modifier === "⌘" ? `⌘${letter}` : `Ctrl+${letter}`;
   const minimap = useEditorPreferences((state) => state.minimap);
   const minimapShortcut = useShortcutText("editor.toggleMinimap");
+  const convex = useConvex();
   const definitionShortcut = useShortcutText("editor.goToDefinition");
   const referencesShortcut = useShortcutText("editor.findReferences");
+  const formatShortcut = useShortcutText("editor.format");
   const paletteShortcut = useShortcutText("workbench.commandPalette");
 
   return (
@@ -189,6 +193,12 @@ const EditorItems = ({
       <ContextMenuItem onSelect={() => toggleComment(view)}>
         Toggle line comment
         <ContextMenuShortcut>{key("/")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => void formatDocument(convex)}>
+        Format document
+        {formatShortcut && (
+          <ContextMenuShortcut>{formatShortcut}</ContextMenuShortcut>
+        )}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem

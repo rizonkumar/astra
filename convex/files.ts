@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   mutation,
   query,
@@ -164,6 +164,61 @@ export const getFilePath = query({
       current = current.parentId ? await ctx.db.get(current.parentId) : null;
     }
     return path;
+  },
+});
+
+/** Where Prettier looks for options in a folder, first match first. */
+const PRETTIER_CONFIGS = [
+  "package.json",
+  ".prettierrc",
+  ".prettierrc.json",
+  ".prettierrc.yaml",
+  ".prettierrc.yml",
+];
+
+/**
+ * A file's path with the Prettier options that apply to it (the nearest
+ * config above it) and the project's .prettierignore. Null once it's gone.
+ */
+export const prettierConfig = query({
+  args: { id: v.id("files") },
+  handler: async (ctx, args) => {
+    const file = await findAccessibleFile(ctx, args.id);
+    if (!file) return null;
+    const read = async (parentId: Id<"files"> | undefined, name: string) => {
+      const found = await ctx.db
+        .query("files")
+        .withIndex("by_project_parent_name", (q) =>
+          q
+            .eq("projectId", file.projectId)
+            .eq("parentId", parentId)
+            .eq("name", name),
+        )
+        .first();
+      return found?.type === "file" ? (found.content ?? null) : null;
+    };
+
+    let path = file.name;
+    let config: { name: string; content: string } | null = null;
+    let parentId = file.parentId;
+    for (;;) {
+      for (const name of config ? [] : PRETTIER_CONFIGS) {
+        const content = await read(parentId, name);
+        if (content === null) continue;
+        if (name === "package.json" && !content.includes('"prettier"')) {
+          continue;
+        }
+        config = { name, content };
+        break;
+      }
+      const folder: Doc<"files"> | null = parentId
+        ? await ctx.db.get(parentId)
+        : null;
+      if (!folder) break;
+      path = `${folder.name}/${path}`;
+      parentId = folder.parentId;
+    }
+    return { path, config, ignore: await read(undefined, ".prettierignore") };
   },
 });
 

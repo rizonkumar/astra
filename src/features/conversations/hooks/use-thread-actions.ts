@@ -5,6 +5,10 @@ import { toast } from "sonner";
 
 import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import {
+  issuePrompt,
+  type IssueSummary,
+} from "@/features/source-control/lib/issues";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, ComposerSubmission } from "../types";
@@ -58,13 +62,14 @@ export const useThreadActions = ({
     }
   }, [conversationId]);
 
-  const createThread = async () => {
+  const createThread = async (issue?: IssueSummary) => {
     const pending = usePendingMcpOff.getState();
     const mcpOff = pending.off[projectId] ?? [];
     const id = await createConversation({
       projectId,
-      title: DEFAULT_CONVERSATION_TITLE,
-      ...(onBranch && { onBranch: true }),
+      title: issue?.title.trim() || DEFAULT_CONVERSATION_TITLE,
+      ...((onBranch || issue) && { onBranch: true }),
+      ...(issue && { issueNumber: issue.number }),
       ...(mcpOff.length > 0 && { mcpOff }),
     });
     pending.take(projectId);
@@ -118,6 +123,26 @@ export const useThreadActions = ({
     }
   };
 
+  /** Starts the agent on a GitHub issue, in a new thread on its own branch. */
+  const startingIssue = useRef(false);
+  const startFromIssue = async (issue: IssueSummary) => {
+    if (startingIssue.current) return;
+    startingIssue.current = true;
+    try {
+      const id = await createThread(issue);
+      await sendMessage({
+        conversationId: id,
+        message: issuePrompt(issue),
+        modelRef: chatModel,
+        mode: "agent",
+      });
+    } catch (error) {
+      toast.error(errorText(error));
+    } finally {
+      startingIssue.current = false;
+    }
+  };
+
   /** Runs a reply again with the current model, optionally in another mode. */
   const retry = async (messageId: Id<"messages">, mode?: AgentMode) => {
     setRetryingId(messageId);
@@ -168,6 +193,7 @@ export const useThreadActions = ({
     setChatModel: (modelRef: string) => void setChatModel(modelRef),
     newThread,
     send,
+    startFromIssue,
     retry,
     stop,
     compact,

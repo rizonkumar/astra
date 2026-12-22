@@ -31,6 +31,7 @@ import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { DeployButton } from "@/features/deploy/components/deploy-button";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
+import { EnvDialog } from "@/features/env/components/env-dialog";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
 import { cn } from "@/lib/utils";
@@ -264,6 +265,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         </Tooltip>
       </div>
       <DeployDialog />
+      <EnvDialog />
     </nav>
   );
 };

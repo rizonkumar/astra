@@ -1,5 +1,10 @@
 import { EditorView } from "@codemirror/view";
 
+/** Space above line 1 without the widget; matches theme.ts. */
+export const CONTENT_PADDING = 8;
+/** Room the open widget needs above the first line. */
+export const FIND_SPACE = 48;
+
 /** Styles for the find widget (see find-panel.ts). */
 export const findTheme = EditorView.theme({
   // The widget floats over the code; its panel strip takes no room.
@@ -8,6 +13,7 @@ export const findTheme = EditorView.theme({
     backgroundColor: "transparent",
     height: "0",
   },
+  "&:has(.cm-find) .cm-content": { paddingTop: `${FIND_SPACE}px` },
   ".cm-panel.cm-find": {
     position: "absolute",
     top: "8px",

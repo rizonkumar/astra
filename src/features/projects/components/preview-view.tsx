@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import {
-  CheckIcon,
   FileJsonIcon,
   PanelBottomIcon,
   RotateCcwIcon,
@@ -19,6 +18,14 @@ import { PreviewBranchNote } from "@/features/branches/components/preview-branch
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
+import {
+  SLOW_START_MS,
+  startHint,
+  StartSteps,
+  STATUS_LABEL,
+} from "@/features/preview/components/preview-start";
+import { PreviewSourceMenu } from "@/features/preview/components/preview-source-menu";
+import { usePreviewBranch } from "@/features/preview/store/use-preview-branch";
 import { PreviewFrame } from "@/features/preview/components/preview-frame";
 import {
   DeviceMenu,
@@ -44,74 +51,6 @@ import { useWorkspaceStore } from "./workspace/use-workspace-store";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-
-const STATUS_LABEL: Record<PreviewStatus, string> = {
-  idle: "Waiting to start…",
-  booting: "Booting…",
-  installing: "Installing dependencies…",
-  ready: "Starting dev server…",
-  starting: "Starting dev server…",
-  running: "",
-  error: "Stopped",
-};
-
-/** The three things a first run does, in order. */
-const STEPS: { label: string; statuses: PreviewStatus[] }[] = [
-  { label: "Boot Node in this tab", statuses: ["booting"] },
-  { label: "Install dependencies", statuses: ["installing"] },
-  { label: "Start the dev server", statuses: ["ready", "starting"] },
-];
-
-/** Where a run is: done steps ticked, the current one spinning, the rest faint. */
-const StartSteps = ({ status }: { status: PreviewStatus }) => {
-  const current = STEPS.findIndex((step) => step.statuses.includes(status));
-  return (
-    <ol aria-label="Starting the preview" className="flex flex-col gap-1.5">
-      {STEPS.map((step, index) => {
-        const done = current > index;
-        const active = current === index;
-        let marker: ReactNode;
-        if (done) marker = <CheckIcon aria-hidden className="size-3.5" />;
-        else if (active) marker = <Spinner aria-hidden className="size-3.5" />;
-        else {
-          marker = (
-            <span aria-hidden className="bg-border size-1.5 rounded-full" />
-          );
-        }
-        return (
-          <li
-            key={step.label}
-            aria-current={active ? "step" : undefined}
-            className={cn(
-              "flex items-center gap-2 text-[13px]",
-              done && "text-muted-foreground",
-              active && "text-foreground",
-              !done && !active && "text-faint-foreground",
-            )}
-          >
-            <span className="flex size-4 items-center justify-center">
-              {marker}
-            </span>
-            {step.label}
-          </li>
-        );
-      })}
-    </ol>
-  );
-};
-
-/** After this long without a port, say where to look. */
-const SLOW_START_MS = 45_000;
-
-const startHint = (status: PreviewStatus, slow: boolean) => {
-  if (slow && status === "starting") {
-    return "No port has opened yet. Check the dev command in preview settings, or follow it in Output (⌘J).";
-  }
-  if (slow) {
-    return "Still installing. Large projects can take a few minutes; follow it in Output (⌘J).";
-  }
-  return "The first run installs dependencies and can take a minute. Follow it in Output (⌘J).";
-};
 
 const PreviewMessage = ({
   icon,
@@ -173,18 +112,22 @@ export const PreviewView = ({
     setActivated(true);
   }
 
-  const hasPackageJson =
-    files?.some((file) => !file.parentId && file.name === "package.json") ??
-    false;
-
-  const { status, previewUrl, error, issue, restart, dismissIssue } =
-    useWebContainer({
-      projectId,
-      files,
-      settings: project?.settings,
-      enabled:
-        activated && isIsolated && hasPackageJson && project !== undefined,
-    });
+  const { branch, branches, show } = usePreviewBranch(projectId);
+  const {
+    status,
+    previewUrl,
+    error,
+    issue,
+    hasPackageJson,
+    restart,
+    restartAll,
+    dismissIssue,
+  } = useWebContainer({
+    projectId,
+    files,
+    branch,
+    enabled: activated && isIsolated,
+  });
   const frame = usePreviewFrame(previewUrl);
   const running = previewUrl !== null;
 
@@ -221,7 +164,11 @@ export const PreviewView = ({
         <PreviewMessage
           icon={<FileJsonIcon strokeWidth={1.5} />}
           title="Nothing to run yet"
-          description="Add a package.json with a dev script at the project root."
+          description={
+            branch
+              ? "This branch has no package.json at the project root."
+              : "Add a package.json with a dev script at the project root."
+          }
         />
       );
     }
@@ -273,7 +220,7 @@ export const PreviewView = ({
     <div className="bg-background flex h-full flex-col">
       <div className="bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 pointer-coarse:h-11">
         <IconButton
-          label="Restart container"
+          label={branch ? "Restart this branch's server" : "Restart container"}
           // Preview settings can restart it too, so it gives way first.
           className={cn(running && "@max-2xl:hidden")}
           onClick={() => restart()}
@@ -286,6 +233,7 @@ export const PreviewView = ({
         >
           <RotateCcwIcon strokeWidth={1.5} />
         </IconButton>
+        <PreviewSourceMenu branch={branch} branches={branches} onShow={show} />
         <PreviewNavigation state={frame} running={running} />
         {running ? (
           <PreviewAddress state={frame} />
@@ -327,7 +275,7 @@ export const PreviewView = ({
         <PreviewSettingsPopover
           projectId={projectId}
           settings={project?.settings}
-          onSave={restart}
+          onSave={restartAll}
         />
         {trailing && (
           <>
@@ -337,7 +285,11 @@ export const PreviewView = ({
         )}
       </div>
 
-      <PreviewBranchNote projectId={projectId} />
+      <PreviewBranchNote
+        projectId={projectId}
+        shown={branch?._id ?? null}
+        onShow={show}
+      />
       <div className="min-h-0 flex-1">{renderBody()}</div>
     </div>
   );

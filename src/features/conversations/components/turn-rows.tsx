@@ -292,6 +292,10 @@ export interface ErrorActions {
   onAskMode?: () => void;
   /** Opens the settings section that fixes it (a key, the Ollama URL). */
   onOpenSettings?: () => void;
+  /** What that section is for, e.g. "Change budget". */
+  settingsLabel?: string;
+  /** What another model has to be, e.g. "Use a local model". */
+  pickModelLabel?: string;
 }
 
 /**
@@ -308,6 +312,8 @@ export const ErrorRow = ({
   onPickModel,
   onAskMode,
   onOpenSettings,
+  settingsLabel = "Open settings",
+  pickModelLabel = "Try another model",
 }: {
   title?: string;
   error: string;
@@ -349,7 +355,7 @@ export const ErrorRow = ({
               className="pointer-coarse:h-10"
             >
               <SettingsIcon className="size-3.5" />
-              Open settings
+              {settingsLabel}
             </Button>
           )}
           {onRetry && (
@@ -374,7 +380,7 @@ export const ErrorRow = ({
               className="pointer-coarse:h-10"
             >
               <ArrowLeftRightIcon className="size-3.5" />
-              Try another model
+              {pickModelLabel}
             </Button>
           )}
           {onAskMode && (

@@ -12,5 +12,7 @@ export const deployRequested = eventType("deploy/requested", {
     projectId: Id<"projects">;
     userId: string;
     settings: BuildSettings;
+    /** Send the project's environment variables along (Vercel). */
+    includeEnv?: boolean;
   }>(),
 });

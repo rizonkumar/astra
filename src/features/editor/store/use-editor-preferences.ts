@@ -22,6 +22,10 @@ export interface EditorPreferences {
   lineNumbers: boolean;
   /** Errors, completions and types for TypeScript and JavaScript files. */
   codeIntelligence: boolean;
+  /** Run Prettier on the open file when saving with ⌘S. */
+  formatOnSave: boolean;
+  /** Vim keys in the editor. */
+  vimMode: boolean;
   /** Pause after typing before AI autocomplete asks for a suggestion. */
   autocompleteDelay: number;
   /**
@@ -49,6 +53,8 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   minimapSize: "proportional",
   lineNumbers: true,
   codeIntelligence: true,
+  formatOnSave: false,
+  vimMode: false,
   autocompleteDelay: 350,
   aiFeatures: true,
 };
@@ -142,6 +148,8 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapSize,
         lineNumbers,
         codeIntelligence,
+        formatOnSave,
+        vimMode,
         autocompleteDelay,
         aiFeatures,
       }) => ({
@@ -154,6 +162,8 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapSize,
         lineNumbers,
         codeIntelligence,
+        formatOnSave,
+        vimMode,
         autocompleteDelay,
         aiFeatures,
       }),

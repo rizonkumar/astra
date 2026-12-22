@@ -12,7 +12,8 @@ test("⌘K opens the command palette, filters and jumps to a project", async ({
   const name = project!.name;
 
   await openDashboard(page);
-  await page.keyboard.press("ControlOrMeta+k");
+  // The "Desktop Chrome" device reports Windows, so it is Ctrl on a Mac too.
+  await page.keyboard.press("Control+k");
 
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();

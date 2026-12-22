@@ -1,21 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { expect, test } from "./helpers";
-
-/** What the app's server uses to talk to Convex, so the spec can act as the agent. */
-const internalKey = () => {
-  const name = "FLINT_CONVEX_INTERNAL_KEY";
-  const file = existsSync(".env.local")
-    ? readFileSync(".env.local", "utf8")
-    : "";
-  const value =
-    process.env[name] ??
-    new RegExp(`^${name}=["']?([^"'\\n]+)`, "m").exec(file)?.[1];
-  if (!value) throw new Error(`Set ${name} to run this spec.`);
-  return value;
-};
+import { expect, internalKey, test } from "./helpers";
 
 /** Boots a real WebContainer and installs from npm, so it isn't run by default. */
 test.describe("commands on thread branches", () => {

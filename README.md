@@ -18,22 +18,32 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### The agent
 
 - **Agent / Ask / Plan modes** (<kbd>⇧Tab</kbd> cycles): Agent mode can create, edit, rename and delete files; Ask mode can only read; Plan mode reads the code and proposes a plan (steps and files) with a **Build** button that hands it to Agent mode.
-- **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed (the Agent layout shows its output under **Agent terminal**).
+- **Checks its own work**: when it finishes, Flint type-checks what it changed and hands it only the errors those changes brought in, before you see the reply. It can also open a page of the running app: it gets a screenshot, the console errors and the visible text.
+- **Thread branches**: start a thread on a branch of its own and several agents can work on one project at once. Each branch has its own files, packages, terminal tab and preview; review it, then merge it into main or open a pull request.
+- **Start from a GitHub issue**: pick an open issue and the agent works on it on a new branch. The pull request closes the issue.
+- **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed. The editor's Output tab (Terminal in the Agent layout) shows the output live, with a tab per branch. In Settings → Agent you choose whether commands run at once, only from an allow list, or after you approve each one.
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
-- **Context**: @-mention files, attach your editor selection, or paste screenshots and mockups. Vision models see them.
+- **Context**: @-mention files, attach your editor selection, pick an element in the preview, or paste screenshots and mockups. Vision models see them.
+- **Voice input**: dictate into the composer, in browsers with speech recognition.
+- **Slash commands and skills**: type <kbd>/</kbd> for the built-in commands (`/compact`, for example) and your own, saved in settings or kept with the project in `.flint/commands`, `.claude/commands` or `.cursor/commands`.
+- **MCP servers**: connect tools such as GitHub, Linear or your own server in settings, and decide per server whether a call needs your approval.
+- **Web search**: with a Firecrawl key the agent can search the web and read pages.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run.
-- **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, and each one shows its token and cost usage.
+- **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a browser notification can tell you when one finishes or needs an answer. A monthly budget can warn you or stop runs.
 
 ### The editor
 
 - **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
+- **Code intelligence**: errors, completions, hover types, go to definition and find references for TypeScript and JavaScript.
+- **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
+- **Vim mode**, and themes for the whole app.
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
   - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index)
   - go to line, editor preferences and a shortcuts sheet
 - **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, History, Agent.
-- **Live preview and terminal** in a WebContainer, with configurable install and dev commands.
+- **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
 
 ### Projects
 
@@ -42,6 +52,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
   - connect a GitHub repo or create one
   - see changes with diffs, then commit and push, with AI-written commit messages
   - pull with conflict handling, switch branches and view history
+- **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
+- **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. Their values are hidden from the model and never go to GitHub, shared links or exports.
+- **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
 - **Share links**: a read-only public link to a project, with "Clone to my projects".
 
@@ -115,7 +128,7 @@ flowchart LR
 ```
 
 - **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
-- **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles) outside the request, with retries and cancellation. When the agent runs a shell command, the run waits for an event that the browser sends once its WebContainer finishes the command.
+- **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles) outside the request, with retries and cancellation. When the agent runs a shell command, checks types or looks at the preview, the run waits for an event that an open tab sends once it has done the work.
 - **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
 
 ## Setup
@@ -199,6 +212,7 @@ npx playwright install chromium   # once
 npm run test:e2e
 BASE_URL=http://localhost:3001 npm run test:e2e   # another app URL
 E2E_OLLAMA=1 npm run test:e2e     # also run the spec that asks llama3.2 a question
+E2E_PREVIEW=1 npm run test:e2e    # also run the specs that start a WebContainer (needs internet)
 E2E_START_SERVER=1 npm run test:e2e   # let Playwright start `npm run dev` itself
 ```
 
@@ -226,6 +240,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>Tab</kbd>                  | Accept suggestion / jump to next edit |
 | Editor    | <kbd>⌘K</kbd>                   | Quick edit the selection              |
 | Editor    | <kbd>⌃G</kbd>                   | Go to line                            |
+| Editor    | <kbd>⇧⌥F</kbd>                  | Format document                       |
 | Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
 
 ## Screenshots

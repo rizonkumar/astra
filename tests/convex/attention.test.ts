@@ -67,4 +67,34 @@ describe("threadBoard.attention", () => {
     );
     expect(await env.t.query(api.threadBoard.attention, {})).toEqual([]);
   });
+
+  it("tells a run stopped by the budget from one that broke", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const conversationId = await seedConversation(env, projectId);
+    const start = () =>
+      env.t.mutation(api.system.startExchange, {
+        internalKey: KEY,
+        conversationId,
+        content: "Hi",
+        mode: "agent",
+      });
+    const { assistantMessageId: messageId, runId } = await start();
+    await env.t.mutation(api.system.finishMessage, {
+      internalKey: KEY,
+      messageId,
+      runId,
+      status: "failed",
+      error: "Budget used up",
+      errorCode: "budget",
+    });
+    const [thread] = await env.asOwner.query(api.threadBoard.attention, {});
+    expect(thread.status).toBe("budget");
+    const [row] = await env.asOwner.query(api.threadBoard.board, {});
+    expect(row).toMatchObject({ state: "budget", settleable: true });
+
+    await start();
+    const [next] = await env.asOwner.query(api.threadBoard.attention, {});
+    expect(next.status).toBe("processing");
+  });
 });

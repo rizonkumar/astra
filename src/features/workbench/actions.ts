@@ -32,6 +32,7 @@ import {
   useAppearance,
 } from "@/features/settings/store/use-appearance";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import {
   findFolderSyncEngine,
   useFolderSyncStore,
@@ -51,7 +52,10 @@ export interface ActionContext {
   projectId: Id<"projects">;
   isDesktop: boolean;
   navigate: (href: string) => void;
+  /** Writes unsaved edits, formatting the open file first when that's on. */
   saveAll: () => Promise<unknown>;
+  /** Runs Prettier on the focused editor. */
+  format: () => Promise<void>;
   /** Creates (or opens) the project's agent rules file. */
   createRulesFile: () => Promise<void>;
 }
@@ -168,6 +172,13 @@ const GENERAL_ACTIONS = [
     run: ({ projectId }) => openDeployDialog(projectId),
   },
   {
+    id: "workbench.environment",
+    label: "Environment variables…",
+    category: "General",
+    keywords: ["env", ".env", "secrets", "api keys", "config"],
+    run: ({ projectId }) => openEnvDialog(projectId),
+  },
+  {
     id: "workbench.turnOffAi",
     label: "Turn off AI features",
     category: "General",
@@ -190,6 +201,16 @@ const GENERAL_ACTIONS = [
     run: () => setAiFeatures(true),
   },
 ] as const satisfies readonly WorkbenchAction[];
+
+/** ⌘S and Vim's ":w". */
+export const saveNow = (saveAll: ActionContext["saveAll"]) =>
+  void saveAll().then(
+    () => toast.success("All changes saved", { id: "save" }),
+    () =>
+      toast.error("Couldn't save. Check your connection and try again.", {
+        id: "save",
+      }),
+  );
 
 const FILE_ACTIONS = [
   {
@@ -247,14 +268,7 @@ const FILE_ACTIONS = [
     label: "Save all",
     category: "File",
     keybinding: { key: "S", mod: true },
-    run: ({ saveAll }) =>
-      void saveAll().then(
-        () => toast.success("All changes saved", { id: "save" }),
-        () =>
-          toast.error("Couldn't save. Check your connection and try again.", {
-            id: "save",
-          }),
-      ),
+    run: ({ saveAll }) => saveNow(saveAll),
   },
   {
     id: "file.closeTab",
@@ -482,6 +496,29 @@ const EDITOR_ACTIONS = [
     keywords: ["error", "warning", "diagnostic"],
     isEnabled: hasEditor,
     run: () => runEditorCommand("nextProblem"),
+  },
+  {
+    id: "editor.format",
+    label: "Format document",
+    category: "Editor",
+    keybinding: { key: "F", shift: true, alt: true },
+    keywords: ["prettier", "indent", "beautify", "tidy"],
+    isEnabled: hasEditor,
+    run: ({ format }) => void format(),
+  },
+  {
+    id: "editor.toggleFormatOnSave",
+    label: "Toggle format on save",
+    category: "Editor",
+    keywords: ["prettier"],
+    run: () => preferences().togglePreference("formatOnSave"),
+  },
+  {
+    id: "editor.toggleVimMode",
+    label: "Toggle Vim mode",
+    category: "Editor",
+    keywords: ["vi", "modal", "keys"],
+    run: () => preferences().togglePreference("vimMode"),
   },
   {
     id: "editor.toggleCodeIntelligence",

@@ -30,6 +30,7 @@ import { useFolderSync } from "@/features/folder-sync/hooks/use-folder-sync";
 import { useFolderSyncStore } from "@/features/folder-sync/lib/engine";
 import { UNSUPPORTED_REASON } from "@/features/folder-sync/lib/support";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
+import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -113,7 +114,7 @@ const SyncItems = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
 };
 
-/** ⌄ beside the project name: deploy, folder sync and download. */
+/** ⌄ beside the project name: deploy, environment variables, folder sync and download. */
 export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
   const zip = useDownloadZip(projectId);
   return (
@@ -137,6 +138,10 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
         <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
           <RocketIcon />
           Deploy…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
+          <KeyRoundIcon />
+          Environment variables…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="label-micro py-1">

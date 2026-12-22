@@ -38,6 +38,25 @@ export const gitSyncState = v.object({
   startedAt: v.number(),
 });
 
+/**
+ * What the browser does for a row of `commands` instead of running it in the
+ * container's shell; its `command` then only names it.
+ */
+export const commandKind = v.union(v.literal("check"), v.literal("view"));
+
+/** A page of the app to look at, for a "view". */
+export const previewView = v.object({
+  /** Path in the app, e.g. "/settings?tab=1". */
+  path: v.string(),
+  width: v.number(),
+  height: v.number(),
+  /**
+   * Whether the tab may start the dev server. Not when the user wants to
+   * approve commands: the agent could have changed what the script runs.
+   */
+  start: v.boolean(),
+});
+
 export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
 
 export const messageStatus = v.union(
@@ -301,6 +320,8 @@ export default defineSchema({
      * only meaningful while `status` is "processing".
      */
     awaitingAnswer: v.optional(v.boolean()),
+    /** The latest run stopped at the monthly budget; it didn't break. */
+    budgetReached: v.optional(v.boolean()),
     /** When the user pinned the thread to the top of the sidebar. */
     pinnedAt: v.optional(v.number()),
     /** When the user archived the thread; hidden from lists and the Board. */
@@ -318,6 +339,8 @@ export default defineSchema({
      */
     onBranch: v.optional(v.boolean()),
     branchId: v.optional(v.id("branches")),
+    /** The GitHub issue the thread was started from; its pull request closes it. */
+    issue: v.optional(v.object({ number: v.number(), url: v.string() })),
     /**
      * Summary of the thread's older messages, up to and including
      * `throughMessageId`; runs send it instead of those messages.
@@ -529,6 +552,10 @@ export default defineSchema({
     /** Set on branch threads: the command runs against this branch's files. */
     branchId: v.optional(v.id("branches")),
     command: v.string(),
+    kind: v.optional(commandKind),
+    view: v.optional(previewView),
+    /** For a view: the screenshot, an upload of the project's owner. */
+    imageId: v.optional(v.id("_storage")),
     status: v.union(
       v.literal("queued"),
       v.literal("running"),
@@ -538,6 +565,7 @@ export default defineSchema({
     ),
     /** Tail of combined stdout/stderr, capped. */
     output: v.optional(v.string()),
+    /** For a check or view: the errors it found, or -1 when it couldn't run. */
     exitCode: v.optional(v.number()),
     updatedAt: v.number(),
   })
@@ -698,6 +726,19 @@ export default defineSchema({
     hint: v.string(),
     updatedAt: v.number(),
   }).index("by_owner_target", ["ownerId", "target"]),
+
+  /**
+   * A project's environment variables, all in one payload encrypted on the
+   * Next.js server (`src/lib/crypto.ts`). One row per project.
+   */
+  projectEnv: defineTable({
+    projectId: v.id("projects"),
+    /** Safe to show, and told to the agent; the values never are. */
+    names: v.array(v.string()),
+    /** The `{ NAME: value }` JSON from `encryptSecret`. */
+    encrypted: v.string(),
+    updatedAt: v.number(),
+  }).index("by_project", ["projectId"]),
 
   /** One row per deploy, newest first in the deploy history. */
   deployments: defineTable({

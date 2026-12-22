@@ -8,10 +8,13 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import ky from "ky";
 
+import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
+
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { RUNNER_HEARTBEAT_MS } from "../../../../convex/lib/commands";
 import type { BranchLayerRow } from "../lib/branch-workspace";
+import type { ViewResult } from "../lib/agent-view";
 import type { CommandResult, PreviewRuntime } from "../lib/preview-runtime";
 import { useCrossOriginIsolated } from "./use-cross-origin-isolated";
 
@@ -23,7 +26,7 @@ const OUTPUT_REPORT_MS = 1_500;
  */
 const COLD_CLAIM_DELAY_MS = 1_500;
 
-const completeCommand = (commandId: Id<"commands">, result: CommandResult) =>
+const completeCommand = (commandId: Id<"commands">, result: ViewResult) =>
   ky.post("/api/commands/complete", {
     json: { commandId, ...result },
     retry: { limit: 2, methods: ["post"] },
@@ -71,6 +74,41 @@ const loadBranch = async (
   return { ref: { id: branchId, name: branch?.name ?? "branch" }, layer };
 };
 
+/** Kinds of commands this version runs besides shell commands. */
+const KINDS = ["check", "view"];
+
+/**
+ * A type check reads files and needs no container, only its packages when it
+ * is there, so one never boots it.
+ */
+const runCheck = async (
+  convex: ConvexReactClient,
+  command: Doc<"commands">,
+): Promise<CommandResult> => {
+  const { checkAgentChanges } = await import("../lib/agent-check");
+  return checkAgentChanges(
+    convex,
+    command,
+    async () => (await loadBranch(convex, command.branchId!)).layer,
+  );
+};
+
+/** Takes a look at the running app, starting it when the command may. */
+const runView = async (
+  convex: ConvexReactClient,
+  runtime: PreviewRuntime,
+  command: Doc<"commands">,
+) => {
+  const { viewForAgent } = await import("../lib/agent-view");
+  return viewForAgent(convex, runtime, command, () =>
+    loadBranch(convex, command.branchId!),
+  );
+};
+
+/** Whether a command is worth booting the container for. */
+const needsContainer = ({ kind, view }: Doc<"commands">) =>
+  !kind || (kind === "view" && view?.start === true);
+
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -80,10 +118,11 @@ const sleep = (ms: number) =>
  * run, and on the first queued command lazily loads the WebContainer runtime
  * (shared with the Preview pane), boots it in the background, claims each
  * command, runs it against main or its thread's branch (output streams to
- * the terminal and the work log) and
- * reports the result back to the waiting agent.
+ * the terminal and the work log) and reports the result back to the waiting
+ * agent. The agent's type checks and looks at the preview run here too.
  *
- * Returns the runtime once it was loaded, for a terminal view; null before.
+ * Returns the runtime once it was loaded, for a terminal view (null before),
+ * and `load` to have it without a command, e.g. to start a preview.
  */
 export const useCommandRunner = (projectId: Id<"projects">) => {
   // False during SSR so nothing registers early.
@@ -99,13 +138,10 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
 
   // The runtime is only loaded once the agent actually queues a command.
   const [wanted, setWanted] = useState(false);
-  if (!wanted && queued && queued.length > 0) setWanted(true);
+  if (!wanted && queued?.some(needsContainer)) setWanted(true);
 
   const [runtime, setRuntime] = useState<PreviewRuntime | null>(null);
-  const project = useQuery(
-    api.projects.getById,
-    wanted ? { id: projectId } : "skip",
-  );
+  const configured = useRuntimeConfig(runtime, projectId, wanted);
   const files = useQuery(api.files.getFiles, wanted ? { projectId } : "skip");
   const seen = useRef(new Set<Id<"commands">>());
 
@@ -137,19 +173,41 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
     };
   }, [wanted, projectId]);
 
-  const installCommand = project?.settings?.installCommand;
-  const devCommand = project?.settings?.devCommand;
-  const settingsLoaded = project !== undefined;
-
-  useEffect(() => {
-    if (!runtime || !settingsLoaded) return;
-    runtime.configure({ installCommand, devCommand });
-  }, [runtime, settingsLoaded, installCommand, devCommand]);
-
   // Boots in the background (no dev server) and keeps files in sync.
   useEffect(() => {
-    if (runtime && files && settingsLoaded) runtime.prepare(files);
-  }, [runtime, files, settingsLoaded]);
+    if (runtime && files && configured) runtime.prepare(files);
+  }, [runtime, files, configured]);
+
+  useEffect(() => {
+    for (const command of queued ?? []) {
+      const { _id: commandId, kind } = command;
+      if (needsContainer(command) || seen.current.has(commandId)) continue;
+      seen.current.add(commandId);
+
+      void (async () => {
+        try {
+          const { getSharedRuntime } = await import("../lib/shared-runtime");
+          const shared = getSharedRuntime(projectId);
+          if (!shared.installedFiles()) {
+            await sleep(COLD_CLAIM_DELAY_MS);
+          }
+          if (!(await claim({ commandId, knowsBranches: true, kinds: KINDS })))
+            return;
+          const result = await (
+            kind === "view"
+              ? runView(convex, shared, command)
+              : runCheck(convex, command)
+          ).catch((error): ViewResult => {
+            console.error(`[command-runner] ${kind} failed`, error);
+            return { exitCode: -1, output: "" };
+          });
+          await completeCommand(commandId, result);
+        } catch (error) {
+          console.error(`[command-runner] ${kind} failed to report`, error);
+        }
+      })();
+    }
+  }, [queued, claim, convex, projectId]);
 
   useEffect(() => {
     if (!runtime || !queued) return;
@@ -166,8 +224,9 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
         return { exitCode: 1, output: "Couldn't load the branch's files." };
       }
     };
-    for (const { _id: commandId, command, branchId } of queued) {
-      if (seen.current.has(commandId)) continue;
+    for (const row of queued) {
+      const { _id: commandId, command, branchId, kind } = row;
+      if (!needsContainer(row) || seen.current.has(commandId)) continue;
       seen.current.add(commandId);
 
       void (async () => {
@@ -175,7 +234,18 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
           if (!runtime.getSnapshot().canRunCommands) {
             await sleep(COLD_CLAIM_DELAY_MS);
           }
-          if (!(await claim({ commandId, knowsBranches: true }))) return;
+          if (!(await claim({ commandId, knowsBranches: true, kinds: KINDS })))
+            return;
+          if (kind === "view") {
+            const result = await runView(convex, runtime, row).catch(
+              (error): ViewResult => {
+                console.error("[command-runner] view failed", error);
+                return { exitCode: -1, output: "" };
+              },
+            );
+            await completeCommand(commandId, result);
+            return;
+          }
           await runtime.whenRunnable();
           const reporter = createThrottledReporter((output) => {
             reportOutput({ commandId, output }).catch(() => undefined);
@@ -192,5 +262,5 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
     }
   }, [runtime, queued, claim, reportOutput, convex]);
 
-  return runtime;
+  return { runtime, load: () => setWanted(true) };
 };

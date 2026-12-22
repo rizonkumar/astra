@@ -17,7 +17,11 @@ import {
   capRules,
   pickActiveRules,
 } from "./lib/rules";
-import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
+import {
+  deleteCommands,
+  deleteOwnedAttachments,
+  getUpload,
+} from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
@@ -87,9 +91,20 @@ export const create = mutation({
     onBranch: v.optional(v.boolean()),
     /** MCP servers switched off in the composer before the thread existed. */
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
+    /** An issue of the project's GitHub repository to work on. */
+    issueNumber: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const { ownerId } = await verifyProjectAccess(ctx, args.projectId);
+    const { ownerId, project } = await verifyProjectAccess(ctx, args.projectId);
+    const { git } = project;
+
+    const { issueNumber } = args;
+    if (issueNumber !== undefined) {
+      if (!git) throw new ConvexError("This project isn't on GitHub");
+      if (!Number.isInteger(issueNumber) || issueNumber < 1) {
+        throw new ConvexError("Invalid issue number");
+      }
+    }
 
     const mcpOff: Id<"mcpServers">[] = [];
     for (const serverId of new Set(args.mcpOff ?? [])) {
@@ -104,6 +119,13 @@ export const create = mutation({
       updatedAt: Date.now(),
       ...(args.onBranch && { onBranch: true }),
       ...(mcpOff.length > 0 && { mcpOff }),
+      ...(git &&
+        issueNumber !== undefined && {
+          issue: {
+            number: issueNumber,
+            url: `https://github.com/${git.owner}/${git.repo}/issues/${issueNumber}`,
+          },
+        }),
     });
   },
 });
@@ -432,7 +454,7 @@ export const remove = mutation({
 
     await Promise.all([
       ...messages.map((message) => ctx.db.delete(message._id)),
-      ...commands.map((command) => ctx.db.delete(command._id)),
+      deleteCommands(ctx, ownerId, commands),
       deleteOwnedAttachments(
         ctx,
         ownerId,
@@ -515,7 +537,7 @@ export const rewindTo = mutation({
         .query("commands")
         .withIndex("by_message", (q) => q.eq("messageId", reply._id))
         .collect();
-      await Promise.all(commands.map((c) => ctx.db.delete(c._id)));
+      await deleteCommands(ctx, ownerId, commands);
     }
 
     await Promise.all([

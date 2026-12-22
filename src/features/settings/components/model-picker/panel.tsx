@@ -220,7 +220,9 @@ export const ModelPickerPanel = ({
   const loading = isLoading && !data;
 
   let emptyText = "No models from this provider.";
-  if (search) emptyText = "No models match.";
+  if (allModels.length === 0) {
+    emptyText = "No models yet. Connect a provider, or start Ollama.";
+  } else if (search) emptyText = "No models match.";
   else if (rail === "favorites") {
     emptyText = "Star a model to keep it here. ⌘1–⌘9 pick favourites.";
   }

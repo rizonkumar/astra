@@ -30,6 +30,8 @@ import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
+import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
@@ -38,12 +40,17 @@ import {
 } from "@/features/preview/components/console-view";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
+import {
+  OutputTabs,
+  useOutputChoice,
+} from "@/features/preview/components/output-tabs";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import {
   ShellTerminal,
   type ShellControls,
 } from "@/features/preview/components/shell-terminal";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
+import type { TerminalSource } from "@/features/preview/lib/output-log";
 import {
   getSharedRuntime,
   retainSharedRuntime,
@@ -85,10 +92,7 @@ const useShellRuntime = (projectId: Id<"projects">, wanted: boolean) => {
   const enabled = wanted && isolated;
   const runtime = getSharedRuntime(projectId);
   const files = useQuery(api.files.getFiles, enabled ? { projectId } : "skip");
-  const project = useQuery(
-    api.projects.getById,
-    enabled ? { id: projectId } : "skip",
-  );
+  const configured = useRuntimeConfig(runtime, projectId, enabled);
   const { status } = useSyncExternalStore(
     runtime.subscribe,
     runtime.getSnapshot,
@@ -102,15 +106,9 @@ const useShellRuntime = (projectId: Id<"projects">, wanted: boolean) => {
     [enabled, projectId],
   );
 
-  const installCommand = project?.settings?.installCommand;
-  const devCommand = project?.settings?.devCommand;
-  const projectLoaded = project !== undefined;
-
   useEffect(() => {
-    if (!enabled || !files || !projectLoaded) return;
-    runtime.configure({ installCommand, devCommand });
-    runtime.prepare(files);
-  }, [enabled, files, projectLoaded, runtime, installCommand, devCommand]);
+    if (enabled && files && configured) runtime.prepare(files);
+  }, [enabled, files, configured, runtime]);
 
   return { isolated, ready };
 };
@@ -181,6 +179,7 @@ const TerminalView = ({
               else controls.delete(id);
             }}
             onExit={() => onExit(id)}
+            getEnv={getSharedRuntime(projectId).getEnv}
           />
         </div>
       ))}
@@ -188,7 +187,13 @@ const TerminalView = ({
   );
 };
 
-const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
+const OutputView = ({
+  projectId,
+  source,
+}: {
+  projectId: Id<"projects">;
+  source: TerminalSource;
+}) => {
   const runtime = getSharedRuntime(projectId);
   const { status } = useSyncExternalStore(
     runtime.subscribe,
@@ -197,7 +202,7 @@ const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
   return (
     <div className="relative flex size-full flex-col">
-      <PreviewTerminal source={runtime} />
+      <PreviewTerminal source={source} />
       {status === "idle" && (
         <EmptyState
           icon={SquareTerminalIcon}
@@ -330,7 +335,14 @@ const AgentCommandIndicator = ({
   );
 };
 
-const FixIssueButton = ({ projectId }: { projectId: Id<"projects"> }) => {
+const FixIssueButton = ({
+  projectId,
+  compact,
+}: {
+  projectId: Id<"projects">;
+  /** Only the icon while the panel is narrow, to leave room for branch tabs. */
+  compact: boolean;
+}) => {
   const aiFeatures = useAiFeatures();
   const runtime = getSharedRuntime(projectId);
   const { issue } = useSyncExternalStore(
@@ -340,9 +352,16 @@ const FixIssueButton = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
   if (!issue || !aiFeatures) return null;
   return (
-    <Button variant="outline" size="xs" onClick={() => askAgentToFix(issue)}>
+    <Button
+      variant="outline"
+      size="xs"
+      title="Fix with agent"
+      onClick={() => askAgentToFix(issue)}
+    >
       <WrenchIcon strokeWidth={1.5} />
-      Fix with agent
+      <span className={cn(compact && "@max-3xl/panel:sr-only")}>
+        Fix with agent
+      </span>
     </Button>
   );
 };
@@ -429,12 +448,23 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     [],
   );
 
-  const runtimeClear = () => getSharedRuntime(projectId).clearOutput();
+  const runtime = getSharedRuntime(projectId);
+  const runtimeState = useSyncExternalStore(
+    runtime.subscribe,
+    runtime.getSnapshot,
+    runtime.getSnapshot,
+  );
+  const output = useOutputChoice(
+    runtime,
+    runtimeState,
+    useEditorBranch(projectId),
+  );
+  const outputSource = output.source ?? runtime.output;
 
   return (
     <section
       aria-label="Panel"
-      className="bg-background flex size-full flex-col border-t"
+      className="bg-background @container/panel flex size-full flex-col border-t"
     >
       <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5">
         <div
@@ -479,12 +509,23 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
           {panelTab === "output" && (
             <>
-              <AgentCommandIndicator projectId={projectId} />
-              <FixIssueButton projectId={projectId} />
+              {runtimeState.branchOutputs.length > 0 ? (
+                <OutputTabs
+                  state={runtimeState}
+                  selected={output.selected}
+                  onSelect={output.select}
+                />
+              ) : (
+                <AgentCommandIndicator projectId={projectId} />
+              )}
+              <FixIssueButton
+                projectId={projectId}
+                compact={runtimeState.branchOutputs.length > 0}
+              />
               <IconButton
                 label="Clear output"
                 className="size-6"
-                onClick={runtimeClear}
+                onClick={outputSource.clearOutput}
               >
                 <EraserIcon className="size-3.5 stroke-[1.5]" />
               </IconButton>
@@ -616,7 +657,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           />
         </Lazy>
         <Lazy tab="output" active={panelTab === "output"}>
-          <OutputView projectId={projectId} />
+          <OutputView projectId={projectId} source={outputSource} />
         </Lazy>
         <Lazy tab="console" active={panelTab === "console"}>
           <ConsoleView />

@@ -37,5 +37,6 @@ export const commandCompleted = eventType("command/completed", {
     status: "completed" | "failed";
     exitCode: number;
     output: string;
+    imageId?: Id<"_storage">;
   }>(),
 });

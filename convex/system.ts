@@ -90,7 +90,11 @@ const touchConversation = (
   ctx.db.patch(conversationId, {
     updatedAt: Date.now(),
     // A new status means the reply moved on from any question it asked.
-    ...(status && { status, awaitingAnswer: undefined }),
+    ...(status && {
+      status,
+      awaitingAnswer: undefined,
+      budgetReached: undefined,
+    }),
   });
 
 /* ────────────────────────────── Conversations ────────────────────────────── */
@@ -699,6 +703,9 @@ export const finishMessage = mutation({
     );
     await sealRun(ctx, message._id);
     await touchConversation(ctx, message.conversationId, args.status);
+    if (args.status === "failed" && args.errorCode === "budget") {
+      await ctx.db.patch(message.conversationId, { budgetReached: true });
+    }
     return true;
   },
 });

@@ -46,6 +46,7 @@ import {
   loadMessageImages,
   prependUserText,
   toImageParts,
+  type MessageImage,
 } from "../server/message-images";
 import { summarizeThread } from "../server/summarize-thread";
 import { toModelHistory } from "../server/thread-history";
@@ -54,7 +55,9 @@ import { buildContextBlock } from "../server/context-block";
 import { loadProjectRules, loadUserRules } from "../server/project-rules";
 import {
   formatApprovedPlan,
+  formatEnvNames,
   formatRules,
+  ISSUE_NOTE,
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
   WRAP_UP_NOTE,
@@ -71,17 +74,26 @@ import {
   wantsChange,
 } from "../lib/run-profile";
 import { runModelTurn, toStepError, joinText } from "./model-turn";
-import { WRITE_TOOLS } from "../lib/work-log";
+import { touchesCode, WRITE_TOOLS } from "../lib/work-log";
 import { describeProject } from "./file-tools";
 import {
   ASK_USER_TOOL,
+  CHECK_CODE_TOOL,
+  checkErrors,
   describeAnswers,
+  describeCheck,
   describeCommandResult,
+  describeView,
+  fixErrorsNote,
+  queueCheck,
   queueCommand,
+  queueView,
   reviewCommand,
   RUN_COMMAND_TOOL,
   showQuestions,
   skipCommand,
+  VIEW_PREVIEW_TOOL,
+  type SettledCommand,
 } from "./interactive-tools";
 import type { AgentToolContext } from "./tool-kit";
 import {
@@ -105,9 +117,16 @@ const MAX_REPEATED_CALLS = 3;
  * wait was registered. The total leaves the runner's own timeout room to report.
  */
 const COMMAND_WAIT_SLICE_MS = 30_000;
-const COMMAND_WAIT_SLICES = Math.ceil(
-  (COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS,
+const COMMAND_WAIT_SLICES_MS: number[] = Array.from(
+  {
+    length: Math.ceil((COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS),
+  },
+  () => COMMAND_WAIT_SLICE_MS,
 );
+/** The same for a type check, which the run can do without: 45 seconds. */
+const CHECK_WAIT_SLICES_MS = [5_000, 10_000, 15_000, 15_000];
+/** Times a run is sent back to fix type errors before it may finish. */
+const MAX_FIX_ROUNDS = 2;
 /** A summary that takes longer than this is given up for this reply. */
 const SUMMARY_TIMEOUT_MS = 2 * 60_000;
 /** A small model's last turn needs this many real words to stand as the reply. */
@@ -240,6 +259,27 @@ const writtenFiles = (toolName: string, input: unknown) => {
   return [];
 };
 
+/** The screenshots as a user turn: a tool result can only carry text everywhere. */
+const toScreenshotMessage = async (
+  taken: MessageImage[],
+  inline: boolean,
+): Promise<UserModelMessage> => {
+  const names = taken.map(({ name }) => name).join(", ");
+  try {
+    const { taken: parts = [] } = await toImageParts({ taken }, { inline });
+    return {
+      role: "user",
+      content: [{ type: "text", text: `[${names}]` }, ...parts],
+    };
+  } catch (error) {
+    console.warn("[process-message] couldn't load a screenshot", error);
+    return {
+      role: "user",
+      content: `[${names}: the image couldn't be loaded.]`,
+    };
+  }
+};
+
 export const processMessage = inngest.createFunction(
   {
     id: "process-message",
@@ -337,7 +377,7 @@ export const processMessage = inngest.createFunction(
                 latestUser?.context?.snippets.length,
               ),
             });
-      const [, attached, rules, userRules, images, overview] =
+      const [, attached, rules, userRules, images, overview, env] =
         await Promise.all([
           convex.mutation(api.system.updateMessage, {
             internalKey,
@@ -364,6 +404,10 @@ export const processMessage = inngest.createFunction(
                 mode,
                 branchId,
               }),
+          convex.query(api.projectEnv.getForServer, {
+            internalKey,
+            projectId,
+          }),
         ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
@@ -371,6 +415,7 @@ export const processMessage = inngest.createFunction(
       return {
         mode,
         branchId,
+        fromIssue: Boolean(found.conversation.issue),
         supportsTools,
         modelRef: resolved.modelRef,
         history,
@@ -384,6 +429,7 @@ export const processMessage = inngest.createFunction(
         latestText,
         rules,
         userRules,
+        envNames: env?.names ?? [],
         images,
       };
     });
@@ -502,6 +548,36 @@ export const processMessage = inngest.createFunction(
         : ("denied" as const);
     };
 
+    /** A queued command's end, or its state once the slices ran out. */
+    const waitForBrowser = async (
+      stepId: string,
+      commandId: Id<"commands">,
+      slices: number[],
+    ): Promise<SettledCommand> => {
+      for (const [slice, timeout] of slices.entries()) {
+        const completed = await step.waitForEvent(`${stepId}-wait-${slice}`, {
+          event: commandCompleted,
+          timeout,
+          if: `async.data.commandId == ${JSON.stringify(commandId)}`,
+        });
+        if (completed) return completed.data;
+
+        const current = await step.run(`${stepId}-check-${slice}`, () =>
+          convex.query(api.commands.getForServer, { internalKey, commandId }),
+        );
+        if (
+          current &&
+          current.status !== "queued" &&
+          current.status !== "running"
+        ) {
+          return current;
+        }
+      }
+      return step.run(`${stepId}-expire`, () =>
+        convex.mutation(api.commands.expire, { internalKey, commandId }),
+      );
+    };
+
     /**
      * runCommand executes in the user's browser, so it can't run inside a
      * step: queue it in one step, wait for the browser's completion event at
@@ -525,31 +601,55 @@ export const processMessage = inngest.createFunction(
       );
       if ("output" in queued) return queued.output;
       const { commandId, command } = queued;
-
-      for (let slice = 0; slice < COMMAND_WAIT_SLICES; slice++) {
-        const completed = await step.waitForEvent(`${stepId}-wait-${slice}`, {
-          event: commandCompleted,
-          timeout: COMMAND_WAIT_SLICE_MS,
-          if: `async.data.commandId == ${JSON.stringify(commandId)}`,
-        });
-        if (completed) return describeCommandResult(command, completed.data);
-
-        const current = await step.run(`${stepId}-check-${slice}`, () =>
-          convex.query(api.commands.getForServer, { internalKey, commandId }),
-        );
-        if (
-          current &&
-          current.status !== "queued" &&
-          current.status !== "running"
-        ) {
-          return describeCommandResult(command, current);
-        }
-      }
-
-      const expired = await step.run(`${stepId}-expire`, () =>
-        convex.mutation(api.commands.expire, { internalKey, commandId }),
+      return describeCommandResult(
+        command,
+        await waitForBrowser(stepId, commandId, COMMAND_WAIT_SLICES_MS),
       );
-      return describeCommandResult(command, expired);
+    };
+
+    /** Screenshots taken this turn, shown to the model after its tool results. */
+    let screenshots: MessageImage[] = [];
+    /** viewPreview: the browser opens the page, then reports like a command. */
+    const viewPreview = async (stepId: string, input: unknown) => {
+      const queued = await step.run(`${stepId}-queue`, () =>
+        queueView(input, toolContext, userId),
+      );
+      if ("output" in queued) return queued.output;
+      const { commandId, label } = queued;
+      const result = await waitForBrowser(
+        stepId,
+        commandId,
+        COMMAND_WAIT_SLICES_MS,
+      );
+      const { imageId } = result;
+      const url =
+        imageId && supportsVision(context.modelRef)
+          ? await step.run(`${stepId}-image`, async () => {
+              const [found] = await convex.query(api.system.getAttachmentUrls, {
+                internalKey,
+                storageIds: [imageId],
+              });
+              return found ?? null;
+            })
+          : null;
+      if (url) {
+        screenshots.push({
+          url,
+          mimeType: "image/jpeg",
+          name: `Screenshot of ${label}`,
+        });
+      }
+      return describeView(label, result, { withImage: url !== null });
+    };
+
+    /** The new type errors in what the run changed; null when it can't tell. */
+    const checkCode = async (stepId: string) => {
+      const commandId = await step.run(`${stepId}-queue`, () =>
+        queueCheck(toolContext),
+      );
+      return commandId
+        ? waitForBrowser(stepId, commandId, CHECK_WAIT_SLICES_MS)
+        : null;
     };
 
     /** askUser: show the questions, wait for the answer event, report. */
@@ -633,6 +733,9 @@ export const processMessage = inngest.createFunction(
       }
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
     };
+    /** Code changed since the last type check. */
+    let uncheckedCode = false;
+    let fixRounds = 0;
     /** Routes one tool call to the MCP, command, question or built-in path. */
     const runToolCall = (
       stepId: string,
@@ -643,6 +746,15 @@ export const processMessage = inngest.createFunction(
       if (call.toolName === RUN_COMMAND_TOOL && mode === "agent") {
         return runCommand(stepId, call.input);
       }
+      if (call.toolName === VIEW_PREVIEW_TOOL && mode === "agent") {
+        return viewPreview(stepId, call.input);
+      }
+      if (call.toolName === CHECK_CODE_TOOL && mode === "agent") {
+        return checkCode(stepId).then((result) => {
+          uncheckedCode = false;
+          return describeCheck(result);
+        });
+      }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
       return step.run(stepId, () => executeToolCall(call, toolContext));
     };
@@ -650,6 +762,8 @@ export const processMessage = inngest.createFunction(
       getSystemPrompt(mode, { small: context.small }) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
+      (context.fromIssue ? ISSUE_NOTE : "") +
+      (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
       formatRules(projectRules, context.userRules, {
         reference: context.small || chatOnly,
       }) +
@@ -663,6 +777,8 @@ export const processMessage = inngest.createFunction(
       ? smallModelNotice(modelName(context.modelRef))
       : `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`;
     const textParts: string[] = [];
+    /** A reply held back for type errors, for when no later one comes. */
+    let unfinishedReply = "";
     /** Files the run changed, for a small model's fallback summary. */
     const written: { verb: "Edited" | "Created"; path: string }[] = [];
     /**
@@ -732,7 +848,25 @@ export const processMessage = inngest.createFunction(
         tokens.inputTokens += result.usage.inputTokens;
         tokens.outputTokens += result.usage.outputTokens;
         messages.push(...(result.responseMessages as ModelMessage[]));
-        if (!result.madeToolCalls || wrapUp) break;
+        if (!result.madeToolCalls || wrapUp) {
+          // Done, as far as the model knows: it gets the type errors its
+          // changes brought in and goes on, while there is room to.
+          if (
+            context.small ||
+            !uncheckedCode ||
+            fixRounds >= MAX_FIX_ROUNDS ||
+            turn >= maxSteps - 2
+          ) {
+            break;
+          }
+          fixRounds += 1;
+          uncheckedCode = false;
+          const errors = checkErrors(await checkCode(`self-check-${turn}`));
+          if (!errors) break;
+          unfinishedReply = textParts.pop() ?? "";
+          messages.push({ role: "user", content: fixErrorsNote(errors) });
+          continue;
+        }
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
         let broken = result.brokenCalls;
@@ -745,6 +879,7 @@ export const processMessage = inngest.createFunction(
             !output.startsWith("Error")
           ) {
             wroteFiles = true;
+            uncheckedCode ||= touchesCode(call.toolName, call.input);
             written.push(...writtenFiles(call.toolName, call.input));
             // A small model stops after its change instead of wandering on.
             if (context.small) wrapUp = true;
@@ -762,6 +897,13 @@ export const processMessage = inngest.createFunction(
           });
         }
         if (toolMessage.content.length > 0) messages.push(toolMessage);
+        if (screenshots.length > 0) {
+          const taken = screenshots;
+          screenshots = [];
+          messages.push(
+            await toScreenshotMessage(taken, isLocalModelRef(context.modelRef)),
+          );
+        }
 
         // Every call this turn was unreadable: after a few such turns in a
         // row the model is stuck, so stop with an error the user can act on.
@@ -806,6 +948,7 @@ export const processMessage = inngest.createFunction(
         status: "completed",
         content:
           replyText() ||
+          unfinishedReply ||
           (changeRequested && !wroteFiles
             ? "I couldn't make that change."
             : "Done."),

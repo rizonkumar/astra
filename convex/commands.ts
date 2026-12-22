@@ -10,18 +10,29 @@
  */
 import { ConvexError, v } from "convex/values";
 
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requireActiveRun } from "./lib/checkpoints";
 import {
+  MAX_CHECKS_PER_RUN,
   MAX_COMMANDS_PER_RUN,
+  MAX_VIEWS_PER_RUN,
   RUNNER_STALE_MS,
   tailOutput,
 } from "./lib/commands";
 import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
 import { resolveWriteBranch } from "./lib/threadBranch";
+import { getUpload } from "./lib/uploads";
+import { commandKind, previewView } from "./schema";
 
 const internalKey = v.string();
+
+const budgetOf = (kind: Doc<"commands">["kind"]) =>
+  kind === "check"
+    ? MAX_CHECKS_PER_RUN
+    : kind === "view"
+      ? MAX_VIEWS_PER_RUN
+      : MAX_COMMANDS_PER_RUN;
 
 const getOwnedCommand = async (ctx: QueryCtx, commandId: Id<"commands">) => {
   const command = await ctx.db.get(commandId);
@@ -49,6 +60,8 @@ export const enqueue = mutation({
     messageId: v.id("messages"),
     runId: v.string(),
     command: v.string(),
+    kind: v.optional(commandKind),
+    view: v.optional(previewView),
     /** The thread's branch; checked against the run like its file writes. */
     branchId: v.optional(v.id("branches")),
   },
@@ -66,10 +79,10 @@ export const enqueue = mutation({
       .query("commands")
       .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
       .collect();
-    if (
-      previous.filter((c) => c.runId === args.runId).length >=
-      MAX_COMMANDS_PER_RUN
-    ) {
+    const used = previous.filter(
+      (c) => c.runId === args.runId && c.kind === args.kind,
+    ).length;
+    if (used >= budgetOf(args.kind)) {
       return { status: "limit" as const };
     }
 
@@ -78,6 +91,8 @@ export const enqueue = mutation({
       messageId: args.messageId,
       runId: args.runId,
       command: args.command,
+      kind: args.kind,
+      view: args.view,
       branchId: args.branchId,
       status: "queued",
       updatedAt: Date.now(),
@@ -122,6 +137,7 @@ export const complete = mutation({
     commandId: v.id("commands"),
     exitCode: v.number(),
     output: v.string(),
+    imageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -136,13 +152,25 @@ export const complete = mutation({
     const status: "completed" | "failed" =
       args.exitCode === 0 ? "completed" : "failed";
     const output = tailOutput(args.output);
+    // Only an image this owner just uploaded to this project.
+    const upload = args.imageId && (await getUpload(ctx, args.imageId));
+    const imageId =
+      command.kind === "view" &&
+      upload &&
+      upload.ownerId === args.ownerId &&
+      upload.projectId === command.projectId &&
+      !upload.consumed
+        ? upload.storageId
+        : undefined;
+    if (upload && imageId) await ctx.db.patch(upload._id, { consumed: true });
     await ctx.db.patch(args.commandId, {
       status,
       exitCode: args.exitCode,
       output,
+      imageId,
       updatedAt: Date.now(),
     });
-    return { result: "settled" as const, status, output };
+    return { result: "settled" as const, status, output, imageId };
   },
 });
 
@@ -182,18 +210,21 @@ export const listQueued = query({
 /**
  * Claims a queued command for this tab. Returns false if another tab got it
  * first or its agent run stopped (the command is then marked failed). A tab
- * must say it knows branches to get a branch's command: one still running an
- * older version of Flint would run it against main's files.
+ * must say it knows branches to get a branch's command, and which other kinds
+ * it knows: one still running an older version of Flint would run a branch's
+ * command against main's files, or a check as a shell command.
  */
 export const claim = mutation({
   args: {
     commandId: v.id("commands"),
     knowsBranches: v.optional(v.boolean()),
+    kinds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     const command = await getOwnedCommand(ctx, args.commandId);
     if (command.status !== "queued") return false;
     if (command.branchId && !args.knowsBranches) return false;
+    if (command.kind && !args.kinds?.includes(command.kind)) return false;
 
     const message = await ctx.db.get(command.messageId);
     if (message?.status !== "processing" || message.runId !== command.runId) {
@@ -237,6 +268,15 @@ export const get = query({
   },
 });
 
+/** A signed URL of the screenshot a view took; null when it has none. */
+export const imageUrl = query({
+  args: { commandId: v.id("commands") },
+  handler: async (ctx, args) => {
+    const command = await getOwnedCommand(ctx, args.commandId);
+    return command.imageId ? ctx.storage.getUrl(command.imageId) : null;
+  },
+});
+
 /** "18 passed", "2 failed" style counts from a test runner's output tail. */
 const parseTestCounts = (output: string) => {
   const last = (pattern: RegExp) => {
@@ -263,10 +303,13 @@ export const summaryByMessage = query({
     const project = message && (await ctx.db.get(message.projectId));
     if (!identity || project?.ownerId !== identity.subject) return null;
 
-    const commands = await ctx.db
+    const rows = await ctx.db
       .query("commands")
       .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
-      .take(MAX_COMMANDS_PER_RUN * 2);
+      .take(
+        (MAX_COMMANDS_PER_RUN + MAX_CHECKS_PER_RUN + MAX_VIEWS_PER_RUN) * 2,
+      );
+    const commands = rows.filter((row) => !row.kind);
     let tests: { passed: number; failed: number } | null = null;
     for (const command of commands) {
       if (!/\btest\b|vitest|jest|mocha/.test(command.command)) continue;

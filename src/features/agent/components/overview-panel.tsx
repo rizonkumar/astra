@@ -10,6 +10,7 @@ import {
   SquareTerminalIcon,
   XIcon,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useId, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -34,10 +35,14 @@ import { ChangesPanel } from "./changes-panel";
 import { FileViewer, FolderEntries } from "./overview/files-view";
 import { SummaryView } from "./overview/summary-view";
 import {
-  PreviewView,
   TerminalView,
   useRuntimeState,
 } from "./overview/terminal-preview-views";
+
+// Loads the container's code, which the other tabs don't need.
+const PreviewView = dynamic(() =>
+  import("./overview/preview-view").then(({ PreviewView }) => PreviewView),
+);
 
 const TABS: { id: OverviewView; label: string; icon: ReactNode }[] = [
   { id: "summary", label: "Summary", icon: <ListIcon /> },
@@ -117,11 +122,15 @@ interface OverviewPanelProps {
   project: Doc<"projects">;
   threadId: Id<"conversations"> | null;
   threadTitle: string | undefined;
+  /** The GitHub issue the thread was started from. */
+  issue: Doc<"conversations">["issue"];
   thread: ThreadMessages;
   runs: ReviewRun[] | undefined;
   runId: Id<"messages"> | null;
   onRunChange: (runId: Id<"messages">) => void;
   runtime: PreviewRuntime | null;
+  /** Boots the container for a preview when no command did yet. */
+  onLoadRuntime: () => void;
   onClose: () => void;
   /** "sheet": the phone bottom sheet, with a title row above the tabs. */
   variant?: "panel" | "sheet";
@@ -136,11 +145,13 @@ export const OverviewPanel = ({
   project,
   threadId,
   threadTitle,
+  issue,
   thread,
   runs,
   runId,
   onRunChange,
   runtime,
+  onLoadRuntime,
   onClose,
   variant = "panel",
 }: OverviewPanelProps) => {
@@ -285,6 +296,7 @@ export const OverviewPanel = ({
             project={project}
             threadId={threadId}
             title={threadTitle}
+            issue={issue}
             hideTitle={sheet}
             thread={thread}
             runs={runs}
@@ -321,9 +333,22 @@ export const OverviewPanel = ({
               />
             </div>
           ))}
-        {view === "terminal" && <TerminalView runtime={runtime} />}
+        {view === "terminal" && (
+          <TerminalView
+            // A thread's own pick, so another one starts at its own branch.
+            key={threadId}
+            runtime={runtime}
+            branchId={branch?._id ?? null}
+          />
+        )}
         {view === "preview" && (
-          <PreviewView runtime={runtime} projectId={project._id} />
+          <PreviewView
+            key={branch?._id}
+            projectId={project._id}
+            branch={branch?.status === "open" ? branch : null}
+            loaded={runtime !== null}
+            onLoad={onLoadRuntime}
+          />
         )}
       </div>
     </section>

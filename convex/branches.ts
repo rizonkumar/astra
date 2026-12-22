@@ -179,9 +179,17 @@ export const layer = query({
   args: {
     branchId: v.id("branches"),
     paginationOpts: paginationOptsValidator,
+    /** Watched by a preview: a branch that closes is empty instead of an error. */
+    live: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const branch = await requireOwnedBranch(ctx, args.branchId);
+    const branch = args.live
+      ? await getOwnedBranch(ctx, args.branchId)
+      : await requireOwnedBranch(ctx, args.branchId);
+    if (args.live && branch?.status !== "open") {
+      return { page: [], isDone: true, continueCursor: "" };
+    }
+    if (!branch) throw new ConvexError("Branch not found");
     if (branch.status !== "open") {
       throw new ConvexError(`This branch was ${branch.status}.`);
     }
@@ -588,6 +596,7 @@ export const getForPush = query({
     return {
       branch: summary(branch),
       title: conversation?.title ?? branch.name,
+      issue: conversation?.issue ?? null,
       ownerId: project.ownerId,
       git: project.git ?? null,
       files: rows

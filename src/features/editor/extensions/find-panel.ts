@@ -22,7 +22,7 @@ import {
 } from "@codemirror/view";
 
 import { h, isApplePlatform, keyLabel, svgIcon } from "./dom";
-import { findTheme } from "./find-panel-theme";
+import { CONTENT_PADDING, FIND_SPACE, findTheme } from "./find-panel-theme";
 
 /** Matches counted for "3 of 12"; past this the count reads "10000+". */
 const MAX_COUNTED = 10_000;
@@ -188,12 +188,26 @@ class FindPanel implements Panel {
   }
 
   mount() {
+    this.shiftCode(1);
     this.searchField.select();
   }
 
   destroy() {
     cancelAnimationFrame(this.frame);
     panels.delete(this.view);
+    this.shiftCode(-1);
+  }
+
+  /**
+   * The open widget adds space above line 1 (see the theme), so it never
+   * covers the file's first lines. Scrolled files stay where they were.
+   */
+  private shiftCode(direction: 1 | -1) {
+    const { scrollDOM } = this.view;
+    if (scrollDOM.scrollTop > 0) {
+      scrollDOM.scrollTop += direction * (FIND_SPACE - CONTENT_PADDING);
+    }
+    this.view.requestMeasure();
   }
 
   update(update: ViewUpdate) {
@@ -425,5 +439,9 @@ export const findWidget: Extension = [
   keymap.of([
     { key: "Mod-Alt-f", run: openReplacePanel, scope: "editor search-panel" },
   ]),
+  // Matches scroll to below the widget, not under it.
+  EditorView.scrollMargins.of((view) =>
+    panels.has(view) ? { top: FIND_SPACE } : null,
+  ),
   findTheme,
 ];

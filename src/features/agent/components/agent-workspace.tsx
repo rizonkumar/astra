@@ -50,7 +50,7 @@ export const AgentWorkspace = ({
   const setMobileOverviewOpen = useAgentUiStore((s) => s.setMobileOverviewOpen);
   const newThreadOnBranch = useAgentUiStore((s) => s.newThreadOnBranch);
   const setNewThreadOnBranch = useAgentUiStore((s) => s.setNewThreadOnBranch);
-  const runtime = useCommandRunner(projectId);
+  const { runtime, load: loadRuntime } = useCommandRunner(projectId);
   const [reviewRun, setReviewRun] = useState<{
     thread: Id<"conversations"> | null;
     run: Id<"messages"> | null;
@@ -99,11 +99,13 @@ export const AgentWorkspace = ({
         project={project}
         threadId={threadId}
         threadTitle={conversation?.title}
+        issue={conversation?.issue}
         thread={thread}
         runs={runs}
         runId={selectedRun}
         onRunChange={(run) => setReviewRun({ thread: threadId, run })}
         runtime={runtime}
+        onLoadRuntime={loadRuntime}
         onClose={() => setPanelOpen(false)}
       />
     );
@@ -170,6 +172,7 @@ export const AgentWorkspace = ({
                 onSend={(prompt) =>
                   void actions.send({ text: prompt, mode: "ask" })
                 }
+                onIssue={(issue) => void actions.startFromIssue(issue)}
                 onBranch={newThreadOnBranch}
                 onBranchChange={setNewThreadOnBranch}
               />

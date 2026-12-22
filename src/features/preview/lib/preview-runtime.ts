@@ -5,6 +5,7 @@ import {
   type WebContainerProcess,
 } from "@webcontainer/api";
 
+import { redactEnv, type EnvVars } from "@/features/env/lib/env-vars";
 import { parseCommand } from "@/lib/shell-command";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -16,6 +17,7 @@ import {
 import {
   BranchRunner,
   type BranchRef,
+  type BranchServerState,
   type ExecOptions,
 } from "./branch-runner";
 import type { BranchLayerRow } from "./branch-workspace";
@@ -25,6 +27,7 @@ import {
   snapshotFiles,
   type MountedEntry,
 } from "./file-tree";
+import { OutputLog } from "./output-log";
 import { previewScript } from "./preview-script";
 import { toPlainText } from "./terminal-text";
 import { getWebContainer, teardownWebContainer } from "./webcontainer";
@@ -32,8 +35,10 @@ import { getWebContainer, teardownWebContainer } from "./webcontainer";
 export const DEFAULT_INSTALL_COMMAND = "npm install";
 export const DEFAULT_DEV_COMMAND = "npm run dev";
 
-/** Keep the replay buffer bounded; long dev sessions can print a lot. */
-const MAX_OUTPUT_LENGTH = 200_000;
+/** Branches whose output is kept; the one that ran longest ago goes first. */
+const MAX_BRANCH_OUTPUTS = 8;
+/** How long a branch's dev server outlives the last preview showing it. */
+const BRANCH_SERVER_GRACE_MS = 60_000;
 /** Raw output kept per agent command, before escape codes are stripped. */
 const MAX_COMMAND_RAW_LENGTH = MAX_COMMAND_OUTPUT_CHARS * 4;
 /** Terminal output attached to a failure for "Fix with agent". */
@@ -68,7 +73,25 @@ export interface PreviewState {
   canRunCommands: boolean;
   /** The agent command running right now, if any; the latest of several. */
   agentCommand: string | null;
+  /** Thread branches that printed something, oldest first. */
+  branchOutputs: BranchOutput[];
+  /** Dev servers of thread branches, by branch id. */
+  branchServers: Record<string, BranchServer>;
   issue: PreviewIssue | null;
+}
+
+export interface BranchServer extends BranchServerState {
+  issue: PreviewIssue | null;
+}
+
+/** A thread branch with output of its own, next to main's. */
+export interface BranchOutput {
+  id: string;
+  /** "flint/…". */
+  name: string;
+  log: OutputLog;
+  /** The command it runs right now, if any. */
+  command: string | null;
 }
 
 export interface CommandResult {
@@ -82,16 +105,6 @@ export interface PreviewSettings {
   devCommand?: string;
 }
 
-export interface TerminalSink {
-  write: (data: string) => void;
-  clear: () => void;
-}
-
-export interface TerminalSource {
-  attachTerminal: (sink: TerminalSink) => () => void;
-  clearOutput: () => void;
-}
-
 const NOT_RUNNING: CommandResult = {
   exitCode: EXIT_NOT_RUNNABLE,
   output: "The browser container is not running.",
@@ -103,8 +116,20 @@ const INITIAL_STATE: PreviewState = {
   error: null,
   canRunCommands: false,
   agentCommand: null,
+  branchOutputs: [],
+  branchServers: {},
   issue: null,
 };
+
+/** Flint's own variables win, but its Node options join the project's. */
+const mergeEnv = (project: EnvVars, own: EnvVars = {}): EnvVars => ({
+  ...project,
+  ...own,
+  ...(project.NODE_OPTIONS &&
+    own.NODE_OPTIONS && {
+      NODE_OPTIONS: `${own.NODE_OPTIONS} ${project.NODE_OPTIONS}`,
+    }),
+});
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -114,11 +139,11 @@ const errorMessage = (error: unknown) =>
  * process output to attached terminals and keeps the container's files in
  * sync with Convex. Exposes a `useSyncExternalStore`-compatible store.
  */
-export class PreviewRuntime implements TerminalSource {
+export class PreviewRuntime {
   private state = INITIAL_STATE;
   private readonly listeners = new Set<() => void>();
-  private readonly sinks = new Set<TerminalSink>();
-  private output = "";
+  /** What main's install, dev server and commands print. */
+  readonly output = new OutputLog();
   /** Incremented on every reset; async work from older runs is discarded. */
   private run = 0;
   private container: WebContainer | null = null;
@@ -128,6 +153,8 @@ export class PreviewRuntime implements TerminalSource {
   private syncQueue: Promise<void> = Promise.resolve();
   private files: Doc<"files">[] = [];
   private settings: PreviewSettings = {};
+  /** The project's environment variables, for every process it starts. */
+  private env: EnvVars = {};
   /** Agent commands run one at a time, in order. */
   private commandQueue: Promise<unknown> = Promise.resolve();
   /** Labels of the agent commands running now: main's and the branches'. */
@@ -139,6 +166,8 @@ export class PreviewRuntime implements TerminalSource {
   private lastCommand: string | null = null;
   /** Whether a boot goes on to the dev server (the Preview pane is open). */
   private wantsDevServer = false;
+  /** Who shows each branch's preview now, by branch id. */
+  private readonly branchHolders = new Map<string, number>();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -153,18 +182,26 @@ export class PreviewRuntime implements TerminalSource {
     this.settings = settings;
   };
 
-  attachTerminal = (sink: TerminalSink) => {
-    if (this.output) sink.write(this.output);
-    this.sinks.add(sink);
-    return () => {
-      this.sinks.delete(sink);
-    };
+  /** Variables for processes started from now on. */
+  setEnv = (env: EnvVars) => {
+    this.env = env;
   };
 
-  clearOutput = () => {
-    this.output = "";
-    this.sinks.forEach((sink) => sink.clear());
+  getEnv = () => this.env;
+
+  /** Changed variables: a dev server only reads them when it starts, so it restarts. */
+  applyEnv = (env: EnvVars) => {
+    this.setEnv(env);
+    const branches = Object.keys(this.state.branchServers).length > 0;
+    if (this.state.status === "idle" || !(this.wantsDevServer || branches)) {
+      return false;
+    }
+    this.reload();
+    return true;
   };
+
+  /** `text` without the values of the project's secret variables. */
+  redact = (text: string) => redactEnv(text, this.env);
 
   /**
    * For the Preview pane: boots on first call (through to the dev server);
@@ -221,8 +258,18 @@ export class PreviewRuntime implements TerminalSource {
     if (settings) this.configure(settings);
     this.reset();
     this.wantsDevServer = true;
-    this.clearOutput();
+    this.output.clearOutput();
     void this.boot(this.run);
+  };
+
+  /**
+   * Restarts everything that ran. Main's dev server only if it was wanted;
+   * branches' are started again by the previews showing them.
+   */
+  reload = (settings?: PreviewSettings) => {
+    const { wantsDevServer } = this;
+    this.restart(settings);
+    this.wantsDevServer = wantsDevServer;
   };
 
   dismissIssue = () => this.setState({ issue: null });
@@ -270,6 +317,53 @@ export class PreviewRuntime implements TerminalSource {
     }
   };
 
+  /**
+   * Runs a branch's dev server next to main's, or gives a running one the
+   * branch's latest files. Waits for the container, which the caller boots.
+   */
+  serveBranch = async (branch: BranchRef, layer: BranchLayerRow[]) => {
+    await this.whenRunnable();
+    try {
+      await this.branches?.serve(branch, layer);
+    } catch (error) {
+      this.branchLog(branch).write(
+        `\n[flint] File sync failed: ${errorMessage(error)}\n`,
+      );
+    }
+  };
+
+  restartBranch = async (branch: BranchRef, layer: BranchLayerRow[]) => {
+    this.branches?.stopServer(branch.id);
+    await this.serveBranch(branch, layer);
+  };
+
+  dismissBranchIssue = (id: string) => {
+    const server = this.state.branchServers[id];
+    if (server) this.setBranchServer(id, { ...server, issue: null });
+  };
+
+  /**
+   * Keeps a branch's dev server running until the returned release is
+   * called, and a little longer: switching away and back shouldn't restart it.
+   */
+  retainBranch = (id: string) => {
+    this.branchHolders.set(id, (this.branchHolders.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const left = (this.branchHolders.get(id) ?? 1) - 1;
+      if (left > 0) {
+        this.branchHolders.set(id, left);
+        return;
+      }
+      this.branchHolders.delete(id);
+      setTimeout(() => {
+        if (!this.branchHolders.has(id)) this.branches?.stopServer(id);
+      }, BRANCH_SERVER_GRACE_MS);
+    };
+  };
+
   /** Kills processes, tears the container down and returns to `idle`. */
   reset = () => {
     this.run++;
@@ -301,12 +395,17 @@ export class PreviewRuntime implements TerminalSource {
     if (!container) return;
     this.syncQueue = this.syncQueue
       .then(() => this.applyDiff(container, files))
+      .then(() => this.branches?.refreshAll())
+      .then(() => undefined)
       .catch((error) =>
         this.writeOutput(
           `\n[flint] File sync failed: ${errorMessage(error)}\n`,
         ),
       );
   };
+
+  /** Resolves once the files given so far are in the container. */
+  whenSynced = () => this.syncQueue;
 
   private setState(patch: Partial<PreviewState>) {
     this.state = { ...this.state, ...patch };
@@ -321,14 +420,66 @@ export class PreviewRuntime implements TerminalSource {
       previewUrl: null,
       issue: {
         title: this.lastCommand ? `$ ${this.lastCommand}` : "Preview error",
-        output: toPlainText(this.output).slice(-MAX_ISSUE_OUTPUT),
+        output: this.redact(toPlainText(this.output.text)).slice(
+          -MAX_ISSUE_OUTPUT,
+        ),
       },
     });
   }
 
   private writeOutput(data: string) {
-    this.output = (this.output + data).slice(-MAX_OUTPUT_LENGTH);
-    this.sinks.forEach((sink) => sink.write(data));
+    this.output.write(data);
+  }
+
+  /** The branch's output log, made on its first command. */
+  private branchLog({ id, name }: BranchRef) {
+    const { branchOutputs } = this.state;
+    const known = branchOutputs.find((output) => output.id === id);
+    if (known) return known.log;
+    const log = new OutputLog();
+    const idle = branchOutputs.findIndex((output) => !output.command);
+    this.setState({
+      branchOutputs: [
+        ...(branchOutputs.length >= MAX_BRANCH_OUTPUTS && idle !== -1
+          ? branchOutputs.toSpliced(idle, 1)
+          : branchOutputs),
+        { id, name, log, command: null },
+      ],
+    });
+    return log;
+  }
+
+  private setBranchServer(id: string, server: BranchServer | null) {
+    const branchServers = { ...this.state.branchServers };
+    if (server) branchServers[id] = server;
+    else delete branchServers[id];
+    this.setState({ branchServers });
+  }
+
+  private onBranchServer(
+    { id, name }: BranchRef,
+    server: BranchServerState | null,
+  ) {
+    if (!server) return this.setBranchServer(id, null);
+    const log = this.branchLog({ id, name });
+    let issue = this.state.branchServers[id]?.issue ?? null;
+    if (server.status === "error") {
+      log.write(`\n[flint] ${server.error}\n`);
+      issue = {
+        title: `Preview of ${name}`,
+        output: this.redact(toPlainText(log.text)).slice(-MAX_ISSUE_OUTPUT),
+      };
+    } else if (server.status === "installing") issue = null;
+    this.setBranchServer(id, { ...server, issue });
+  }
+
+  private setBranchCommand(run: number, id: string, command: string | null) {
+    if (run !== this.run) return;
+    this.setState({
+      branchOutputs: this.state.branchOutputs.map((output) =>
+        output.id === id ? { ...output, command } : output,
+      ),
+    });
   }
 
   private async boot(run: number) {
@@ -349,7 +500,7 @@ export class PreviewRuntime implements TerminalSource {
             this.openPorts.add(port);
           } else {
             this.openPorts.delete(port);
-            this.branches?.releasePort(port);
+            this.branches?.releasePort(port, url);
           }
           if (type === "close" && url === this.state.previewUrl) {
             this.setState({ status: "starting", previewUrl: null });
@@ -365,14 +516,17 @@ export class PreviewRuntime implements TerminalSource {
           ) {
             return;
           }
-          this.setState({
-            issue: {
-              title: "Preview error",
-              output: [message.message, message.stack]
-                .filter(Boolean)
-                .join("\n"),
-            },
-          });
+          const issue = {
+            title: "Preview error",
+            output: this.redact(
+              [message.message, message.stack].filter(Boolean).join("\n"),
+            ),
+          };
+          const branch = Object.entries(this.state.branchServers).find(
+            ([, server]) => server.previewUrl?.includes(`--${message.port}--`),
+          );
+          if (branch) this.setBranchServer(branch[0], { ...branch[1], issue });
+          else this.setState({ issue });
         }),
       );
 
@@ -394,7 +548,16 @@ export class PreviewRuntime implements TerminalSource {
         mainFiles: () => snapshotFiles(this.files).values(),
         installCommand: () =>
           this.settings.installCommand || DEFAULT_INSTALL_COMMAND,
+        devCommand: () => this.settings.devCommand || DEFAULT_DEV_COMMAND,
         exec: (script, options) => this.exec(run, container, script, options),
+        spawnServer: async (script, { label, branch, env }) => {
+          const log = this.branchLog(branch);
+          log.write(`\n$ ${label}\n`);
+          return this.spawnTo(run, container, log, "jsh", ["-c", script], env);
+        },
+        onServer: (branch, server) => {
+          if (isCurrent()) this.onBranchServer(branch, server);
+        },
       });
       this.sync(this.files);
 
@@ -422,7 +585,7 @@ export class PreviewRuntime implements TerminalSource {
    */
   private async showServer(run: number, port: number, url: string) {
     this.openPorts.add(port);
-    if (await this.branches?.ownsPort(port)) return;
+    if (await this.branches?.takePort(port, url)) return;
     if (
       run === this.run &&
       !this.state.previewUrl &&
@@ -476,7 +639,21 @@ export class PreviewRuntime implements TerminalSource {
   ) {
     this.lastCommand = [command, ...args].join(" ");
     this.writeOutput(`\n$ ${this.lastCommand}\n`);
-    const process = await container.spawn(command, args);
+    return this.spawnTo(run, container, this.output, command, args);
+  }
+
+  /** Starts a process that prints to `log` for as long as it runs. */
+  private async spawnTo(
+    run: number,
+    container: WebContainer,
+    log: OutputLog,
+    command: string,
+    args: string[],
+    env?: Record<string, string>,
+  ) {
+    const process = await container.spawn(command, args, {
+      env: mergeEnv(this.env, env),
+    });
     // A reset while spawning was in flight already killed everything it knew
     // about; this process is new, so stop it here.
     if (run !== this.run) {
@@ -488,7 +665,7 @@ export class PreviewRuntime implements TerminalSource {
       .pipeTo(
         new WritableStream({
           write: (chunk) => {
-            if (run === this.run) this.writeOutput(chunk);
+            if (run === this.run) log.write(chunk);
           },
         }),
       )
@@ -535,30 +712,32 @@ export class PreviewRuntime implements TerminalSource {
   }
 
   /**
-   * Runs `script` in a shell until it exits or times out. The terminal shows
-   * it live when nothing else runs; next to another command its output
-   * follows in one piece at the end, so the two don't mix.
+   * Runs `script` in a shell until it exits or times out, live in main's
+   * output or its branch's.
    */
   private async exec(
     run: number,
     container: WebContainer,
     script: string,
-    { label, env, timeoutMs, onOutput }: ExecOptions,
+    { label, branch, env, timeoutMs, onOutput }: ExecOptions,
   ): Promise<CommandResult> {
     let raw = "";
     let timedOut = false;
-    const plain = () => tailOutput(toPlainText(raw));
-    const live = this.activeCommands.length === 0;
+    const plain = () => tailOutput(this.redact(toPlainText(raw)));
+    const log = branch ? this.branchLog(branch) : this.output;
     const echo = (data: string) => {
-      if (run === this.run) this.writeOutput(data);
+      if (run === this.run) log.write(data);
     };
-    const heading = `\n\u001b[2m[agent]\u001b[22m $ ${label}\n`;
+    const active = branch ? `${label} (${branch.name})` : label;
 
-    this.setActive(run, [...this.activeCommands, label]);
+    this.setActive(run, [...this.activeCommands, active]);
+    if (branch) this.setBranchCommand(run, branch.id, label);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (live) echo(heading);
-      const process = await container.spawn("jsh", ["-c", script], { env });
+      echo(`\n\u001b[2m[agent]\u001b[22m $ ${label}\n`);
+      const process = await container.spawn("jsh", ["-c", script], {
+        env: mergeEnv(this.env, env),
+      });
       if (run !== this.run) {
         this.killQuietly(process);
         return {
@@ -577,7 +756,7 @@ export class PreviewRuntime implements TerminalSource {
           new WritableStream({
             write: (chunk) => {
               if (run !== this.run) return;
-              if (live) this.writeOutput(chunk);
+              log.write(chunk);
               raw = (raw + chunk).slice(-MAX_COMMAND_RAW_LENGTH);
               onOutput?.(plain());
             },
@@ -586,7 +765,6 @@ export class PreviewRuntime implements TerminalSource {
         .catch(() => undefined);
 
       const exitCode = await process.exit;
-      if (!live) echo(heading + raw);
 
       if (timedOut) {
         const notice = `Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes.`;
@@ -596,8 +774,9 @@ export class PreviewRuntime implements TerminalSource {
       return { exitCode, output: plain() };
     } finally {
       clearTimeout(timer);
-      const index = this.activeCommands.indexOf(label);
+      const index = this.activeCommands.indexOf(active);
       this.setActive(run, this.activeCommands.toSpliced(index, 1));
+      if (branch) this.setBranchCommand(run, branch.id, null);
     }
   }
 

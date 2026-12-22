@@ -57,7 +57,7 @@ export const PreviewNavigation = ({ state, running }: ToolbarProps) => (
       onClick={state.forward}
       disabled={!running || !state.canGoForward}
       disabledReason={running ? "No later page" : NOT_RUNNING}
-      className="@max-lg:hidden"
+      className="@max-2xl:hidden"
     >
       <ArrowRightIcon strokeWidth={1.5} />
     </IconButton>
