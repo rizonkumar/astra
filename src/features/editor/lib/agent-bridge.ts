@@ -74,15 +74,18 @@ const MAX_FIX_LINES = 120;
 export const askAgentToFix = ({
   title,
   output,
+  request = `Fix this error (${title}). Find the cause, change the code, then run the failing command again to check it passes.`,
 }: {
   title: string;
   output: string;
+  /** What to ask, when it isn't a command that failed. */
+  request?: string;
 }) => {
   const lines = output.trimEnd().split("\n").slice(-MAX_FIX_LINES);
   // Set before `askAgent`: a mounted composer consumes the request synchronously.
   pending = {
     focus: true,
-    prefill: `Fix this error (${title}). Find the cause, change the code, then run the failing command again to check it passes.`,
+    prefill: request,
   };
   askAgent({
     fileName: title,

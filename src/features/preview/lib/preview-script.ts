@@ -403,9 +403,8 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
   };
   var BLOCKED = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "dblclick", "contextmenu"];
   var OPTIONS = { capture: true, passive: false };
-  var startPicking = function () {
-    if (picking) return;
-    picking = true;
+  var makeBox = function () {
+    if (box) box.remove();
     box = document.createElement("div");
     box.setAttribute("data-flint-picker", "");
     box.style.cssText =
@@ -417,6 +416,11 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
       "font:11px/16px ui-monospace,Menlo,monospace;white-space:nowrap";
     box.appendChild(label);
     document.documentElement.appendChild(box);
+  };
+  var startPicking = function () {
+    if (picking) return;
+    picking = true;
+    makeBox();
     window.addEventListener("pointermove", onMove, OPTIONS);
     window.addEventListener("scroll", place, true);
     window.addEventListener("click", onPick, OPTIONS);
@@ -818,6 +822,188 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     });
   };
 
+  /* ---------- Page check ---------- */
+
+  var MAX_NODES = 8;
+  // What the browser kept since the page loaded, without watching all along.
+  var recorded = function (type) {
+    return new Promise(function (resolve) {
+      var entries = [];
+      try {
+        var observer = new PerformanceObserver(function (list) { entries = entries.concat(list.getEntries()); });
+        observer.observe({ type: type, buffered: true });
+        nativeTimeout(function () { observer.disconnect(); resolve(entries); }, 150);
+      } catch (_) {
+        resolve(entries);
+      }
+    });
+  };
+  var describeNode = function (element, note) {
+    var source = { file: null, line: null, components: [] };
+    try {
+      source = describeSource(element);
+    } catch (_) {}
+    var shallow = element.cloneNode(false).outerHTML;
+    var text = squash(element.textContent);
+    if (text) shallow = shallow.replace(/<\/[^>]*>$/, "") + clip(text, 80);
+    return {
+      selector: clip(selectorFor(element), 390),
+      html: clip(shallow, 390),
+      note: clip(note || "", 390),
+      file: source.file,
+      line: source.line
+    };
+  };
+  var checkAccessibility = async function (axeSource) {
+    var before = Object.getOwnPropertyDescriptor(window, "axe");
+    var axe;
+    try {
+      (0, eval)(axeSource);
+      axe = window.axe;
+    } finally {
+      if (before) Object.defineProperty(window, "axe", before);
+      else delete window.axe;
+    }
+    var result = await axe.run(
+      { exclude: [["[data-flint-picker]"]] },
+      {
+        runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+        resultTypes: ["violations"],
+        elementRef: true,
+        iframes: false
+      }
+    );
+    return result.violations.map(function (rule) {
+      return {
+        kind: "accessibility",
+        rule: rule.id,
+        severity: /critical|serious/.test(rule.impact) ? "error" : "warning",
+        title: clip(rule.help, 190),
+        detail: clip(rule.description, 390),
+        url: rule.helpUrl,
+        count: rule.nodes.length,
+        nodes: rule.nodes.slice(0, MAX_NODES).map(function (node) {
+          var reasons = node.any.concat(node.all, node.none).map(function (check) { return check.message; });
+          return describeNode(node.element || document.documentElement, reasons.join(". "));
+        })
+      };
+    });
+  };
+  // Only what a build doesn't change: a dev server is slow in ways the
+  // finished app isn't.
+  var checkSpeed = async function (metrics) {
+    var issues = [];
+    var add = function (rule, severity, title, detail, found) {
+      if (found.length === 0) return;
+      issues.push({
+        kind: "speed", rule: rule, severity: severity, title: title, detail: detail, url: null, count: found.length,
+        nodes: found.slice(0, MAX_NODES).map(function (item) { return describeNode(item[0], item[1]); })
+      });
+    };
+    var images = toArray(document.images).filter(function (image) { return image.complete && image.naturalWidth > 0 && isShown(image); });
+    var isVector = function (image) { return /\.svg(\?|#|$)|^data:image\/svg/.test(image.currentSrc); };
+    var ratio = Math.max(window.devicePixelRatio || 1, 2);
+
+    add("large-image", "warning", "Images are much larger than they are shown",
+      "People download pixels they never see. Serve a smaller size, or several with srcset.",
+      images.filter(function (image) {
+        return !isVector(image) && image.naturalWidth * image.naturalHeight > 500000 &&
+          image.naturalWidth > image.clientWidth * ratio * 1.5 && image.naturalHeight > image.clientHeight * ratio * 1.5;
+      }).map(function (image) {
+        return [image, image.naturalWidth + " × " + image.naturalHeight + " shown at " + image.clientWidth + " × " + image.clientHeight];
+      }));
+
+    add("eager-image", "warning", "Images far down the page load right away",
+      'Add loading="lazy" so they wait until someone scrolls near them.',
+      images.filter(function (image) {
+        return image.loading !== "lazy" && !isVector(image) && !/^data:/.test(image.currentSrc) &&
+          image.getBoundingClientRect().top + window.scrollY > window.innerHeight * 2;
+      }).map(function (image) { return [image, ""]; }));
+
+    var paints = await recorded("largest-contentful-paint");
+    var largest = paints[paints.length - 1];
+    if (largest) {
+      metrics.largestPaintMs = Math.round(largest.startTime);
+      if (largest.element && largest.element.tagName === "IMG" && largest.element.loading === "lazy") {
+        add("lazy-main-image", "error", "The page's main image is lazy-loaded",
+          'It is what people wait for. Remove loading="lazy" from it.', [[largest.element, ""]]);
+      }
+    }
+
+    var shift = 0;
+    var moved = [];
+    (await recorded("layout-shift")).forEach(function (entry) {
+      if (entry.hadRecentInput) return;
+      shift += entry.value;
+      toArray(entry.sources).forEach(function (source) {
+        var node = source.node && (source.node.nodeType === 1 ? source.node : source.node.parentElement);
+        if (node && node.isConnected && moved.indexOf(node) === -1) moved.push(node);
+      });
+    });
+    metrics.layoutShift = Math.round(shift * 1000) / 1000;
+    if (shift > 0.1) {
+      add("layout-shift", shift > 0.25 ? "error" : "warning", "The page jumps around while it loads",
+        "Give images and late content a fixed size, so nothing moves when they arrive. Score " + metrics.layoutShift + "; 0.1 or less is good.",
+        (moved.length > 0 ? moved : [document.body]).map(function (node) { return [node, "This moved"]; }));
+    }
+
+    add("blocking-script", "warning", "Scripts hold up the first paint",
+      "Add defer or async, so the page shows before they load.",
+      toArray(document.querySelectorAll("head script[src]")).filter(function (script) {
+        return !script.async && !script.defer && script.type !== "module" && !script.noModule;
+      }).map(function (script) { return [script, ""]; }));
+
+    metrics.elements = document.getElementsByTagName("*").length;
+    if (metrics.elements > 1500) {
+      add("many-elements", "warning", "The page has " + metrics.elements + " elements",
+        "Scrolling and updates get slow. Show long lists in pages, or only the rows in view.",
+        [[toArray(document.body.querySelectorAll("*")).reduce(function (most, element) {
+          return element.children.length > most.children.length ? element : most;
+        }, document.body), "This has the most children"]]);
+    }
+    return issues;
+  };
+  var check = async function (id, axeSource) {
+    var metrics = { largestPaintMs: null, layoutShift: null, elements: 0 };
+    var issues = [];
+    var failed = [];
+    await settle();
+    try {
+      issues = issues.concat(await checkAccessibility(axeSource));
+    } catch (_) {
+      failed.push("accessibility");
+    }
+    try {
+      issues = issues.concat(await checkSpeed(metrics));
+    } catch (_) {
+      failed.push("speed");
+    }
+    send({ type: "checked", id: id, path: location.pathname + location.search, issues: issues, metrics: metrics, failed: failed });
+  };
+
+  // Shows which element an issue is about.
+  var highlightTimer = null;
+  var highlight = function (selector) {
+    var element = null;
+    try {
+      element = document.querySelector(selector);
+    } catch (_) {}
+    if (!element || picking) return;
+    if (!box) makeBox();
+    hovered = element;
+    element.scrollIntoView({ block: "center" });
+    place();
+    window.addEventListener("scroll", place, true);
+    clearTimeout(highlightTimer);
+    highlightTimer = nativeTimeout(function () {
+      if (picking) return;
+      window.removeEventListener("scroll", place, true);
+      hovered = null;
+      if (box) box.remove();
+      box = label = null;
+    }, 2500);
+  };
+
   window.addEventListener("message", function (event) {
     if (event.source !== parent || event.origin !== flintOrigin) return;
     var data = event.data;
@@ -826,9 +1012,17 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     if (data.type === "pick") (data.on ? startPicking : stopPicking)();
     if (data.type === "capture") capture();
     if (data.type === "act") act(data.index, data.step);
+    if (data.type === "check") check(data.id, data.axe);
+    if (data.type === "highlight") highlight(data.selector);
   });
 })`;
 
+/** A page that doesn't say its encoding would garble anything but ASCII. */
+const ASCII_SCRIPT = SCRIPT.replace(
+  /[^\x00-\x7f]/g,
+  (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+);
+
 /** The script to inject into every preview page of the Flint at `origin`. */
 export const previewScript = (origin: string) =>
-  `${SCRIPT}(${JSON.stringify(origin)}, ${JSON.stringify(PREVIEW_SOURCE)}, ${JSON.stringify(FLINT_SOURCE)});`;
+  `${ASCII_SCRIPT}(${JSON.stringify(origin)}, ${JSON.stringify(PREVIEW_SOURCE)}, ${JSON.stringify(FLINT_SOURCE)});`;

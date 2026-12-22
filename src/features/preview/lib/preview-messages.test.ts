@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { appendEntries } from "../store/use-console-store";
 import { fitDevice } from "./preview-devices";
 import {
+  describeIssue,
   describePicked,
   parsePreviewMessage,
   projectFile,
@@ -105,4 +106,59 @@ describe("previewScript", () => {
     expect(() => new Function(script)).not.toThrow();
     expect(script).not.toMatch(/<\/script/i);
   });
+});
+
+describe("page check", () => {
+  const checked = (issue: object) =>
+    parsePreviewMessage({
+      source: PREVIEW_SOURCE,
+      type: "checked",
+      id: 1,
+      path: "/about",
+      issues: [
+        {
+          kind: "accessibility",
+          rule: "image-alt",
+          severity: "error",
+          title: "Images must have alternative text",
+          detail: "",
+          url: "https://dequeuniversity.com/rules/axe/4.11/image-alt",
+          count: 9,
+          nodes: [
+            {
+              selector: "#root > img",
+              html: '<img src="/a.png">',
+              note: "No alt",
+              file: "/home/project/src/App.tsx",
+              line: 4,
+            },
+          ],
+          ...issue,
+        },
+      ],
+      metrics: { largestPaintMs: 1, layoutShift: 0, elements: 3 },
+      failed: [],
+    });
+
+  it("keeps only links to the rules' own documentation", () => {
+    const parsed = checked({ url: "javascript:alert(1)" });
+    expect(parsed?.type === "checked" && parsed.issues[0].url).toBeNull();
+    const good = checked({});
+    expect(good?.type === "checked" && good.issues[0].url).toContain("axe");
+  });
+
+  it("describes a problem with its elements and files for the agent", () => {
+    const parsed = checked({});
+    if (parsed?.type !== "checked") throw new Error("not parsed");
+    const text = describeIssue(parsed.issues[0], parsed.path);
+    expect(text).toContain('check "image-alt" on /about');
+    expect(text).toContain("9 elements have it; the first 1:");
+    expect(text).toContain("Source file: src/App.tsx:4");
+  });
+});
+
+it("sends the page a script any encoding reads the same", () => {
+  const script = previewScript("https://flint.test");
+  expect(script).not.toMatch(/[^\x00-\x7f]/);
+  expect(() => new Function(script)).not.toThrow();
 });

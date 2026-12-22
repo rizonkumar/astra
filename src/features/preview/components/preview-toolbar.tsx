@@ -7,6 +7,7 @@ import {
   MaximizeIcon,
   MonitorIcon,
   RefreshCwIcon,
+  ScanSearchIcon,
   SmartphoneIcon,
   SquareMousePointerIcon,
   TabletIcon,
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils";
 
 import type { PreviewFrameState } from "../hooks/use-preview-frame";
 import { DEVICE_SIZES, type PreviewDevice } from "../lib/preview-devices";
+import { usePageCheckStore } from "../store/use-page-check-store";
 
 const NOT_RUNNING = "The app isn't running yet";
 
@@ -125,6 +127,40 @@ export const PickElementButton = ({ state, running }: ToolbarProps) => {
       className={cn(state.picking && "bg-muted text-foreground")}
     >
       <SquareMousePointerIcon strokeWidth={1.5} />
+    </IconButton>
+  );
+};
+
+/** Looks for accessibility and speed problems on the page shown. */
+export const CheckPageButton = ({
+  state,
+  running,
+  onOpen,
+  className,
+}: ToolbarProps & {
+  /** Shows where the results go. */
+  onOpen: () => void;
+  className?: string;
+}) => {
+  const checking = usePageCheckStore((store) => store.status === "checking");
+  return (
+    <IconButton
+      label={checking ? "Checking the page…" : "Check this page"}
+      onClick={() => {
+        onOpen();
+        void usePageCheckStore.getState().check();
+      }}
+      disabled={!running || !state.ready || checking}
+      disabledReason={
+        !running
+          ? NOT_RUNNING
+          : checking
+            ? "It takes a few seconds"
+            : "The page is still loading"
+      }
+      className={className}
+    >
+      <ScanSearchIcon strokeWidth={1.5} />
     </IconButton>
   );
 };

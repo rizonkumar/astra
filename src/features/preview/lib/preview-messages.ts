@@ -30,6 +30,43 @@ const pickedElement = z.object({
 });
 export type PickedElement = z.infer<typeof pickedElement>;
 
+const pageIssue = z.object({
+  kind: z.enum(["accessibility", "speed"]),
+  rule: clipped(60),
+  severity: z.enum(["error", "warning"]),
+  title: clipped(200),
+  detail: clipped(400),
+  /** The rule's documentation. */
+  url: z
+    .string()
+    .max(300)
+    .regex(/^https:\/\/dequeuniversity\.com\//)
+    .nullable()
+    .catch(null),
+  /** How many elements have it; `nodes` lists the first few. */
+  count: z.number().int().positive(),
+  nodes: z
+    .array(
+      z.object({
+        selector: clipped(400),
+        html: clipped(400),
+        note: clipped(400),
+        file: clipped(400).nullable().catch(null),
+        line: z.number().int().positive().nullable().catch(null),
+      }),
+    )
+    .max(20),
+});
+export type PageIssue = z.infer<typeof pageIssue>;
+
+const pageMetrics = z.object({
+  /** When the largest content showed, on the development server. */
+  largestPaintMs: z.number().nonnegative().nullable().catch(null),
+  layoutShift: z.number().nonnegative().nullable().catch(null),
+  elements: z.number().int().nonnegative(),
+});
+export type PageMetrics = z.infer<typeof pageMetrics>;
+
 const message = z.discriminatedUnion("type", [
   z.object({
     source: z.literal(PREVIEW_SOURCE),
@@ -79,6 +116,16 @@ const message = z.discriminatedUnion("type", [
     /** What was done, or why it couldn't be. */
     text: clipped(400),
   }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("checked"),
+    id: z.number().int(),
+    path: clipped(300),
+    issues: z.array(pageIssue).max(200),
+    metrics: pageMetrics,
+    /** Parts that couldn't run on this page. */
+    failed: z.array(z.enum(["accessibility", "speed"])).max(2),
+  }),
 ]);
 export type PreviewMessage = z.infer<typeof message>;
 
@@ -122,3 +169,25 @@ export const describePicked = (element: PickedElement) => {
     toLine: 1,
   };
 };
+
+/** A problem from the page check as text for the agent. */
+export const describeIssue = (issue: PageIssue, path: string) =>
+  [
+    `${issue.title} (${issue.kind} check "${issue.rule}" on ${path})`,
+    issue.detail,
+    issue.count > issue.nodes.length &&
+      `${issue.count} elements have it; the first ${issue.nodes.length}:`,
+    ...issue.nodes.map((node) => {
+      const file = projectFile(node.file);
+      return [
+        `- ${node.selector}`,
+        file && `  Source file: ${file}${node.line ? `:${node.line}` : ""}`,
+        `  HTML: ${node.html}`,
+        node.note && `  ${node.note}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }),
+  ]
+    .filter(Boolean)
+    .join("\n");

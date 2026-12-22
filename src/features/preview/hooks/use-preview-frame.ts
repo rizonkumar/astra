@@ -15,6 +15,7 @@ import {
 import { describePicked, parsePreviewMessage } from "../lib/preview-messages";
 import { FLINT_SOURCE } from "../lib/preview-script";
 import { useConsoleStore } from "../store/use-console-store";
+import { usePageCheckStore } from "../store/use-page-check-store";
 
 /**
  * Drives the app's frame: address, back and forward, the element picker, and
@@ -83,11 +84,26 @@ export const usePreviewFrame = (previewUrl: string | null) => {
           return;
         case "pick-cancelled":
           setPicking(false);
+          return;
+        case "checked":
+          usePageCheckStore.getState().finish(message);
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [iframe, previewUrl]);
+
+  // Lets the Checks panel, which has no frame, reach the page.
+  useEffect(() => {
+    const target = iframe?.contentWindow;
+    if (!target || !previewUrl || !ready) return;
+    const { origin } = new URL(previewUrl);
+    return usePageCheckStore
+      .getState()
+      .connect((message) =>
+        target.postMessage({ source: FLINT_SOURCE, ...message }, origin),
+      );
+  }, [iframe, previewUrl, ready]);
 
   // Escape reaches the app only while it has focus, so listen here as well.
   useEffect(() => {
