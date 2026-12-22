@@ -18,6 +18,7 @@ import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as deployments from "../deployments.js";
 import type * as files from "../files.js";
+import type * as forks from "../forks.js";
 import type * as git from "../git.js";
 import type * as github from "../github.js";
 import type * as history from "../history.js";
@@ -82,6 +83,7 @@ declare const fullApi: ApiFromModules<{
   dashboard: typeof dashboard;
   deployments: typeof deployments;
   files: typeof files;
+  forks: typeof forks;
   git: typeof git;
   github: typeof github;
   history: typeof history;

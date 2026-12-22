@@ -46,6 +46,10 @@ interface TimelineContextValue {
   authorOf: (message: Message) => string | null;
   /** Restores the project to before a user message and refills the composer. */
   onEditFrom?: (message: Message) => void;
+  /** Starts a new thread with everything up to a message. */
+  onFork?: (message: Message) => void;
+  /** The message a fork is being made from right now. */
+  forkingId?: Id<"messages"> | null;
 }
 
 const TimelineContext = createContext<TimelineContextValue | null>(null);

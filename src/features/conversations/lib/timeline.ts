@@ -62,6 +62,6 @@ export const formatAgo = (timestamp: number, now: number) => {
  * timed fall back to the message's creation time and have no end.
  */
 export const turnTiming = (message: Message) => ({
-  startedAt: message.startedAt ?? message._creationTime,
+  startedAt: message.startedAt ?? message.sentAt ?? message._creationTime,
   completedAt: message.completedAt,
 });

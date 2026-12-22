@@ -558,6 +558,8 @@ export default defineSchema({
     questions: v.optional(agentQuestions),
     /** Plan-mode replies only: the plan the user can build. */
     proposal: v.optional(planProposal),
+    /** Copies in a forked thread only: when the original was sent. */
+    sentAt: v.optional(v.number()),
     /** User messages only: the Plan-mode reply whose plan this message builds. */
     buildsPlan: v.optional(v.id("messages")),
   })
@@ -763,6 +765,8 @@ export default defineSchema({
     createdAt: v.number(),
     /** Set once a message uses the upload, so it can't be attached twice. */
     consumed: v.optional(v.boolean()),
+    /** Copies of its message in forked threads, which show the same image. */
+    copies: v.optional(v.number()),
   })
     .index("by_storage", ["storageId"])
     .index("by_project", ["projectId"]),

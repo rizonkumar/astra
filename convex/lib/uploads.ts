@@ -18,20 +18,26 @@ export const getUpload = (
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .unique();
 
-/** Deletes the blobs (and upload rows) uploaded to this project; others are left alone. */
+/**
+ * Deletes the blobs (and upload rows) uploaded to this project; others are
+ * left alone, and so is a blob that a copy of its message still shows.
+ */
 export const deleteAttachments = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
   attachments: { storageId: Id<"_storage"> }[],
 ) => {
-  await Promise.all(
-    attachments.map(async ({ storageId }) => {
-      const upload = await getUpload(ctx, storageId);
-      if (upload?.projectId !== projectId) return;
-      await ctx.storage.delete(storageId);
-      await ctx.db.delete(upload._id);
-    }),
-  );
+  // One at a time: two of them can be the same image.
+  for (const { storageId } of attachments) {
+    const upload = await getUpload(ctx, storageId);
+    if (upload?.projectId !== projectId) continue;
+    if (upload.copies) {
+      await ctx.db.patch(upload._id, { copies: upload.copies - 1 });
+      continue;
+    }
+    await ctx.storage.delete(storageId);
+    await ctx.db.delete(upload._id);
+  }
 };
 
 /**

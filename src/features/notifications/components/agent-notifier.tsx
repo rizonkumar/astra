@@ -1,12 +1,9 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { agentHref, editorHref } from "@/features/agent/lib/routes";
-import { useThreadRequest } from "@/features/conversations/store/use-thread-request";
-import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import { useOpenThread } from "@/features/conversations/hooks/use-open-thread";
 
 import { api } from "../../../../convex/_generated/api";
 import {
@@ -15,7 +12,6 @@ import {
   statusesOf,
   titleWithCount,
   type ThreadStatus,
-  type WatchedThread,
 } from "../lib/attention";
 import {
   isFlintFocused,
@@ -24,28 +20,6 @@ import {
   trackFocus,
 } from "../lib/browser-notification";
 import { useNotificationPreference } from "../store/use-notification-preference";
-
-/** Opens a thread in the layout this tab is in. */
-const useOpenThread = () => {
-  const router = useRouter();
-  const pathname = usePathname();
-  return (thread: WatchedThread) => {
-    const options = { thread: thread._id };
-    if (!pathname.startsWith("/projects/")) {
-      router.push(agentHref(thread.projectId, options));
-      return;
-    }
-    const workspace = useWorkspaceStore.getState();
-    workspace.setZen(false);
-    workspace.setShowAgent(true);
-    workspace.setMobilePane("agent");
-    if (pathname === editorHref(thread.projectId)) {
-      useThreadRequest.getState().request(thread);
-    } else {
-      router.push(editorHref(thread.projectId, options));
-    }
-  };
-};
 
 /**
  * Tells the user when a run finishes, fails or asks something while they are
