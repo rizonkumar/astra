@@ -335,7 +335,14 @@ const AgentCommandIndicator = ({
   );
 };
 
-const FixIssueButton = ({ projectId }: { projectId: Id<"projects"> }) => {
+const FixIssueButton = ({
+  projectId,
+  compact,
+}: {
+  projectId: Id<"projects">;
+  /** Only the icon while the panel is narrow, to leave room for branch tabs. */
+  compact: boolean;
+}) => {
   const aiFeatures = useAiFeatures();
   const runtime = getSharedRuntime(projectId);
   const { issue } = useSyncExternalStore(
@@ -345,9 +352,16 @@ const FixIssueButton = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
   if (!issue || !aiFeatures) return null;
   return (
-    <Button variant="outline" size="xs" onClick={() => askAgentToFix(issue)}>
+    <Button
+      variant="outline"
+      size="xs"
+      title="Fix with agent"
+      onClick={() => askAgentToFix(issue)}
+    >
       <WrenchIcon strokeWidth={1.5} />
-      Fix with agent
+      <span className={cn(compact && "@max-3xl/panel:sr-only")}>
+        Fix with agent
+      </span>
     </Button>
   );
 };
@@ -450,7 +464,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   return (
     <section
       aria-label="Panel"
-      className="bg-background flex size-full flex-col border-t"
+      className="bg-background @container/panel flex size-full flex-col border-t"
     >
       <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5">
         <div
@@ -504,7 +518,10 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
               ) : (
                 <AgentCommandIndicator projectId={projectId} />
               )}
-              <FixIssueButton projectId={projectId} />
+              <FixIssueButton
+                projectId={projectId}
+                compact={runtimeState.branchOutputs.length > 0}
+              />
               <IconButton
                 label="Clear output"
                 className="size-6"
