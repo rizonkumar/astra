@@ -19,6 +19,11 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import {
+  canNavigateCode,
+  findReferences,
+  goToDefinition,
+} from "@/features/intellisense/lib/navigation";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -123,6 +128,8 @@ const EditorItems = ({
     modifier === "⌘" ? `⌘${letter}` : `Ctrl+${letter}`;
   const minimap = useEditorPreferences((state) => state.minimap);
   const minimapShortcut = useShortcutText("editor.toggleMinimap");
+  const definitionShortcut = useShortcutText("editor.goToDefinition");
+  const referencesShortcut = useShortcutText("editor.findReferences");
   const paletteShortcut = useShortcutText("workbench.commandPalette");
 
   return (
@@ -147,6 +154,23 @@ const EditorItems = ({
         Paste
         <ContextMenuShortcut>{key("V")}</ContextMenuShortcut>
       </ContextMenuItem>
+      {canNavigateCode() && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => void goToDefinition()}>
+            Go to definition
+            {definitionShortcut && (
+              <ContextMenuShortcut>{definitionShortcut}</ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void findReferences()}>
+            Find references
+            {referencesShortcut && (
+              <ContextMenuShortcut>{referencesShortcut}</ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem
         onSelect={() =>

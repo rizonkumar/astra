@@ -1,4 +1,5 @@
 import { toggleComment } from "@codemirror/commands";
+import { nextDiagnostic } from "@codemirror/lint";
 import { openSearchPanel } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -39,6 +40,11 @@ export const editorCommands = {
   },
   openReplacePanel: (view: EditorView) => {
     openReplacePanel(view);
+  },
+  /** Selects the next error or warning, starting over after the last. */
+  nextProblem: (view: EditorView) => {
+    nextDiagnostic(view);
+    view.focus();
   },
   outline: getOutline,
 };

@@ -19,6 +19,11 @@ import {
   getTabState,
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
+import {
+  canNavigateCode,
+  findReferences,
+  goToDefinition,
+} from "@/features/intellisense/lib/navigation";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import {
@@ -450,6 +455,47 @@ const EDITOR_ACTIONS = [
     keybinding: { key: "G", ctrl: true },
     isEnabled: hasEditor,
     run: () => workbench().openOverlay("goToLine"),
+  },
+  {
+    id: "editor.goToDefinition",
+    label: "Go to definition",
+    category: "Editor",
+    keybinding: { key: "F12" },
+    keywords: ["jump", "declaration", "source", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void goToDefinition(),
+  },
+  {
+    id: "editor.findReferences",
+    label: "Find references",
+    category: "Editor",
+    keybinding: { key: "F12", shift: true },
+    keywords: ["usages", "uses", "callers", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void findReferences(),
+  },
+  {
+    id: "editor.nextProblem",
+    label: "Go to next problem",
+    category: "Editor",
+    keybinding: { key: "F8" },
+    keywords: ["error", "warning", "diagnostic"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("nextProblem"),
+  },
+  {
+    id: "editor.toggleCodeIntelligence",
+    label: "Toggle code intelligence",
+    category: "Editor",
+    keywords: [
+      "typescript",
+      "errors",
+      "squiggles",
+      "completions",
+      "intellisense",
+    ],
+    run: () =>
+      useEditorPreferences.getState().togglePreference("codeIntelligence"),
   },
   {
     id: "editor.find",

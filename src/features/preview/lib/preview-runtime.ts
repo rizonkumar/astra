@@ -295,6 +295,17 @@ export class PreviewRuntime implements TerminalSource {
 
   dismissIssue = () => this.setState({ issue: null });
 
+  /** Reads the container's files (installed packages), or null before the install. */
+  installedFiles = () => {
+    const { container } = this;
+    if (!container || !this.state.canRunCommands) return null;
+    return {
+      readdir: (path: string) =>
+        container.fs.readdir(path, { withFileTypes: true }),
+      readFile: (path: string) => container.fs.readFile(path, "utf-8"),
+    };
+  };
+
   /**
    * Runs an agent command after any earlier one, echoing it to the terminal.
    * `onOutput` receives the plain-text tail as it grows. Never rejects.

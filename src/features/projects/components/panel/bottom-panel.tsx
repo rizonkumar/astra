@@ -48,6 +48,7 @@ import {
   getSharedRuntime,
   retainSharedRuntime,
 } from "@/features/preview/lib/shared-runtime";
+import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { openFileAt } from "@/features/workbench/lib/workspace";
@@ -63,7 +64,7 @@ import {
   type PanelTab,
 } from "../workspace/use-workspace-store";
 import { closeTerminal, type Session, type Terminals } from "./terminals";
-import { useProblemCounts, useProblemsStore, type Problem } from "./problems";
+import { useProblemCounts, useProblems, type Problem } from "./problems";
 
 const tabId = (tab: PanelTab) => `panel-tab-${tab}`;
 const panelId = (tab: PanelTab) => `panel-view-${tab}`;
@@ -211,7 +212,10 @@ const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
 };
 
 const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const problems = useProblemsStore((store) => store.problems);
+  const problems = useProblems();
+  const typesPending = useIntelStore(
+    (store) => store.session !== null && !store.packagesLoaded,
+  );
   const { files } = useProjectPaths(projectId, problems.length > 0);
   const byPath = useMemo(
     () => new Map(files.map((file) => [file.path, file.id])),
@@ -229,7 +233,9 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
   if (problems.length === 0) {
     return (
       <EmptyState icon={CircleCheckIcon} className="size-full py-4">
-        No problems in the dev server or command output.
+        {typesPending
+          ? "No problems found. Start the preview or a terminal to check your code against its packages' types too."
+          : "No problems in the open files or the dev server's output."}
       </EmptyState>
     );
   }
@@ -239,7 +245,8 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
     if (!fileId) return;
     openFileAt(projectId, fileId, {
       isDesktop: window.matchMedia(DESKTOP_QUERY).matches,
-      target: { line: problem.line, column: problem.column },
+      // Problems count columns from 1, the editor from 0.
+      target: { line: problem.line, column: problem.column - 1 },
     });
   };
 

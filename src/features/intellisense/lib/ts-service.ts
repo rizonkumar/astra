@@ -1,0 +1,541 @@
+import type * as TS from "typescript";
+
+import { isCodeFile, isConfigFile } from "./code-files";
+import { packageOf } from "./packages";
+import type {
+  CodeLocation,
+  CompletionDetails,
+  HoverInfo,
+  SourceText,
+  TsApi,
+  TsCompletion,
+  TsCompletions,
+  TsDiagnostic,
+} from "./protocol";
+
+const ROOT = "/project";
+const LIB_ROOT = "/typescript-lib";
+const MAX_COMPLETIONS = 300;
+const MAX_REFERENCES = 1_000;
+
+/**
+ * Errors that hold whether or not packages' types are loaded. Until they are,
+ * anything else could be a false alarm about a type we haven't seen yet.
+ */
+const SAFE_CODES = new Set([
+  2300, // Duplicate identifier
+  2451, // Cannot redeclare block-scoped variable
+  2454, // Variable is used before being assigned
+  2588, // Cannot assign to a constant
+]);
+/** "Cannot find name", which can also be a global some @types package adds. */
+const UNKNOWN_NAME_CODES = new Set([2304, 2552]);
+const PACKAGE_GLOBALS = new Set(
+  "process Buffer global require module exports __dirname __filename describe it test expect suite beforeEach afterEach beforeAll afterAll vi jest cy React JSX NodeJS Bun Deno $ jQuery google".split(
+    " ",
+  ),
+);
+
+type Ts = typeof TS;
+
+interface Entry {
+  text: string;
+  version: number;
+  snapshot?: TS.IScriptSnapshot;
+}
+
+const absolute = (path: string) => `${ROOT}/${path}`;
+const relative = (path: string) => path.slice(ROOT.length + 1);
+const toLf = (text: string) => text.replace(/\r\n?/g, "\n");
+
+/**
+ * TypeScript's language service over an in-memory project: the project's own
+ * files, the type files of its installed packages and TypeScript's libraries.
+ * It has no browser or worker code, so tests can drive it directly.
+ */
+export class TsService implements TsApi {
+  private readonly files = new Map<string, Entry>();
+  /** Every folder that holds a file, for module resolution. */
+  private folders = new Set<string>();
+  private readonly registry: TS.DocumentRegistry;
+  private service: TS.LanguageService | null = null;
+  private config: { options: TS.CompilerOptions; types: string[] } | null =
+    null;
+  private roots: string[] | null = null;
+  private projectVersion = 0;
+  private packagesComplete = false;
+  private readonly imports = new Map<
+    string,
+    { version: number; names: string[] }
+  >();
+
+  constructor(
+    private readonly ts: Ts,
+    libs: Record<string, string>,
+  ) {
+    this.registry = ts.createDocumentRegistry(true, ROOT);
+    for (const [name, text] of Object.entries(libs)) {
+      this.write(`${LIB_ROOT}/${name}`, text);
+    }
+  }
+
+  setFiles = (files: SourceText[]) => {
+    let structure = false;
+    for (const { path, text } of files) {
+      const name = absolute(path);
+      const existed = this.files.has(name);
+      if (text === null) {
+        if (existed) this.files.delete(name);
+        structure ||= existed;
+      } else {
+        const next = toLf(text);
+        if (existed && this.files.get(name)?.text === next) continue;
+        this.write(name, next);
+        structure ||= !existed;
+      }
+      if (isConfigFile(path)) structure = true;
+      this.projectVersion++;
+    }
+    if (structure) this.restart();
+  };
+
+  setPackages = (files: SourceText[], complete: boolean) => {
+    for (const { path, text } of files) {
+      if (text === null) this.files.delete(absolute(path));
+      else this.write(absolute(path), text);
+    }
+    this.packagesComplete = complete;
+    // Failed lookups are remembered by the running service, so begin afresh.
+    if (files.length > 0) this.restart();
+    this.projectVersion++;
+  };
+
+  neededPackages = () => {
+    const { options, types } = this.compilerConfig();
+    const names = new Set(types);
+    const aliases = Object.keys(options.paths ?? {}).map((alias) =>
+      alias.replace(/\*.*$/, ""),
+    );
+    const isAlias = (specifier: string) =>
+      aliases.some((prefix) => prefix && specifier.startsWith(prefix));
+
+    let usesJsx = false;
+    for (const root of this.rootNames()) {
+      usesJsx ||= /x$/i.test(root);
+      for (const specifier of this.importsOf(root)) {
+        if (isAlias(specifier)) continue;
+        const name = packageOf(specifier);
+        if (name) names.add(name);
+      }
+    }
+    if (usesJsx) {
+      names.add(packageOf(options.jsxImportSource ?? "react") ?? "react");
+    }
+    for (const name of this.typesInPackageJson()) names.add(name);
+    return [...names];
+  };
+
+  diagnostics = (path: string): TsDiagnostic[] => {
+    const name = absolute(path);
+    if (!this.files.has(name)) return [];
+    const service = this.languageService();
+    const syntactic = service.getSyntacticDiagnostics(name);
+    const semantic = service
+      .getSemanticDiagnostics(name)
+      .filter((diagnostic) => this.isTrustworthy(diagnostic));
+    const unused = service
+      .getSuggestionDiagnostics(name)
+      .filter((diagnostic) => diagnostic.reportsUnnecessary);
+    const { Warning, Error: ErrorCategory } = this.ts.DiagnosticCategory;
+
+    return [...syntactic, ...semantic, ...unused].flatMap((diagnostic) => {
+      const { file, start, length, category } = diagnostic;
+      if (!file || start === undefined) return [];
+      const position = file.getLineAndCharacterOfPosition(start);
+      let severity: TsDiagnostic["severity"] = "unused";
+      if (category === ErrorCategory) severity = "error";
+      else if (category === Warning) severity = "warning";
+      return [
+        {
+          from: start,
+          to: start + (length ?? 0),
+          line: position.line + 1,
+          column: position.character + 1,
+          severity,
+          message: this.ts.flattenDiagnosticMessageText(
+            diagnostic.messageText,
+            "\n",
+          ),
+          code: diagnostic.code,
+        },
+      ];
+    });
+  };
+
+  completions = (path: string, position: number): TsCompletions | null => {
+    const name = absolute(path);
+    const text = this.files.get(name)?.text;
+    if (text === undefined) return null;
+    const word = /[\w$]*$/.exec(text.slice(0, position))?.[0] ?? "";
+    const from = position - word.length;
+    const afterDot = /\??\.\s*$/.test(text.slice(0, from));
+    const info = this.languageService().getCompletionsAtPosition(
+      name,
+      position,
+      {
+        // Every export of every package is only worth it for a typed word.
+        includeCompletionsForModuleExports: word.length > 1 && !afterDot,
+        includeCompletionsWithInsertText: true,
+        includePackageJsonAutoImports: "off",
+      },
+    );
+    if (!info) return null;
+
+    const typed = word.toLowerCase();
+    const matches = info.entries.filter(({ name: label }) => {
+      if (!typed) return true;
+      const lower = label.toLowerCase();
+      return lower.startsWith(typed) || isSubsequence(typed, lower);
+    });
+    matches.sort(
+      (a, b) =>
+        Number(b.name.toLowerCase().startsWith(typed)) -
+          Number(a.name.toLowerCase().startsWith(typed)) ||
+        a.sortText.localeCompare(b.sortText) ||
+        a.name.localeCompare(b.name),
+    );
+    return {
+      from,
+      // The second letter also brings in auto-imports.
+      truncated:
+        matches.length > MAX_COMPLETIONS || (!afterDot && word.length < 2),
+      entries: matches.slice(0, MAX_COMPLETIONS).map((entry) => ({
+        label: entry.name,
+        kind: entry.kind,
+        sortText: entry.sortText,
+        insertText: entry.insertText,
+        source: entry.source,
+        data: entry.data,
+        ...(entry.replacementSpan && {
+          from: entry.replacementSpan.start,
+          to: entry.replacementSpan.start + entry.replacementSpan.length,
+        }),
+      })),
+    };
+  };
+
+  completionDetails = (
+    path: string,
+    position: number,
+    entry: TsCompletion,
+  ): CompletionDetails | null => {
+    const name = absolute(path);
+    const details = this.languageService().getCompletionEntryDetails(
+      name,
+      position,
+      entry.label,
+      { semicolons: this.ts.SemicolonPreference.Insert },
+      entry.source,
+      {},
+      entry.data as TS.CompletionEntryData | undefined,
+    );
+    if (!details) return null;
+    return {
+      signature: this.ts.displayPartsToString(details.displayParts),
+      documentation: this.documentation(details.documentation, details.tags),
+      edits: (details.codeActions ?? [])
+        .flatMap(({ changes }) => changes)
+        .filter(({ fileName }) => fileName === name)
+        .flatMap(({ textChanges }) =>
+          textChanges.map(({ span, newText }) => ({
+            from: span.start,
+            to: span.start + span.length,
+            text: toLf(newText),
+          })),
+        ),
+    };
+  };
+
+  hover = (path: string, position: number): HoverInfo | null => {
+    const info = this.languageService().getQuickInfoAtPosition(
+      absolute(path),
+      position,
+    );
+    if (!info) return null;
+    return {
+      from: info.textSpan.start,
+      to: info.textSpan.start + info.textSpan.length,
+      signature: this.ts.displayPartsToString(info.displayParts),
+      documentation: this.documentation(info.documentation, info.tags),
+    };
+  };
+
+  definition = (path: string, position: number) =>
+    this.locations(
+      this.languageService().getDefinitionAtPosition(absolute(path), position),
+    );
+
+  references = (path: string, position: number) =>
+    this.locations(
+      this.languageService()
+        .getReferencesAtPosition(absolute(path), position)
+        ?.slice(0, MAX_REFERENCES),
+    );
+
+  private write(name: string, text: string) {
+    const version = (this.files.get(name)?.version ?? 0) + 1;
+    this.files.set(name, { text, version });
+    for (
+      let folder = name.slice(0, name.lastIndexOf("/"));
+      folder && !this.folders.has(folder);
+      folder = folder.slice(0, folder.lastIndexOf("/"))
+    ) {
+      this.folders.add(folder);
+    }
+  }
+
+  /** Parsed files are kept in the registry, so a new service is cheap. */
+  private restart() {
+    this.service?.dispose();
+    this.service = null;
+    this.config = null;
+    this.roots = null;
+    this.folders = new Set();
+    for (const name of this.files.keys()) {
+      for (
+        let folder = name.slice(0, name.lastIndexOf("/"));
+        folder && !this.folders.has(folder);
+        folder = folder.slice(0, folder.lastIndexOf("/"))
+      ) {
+        this.folders.add(folder);
+      }
+    }
+  }
+
+  private rootNames() {
+    this.roots ??= [...this.files.keys()].filter(
+      (name) =>
+        name.startsWith(`${ROOT}/`) &&
+        !name.includes("/node_modules/") &&
+        isCodeFile(name),
+    );
+    return this.roots;
+  }
+
+  private importsOf(name: string) {
+    const entry = this.files.get(name);
+    if (!entry) return [];
+    const cached = this.imports.get(name);
+    if (cached?.version === entry.version) return cached.names;
+    const { importedFiles, typeReferenceDirectives } = this.ts.preProcessFile(
+      entry.text,
+      true,
+      true,
+    );
+    const names = [...importedFiles, ...typeReferenceDirectives].map(
+      ({ fileName }) => fileName,
+    );
+    this.imports.set(name, { version: entry.version, names });
+    return names;
+  }
+
+  private typesInPackageJson() {
+    try {
+      const { dependencies, devDependencies } = JSON.parse(
+        this.files.get(absolute("package.json"))?.text ?? "{}",
+      ) as Record<string, Record<string, string> | undefined>;
+      return Object.keys({ ...dependencies, ...devDependencies }).filter(
+        (name) => name.startsWith("@types/"),
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  private readonly fileExists = (name: string) => this.files.has(name);
+  private readonly readFile = (name: string) => this.files.get(name)?.text;
+  private readonly directoryExists = (name: string) =>
+    this.folders.has(name.replace(/\/$/, ""));
+  private readonly getDirectories = (name: string) => {
+    const prefix = `${name.replace(/\/$/, "")}/`;
+    return [...this.folders].flatMap((folder) =>
+      folder.startsWith(prefix) && !folder.includes("/", prefix.length)
+        ? [folder.slice(prefix.length)]
+        : [],
+    );
+  };
+
+  /** The project's tsconfig (or jsconfig) over defaults that suit a bundler. */
+  private compilerConfig() {
+    if (this.config) return this.config;
+    const { ts } = this;
+    const parsed = this.parseConfig();
+    const options: TS.CompilerOptions = {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+      resolveJsonModule: true,
+      ...parsed,
+      allowJs: true,
+      noEmit: true,
+      skipLibCheck: true,
+      // Build-only settings that would add errors about output.
+      composite: false,
+      incremental: false,
+      declaration: false,
+      declarationMap: false,
+      emitDeclarationOnly: false,
+      isolatedDeclarations: false,
+      tsBuildInfoFile: undefined,
+      rootDir: undefined,
+      outDir: undefined,
+    };
+    this.config = {
+      options,
+      types: (options.types ?? []).flatMap((name) => {
+        const base = packageOf(name);
+        if (!base) return [];
+        return name === "node" ? ["@types/node"] : [base];
+      }),
+    };
+    return this.config;
+  }
+
+  private parseConfig(): TS.CompilerOptions {
+    const read = (name: string) => {
+      const host: TS.ParseConfigHost = {
+        useCaseSensitiveFileNames: true,
+        fileExists: this.fileExists,
+        readFile: this.readFile,
+        readDirectory: () => [],
+      };
+      const text = this.readFile(name);
+      if (text === undefined) return null;
+      const { config } = this.ts.parseConfigFileTextToJson(name, text);
+      if (!config) return null;
+      return {
+        raw: config as {
+          files?: string[];
+          references?: { path: string }[];
+        },
+        options: this.ts.parseJsonConfigFileContent(
+          config,
+          host,
+          name.slice(0, name.lastIndexOf("/")),
+          undefined,
+          name,
+        ).options,
+      };
+    };
+
+    const main =
+      read(absolute("tsconfig.json")) ?? read(absolute("jsconfig.json"));
+    if (!main) return {};
+    // Vite keeps the app's settings in a project that the root one refers to.
+    if (main.raw.files?.length === 0) {
+      for (const { path } of main.raw.references ?? []) {
+        if (/node/i.test(path)) continue;
+        const name = absolute(path.replace(/^\.\//, ""));
+        const referenced = read(
+          name.endsWith(".json") ? name : `${name}/tsconfig.json`,
+        );
+        if (referenced) return referenced.options;
+      }
+    }
+    return main.options;
+  }
+
+  private languageService() {
+    if (this.service) return this.service;
+    const { ts } = this;
+    const { options } = this.compilerConfig();
+    const host: TS.LanguageServiceHost = {
+      getCompilationSettings: () => options,
+      getProjectVersion: () => String(this.projectVersion),
+      getScriptFileNames: () => this.rootNames(),
+      getScriptVersion: (name) => String(this.files.get(name)?.version ?? 0),
+      getScriptSnapshot: (name) => {
+        const entry = this.files.get(name);
+        if (!entry) return undefined;
+        entry.snapshot ??= ts.ScriptSnapshot.fromString(entry.text);
+        return entry.snapshot;
+      },
+      getCurrentDirectory: () => ROOT,
+      getDefaultLibFileName: (settings) =>
+        `${LIB_ROOT}/${ts.getDefaultLibFileName(settings)}`,
+      useCaseSensitiveFileNames: () => true,
+      fileExists: this.fileExists,
+      readFile: this.readFile,
+      directoryExists: this.directoryExists,
+      getDirectories: this.getDirectories,
+      readDirectory: () => [],
+    };
+    this.service = ts.createLanguageService(host, this.registry);
+    return this.service;
+  }
+
+  private isTrustworthy({ code, messageText }: TS.Diagnostic) {
+    if (this.packagesComplete || SAFE_CODES.has(code)) return true;
+    const text = this.ts.flattenDiagnosticMessageText(messageText, "\n");
+    const quoted = /'([^']+)'/.exec(text)?.[1] ?? "";
+    if (UNKNOWN_NAME_CODES.has(code)) return !PACKAGE_GLOBALS.has(quoted);
+    // A missing file of the project's own, not an asset a bundler handles.
+    return code === 2307 && /^\.{1,2}\/(?:.*\/)?[^/.]+$/.test(quoted);
+  }
+
+  private documentation(
+    parts: TS.SymbolDisplayPart[] | undefined,
+    tags: TS.JSDocTagInfo[] | undefined,
+  ) {
+    const text = this.ts.displayPartsToString(parts);
+    const notes = (tags ?? [])
+      .filter(({ name }) => name === "deprecated" || name === "returns")
+      .map(({ name, text: body }) =>
+        `@${name} ${this.ts.displayPartsToString(body)}`.trim(),
+      );
+    return [text, ...notes].filter(Boolean).join("\n\n");
+  }
+
+  private locations(
+    spans: readonly TS.DocumentSpan[] | undefined,
+  ): CodeLocation[] {
+    const program = this.languageService().getProgram();
+    return (spans ?? []).flatMap(({ fileName, textSpan }) => {
+      const file = program?.getSourceFile(fileName);
+      if (!file) return [];
+      const { line, character } = file.getLineAndCharacterOfPosition(
+        textSpan.start,
+      );
+      const start = file.getPositionOfLineAndCharacter(line, 0);
+      const end = file.text.indexOf("\n", start);
+      const external =
+        !fileName.startsWith(`${ROOT}/`) || fileName.includes("/node_modules/");
+      return [
+        {
+          path: external
+            ? fileName.replace(/^.*\/node_modules\//, "")
+            : relative(fileName),
+          line: line + 1,
+          column: character,
+          length: textSpan.length,
+          lineText: file.text
+            .slice(start, end === -1 ? undefined : end)
+            .slice(0, 400),
+          external,
+        },
+      ];
+    });
+  }
+}
+
+const isSubsequence = (needle: string, haystack: string) => {
+  if (needle[0] !== haystack[0]) return false;
+  let index = 0;
+  for (const char of haystack) {
+    if (char === needle[index]) index++;
+    if (index === needle.length) return true;
+  }
+  return false;
+};

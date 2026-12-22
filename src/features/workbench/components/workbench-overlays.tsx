@@ -1,5 +1,7 @@
 "use client";
 
+import { ReferencesDialog } from "@/features/intellisense/components/references-dialog";
+
 import type { ActionContext } from "../actions";
 import { CommandPalette } from "./command-palette";
 import { EditorPreferencesDialog } from "./editor-preferences";
@@ -13,6 +15,7 @@ export const WorkbenchOverlays = ({ context }: { context: ActionContext }) => (
     <CommandPalette context={context} />
     <QuickOpen projectId={context.projectId} isDesktop={context.isDesktop} />
     <GoToLine projectId={context.projectId} />
+    <ReferencesDialog />
     <ShortcutsSheet context={context} />
     <EditorPreferencesDialog />
   </>

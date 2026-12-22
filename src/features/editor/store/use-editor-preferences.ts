@@ -20,6 +20,8 @@ export interface EditorPreferences {
   /** Keep lines at full scale (scrolling with the editor) or shrink to fit. */
   minimapSize: MinimapSize;
   lineNumbers: boolean;
+  /** Errors, completions and types for TypeScript and JavaScript files. */
+  codeIntelligence: boolean;
   /** Pause after typing before AI autocomplete asks for a suggestion. */
   autocompleteDelay: number;
   /**
@@ -46,6 +48,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   minimapRender: "blocks",
   minimapSize: "proportional",
   lineNumbers: true,
+  codeIntelligence: true,
   autocompleteDelay: 350,
   aiFeatures: true,
 };
@@ -138,6 +141,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapRender,
         minimapSize,
         lineNumbers,
+        codeIntelligence,
         autocompleteDelay,
         aiFeatures,
       }) => ({
@@ -149,6 +153,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapRender,
         minimapSize,
         lineNumbers,
+        codeIntelligence,
         autocompleteDelay,
         aiFeatures,
       }),
