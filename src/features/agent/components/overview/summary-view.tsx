@@ -239,11 +239,25 @@ const ContextUsed = ({
   );
 };
 
+/** "#12", which opens the issue or pull request on GitHub. */
+const GithubLink = ({ number, url }: { number: number; url: string }) => (
+  <a
+    href={url}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="hover:text-foreground text-muted-foreground focus-visible:outline-ring flex items-center gap-1 rounded-sm font-mono text-[12px] tabular-nums focus-visible:outline-2"
+  >
+    #{number}
+    <ExternalLinkIcon aria-label="on GitHub (new tab)" className="size-3.5" />
+  </a>
+);
+
 export const SummaryView = ({
   project,
   threadId,
   title,
   issue,
+  review,
   hideTitle = false,
   thread,
   runs,
@@ -254,6 +268,7 @@ export const SummaryView = ({
   threadId: Id<"conversations"> | null;
   title: string | undefined;
   issue: Doc<"conversations">["issue"];
+  review: Doc<"conversations">["review"];
   /** The phone sheet shows the title in its own header. */
   hideTitle?: boolean;
   thread: ThreadMessages;
@@ -337,18 +352,12 @@ export const SummaryView = ({
         </Fact>
         {issue && (
           <Fact label="Issue">
-            <a
-              href={issue.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-foreground text-muted-foreground focus-visible:outline-ring flex items-center gap-1 rounded-sm font-mono text-[12px] tabular-nums focus-visible:outline-2"
-            >
-              #{issue.number}
-              <ExternalLinkIcon
-                aria-label="on GitHub (new tab)"
-                className="size-3.5"
-              />
-            </a>
+            <GithubLink {...issue} />
+          </Fact>
+        )}
+        {review && (
+          <Fact label="Reviews">
+            <GithubLink {...review} />
           </Fact>
         )}
         <Fact label="Checkpoint">

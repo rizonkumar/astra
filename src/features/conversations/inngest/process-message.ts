@@ -58,6 +58,7 @@ import {
   formatEnvNames,
   formatRules,
   ISSUE_NOTE,
+  REVIEW_NOTE,
   SCHEDULE_NOTE,
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
@@ -76,6 +77,7 @@ import {
   wantsChange,
 } from "../lib/run-profile";
 import { runModelTurn, toStepError, joinText } from "./model-turn";
+import { pullTools } from "@/features/pull-review/server/tools";
 import { touchesCode, WRITE_TOOLS } from "../lib/work-log";
 import { describeProject } from "./file-tools";
 import {
@@ -408,6 +410,7 @@ export const processMessage = inngest.createFunction(
                 runId,
                 mode,
                 branchId,
+                userId,
               }),
           convex.query(api.projectEnv.getForServer, {
             internalKey,
@@ -421,6 +424,7 @@ export const processMessage = inngest.createFunction(
         mode,
         branchId,
         fromIssue: Boolean(found.conversation.issue),
+        review: found.conversation.review,
         // Only the schedule's own message; later ones are the user's.
         unattended:
           Boolean(found.conversation.scheduleId) &&
@@ -497,6 +501,8 @@ export const processMessage = inngest.createFunction(
       runId,
       mode,
       branchId: context.branchId,
+      userId,
+      pull: context.review,
     };
 
     // Conversational messages skip the summary call: they need an answer now.
@@ -698,17 +704,20 @@ export const processMessage = inngest.createFunction(
       runId,
     };
     const allBuiltInTools = context.supportsTools
-      ? getToolDefinitions(mode)
+      ? getToolDefinitions(mode, { review: Boolean(context.review) })
       : undefined;
     // Small local models get the core file tools only (plus what the
     // request clearly asks for) and no MCP tools: a big toolset confuses them.
     const builtInTools =
       allBuiltInTools && context.small
         ? Object.fromEntries(
-            pickSmallModelTools(
-              Object.keys(allBuiltInTools),
-              context.latestText,
-            ).map((name) => [name, allBuiltInTools[name]]),
+            [
+              ...pickSmallModelTools(
+                Object.keys(allBuiltInTools),
+                context.latestText,
+              ),
+              ...(context.review ? Object.keys(pullTools) : []),
+            ].map((name) => [name, allBuiltInTools[name]]),
           )
         : allBuiltInTools;
     // The user's MCP servers add their tools; outside Agent mode only the
@@ -785,6 +794,7 @@ export const processMessage = inngest.createFunction(
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
       (context.fromIssue ? ISSUE_NOTE : "") +
+      (context.review && !chatOnly ? REVIEW_NOTE : "") +
       (context.unattended && !chatOnly ? SCHEDULE_NOTE : "") +
       (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
       formatRules(projectRules, context.userRules, {

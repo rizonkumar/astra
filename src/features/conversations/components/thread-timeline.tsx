@@ -151,6 +151,10 @@ export const ThreadTimeline = ({
     api.branches.runChanges,
     conversationId ? { conversationId } : "skip",
   );
+  const pullReview = useQuery(
+    api.pullReviews.list,
+    conversation?.review ? { conversationId: conversation._id } : "skip",
+  );
   const rewindTo = useMutation(api.conversations.rewindTo);
   const fork = useAction(api.forks.fork);
   const openThread = useOpenThread();
@@ -226,6 +230,7 @@ export const ThreadTimeline = ({
         projectFiles,
         filesByMessage,
         branchRuns,
+        pullReview,
         latestReplyId: latestReply?._id ?? null,
         running,
         retryingId,

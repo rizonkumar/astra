@@ -29,6 +29,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
+import { PullCommentsCard } from "@/features/pull-review/components/pull-comments-card";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
@@ -316,6 +317,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     density,
     filesByMessage,
     branchRuns,
+    pullReview,
     latestReplyId,
     retryingId,
     onRetry,
@@ -342,6 +344,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     [message.content, message.modelId, running],
   );
   const files = filesByMessage?.[message._id] ?? [];
+  const pullComments = pullReview?.byMessage[message._id] ?? [];
   const branchFiles = branchRuns?.byRun[message._id] ?? [];
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
@@ -513,6 +516,18 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
           />
         )}
       </div>
+
+      {pullReview && pullComments.length > 0 && (
+        <div className={cn(TURN_TEXT, "pt-1")}>
+          <PullCommentsCard
+            review={pullReview.review}
+            conversationId={message.conversationId}
+            comments={pullComments}
+            running={running}
+            canEdit={canEdit}
+          />
+        </div>
+      )}
 
       {!running && files.length > 0 && (
         <div className={cn(TURN_TEXT, "pt-1")}>

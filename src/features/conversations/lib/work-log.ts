@@ -69,6 +69,18 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Checked npm ${times(n)}`,
     byPath: false,
   },
+  readPullRequest: {
+    label: (n) => `Read the pull request ${times(n)}`,
+    byPath: false,
+  },
+  readPullFile: {
+    label: (n) => `Read ${plural(n, "file", "files")}`,
+    byPath: false,
+  },
+  commentOnPull: {
+    label: (n) => `Drafted ${plural(n, "comment", "comments")}`,
+    byPath: false,
+  },
   runCommand: {
     label: (n) => `Ran ${plural(n, "command", "commands")}`,
     byPath: false,

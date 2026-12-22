@@ -84,6 +84,7 @@ export const begin = internalMutation({
       updatedAt: now,
       ...(source.onBranch && { onBranch: true }),
       ...(source.issue && { issue: source.issue }),
+      ...(source.review && { review: source.review }),
       ...(mcpOff.length > 0 && { mcpOff }),
     });
 

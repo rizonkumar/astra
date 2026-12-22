@@ -109,6 +109,8 @@ export const create = mutation({
     mcpOff: v.optional(v.array(v.id("mcpServers"))),
     /** An issue of the project's GitHub repository to work on. */
     issueNumber: v.optional(v.number()),
+    /** An open pull request of that repository to review. */
+    reviewNumber: v.optional(v.number()),
     /** One of two threads that try the same task with different models. */
     comparison: v.optional(v.object({ id: v.string(), modelRef: v.string() })),
   },
@@ -120,17 +122,18 @@ export const create = mutation({
     );
     const { git } = project;
 
-    const { issueNumber } = args;
-    if (issueNumber !== undefined) {
-      // Reading issues takes the owner's GitHub account.
+    const { issueNumber, reviewNumber } = args;
+    for (const number of [issueNumber, reviewNumber]) {
+      if (number === undefined) continue;
+      // Reading them takes the owner's GitHub account.
       if (project.ownerId !== userId) {
         throw new ConvexError(
-          "Only the project's owner can start from an issue",
+          "Only the project's owner can start from an issue or pull request",
         );
       }
       if (!git) throw new ConvexError("This project isn't on GitHub");
-      if (!Number.isInteger(issueNumber) || issueNumber < 1) {
-        throw new ConvexError("Invalid issue number");
+      if (!Number.isInteger(number) || number < 1) {
+        throw new ConvexError("Invalid number");
       }
     }
 
@@ -166,6 +169,15 @@ export const create = mutation({
           issue: {
             number: issueNumber,
             url: `https://github.com/${git.owner}/${git.repo}/issues/${issueNumber}`,
+          },
+        }),
+      ...(git &&
+        reviewNumber !== undefined && {
+          review: {
+            owner: git.owner,
+            repo: git.repo,
+            number: reviewNumber,
+            url: `https://github.com/${git.owner}/${git.repo}/pull/${reviewNumber}`,
           },
         }),
     });
@@ -610,6 +622,11 @@ export const rewindTo = mutation({
           .withIndex("by_message", (q) => q.eq("messageId", next._id))
           .collect();
         await deleteCommands(ctx, conversation.projectId, commands);
+        const comments = await ctx.db
+          .query("pullComments")
+          .withIndex("by_message", (q) => q.eq("messageId", next._id))
+          .collect();
+        await Promise.all(comments.map(({ _id }) => ctx.db.delete(_id)));
         bytes += sizeOf(checkpoints) + sizeOf(commands);
       }
       if (removed.length >= REWIND_MESSAGES || bytes >= REWIND_BYTES) break;

@@ -124,6 +124,8 @@ interface OverviewPanelProps {
   threadTitle: string | undefined;
   /** The GitHub issue the thread was started from. */
   issue: Doc<"conversations">["issue"];
+  /** The pull request the thread reviews. */
+  review: Doc<"conversations">["review"];
   thread: ThreadMessages;
   runs: ReviewRun[] | undefined;
   runId: Id<"messages"> | null;
@@ -146,6 +148,7 @@ export const OverviewPanel = ({
   threadId,
   threadTitle,
   issue,
+  review,
   thread,
   runs,
   runId,
@@ -297,6 +300,7 @@ export const OverviewPanel = ({
             threadId={threadId}
             title={threadTitle}
             issue={issue}
+            review={review}
             hideTitle={sheet}
             thread={thread}
             runs={runs}
