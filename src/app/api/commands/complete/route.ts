@@ -23,6 +23,8 @@ const bodySchema = z.object({
   exitCode: z.number().int(),
   /** The runner already sends only the tail; allow headroom for the marker. */
   output: z.string().max(MAX_COMMAND_OUTPUT_CHARS * 2),
+  /** A view's screenshot, uploaded and registered by the same user. */
+  imageId: z.string().min(1).optional(),
 });
 
 /**
@@ -43,6 +45,7 @@ export const POST = handleRoute(
       commandId,
       exitCode: body.exitCode,
       output: body.output,
+      imageId: body.imageId as Id<"_storage"> | undefined,
     });
     if (settled.result === "not_found") {
       throw new HttpError(404, "Command not found");
@@ -55,6 +58,7 @@ export const POST = handleRoute(
         status: settled.status,
         exitCode: body.exitCode,
         output: settled.output,
+        imageId: settled.imageId,
       });
       try {
         await inngest.send(event);

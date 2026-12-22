@@ -17,7 +17,11 @@ import {
   capRules,
   pickActiveRules,
 } from "./lib/rules";
-import { deleteOwnedAttachments, getUpload } from "./lib/uploads";
+import {
+  deleteCommands,
+  deleteOwnedAttachments,
+  getUpload,
+} from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
@@ -450,7 +454,7 @@ export const remove = mutation({
 
     await Promise.all([
       ...messages.map((message) => ctx.db.delete(message._id)),
-      ...commands.map((command) => ctx.db.delete(command._id)),
+      deleteCommands(ctx, ownerId, commands),
       deleteOwnedAttachments(
         ctx,
         ownerId,
@@ -533,7 +537,7 @@ export const rewindTo = mutation({
         .query("commands")
         .withIndex("by_message", (q) => q.eq("messageId", reply._id))
         .collect();
-      await Promise.all(commands.map((c) => ctx.db.delete(c._id)));
+      await deleteCommands(ctx, ownerId, commands);
     }
 
     await Promise.all([

@@ -46,6 +46,7 @@ import {
   loadMessageImages,
   prependUserText,
   toImageParts,
+  type MessageImage,
 } from "../server/message-images";
 import { summarizeThread } from "../server/summarize-thread";
 import { toModelHistory } from "../server/thread-history";
@@ -82,13 +83,17 @@ import {
   describeAnswers,
   describeCheck,
   describeCommandResult,
+  describeView,
   fixErrorsNote,
   queueCheck,
   queueCommand,
+  queueView,
   reviewCommand,
   RUN_COMMAND_TOOL,
   showQuestions,
   skipCommand,
+  VIEW_PREVIEW_TOOL,
+  type SettledCommand,
 } from "./interactive-tools";
 import type { AgentToolContext } from "./tool-kit";
 import {
@@ -112,8 +117,11 @@ const MAX_REPEATED_CALLS = 3;
  * wait was registered. The total leaves the runner's own timeout room to report.
  */
 const COMMAND_WAIT_SLICE_MS = 30_000;
-const COMMAND_WAIT_SLICES = Math.ceil(
-  (COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS,
+const COMMAND_WAIT_SLICES_MS: number[] = Array.from(
+  {
+    length: Math.ceil((COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS),
+  },
+  () => COMMAND_WAIT_SLICE_MS,
 );
 /** The same for a type check, which the run can do without: 45 seconds. */
 const CHECK_WAIT_SLICES_MS = [5_000, 10_000, 15_000, 15_000];
@@ -249,6 +257,27 @@ const writtenFiles = (toolName: string, input: unknown) => {
     );
   }
   return [];
+};
+
+/** The screenshots as a user turn: a tool result can only carry text everywhere. */
+const toScreenshotMessage = async (
+  taken: MessageImage[],
+  inline: boolean,
+): Promise<UserModelMessage> => {
+  const names = taken.map(({ name }) => name).join(", ");
+  try {
+    const { taken: parts = [] } = await toImageParts({ taken }, { inline });
+    return {
+      role: "user",
+      content: [{ type: "text", text: `[${names}]` }, ...parts],
+    };
+  } catch (error) {
+    console.warn("[process-message] couldn't load a screenshot", error);
+    return {
+      role: "user",
+      content: `[${names}: the image couldn't be loaded.]`,
+    };
+  }
 };
 
 export const processMessage = inngest.createFunction(
@@ -524,7 +553,7 @@ export const processMessage = inngest.createFunction(
       stepId: string,
       commandId: Id<"commands">,
       slices: number[],
-    ): Promise<Pick<Doc<"commands">, "status" | "exitCode" | "output">> => {
+    ): Promise<SettledCommand> => {
       for (const [slice, timeout] of slices.entries()) {
         const completed = await step.waitForEvent(`${stepId}-wait-${slice}`, {
           event: commandCompleted,
@@ -572,14 +601,45 @@ export const processMessage = inngest.createFunction(
       );
       if ("output" in queued) return queued.output;
       const { commandId, command } = queued;
-      const slices = Array.from(
-        { length: COMMAND_WAIT_SLICES },
-        () => COMMAND_WAIT_SLICE_MS,
-      );
       return describeCommandResult(
         command,
-        await waitForBrowser(stepId, commandId, slices),
+        await waitForBrowser(stepId, commandId, COMMAND_WAIT_SLICES_MS),
       );
+    };
+
+    /** Screenshots taken this turn, shown to the model after its tool results. */
+    let screenshots: MessageImage[] = [];
+    /** viewPreview: the browser opens the page, then reports like a command. */
+    const viewPreview = async (stepId: string, input: unknown) => {
+      const queued = await step.run(`${stepId}-queue`, () =>
+        queueView(input, toolContext, userId),
+      );
+      if ("output" in queued) return queued.output;
+      const { commandId, label } = queued;
+      const result = await waitForBrowser(
+        stepId,
+        commandId,
+        COMMAND_WAIT_SLICES_MS,
+      );
+      const { imageId } = result;
+      const url =
+        imageId && supportsVision(context.modelRef)
+          ? await step.run(`${stepId}-image`, async () => {
+              const [found] = await convex.query(api.system.getAttachmentUrls, {
+                internalKey,
+                storageIds: [imageId],
+              });
+              return found ?? null;
+            })
+          : null;
+      if (url) {
+        screenshots.push({
+          url,
+          mimeType: "image/jpeg",
+          name: `Screenshot of ${label}`,
+        });
+      }
+      return describeView(label, result, { withImage: url !== null });
     };
 
     /** The new type errors in what the run changed; null when it can't tell. */
@@ -685,6 +745,9 @@ export const processMessage = inngest.createFunction(
       if (mcpTool) return runMcpTool(stepId, mcpTool, call.input);
       if (call.toolName === RUN_COMMAND_TOOL && mode === "agent") {
         return runCommand(stepId, call.input);
+      }
+      if (call.toolName === VIEW_PREVIEW_TOOL && mode === "agent") {
+        return viewPreview(stepId, call.input);
       }
       if (call.toolName === CHECK_CODE_TOOL && mode === "agent") {
         return checkCode(stepId).then((result) => {
@@ -834,6 +897,13 @@ export const processMessage = inngest.createFunction(
           });
         }
         if (toolMessage.content.length > 0) messages.push(toolMessage);
+        if (screenshots.length > 0) {
+          const taken = screenshots;
+          screenshots = [];
+          messages.push(
+            await toScreenshotMessage(taken, isLocalModelRef(context.modelRef)),
+          );
+        }
 
         // Every call this turn was unreadable: after a few such turns in a
         // row the model is stuck, so stop with an error the user can act on.

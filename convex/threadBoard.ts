@@ -28,6 +28,7 @@ const PRESENT: [RegExp, string][] = [
   [/^Listed /, "Listing "],
   [/^Ran /, "Running "],
   [/^Checked /, "Checking "],
+  [/^Looked at /, "Looking at "],
   [/^Created /, "Creating "],
   [/^Renamed /, "Renaming "],
   [/^Updated the plan$/, "Planning"],
@@ -65,6 +66,11 @@ const latestReply = async (
   return recent.find((message) => message.role === "assistant") ?? null;
 };
 
+const describeRunning = ({ kind, command }: Doc<"commands">) => {
+  if (kind === "check") return "Checking types";
+  return `${kind === "view" ? "Looking at" : "Running"} ${command}`;
+};
+
 /** What a running reply is doing right now, in a few words. */
 const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
   if (!reply) return "Starting";
@@ -74,7 +80,7 @@ const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
     .order("desc")
     .first();
   if (command && (command.status === "running" || command.status === "queued"))
-    return command.kind ? "Checking types" : `Running ${command.command}`;
+    return describeRunning(command);
   const step = reply.plan?.find((item) => item.status === "in_progress");
   const last = reply.toolActivity?.at(-1);
   if (last && last.tool !== "updatePlan") return toPresent(last.summary);

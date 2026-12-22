@@ -21,6 +21,8 @@ import {
   checkCodeTool,
   RUN_COMMAND_TOOL,
   runCommandTool,
+  VIEW_PREVIEW_TOOL,
+  viewPreviewTool,
 } from "./interactive-tools";
 import {
   defineTool,
@@ -292,6 +294,7 @@ export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
   ...(mode === "agent" && {
     [RUN_COMMAND_TOOL]: runCommandTool,
     [CHECK_CODE_TOOL]: checkCodeTool,
+    [VIEW_PREVIEW_TOOL]: viewPreviewTool,
   }),
   [ASK_USER_TOOL]: askUserTool,
 });

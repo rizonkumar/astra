@@ -9,27 +9,38 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { Screenshot } from "./screenshot";
 
 type Command = Doc<"commands">;
 
 /** Distance from the bottom that still counts as "following" the output. */
 const PIN_SLACK = 24;
 
-/** A type check's end: how many errors the run's changes brought in. */
-const checkStatus = (errors: number | undefined) => {
-  if (errors === undefined || errors < 0) return "couldn't check";
-  return errors === 1 ? "1 new error" : `${errors} new errors`;
+/** Rows that aren't shell commands: their verb and what they count. */
+const KINDS = {
+  check: { verb: "Checked", unit: "new error", failure: "couldn't check" },
+  view: { verb: "Looked at", unit: "error", failure: "couldn't open" },
+} as const;
+
+/** The end of a check or a look: how many errors it found. */
+const countErrors = (
+  { unit, failure }: (typeof KINDS)[keyof typeof KINDS],
+  errors: number | undefined,
+) => {
+  if (errors === undefined || errors < 0) return failure;
+  return errors === 1 ? `1 ${unit}` : `${errors} ${unit}s`;
 };
 
 const CommandStatus = ({ command }: { command: Command }) => {
-  if (command.kind === "check") {
+  if (command.kind) {
+    const kind = KINDS[command.kind];
     switch (command.status) {
       case "completed":
-        return <span className="text-faint-foreground">no new errors</span>;
+        return <span className="text-faint-foreground">no {kind.unit}s</span>;
       case "failed":
         return (
           <span className="text-warning tabular-nums">
-            {checkStatus(command.exitCode)}
+            {countErrors(kind, command.exitCode)}
           </span>
         );
       case "timed_out":
@@ -82,18 +93,25 @@ export const CommandRow = ({
 
   const output = command?.output?.trimEnd() ?? "";
   const running = command?.status === "running";
-  // New type errors are the agent's to fix next, not a failure to look into.
-  const check = command?.kind === "check" || /^Checked /.test(fallback);
+  const kind =
+    command?.kind ??
+    (["check", "view"] as const).find((name) =>
+      fallback.startsWith(`${KINDS[name].verb} `),
+    );
+  // Errors it found are the agent's to fix next, not a failure to look into.
   const failed =
-    !check && (command?.status === "failed" || command?.status === "timed_out");
+    !kind && (command?.status === "failed" || command?.status === "timed_out");
   const open = (userOpen ?? (running || failed)) && output.length > 0;
 
   useEffect(() => {
     const element = outputRef.current;
-    if (element && pinned.current) element.scrollTop = element.scrollHeight;
-  }, [output, open]);
+    // A list of errors reads from the top.
+    if (element && pinned.current && !kind)
+      element.scrollTop = element.scrollHeight;
+  }, [output, open, kind]);
 
-  const text = command?.command ?? fallback.replace(/^(?:Ran|Checked)\s+/, "");
+  const text =
+    command?.command ?? fallback.replace(/^(?:Ran|Checked|Looked at)\s+/, "");
 
   return (
     <div className="min-w-0">
@@ -116,12 +134,12 @@ export const CommandRow = ({
               failed ? "text-destructive" : "text-foreground/90",
             )}
           >
-            {check ? "Checked" : "Ran"}
+            {kind ? KINDS[kind].verb : "Ran"}
           </span>
           <code
             className={cn(
               "text-muted-foreground min-w-0 truncate",
-              check ? "font-sans" : "font-mono text-[12px]",
+              kind === "check" ? "font-sans" : "font-mono text-[12px]",
             )}
             title={text}
           >
@@ -143,6 +161,14 @@ export const CommandRow = ({
           />
         )}
       </button>
+      {command?.imageId && command.view && (
+        <Screenshot
+          commandId={commandId}
+          label={text}
+          width={command.view.width}
+          height={command.view.height}
+        />
+      )}
       {open && (
         <pre
           ref={outputRef}

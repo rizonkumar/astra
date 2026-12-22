@@ -436,12 +436,213 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     BLOCKED.forEach(function (name) { window.removeEventListener(name, swallow, OPTIONS); });
   };
 
+  /* ---------- Screenshot ---------- */
+
+  var SETTLE_MS = 600;
+  var MAX_SETTLE_MS = 8000;
+  var MAX_INLINED = 12000000;
+  var NS = "http://www.w3.org/2000/svg";
+  var toArray = function (list) { return Array.prototype.slice.call(list || []); };
+  var wait = function (ms) {
+    return new Promise(function (resolve) { nativeTimeout(resolve, ms); });
+  };
+
+  // The page has loaded, its fonts too, and nothing changed for a moment.
+  var settle = async function () {
+    var end = Date.now() + MAX_SETTLE_MS;
+    while (document.readyState !== "complete" && Date.now() < end) await wait(50);
+    if (document.fonts) await Promise.race([document.fonts.ready, wait(3000)]);
+    var last = Date.now();
+    var observer = new MutationObserver(function () { last = Date.now(); });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    while (Date.now() - last < SETTLE_MS && Date.now() < end) await wait(50);
+    observer.disconnect();
+  };
+
+  // The page redrawn from a copy of itself: an SVG can hold HTML and be
+  // painted on a canvas, as long as everything it shows is inside it.
+  var draw = async function () {
+    var left = MAX_INLINED;
+    var cache = {};
+    var asData = function (url) {
+      if (!url || /^(data:|#|about:)/.test(url)) return Promise.resolve(url);
+      if (!cache[url]) {
+        cache[url] = originalFetch.call(window, url).then(function (response) {
+          if (!response.ok) throw new Error("not loaded");
+          return response.blob();
+        }).then(function (blob) {
+          if (blob.size > left) throw new Error("too large");
+          left -= blob.size;
+          return new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function () { resolve(reader.result); };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        }).catch(function () { return "data:,"; });
+      }
+      return cache[url];
+    };
+    var URLS = /url\(\s*(["']?)(.*?)\1\s*\)/g;
+    var inlineUrls = function (css, base) {
+      var found = [];
+      css.replace(URLS, function (_, quote, url) { found.push(url); });
+      return Promise.all(found.map(function (url) {
+        try {
+          return asData(/^(data:|#)/.test(url) ? url : new URL(url, base).href);
+        } catch (_) {
+          return "data:,";
+        }
+      })).then(function (list) {
+        var index = 0;
+        return css.replace(URLS, function () { return 'url("' + list[index++] + '")'; });
+      });
+    };
+    var sheetText = function (sheet) {
+      var base = sheet.href || document.baseURI;
+      try {
+        var text = toArray(sheet.cssRules).map(function (rule) { return rule.cssText; }).join("\n");
+        return inlineUrls(text, base).catch(function () { return ""; });
+      } catch (_) {
+        // Another origin's stylesheet, whose rules a page can't read.
+        if (!sheet.href) return Promise.resolve("");
+        return originalFetch.call(window, sheet.href)
+          .then(function (response) { return response.text(); })
+          .then(function (text) { return inlineUrls(text, base); })
+          .catch(function () { return ""; });
+      }
+    };
+    var sheets = toArray(document.styleSheets).concat(toArray(document.adoptedStyleSheets));
+    var css = (await Promise.all(sheets.map(sheetText))).join("\n");
+
+    var root = document.documentElement;
+    var copy = root.cloneNode(true);
+    var originals = root.querySelectorAll("*");
+    var copies = copy.querySelectorAll("*");
+    var jobs = [];
+    var unwanted = [];
+    toArray(originals).forEach(function (original, index) {
+      var clone = copies[index];
+      var tag = original.tagName.toUpperCase();
+      if (/^(SCRIPT|NOSCRIPT|LINK|STYLE|IFRAME|TEMPLATE|META|OBJECT|EMBED)$/.test(tag)) {
+        unwanted.push(clone);
+        return;
+      }
+      if (tag === "IMG") {
+        clone.removeAttribute("srcset");
+        clone.removeAttribute("loading");
+        jobs.push(asData(original.currentSrc || original.src).then(function (data) { clone.setAttribute("src", data); }));
+      } else if (tag === "INPUT") {
+        clone.setAttribute("value", original.type === "password" ? original.value.replace(/./g, "•") : original.value);
+        if (original.checked) clone.setAttribute("checked", "");
+        else clone.removeAttribute("checked");
+      } else if (tag === "TEXTAREA") {
+        clone.textContent = original.value;
+      } else if (tag === "OPTION") {
+        if (original.selected) clone.setAttribute("selected", "");
+        else clone.removeAttribute("selected");
+      } else if (tag === "CANVAS") {
+        try {
+          var picture = document.createElement("img");
+          picture.src = original.toDataURL();
+          picture.className = original.className;
+          picture.setAttribute("style", (original.getAttribute("style") || "") + ";width:" + original.clientWidth + "px;height:" + original.clientHeight + "px");
+          clone.parentNode.replaceChild(picture, clone);
+        } catch (_) {}
+      }
+      var style = original.getAttribute("style");
+      if (style && style.indexOf("url(") !== -1) {
+        jobs.push(inlineUrls(style, document.baseURI).then(function (text) { clone.setAttribute("style", text); }));
+      }
+    });
+    await Promise.all(jobs);
+    unwanted.forEach(function (node) { node.remove(); });
+
+    // HTML allows names and comments that XML doesn't.
+    [copy].concat(toArray(copy.querySelectorAll("*"))).forEach(function (element) {
+      toArray(element.attributes).forEach(function (attribute) {
+        if (!attribute.namespaceURI && !/^[A-Za-z_][\w.-]*$/.test(attribute.name)) {
+          element.removeAttribute(attribute.name);
+        }
+      });
+    });
+    var walker = document.createTreeWalker(copy, NodeFilter.SHOW_COMMENT);
+    var comments = [];
+    while (walker.nextNode()) comments.push(walker.currentNode);
+    comments.forEach(function (comment) { comment.remove(); });
+
+    var width = window.innerWidth;
+    var height = window.innerHeight;
+    var svg = document.implementation.createDocument(NS, "svg", null);
+    var top = svg.documentElement;
+    // ":root" is the svg in there, so it carries what the page's rules look for.
+    toArray(root.attributes).forEach(function (attribute) {
+      if (/^(class|style|dir|lang|data-[\w.-]+)$/.test(attribute.name)) top.setAttribute(attribute.name, attribute.value);
+    });
+    top.setAttribute("width", width);
+    top.setAttribute("height", height);
+    top.setAttribute("viewBox", "0 0 " + width + " " + height);
+    var style = svg.createElementNS(NS, "style");
+    style.textContent = css +
+      "\n*,*::before,*::after{animation-delay:-1000s!important;animation-play-state:paused!important;transition:none!important}" +
+      "svg:root{display:block!important;position:static!important;margin:0!important;padding:0!important;" +
+      "width:" + width + "px!important;height:" + height + "px!important;overflow:hidden!important;" +
+      "font-size:" + getComputedStyle(root).fontSize + "!important}";
+    top.appendChild(style);
+    var holder = svg.createElementNS(NS, "foreignObject");
+    holder.setAttribute("x", 0);
+    holder.setAttribute("y", 0);
+    holder.setAttribute("width", width);
+    holder.setAttribute("height", height);
+    holder.appendChild(svg.importNode(copy, true));
+    top.appendChild(holder);
+    var xml = new XMLSerializer().serializeToString(svg).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+
+    var image = new Image();
+    image.width = width;
+    image.height = height;
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+    await image.decode();
+    // Images inside it can still be decoding.
+    await wait(100);
+    var canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    var context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    [root, document.body].forEach(function (element) {
+      var color = element && getComputedStyle(element).backgroundColor;
+      if (!color || color === "rgba(0, 0, 0, 0)") return;
+      context.fillStyle = color;
+      context.fillRect(0, 0, width, height);
+    });
+    context.drawImage(image, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  };
+
+  var capture = async function () {
+    var picture = null;
+    try {
+      await settle();
+      picture = await draw();
+    } catch (_) {}
+    flush();
+    send({
+      type: "captured",
+      image: picture,
+      title: clip(document.title || "", 200),
+      text: clip(((document.body && document.body.innerText) || "").trim(), 3900)
+    });
+  };
+
   window.addEventListener("message", function (event) {
     if (event.source !== parent || event.origin !== flintOrigin) return;
     var data = event.data;
     if (!data || data.source !== inSource) return;
     event.stopImmediatePropagation();
     if (data.type === "pick") (data.on ? startPicking : stopPicking)();
+    if (data.type === "capture") capture();
   });
 })`;
 

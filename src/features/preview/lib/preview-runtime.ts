@@ -404,6 +404,9 @@ export class PreviewRuntime {
       );
   };
 
+  /** Resolves once the files given so far are in the container. */
+  whenSynced = () => this.syncQueue;
+
   private setState(patch: Partial<PreviewState>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((listener) => listener());

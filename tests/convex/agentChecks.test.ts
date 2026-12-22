@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import {
   MAX_CHECKS_PER_RUN,
   MAX_COMMANDS_PER_RUN,
 } from "../../convex/lib/commands";
 import { getDoc, seedCheckpoint, seedConversation, seedProject } from "./seed";
-import { setup } from "./setup";
+import { OWNER, setup } from "./setup";
 
 const KEY = "test-internal-key";
 
@@ -38,11 +39,21 @@ const seed = async () => {
       command: kind ? "types" : "npm test",
       kind,
     });
-  return { env, messageId, enqueue };
+  const enqueueView = () =>
+    env.t.mutation(api.commands.enqueue, {
+      internalKey: KEY,
+      projectId,
+      messageId,
+      runId: started.runId,
+      command: "/",
+      kind: "view",
+      view: { path: "/", width: 1280, height: 800, start: true },
+    });
+  return { env, messageId, enqueue, enqueueView };
 };
 
-describe("the agent's type checks", () => {
-  it("only go to a tab that knows them", async () => {
+describe("the agent's checks", () => {
+  it("type checks only go to a tab that knows them", async () => {
     const { env, enqueue } = await seed();
     const queued = await enqueue("check");
     if (queued.status !== "queued") throw new Error(queued.status);
@@ -55,7 +66,7 @@ describe("the agent's type checks", () => {
     expect(await claim(["check"])).toBe(true);
   });
 
-  it("have a budget of their own and don't count as commands", async () => {
+  it("type checks have a budget of their own and don't count as commands", async () => {
     const { env, messageId, enqueue } = await seed();
     for (let i = 0; i < MAX_CHECKS_PER_RUN; i++) await enqueue("check");
     expect((await enqueue("check")).status).toBe("limit");
@@ -69,7 +80,65 @@ describe("the agent's type checks", () => {
     expect(summary?.commands).toBe(MAX_COMMANDS_PER_RUN);
   });
 
-  it("compare with the files as they were before the run", async () => {
+  it("a look at the preview keeps only its owner's fresh upload", async () => {
+    const { env, messageId, enqueueView } = await seed();
+    const { projectId } = (await getDoc(env, messageId))!;
+    const upload = (ownerId: string) =>
+      env.t.run(async (ctx) => {
+        const storageId = await ctx.storage.store(new Blob(["jpeg"]));
+        await ctx.db.insert("uploads", {
+          ownerId,
+          projectId,
+          storageId,
+          createdAt: Date.now(),
+        });
+        return storageId;
+      });
+    const look = async (imageId: Id<"_storage">) => {
+      const queued = await enqueueView();
+      if (queued.status !== "queued") throw new Error(queued.status);
+      const { commandId } = queued;
+      await env.asOwner.mutation(api.commands.claim, {
+        commandId,
+        kinds: ["view"],
+      });
+      await env.t.mutation(api.commands.complete, {
+        internalKey: KEY,
+        ownerId: OWNER,
+        commandId,
+        exitCode: 0,
+        output: "ok",
+        imageId,
+      });
+      return commandId;
+    };
+    const image = await upload(OWNER);
+    const commandId = await look(image);
+    expect(
+      await env.asOwner.query(api.commands.imageUrl, { commandId }),
+    ).toBeTruthy();
+    await expect(
+      env.asStranger.query(api.commands.imageUrl, { commandId }),
+    ).rejects.toThrow();
+
+    for (const wrong of [image, await upload("someone-else")]) {
+      const id = await look(wrong);
+      expect((await getDoc(env, id))?.imageId).toBeUndefined();
+    }
+
+    // The screenshot goes with its thread.
+    const { conversationId } = (await getDoc(env, messageId))!;
+    await env.t.run((ctx) => ctx.db.patch(messageId, { status: "completed" }));
+    await env.t.run((ctx) =>
+      ctx.db.patch(conversationId, { status: "completed" }),
+    );
+    await env.asOwner.mutation(api.conversations.remove, {
+      id: conversationId,
+    });
+    expect(await env.t.run((ctx) => ctx.storage.getUrl(image))).toBeNull();
+  });
+
+  it("type checks compare with the files as they were before the run", async () => {
     const { env, messageId } = await seed();
     const message = (await getDoc(env, messageId))!;
     await seedCheckpoint(env, message, "a.ts", { before: "old" });

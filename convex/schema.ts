@@ -42,7 +42,20 @@ export const gitSyncState = v.object({
  * What the browser does for a row of `commands` instead of running it in the
  * container's shell; its `command` then only names it.
  */
-export const commandKind = v.literal("check");
+export const commandKind = v.union(v.literal("check"), v.literal("view"));
+
+/** A page of the app to look at, for a "view". */
+export const previewView = v.object({
+  /** Path in the app, e.g. "/settings?tab=1". */
+  path: v.string(),
+  width: v.number(),
+  height: v.number(),
+  /**
+   * Whether the tab may start the dev server. Not when the user wants to
+   * approve commands: the agent could have changed what the script runs.
+   */
+  start: v.boolean(),
+});
 
 export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
 
@@ -540,6 +553,9 @@ export default defineSchema({
     branchId: v.optional(v.id("branches")),
     command: v.string(),
     kind: v.optional(commandKind),
+    view: v.optional(previewView),
+    /** For a view: the screenshot, an upload of the project's owner. */
+    imageId: v.optional(v.id("_storage")),
     status: v.union(
       v.literal("queued"),
       v.literal("running"),
@@ -549,7 +565,7 @@ export default defineSchema({
     ),
     /** Tail of combined stdout/stderr, capped. */
     output: v.optional(v.string()),
-    /** For a check: the number of new errors, or -1 when it couldn't run. */
+    /** For a check or view: the errors it found, or -1 when it couldn't run. */
     exitCode: v.optional(v.number()),
     updatedAt: v.number(),
   })

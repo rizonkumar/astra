@@ -5,7 +5,7 @@
  */
 import { ConvexError } from "convex/values";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./attachments";
 
@@ -72,6 +72,24 @@ export const claimFileUpload = async (
     return;
   }
   throw new ConvexError("The file didn't upload correctly. Upload it again.");
+};
+
+/** Deletes commands with the screenshots they took. */
+export const deleteCommands = async (
+  ctx: MutationCtx,
+  ownerId: string,
+  commands: Doc<"commands">[],
+) => {
+  await Promise.all([
+    ...commands.map((command) => ctx.db.delete(command._id)),
+    deleteOwnedAttachments(
+      ctx,
+      ownerId,
+      commands.flatMap(({ imageId }) =>
+        imageId ? [{ storageId: imageId }] : [],
+      ),
+    ),
+  ]);
 };
 
 /** Deletes a stored blob together with its upload row, if it has one. */

@@ -73,6 +73,10 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Checked types ${times(n)}`,
     byPath: false,
   },
+  viewPreview: {
+    label: (n) => `Looked at ${plural(n, "page", "pages")}`,
+    byPath: false,
+  },
   createFiles: {
     label: (n) => `Created ${plural(n, "file", "files")}`,
     byPath: true,
