@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mutation = vi.fn();
 const query = vi.fn();
 vi.mock("@/lib/convex-server", () => ({ convex: { mutation, query } }));
+const getFirecrawl = vi.fn<() => object | null>(() => null);
+const searchWeb = vi.fn();
 vi.mock("@/lib/firecrawl", () => ({
-  getFirecrawl: () => null,
+  getFirecrawl,
+  searchWeb,
   scrapeUrls: vi.fn(),
 }));
 
@@ -21,6 +24,8 @@ const ctx = {
 beforeEach(() => {
   mutation.mockReset();
   query.mockReset();
+  searchWeb.mockReset();
+  getFirecrawl.mockReturnValue(null);
 });
 
 describe("updateFile on a missing path", () => {
@@ -86,6 +91,41 @@ describe("getToolDefinitions", () => {
     const names = Object.keys(getToolDefinitions("ask"));
     expect(names).not.toContain("updateFile");
     expect(names).toContain("readFiles");
+  });
+});
+
+describe("searchWeb", () => {
+  it.each(["ask", "plan", "agent"] as const)(
+    "is offered in %s mode only when Firecrawl is configured",
+    (mode) => {
+      expect(getToolDefinitions(mode)).not.toHaveProperty("searchWeb");
+      getFirecrawl.mockReturnValue({});
+      expect(getToolDefinitions(mode)).toHaveProperty("searchWeb");
+    },
+  );
+
+  it("lists titles, URLs and snippets", async () => {
+    getFirecrawl.mockReturnValue({});
+    searchWeb.mockResolvedValue([
+      { title: "Vite 7", url: "https://vite.dev/guide", snippet: "Upgrade" },
+    ]);
+    const output = await executeToolCall(
+      { toolName: "searchWeb", input: { query: "vite 7" } },
+      { ...ctx, mode: "ask" },
+    );
+    expect(output).toBe("1. Vite 7\n   https://vite.dev/guide\n   Upgrade");
+  });
+
+  it("reports a failed search as an error, not as no results", async () => {
+    getFirecrawl.mockReturnValue({});
+    searchWeb.mockRejectedValue(new Error("The web search failed."));
+    expect(
+      await executeToolCall(
+        { toolName: "searchWeb", input: { query: "vite 7" } },
+        ctx,
+      ),
+    ).toBe("Error: The web search failed.");
+    expect(mutation.mock.calls[0][1].activity.status).toBe("error");
   });
 });
 

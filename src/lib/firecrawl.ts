@@ -5,6 +5,10 @@ import Firecrawl from "@mendable/firecrawl-js";
 import { isPrivateAddress, isPrivateName } from "@/lib/net/private-address";
 
 const SCRAPE_TIMEOUT_MS = 15_000;
+const SEARCH_TIMEOUT_MS = 15_000;
+/** Snippets are for picking a page to read, not for reading it. */
+const MAX_SNIPPET_CHARS = 400;
+const MAX_TITLE_CHARS = 200;
 
 let client: Firecrawl | null | undefined;
 
@@ -95,4 +99,65 @@ export const scrapeUrls = async (
     }),
   );
   return results.filter((result) => result !== null);
+};
+
+export interface WebSearchResult {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+const oneLine = (text: string | undefined, max: number) =>
+  (text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/**
+ * Searches the web and returns public pages with a title, URL and snippet.
+ * Throws a message that is safe to show when the search itself fails, so
+ * "no results" and "search is down" stay different answers.
+ */
+export const searchWeb = async (
+  query: string,
+  limit: number,
+): Promise<WebSearchResult[]> => {
+  const firecrawl = getFirecrawl();
+  if (!firecrawl) throw new Error("Web search isn't configured.");
+  let found: Awaited<ReturnType<typeof firecrawl.search>>;
+  try {
+    found = await firecrawl.search(query, {
+      limit,
+      sources: ["web"],
+      timeout: SEARCH_TIMEOUT_MS,
+    });
+  } catch (error) {
+    // Never log the query or the API key: only the message.
+    console.warn(
+      "[firecrawl] search failed:",
+      error instanceof Error ? error.message : String(error),
+    );
+    throw new Error("The web search failed. Try again later.");
+  }
+  const seen = new Set<string>();
+  return (found.web ?? [])
+    .flatMap((result) => {
+      // Plain searches return flat results; a scraped one is a document.
+      const page =
+        "metadata" in result && result.metadata
+          ? {
+              url: result.metadata.sourceURL,
+              title: result.metadata.title,
+              description: result.metadata.description,
+            }
+          : (result as { url?: string; title?: string; description?: string });
+      const { url } = page;
+      if (!url || !isPublicHttpUrl(url) || seen.has(url)) return [];
+      seen.add(url);
+      return [
+        {
+          title: oneLine(page.title, MAX_TITLE_CHARS) || new URL(url).host,
+          url,
+          snippet: oneLine(page.description, MAX_SNIPPET_CHARS),
+        },
+      ];
+    })
+    .slice(0, limit);
 };

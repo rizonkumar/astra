@@ -431,6 +431,9 @@ describe("run profile", () => {
     expect(pickSmallModelTools(all, "make a plan first")).toContain(
       "updatePlan",
     );
+    expect(
+      pickSmallModelTools([...all, "searchWeb"], "search the web for vite 7"),
+    ).toEqual(expect.arrayContaining(["searchWeb", "scrapeUrls"]));
     expect(pickSmallModelTools(["readFiles", "proposePlan"], "x")).toEqual([
       "readFiles",
       "proposePlan",
