@@ -5,6 +5,8 @@ import {
   type WebContainerProcess,
 } from "@webcontainer/api";
 
+import { parseCommand } from "@/lib/shell-command";
+
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import {
   COMMAND_TIMEOUT_MS,
@@ -92,93 +94,6 @@ const INITIAL_STATE: PreviewState = {
   agentCommand: null,
   issue: null,
 };
-
-/** Unquoted characters that need a real shell (pipes, redirects, `$VAR`, …). */
-const SHELL_META = new Set(["|", ";", "<", ">", "(", ")", "$", "`", "&"]);
-/** Characters a backslash escapes inside double quotes. */
-const DOUBLE_QUOTE_ESCAPABLE = new Set(['"', "\\", "$", "`"]);
-/** Characters a shell still expands inside double quotes. */
-const DOUBLE_QUOTE_EXPANDS = new Set(["$", "`"]);
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-
-/** Splits on `&&` outside quotes and tokenizes each part like a shell. */
-const tokenize = (command: string) => {
-  const segments: { argv: string[]; text: string; needsShell: boolean }[] = [];
-  let argv: string[] = [];
-  let token = "";
-  let inToken = false;
-  let quote: '"' | "'" | null = null;
-  let needsShell = false;
-  let start = 0;
-
-  const endToken = () => {
-    if (inToken) argv.push(token);
-    token = "";
-    inToken = false;
-  };
-  const endSegment = (end: number) => {
-    endToken();
-    if (argv.length > 0) {
-      segments.push({
-        argv,
-        text: command.slice(start, end).trim(),
-        needsShell: needsShell || ENV_ASSIGNMENT.test(argv[0]),
-      });
-    }
-    argv = [];
-    needsShell = false;
-  };
-
-  for (let index = 0; index < command.length; index++) {
-    const char = command[index];
-    if (quote) {
-      if (char === quote) quote = null;
-      else if (
-        char === "\\" &&
-        quote === '"' &&
-        DOUBLE_QUOTE_ESCAPABLE.has(command[index + 1])
-      ) {
-        token += command[++index];
-      } else {
-        if (quote === '"' && DOUBLE_QUOTE_EXPANDS.has(char)) needsShell = true;
-        token += char;
-      }
-      continue;
-    }
-    if (char === "&" && command[index + 1] === "&") {
-      endSegment(index);
-      index++;
-      start = index + 1;
-    } else if (char === '"' || char === "'") {
-      quote = char;
-      inToken = true;
-    } else if (char === "\\" && index + 1 < command.length) {
-      token += command[++index];
-      inToken = true;
-    } else if (/\s/.test(char)) {
-      endToken();
-    } else {
-      if (SHELL_META.has(char)) needsShell = true;
-      token += char;
-      inToken = true;
-    }
-  }
-  // An unclosed quote is a shell syntax error; let the shell report it.
-  if (quote) needsShell = true;
-  endSegment(command.length);
-  return segments;
-};
-
-/**
- * Splits `a && b "c d"` into argv lists: `[["a"], ["b", "c d"]]`. `&&` inside
- * quotes stays part of its argument, and quotes honour backslash escapes. A
- * part that needs a shell (a pipe, `;`, `||`, a redirect, `$VAR` or a leading
- * `VAR=value`) becomes `["jsh", "-c", part]` so the shell interprets it.
- */
-export const parseCommand = (command: string) =>
-  tokenize(command).map(({ argv, text, needsShell }) =>
-    needsShell ? ["jsh", "-c", text] : argv,
-  );
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCommand } from "./preview-runtime";
+import {
+  allowEntriesFor,
+  allowEntryProblem,
+  isCommandAllowed,
+  parseCommand,
+} from "./shell-command";
 
 describe("parseCommand", () => {
   it("splits on && into argv lists", () => {
@@ -71,5 +76,61 @@ describe("parseCommand", () => {
   it("ignores empty parts", () => {
     expect(parseCommand("")).toEqual([]);
     expect(parseCommand("  &&  ls ")).toEqual([["ls"]]);
+  });
+});
+
+describe("isCommandAllowed", () => {
+  const allowed = ["npm test", "npm run build"];
+
+  it.each([
+    "npm test",
+    "npm   test -- --run",
+    '"npm" test',
+    "npm run build && npm test",
+  ])("allows %s", (command) => {
+    expect(isCommandAllowed(command, allowed)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "npm",
+    "npm testing",
+    "npm install",
+    "npm test && rm -rf src",
+    "npm test; rm -rf src",
+    "npm test || rm -rf src",
+    "npm test | tee log",
+    "npm test & rm -rf src",
+    "npm test\nrm -rf src",
+    "npm test\rrm -rf src",
+    "npm test > src/app.ts",
+    "npm test $(rm -rf src)",
+    'npm test "`rm -rf src`"',
+    "NODE_OPTIONS=--require=./x.js npm test",
+    'npm test "unclosed',
+  ])("asks about %j", (command) => {
+    expect(isCommandAllowed(command, allowed)).toBe(false);
+  });
+
+  it("allows nothing with an empty list or an unusable entry", () => {
+    expect(isCommandAllowed("npm test", [])).toBe(false);
+    expect(isCommandAllowed("npm test", ["", "npm | x"])).toBe(false);
+  });
+});
+
+describe("allow list entries", () => {
+  it("lists a command's parts, or nothing when a shell is needed", () => {
+    expect(allowEntriesFor("npm ci && npm test")).toEqual([
+      "npm ci",
+      "npm test",
+    ]);
+    expect(allowEntriesFor("npm test | cat")).toEqual([]);
+  });
+
+  it("accepts one plain command", () => {
+    expect(allowEntryProblem("npx vitest run")).toBeNull();
+    expect(allowEntryProblem(" ")).toMatch(/Type a command/);
+    expect(allowEntryProblem("a && b")).toMatch(/one plain command/);
+    expect(allowEntryProblem("x".repeat(201))).toMatch(/at most 200/);
   });
 });

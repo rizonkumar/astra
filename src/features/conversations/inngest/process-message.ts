@@ -78,8 +78,10 @@ import {
   describeAnswers,
   describeCommandResult,
   queueCommand,
+  reviewCommand,
   RUN_COMMAND_TOOL,
   showQuestions,
+  skipCommand,
 } from "./interactive-tools";
 import type { AgentToolContext } from "./tool-kit";
 import {
@@ -484,12 +486,40 @@ export const processMessage = inngest.createFunction(
       latest.content.push(...parts);
     }
 
+    /** An answer event for this reply and this run only. */
+    const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
+
+    /** Waits for Approve or Deny on the approval card a step just showed. */
+    const waitForApproval = async (stepId: string) => {
+      const answered = await step.waitForEvent(`${stepId}-wait`, {
+        event: questionsAnswered,
+        timeout: ASK_USER_TIMEOUT_MS,
+        if: waitsForAnswer,
+      });
+      if (!answered) return "timeout" as const;
+      return answered.data.answers[0] === MCP_APPROVE
+        ? ("approved" as const)
+        : ("denied" as const);
+    };
+
     /**
      * runCommand executes in the user's browser, so it can't run inside a
      * step: queue it in one step, wait for the browser's completion event at
      * the function level, then report. Step ids derive from the tool call id.
      */
     const runCommand = async (stepId: string, input: unknown) => {
+      const review = await step.run(`${stepId}-review`, () =>
+        reviewCommand(input, toolContext, userId),
+      );
+      if (review === "stopped") return "Error: the run was stopped.";
+      if (review === "wait") {
+        const answered = await waitForApproval(stepId);
+        if (answered !== "approved") {
+          return step.run(`${stepId}-skip`, () =>
+            skipCommand(input, toolContext, answered),
+          );
+        }
+      }
       const queued = await step.run(`${stepId}-queue`, () =>
         queueCommand(input, toolContext),
       );
@@ -521,9 +551,6 @@ export const processMessage = inngest.createFunction(
       );
       return describeCommandResult(command, expired);
     };
-
-    /** An answer event for this reply and this run only. */
-    const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
 
     /** askUser: show the questions, wait for the answer event, report. */
     const askUser = async (stepId: string, input: unknown) => {
@@ -596,19 +623,10 @@ export const processMessage = inngest.createFunction(
           requestMcpApproval(mcpContext, tool, input),
         );
         if (shown) {
-          const answered = await step.waitForEvent(`${stepId}-wait`, {
-            event: questionsAnswered,
-            timeout: ASK_USER_TIMEOUT_MS,
-            if: waitsForAnswer,
-          });
-          if (answered?.data.answers[0] !== MCP_APPROVE) {
+          const answered = await waitForApproval(stepId);
+          if (answered !== "approved") {
             return step.run(`${stepId}-skip`, () =>
-              recordMcpDenied(
-                mcpContext,
-                tool,
-                input,
-                answered ? "denied" : "timeout",
-              ),
+              recordMcpDenied(mcpContext, tool, input, answered),
             );
           }
         }

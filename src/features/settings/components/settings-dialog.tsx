@@ -143,7 +143,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         description: "Default mode, commands, my rules and project rules.",
         icon: BotIcon,
         keywords:
-          "mode ask plan rules my rules memory instructions agents.md max steps commands run ask before",
+          "mode ask plan rules my rules memory instructions agents.md max steps commands run ask before approval approve allow list auto",
         Component: AgentSection,
       },
       {

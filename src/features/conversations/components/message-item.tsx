@@ -321,6 +321,13 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     running && message.questions && !message.questions.answers,
   );
 
+  let workingLabel = "Working";
+  if (waiting) {
+    workingLabel = message.questions?.approval
+      ? "Waiting for your approval"
+      : "Waiting for your answer";
+  }
+
   const canRetry =
     isLatest &&
     !running &&
@@ -433,12 +440,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
           </div>
         )}
 
-        {running && (
-          <WorkingRow
-            startedAt={startedAt}
-            label={waiting ? "Waiting for your answer" : "Working"}
-          />
-        )}
+        {running && <WorkingRow startedAt={startedAt} label={workingLabel} />}
 
         {failure && (
           <ErrorRow

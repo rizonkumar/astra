@@ -475,7 +475,8 @@ export const forRun = query({
 export type McpServerDoc = Doc<"mcpServers">;
 
 /**
- * Asks the user to approve an MCP tool call: the questions card shows it
+ * Asks the user to approve an MCP tool call or, with `kind: "command"`, a
+ * shell command (`args` is the command): the questions card shows it
  * with Approve and Deny, and the answer comes back through the same route
  * and event as askUser answers.
  */
@@ -484,6 +485,7 @@ export const requestApproval = mutation({
     internalKey: v.string(),
     messageId: v.id("messages"),
     runId: v.string(),
+    kind: v.optional(v.literal("command")),
     server: v.string(),
     preset: v.optional(v.string()),
     tool: v.string(),
@@ -499,11 +501,15 @@ export const requestApproval = mutation({
       questions: {
         items: [
           {
-            question: `Run ${args.tool} on ${args.server}?`,
+            question:
+              args.kind === "command"
+                ? "Run this command?"
+                : `Run ${args.tool} on ${args.server}?`,
             options: [MCP_APPROVE, MCP_DENY],
           },
         ],
         approval: {
+          kind: args.kind,
           server: args.server,
           preset: args.preset,
           tool: args.tool,

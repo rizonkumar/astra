@@ -1,12 +1,24 @@
 import { ConvexError, v } from "convex/values";
 
 import { parseModelRef } from "../src/lib/ai/model-ref";
+import {
+  allowEntriesFor,
+  allowEntryProblem,
+  DEFAULT_ALLOWED_COMMANDS,
+  isCommandAllowed,
+  MAX_ALLOWED_COMMANDS,
+} from "../src/lib/shell-command";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { validateInternalKey, verifyAuth } from "./lib/guards";
 import { MAX_USER_RULES_CHARS } from "./lib/rules";
 import { findSettings, getOrCreateSettings } from "./lib/userSettings";
-import { providerId, reasoningEffort, workspaceLayout } from "./schema";
+import {
+  commandApproval,
+  providerId,
+  reasoningEffort,
+  workspaceLayout,
+} from "./schema";
 
 const MAX_KEY_PAYLOAD = 4096;
 const MAX_HINT = 8;
@@ -17,6 +29,19 @@ const assertModelRef = (value: string, field: string) => {
   if (value.length > 200 || !parseModelRef(value)) {
     throw new ConvexError(`${field} must look like "<provider>:<model>"`);
   }
+};
+
+/** Trimmed, without repeats; throws on an entry the allow list can't use. */
+const checkAllowedCommands = (entries: string[]) => {
+  const commands = [...new Set(entries.map((entry) => entry.trim()))];
+  if (commands.length > MAX_ALLOWED_COMMANDS) {
+    throw new ConvexError(`Allow at most ${MAX_ALLOWED_COMMANDS} commands`);
+  }
+  for (const command of commands) {
+    const problem = allowEntryProblem(command);
+    if (problem) throw new ConvexError(problem);
+  }
+  return commands;
 };
 
 /** Returns a normalized http(s) origin + path without a trailing slash. */
@@ -54,6 +79,8 @@ export const get = query({
       ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
       reasoningEfforts: settings?.reasoningEfforts ?? {},
       myRules: settings?.myRules ?? "",
+      commandApproval: settings?.commandApproval ?? "auto",
+      allowedCommands: settings?.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS,
       onboarding: settings?.onboarding ?? null,
       keys: (settings?.providerKeys ?? []).map(
         ({ provider, hint, updatedAt }) => ({
@@ -79,6 +106,9 @@ export const update = mutation({
     ),
     /** "My rules" for every project; "" clears them. */
     myRules: v.optional(v.string()),
+    commandApproval: v.optional(commandApproval),
+    /** Replaces the allow list; [] allows nothing. */
+    allowedCommands: v.optional(v.array(v.string())),
     /** Reopens ("open") or dismisses the dashboard's Getting started steps. */
     onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
   },
@@ -113,6 +143,13 @@ export const update = mutation({
           : normalizeBaseUrl(args.ollamaBaseUrl);
     }
 
+    if (args.commandApproval !== undefined) {
+      patch.commandApproval = args.commandApproval;
+    }
+    if (args.allowedCommands !== undefined) {
+      patch.allowedCommands = checkAllowedCommands(args.allowedCommands);
+    }
+
     if (args.myRules !== undefined) {
       const rules = args.myRules.trim();
       if (rules.length > MAX_USER_RULES_CHARS) {
@@ -142,6 +179,27 @@ export const update = mutation({
     }
 
     await ctx.db.patch(settings._id, patch);
+  },
+});
+
+/** "Always allow" on an approval card: adds the command's parts to the list. */
+export const allowCommand = mutation({
+  args: { command: v.string() },
+  handler: async (ctx, { command }) => {
+    const identity = await verifyAuth(ctx);
+    const settings = await getOrCreateSettings(ctx, identity.subject);
+    const allowed = settings.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS;
+    if (isCommandAllowed(command, allowed)) return;
+    const entries = allowEntriesFor(command).filter(
+      (entry) => !isCommandAllowed(entry, allowed),
+    );
+    if (entries.length === 0) {
+      throw new ConvexError("This command can't go on the allow list");
+    }
+    await ctx.db.patch(settings._id, {
+      allowedCommands: checkAllowedCommands([...allowed, ...entries]),
+      updatedAt: Date.now(),
+    });
   },
 });
 

@@ -97,6 +97,13 @@ export const planProposal = v.object({
 
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
 
+/** When the agent's shell commands wait for the user's approval. */
+export const commandApproval = v.union(
+  v.literal("ask"),
+  v.literal("allowlist"),
+  v.literal("auto"),
+);
+
 /** How hard a reasoning model thinks before answering. */
 export const reasoningEffort = v.union(
   v.literal("low"),
@@ -146,15 +153,17 @@ export const agentQuestions = v.object({
   /** One per item once answered; null where the user skipped. */
   answers: v.optional(v.array(v.union(v.string(), v.null()))),
   /**
-   * Set when this is an MCP tool approval rather than questions: one item
-   * with the options "Approve" and "Deny", answered through the same route.
+   * Set when this is an approval rather than questions: one item with the
+   * options "Approve" and "Deny", answered through the same route. An MCP
+   * tool call by default; for a shell command, `args` is the command.
    */
   approval: v.optional(
     v.object({
+      kind: v.optional(v.literal("command")),
       server: v.string(),
       preset: v.optional(v.string()),
       tool: v.string(),
-      /** The call's arguments as pretty JSON, capped. */
+      /** The call's arguments as pretty JSON, capped; or the shell command. */
       args: v.string(),
     }),
   ),
@@ -609,6 +618,10 @@ export default defineSchema({
     onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
     /** Monthly spending limit in USD; the composer warns at 80% and 100%. */
     monthlyBudgetUsd: v.optional(v.number()),
+    /** Whether shell commands ask first; unset means "auto". */
+    commandApproval: v.optional(commandApproval),
+    /** Commands "allowlist" runs without asking; unset means the defaults. */
+    allowedCommands: v.optional(v.array(v.string())),
     /** At 100% of the budget, refuse new runs and stop running ones. */
     stopAtBudget: v.optional(v.boolean()),
     providerKeys: v.array(
