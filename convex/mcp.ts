@@ -16,6 +16,7 @@ import {
   verifyProjectAccess,
 } from "./lib/guards";
 import {
+  MAX_APPROVAL_ARGS,
   MAX_MCP_HEADERS,
   MAX_MCP_NAME,
   MAX_MCP_SERVERS,
@@ -117,17 +118,23 @@ const checkProjects = async (
   ctx: QueryCtx,
   ownerId: string,
   projectIds: Id<"projects">[],
-) => {
+  saved: Id<"projects">[] = [],
+): Promise<Id<"projects">[]> => {
   if (projectIds.length > MAX_SCOPED_PROJECTS) {
     throw new ConvexError("Too many projects");
   }
-  for (const projectId of projectIds) {
+  const found: Id<"projects">[] = [];
+  for (const projectId of new Set(projectIds)) {
     const project = await ctx.db.get(projectId);
-    if (!project || !(await getProjectRole(ctx, project, ownerId))) {
+    if (project && (await getProjectRole(ctx, project, ownerId))) {
+      found.push(projectId);
+    } else if (project && !saved.includes(projectId)) {
       throw new ConvexError("Project not found");
     }
+    // Projects deleted or left since the server was saved are dropped: the
+    // user can't untick what no longer shows.
   }
-  return [...new Set(projectIds)];
+  return found;
 };
 
 /* ─────────────────────────────── Settings ─────────────────────────────── */
@@ -212,7 +219,12 @@ export const setScope = mutation({
     const server = await getOwned(ctx, identity.subject, args.serverId);
     await ctx.db.patch(server._id, {
       scope: args.scope,
-      projectIds: await checkProjects(ctx, identity.subject, args.projectIds),
+      projectIds: await checkProjects(
+        ctx,
+        identity.subject,
+        args.projectIds,
+        server.projectIds,
+      ),
       updatedAt: Date.now(),
     });
   },
@@ -373,7 +385,12 @@ export const updateForServer = mutation({
         headerHints: args.headerHints ?? [],
       }),
       scope: args.scope,
-      projectIds: await checkProjects(ctx, args.ownerId, args.projectIds),
+      projectIds: await checkProjects(
+        ctx,
+        args.ownerId,
+        args.projectIds,
+        server.projectIds,
+      ),
       ...(moved && {
         tools: undefined,
         lastCheckedAt: undefined,
@@ -477,8 +494,6 @@ export const forRun = query({
   },
 });
 
-export type McpServerDoc = Doc<"mcpServers">;
-
 /**
  * Asks the user to approve an MCP tool call or, with `kind: "command"`, a
  * shell command (`args` is the command): the questions card shows it
@@ -518,7 +533,7 @@ export const requestApproval = mutation({
           server: args.server,
           preset: args.preset,
           tool: args.tool,
-          args: args.args.slice(0, 4000),
+          args: args.args.slice(0, MAX_APPROVAL_ARGS),
         },
       },
       lastActivityAt: Date.now(),

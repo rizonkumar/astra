@@ -94,7 +94,9 @@ export class TsService implements TsApi {
       const name = absolute(path);
       const existed = this.files.has(name);
       if (text === null) {
-        if (existed) this.files.delete(name);
+        // Its version starts over if it comes back.
+        this.files.delete(name);
+        this.imports.delete(name);
         structure ||= existed;
       } else {
         const next = toLf(text);

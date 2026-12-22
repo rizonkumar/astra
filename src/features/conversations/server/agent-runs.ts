@@ -81,6 +81,12 @@ export const requireEditableProject = async (
   requireEditor(role, "Project");
 };
 
+/** A run the database stopped. Replies from before `runId` have none. */
+interface CancelledRun {
+  messageId: Id<"messages">;
+  runId?: string;
+}
+
 /**
  * Starts the agent for `messageId` and stops background runs for replies the
  * database already marked cancelled, in a single Inngest request.
@@ -92,13 +98,11 @@ export const dispatchAgentRun = async (run: {
   projectId: Id<"projects">;
   userId: string;
   modelRef?: string;
-  cancelledMessageIds?: Id<"messages">[];
+  cancelledRuns?: CancelledRun[];
 }) => {
-  const { cancelledMessageIds = [], ...data } = run;
+  const { cancelledRuns = [], ...data } = run;
   await inngest.send([
-    ...cancelledMessageIds.map((messageId) =>
-      messageCancelled.create({ messageId }),
-    ),
+    ...cancelledRuns.map((cancelled) => messageCancelled.create(cancelled)),
     messageSent.create(data),
   ]);
 };
@@ -109,12 +113,10 @@ export const dispatchAgentRun = async (run: {
  * worker (or Inngest itself) is gone; a run that comes back later finds its
  * reply settled and stops writing.
  */
-export const dispatchCancellations = async (messageIds: Id<"messages">[]) => {
-  if (messageIds.length === 0) return;
+export const dispatchCancellations = async (runs: CancelledRun[]) => {
+  if (runs.length === 0) return;
   try {
-    await inngest.send(
-      messageIds.map((messageId) => messageCancelled.create({ messageId })),
-    );
+    await inngest.send(runs.map((run) => messageCancelled.create(run)));
   } catch (error) {
     console.warn("[agent-runs] couldn't send cancellation events", error);
   }

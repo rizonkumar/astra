@@ -342,7 +342,8 @@ const FILE_ACTIONS = [
     id: "file.reopenClosedTab",
     label: "Reopen closed tab",
     category: "File",
-    keybinding: { key: "T", mod: true, shift: true },
+    // Browsers keep ⌘⇧T for their own tabs.
+    keybinding: { key: "T", alt: true, shift: true },
     run: (context) => {
       showMainView(context.isDesktop, "code");
       editor().reopenClosedTab(context.projectId);

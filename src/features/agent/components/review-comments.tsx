@@ -7,6 +7,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
+  fittingComments,
   MAX_COMMENT_CHARS,
   reviewPrompt,
   type ReviewComment,
@@ -134,7 +136,20 @@ export const ReviewCommentsBar = ({
   }, []);
 
   if (!threadId || comments.length === 0) return null;
-  const ids = comments.map((comment) => comment.id);
+
+  const submit = async () => {
+    const batch = fittingComments(comments);
+    if (!(await send(() => reviewPrompt(batch)))) return;
+    removeAll(
+      threadId,
+      batch.map((comment) => comment.id),
+    );
+    if (batch.length < comments.length) {
+      toast.info(
+        `Sent the first ${batch.length} comments. Send the rest when the agent finishes.`,
+      );
+    }
+  };
 
   return (
     <section
@@ -201,11 +216,7 @@ export const ReviewCommentsBar = ({
           size="xs"
           disabled={running || sending}
           title={running ? "Wait for the agent to finish" : undefined}
-          onClick={() =>
-            void send(() => reviewPrompt(comments)).then((sent) => {
-              if (sent) removeAll(threadId, ids);
-            })
-          }
+          onClick={() => void submit()}
         >
           {sending ? (
             <Spinner className="size-3.5" />

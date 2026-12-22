@@ -1,10 +1,12 @@
 "use client";
 
+import { useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useAgentActions } from "./use-agent-actions";
 
@@ -17,6 +19,11 @@ export const useSendToThread = (
   conversationId: Id<"conversations"> | null | undefined,
 ) => {
   const { chatModel } = useAiSettings();
+  // One of two tries at a task keeps the model it is trying.
+  const thread = useQuery(
+    api.conversations.getById,
+    conversationId ? { id: conversationId } : "skip",
+  );
   const { sendMessage } = useAgentActions();
   const [sending, setSending] = useState(false);
 
@@ -27,7 +34,7 @@ export const useSendToThread = (
       await sendMessage({
         conversationId,
         message: await write(),
-        modelRef: chatModel,
+        modelRef: thread?.modelRef ?? chatModel,
         mode: "agent",
       });
       return true;

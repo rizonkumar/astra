@@ -1,6 +1,6 @@
 import "server-only";
 
-import { cron, eventType, NonRetriableError, staticSchema } from "inngest";
+import { cron, eventType, staticSchema } from "inngest";
 
 import { openPullRequest } from "@/features/branches/server/pull-request";
 import { processMessage } from "@/features/conversations/inngest/process-message";
@@ -137,7 +137,8 @@ export const runSchedule = inngest.createFunction(
           scheduleId,
           `Couldn't open the pull request. ${reason}`,
         );
-        throw new NonRetriableError(reason, { cause: error });
+        // Not thrown: `onFailure` would replace the reason just recorded.
+        return { status: "failed" };
       }
     });
   },

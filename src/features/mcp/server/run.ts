@@ -272,6 +272,13 @@ export const callMcpTool = async (
   tool: McpRunTool,
   input: unknown,
 ): Promise<string> => {
+  // Stopped since the model asked: a call can change things for real.
+  const running = await convex.mutation(api.system.updateMessage, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+  });
+  if (!running) return "Error: the run was stopped.";
   const args = toArgs(input);
   let text: string;
   let failed: boolean;

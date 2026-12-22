@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { formatDistanceToNowStrict } from "date-fns";
-import ky, { HTTPError } from "ky";
+import ky from "ky";
 import {
   EllipsisIcon,
   PencilIcon,
@@ -34,6 +34,7 @@ import { Switch } from "@/components/ui/switch";
 import { agentHref } from "@/features/agent/lib/routes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -51,13 +52,7 @@ const runNow = async (schedule: Schedule) => {
     });
     toast(`Starting ${schedule.name}`);
   } catch (error) {
-    const body =
-      error instanceof HTTPError
-        ? ((await error.response.json().catch(() => null)) as {
-            error?: string;
-          } | null)
-        : null;
-    toast.error(body?.error ?? "Couldn't start it. Try again.");
+    toast.error(getApiErrorMessage(error, "Couldn't start it. Try again."));
   }
 };
 

@@ -187,6 +187,9 @@ export const McpServerForm = ({
   const pickPreset = (next: McpPresetId | null) => {
     setPreset(next);
     setError(null);
+    // They were for the other server.
+    setToken("");
+    setHeaders([]);
     const info = findPreset(next);
     if (info) {
       setName(info.label);
@@ -297,6 +300,7 @@ export const McpServerForm = ({
   }
   return (
     <form
+      data-own-escape
       onSubmit={submit}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !saving) {

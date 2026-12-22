@@ -193,6 +193,8 @@ export class FolderSyncEngine {
   private error: string | null = null;
   private loaded = false;
   private hasFlintFiles = false;
+  /** A full sync was asked for before Flint's files were here. */
+  private owesFullSync = false;
 
   constructor(
     readonly projectId: Id<"projects">,
@@ -250,7 +252,9 @@ export class FolderSyncEngine {
       }
     }
     this.publish();
-    if (this.active) this.schedulePush();
+    if (!this.active) return;
+    if (this.owesFullSync) void this.enqueue(() => this.fullSync());
+    else this.schedulePush();
   }
 
   onFocus() {
@@ -453,7 +457,9 @@ export class FolderSyncEngine {
 
   private async fullSync() {
     const record = this.record;
-    if (!record || !this.active || !this.hasFlintFiles) return;
+    if (!record || !this.active) return;
+    this.owesFullSync = !this.hasFlintFiles;
+    if (this.owesFullSync) return;
     this.lastFullSync = Date.now();
     const root = record.handle;
     this.ignore = await loadIgnore(root);
@@ -482,9 +488,17 @@ export class FolderSyncEngine {
     const snapshot = record.snapshot;
     const pulls: DiskFile[] = [];
     const deletes: string[] = [];
+    // Deletes go first: on a disk that ignores case, `App.tsx` and its new
+    // name `app.tsx` are one file. They also clear the way for a file that
+    // takes a folder's place, or the other way round.
+    const ordered = [
+      ...actions.filter(({ kind }) => kind === "deleteDisk"),
+      ...actions.filter(({ kind }) => kind !== "deleteDisk"),
+    ];
+    const deleted = ordered[0]?.kind === "deleteDisk";
 
     try {
-      for (const action of actions) {
+      for (const action of ordered) {
         const { path } = action;
         switch (action.kind) {
           case "push":
@@ -503,9 +517,13 @@ export class FolderSyncEngine {
           case "forget":
             delete snapshot[path];
             break;
-          case "compare":
-            await this.compare(record, path, disk.get(path)!);
+          case "compare": {
+            // What was there may have gone with a delete just now.
+            const now = deleted ? await statDisk(root, path) : disk.get(path);
+            if (now) await this.compare(record, path, now);
+            else await this.pushFile(record, path);
             break;
+          }
           case "conflict":
             await this.addConflict(path, action.reason, disk.get(path));
             break;
@@ -644,9 +662,15 @@ export class FolderSyncEngine {
       };
     };
 
+    // Until Flint's files catch up, what they still say isn't a change.
+    const expect = (path: string, key: string) => {
+      const showing = this.flint.get(path)?.key ?? MISSING;
+      if (showing !== key) this.stale.set(path, showing);
+    };
+
     const work = [
-      ...files.map((disk) => ({ type: "write" as const, disk })),
       ...deletes.map((path) => ({ type: "delete" as const, path })),
+      ...files.map((disk) => ({ type: "write" as const, disk })),
     ];
     for (let start = 0; start < work.length; start += FILES_PER_BATCH) {
       const batch = work.slice(start, start + FILES_PER_BATCH);
@@ -665,7 +689,7 @@ export class FolderSyncEngine {
         ),
       });
       for (const { entry, key, disk } of prepared) {
-        this.stale.set(entry.path, this.flint.get(entry.path)?.key ?? MISSING);
+        expect(entry.path, key);
         snapshot[entry.path] = {
           flint: key,
           mtime: disk.mtime,
@@ -674,7 +698,7 @@ export class FolderSyncEngine {
       }
       for (const job of batch) {
         if (job.type !== "delete") continue;
-        this.stale.set(job.path, this.flint.get(job.path)?.key ?? MISSING);
+        expect(job.path, MISSING);
         delete snapshot[job.path];
       }
     }

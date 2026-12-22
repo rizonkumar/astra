@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { cn } from "@/lib/utils";
 
 import { getRowPadding } from "./constants";
@@ -91,6 +92,7 @@ export const NameInput = ({
         }}
         onKeyDown={(event) => {
           event.stopPropagation();
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Enter") submit();
           if (event.key === "Escape") finish(null);
         }}

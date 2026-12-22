@@ -83,7 +83,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
   await requireConversation(userId, conversationId);
   await requireBudget(userId, body.modelRef);
 
-  const { assistantMessageId, projectId, cancelledMessageIds, runId } =
+  const { assistantMessageId, projectId, cancelledRuns, runId } =
     await convex.mutation(api.system.startExchange, {
       internalKey: getInternalKey(),
       conversationId,
@@ -112,7 +112,7 @@ export const POST = handleRoute("messages", async (request: Request) => {
     projectId,
     userId,
     modelRef: body.modelRef,
-    cancelledMessageIds,
+    cancelledRuns,
   });
 
   return NextResponse.json({ messageId: assistantMessageId });

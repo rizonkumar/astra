@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { sealRun } from "./checkpoints";
 import { recordMessageUsage } from "./usage";
 
-/** Marks the running ones among `messages` cancelled; returns their ids. */
+/** Marks the running ones among `messages` cancelled; returns the runs. */
 export const cancelProcessing = async (
   ctx: MutationCtx,
   messages: Doc<"messages">[],
@@ -22,7 +22,9 @@ export const cancelProcessing = async (
   }
   const conversationIds = new Set(processing.map((m) => m.conversationId));
   await Promise.all(
-    [...conversationIds].map((id) => ctx.db.patch(id, { status: "cancelled" })),
+    [...conversationIds].map((id) =>
+      ctx.db.patch(id, { status: "cancelled", awaitingAnswer: undefined }),
+    ),
   );
   // Commands the stopped runs left waiting would otherwise spin forever.
   for (const message of processing) {
@@ -38,7 +40,7 @@ export const cancelProcessing = async (
         ),
     );
   }
-  return processing.map((m) => m._id);
+  return processing.map((m) => ({ messageId: m._id, runId: m.runId }));
 };
 
 export const getProcessingInProject = (

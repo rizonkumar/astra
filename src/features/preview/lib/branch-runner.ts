@@ -108,6 +108,8 @@ export class BranchRunner {
   private readonly root: string;
   private hook: Promise<void> | null = null;
   private opened = 0;
+  /** Branches waiting for another one's workspace to be idle. */
+  private waiting: (() => void)[] = [];
 
   constructor(private readonly host: BranchHost) {
     const { workdir } = host.container;
@@ -165,7 +167,7 @@ export class BranchRunner {
     const workspace = await this.open(branch.id);
     // Another call got here while this one waited for room.
     if (workspace.server) {
-      workspace.running--;
+      this.release(workspace);
       workspace.server.layer = layer;
       return;
     }
@@ -231,8 +233,7 @@ export class BranchRunner {
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
-      workspace.running--;
-      workspace.lastUsed = Date.now();
+      this.release(workspace);
     }
   };
 
@@ -270,8 +271,7 @@ export class BranchRunner {
     return this.enqueue(workspace, () =>
       this.execute(workspace, branch, layer, command, onOutput),
     ).finally(() => {
-      workspace.running--;
-      workspace.lastUsed = Date.now();
+      this.release(workspace);
     });
   };
 
@@ -318,9 +318,7 @@ export class BranchRunner {
         this.workspaces.delete(idle[0]);
         await this.removeFolder(idle[1].dir);
       } else {
-        await Promise.race(
-          [...this.workspaces.values()].map((workspace) => workspace.queue),
-        );
+        await new Promise<void>((resolve) => this.waiting.push(resolve));
       }
     }
     const workspace: Workspace = {
@@ -336,6 +334,13 @@ export class BranchRunner {
     };
     this.workspaces.set(id, workspace);
     return workspace;
+  }
+
+  /** Ends what `open` counted as running. */
+  private release(workspace: Workspace) {
+    workspace.running--;
+    workspace.lastUsed = Date.now();
+    for (const resolve of this.waiting.splice(0)) resolve();
   }
 
   private async execute(

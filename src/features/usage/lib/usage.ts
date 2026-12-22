@@ -165,6 +165,19 @@ export const niceScale = (max: number) => {
 export const budgetReachedMessage = (budgetUsd: number) =>
   `You've used your ${formatCost(budgetUsd)} monthly budget, so runs are stopped. Raise it in Settings → Usage, or use a local model.`;
 
+/**
+ * An amount as people type it: "20", "$1,250.50", "12,50" with a decimal
+ * comma. NaN for anything else.
+ */
+export const parseAmount = (text: string) => {
+  const amount = text.trim().replace(/^\$\s*/, "");
+  if (/^\d+(?:\.\d+)?$/.test(amount)) return Number(amount);
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(amount)) {
+    return Number(amount.replaceAll(",", ""));
+  }
+  return /^\d+,\d{1,2}$/.test(amount) ? Number(amount.replace(",", ".")) : NaN;
+};
+
 /** Budget warning level for this month's spend. */
 export const budgetLevel = (spentUsd: number, budgetUsd: number | null) => {
   if (!budgetUsd) return null;

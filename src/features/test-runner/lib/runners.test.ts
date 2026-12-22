@@ -67,6 +67,18 @@ describe("buildCommand", () => {
       buildCommand(node, { kind: "file", path: "test/a.test.ts" }).label,
     ).toBe("node --import tsx --test test/a.test.ts");
   });
+
+  it("keeps an option after --test together with its word", () => {
+    const node = detectRunner(
+      pkg("node --test --import tsx -r ./setup.js --test-reporter dot test/"),
+    )!;
+    expect(buildCommand(node, { kind: "all" }).label).toBe(
+      "node --test --import tsx -r ./setup.js test/",
+    );
+    expect(buildCommand(node, { kind: "file", path: "a.test.ts" }).label).toBe(
+      "node --test --import tsx -r ./setup.js a.test.ts",
+    );
+  });
 });
 
 it("knows test files by name or folder", () => {

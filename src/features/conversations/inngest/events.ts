@@ -15,9 +15,9 @@ export const messageSent = eventType("message/sent", {
   }>(),
 });
 
-/** Stops the running reply `messageId`. */
+/** Stops one run of the reply `messageId`; a retry's newer run goes on. */
 export const messageCancelled = eventType("message/cancel", {
-  schema: staticSchema<{ messageId: Id<"messages"> }>(),
+  schema: staticSchema<{ messageId: Id<"messages">; runId?: string }>(),
 });
 
 /** The user answered (or skipped) the questions a waiting run asked. */

@@ -179,7 +179,7 @@ const removeThreadLater = (ctx: MutationCtx, id: Id<"conversations">) =>
 
 export const removeThread = internalMutation({
   args: { id: v.id("conversations") },
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id }): Promise<void> => {
     const thread = await ctx.db.get(id);
     // Restored, or removed with its project, since this was scheduled.
     if (thread?.deletedAt === undefined) return;

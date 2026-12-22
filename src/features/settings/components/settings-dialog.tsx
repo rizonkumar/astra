@@ -279,7 +279,8 @@ const NavSearch = ({
 
 /**
  * Esc first reverts a live theme preview, then clears a non-empty settings
- * search, and only then closes the dialog.
+ * search or leaves a form that handles it itself (`data-own-escape`), and
+ * only then closes the dialog.
  */
 const keepOpenWhileClearingSearch = (event: KeyboardEvent) => {
   const appearance = useAppearance.getState();
@@ -291,6 +292,10 @@ const keepOpenWhileClearingSearch = (event: KeyboardEvent) => {
     return;
   }
   const target = document.activeElement;
+  if (target?.closest("[data-own-escape]")) {
+    event.preventDefault();
+    return;
+  }
   if (
     target instanceof HTMLInputElement &&
     target.type === "search" &&

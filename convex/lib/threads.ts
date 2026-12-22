@@ -2,6 +2,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { takeBatch } from "./batches";
 import { getLiveProject, getProjectRole } from "./guards";
 import { deleteCommands, deleteAttachments } from "./uploads";
 
@@ -58,29 +59,46 @@ export const syncThreadLists = async (
   }
 };
 
+/** Messages deleted per step: each has its commands' output and images too. */
+const DELETE_BATCH = 25;
+
 /**
- * Deletes a thread for good, with its messages, their images, commands and
- * review checkpoints.
+ * Deletes a deleted thread for good, with its messages, their images,
+ * commands and review checkpoints. A long thread takes several transactions,
+ * the later ones in the background; its own row goes last.
  */
 export const deleteThread = async (
   ctx: MutationCtx,
   conversation: Doc<"conversations">,
-) => {
-  const [messages, checkpoints] = await Promise.all([
-    ctx.db
-      .query("messages")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", conversation._id),
-      )
-      .collect(),
+): Promise<void> => {
+  const later = () =>
+    ctx.scheduler.runAfter(0, internal.trash.removeThread, {
+      id: conversation._id,
+    });
+  // Off everyone's "Recently deleted" at once, however long the rest takes.
+  await ctx.db.patch(conversation._id, { deletedBy: undefined });
+
+  const checkpoints = await takeBatch(
     ctx.db
       .query("checkpoints")
       .withIndex("by_conversation", (q) =>
         q.eq("conversationId", conversation._id),
-      )
-      .collect(),
-  ]);
+      ),
+    200,
+  );
+  await Promise.all(
+    checkpoints.batch.map((checkpoint) => ctx.db.delete(checkpoint._id)),
+  );
+  if (!checkpoints.done) return void (await later());
 
+  const { batch: messages, done } = await takeBatch(
+    ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", conversation._id),
+      ),
+    DELETE_BATCH,
+  );
   const commands = (
     await Promise.all(
       messages.map((message) =>
@@ -91,7 +109,6 @@ export const deleteThread = async (
       ),
     )
   ).flat();
-
   await Promise.all([
     ...messages.map((message) => ctx.db.delete(message._id)),
     deleteCommands(ctx, conversation.projectId, commands),
@@ -100,8 +117,9 @@ export const deleteThread = async (
       conversation.projectId,
       messages.flatMap((message) => message.attachments ?? []),
     ),
-    ...checkpoints.map((checkpoint) => ctx.db.delete(checkpoint._id)),
   ]);
+  if (!done) return void (await later());
+
   // The thread's branch goes with it (its rows in the background).
   if (conversation.branchId) {
     await ctx.db.patch(conversation.branchId, {

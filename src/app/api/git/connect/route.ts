@@ -204,6 +204,18 @@ export const POST = handleRoute("git/connect", async (request: Request) => {
     throw new HttpError(409, "This project is already connected.");
   }
   const octokit = await requireUserOctokit(userId);
+  // Checked before a repository is created on GitHub, which can't be undone.
+  const { rows: leftover } = await convex.query(api.git.getBaselinePage, {
+    internalKey,
+    projectId,
+    cursor: null,
+  });
+  if (leftover.length > 0) {
+    throw new HttpError(
+      409,
+      "The previous repository is still disconnecting. Try again in a moment.",
+    );
+  }
   const syncContext = await convex.action(api.git.getSyncContext, {
     internalKey,
     projectId,

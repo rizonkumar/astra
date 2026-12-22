@@ -10,6 +10,7 @@ import {
 } from "./_generated/server";
 import { isTemplateId } from "../src/features/templates/catalog";
 import { STARTERS } from "../src/features/templates/registry";
+import { takeBatch } from "./lib/batches";
 import { deleteProjectFilesBatch } from "./lib/files";
 import {
   findProjectAccess,
@@ -198,122 +199,110 @@ const CONTENT_BATCH = 200;
 export const removeContents = internalMutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, { projectId }): Promise<void> => {
-    const deleteAll = async (docs: { _id: Id<TableNames> }[]) => {
-      await Promise.all(docs.map((doc) => ctx.db.delete(doc._id)));
-      return docs.length < CONTENT_BATCH;
+    const deleteAll = async (rows: AsyncIterable<{ _id: Id<TableNames> }>) => {
+      const { batch, done } = await takeBatch(rows, CONTENT_BATCH);
+      await Promise.all(batch.map((doc) => ctx.db.delete(doc._id)));
+      return done;
     };
 
     // Each step runs only once the previous table is empty, so one batch
     // never mixes tables and the work splits evenly across reschedules.
     const steps = [
       () => deleteProjectFilesBatch(ctx, projectId),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("fileVersions")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
       // Thread branches: their layer rows, then the branches themselves.
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("branchFiles")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("branchUndo")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("branches")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("checkpoints")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("commands")
-            .withIndex("by_project_status", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project_status", (q) =>
+              q.eq("projectId", projectId),
+            ),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("projectMembers")
-            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("projectPresence")
-            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("projectCursors")
-            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("projectInvites")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("schedules")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("commandRunners")
-            .withIndex("by_project_user", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("gitBaseline")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("projectEnv")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("deployments")
             .withIndex("by_project_created", (q) =>
               q.eq("projectId", projectId),
-            )
-            .take(CONTENT_BATCH),
+            ),
         ),
       // Message images: every blob the owner uploaded in this project, sent
       // or not. Blobs without an upload record aren't provably theirs.
@@ -322,24 +311,25 @@ export const removeContents = internalMutation({
           .query("uploads")
           .withIndex("by_project", (q) => q.eq("projectId", projectId))
           .take(CONTENT_BATCH);
-        await Promise.all(
-          uploads.map((upload) => ctx.storage.delete(upload.storageId)),
-        );
-        return deleteAll(uploads);
+        for (const upload of uploads) {
+          await ctx.storage.delete(upload.storageId);
+          await ctx.db.delete(upload._id);
+        }
+        return uploads.length < CONTENT_BATCH;
       },
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("messages")
-            .withIndex("by_project_status", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project_status", (q) =>
+              q.eq("projectId", projectId),
+            ),
         ),
-      async () =>
+      () =>
         deleteAll(
-          await ctx.db
+          ctx.db
             .query("conversations")
-            .withIndex("by_project", (q) => q.eq("projectId", projectId))
-            .take(CONTENT_BATCH),
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
     ];
 

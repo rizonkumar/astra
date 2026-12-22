@@ -32,8 +32,22 @@ export const keyedRegions = (
   });
 };
 
-export const pickLines = (region: Change, pick: Pick) =>
-  pick === "both" ? [...region.theirs, ...region.mine] : region[pick];
+const hasCrlf = (lines: string[]) => lines.some((line) => line.endsWith("\r"));
+
+export const pickLines = (region: Change, pick: Pick) => {
+  if (pick !== "both") return region[pick];
+  const { theirs, mine } = region;
+  const last = theirs.at(-1);
+  // The end of the file has no line ending; with more after it, it needs one.
+  const joined =
+    last !== undefined &&
+    mine.length > 0 &&
+    hasCrlf([...theirs, ...mine]) &&
+    !last.endsWith("\r")
+      ? [...theirs.slice(0, -1), `${last}\r`]
+      : theirs;
+  return [...joined, ...mine];
+};
 
 export const isConflict = (
   region: KeyedRegion,
@@ -47,10 +61,16 @@ export const toFieldText = (lines: string[]) =>
 /** The lines typed into the field, with the line endings the region had. */
 export const fromFieldText = (region: Change, text: string) => {
   if (text === "") return [];
-  const crlf = [...region.mine, ...region.theirs].some((line) =>
-    line.endsWith("\r"),
+  const crlf = hasCrlf([...region.mine, ...region.theirs]);
+  // A region at the end of the file: its last line has no ending.
+  const atEnd = [region.mine.at(-1), region.theirs.at(-1)].some(
+    (line) => line !== undefined && !line.endsWith("\r"),
   );
-  return text.split("\n").map((line) => (crlf ? `${line}\r` : line));
+  return text
+    .split("\n")
+    .map((line, index, lines) =>
+      crlf && !(atEnd && index === lines.length - 1) ? `${line}\r` : line,
+    );
 };
 
 /** The merged file, or null while a conflict is still open. */

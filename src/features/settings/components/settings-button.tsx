@@ -66,7 +66,6 @@ const useSettingsShortcut = (enabled: boolean) => {
   const open = useSettingsDialog((state) => state.open);
   useShortcuts([{ id: "workbench.settings", run: () => open() }], {
     enabled,
-    inTextFields: "never",
   });
 };
 

@@ -42,7 +42,8 @@ export const openFileAt = (
   revealInEditor(fileId, target);
 };
 
-const isDesktopViewport = () => window.matchMedia("(min-width: 768px)").matches;
+export const isDesktopViewport = () =>
+  window.matchMedia("(min-width: 768px)").matches;
 
 /** Shows the explorer and expands it to `fileId` (a file or folder). */
 export const revealInExplorer = (fileId: Id<"files">) => {

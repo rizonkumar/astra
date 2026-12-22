@@ -191,6 +191,8 @@ const ConnectedPanel = ({
 
   const [unstaged, setUnstaged] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState("");
+  /** The message of the push under way, to give back if it fails. */
+  const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [aiWritten, setAiWritten] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -207,6 +209,15 @@ const ConnectedPanel = ({
     commits: CommitSummary[];
     behind: number | null;
   }>("commits", { projectId, branch, head: headSha ?? "" });
+
+  const [seenSync, setSeenSync] = useState(sync);
+  if (seenSync !== sync) {
+    setSeenSync(sync);
+    if (seenSync?.state === "running" && sync?.state !== "running") {
+      if (sync?.operation === "push" && !message) setMessage(sentMessage ?? "");
+      setSentMessage(null);
+    }
+  }
 
   // Forget unstaged paths that are no longer changes (after a commit,
   // discard or pull), so a file that changes again later starts staged.
@@ -262,6 +273,7 @@ const ConnectedPanel = ({
         message: message.trim(),
         paths: staged.map((change) => change.path),
       });
+      setSentMessage(message);
       setMessage("");
       setAiWritten(false);
       toast.success(

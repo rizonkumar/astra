@@ -702,7 +702,7 @@ export const Composer = ({
       ) : (
         pendingQuestions?.questions && (
           <QuestionsCard
-            key={pendingQuestions._id}
+            key={`${pendingQuestions._id}-${JSON.stringify(pendingQuestions.questions.items)}`}
             message={pendingQuestions}
             questions={pendingQuestions.questions}
           />

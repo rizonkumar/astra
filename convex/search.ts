@@ -20,6 +20,7 @@ import { verifyProjectAccess } from "./lib/guards";
 import { createPathResolver } from "./lib/paths";
 import { hasNestedRepetition } from "./lib/regex";
 import { MAX_REPLACE_BATCH } from "./lib/searchLimits";
+import { recordVersion } from "./lib/versions";
 
 /** Files returned per search, and line matches kept per file / in total. */
 const MAX_RESULT_FILES = 50;
@@ -433,6 +434,7 @@ export const replaceInFiles = mutation({
       const { content, count } = replace(file.content);
       if (count === 0) continue;
 
+      await recordVersion(ctx, file, content, "user");
       await ctx.db.patch(fileId, { content, updatedAt: now });
       replacements += count;
       filesChanged++;

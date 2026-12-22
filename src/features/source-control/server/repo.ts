@@ -52,6 +52,19 @@ export const isIgnoredPath = (path: string) =>
 
 const BLOB_MODES = new Set<string>(["100644", "100755", "120000"]);
 
+/** A commit and its tree. */
+export const getCommitHead = async (
+  octokit: Octokit,
+  target: RepoTarget,
+  sha: string,
+): Promise<BranchHead> => {
+  const { data: commit } = await octokit.rest.git.getCommit({
+    ...target,
+    commit_sha: sha,
+  });
+  return { sha: commit.sha, treeSha: commit.tree.sha };
+};
+
 /** The branch's latest commit, or null when the branch (or repository) is empty. */
 export const getBranchHead = async (
   octokit: Octokit,
@@ -64,12 +77,7 @@ export const getBranchHead = async (
       repo,
       ref: `heads/${branch}`,
     });
-    const { data: commit } = await octokit.rest.git.getCommit({
-      owner,
-      repo,
-      commit_sha: ref.object.sha,
-    });
-    return { sha: commit.sha, treeSha: commit.tree.sha };
+    return await getCommitHead(octokit, { owner, repo }, ref.object.sha);
   } catch (error) {
     if (isGithubStatus(error, 404, 409)) return null;
     throw error;

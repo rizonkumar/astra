@@ -36,6 +36,23 @@ const disk = new Map([
   ["huge.bin", { mtime: 5, size: 5, tooLarge: true }],
 ]);
 
+describe("a file over the size limit", () => {
+  const big = { mtime: 1, size: 9, tooLarge: true };
+  const known: Snapshot = { "big.bin": { flint: "a", mtime: 1, size: 9 } };
+  const plan = (disk: typeof big, key?: string) =>
+    planSync({
+      snapshot: known,
+      flint: new Map(key ? [["big.bin", { key }]] : []),
+      disk: new Map([["big.bin", disk]]),
+    });
+
+  it("that Flint wrote is updated and deleted, but not once edited on disk", () => {
+    expect(plan(big, "b")).toEqual([{ kind: "push", path: "big.bin" }]);
+    expect(plan(big)).toEqual([{ kind: "deleteDisk", path: "big.bin" }]);
+    expect(plan({ ...big, mtime: 2 })).toEqual([]);
+  });
+});
+
 describe("planSync", () => {
   it("decides each path from Flint, disk and the last sync", () => {
     const byPath = Object.fromEntries(

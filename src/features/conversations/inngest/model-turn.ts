@@ -16,7 +16,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RUN_HEARTBEAT_MS } from "../../../../convex/lib/runs";
 import { isLocalModelRef } from "../lib/run-profile";
-import { cleanReplyText } from "../lib/reply-text";
+import { replyTextOf } from "../lib/reply-text";
 import { findRepetitionLoop } from "../lib/run-profile";
 import {
   findTextToolCalls,
@@ -50,6 +50,15 @@ export const toStepError = (error: unknown, provider?: ProviderId): Error => {
     ? new Error(described.message)
     : new NonRetriableError(described.message);
 };
+
+/** About four characters a token. */
+const roughTokens = (text: string) => Math.ceil(text.length / 4);
+
+/** The messages as JSON, without the images' data. */
+const textOf = (messages: ModelMessage[]) =>
+  JSON.stringify(messages, (key, value: unknown) =>
+    key === "image" || key === "data" ? undefined : value,
+  );
 
 export const joinText = (parts: string[]) =>
   parts
@@ -132,7 +141,7 @@ export const runModelTurn = async ({
       internalKey,
       messageId,
       runId,
-      content: cleanReplyText(joinText([...textParts, text]), streaming),
+      content: replyTextOf(joinText([...textParts, text]), modelRef, streaming),
       ...(reasoning && {
         reasoning: joinText([...reasoningParts, reasoning]),
       }),
@@ -194,7 +203,11 @@ export const runModelTurn = async ({
         cancelled: false as const,
         text,
         reasoning,
-        usage: { inputTokens: 0, outputTokens: 0 },
+        // The provider reports usage only at the end, which never came.
+        usage: {
+          inputTokens: roughTokens(instructions + textOf(messages)),
+          outputTokens: roughTokens(text + reasoning),
+        },
         responseMessages: text
           ? [{ role: "assistant" as const, content: text }]
           : [],
@@ -296,6 +309,8 @@ export const runModelTurn = async ({
     };
   } catch (error) {
     if (cancelled) return { cancelled: true as const };
+    // Keep what was streamed since the last flush, should this be the end.
+    if (text) await flushQuietly();
     throw toStepError(error, provider);
   } finally {
     clearInterval(heartbeat);

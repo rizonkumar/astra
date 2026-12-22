@@ -2,8 +2,15 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
+import { takeBatch } from "./lib/batches";
 import { touchProject } from "./lib/files";
 import {
   verifyAuth,
@@ -136,5 +143,27 @@ export const blame = query({
     // Older versions were pruned, so the first one kept isn't the beginning.
     if (steps.length > MAX_VERSIONS_PER_FILE) complete = false;
     return blameOf(steps.reverse(), complete);
+  },
+});
+
+/** Deletes the saved versions of deleted files, in batches. */
+export const purgeVersions = internalMutation({
+  args: { fileIds: v.array(v.id("files")) },
+  handler: async (ctx, { fileIds }): Promise<void> => {
+    const [fileId, ...rest] = fileIds;
+    if (!fileId) return;
+    const { batch, done } = await takeBatch(
+      ctx.db
+        .query("fileVersions")
+        .withIndex("by_file_created", (q) => q.eq("fileId", fileId)),
+      200,
+    );
+    await Promise.all(batch.map((version) => ctx.db.delete(version._id)));
+    const left = done ? rest : fileIds;
+    if (left.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.history.purgeVersions, {
+        fileIds: left,
+      });
+    }
   },
 });

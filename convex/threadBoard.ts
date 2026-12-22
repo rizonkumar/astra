@@ -210,7 +210,9 @@ export const board = query({
           // Settled by the user after its latest reply: it counts as done.
           const settled =
             thread.settledAt !== undefined &&
-            thread.settledAt >= (reply?._creationTime ?? 0) &&
+            // A retry keeps the reply and only starts it again.
+            thread.settledAt >=
+              Math.max(reply?._creationTime ?? 0, reply?.startedAt ?? 0) &&
             SETTLEABLE.has(derived);
           const state: ThreadState = settled ? "done" : derived;
           return {

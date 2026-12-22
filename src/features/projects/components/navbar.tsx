@@ -36,6 +36,7 @@ import { SchedulesDialog } from "@/features/schedules/components/schedules-dialo
 import { PresentPeople } from "@/features/members/components/present-people";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -81,6 +82,7 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
         onFocus={(event) => event.currentTarget.select()}
         onBlur={commit}
         onKeyDown={(event) => {
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Enter") commit();
           if (event.key === "Escape") setDraft(null);
         }}

@@ -14,7 +14,12 @@ import {
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { budgetLevel, formatCost, monthStartDay } from "../lib/usage";
+import {
+  budgetLevel,
+  formatCost,
+  monthStartDay,
+  parseAmount,
+} from "../lib/usage";
 
 export const BudgetGroup = ({ today }: { today: string }) => {
   const status = useQuery(api.usage.budget, {
@@ -60,12 +65,8 @@ export const BudgetGroup = ({ today }: { today: string }) => {
   };
 
   const submit = () => {
-    const trimmed = value.trim().replace(/^\$/, "");
-    if (!trimmed) return void save(null);
-    // Plain decimals only: Number() alone would accept "1e3" and "0x10".
-    const amount = /^\d+(\.\d+)?$/.test(trimmed.replace(/,/g, ""))
-      ? Number(trimmed.replace(/,/g, ""))
-      : NaN;
+    if (!value.trim()) return void save(null);
+    const amount = parseAmount(value);
     if (!Number.isFinite(amount) || amount <= 0) {
       setError("Enter an amount above $0, like 20.");
       return;

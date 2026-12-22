@@ -179,9 +179,23 @@ const mainText = (file: Doc<"files"> | null) => {
   return file.storageId ? BINARY : (file.content ?? "");
 };
 
+const TOO_MANY = `A branch can change at most ${MAX_BRANCH_FILES} files. Merge or discard it first.`;
+
+/** Throws when `rows` may not be all of the branch's: the rest would be lost. */
+export const assertWholeLayer = (rows: BranchFile[]) => {
+  if (rows.length >= LIST_LIMIT) fail(TOO_MANY);
+};
+
 /** Number of changed files (not folders) on the branch, kept on the branch doc. */
-const recount = async (ctx: MutationCtx, branch: BranchDoc) => {
+const recount = async (
+  ctx: MutationCtx,
+  branch: BranchDoc,
+  { grew = false } = {},
+) => {
   const rows = await listEntries(ctx, branch._id);
+  // One change can add many rows (a renamed folder). Refused here, all of it
+  // is rolled back.
+  if (grew) assertWholeLayer(rows);
   const changes = rows.filter((row) => row.kind !== "folder").length;
   await ctx.db.patch(branch._id, { changes, updatedAt: Date.now() });
 };
@@ -234,9 +248,7 @@ const touch = async (
   if (run) await recordUndo(ctx, branch, run, path, existing);
   if (existing) return existing;
   if (branch.changes >= MAX_BRANCH_FILES) {
-    fail(
-      `A branch can change at most ${MAX_BRANCH_FILES} files. Merge or discard it first.`,
-    );
+    fail(TOO_MANY);
   }
   const main = await resolvePath(ctx, branch.projectId, path);
   const base = mainText(main);
@@ -291,7 +303,7 @@ export const writeBranchFile = async (
   options: { agent: boolean; run?: BranchRun },
 ) => {
   await writeRow(ctx, branch, path, content, options);
-  await recount(ctx, branch);
+  await recount(ctx, branch, { grew: true });
 };
 
 /** `writeBranchFile` without the recount, for callers that write many paths. */
@@ -339,7 +351,7 @@ export const createBranchFolder = async (
   run?: BranchRun,
 ) => {
   await createFolderRows(ctx, branch, path, run);
-  await recount(ctx, branch);
+  await recount(ctx, branch, { grew: true });
 };
 
 /** `createBranchFolder` without the recount. */
@@ -426,7 +438,7 @@ export const deleteBranchPath = async (
   for (const item of [...tree].reverse()) {
     await deleteOne(ctx, branch, item.path, run);
   }
-  await recount(ctx, branch);
+  await recount(ctx, branch, { grew: true });
 };
 
 /** Renames a file or folder in place on the branch (delete + add per file). */
@@ -460,7 +472,7 @@ export const renameBranchPath = async (
   for (const item of [...tree].reverse()) {
     await deleteOne(ctx, branch, item.path, run);
   }
-  await recount(ctx, branch);
+  await recount(ctx, branch, { grew: true });
 };
 
 /* ──────────────────────────────── Listing ──────────────────────────────── */
@@ -497,6 +509,15 @@ export const conflictOf = async (ctx: Ctx, row: BranchFile) => {
   if (row.kind === "folder") return null;
   const main = await resolvePath(ctx, row.projectId, row.path);
   if (main?.type === "folder") {
+    // The branch deletes a folder that was there when it started: merging
+    // removes it only if main has nothing else in it.
+    if (
+      row.kind === "deleted" &&
+      row.baseExisted &&
+      row.baseContent === undefined
+    ) {
+      return null;
+    }
     return { main: null as string | null, folder: true };
   }
   const now = mainText(main);
@@ -684,6 +705,9 @@ export const runPaths = async (ctx: Ctx, branch: BranchDoc) => {
  */
 export const mergeBranch = async (ctx: MutationCtx, branch: BranchDoc) => {
   const rows = await listEntries(ctx, branch._id);
+  if (rows.length >= LIST_LIMIT) {
+    fail("This branch has too many changes to merge at once.");
+  }
   const conflicts: string[] = [];
   for (const row of rows) {
     if (await conflictOf(ctx, row)) conflicts.push(row.path);

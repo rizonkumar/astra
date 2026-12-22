@@ -43,13 +43,20 @@ const EMPTY: Draft = { name: "", description: "", prompt: "" };
 
 const SkillForm = ({
   initial,
+  onChanged,
   onDone,
 }: {
   initial: Draft;
+  /** There is text here that opening another skill would lose. */
+  onChanged: () => void;
   onDone: () => void;
 }) => {
   const save = useMutation(api.skills.save);
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraftState] = useState(initial);
+  const setDraft = (next: Draft) => {
+    setDraftState(next);
+    onChanged();
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = useId();
@@ -79,6 +86,7 @@ const SkillForm = ({
 
   return (
     <form
+      data-own-escape
       className="flex flex-col gap-2.5 px-4 py-3"
       onSubmit={(event) => {
         event.preventDefault();
@@ -108,7 +116,7 @@ const SkillForm = ({
               onChange={(event) =>
                 setDraft({ ...draft, name: event.target.value })
               }
-              onBlur={() => setDraft({ ...draft, name })}
+              onBlur={() => setDraftState({ ...draft, name })}
               placeholder="fix-lint"
               className="h-8 pl-5 font-mono text-xs"
               aria-describedby={error ? `${id}-error` : undefined}
@@ -183,7 +191,13 @@ const SkillForm = ({
 export const SkillsField = () => {
   const skills = useQuery(api.skills.list);
   const remove = useMutation(api.skills.remove);
-  const [editing, setEditing] = useState<Draft | null>(null);
+  const [editing, setEditingState] = useState<Draft | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  const setEditing = (next: Draft | null) => {
+    setEditingState(next);
+    setUnsaved(false);
+  };
+  const busy = unsaved ? "Save or cancel the open skill first" : undefined;
   const [deleting, setDeleting] = useState<{
     id: Id<"userSkills">;
     name: string;
@@ -234,7 +248,11 @@ export const SkillsField = () => {
           {skills.map((skill) =>
             editing?.id === skill._id ? (
               <li key={skill._id}>
-                <SkillForm initial={editing} onDone={() => setEditing(null)} />
+                <SkillForm
+                  initial={editing}
+                  onChanged={() => setUnsaved(true)}
+                  onDone={() => setEditing(null)}
+                />
               </li>
             ) : (
               <li
@@ -252,6 +270,8 @@ export const SkillsField = () => {
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`Edit /${skill.name}`}
+                  disabled={unsaved}
+                  title={busy}
                   onClick={() =>
                     setEditing({
                       id: skill._id,
@@ -278,7 +298,11 @@ export const SkillsField = () => {
         </ul>
       )}
       {editing && !editing.id ? (
-        <SkillForm initial={editing} onDone={() => setEditing(null)} />
+        <SkillForm
+          initial={editing}
+          onChanged={() => setUnsaved(true)}
+          onDone={() => setEditing(null)}
+        />
       ) : (
         <div className="px-4 py-3">
           <Button
@@ -286,6 +310,8 @@ export const SkillsField = () => {
             variant="outline"
             size="sm"
             className="gap-1.5"
+            disabled={unsaved}
+            title={busy}
             onClick={() => setEditing(EMPTY)}
           >
             <PlusIcon />

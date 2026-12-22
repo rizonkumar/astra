@@ -107,16 +107,9 @@ export const ReplyCodeProvider = ({
 
   const openFile = useCallback(
     (path: string) => {
-      const fileId = index.byPath.get(path);
-      if (inEditor && fileId) {
-        useEditorStore.getState().openFile(projectId, fileId, { pinned: true });
-        useWorkspaceStore.getState().setMainView("code");
-        useWorkspaceStore.getState().setMobilePane("code");
-        return;
-      }
       void openInEditor(projectId, path, message.conversationId);
     },
-    [index, inEditor, projectId, openInEditor, message.conversationId],
+    [projectId, openInEditor, message.conversationId],
   );
 
   const ask = useCallback(

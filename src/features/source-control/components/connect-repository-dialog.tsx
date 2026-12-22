@@ -229,7 +229,7 @@ export const ConnectRepositoryDialog = ({
         {repos.error}
       </ErrorState>
     );
-  } else if (repos.data?.repos.length === 0) {
+  } else if (repos.data?.repos.length === 0 && !query) {
     repoList = (
       <EmptyState size="inline" className="px-3 py-2.5">
         No repositories on this GitHub account yet. Create one under New

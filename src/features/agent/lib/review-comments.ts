@@ -28,6 +28,8 @@ export const placeKey = ({
 export const MAX_REVIEW_COMMENTS = 30;
 export const MAX_COMMENT_CHARS = 1000;
 const MAX_CODE_CHARS = 200;
+/** Under what one message may hold (see `/api/messages`). */
+const MAX_PROMPT_CHARS = 19_000;
 
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max)}…` : text;
@@ -53,4 +55,16 @@ export const reviewPrompt = (comments: ReviewComment[]) => {
     `I reviewed your changes and left ${comments.length === 1 ? "a comment" : `${comments.length} comments`}. Work through ${comments.length === 1 ? "it" : "each one"}. If you disagree with one, leave the code as it is and tell me why.`,
     ...files,
   ].join("\n\n");
+};
+
+/** The first comments that fit in one message, in order; the rest wait. */
+export const fittingComments = (comments: ReviewComment[]) => {
+  let count = comments.length;
+  while (
+    count > 1 &&
+    reviewPrompt(comments.slice(0, count)).length > MAX_PROMPT_CHARS
+  ) {
+    count -= 1;
+  }
+  return comments.slice(0, count);
 };

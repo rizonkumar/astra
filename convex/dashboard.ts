@@ -11,7 +11,7 @@ import {
   mutation,
   query,
 } from "./_generated/server";
-import { getChildren } from "./lib/files";
+import { takeBatch } from "./lib/batches";
 import { verifyProjectAccess } from "./lib/guards";
 import { listProjects } from "./projects";
 
@@ -68,6 +68,8 @@ export const activity = query({
 
 /** Files and folders copied per scheduled step. */
 const COPY_BATCH = 200;
+/** Text copied per step, both read and written in one transaction. */
+const COPY_BYTES = 3 * 1024 * 1024;
 
 /**
  * Copies a project's files into a new project named "<name> copy". The copy
@@ -97,6 +99,8 @@ export const duplicate = mutation({
 const folderPair = v.object({
   from: v.optional(v.id("files")),
   to: v.optional(v.id("files")),
+  /** The folder's rows up to this creation time are copied already. */
+  after: v.optional(v.number()),
 });
 
 /** Copies folder levels breadth-first, rescheduling itself in batches. */
@@ -112,9 +116,24 @@ export const copyFiles = internalMutation({
 
     const queue = [...args.queue];
     let copied = 0;
-    while (queue.length > 0 && copied < COPY_BATCH) {
-      const { from, to } = queue.shift()!;
-      const children = await getChildren(ctx, args.sourceId, from);
+    let bytes = 0;
+    while (queue.length > 0 && copied < COPY_BATCH && bytes < COPY_BYTES) {
+      const { from, to, after = 0 } = queue.shift()!;
+      const { batch: children, done } = await takeBatch(
+        ctx.db
+          .query("files")
+          .withIndex("by_project_parent", (q) =>
+            q
+              .eq("projectId", args.sourceId)
+              .eq("parentId", from)
+              .gt("_creationTime", after),
+          ),
+        COPY_BATCH - copied,
+        COPY_BYTES - bytes,
+      );
+      if (!done) {
+        queue.unshift({ from, to, after: children.at(-1)!._creationTime });
+      }
       for (const child of children) {
         const id = await ctx.db.insert("files", {
           projectId: args.targetId,
@@ -132,6 +151,7 @@ export const copyFiles = internalMutation({
           });
         }
         copied += 1;
+        bytes += child.content?.length ?? 0;
       }
     }
 

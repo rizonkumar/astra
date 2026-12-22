@@ -14,6 +14,7 @@ import {
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -144,6 +145,7 @@ export const DashboardPrompt = ({
           placeholder="Describe an app and the agent builds it…"
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {
+            if (isComposingKey(event.nativeEvent)) return;
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               void submit();

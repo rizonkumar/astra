@@ -288,9 +288,11 @@ export const ProjectsList = ({
         project.name.toLowerCase().includes(needle) ||
         (stackLabel(project.template) ?? "").toLowerCase().includes(needle),
     );
-    return sort === "name"
-      ? [...matched].sort((a, b) => a.name.localeCompare(b.name))
-      : matched;
+    return matched.toSorted((a, b) =>
+      sort === "name"
+        ? a.name.localeCompare(b.name)
+        : b.updatedAt - a.updatedAt,
+    );
   }, [projects, query, sort]);
 
   const shown = query ? visible : visible.slice(0, limit);

@@ -40,6 +40,8 @@ interface SyncJob {
   projectId: Id<"projects">;
   target: RepoTarget;
   branch: string;
+  /** The commit the project last synced with; none before its first sync. */
+  headSha: string | undefined;
   internalKey: string;
 }
 
@@ -61,6 +63,9 @@ const BYTES_PER_STEP = 4 * 1024 * 1024;
 const PUSH_FILES_PER_STEP = 10;
 const RECORDS_PER_CALL = 200;
 const PUBLISH_PAGE = { numItems: 50, maximumBytesRead: 4 * 1024 * 1024 };
+
+const branchGone = (branch: string) =>
+  `The branch "${branch}" no longer exists on GitHub.`;
 
 const chunk = <T>(items: T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -250,6 +255,8 @@ const pull = async (
     github(() => getBranchHead(octokit, target, job.branch)),
   );
 
+  if (!head && job.headSha) throw new NonRetriableError(branchGone(job.branch));
+
   // Plan first: the remote tree is read and checked before anything local is
   // cleared, so a failed GitHub call can't leave the project empty. A
   // replacing pull plans against an empty baseline (every file is fetched).
@@ -266,7 +273,12 @@ const pull = async (
         const wanted = tree.blobs.filter(
           (blob) => !isIgnoredPath(blob.path) && blob.size <= MAX_FILE_BYTES,
         );
-        const accepted = wanted.slice(0, MAX_SYNCED_FILES);
+        // Files synced before come first: leaving one out as others are added
+        // would keep it old here, and the next push would undo GitHub's.
+        const accepted = [
+          ...wanted.filter((blob) => synced.has(blob.path)),
+          ...wanted.filter((blob) => !synced.has(blob.path)),
+        ].slice(0, MAX_SYNCED_FILES);
         return {
           fetch: accepted.filter((blob) => synced.get(blob.path) !== blob.sha),
           deleted: baseline
@@ -302,6 +314,21 @@ const pull = async (
     await clearAll(job, "baseline");
   }
 
+  // Deletions first: a folder can have become a file, or the reverse.
+  for (const [index, paths] of chunk(
+    plan.deleted,
+    RECORDS_PER_CALL,
+  ).entries()) {
+    await step.run(`pull-deletions-${index + 1}`, () =>
+      convex.mutation(api.git.applyRemote, {
+        internalKey,
+        projectId,
+        entries: paths.map((path) => ({ path, deleted: true as const })),
+        force: false,
+      }),
+    );
+  }
+
   for (const [index, batch] of batches.entries()) {
     await step.run(`pull-files-${index + 1}-of-${batches.length}`, async () => {
       const entries = await Promise.all(
@@ -320,20 +347,6 @@ const pull = async (
         force: false,
       });
     });
-  }
-
-  for (const [index, paths] of chunk(
-    plan.deleted,
-    RECORDS_PER_CALL,
-  ).entries()) {
-    await step.run(`pull-deletions-${index + 1}`, () =>
-      convex.mutation(api.git.applyRemote, {
-        internalKey,
-        projectId,
-        entries: paths.map((path) => ({ path, deleted: true as const })),
-        force: false,
-      }),
-    );
   }
 
   await step.run("finish-pull", async () => {
@@ -359,13 +372,14 @@ const push = async (
       internalKey,
       projectId,
     });
-    const head = await github(() => getBranchHead(octokit, target, job.branch));
-    if (!head) {
-      throw new NonRetriableError(
-        `The branch "${job.branch}" no longer exists on GitHub.`,
-      );
+    const existing = await github(() =>
+      getBranchHead(octokit, target, job.branch),
+    );
+    const synced = context?.git?.headSha;
+    if (!existing && synced) {
+      throw new NonRetriableError(branchGone(job.branch));
     }
-    if (head.sha !== context?.git?.headSha) {
+    if (existing && existing.sha !== synced) {
       throw new NonRetriableError(PULL_FIRST_MESSAGE);
     }
     const staged = new Set(operation.paths);
@@ -375,6 +389,10 @@ const push = async (
     if (changes.length === 0) {
       throw new NonRetriableError("There are no changes to commit.");
     }
+    // The first push to a repository that was connected while empty.
+    const head =
+      existing ??
+      (await github(() => createMissingBranch(octokit, target, job.branch)));
     return {
       head,
       upload: changes
@@ -531,6 +549,7 @@ export const gitSync = inngest.createFunction(
             owner: project.git.owner,
             repo: project.git.repo,
             branch: project.git.branch,
+            headSha: project.git.headSha,
           }
         : null;
     });
@@ -546,6 +565,7 @@ export const gitSync = inngest.createFunction(
       projectId,
       target: { owner: link.owner, repo: link.repo },
       branch: link.branch,
+      headSha: link.headSha,
       internalKey,
     };
     if (operation.kind === "pull") await pull(job, operation);

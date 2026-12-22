@@ -43,7 +43,11 @@ export const mcpToolName = (serverName: string, toolName: string) =>
     64,
   );
 
-export const isMcpToolName = (name: string) => name.startsWith("mcp_");
+/**
+ * How much of a call's arguments the approval card may hold. The server cuts
+ * longer ones to fit, with a note that something is missing.
+ */
+export const MAX_APPROVAL_ARGS = 8_100;
 
 /** Last 4 characters of a secret, the only part ever shown. */
 export const secretHint = (value: string) =>

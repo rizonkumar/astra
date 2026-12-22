@@ -141,6 +141,12 @@ const ServerCard = ({
   const setAsk = useMutation(api.mcp.setAskBeforeRunning);
   const setTool = useMutation(api.mcp.setToolEnabled);
   const setScope = useMutation(api.mcp.setScope);
+  /** The projects as ticked here, ahead of what is saved. */
+  const [scopeDraft, setScopeDraft] = useState<Pick<
+    PublicMcpServer,
+    "scope" | "projectIds"
+  > | null>(null);
+  const { scope, projectIds } = scopeDraft ?? server;
   const setUseLocal = useMutation(api.mcp.setUseWithLocalModels);
   const remove = useMutation(api.mcp.remove);
 
@@ -362,15 +368,29 @@ const ServerCard = ({
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-medium">Use in</span>
             <ScopeField
-              scope={server.scope}
-              projectIds={server.projectIds}
+              scope={scope}
+              projectIds={projectIds}
               projects={projects}
-              onChange={(scope, projectIds) =>
-                setScope({ serverId: server._id, scope, projectIds }).catch(
-                  fail("Couldn't change the projects."),
-                )
-              }
+              onChange={(nextScope, nextIds) => {
+                const next = { scope: nextScope, projectIds: nextIds };
+                setScopeDraft(next);
+                // Nowhere isn't a choice: it waits for the first project.
+                if (nextScope === "projects" && nextIds.length === 0) return;
+                setScope({ serverId: server._id, ...next })
+                  .catch(fail("Couldn't change the projects."))
+                  // Ticked on meanwhile: a later save settles that.
+                  .finally(() =>
+                    setScopeDraft((current) =>
+                      current === next ? null : current,
+                    ),
+                  );
+              }}
             />
+            {scope === "projects" && projectIds.length === 0 && (
+              <p className="text-muted-foreground text-xs">
+                Choose at least one project. Until then nothing changes.
+              </p>
+            )}
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">

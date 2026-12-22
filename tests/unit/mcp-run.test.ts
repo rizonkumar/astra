@@ -6,7 +6,7 @@ const convex = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/convex-server", () => ({ convex }));
 
-import { loadMcpTools } from "../../src/features/mcp/server/run";
+import { callMcpTool, loadMcpTools } from "../../src/features/mcp/server/run";
 import { summarizeWorkLog } from "../../src/features/conversations/lib/work-log";
 import { MCP_CONNECT_ACTIVITY } from "../../convex/lib/mcp";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -114,4 +114,15 @@ describe("summarizeWorkLog with a skipped server", () => {
       "Skipped 1 MCP server",
     );
   });
+});
+
+it("doesn't call a tool once the run was stopped", async () => {
+  convex.mutation.mockResolvedValue(false);
+  const output = await callMcpTool(
+    ctx,
+    { name: "mcp_x_send", serverId: "s1" } as Parameters<typeof callMcpTool>[1],
+    {},
+  );
+  expect(output).toBe("Error: the run was stopped.");
+  expect(convex.query).not.toHaveBeenCalled();
 });
