@@ -165,9 +165,12 @@ interface ProblemsStore {
   editorProblems: ReadonlyMap<string, Problem[]>;
   /** From the project's ESLint, for each open file it could check. */
   lintProblems: ReadonlyMap<string, Problem[]>;
+  /** CSS mistakes and clashing Tailwind classes, for each open file. */
+  styleProblems: ReadonlyMap<string, Problem[]>;
   setProblems: (problems: Problem[]) => void;
   setLintProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
   setEditorProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
+  setStyleProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
 }
 
 const problemKey = ({ path, line, message }: Problem) =>
@@ -181,9 +184,14 @@ export const mergeProblems = (
   output: Problem[],
   editor: ReadonlyMap<string, Problem[]>,
   lint: ReadonlyMap<string, Problem[]> = new Map(),
+  styles: ReadonlyMap<string, Problem[]> = new Map(),
 ): Problem[] => {
-  if (editor.size === 0 && lint.size === 0) return output;
-  const live = [...editor.values(), ...lint.values()].flat();
+  if (editor.size === 0 && lint.size === 0 && styles.size === 0) return output;
+  const live = [
+    ...editor.values(),
+    ...lint.values(),
+    ...styles.values(),
+  ].flat();
   const known = new Set(live.map(problemKey));
   return [
     ...live,
@@ -201,18 +209,21 @@ export const useProblemsStore = create<ProblemsStore>((set) => ({
   problems: [],
   editorProblems: new Map(),
   lintProblems: new Map(),
+  styleProblems: new Map(),
   setProblems: (problems) => set({ problems }),
   setLintProblems: (lintProblems) => set({ lintProblems }),
   setEditorProblems: (editorProblems) => set({ editorProblems }),
+  setStyleProblems: (styleProblems) => set({ styleProblems }),
 }));
 
 export const useProblems = () => {
   const output = useProblemsStore((store) => store.problems);
   const editor = useProblemsStore((store) => store.editorProblems);
   const lint = useProblemsStore((store) => store.lintProblems);
+  const styles = useProblemsStore((store) => store.styleProblems);
   return useMemo(
-    () => mergeProblems(output, editor, lint),
-    [output, editor, lint],
+    () => mergeProblems(output, editor, lint, styles),
+    [output, editor, lint, styles],
   );
 };
 

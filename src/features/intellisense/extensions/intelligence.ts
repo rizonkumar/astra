@@ -492,7 +492,14 @@ const definitionLinks = [
 /** Errors, completions, hover types and go to definition for one file. */
 export const intelligence = (
   fileId: FileId,
-  { typescript }: { typescript: boolean },
+  {
+    typescript,
+    sources = [],
+  }: {
+    typescript: boolean;
+    /** More suggestions, listed with these. */
+    sources?: CompletionSource[];
+  },
 ): Extension => {
   const connection = connect(fileId);
   return [
@@ -501,6 +508,7 @@ export const intelligence = (
     lintProblems(connection),
     autocompletion({
       override: [
+        ...sources,
         typedCompletions(connection),
         ifNotIn(
           NO_SNIPPETS_IN,

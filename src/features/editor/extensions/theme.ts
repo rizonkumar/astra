@@ -142,6 +142,35 @@ const editorTheme = EditorView.theme({
   ".cm-lintRange-active": { backgroundColor: "transparent" },
   ".cm-lintPoint:after": { display: "none" },
   ".cm-unused-code": { opacity: "0.55" },
+  ".cm-swatch": {
+    position: "relative",
+    display: "inline-block",
+    width: "0.75em",
+    height: "0.75em",
+    marginRight: "0.35em",
+    verticalAlign: "-0.04em",
+    borderRadius: "3px",
+    // A checkerboard shows through colours that are see-through.
+    backgroundImage:
+      "linear-gradient(var(--swatch), var(--swatch)), repeating-conic-gradient(var(--muted-foreground) 0 25%, var(--background) 0 50%)",
+    backgroundSize: "auto, 6px 6px",
+    boxShadow:
+      "inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent)",
+  },
+  ".cm-swatch input": {
+    position: "absolute",
+    inset: "-3px",
+    width: "calc(100% + 6px)",
+    height: "calc(100% + 6px)",
+    padding: "0",
+    border: "none",
+    opacity: "0",
+    cursor: "pointer",
+  },
+  ".cm-swatch:has(input:focus-visible)": {
+    outline: "2px solid var(--ring)",
+    outlineOffset: "1px",
+  },
   ".cm-definition-link": { textDecoration: "underline", cursor: "pointer" },
   ".cm-tooltip.cm-tooltip-hover": { maxWidth: "min(560px, 90vw)" },
   ".cm-tooltip-section:not(:first-child)": {

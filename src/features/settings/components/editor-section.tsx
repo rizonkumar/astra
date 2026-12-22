@@ -58,7 +58,8 @@ const CODING: ToggleRow[] = [
     key: "codeIntelligence",
     label: "Code intelligence",
     description:
-      "Errors, completions and types for TypeScript and JavaScript, and your project's ESLint.",
+      "Errors, completions and types for TypeScript and JavaScript, your project's ESLint, and CSS colours and Tailwind classes.",
+    keywords: "css tailwind colour color swatch class suggestions",
   },
   {
     key: "formatOnSave",

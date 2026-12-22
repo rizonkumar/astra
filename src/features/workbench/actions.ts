@@ -631,6 +631,8 @@ const EDITOR_ACTIONS = [
       "squiggles",
       "completions",
       "intellisense",
+      "css",
+      "tailwind",
     ],
     run: () =>
       useEditorPreferences.getState().togglePreference("codeIntelligence"),

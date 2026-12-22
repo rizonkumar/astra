@@ -35,8 +35,9 @@ const withPolicy = (request: NextRequest) => {
  * Invariant: this middleware only attaches the session, it does not call
  * `auth.protect()`. Every route handler must therefore authenticate itself
  * (`requireUserId()` via `handleRoute`); the only unauthenticated ones are
- * `/api/inngest` (signature-verified), the dev-only `/api/dev-auth/token` and
- * `/typescript-libs` (TypeScript's public library files, prerendered).
+ * `/api/inngest` (signature-verified), the dev-only `/api/dev-auth/token`,
+ * `/typescript-libs` and `/tailwind-theme` (their packages' public files,
+ * prerendered).
  */
 export default isClerkConfigured
   ? clerkMiddleware((_auth, request) => withPolicy(request))
