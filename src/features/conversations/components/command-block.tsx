@@ -15,7 +15,29 @@ type Command = Doc<"commands">;
 /** Distance from the bottom that still counts as "following" the output. */
 const PIN_SLACK = 24;
 
+/** A type check's end: how many errors the run's changes brought in. */
+const checkStatus = (errors: number | undefined) => {
+  if (errors === undefined || errors < 0) return "couldn't check";
+  return errors === 1 ? "1 new error" : `${errors} new errors`;
+};
+
 const CommandStatus = ({ command }: { command: Command }) => {
+  if (command.kind === "check") {
+    switch (command.status) {
+      case "completed":
+        return <span className="text-faint-foreground">no new errors</span>;
+      case "failed":
+        return (
+          <span className="text-warning tabular-nums">
+            {checkStatus(command.exitCode)}
+          </span>
+        );
+      case "timed_out":
+        return <span className="text-faint-foreground">skipped</span>;
+      default:
+        return <Spinner className="text-faint-foreground size-3" />;
+    }
+  }
   switch (command.status) {
     case "queued":
       return <span className="text-faint-foreground">waiting for preview</span>;
@@ -60,8 +82,10 @@ export const CommandRow = ({
 
   const output = command?.output?.trimEnd() ?? "";
   const running = command?.status === "running";
+  // New type errors are the agent's to fix next, not a failure to look into.
+  const check = command?.kind === "check" || /^Checked /.test(fallback);
   const failed =
-    command?.status === "failed" || command?.status === "timed_out";
+    !check && (command?.status === "failed" || command?.status === "timed_out");
   const open = (userOpen ?? (running || failed)) && output.length > 0;
 
   useEffect(() => {
@@ -69,7 +93,7 @@ export const CommandRow = ({
     if (element && pinned.current) element.scrollTop = element.scrollHeight;
   }, [output, open]);
 
-  const text = command?.command ?? fallback.replace(/^Ran\s+/, "");
+  const text = command?.command ?? fallback.replace(/^(?:Ran|Checked)\s+/, "");
 
   return (
     <div className="min-w-0">
@@ -92,10 +116,13 @@ export const CommandRow = ({
               failed ? "text-destructive" : "text-foreground/90",
             )}
           >
-            Ran
+            {check ? "Checked" : "Ran"}
           </span>
           <code
-            className="text-muted-foreground min-w-0 truncate font-mono text-[12px]"
+            className={cn(
+              "text-muted-foreground min-w-0 truncate",
+              check ? "font-sans" : "font-mono text-[12px]",
+            )}
             title={text}
           >
             {text}

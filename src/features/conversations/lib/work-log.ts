@@ -11,6 +11,31 @@ export const WRITE_TOOLS = new Set([
   "updateRules",
 ]);
 
+/** Whether a write call can change what the type checker says. */
+export const touchesCode = (toolName: string, input: unknown) => {
+  if (!WRITE_TOOLS.has(toolName) || toolName === "createFolder") return false;
+  const { path, paths, files, newName } = (input ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const listed = [
+    path,
+    newName,
+    ...(Array.isArray(paths) ? paths : []),
+    ...(Array.isArray(files)
+      ? files.map((file: { path?: unknown } | null) => file?.path)
+      : []),
+  ].filter((value) => typeof value === "string");
+  return listed.some(
+    (value) =>
+      /\.(?:[cm]?[jt]s|[jt]sx)$|(?:^|\/)(?:package|[jt]sconfig[\w.-]*)\.json$/.test(
+        value,
+      ) ||
+      // A folder: whatever it holds moved or went with it.
+      !/\.[^/]+$/.test(value),
+  );
+};
+
 /** Every MCP tool call shares one tally, whatever the server or tool. */
 const MCP_CALL_GROUP = "mcpCall";
 
@@ -42,6 +67,10 @@ const GROUPS: Record<string, Group> = {
   },
   runCommand: {
     label: (n) => `Ran ${plural(n, "command", "commands")}`,
+    byPath: false,
+  },
+  checkCode: {
+    label: (n) => `Checked types ${times(n)}`,
     byPath: false,
   },
   createFiles: {

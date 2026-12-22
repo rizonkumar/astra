@@ -322,6 +322,7 @@ const INPUT_EXAMPLES: Record<string, string> = {
   updatePlan:
     '{"steps": [{"title": "Add the footer", "status": "in_progress"}]}',
   runCommand: '{"command": "npm run build"}',
+  checkCode: "{}",
 };
 
 /** Said to the model with every tool error, so it doesn't relay it. */

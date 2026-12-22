@@ -198,6 +198,69 @@ export const queueCommand = async (
   return { commandId: queued.commandId, command };
 };
 
+/* ──────────────────────────────── checkCode ───────────────────────────────── */
+
+/** Checks types in the user's browser; the loop also does so by itself. */
+export const CHECK_CODE_TOOL = "checkCode";
+
+export const checkCodeTool = tool({
+  description:
+    "Type-check the code you changed in this reply and get only the errors your changes brought in. Takes a few seconds and runs no command. Flint also does this by itself when you finish, so call it only to check a step halfway through a larger change.",
+  inputSchema: z.object({}),
+});
+
+/** Queues a type check; null when no browser can do it or enough were done. */
+export const queueCheck = async (
+  ctx: AgentToolContext,
+): Promise<Id<"commands"> | null> => {
+  const queued = await convex
+    .mutation(api.commands.enqueue, {
+      ...keyArgs(ctx),
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      branchId: ctx.branchId,
+      command: "types",
+      kind: "check",
+    })
+    // A check is a bonus: without it the run goes on as before.
+    .catch(() => null);
+  if (queued?.status !== "queued") return null;
+  await convex.mutation(api.system.appendToolActivity, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    activity: {
+      tool: CHECK_CODE_TOOL,
+      summary: "Checked types",
+      status: "ok",
+      commandId: queued.commandId,
+    },
+  });
+  return queued.commandId;
+};
+
+type SettledCommand = Pick<Doc<"commands">, "status" | "exitCode" | "output">;
+
+/** The new errors a finished check found; null when there are none to fix. */
+export const checkErrors = (result: SettledCommand | null) =>
+  result?.status === "failed" && (result.exitCode ?? 0) > 0 && result.output
+    ? result.output
+    : null;
+
+/** The model's view of a check it asked for. */
+export const describeCheck = (result: SettledCommand | null) => {
+  const errors = checkErrors(result);
+  if (errors) return `Your changes brought in these type errors:\n${errors}`;
+  if (result?.status === "completed") {
+    return ["No new type errors.", result.output].filter(Boolean).join("\n");
+  }
+  return "Couldn't check types now. Run the project's type-check or build with runCommand instead.";
+};
+
+/** Sent to the model when it finished with errors its changes brought in. */
+export const fixErrorsNote = (errors: string) =>
+  `[Flint checked your changes before showing your reply. They brought in these type errors:]\n${errors}\n\nFix the ones your changes caused, without loosening types or turning checks off just to silence them. Then write your complete final reply again: the user hasn't seen the previous one. If an error isn't yours to fix, say so in that reply.`;
+
 /* ───────────────────────────────── askUser ───────────────────────────────── */
 
 /**

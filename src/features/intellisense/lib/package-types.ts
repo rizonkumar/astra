@@ -49,6 +49,9 @@ export class PackageTypes {
 
   constructor(private readonly fs: TypesFs) {}
 
+  /** Whether a package that was asked for is installed. */
+  has = (name: string) => this.seen.get(name) === true;
+
   /** Forget packages that weren't there, e.g. after an install. */
   retryMissing() {
     for (const [name, found] of this.seen) {

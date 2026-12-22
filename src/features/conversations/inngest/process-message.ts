@@ -73,12 +73,17 @@ import {
   wantsChange,
 } from "../lib/run-profile";
 import { runModelTurn, toStepError, joinText } from "./model-turn";
-import { WRITE_TOOLS } from "../lib/work-log";
+import { touchesCode, WRITE_TOOLS } from "../lib/work-log";
 import { describeProject } from "./file-tools";
 import {
   ASK_USER_TOOL,
+  CHECK_CODE_TOOL,
+  checkErrors,
   describeAnswers,
+  describeCheck,
   describeCommandResult,
+  fixErrorsNote,
+  queueCheck,
   queueCommand,
   reviewCommand,
   RUN_COMMAND_TOOL,
@@ -110,6 +115,10 @@ const COMMAND_WAIT_SLICE_MS = 30_000;
 const COMMAND_WAIT_SLICES = Math.ceil(
   (COMMAND_TIMEOUT_MS + 60_000) / COMMAND_WAIT_SLICE_MS,
 );
+/** The same for a type check, which the run can do without: 45 seconds. */
+const CHECK_WAIT_SLICES_MS = [5_000, 10_000, 15_000, 15_000];
+/** Times a run is sent back to fix type errors before it may finish. */
+const MAX_FIX_ROUNDS = 2;
 /** A summary that takes longer than this is given up for this reply. */
 const SUMMARY_TIMEOUT_MS = 2 * 60_000;
 /** A small model's last turn needs this many real words to stand as the reply. */
@@ -510,6 +519,36 @@ export const processMessage = inngest.createFunction(
         : ("denied" as const);
     };
 
+    /** A queued command's end, or its state once the slices ran out. */
+    const waitForBrowser = async (
+      stepId: string,
+      commandId: Id<"commands">,
+      slices: number[],
+    ): Promise<Pick<Doc<"commands">, "status" | "exitCode" | "output">> => {
+      for (const [slice, timeout] of slices.entries()) {
+        const completed = await step.waitForEvent(`${stepId}-wait-${slice}`, {
+          event: commandCompleted,
+          timeout,
+          if: `async.data.commandId == ${JSON.stringify(commandId)}`,
+        });
+        if (completed) return completed.data;
+
+        const current = await step.run(`${stepId}-check-${slice}`, () =>
+          convex.query(api.commands.getForServer, { internalKey, commandId }),
+        );
+        if (
+          current &&
+          current.status !== "queued" &&
+          current.status !== "running"
+        ) {
+          return current;
+        }
+      }
+      return step.run(`${stepId}-expire`, () =>
+        convex.mutation(api.commands.expire, { internalKey, commandId }),
+      );
+    };
+
     /**
      * runCommand executes in the user's browser, so it can't run inside a
      * step: queue it in one step, wait for the browser's completion event at
@@ -533,31 +572,24 @@ export const processMessage = inngest.createFunction(
       );
       if ("output" in queued) return queued.output;
       const { commandId, command } = queued;
-
-      for (let slice = 0; slice < COMMAND_WAIT_SLICES; slice++) {
-        const completed = await step.waitForEvent(`${stepId}-wait-${slice}`, {
-          event: commandCompleted,
-          timeout: COMMAND_WAIT_SLICE_MS,
-          if: `async.data.commandId == ${JSON.stringify(commandId)}`,
-        });
-        if (completed) return describeCommandResult(command, completed.data);
-
-        const current = await step.run(`${stepId}-check-${slice}`, () =>
-          convex.query(api.commands.getForServer, { internalKey, commandId }),
-        );
-        if (
-          current &&
-          current.status !== "queued" &&
-          current.status !== "running"
-        ) {
-          return describeCommandResult(command, current);
-        }
-      }
-
-      const expired = await step.run(`${stepId}-expire`, () =>
-        convex.mutation(api.commands.expire, { internalKey, commandId }),
+      const slices = Array.from(
+        { length: COMMAND_WAIT_SLICES },
+        () => COMMAND_WAIT_SLICE_MS,
       );
-      return describeCommandResult(command, expired);
+      return describeCommandResult(
+        command,
+        await waitForBrowser(stepId, commandId, slices),
+      );
+    };
+
+    /** The new type errors in what the run changed; null when it can't tell. */
+    const checkCode = async (stepId: string) => {
+      const commandId = await step.run(`${stepId}-queue`, () =>
+        queueCheck(toolContext),
+      );
+      return commandId
+        ? waitForBrowser(stepId, commandId, CHECK_WAIT_SLICES_MS)
+        : null;
     };
 
     /** askUser: show the questions, wait for the answer event, report. */
@@ -641,6 +673,9 @@ export const processMessage = inngest.createFunction(
       }
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
     };
+    /** Code changed since the last type check. */
+    let uncheckedCode = false;
+    let fixRounds = 0;
     /** Routes one tool call to the MCP, command, question or built-in path. */
     const runToolCall = (
       stepId: string,
@@ -650,6 +685,12 @@ export const processMessage = inngest.createFunction(
       if (mcpTool) return runMcpTool(stepId, mcpTool, call.input);
       if (call.toolName === RUN_COMMAND_TOOL && mode === "agent") {
         return runCommand(stepId, call.input);
+      }
+      if (call.toolName === CHECK_CODE_TOOL && mode === "agent") {
+        return checkCode(stepId).then((result) => {
+          uncheckedCode = false;
+          return describeCheck(result);
+        });
       }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
       return step.run(stepId, () => executeToolCall(call, toolContext));
@@ -673,6 +714,8 @@ export const processMessage = inngest.createFunction(
       ? smallModelNotice(modelName(context.modelRef))
       : `${modelName(context.modelRef)} sent a tool call Flint couldn't read.`;
     const textParts: string[] = [];
+    /** A reply held back for type errors, for when no later one comes. */
+    let unfinishedReply = "";
     /** Files the run changed, for a small model's fallback summary. */
     const written: { verb: "Edited" | "Created"; path: string }[] = [];
     /**
@@ -742,7 +785,25 @@ export const processMessage = inngest.createFunction(
         tokens.inputTokens += result.usage.inputTokens;
         tokens.outputTokens += result.usage.outputTokens;
         messages.push(...(result.responseMessages as ModelMessage[]));
-        if (!result.madeToolCalls || wrapUp) break;
+        if (!result.madeToolCalls || wrapUp) {
+          // Done, as far as the model knows: it gets the type errors its
+          // changes brought in and goes on, while there is room to.
+          if (
+            context.small ||
+            !uncheckedCode ||
+            fixRounds >= MAX_FIX_ROUNDS ||
+            turn >= maxSteps - 2
+          ) {
+            break;
+          }
+          fixRounds += 1;
+          uncheckedCode = false;
+          const errors = checkErrors(await checkCode(`self-check-${turn}`));
+          if (!errors) break;
+          unfinishedReply = textParts.pop() ?? "";
+          messages.push({ role: "user", content: fixErrorsNote(errors) });
+          continue;
+        }
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
         let broken = result.brokenCalls;
@@ -755,6 +816,7 @@ export const processMessage = inngest.createFunction(
             !output.startsWith("Error")
           ) {
             wroteFiles = true;
+            uncheckedCode ||= touchesCode(call.toolName, call.input);
             written.push(...writtenFiles(call.toolName, call.input));
             // A small model stops after its change instead of wandering on.
             if (context.small) wrapUp = true;
@@ -816,6 +878,7 @@ export const processMessage = inngest.createFunction(
         status: "completed",
         content:
           replyText() ||
+          unfinishedReply ||
           (changeRequested && !wroteFiles
             ? "I couldn't make that change."
             : "Done."),

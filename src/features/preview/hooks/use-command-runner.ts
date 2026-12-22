@@ -11,7 +11,7 @@ import ky from "ky";
 import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
 
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { RUNNER_HEARTBEAT_MS } from "../../../../convex/lib/commands";
 import type { BranchLayerRow } from "../lib/branch-workspace";
 import type { CommandResult, PreviewRuntime } from "../lib/preview-runtime";
@@ -73,6 +73,25 @@ const loadBranch = async (
   return { ref: { id: branchId, name: branch?.name ?? "branch" }, layer };
 };
 
+/** Kinds of commands this version runs besides shell commands. */
+const KINDS = ["check"];
+
+/**
+ * A type check reads files and needs no container, only its packages when it
+ * is there, so one never boots it.
+ */
+const runCheck = async (
+  convex: ConvexReactClient,
+  command: Doc<"commands">,
+): Promise<CommandResult> => {
+  const { checkAgentChanges } = await import("../lib/agent-check");
+  return checkAgentChanges(
+    convex,
+    command,
+    async () => (await loadBranch(convex, command.branchId!)).layer,
+  );
+};
+
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -82,8 +101,8 @@ const sleep = (ms: number) =>
  * run, and on the first queued command lazily loads the WebContainer runtime
  * (shared with the Preview pane), boots it in the background, claims each
  * command, runs it against main or its thread's branch (output streams to
- * the terminal and the work log) and
- * reports the result back to the waiting agent.
+ * the terminal and the work log) and reports the result back to the waiting
+ * agent. The agent's type checks run here too, without the container.
  *
  * Returns the runtime once it was loaded, for a terminal view (null before),
  * and `load` to have it without a command, e.g. to start a preview.
@@ -102,7 +121,7 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
 
   // The runtime is only loaded once the agent actually queues a command.
   const [wanted, setWanted] = useState(false);
-  if (!wanted && queued && queued.length > 0) setWanted(true);
+  if (!wanted && queued?.some(({ kind }) => !kind)) setWanted(true);
 
   const [runtime, setRuntime] = useState<PreviewRuntime | null>(null);
   const configured = useRuntimeConfig(runtime, projectId, wanted);
@@ -143,6 +162,32 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
   }, [runtime, files, configured]);
 
   useEffect(() => {
+    for (const command of queued ?? []) {
+      const { _id: commandId, kind } = command;
+      if (kind !== "check" || seen.current.has(commandId)) continue;
+      seen.current.add(commandId);
+
+      void (async () => {
+        try {
+          const { getSharedRuntime } = await import("../lib/shared-runtime");
+          if (!getSharedRuntime(projectId).installedFiles()) {
+            await sleep(COLD_CLAIM_DELAY_MS);
+          }
+          if (!(await claim({ commandId, knowsBranches: true, kinds: KINDS })))
+            return;
+          const result = await runCheck(convex, command).catch((error) => {
+            console.error("[command-runner] type check failed", error);
+            return { exitCode: -1, output: "" };
+          });
+          await completeCommand(commandId, result);
+        } catch (error) {
+          console.error("[command-runner] type check failed to report", error);
+        }
+      })();
+    }
+  }, [queued, claim, convex, projectId]);
+
+  useEffect(() => {
     if (!runtime || !queued) return;
     const runOnBranch = async (
       branchId: Id<"branches">,
@@ -157,8 +202,8 @@ export const useCommandRunner = (projectId: Id<"projects">) => {
         return { exitCode: 1, output: "Couldn't load the branch's files." };
       }
     };
-    for (const { _id: commandId, command, branchId } of queued) {
-      if (seen.current.has(commandId)) continue;
+    for (const { _id: commandId, command, branchId, kind } of queued) {
+      if (kind || seen.current.has(commandId)) continue;
       seen.current.add(commandId);
 
       void (async () => {

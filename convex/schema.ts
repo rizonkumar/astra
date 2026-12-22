@@ -38,6 +38,12 @@ export const gitSyncState = v.object({
   startedAt: v.number(),
 });
 
+/**
+ * What the browser does for a row of `commands` instead of running it in the
+ * container's shell; its `command` then only names it.
+ */
+export const commandKind = v.literal("check");
+
 export const messageRole = v.union(v.literal("user"), v.literal("assistant"));
 
 export const messageStatus = v.union(
@@ -533,6 +539,7 @@ export default defineSchema({
     /** Set on branch threads: the command runs against this branch's files. */
     branchId: v.optional(v.id("branches")),
     command: v.string(),
+    kind: v.optional(commandKind),
     status: v.union(
       v.literal("queued"),
       v.literal("running"),
@@ -542,6 +549,7 @@ export default defineSchema({
     ),
     /** Tail of combined stdout/stderr, capped. */
     output: v.optional(v.string()),
+    /** For a check: the number of new errors, or -1 when it couldn't run. */
     exitCode: v.optional(v.number()),
     updatedAt: v.number(),
   })

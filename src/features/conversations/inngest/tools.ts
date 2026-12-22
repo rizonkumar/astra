@@ -17,6 +17,8 @@ import { didYouMean, readTools, writeTools } from "./file-tools";
 import {
   ASK_USER_TOOL,
   askUserTool,
+  CHECK_CODE_TOOL,
+  checkCodeTool,
   RUN_COMMAND_TOOL,
   runCommandTool,
 } from "./interactive-tools";
@@ -287,7 +289,10 @@ export const getToolDefinitions = (mode: AgentMode): ToolSet => ({
       }),
     ]),
   ),
-  ...(mode === "agent" && { [RUN_COMMAND_TOOL]: runCommandTool }),
+  ...(mode === "agent" && {
+    [RUN_COMMAND_TOOL]: runCommandTool,
+    [CHECK_CODE_TOOL]: checkCodeTool,
+  }),
   [ASK_USER_TOOL]: askUserTool,
 });
 

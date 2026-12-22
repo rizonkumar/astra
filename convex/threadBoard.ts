@@ -27,6 +27,7 @@ const PRESENT: [RegExp, string][] = [
   [/^Searched /, "Searching "],
   [/^Listed /, "Listing "],
   [/^Ran /, "Running "],
+  [/^Checked /, "Checking "],
   [/^Created /, "Creating "],
   [/^Renamed /, "Renaming "],
   [/^Updated the plan$/, "Planning"],
@@ -73,7 +74,7 @@ const liveStatus = async (ctx: QueryCtx, reply: Doc<"messages"> | null) => {
     .order("desc")
     .first();
   if (command && (command.status === "running" || command.status === "queued"))
-    return `Running ${command.command}`;
+    return command.kind ? "Checking types" : `Running ${command.command}`;
   const step = reply.plan?.find((item) => item.status === "in_progress");
   const last = reply.toolActivity?.at(-1);
   if (last && last.tool !== "updatePlan") return toPresent(last.summary);

@@ -176,6 +176,27 @@ const hunkCounts = (
 };
 
 /**
+ * The files a run touched as they were before it (null: they didn't exist),
+ * so its changes can be checked against them.
+ */
+export const beforeRun = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    await getOwnedMessage(ctx, args.messageId);
+    const rows = await ctx.db
+      .query("checkpoints")
+      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
+      .take(MAX_FILES_PER_RUN);
+    return rows
+      .filter((row) => !row.isFolder)
+      .map(({ path, before, existedBefore }) => ({
+        path,
+        before: existedBefore ? (before ?? "") : null,
+      }));
+  },
+});
+
+/**
  * Files a run changed, without contents (diffs load per file with `getDiff`).
  * Sorted by path.
  */
