@@ -400,7 +400,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
                   : null
               }
               stats={liveFiles.length > 0 ? stats : null}
-              hasCommands={activity.some((item) => item.commandId)}
+              hasCommands={activity.some((item) => item.tool === "runCommand")}
               open={workOpen}
               onToggle={() => setWorkOpen(!workOpen)}
             >

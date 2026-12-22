@@ -114,7 +114,7 @@ const EnvRow = ({
           className={cn(
             "max-h-32 min-h-8 min-w-0 flex-1 resize-none py-1.5 font-mono text-xs break-all md:text-xs pointer-coarse:min-h-10 pointer-coarse:py-2.5",
             !shown &&
-              "max-h-8 overflow-hidden [-webkit-text-security:disc] pointer-coarse:max-h-10",
+              "max-h-8 overflow-hidden whitespace-pre [-webkit-text-security:disc] pointer-coarse:max-h-10",
           )}
         />
         <Button
@@ -234,7 +234,7 @@ const EnvForm = ({
       }}
       className="flex min-h-0 min-w-0 flex-col gap-4"
     >
-      <ul className="-mx-1 flex min-h-0 flex-col gap-2 overflow-y-auto px-1 py-0.5 max-sm:gap-4">
+      <ul className="-mx-1 flex min-h-0 flex-col gap-2 overflow-y-auto p-1 max-sm:gap-4">
         {rows.map((row) => (
           <EnvRow
             key={row.id}

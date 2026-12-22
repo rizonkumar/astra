@@ -88,6 +88,8 @@ const editorTheme = EditorView.theme({
     paddingInline: "4px",
   },
   ".cm-panels": {
+    // CodeMirror's own 300 would show through the app's dialogs.
+    zIndex: "1",
     backgroundColor: "var(--sidebar)",
     color: "var(--foreground)",
     fontFamily: "var(--font-sans)",
