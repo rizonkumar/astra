@@ -32,6 +32,8 @@ import {
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
 import { prefillAgent } from "@/features/editor/lib/agent-bridge";
+import { IssuePicker } from "@/features/source-control/components/issue-picker";
+import type { IssueSummary } from "@/features/source-control/lib/issues";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -272,6 +274,7 @@ export const NewThreadState = ({
   project,
   composer,
   onSend,
+  onIssue,
   onBranch,
   onBranchChange,
 }: {
@@ -280,6 +283,8 @@ export const NewThreadState = ({
   composer: ReactNode;
   /** Sends a prompt right away (read-only "Ask" mode). */
   onSend: (prompt: string) => void;
+  /** Starts the agent on a GitHub issue. */
+  onIssue: (issue: IssueSummary) => void;
   /** The new thread works on its own branch instead of main. */
   onBranch: boolean;
   onBranchChange: (onBranch: boolean) => void;
@@ -310,7 +315,8 @@ export const NewThreadState = ({
               ) : (
                 <p className="text-muted-foreground px-2 pb-1.5 text-xs">
                   The project&apos;s main files. Not on GitHub: link a repo in
-                  Source control to open pull requests from branches.
+                  Source control to start threads from issues and open pull
+                  requests from branches.
                 </p>
               )}
               {project && (
@@ -386,6 +392,13 @@ export const NewThreadState = ({
             disabled={!project}
             onClick={() => onSend(EXPLAIN_PROMPT)}
           />
+          {project?.git && (
+            <IssuePicker
+              projectId={project._id}
+              onPick={onIssue}
+              className={suggestionClass}
+            />
+          )}
         </div>
 
         {project && <RecentThreads projectId={project._id} />}

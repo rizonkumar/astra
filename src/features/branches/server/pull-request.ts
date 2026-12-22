@@ -118,6 +118,20 @@ const writeRef = async (
   });
 };
 
+/** Says where it came from, and closes the thread's issue once merged. */
+export const pullRequestBody = (
+  branch: string,
+  git: { owner: string; repo: string },
+  issue: { number: number; url: string } | null,
+) => {
+  // The project may have been linked to another repository since.
+  const here =
+    issue?.url ===
+    `https://github.com/${git.owner}/${git.repo}/issues/${issue?.number}`;
+  const origin = `Opened from Flint thread branch \`${branch}\`.`;
+  return issue && here ? `Closes #${issue.number}\n\n${origin}` : origin;
+};
+
 /**
  * Pushes the branch's files as a real git branch (one commit on top of the
  * linked branch's head on GitHub) and opens a pull request for it, or
@@ -128,7 +142,10 @@ export const openPullRequest = async (
   userId: string,
   branchId: Id<"branches">,
 ) => {
-  const { branch, git, files, title } = await requirePushable(userId, branchId);
+  const { branch, git, files, title, issue } = await requirePushable(
+    userId,
+    branchId,
+  );
   if (branch.status !== "open") {
     throw new HttpError(400, `This branch was already ${branch.status}.`);
   }
@@ -209,7 +226,7 @@ export const openPullRequest = async (
           title,
           head: branch.name,
           base: git.branch,
-          body: `Opened from Flint thread branch \`${branch.name}\`.`,
+          body: pullRequestBody(branch.name, git, issue),
         })
       ).data;
     const pr = {

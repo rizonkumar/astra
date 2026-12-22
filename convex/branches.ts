@@ -588,6 +588,7 @@ export const getForPush = query({
     return {
       branch: summary(branch),
       title: conversation?.title ?? branch.name,
+      issue: conversation?.issue ?? null,
       ownerId: project.ownerId,
       git: project.git ?? null,
       files: rows

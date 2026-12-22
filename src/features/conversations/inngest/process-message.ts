@@ -56,6 +56,7 @@ import {
   formatApprovedPlan,
   formatEnvNames,
   formatRules,
+  ISSUE_NOTE,
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
   WRAP_UP_NOTE,
@@ -376,6 +377,7 @@ export const processMessage = inngest.createFunction(
       return {
         mode,
         branchId,
+        fromIssue: Boolean(found.conversation.issue),
         supportsTools,
         modelRef: resolved.modelRef,
         history,
@@ -656,6 +658,7 @@ export const processMessage = inngest.createFunction(
       getSystemPrompt(mode, { small: context.small }) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
+      (context.fromIssue ? ISSUE_NOTE : "") +
       (chatOnly || context.small ? "" : formatEnvNames(context.envNames)) +
       formatRules(projectRules, context.userRules, {
         reference: context.small || chatOnly,

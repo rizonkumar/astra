@@ -99,6 +99,7 @@ export const AgentWorkspace = ({
         project={project}
         threadId={threadId}
         threadTitle={conversation?.title}
+        issue={conversation?.issue}
         thread={thread}
         runs={runs}
         runId={selectedRun}
@@ -170,6 +171,7 @@ export const AgentWorkspace = ({
                 onSend={(prompt) =>
                   void actions.send({ text: prompt, mode: "ask" })
                 }
+                onIssue={(issue) => void actions.startFromIssue(issue)}
                 onBranch={newThreadOnBranch}
                 onBranchChange={setNewThreadOnBranch}
               />

@@ -320,6 +320,8 @@ export default defineSchema({
      */
     onBranch: v.optional(v.boolean()),
     branchId: v.optional(v.id("branches")),
+    /** The GitHub issue the thread was started from; its pull request closes it. */
+    issue: v.optional(v.object({ number: v.number(), url: v.string() })),
     /**
      * Summary of the thread's older messages, up to and including
      * `throughMessageId`; runs send it instead of those messages.
