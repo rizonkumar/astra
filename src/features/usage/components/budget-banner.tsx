@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { budgetLevel, formatCost, monthStartDay } from "../lib/usage";
@@ -23,8 +24,9 @@ const readDismissed = () => {
 
 /**
  * A warning above the composer once this month's estimated spend reaches
- * 80% or 100% of the user's monthly budget. Nothing is blocked; dismissing
- * hides it until the next level or month.
+ * 80% or 100% of the user's monthly budget. Dismissing hides it until the
+ * next level or month, unless runs are stopped: then it stays, as the reason
+ * a message won't send.
  */
 export const BudgetBanner = () => {
   const [monthStart, setMonthStart] = useState(() => monthStartDay(Date.now()));
@@ -44,9 +46,15 @@ export const BudgetBanner = () => {
   const level = budgetLevel(status.spentUsd, status.budgetUsd);
   if (!level) return null;
   const token = `${monthStart}:${level}`;
-  if (dismissed === token) return null;
+  const stopped = level === "over" && status.stopAtBudget;
+  if (!stopped && dismissed === token) return null;
 
   const percent = Math.floor((status.spentUsd / status.budgetUsd) * 100);
+  const note = status.stopAtBudget
+    ? stopped
+      ? "Runs are stopped, except on local models."
+      : "Runs stop at 100%."
+    : "Runs aren’t blocked.";
   const text =
     level === "over"
       ? `Over your ${formatCost(status.budgetUsd)} monthly budget: ${formatCost(status.spentUsd)} spent.`
@@ -63,8 +71,10 @@ export const BudgetBanner = () => {
       />
       <span className="min-w-0 flex-1">
         <span className="text-foreground">{text}</span>{" "}
-        <span className="text-muted-foreground max-sm:hidden">
-          Runs aren’t blocked.
+        <span
+          className={cn("text-muted-foreground", !stopped && "max-sm:hidden")}
+        >
+          {note}
         </span>
       </span>
       <Button
@@ -76,23 +86,25 @@ export const BudgetBanner = () => {
       >
         View usage
       </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Dismiss budget warning"
-        onClick={() => {
-          try {
-            localStorage.setItem(DISMISS_KEY, token);
-          } catch {
-            // Storage unavailable: the banner hides for this session only.
-          }
-          setDismissed(token);
-        }}
-        className="shrink-0 pointer-coarse:size-10"
-      >
-        <XIcon />
-      </Button>
+      {!stopped && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Dismiss budget warning"
+          onClick={() => {
+            try {
+              localStorage.setItem(DISMISS_KEY, token);
+            } catch {
+              // Storage unavailable: the banner hides for this session only.
+            }
+            setDismissed(token);
+          }}
+          className="shrink-0 pointer-coarse:size-10"
+        >
+          <XIcon />
+        </Button>
+      )}
     </div>
   );
 };

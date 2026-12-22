@@ -32,6 +32,10 @@ const GROUPS: Record<string, Group> = {
     byPath: true,
   },
   searchFiles: { label: (n) => `Searched code ${times(n)}`, byPath: false },
+  searchWeb: {
+    label: (n) => `Searched the web ${times(n)}`,
+    byPath: false,
+  },
   scrapeUrls: {
     label: (n) => `Fetched ${plural(n, "page", "pages")}`,
     byPath: false,

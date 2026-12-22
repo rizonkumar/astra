@@ -143,7 +143,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         description: "Default mode, commands, my rules and project rules.",
         icon: BotIcon,
         keywords:
-          "mode ask plan rules my rules memory instructions agents.md max steps commands run ask before",
+          "mode ask plan rules my rules memory instructions agents.md max steps commands run ask before approval approve allow list auto notify notifications finished desktop",
         Component: AgentSection,
       },
       {
@@ -508,7 +508,8 @@ const MobileSettings = ({
 }) => {
   const { current } = useSection();
   const setOpen = useSettingsDialog((state) => state.setOpen);
-  const [view, setView] = useState<"list" | "detail">("list");
+  const view = useSettingsDialog((state) => state.mobileView);
+  const setView = useSettingsDialog((state) => state.setMobileView);
 
   if (view === "list") {
     return (

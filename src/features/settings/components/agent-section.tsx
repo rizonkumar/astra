@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { NotificationsField } from "@/features/notifications/components/notifications-field";
 import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-rules";
 import { useComposerStore } from "@/features/conversations/store/use-composer-store";
 import { AGENT_MODES, type AgentMode } from "@/features/conversations/types";
@@ -14,6 +15,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { FLINT_RULES_PATH } from "../../../../convex/lib/rules";
 import { useSettingsDialog } from "../store/use-settings-dialog";
 import { AiOffNotice } from "./ai-off-notice";
+import { CommandApprovalField } from "./command-approval-field";
 import { MyRulesField } from "./my-rules-field";
 import { SkillsField } from "./skills-field";
 import { SettingsGroup, SettingsRow } from "./settings-row";
@@ -79,15 +81,8 @@ export const AgentSection = () => {
             ))}
           </ToggleGroup>
         </SettingsRow>
-        <SettingsRow
-          label="Run commands"
-          description="In Agent mode, commands run automatically in this tab's sandboxed WebContainer, never on your machine."
-          inline
-        >
-          <span className="text-muted-foreground font-mono text-xs">
-            Automatic
-          </span>
-        </SettingsRow>
+        <CommandApprovalField />
+        <NotificationsField />
         <SettingsRow
           label="Max steps per reply"
           description="The agent pauses after this many tool steps; reply “continue” to resume."

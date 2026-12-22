@@ -19,6 +19,7 @@ import {
   tailOutput,
 } from "./lib/commands";
 import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
+import { resolveWriteBranch } from "./lib/threadBranch";
 
 const internalKey = v.string();
 
@@ -48,10 +49,13 @@ export const enqueue = mutation({
     messageId: v.id("messages"),
     runId: v.string(),
     command: v.string(),
+    /** The thread's branch; checked against the run like its file writes. */
+    branchId: v.optional(v.id("branches")),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    await requireActiveRun(ctx, args.projectId, args);
+    const message = await requireActiveRun(ctx, args.projectId, args);
+    await resolveWriteBranch(ctx, args.projectId, args.branchId, message);
 
     const runner = await findRunner(ctx, args.projectId);
     if (!runner || Date.now() - runner.lastSeen > RUNNER_STALE_MS) {
@@ -74,6 +78,7 @@ export const enqueue = mutation({
       messageId: args.messageId,
       runId: args.runId,
       command: args.command,
+      branchId: args.branchId,
       status: "queued",
       updatedAt: Date.now(),
     });
@@ -176,13 +181,19 @@ export const listQueued = query({
 
 /**
  * Claims a queued command for this tab. Returns false if another tab got it
- * first or its agent run stopped (the command is then marked failed).
+ * first or its agent run stopped (the command is then marked failed). A tab
+ * must say it knows branches to get a branch's command: one still running an
+ * older version of Flint would run it against main's files.
  */
 export const claim = mutation({
-  args: { commandId: v.id("commands") },
+  args: {
+    commandId: v.id("commands"),
+    knowsBranches: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const command = await getOwnedCommand(ctx, args.commandId);
     if (command.status !== "queued") return false;
+    if (command.branchId && !args.knowsBranches) return false;
 
     const message = await ctx.db.get(command.messageId);
     if (message?.status !== "processing" || message.runId !== command.runId) {

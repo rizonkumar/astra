@@ -4,7 +4,12 @@ import { tool } from "ai";
 import type { FunctionReturnType } from "convex/server";
 import { z } from "zod";
 
+import { loadServerAiSettings } from "@/lib/ai";
 import { convex } from "@/lib/convex-server";
+import {
+  DEFAULT_ALLOWED_COMMANDS,
+  isCommandAllowed,
+} from "@/lib/shell-command";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -70,6 +75,66 @@ const recordCommandActivity = (
     },
   });
 
+/** The command in a runCommand call when it is one Flint would queue, else null. */
+const runnableCommand = (input: unknown) => {
+  const parsed = parseToolInput(runCommandInput, input);
+  if (!parsed.success) return null;
+  const { command } = parsed.data;
+  return LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))
+    ? null
+    : command;
+};
+
+/**
+ * Whether a command may run: "run" now, "wait" for the approval card this
+ * just showed, or "stopped" when the run ended meanwhile. Calls that
+ * `queueCommand` refuses anyway don't bother the user. Settings are read for
+ * every command, so a change applies to a run already going.
+ */
+export const reviewCommand = async (
+  input: unknown,
+  ctx: AgentToolContext,
+  userId: string,
+): Promise<"run" | "wait" | "stopped"> => {
+  const command = runnableCommand(input);
+  if (!command) return "run";
+  const settings = await loadServerAiSettings(userId);
+  const approval = settings?.commandApproval ?? "auto";
+  if (approval === "auto") return "run";
+  if (
+    approval === "allowlist" &&
+    isCommandAllowed(
+      command,
+      settings?.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS,
+    )
+  ) {
+    return "run";
+  }
+  const shown = await convex.mutation(api.mcp.requestApproval, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    kind: "command",
+    server: "Flint",
+    tool: RUN_COMMAND_TOOL,
+    args: command,
+  });
+  return shown ? "wait" : "stopped";
+};
+
+/** Logs a command the user didn't approve and tells the model. */
+export const skipCommand = async (
+  input: unknown,
+  ctx: AgentToolContext,
+  reason: "denied" | "timeout",
+) => {
+  const command = runnableCommand(input) ?? RUN_COMMAND_TOOL;
+  await recordCommandActivity(ctx, { summary: `Skipped ${command}` });
+  return reason === "denied"
+    ? `Error: the user denied running "${command}". Don't run it or a variation of it; continue without it or ask what they'd like instead.`
+    : `Error: the user didn't approve "${command}" in time. Continue without it and say what is left to run.`;
+};
+
 /**
  * Queues a runCommand call for the browser, or returns the model's answer
  * right away when it can't run (bad input, dev server, no open preview, over
@@ -96,7 +161,11 @@ export const queueCommand = async (
 
   if (LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))) {
     return refuse(
-      "Error: this command keeps running (dev server or watch mode). The Preview tab already runs the dev server and reloads on file changes. Run a command that exits, e.g. a build, a type-check or tests in run mode.",
+      `Error: this command keeps running (dev server or watch mode). ${
+        ctx.branchId
+          ? "The preview shows the main files; the user sees this branch there after merging it."
+          : "The Preview tab already runs the dev server and reloads on file changes."
+      } Run a command that exits, e.g. a build, a type-check or tests in run mode.`,
     );
   }
 
@@ -106,6 +175,7 @@ export const queueCommand = async (
       ...keyArgs(ctx),
       messageId: ctx.messageId,
       runId: ctx.runId,
+      branchId: ctx.branchId,
       command,
     });
   } catch (error) {

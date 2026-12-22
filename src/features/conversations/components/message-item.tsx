@@ -136,6 +136,15 @@ const describeFailure = (message: Message) => {
         tone: "neutral" as const,
         switchable: false,
       };
+    case "budget":
+      return {
+        title: "Monthly budget reached",
+        error,
+        tone: "neutral" as const,
+        switchable: false,
+        pickModel: true,
+        settings: "usage" as const,
+      };
     case "tool_call":
       return {
         title: error,
@@ -164,6 +173,7 @@ const describeFailure = (message: Message) => {
 const turnVerb = (message: Message) => {
   if (message.status === "cancelled") return "Stopped";
   if (message.errorCode === "interrupted") return "Interrupted";
+  if (message.errorCode === "budget") return "Stopped";
   return message.status === "failed" ? "Failed" : "Worked";
 };
 
@@ -311,6 +321,13 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     running && message.questions && !message.questions.answers,
   );
 
+  let workingLabel = "Working";
+  if (waiting) {
+    workingLabel = message.questions?.approval
+      ? "Waiting for your approval"
+      : "Waiting for your answer";
+  }
+
   const canRetry =
     isLatest &&
     !running &&
@@ -423,12 +440,7 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
           </div>
         )}
 
-        {running && (
-          <WorkingRow
-            startedAt={startedAt}
-            label={waiting ? "Waiting for your answer" : "Working"}
-          />
-        )}
+        {running && <WorkingRow startedAt={startedAt} label={workingLabel} />}
 
         {failure && (
           <ErrorRow

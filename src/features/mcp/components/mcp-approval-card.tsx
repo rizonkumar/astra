@@ -1,17 +1,25 @@
 "use client";
 
+import { useMutation, useQuery } from "convex/react";
+import { SquareTerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
 import { useAgentActions } from "@/features/conversations/hooks/use-agent-actions";
 import type { Message } from "@/features/conversations/types";
+import { allowEntriesFor } from "@/lib/shell-command";
 
+import { api } from "../../../../convex/_generated/api";
 import { MCP_APPROVE, MCP_DENY } from "../../../../convex/lib/mcp";
 import { McpServerIcon } from "./mcp-server-icon";
 
 type Approval = NonNullable<NonNullable<Message["questions"]>["approval"]>;
+
+/** The pending state of "Always allow", which answers Approve. */
+const ALWAYS_ALLOW = "always";
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -26,8 +34,9 @@ const OPEN_LAYER =
 
 /**
  * Above the composer while a run waits to call an MCP tool that can change
- * things: the server, the tool and its arguments, with Deny and Approve
- * (keys 1 and 2 when not typing). Sent through the askUser answer route.
+ * things, or a shell command: what runs and its arguments, with Deny and
+ * Approve (keys 1 and 2 when not typing). With an allow list, a command can
+ * also be allowed from now on. Sent through the askUser answer route.
  */
 export const McpApprovalCard = ({
   message,
@@ -38,16 +47,39 @@ export const McpApprovalCard = ({
 }) => {
   const { answerQuestions } = useAgentActions();
   const [sending, setSending] = useState<string | null>(null);
+  const isCommand = approval.kind === "command";
+  const settings = useQuery(api.settings.get, isCommand ? {} : "skip");
+  const allowCommand = useMutation(api.settings.allowCommand);
+  const canAlwaysAllow =
+    settings?.commandApproval === "allowlist" &&
+    allowEntriesFor(approval.args).length > 0;
 
-  const answer = async (choice: string) => {
-    if (sending) return;
-    setSending(choice);
+  const send = async (choice: string) => {
     try {
       await answerQuestions({ messageId: message._id, answers: [choice] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't send.");
       setSending(null);
     }
+  };
+  const answer = async (choice: string) => {
+    if (sending) return;
+    setSending(choice);
+    await send(choice);
+  };
+
+  /** Puts the command on the allow list, then approves it. */
+  const alwaysAllow = async () => {
+    if (sending) return;
+    setSending(ALWAYS_ALLOW);
+    try {
+      await allowCommand({ command: approval.args });
+    } catch {
+      toast.error("Couldn't update the allow list. Try again.");
+      setSending(null);
+      return;
+    }
+    await send(MCP_APPROVE);
   };
 
   // The listener reads the latest `answer`, so it subscribes once.
@@ -78,29 +110,55 @@ export const McpApprovalCard = ({
 
   return (
     <section
-      aria-label={`Approve ${approval.tool}`}
+      aria-label={isCommand ? "Approve command" : `Approve ${approval.tool}`}
       className="bg-card edge-paper shadow-overlay flex flex-col gap-3 rounded-2xl p-3.5"
     >
       <header className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs">
-        <McpServerIcon preset={approval.preset} className="size-3.5" />
+        {isCommand ? (
+          <SquareTerminalIcon
+            aria-hidden
+            className="size-3.5 shrink-0 stroke-[1.5]"
+          />
+        ) : (
+          <McpServerIcon preset={approval.preset} className="size-3.5" />
+        )}
         <span className="truncate font-medium">{approval.server}</span>
         <span className="text-faint-foreground shrink-0">wants to run</span>
       </header>
-      <p className="min-w-0 truncate font-mono text-[13px] font-semibold">
-        {approval.tool}
-      </p>
+      {!isCommand && (
+        <p className="min-w-0 truncate font-mono text-[13px] font-semibold">
+          {approval.tool}
+        </p>
+      )}
       {hasArgs ? (
         <pre
           tabIndex={0}
-          aria-label="Arguments"
-          className="bg-background/60 text-muted-foreground focus-visible:outline-ring max-h-40 overflow-auto rounded-md px-2.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap focus-visible:outline-2"
+          aria-label={isCommand ? "Command" : "Arguments"}
+          className={cn(
+            "bg-background/60 focus-visible:outline-ring max-h-40 overflow-auto rounded-md px-2.5 py-2 font-mono leading-relaxed break-words whitespace-pre-wrap focus-visible:outline-2",
+            isCommand
+              ? "text-foreground text-[13px]"
+              : "text-muted-foreground text-[11px]",
+          )}
         >
           {args}
         </pre>
       ) : (
         <p className="text-faint-foreground text-xs">No arguments.</p>
       )}
-      <footer className="flex items-center justify-end gap-1.5">
+      <footer className="flex flex-wrap items-center justify-end gap-1.5">
+        {canAlwaysAllow && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground mr-auto pointer-coarse:h-10"
+            disabled={sending !== null}
+            onClick={() => void alwaysAllow()}
+          >
+            {sending === ALWAYS_ALLOW ? "Allowing…" : "Always allow"}
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"

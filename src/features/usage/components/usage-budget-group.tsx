@@ -6,7 +6,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SettingsGroup } from "@/features/settings/components/settings-row";
+import { Switch } from "@/components/ui/switch";
+import {
+  SettingsGroup,
+  SettingsRow,
+} from "@/features/settings/components/settings-row";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -17,11 +21,24 @@ export const BudgetGroup = ({ today }: { today: string }) => {
     monthStart: monthStartDay(Date.parse(`${today}T12:00:00Z`)),
   });
   const setBudget = useMutation(api.usage.setMonthlyBudget);
+  const setStopAtBudget = useMutation(
+    api.usage.setStopAtBudget,
+  ).withOptimisticUpdate((store, { stop }) => {
+    for (const { args, value } of store.getAllQueries(api.usage.budget)) {
+      if (value) {
+        store.setQuery(api.usage.budget, args, {
+          ...value,
+          stopAtBudget: stop,
+        });
+      }
+    }
+  });
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inputId = useId();
   const errorId = useId();
+  const stopId = useId();
 
   const budgetUsd = status?.budgetUsd ?? null;
   const value = draft ?? (budgetUsd === null ? "" : String(budgetUsd));
@@ -71,7 +88,7 @@ export const BudgetGroup = ({ today }: { today: string }) => {
   return (
     <SettingsGroup
       title="Monthly budget"
-      description="A soft limit. The composer warns at 80% and 100%; nothing is blocked."
+      description="The composer warns at 80% and 100% of the estimated cost."
     >
       <form
         onSubmit={(event) => {
@@ -171,6 +188,28 @@ export const BudgetGroup = ({ today }: { today: string }) => {
           </div>
         )}
       </form>
+      <SettingsRow
+        label="Stop runs at 100%"
+        description={
+          budgetUsd === null
+            ? "Set a budget first."
+            : "New runs are refused and a running one stops before its next step. Local models are free, so they keep working."
+        }
+        keywords="hard spending limit budget block"
+        htmlFor={stopId}
+        inline
+      >
+        <Switch
+          id={stopId}
+          checked={budgetUsd !== null && status?.stopAtBudget === true}
+          disabled={budgetUsd === null}
+          onCheckedChange={(stop) =>
+            void setStopAtBudget({ stop }).catch(() =>
+              toast.error("Couldn't save the limit. Try again."),
+            )
+          }
+        />
+      </SettingsRow>
     </SettingsGroup>
   );
 };

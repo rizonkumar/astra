@@ -3,6 +3,7 @@
  * main hunk by hunk, resolve conflicts, merge it to main or discard it, and
  * view or edit it in the editor. The layer itself is `lib/branches.ts`.
  */
+import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
 import { diffLines, diffStats, splitLines } from "../src/lib/diff";
@@ -45,6 +46,9 @@ import {
   MAX_STATS_CHARS,
 } from "./lib/reviewLimits";
 import { branchPullRequest } from "./schema";
+
+/** Rows also hold the text of main and of the agent, so pages are bounded. */
+const LAYER_PAGE_BYTES = 4 * 1024 * 1024;
 
 const getOwnedBranch = async (ctx: QueryCtx, branchId: Id<"branches">) => {
   const branch = await ctx.db.get(branchId);
@@ -163,6 +167,33 @@ export const runChanges = query({
       if (files.length > 0) result[messageId] = files;
     }
     return { branch: summary(branch), byRun: result };
+  },
+});
+
+/**
+ * One page of a branch's changed paths with their text, for running a
+ * command against the branch: laid over main's files, they are the project as
+ * the branch sees it.
+ */
+export const layer = query({
+  args: {
+    branchId: v.id("branches"),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const branch = await requireOwnedBranch(ctx, args.branchId);
+    if (branch.status !== "open") {
+      throw new ConvexError(`This branch was ${branch.status}.`);
+    }
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("branchFiles")
+      .withIndex("by_branch_path", (q) => q.eq("branchId", args.branchId))
+      .paginate({ ...args.paginationOpts, maximumBytesRead: LAYER_PAGE_BYTES });
+    return {
+      page: page.map(({ path, kind, content }) => ({ path, kind, content })),
+      isDone,
+      continueCursor,
+    };
   },
 });
 

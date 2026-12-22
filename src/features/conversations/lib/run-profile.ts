@@ -60,6 +60,10 @@ export const wantsRules = (text: string) =>
 export const wantsPlan = (text: string) =>
   /\b(?:plan|checklist|steps|step by step)\b/i.test(text);
 
+/** The user asked to look something up on the web. */
+export const wantsWeb = (text: string) =>
+  /\b(?:web|online|internet|google)\b/i.test(text);
+
 /** The message asks for a change to files, not just an answer. */
 export const wantsChange = (text: string) =>
   /\b(?:add|create|make|build|implement|write|change|update|edit|fix|rename|move|delete|remove|refactor|replace|insert|convert|set up|setup|install|generate)\b/i.test(
@@ -77,13 +81,14 @@ const SMALL_CORE_TOOLS = [
 
 /**
  * The subset of `toolNames` a small model gets: the core file tools, plus
- * a tool the request clearly calls for (rules, plan, delete, rename) and
+ * a tool the request clearly calls for (rules, plan, web, delete, rename) and
  * whatever the mode itself is about (proposePlan in Plan mode).
  */
 export const pickSmallModelTools = (toolNames: string[], text: string) => {
   const extra = new Set<string>(["proposePlan"]);
   if (wantsRules(text)) extra.add("updateRules");
   if (wantsPlan(text)) extra.add("updatePlan");
+  if (wantsWeb(text)) extra.add("searchWeb").add("scrapeUrls");
   if (/\b(?:delete|remove)\b/i.test(text)) extra.add("deleteFiles");
   if (/\b(?:rename|move)\b/i.test(text)) extra.add("renameFile");
   if (/\bfolder\b/i.test(text)) extra.add("createFolder");

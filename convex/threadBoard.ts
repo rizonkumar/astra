@@ -238,6 +238,38 @@ export const board = query({
   },
 });
 
+/** Threads notifications watch; runs in more at once are rare. */
+const WATCHED_THREADS = 30;
+
+/**
+ * What notifications need to know about the user's recent threads. Reads
+ * only the threads themselves, which change when a run starts, asks or ends,
+ * so every open tab can stay subscribed while replies stream.
+ */
+export const attention = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const threads = await ctx.db
+      .query("conversations")
+      .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
+      .order("desc")
+      .take(WATCHED_THREADS);
+    return threads
+      .filter((thread) => thread.archivedAt === undefined && thread.status)
+      .map((thread) => ({
+        _id: thread._id,
+        projectId: thread.projectId,
+        title: thread.title,
+        status:
+          thread.status === "processing" && thread.awaitingAnswer
+            ? ("waiting" as const)
+            : thread.status!,
+      }));
+  },
+});
+
 /** Lines added and removed between two versions, ignoring order (cheap). */
 const lineDelta = (before: string | undefined, after: string | undefined) => {
   const counts = new Map<string, number>();

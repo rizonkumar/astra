@@ -39,6 +39,7 @@ export {
 } from "./providers";
 export {
   loadServerAiSettings,
+  pickModelRef,
   resolveModel,
   type ResolvedModel,
   type ServerAiSettings,

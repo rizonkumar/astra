@@ -39,6 +39,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   listFiles: ListTreeIcon,
   readFiles: FileTextIcon,
   searchFiles: SearchIcon,
+  searchWeb: GlobeIcon,
   scrapeUrls: GlobeIcon,
   runCommand: SquareTerminalIcon,
   createFiles: FilePlusIcon,
@@ -126,7 +127,8 @@ const ActivityRow = ({
             className="text-muted-foreground min-w-0 flex-1 truncate"
             title={object}
           >
-            {shortenPaths(object)}
+            {/* A search query isn't a path, even with a slash in it. */}
+            {item.tool === "searchWeb" ? object : shortenPaths(object)}
           </span>
         )}
         {failed && (

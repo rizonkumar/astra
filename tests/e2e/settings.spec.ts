@@ -45,3 +45,26 @@ test("settings dialog switches sections and closes on Esc", async ({
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
+
+test("on a phone, a link to a section opens it and Settings opens the list", async ({
+  page,
+}) => {
+  page.setDefaultTimeout(8_000);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openDashboard(page);
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+
+  await page.getByRole("button", { name: /^Account:/ }).click();
+  await page.getByRole("menuitem", { name: "Usage and cost" }).click();
+  await expect(dialog.getByRole("heading", { name: "Usage" })).toBeVisible();
+
+  // Back shows the list, and so does opening Settings without a section.
+  await dialog.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(dialog.getByRole("searchbox")).toBeVisible();
+  await dialog.getByRole("button", { name: "Agent", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Agent" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close settings" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Settings" }).first().click();
+  await expect(dialog.getByRole("searchbox")).toBeVisible();
+});

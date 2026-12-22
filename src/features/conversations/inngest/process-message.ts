@@ -17,6 +17,7 @@ import {
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { getContextLimit } from "@/lib/ai/providers";
 import { convex, getInternalKey } from "@/lib/convex-server";
+import { budgetStop } from "@/features/usage/server/budget";
 import { toMcpToolSet } from "@/features/mcp/lib/toolset";
 import {
   callMcpTool,
@@ -77,8 +78,10 @@ import {
   describeAnswers,
   describeCommandResult,
   queueCommand,
+  reviewCommand,
   RUN_COMMAND_TOOL,
   showQuestions,
+  skipCommand,
 } from "./interactive-tools";
 import type { AgentToolContext } from "./tool-kit";
 import {
@@ -123,6 +126,9 @@ const MAX_BROKEN_TURNS = 3;
 /** The model kept sending tool calls Flint couldn't read. */
 class ToolCallError extends Error {}
 
+/** The monthly budget is used up and set to stop runs. */
+class BudgetError extends Error {}
+
 /** A tool result that reports the call itself was unreadable. */
 const isBrokenCallOutput = (output: string) =>
   /^Error: (?:invalid input for|unknown tool)/.test(output);
@@ -134,6 +140,7 @@ const modelName = (modelRef: string) =>
 /** The error card's kind, which decides the actions it offers. */
 const errorCodeOf = (error: unknown) => {
   if (error instanceof ToolCallError) return "tool_call" as const;
+  if (error instanceof BudgetError) return "budget" as const;
   return errorMessage(error) === NO_TOOLS_MESSAGE
     ? ("no_tools" as const)
     : undefined;
@@ -381,6 +388,29 @@ export const processMessage = inngest.createFunction(
       };
     });
 
+    /**
+     * Checked before the first model call and again before each later one, so
+     * a running reply stops between steps; the tools it asked for have run.
+     */
+    const checkBudget = (turn: number) =>
+      step.run(`check-budget-${turn}`, () =>
+        budgetStop(userId, context.modelRef),
+      );
+    const refused = await checkBudget(0);
+    if (refused) {
+      await step.run("mark-failed", () =>
+        convex.mutation(api.system.finishMessage, {
+          internalKey,
+          messageId,
+          runId,
+          status: "failed",
+          error: refused,
+          errorCode: "budget",
+        }),
+      );
+      return { status: "failed" };
+    }
+
     // One work-log row for the rules this run follows. A conversational
     // message gets only the user's own rules (e.g. a language), unlogged.
     const chatOnly = context.route === "chat";
@@ -456,12 +486,40 @@ export const processMessage = inngest.createFunction(
       latest.content.push(...parts);
     }
 
+    /** An answer event for this reply and this run only. */
+    const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
+
+    /** Waits for Approve or Deny on the approval card a step just showed. */
+    const waitForApproval = async (stepId: string) => {
+      const answered = await step.waitForEvent(`${stepId}-wait`, {
+        event: questionsAnswered,
+        timeout: ASK_USER_TIMEOUT_MS,
+        if: waitsForAnswer,
+      });
+      if (!answered) return "timeout" as const;
+      return answered.data.answers[0] === MCP_APPROVE
+        ? ("approved" as const)
+        : ("denied" as const);
+    };
+
     /**
      * runCommand executes in the user's browser, so it can't run inside a
      * step: queue it in one step, wait for the browser's completion event at
      * the function level, then report. Step ids derive from the tool call id.
      */
     const runCommand = async (stepId: string, input: unknown) => {
+      const review = await step.run(`${stepId}-review`, () =>
+        reviewCommand(input, toolContext, userId),
+      );
+      if (review === "stopped") return "Error: the run was stopped.";
+      if (review === "wait") {
+        const answered = await waitForApproval(stepId);
+        if (answered !== "approved") {
+          return step.run(`${stepId}-skip`, () =>
+            skipCommand(input, toolContext, answered),
+          );
+        }
+      }
       const queued = await step.run(`${stepId}-queue`, () =>
         queueCommand(input, toolContext),
       );
@@ -494,9 +552,6 @@ export const processMessage = inngest.createFunction(
       return describeCommandResult(command, expired);
     };
 
-    /** An answer event for this reply and this run only. */
-    const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
-
     /** askUser: show the questions, wait for the answer event, report. */
     const askUser = async (stepId: string, input: unknown) => {
       const shown = await step.run(`${stepId}-show`, () =>
@@ -520,7 +575,7 @@ export const processMessage = inngest.createFunction(
       runId,
     };
     const allBuiltInTools = context.supportsTools
-      ? getToolDefinitions(mode, { onBranch: Boolean(context.branchId) })
+      ? getToolDefinitions(mode)
       : undefined;
     // Small local models get the core file tools only (plus what the
     // request clearly asks for) and no MCP tools: a big toolset confuses them.
@@ -568,19 +623,10 @@ export const processMessage = inngest.createFunction(
           requestMcpApproval(mcpContext, tool, input),
         );
         if (shown) {
-          const answered = await step.waitForEvent(`${stepId}-wait`, {
-            event: questionsAnswered,
-            timeout: ASK_USER_TIMEOUT_MS,
-            if: waitsForAnswer,
-          });
-          if (answered?.data.answers[0] !== MCP_APPROVE) {
+          const answered = await waitForApproval(stepId);
+          if (answered !== "approved") {
             return step.run(`${stepId}-skip`, () =>
-              recordMcpDenied(
-                mcpContext,
-                tool,
-                input,
-                answered ? "denied" : "timeout",
-              ),
+              recordMcpDenied(mcpContext, tool, input, answered),
             );
           }
         }
@@ -594,11 +640,7 @@ export const processMessage = inngest.createFunction(
     ) => {
       const mcpTool = mcpByName.get(call.toolName);
       if (mcpTool) return runMcpTool(stepId, mcpTool, call.input);
-      if (
-        call.toolName === RUN_COMMAND_TOOL &&
-        mode === "agent" &&
-        !context.branchId
-      ) {
+      if (call.toolName === RUN_COMMAND_TOOL && mode === "agent") {
         return runCommand(stepId, call.input);
       }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
@@ -658,6 +700,9 @@ export const processMessage = inngest.createFunction(
     const callCounts = new Map<string, number>();
     try {
       for (let turn = 0; turn < maxSteps; turn++) {
+        const overBudget = turn > 0 && (await checkBudget(turn));
+        if (overBudget) throw new BudgetError(overBudget);
+
         // One durable step per model call: a retry or replay never repeats
         // earlier model calls or tool side effects.
         const result = await step.run(`model-turn-${turn}`, () =>
@@ -676,6 +721,7 @@ export const processMessage = inngest.createFunction(
             turn,
             textParts,
             reasoningParts,
+            spent: { ...tokens },
           }),
         );
 

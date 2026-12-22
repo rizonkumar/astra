@@ -112,9 +112,9 @@ export const getSystemPrompt = (
   return small ? SMALL_AGENT_SYSTEM_PROMPT : CODING_AGENT_SYSTEM_PROMPT;
 };
 
-/** For runs on a thread branch: where the edits go, and what doesn't work there. */
+/** For runs on a thread branch: where the edits and commands go. */
 export const BRANCH_NOTE =
-  "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand isn't available on a branch (commands run against the main files).";
+  "\n\n# Branch\n\nThis thread works on its own branch: your file tools read and write the branch, an isolated copy of the project. The user reviews it and merges it into the main files later, so change files freely. runCommand runs in this branch's own folder with its own installed packages, so commands see your changes and never touch the main files. The preview shows the main files, not this branch: check your work with builds, type-checks and tests.";
 
 /**
  * For a message that is plain conversation: the first model call has no

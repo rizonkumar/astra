@@ -9,12 +9,14 @@ export const importStatus = v.union(
 
 /**
  * Why a reply failed, when the UI offers a specific way out: "interrupted"
- * (the run stopped responding, see `convex/runs.ts`), "tool_call" (the model
+ * (the run stopped responding, see `convex/runs.ts`), "budget" (the monthly budget is used up
+ * and set to stop runs), "tool_call" (the model
  * kept sending tool calls Flint couldn't read), "no_tools" (the model can't
  * call tools at all).
  */
 export const runErrorCode = v.union(
   v.literal("interrupted"),
+  v.literal("budget"),
   v.literal("tool_call"),
   v.literal("no_tools"),
 );
@@ -95,6 +97,13 @@ export const planProposal = v.object({
 
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
 
+/** When the agent's shell commands wait for the user's approval. */
+export const commandApproval = v.union(
+  v.literal("ask"),
+  v.literal("allowlist"),
+  v.literal("auto"),
+);
+
 /** How hard a reasoning model thinks before answering. */
 export const reasoningEffort = v.union(
   v.literal("low"),
@@ -144,15 +153,17 @@ export const agentQuestions = v.object({
   /** One per item once answered; null where the user skipped. */
   answers: v.optional(v.array(v.union(v.string(), v.null()))),
   /**
-   * Set when this is an MCP tool approval rather than questions: one item
-   * with the options "Approve" and "Deny", answered through the same route.
+   * Set when this is an approval rather than questions: one item with the
+   * options "Approve" and "Deny", answered through the same route. An MCP
+   * tool call by default; for a shell command, `args` is the command.
    */
   approval: v.optional(
     v.object({
+      kind: v.optional(v.literal("command")),
       server: v.string(),
       preset: v.optional(v.string()),
       tool: v.string(),
-      /** The call's arguments as pretty JSON, capped. */
+      /** The call's arguments as pretty JSON, capped; or the shell command. */
       args: v.string(),
     }),
   ),
@@ -284,6 +295,12 @@ export default defineSchema({
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
     status: v.optional(messageStatus),
+    /**
+     * The running reply asked the user something (a question or an approval).
+     * Kept here so notifications don't read a reply that is being streamed;
+     * only meaningful while `status` is "processing".
+     */
+    awaitingAnswer: v.optional(v.boolean()),
     /** When the user pinned the thread to the top of the sidebar. */
     pinnedAt: v.optional(v.number()),
     /** When the user archived the thread; hidden from lists and the Board. */
@@ -509,6 +526,8 @@ export default defineSchema({
     projectId: v.id("projects"),
     messageId: v.id("messages"),
     runId: v.string(),
+    /** Set on branch threads: the command runs against this branch's files. */
+    branchId: v.optional(v.id("branches")),
     command: v.string(),
     status: v.union(
       v.literal("queued"),
@@ -605,8 +624,14 @@ export default defineSchema({
      * menu), "dismissed" hides them for good.
      */
     onboarding: v.optional(v.union(v.literal("open"), v.literal("dismissed"))),
-    /** Soft monthly spending limit in USD; the composer warns at 80% and 100%. */
+    /** Monthly spending limit in USD; the composer warns at 80% and 100%. */
     monthlyBudgetUsd: v.optional(v.number()),
+    /** Whether shell commands ask first; unset means "auto". */
+    commandApproval: v.optional(commandApproval),
+    /** Commands "allowlist" runs without asking; unset means the defaults. */
+    allowedCommands: v.optional(v.array(v.string())),
+    /** At 100% of the budget, refuse new runs and stop running ones. */
+    stopAtBudget: v.optional(v.boolean()),
     providerKeys: v.array(
       v.object({
         provider: providerId,

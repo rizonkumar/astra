@@ -161,6 +161,10 @@ export const niceScale = (max: number) => {
   return { max: top, ticks };
 };
 
+/** Why a run was refused or stopped, for the error card and toasts. */
+export const budgetReachedMessage = (budgetUsd: number) =>
+  `You've used your ${formatCost(budgetUsd)} monthly budget, so runs are stopped. Raise it in Settings → Usage, or use a local model.`;
+
 /** Budget warning level for this month's spend. */
 export const budgetLevel = (spentUsd: number, budgetUsd: number | null) => {
   if (!budgetUsd) return null;
