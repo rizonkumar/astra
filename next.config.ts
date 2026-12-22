@@ -13,16 +13,14 @@ const crossOriginIsolationHeaders = [
 ];
 
 /**
- * Baseline hardening for every route. A full Content-Security-Policy isn't
- * set here: Clerk, Sentry and the WebContainer preview each need their own
- * allowances, so it needs a nonce-based policy of its own.
+ * Baseline hardening for every route. The Content-Security-Policy is made for
+ * each request, with a nonce, in `src/proxy.ts`.
  */
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Flint is never embedded by another site.
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
   {
     key: "Permissions-Policy",
     value: "camera=(), microphone=(self), geolocation=(), payment=()",

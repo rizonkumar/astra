@@ -330,7 +330,19 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_owner_deleted", ["ownerId", "deletedAt"])
     .index("by_deleted", ["deletedAt"])
+    .index("by_updated", ["updatedAt"])
     .index("by_share_token", ["shareToken"]),
+
+  /** How much each project takes of its owner's storage (see `lib/accountLimits.ts`). */
+  projectSizes: defineTable({
+    projectId: v.id("projects"),
+    ownerId: v.string(),
+    bytes: v.number(),
+    /** Set while a measurement of it is on its way. */
+    measuring: v.optional(v.boolean()),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_owner", ["ownerId"]),
 
   /** People invited to a project; its owner isn't one of them. */
   projectMembers: defineTable({
@@ -395,6 +407,7 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_project_parent", ["projectId", "parentId"])
     .index("by_project_parent_name", ["projectId", "parentId", "name"])
+    .index("by_storage", ["storageId"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["projectId"],

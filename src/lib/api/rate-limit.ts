@@ -1,5 +1,9 @@
 import "server-only";
 
+import { api } from "../../../convex/_generated/api";
+import type { RateLimitName } from "../../../convex/lib/rateLimits";
+import { convex, getInternalKey } from "@/lib/convex-server";
+
 import { HttpError } from "./route";
 
 interface RateLimitOptions {
@@ -13,25 +17,35 @@ const MAX_KEYS = 10_000;
 
 const MINUTE_MS = 60_000;
 
-/** Shared presets so a route names its tier instead of repeating numbers. */
+const tooMany = (seconds: number) =>
+  new HttpError(429, `Too many requests. Try again in ${seconds}s.`, {
+    "Retry-After": String(seconds),
+  });
+
+/**
+ * A limit counted in Convex, so it is the same however many servers run.
+ * Routes with the same name share one allowance (`convex/lib/rateLimits.ts`).
+ */
+export const sharedRateLimiter =
+  (name: RateLimitName) => async (userId: string) => {
+    const wait = await convex.mutation(api.rateLimits.take, {
+      internalKey: getInternalKey(),
+      userId,
+      name,
+    });
+    if (wait > 0) throw tooMany(wait);
+  };
+
+/** Presets for `createRateLimiter`. */
 export const RATE_LIMITS = {
-  /** Starts an agent run (LLM spend) or other costly work. */
-  expensive: { limit: 20, windowMs: MINUTE_MS },
-  /** Writes to GitHub or another external service. */
-  write: { limit: 30, windowMs: MINUTE_MS },
-  /** Saves or checks a credential: tight, since each call may hit a third party. */
-  secret: { limit: 10, windowMs: MINUTE_MS },
   /** Cheap authenticated reads. */
   read: { limit: 120, windowMs: MINUTE_MS },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /**
- * Sliding-window rate limiter kept in process memory.
- *
- * Limitation: state is per server instance and resets on restart, so on
- * serverless or multi-instance deployments the effective limit is
- * `limit × instances`. Good enough to stop a runaway client; swap for a
- * shared store (e.g. Redis) if strict limits matter.
+ * Sliding-window rate limiter kept in process memory: no round trip, but each
+ * server counts for itself. For cheap requests that come often, where it only
+ * has to stop a runaway client; anything else uses `sharedRateLimiter`.
  */
 export const createRateLimiter = ({ limit, windowMs }: RateLimitOptions) => {
   const hits = new Map<string, number[]>();
@@ -53,11 +67,7 @@ export const createRateLimiter = ({ limit, windowMs }: RateLimitOptions) => {
     if (recent.length >= limit) {
       hits.set(key, recent);
       const retryInSeconds = Math.ceil((recent[0] + windowMs - now) / 1000);
-      throw new HttpError(
-        429,
-        `Too many requests. Try again in ${retryInSeconds}s.`,
-        { "Retry-After": String(retryInSeconds) },
-      );
+      throw tooMany(retryInSeconds);
     }
     recent.push(now);
     if (!hits.has(key) && hits.size >= MAX_KEYS) {

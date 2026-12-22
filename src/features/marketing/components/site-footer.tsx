@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FaGithub } from "react-icons/fa";
 
 import { Wordmark } from "@/components/brand/logo";
@@ -8,6 +9,7 @@ import {
   REPO_URL,
   SECTION_LINKS,
 } from "@/features/marketing/lib/content";
+import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { WRAP } from "./section";
@@ -24,13 +26,13 @@ export const SiteFooter = () => (
       )}
     >
       <div className="flex max-w-xs flex-col gap-4">
-        <a
-          href="#top"
-          aria-label="Flint, back to top"
+        <Link
+          href="/#top"
+          aria-label="Flint home"
           className="inline-flex min-h-11 w-fit items-center rounded-sm"
         >
           <Wordmark className="text-2xl" />
-        </a>
+        </Link>
         <p className="text-muted-foreground text-sm leading-relaxed">
           An open source AI code editor and coding agent that runs in your
           browser.
@@ -40,7 +42,7 @@ export const SiteFooter = () => (
         <ul className="flex flex-col">
           {SECTION_LINKS.map(({ id, label }) => (
             <li key={id}>
-              <a href={`#${id}`} className={LINK}>
+              <a href={`/#${id}`} className={LINK}>
                 {label}
               </a>
             </li>
@@ -77,6 +79,16 @@ export const SiteFooter = () => (
             >
               MIT license
             </a>
+          </li>
+          <li>
+            <Link href={PRIVACY_HREF} className={LINK}>
+              Privacy
+            </Link>
+          </li>
+          <li>
+            <Link href={TERMS_HREF} className={LINK}>
+              Terms
+            </Link>
           </li>
         </ul>
       </nav>

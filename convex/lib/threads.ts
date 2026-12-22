@@ -2,6 +2,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { measureSoon } from "./accountLimits";
 import { takeBatch } from "./batches";
 import { getLiveProject, getProjectRole } from "./guards";
 import { deleteCommands, deleteAttachments } from "./uploads";
@@ -143,4 +144,5 @@ export const deleteThread = async (
     });
   }
   await ctx.db.delete(conversation._id);
+  await measureSoon(ctx, conversation.projectId);
 };

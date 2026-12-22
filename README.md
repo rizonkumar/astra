@@ -70,6 +70,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables and schedules stay with the owner.
 - **Recently deleted**: deleted projects and threads can be restored for 30 days.
+- **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
 - **Share links**: a read-only public link to a project, with "Clone to my projects". `.env` files, keys and other secrets are left out of both.
 
 ### Any model
@@ -89,7 +90,7 @@ Pick separate models for the agent and for autocomplete. Keys you add are encryp
 | OpenRouter | `OPENROUTER_API_KEY`           | Any model on OpenRouter.                         |
 | Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
-Server-wide keys in `.env.local` are optional fallbacks. Each user can add their own keys in **Settings → Models & keys** (<kbd>⌘,</kbd>), which take priority.
+Everyone brings their own keys, added in **Settings → Models & keys** (<kbd>⌘,</kbd>). Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
 
 ### Ollama
 
@@ -180,7 +181,7 @@ cp .env.example .env.local
    openssl rand -hex 32     # FLINT_CONVEX_INTERNAL_KEY
    openssl rand -base64 32  # FLINT_ENCRYPTION_KEY
    ```
-4. **Models** — set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`. Everything else in `.env.example` is optional.
+4. **Models** — for development, set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`, or add keys in the app. Everything else in `.env.example` is optional.
 5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
 
 Run it (three terminals):
@@ -192,6 +193,14 @@ npm run dev
 ```
 
 Open http://localhost:3000. If a required public variable is missing, the app shows a setup screen listing what to add instead of crashing.
+
+### Before you open it to the public
+
+- **Limits.** Each person can have 100 projects and 500 MB of files. Change that with `FLINT_MAX_PROJECTS` and `FLINT_MAX_STORAGE_MB` in the **Convex** dashboard's environment variables. Rate limits are kept in Convex, so they hold however many servers run Flint. A deployment that already has projects should measure them once: `npx convex run storage:measureChanged '{"since":0}'`.
+- **Legal pages.** `/privacy` and `/terms` are drafts that describe what Flint does with data. Have a lawyer check them, and set `FLINT_LEGAL_NAME`, `FLINT_LEGAL_EMAIL` and `FLINT_LEGAL_LAW` so they name you.
+- **Account deletion.** Turn off "Allow users to delete their accounts" in Clerk. Clerk's own button removes only the sign-in and leaves the data; the one in Flint's settings removes both.
+- **Content Security Policy.** [`src/lib/security/csp.ts`](src/lib/security/csp.ts) lists every host a page may talk to. Add a host there before you use a new outside service in the browser. Scripts need the request's nonce, so every page is rendered per request.
+- **Deploy Convex and the app together** (`npx convex deploy`), because the app calls functions the old backend doesn't have.
 
 ## Scripts
 

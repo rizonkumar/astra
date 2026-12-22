@@ -8,7 +8,7 @@ import {
 } from "@/features/conversations/constants";
 import { requireConversation } from "@/features/conversations/server/agent-runs";
 import { requireBudget } from "@/features/usage/server/budget";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
@@ -22,7 +22,7 @@ import {
   MAX_ATTACHMENTS,
 } from "../../../../convex/lib/attachments";
 
-const limit = createRateLimiter(RATE_LIMITS.expensive);
+const limit = sharedRateLimiter("run");
 
 const pathSchema = z.string().trim().min(1).max(500);
 const lineSchema = z.number().int().min(1);
@@ -76,7 +76,7 @@ const bodySchema = z
 /** Saves the user's message and starts the agent on a reply. */
 export const POST = handleRoute("messages", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const body = await parseBody(request, bodySchema);
   const conversationId = body.conversationId as Id<"conversations">;
 

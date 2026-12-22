@@ -27,6 +27,7 @@ import {
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { agentHref, editorHref } from "@/features/agent/lib/routes";
+import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { stackLabel } from "@/features/templates/components/stack-mark";
 import { cn } from "@/lib/utils";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
@@ -301,7 +302,11 @@ export const ProjectsList = ({
   const handleDuplicate = (project: Doc<"projects">) => {
     duplicate({ id: project._id })
       .then(() => toast.success(`Duplicating ${project.name}`))
-      .catch(() => toast.error("Couldn't duplicate the project"));
+      .catch((error: unknown) =>
+        toast.error(
+          getMutationErrorMessage(error, "Couldn't duplicate the project"),
+        ),
+      );
   };
 
   if (projects?.length === 0) {

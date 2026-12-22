@@ -9,6 +9,7 @@ import { ConvexError, v, type Infer } from "convex/values";
 import { isTemplateId } from "../src/features/templates/catalog";
 import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
+import { assertProjectRoom, takeStorage } from "./lib/accountLimits";
 import {
   assertValidName,
   deleteTree,
@@ -69,6 +70,7 @@ export const createProject = mutation({
     const identity = await verifyAuth(ctx);
     const name = args.name.trim().slice(0, 100);
     if (!name) throw new ConvexError("Project name cannot be empty");
+    await assertProjectRoom(ctx, identity.subject);
     return await ctx.db.insert("projects", {
       name,
       ownerId: identity.subject,
@@ -94,6 +96,7 @@ export const writeBatch = mutation({
       throw new ConvexError("Too many files in one batch");
     }
 
+    let grown = 0;
     const now = Date.now();
     for (const file of args.entries) {
       const { parentId, name, existing } = await resolveEntry(
@@ -102,6 +105,8 @@ export const writeBatch = mutation({
         args.projectId,
         file,
       );
+      // Stored files were counted as they were claimed.
+      grown += (file.content?.length ?? 0) - (existing?.content?.length ?? 0);
       if (existing) {
         if (existing.type === "folder") {
           throw new ConvexError(`${file.path} is already a folder`);
@@ -126,6 +131,7 @@ export const writeBatch = mutation({
         updatedAt: now,
       });
     }
+    await takeStorage(ctx, args.projectId, grown);
     await ctx.db.patch(args.projectId, { updatedAt: now });
   },
 });
@@ -183,6 +189,7 @@ export const syncFromDisk = mutation({
       throw new ConvexError("Too many changes in one batch");
     }
 
+    let grown = 0;
     const now = Date.now();
     // First, so a file can take the place of a folder and the other way round.
     for (const raw of args.deletes) {
@@ -200,6 +207,8 @@ export const syncFromDisk = mutation({
         args.projectId,
         file,
       );
+      // Stored files were counted as they were claimed.
+      grown += (file.content?.length ?? 0) - (existing?.content?.length ?? 0);
       const isFolder = existing?.type === "folder";
       if (isFolder && (await hasChildren(ctx, existing))) {
         throw new ConvexError(`${file.path} is a folder in Flint`);
@@ -230,6 +239,7 @@ export const syncFromDisk = mutation({
         updatedAt: now,
       });
     }
+    await takeStorage(ctx, args.projectId, grown);
     await ctx.db.patch(args.projectId, { updatedAt: now });
   },
 });

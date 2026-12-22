@@ -14,4 +14,18 @@ crons.interval(
 /** Deleted projects and threads are kept for 30 days (see `trash.ts`). */
 crons.interval("purge the trash", { hours: 6 }, internal.trash.purge);
 
+/** Storage limits: exact sizes, and uploads nobody used (see `storage.ts`). */
+crons.interval(
+  "measure changed projects",
+  { hours: 24 },
+  internal.storage.measureChanged,
+  {},
+);
+crons.interval(
+  "remove unused uploads",
+  { hours: 24 },
+  internal.storage.removeUnused,
+  {},
+);
+
 export default crons;

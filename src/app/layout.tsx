@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
@@ -60,9 +61,11 @@ export const viewport: Viewport = {
   colorScheme: "dark light",
 };
 
-export default function RootLayout({
+/** Reads the request for the nonce of its security policy, so no page is prerendered. */
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang="en"
@@ -75,10 +78,15 @@ export default function RootLayout({
           id="flint-themes"
           dangerouslySetInnerHTML={{ __html: themeCss }}
         />
-        <script dangerouslySetInnerHTML={{ __html: appearanceScript }} />
+        {/* Browsers hide a nonce from the page, so React sees another value. */}
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: appearanceScript }}
+        />
       </head>
       <body>
-        <Providers>
+        <Providers nonce={nonce}>
           {children}
           <Toaster />
         </Providers>

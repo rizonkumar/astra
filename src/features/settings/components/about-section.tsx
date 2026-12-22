@@ -3,6 +3,7 @@
 import { ExternalLinkIcon } from "lucide-react";
 
 import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
+import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 import { useAvailableModels } from "../hooks/use-available-models";
 
 import packageJson from "../../../../package.json";
@@ -46,6 +47,18 @@ export const AboutSection = () => {
           inline
         >
           <ExternalLink href={REPO_URL} label="GitHub" />
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title="Legal">
+        <SettingsRow
+          label="Privacy policy"
+          description="What Flint keeps and who else gets it."
+          inline
+        >
+          <ExternalLink href={PRIVACY_HREF} label="Read" />
+        </SettingsRow>
+        <SettingsRow label="Terms of service" inline>
+          <ExternalLink href={TERMS_HREF} label="Read" />
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title="This server">

@@ -16,6 +16,12 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import {
+  assertProjectRoom,
+  assertStorageRoom,
+  getSize,
+  takeStorage,
+} from "./lib/accountLimits";
 import { takeBatch } from "./lib/batches";
 import { findChild } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
@@ -264,6 +270,10 @@ export const cloneShared = mutation({
     const identity = await verifyAuth(ctx);
     const source = await findSharedProject(ctx, args.token);
     if (!source) throw new ConvexError("This share link is no longer active");
+    await assertProjectRoom(ctx, identity.subject);
+    // Asked for the whole copy now: it can't stop halfway for lack of room.
+    const size = await getSize(ctx, source._id);
+    await assertStorageRoom(ctx, identity.subject, size?.bytes);
 
     const projectId = await ctx.db.insert("projects", {
       name: source.name,
@@ -272,6 +282,7 @@ export const cloneShared = mutation({
       ...(source.template && { template: source.template }),
       ...(source.settings && { settings: source.settings }),
     });
+    await takeStorage(ctx, projectId, size?.bytes ?? 0);
     const { done, note } = await copyBatch(ctx, source, {
       token: args.token,
       projectId,

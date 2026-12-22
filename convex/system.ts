@@ -19,6 +19,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { assertProjectRoom, takeText } from "./lib/accountLimits";
 import {
   requireActiveRun,
   sealRun,
@@ -172,6 +173,7 @@ export const createProjectForServer = mutation({
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
+    await assertProjectRoom(ctx, args.ownerId);
 
     const now = Date.now();
     const projectId = await ctx.db.insert("projects", {
@@ -925,6 +927,7 @@ const writeNewFile = async (
     fail(`"${path}" already exists. Use updateFile to change it.`);
   }
 
+  await takeText(ctx, projectId, content);
   const { parentPath, name } = splitPath(path);
   const parentId = await ensureFolder(
     ctx,
@@ -1287,6 +1290,7 @@ export const updateFile = mutation({
       return { path, lines: content.split("\n").length };
     }
     if (!file) return fail(`"${path}" does not exist.`);
+    await takeText(ctx, args.projectId, content, file.content);
     if (message) {
       await snapshotPath(ctx, message, path, "file");
       await recordVersion(ctx, file, content, "agent");

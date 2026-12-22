@@ -4,15 +4,15 @@ What we're building next, in order. Tick an item when its PR is merged, and add 
 
 ## Now
 
-- [ ] **Secrets stay out of share links.** A public link showed a project's `.env` files.
-  - Done when: they show neither in the link nor in copies people make from it.
-- [ ] **Large copies, pulls and rewinds.** Copying a large shared project could stop halfway without saying so, a GitHub pull didn't say when it skipped files, and rewinding a very long thread could fail.
-- [ ] **Review a pull request.** The agent could follow up on its own pull requests but not read anyone else's.
-  - Done when: you pick an open pull request, the agent drafts comments on its lines, and only the ones you choose are posted.
-- [ ] **Fork a thread** from any message, keeping the original.
-- [ ] **ESLint in the editor.** Lint errors only showed when someone ran the command.
-  - Done when: the project's own ESLint shows its errors in the editor and the Problems panel, and the agent fixes the ones it caused.
-- [ ] **Markdown preview.** READMEs could only be read as source.
+- [ ] **Bring your own key.** Keys on the server paid for everyone who signed in.
+  - Done when: a public deployment runs only on each person's own keys, unless its owner chooses to share.
+- [ ] **Limits per user.** One account could fill the storage, and rate limits were counted per server.
+  - Done when: projects and storage are capped, settings show what's used, and rate limits hold across servers.
+- [ ] **Delete my account and data.** There was no way to remove everything at once.
+  - Done when: one confirmed action deletes the projects, threads, files, keys and the account.
+- [ ] **Privacy policy and terms**, linked from the landing page, sign-in and settings.
+- [ ] **A full content security policy.**
+  - Done when: only Flint's own scripts run, and pages talk only to the services Flint uses.
 
 ## Later
 
@@ -25,8 +25,18 @@ What we're building next, in order. Tick an item when its PR is merged, and add 
   - Done when: after a correction it offers to save it as a project rule, and nothing is saved without a yes.
 - [ ] **Install Flint as an app.** It only lives in a browser tab.
   - Done when: it installs with its own window and icon, and says when a run finishes while Flint is closed.
-- [ ] **Delete my account and data.** There is no way to remove everything at once.
-  - Done when: one confirmed action deletes the projects, threads, files, keys and the account.
+
+## Done (PR #35)
+
+- [x] **Secrets stay out of share links.** A public link showed a project's `.env` files.
+  - Done when: they show neither in the link nor in copies people make from it.
+- [x] **Large copies, pulls and rewinds.** Copying a large shared project could stop halfway without saying so, a GitHub pull didn't say when it skipped files, and rewinding a very long thread could fail.
+- [x] **Review a pull request.** The agent could follow up on its own pull requests but not read anyone else's.
+  - Done when: you pick an open pull request, the agent drafts comments on its lines, and only the ones you choose are posted.
+- [x] **Fork a thread** from any message, keeping the original.
+- [x] **ESLint in the editor.** Lint errors only showed when someone ran the command.
+  - Done when: the project's own ESLint shows its errors in the editor and the Problems panel, and the agent fixes the ones it caused.
+- [x] **Markdown preview.** READMEs could only be read as source.
 
 ## Done (PR #32)
 

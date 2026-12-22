@@ -10,7 +10,7 @@ import {
 import { requireOwnedProject } from "@/features/source-control/server/github";
 import { projectIdSchema } from "@/features/source-control/server/request";
 import { inngest } from "@/inngest/client";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
@@ -47,12 +47,12 @@ const bodySchema = z.object({
   includeEnv: z.boolean().default(false),
 });
 
-const limit = createRateLimiter({ limit: 10, windowMs: 60_000 });
+const limit = sharedRateLimiter("deploy");
 
 /** Records a deploy and queues the background job that runs it. */
 export const POST = handleRoute("deploy", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const body = await parseBody(request, bodySchema);
   await requireOwnedProject(body.projectId, userId);
 

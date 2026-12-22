@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 
+import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   mutation: vi.fn(),
+  take: vi.fn(),
   requireOwnedProject: vi.fn(),
   query: vi.fn(),
 }));
@@ -16,7 +18,14 @@ vi.mock("@/features/source-control/server/github", () => ({
   requireOwnedProject: mocks.requireOwnedProject,
 }));
 vi.mock("@/lib/convex-server", () => ({
-  convex: { mutation: mocks.mutation, query: mocks.query },
+  convex: {
+    // The rate limit has a mock of its own, so `mutation` sees what is saved.
+    mutation: (fn: never, args: unknown) =>
+      getFunctionName(fn) === "rateLimits:take"
+        ? mocks.take(args)
+        : mocks.mutation(fn, args),
+    query: mocks.query,
+  },
   getInternalKey: () => "internal",
 }));
 
@@ -33,6 +42,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   mocks.auth.mockResolvedValue({ userId: "u1" });
+  mocks.take.mockResolvedValue(0);
   mocks.requireOwnedProject.mockResolvedValue({});
   vi.stubEnv("FLINT_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
 });

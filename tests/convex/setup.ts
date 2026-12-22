@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import rateLimiter from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 
 import schema from "../../convex/schema";
@@ -18,6 +19,7 @@ export const STRANGER = "user_stranger";
 
 export const setup = () => {
   const t = convexTest(schema, modules);
+  rateLimiter.register(t);
   return {
     t,
     asOwner: t.withIdentity({ subject: OWNER, name: "Owner" }),

@@ -61,7 +61,7 @@ const getUserKey = (settings: ServerAiSettings, provider: ProviderId) => {
   }
 };
 
-/** True when the user or the server has a key for any cloud provider. */
+/** True when the user, or a server that shares its keys, has one for any cloud provider. */
 const hasCloudKey = (settings: ServerAiSettings) =>
   PROVIDER_IDS.some(
     (id) =>
@@ -159,7 +159,7 @@ export const pickModelRef = async (
 /**
  * Picks the model for a request: explicit `modelRef`, else the user's saved
  * choice for `purpose`, else the server default. Uses the user's own key for
- * the provider when present, otherwise the server env key.
+ * the provider when present, otherwise the server's if it shares one.
  */
 export async function resolveModel(opts: {
   userId: string;

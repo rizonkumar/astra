@@ -11,6 +11,7 @@ import {
   query,
   type QueryCtx,
 } from "./_generated/server";
+import { takeStorage } from "./lib/accountLimits";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
 import { sizeOf } from "./lib/batches";
 import { recount, undoBranchRun } from "./lib/branches";
@@ -27,7 +28,12 @@ import {
 } from "./lib/rules";
 import { starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
-import { deleteCommands, deleteAttachments, getUpload } from "./lib/uploads";
+import {
+  deleteCommands,
+  deleteAttachments,
+  getUpload,
+  startUpload,
+} from "./lib/uploads";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
@@ -326,8 +332,10 @@ export const attachmentUrls = query({
 export const generateAttachmentUploadUrl = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId, "edit");
-    return await ctx.storage.generateUploadUrl();
+    return await startUpload(
+      ctx,
+      await verifyProjectAccess(ctx, args.projectId, "edit"),
+    );
   },
 });
 
@@ -349,6 +357,7 @@ export const registerAttachment = mutation({
         "The image didn't upload correctly. Attach it again.",
       );
     }
+    await takeStorage(ctx, args.projectId, stored.size);
     await ctx.db.insert("uploads", {
       ownerId: userId,
       projectId: args.projectId,

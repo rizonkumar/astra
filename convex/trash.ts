@@ -13,6 +13,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { getSize } from "./lib/accountLimits";
 import {
   getLiveProject,
   getProjectRole,
@@ -120,8 +121,13 @@ export const restoreThread = mutation({
  * Removes a project right away; its files (and stored binaries), messages and
  * conversations go in background batches by `projects.removeContents`.
  */
-const removeProject = async (ctx: MutationCtx, projectId: Id<"projects">) => {
+export const removeProject = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+) => {
   await ctx.db.delete(projectId);
+  const size = await getSize(ctx, projectId);
+  if (size) await ctx.db.delete(size._id);
   await ctx.scheduler.runAfter(0, internal.projects.removeContents, {
     projectId,
   });
@@ -159,7 +165,10 @@ export const emptyMore = internalMutation({
   handler: (ctx, { userId }) => emptyFor(ctx, userId),
 });
 
-const emptyFor = async (ctx: MutationCtx, userId: string): Promise<void> => {
+export const emptyFor = async (
+  ctx: MutationCtx,
+  userId: string,
+): Promise<void> => {
   const projects = await deletedProjects(ctx, userId).take(MAX_LISTED);
   for (const { _id } of projects) await removeProject(ctx, _id);
   const threads = await deletedThreads(ctx, userId).take(MAX_LISTED);

@@ -6,7 +6,7 @@ import { verifyNetlifyToken } from "@/features/deploy/server/netlify";
 import { verifyVercelToken } from "@/features/deploy/server/vercel";
 import { DEPLOY_TARGETS } from "@/features/deploy/lib/targets";
 import { keyHint } from "@/lib/ai/model-ref";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
@@ -24,7 +24,7 @@ const bodySchema = z.object({
   token: secretSchema("token"),
 });
 
-const limit = createRateLimiter(RATE_LIMITS.secret);
+const limit = sharedRateLimiter("secret");
 
 const VERIFY_TIMEOUT_MS = 8000;
 
@@ -39,7 +39,7 @@ const quickFetch: typeof fetch = (input, init) =>
  */
 export const POST = handleRoute("deploy/tokens", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   if (!isEncryptionConfigured()) {
     throw new HttpError(
       503,

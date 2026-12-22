@@ -19,7 +19,11 @@ import {
   ownerSchema,
   requireReadOctokit,
 } from "@/lib/api/github";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import {
+  createRateLimiter,
+  RATE_LIMITS,
+  sharedRateLimiter,
+} from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -32,7 +36,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 
 const readLimit = createRateLimiter(RATE_LIMITS.read);
-const writeLimit = createRateLimiter(RATE_LIMITS.write);
+const writeLimit = sharedRateLimiter("write");
 
 const BRANCHES_PER_PAGE = 100;
 
@@ -175,7 +179,7 @@ const switchBranch = async ({
  */
 export const POST = handleRoute("git/branches", async (request: Request) => {
   const userId = await requireUserId();
-  writeLimit(userId);
+  await writeLimit(userId);
   const { projectId, action, name } = await parseBody(request, bodySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   if (git.sync?.state === "running") {

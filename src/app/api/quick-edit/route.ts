@@ -9,7 +9,7 @@ import {
   cleanModelCode,
   toAiHttpError,
 } from "@/lib/ai";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { extractUrls, scrapeUrls } from "@/lib/firecrawl";
 
@@ -25,11 +25,11 @@ const bodySchema = z.object({
   model: z.string().max(200).optional(),
 });
 
-const limit = createRateLimiter({ limit: 20, windowMs: 60_000 });
+const limit = sharedRateLimiter("run");
 
 export const POST = handleRoute("quick-edit", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const { model: modelRef, ...input } = await parseBody(request, bodySchema);
 
   const [{ model, provider }, documentation] = await Promise.all([

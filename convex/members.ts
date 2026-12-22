@@ -215,7 +215,7 @@ const stopRunsOf = async (
   );
 };
 
-const removeMember = async (
+export const removeMember = async (
   ctx: MutationCtx,
   member: Doc<"projectMembers">,
 ) => {
@@ -223,6 +223,13 @@ const removeMember = async (
   await stopRunsOf(ctx, projectId, userId);
   await ctx.db.delete(member._id);
   await forget(ctx, projectId, userId);
+  const runner = await ctx.db
+    .query("commandRunners")
+    .withIndex("by_project_user", (q) =>
+      q.eq("projectId", projectId).eq("userId", userId),
+    )
+    .first();
+  if (runner) await ctx.db.delete(runner._id);
   await syncThreadLists(ctx, projectId);
 };
 

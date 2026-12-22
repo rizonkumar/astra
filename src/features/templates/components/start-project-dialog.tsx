@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import {
   useCreateProject,
   useCreateProjectFromTemplate,
@@ -155,8 +156,13 @@ const StartProjectForm = ({
           : await createFromTemplate({ templateId: choice, name: trimmed });
       onOpenChange(false);
       router.push(`/projects/${projectId}`);
-    } catch {
-      toast.error("Couldn't create the project. Try again.");
+    } catch (error) {
+      toast.error(
+        getMutationErrorMessage(
+          error,
+          "Couldn't create the project. Try again.",
+        ),
+      );
     } finally {
       setIsCreating(false);
     }

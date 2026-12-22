@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { z } from "zod";
 
 import { checkMcpUrl } from "@/features/mcp/server/client";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
@@ -67,7 +67,7 @@ const fieldsSchema = z.object({
 const createSchema = fieldsSchema;
 const updateSchema = fieldsSchema.extend({ serverId: z.string().min(1) });
 
-const limit = createRateLimiter({ limit: 20, windowMs: 60_000 });
+const limit = sharedRateLimiter("secret");
 
 /** Encrypted headers and their hints; undefined keeps, null clears. */
 const sealHeaders = (
@@ -128,7 +128,7 @@ const convexCall = async <T>(call: () => Promise<T>) => {
 /** Settings → MCP servers: add a server. Headers are encrypted here. */
 export const POST = handleRoute("settings/mcp", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const body = await parseBody(request, createSchema);
   const url = await normalizeUrl(body.url);
   const sealed = sealHeaders(body.headers);
@@ -152,7 +152,7 @@ export const POST = handleRoute("settings/mcp", async (request: Request) => {
 /** Edits a server; headers change only when the body has them. */
 export const PATCH = handleRoute("settings/mcp", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const body = await parseBody(request, updateSchema);
   const url = await normalizeUrl(body.url);
   const sealed = sealHeaders(body.headers);

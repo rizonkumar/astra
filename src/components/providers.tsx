@@ -22,6 +22,7 @@ import { AgentNotifier } from "@/features/notifications/components/agent-notifie
 import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
 import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
 import { useColorScheme } from "@/lib/appearance/runtime";
+import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 
 const convexUrl = PUBLIC_AUTH_ENV.NEXT_PUBLIC_CONVEX_URL;
 
@@ -30,10 +31,12 @@ const convex =
 
 /**
  * Routes whose page decides itself what a signed-out visitor sees: `/` is
- * the public homepage, and `/share/*` links are public. Every other route is wrapped in the client auth gate.
+ * the public homepage, and the legal pages and `/share/*` links are public.
+ * Every other route is wrapped in the client auth gate.
  */
 const isSelfGatedPath = (pathname: string) =>
-  pathname === "/" || pathname.startsWith("/share/");
+  ["/", PRIVACY_HREF, TERMS_HREF].includes(pathname) ||
+  pathname.startsWith("/share/");
 
 /** Clerk components read our tokens directly so they follow the active theme. */
 const clerkVariables = {
@@ -55,20 +58,29 @@ const clerkVariables = {
   borderRadius: "6px",
 };
 
+interface AuthProvidersProps {
+  client: ConvexReactClient;
+  /** Of the page's security policy, for the script Clerk adds. */
+  nonce?: string;
+  children: React.ReactNode;
+}
+
 const ClerkAuthProviders = ({
   client,
+  nonce,
   children,
-}: {
-  client: ConvexReactClient;
-  children: React.ReactNode;
-}) => {
+}: AuthProvidersProps) => {
   const scheme = useColorScheme();
 
   return (
     <ClerkProvider
+      nonce={nonce}
       appearance={{
         theme: scheme === "light" ? undefined : dark,
         variables: clerkVariables,
+        options: { privacyPageUrl: PRIVACY_HREF, termsPageUrl: TERMS_HREF },
+        // Clerk would delete only the sign-in; Settings → Account does it all.
+        elements: { profileSection__danger: { display: "none" } },
       }}
     >
       <ConvexProviderWithClerk client={client} useAuth={useAuth}>
@@ -82,13 +94,7 @@ const ClerkAuthProviders = ({
  * DEV-ONLY local mode: no Clerk, Convex authenticates the fixed local user
  * with a JWT from `/api/dev-auth/token`. Never used in production builds.
  */
-const DevAuthProviders = ({
-  client,
-  children,
-}: {
-  client: ConvexReactClient;
-  children: React.ReactNode;
-}) => (
+const DevAuthProviders = ({ client, children }: AuthProvidersProps) => (
   <ConvexProviderWithAuth client={client} useAuth={useDevAuth}>
     {children}
   </ConvexProviderWithAuth>
@@ -96,7 +102,12 @@ const DevAuthProviders = ({
 
 const AuthProviders = isDevAuthEnabled ? DevAuthProviders : ClerkAuthProviders;
 
-const AppContent = ({ children }: { children: React.ReactNode }) => {
+interface ProvidersProps {
+  nonce?: string;
+  children: React.ReactNode;
+}
+
+const AppContent = ({ nonce, children }: ProvidersProps) => {
   const isSelfGated = isSelfGatedPath(usePathname());
 
   if (!convex) {
@@ -108,7 +119,7 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
   }
 
   return (
-    <AuthProviders client={convex}>
+    <AuthProviders client={convex} nonce={nonce}>
       <ConnectionBanner />
       {isSelfGated ? (
         children
@@ -122,11 +133,11 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-export const Providers = ({ children }: { children: React.ReactNode }) => (
+export const Providers = ({ nonce, children }: ProvidersProps) => (
   <TooltipProvider delayDuration={300}>
     <AppearanceController />
     <KeybindingsController />
-    <AppContent>{children}</AppContent>
+    <AppContent nonce={nonce}>{children}</AppContent>
     <ThemeQuickPick />
   </TooltipProvider>
 );
