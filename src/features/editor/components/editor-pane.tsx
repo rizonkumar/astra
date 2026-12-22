@@ -282,6 +282,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
           onChange={handleChange}
           // The service has the project's files, not the branch's.
           intelligence={!branchId}
+          sharedWith={branchId ? null : file.projectId}
           reviewSource={source}
           reviewClosed={closed}
           reviewHandlers={handlersRef}

@@ -4,7 +4,7 @@
  * is in `lib/guards.ts`.
  */
 import type { UserIdentity } from "convex/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -30,7 +30,7 @@ import {
 import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
 import { syncThreadLists } from "./lib/threads";
 import { generateToken, isToken } from "./lib/tokens";
-import { memberRole } from "./schema";
+import { cursorPosition, memberRole } from "./schema";
 
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_NAME = 80;
@@ -222,8 +222,7 @@ const removeMember = async (
   const { projectId, userId } = member;
   await stopRunsOf(ctx, projectId, userId);
   await ctx.db.delete(member._id);
-  const presence = await findPresence(ctx, projectId, userId);
-  if (presence) await ctx.db.delete(presence._id);
+  await forget(ctx, projectId, userId);
   await syncThreadLists(ctx, projectId);
 };
 
@@ -279,6 +278,28 @@ const findPresence = (
     )
     .unique();
 
+const findCursor = (ctx: QueryCtx, projectId: Id<"projects">, userId: string) =>
+  ctx.db
+    .query("projectCursors")
+    .withIndex("by_project_user", (q) =>
+      q.eq("projectId", projectId).eq("userId", userId),
+    )
+    .unique();
+
+/** They are no longer there: not in the list, and no cursor. */
+const forget = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  userId: string,
+) => {
+  const [presence, cursor] = await Promise.all([
+    findPresence(ctx, projectId, userId),
+    findCursor(ctx, projectId, userId),
+  ]);
+  if (presence) await ctx.db.delete(presence._id);
+  if (cursor) await ctx.db.delete(cursor._id);
+};
+
 /**
  * "I have this project open", sent every so often by a tab in front, only
  * for projects with more than one person.
@@ -318,8 +339,7 @@ export const gone = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, { projectId }) => {
     const { subject } = await verifyAuth(ctx);
-    const presence = await findPresence(ctx, projectId, subject);
-    if (presence) await ctx.db.delete(presence._id);
+    await forget(ctx, projectId, subject);
   },
 });
 
@@ -353,5 +373,61 @@ export const present = query({
         };
       }),
     );
+  },
+});
+
+const isPosition = ({ line, column }: Infer<typeof cursorPosition>) =>
+  Number.isSafeInteger(line) &&
+  Number.isSafeInteger(column) &&
+  line >= 1 &&
+  column >= 0;
+
+/** "My cursor is here", sent only while someone else has the file open too. */
+export const moveCursor = mutation({
+  args: {
+    fileId: v.id("files"),
+    anchor: cursorPosition,
+    head: cursorPosition,
+  },
+  handler: async (ctx, { fileId, anchor, head }) => {
+    const identity = await verifyAuth(ctx);
+    const file = await ctx.db.get(fileId);
+    if (!file || !isPosition(anchor) || !isPosition(head)) return;
+    const { projectId } = file;
+    const access = await findProjectAccess(ctx, projectId, "view");
+    if (!access) return;
+    const { userId } = access;
+    const fields = { fileId, name: profileOf(identity).name, anchor, head };
+    const cursor = await findCursor(ctx, projectId, userId);
+    if (cursor) await ctx.db.patch(cursor._id, fields);
+    else {
+      await ctx.db.insert("projectCursors", { projectId, userId, ...fields });
+    }
+  },
+});
+
+/**
+ * Where the others last were in a file. A row stays when its tab dies, so
+ * the client shows only people who are `present`.
+ */
+export const cursors = query({
+  args: { fileId: v.id("files") },
+  handler: async (ctx, { fileId }) => {
+    const file = await ctx.db.get(fileId);
+    const access =
+      file && (await findProjectAccess(ctx, file.projectId, "view"));
+    if (!access) return [];
+    const rows = await ctx.db
+      .query("projectCursors")
+      .withIndex("by_file", (q) => q.eq("fileId", fileId))
+      .take(MAX_MEMBERS + 1);
+    return rows
+      .filter(({ userId }) => userId !== access.userId)
+      .map(({ userId, name, anchor, head }) => ({
+        userId,
+        name,
+        anchor,
+        head,
+      }));
   },
 });

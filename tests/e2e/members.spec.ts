@@ -110,6 +110,22 @@ test("joins a project by link, first to look and then to edit", async ({
     await expect(
       page.getByRole("img", { name: "Open by Ann Lee" }),
     ).toHaveCount(1);
+    // Her cursor shows in it, and follows her.
+    const place = (line: number, column: number) => ({ line, column });
+    const caret = page.locator(".cm-remote-caret");
+    await owner.mutation(api.members.moveCursor, {
+      fileId: index._id,
+      anchor: place(3, 0),
+      head: place(3, 5),
+    });
+    await expect(caret).toHaveText("Ann Lee");
+    await expect(page.locator(".cm-remote-selection")).toHaveText("Ann's");
+    // And she gets this one's.
+    await editor.getByText("second").click();
+    await page.keyboard.press("End");
+    await expect
+      .poll(() => owner.query(api.members.cursors, { fileId: index._id }))
+      .toMatchObject([{ userId: "dev_user", head: { line: 2, column: 6 } }]);
     await shoot("editor-together");
     await faces.click();
     const dialog = page.getByRole("dialog");

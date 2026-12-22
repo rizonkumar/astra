@@ -29,6 +29,7 @@ import {
   loadLanguage,
 } from "../extensions/languages";
 import { editorPreferences } from "../extensions/preferences";
+import { remoteCursors } from "../extensions/remote-cursors";
 import { nextEdit } from "../extensions/next-edit";
 import { quickEdit } from "../extensions/quick-edit";
 import {
@@ -43,6 +44,7 @@ import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { themeExtensions } from "../extensions/theme";
 import { loadVim } from "../extensions/vim";
+import { useLiveCursors } from "../hooks/use-live-cursors";
 import {
   getPendingContent,
   getQueuedSave,
@@ -80,6 +82,8 @@ interface CodeEditorProps {
   onChange: (value: string, base: string) => void;
   /** Errors, completions and types; only where the project's own files show. */
   intelligence?: boolean;
+  /** The project whose people see each other's cursors here; null for none. */
+  sharedWith?: Id<"projects"> | null;
   /** The agent run to review inline; null for none. */
   reviewSource?: ReviewSource | null;
   /** The review is closed on the server: only pending hunks show again. */
@@ -180,6 +184,7 @@ export const CodeEditor = ({
   autocompleteEnabled,
   onChange,
   intelligence: intelligenceAllowed = false,
+  sharedWith = null,
   reviewSource = null,
   reviewClosed = false,
   reviewHandlers,
@@ -267,6 +272,7 @@ export const CodeEditor = ({
           ),
           intel.of(intelExtensions(fileId, fileName, intelEnabled)),
           review(reviewHandlers ?? { current: null }),
+          remoteCursors,
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
           }),
@@ -408,6 +414,8 @@ export const CodeEditor = ({
       view.dispatch({ effects: setReviewClosed.of(reviewClosed) });
     }
   }, [reviewClosed]);
+
+  useLiveCursors(viewRef, sharedWith, fileId);
 
   // Someone else (or the agent) changed the file. Without unsaved edits their
   // text shows; with some, their changes are merged in under the cursor.

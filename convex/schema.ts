@@ -273,6 +273,12 @@ export const scheduleEvery = v.union(
 /** What someone invited to a project may do (see `lib/guards.ts`). */
 export const memberRole = v.union(v.literal("editor"), v.literal("viewer"));
 
+/** 1-based line, 0-based column. */
+export const cursorPosition = v.object({
+  line: v.number(),
+  column: v.number(),
+});
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
@@ -351,6 +357,22 @@ export default defineSchema({
     fileId: v.optional(v.id("files")),
     seenAt: v.number(),
   }).index("by_project_user", ["projectId", "userId"]),
+
+  /**
+   * Where someone's cursor is, one row each. Apart from presence, because it
+   * changes with every move and only an editor on the same file reads it.
+   */
+  projectCursors: defineTable({
+    projectId: v.id("projects"),
+    userId: v.string(),
+    fileId: v.id("files"),
+    name: v.string(),
+    /** Where the selection starts and where the cursor is. */
+    anchor: cursorPosition,
+    head: cursorPosition,
+  })
+    .index("by_project_user", ["projectId", "userId"])
+    .index("by_file", ["fileId"]),
 
   files: defineTable({
     projectId: v.id("projects"),

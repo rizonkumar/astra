@@ -492,3 +492,28 @@ it("shows who else has the project open", async () => {
   await asEditor.mutation(api.members.gone, { projectId });
   expect(await present(asOwner)).toEqual([]);
 });
+
+it("shares cursors with the people of the project only", async () => {
+  const { asOwner, asEditor, asStranger, projectId, fileId } = await seed();
+  const place = (line: number) => ({ line, column: 0 });
+  const move = (as: Client, line: number) =>
+    as.mutation(api.members.moveCursor, {
+      fileId,
+      anchor: place(line),
+      head: place(line),
+    });
+  const cursors = (as: Client) => as.query(api.members.cursors, { fileId });
+
+  await move(asEditor, 1);
+  await move(asEditor, 2);
+  await move(asEditor, -1);
+  await move(asStranger, 7);
+  expect(await cursors(asOwner)).toMatchObject([
+    { userId: EDITOR, head: place(2) },
+  ]);
+  expect(await cursors(asEditor)).toEqual([]);
+  expect(await cursors(asStranger)).toEqual([]);
+
+  await asEditor.mutation(api.members.gone, { projectId });
+  expect(await cursors(asOwner)).toEqual([]);
+});
