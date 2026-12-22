@@ -324,16 +324,17 @@ export const MergeEditor = ({
         </div>
       </div>
       {!readOnly && (
-        <DialogFooter className="sm:items-center">
+        <DialogFooter className="flex-row flex-wrap items-center max-sm:[&>button]:flex-1">
           <p
             role="status"
-            className="text-muted-foreground text-[13px] sm:mr-auto"
+            className="text-muted-foreground text-[13px] max-sm:w-full sm:mr-auto"
           >
             {progress}
           </p>
           {children}
           <Button
             type="button"
+            className="max-sm:basis-full"
             disabled={busy || merged === null}
             onClick={() => merged !== null && onSave(merged)}
           >

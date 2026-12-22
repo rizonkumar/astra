@@ -19,7 +19,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 - **Agent / Ask / Plan modes** (<kbd>⇧Tab</kbd> cycles): Agent mode can create, edit, rename and delete files; Ask mode can only read; Plan mode reads the code and proposes a plan (steps and files) with a **Build** button that hands it to Agent mode.
 - **Checks its own work**: when it finishes, Flint type-checks what it changed and hands it only the errors those changes brought in, before you see the reply. It can also open a page of the running app, where it gets a screenshot, the console errors and the visible text, and can click, type and submit forms.
-- **Thread branches**: start a thread on a branch of its own and several agents can work on one project at once. Each branch has its own files, packages, terminal tab and preview; review it, then merge it into main or open a pull request.
+- **Thread branches**: start a thread on a branch of its own and several agents can work on one project at once. Each branch has its own files, packages, terminal tab and preview; review it, then merge it into main or open a pull request. Where main changed the same lines, you pick what to keep or edit the result.
 - **Start from a GitHub issue**: pick an open issue and the agent works on it on a new branch. The pull request closes the issue.
 - **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
@@ -46,8 +46,11 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
   - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index)
   - go to line, editor preferences and a shortcuts sheet
-- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, History, Agent.
+- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
+- **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
+- **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
+- **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
 
 ### Projects
 
@@ -55,12 +58,13 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Source control**:
   - connect a GitHub repo or create one
   - see changes with diffs, then commit and push, with AI-written commit messages
-  - pull with conflict handling, switch branches and view history
+  - pull, and merge conflicts side by side, part by part
+  - switch branches and view history
 - **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
 - **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. Their values are hidden from the model and never go to GitHub, shared links or exports.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
-- **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables and schedules stay with the owner.
+- **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables and schedules stay with the owner.
 - **Recently deleted**: deleted projects and threads can be restored for 30 days.
 - **Share links**: a read-only public link to a project, with "Clone to my projects".
 
@@ -253,7 +257,19 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 
 ## Screenshots
 
-_Coming soon: dashboard, IDE with agent chat, live preview, settings._
+**Agent layout**: threads, the conversation and the changes to review.
+
+![Agent layout with a thread's changes open for review](docs/screenshots/agent.png)
+
+**Editor layout**: the running app next to the agent.
+
+![Editor layout with the live preview of a dashboard app and the agent beside it](docs/screenshots/preview.png)
+
+![Editor layout with a TypeScript file open](docs/screenshots/editor.png)
+
+**Dashboard**: describe an app, or start from a template, a folder or GitHub.
+
+![Dashboard with the prompt box and starter templates](docs/screenshots/dashboard.png)
 
 ## Design
 

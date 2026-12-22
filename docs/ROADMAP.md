@@ -2,25 +2,39 @@
 
 What we're building next, in order. Tick an item when its PR is merged, and add the PR number.
 
-## Now (PR #31)
+## Now (PR #32)
 
-- [ ] **Follow up on pull requests.** Flint opened a pull request and then forgot it.
-  - Done when: checks and review comments show on the thread, and one click hands them to the agent, whose fix goes to the same pull request.
-- [ ] **Comment on a line of the diff.** Feedback on a change had to be described in words.
-  - Done when: comments sit on lines, and go to the agent together.
-- [ ] **The agent uses the app.** It could look at the preview but not click in it.
-  - Done when: it can click, type, choose and submit, then sees what happened.
-- [ ] **Rename symbol, quick fixes and organize imports** for TypeScript and JavaScript, across files.
-- [ ] **Try two models on one task**, compare the results, the time and the cost, and keep one.
-- [ ] **Undo for deletes.** Deleted projects and threads stay in "Recently deleted" for 30 days.
-- [ ] **Scheduled runs**, each on its own branch, that can end in a pull request.
-- [ ] **Working together.** A project had one person in it.
-  - Done when: an owner can invite people to view or edit, everyone sees who is there, two people can type in one file without losing a line, and each person's runs use their own keys.
-- [ ] **Browser tests in CI.**
+- [ ] **Tests panel.** Tests only ran as a command, with the result as text.
+  - Done when: it lists the project's tests, runs all, one file or one test in the browser, and one click hands a failure to the agent.
+- [ ] **Page check.** Nothing said whether a page is accessible or slow.
+  - Done when: a check of the page in the preview lists the problems, points at them, and hands them to the agent.
+- [ ] **Teammates' cursors.** You saw which file someone had open, but not where they were.
+- [ ] **Who changed each line**, and names in the file history.
+- [ ] **Merge editor.** A conflict meant taking one whole version and losing the other.
+  - Done when: a file changed on both sides can be merged part by part, on thread branches and after a GitHub pull, with a result you can edit.
+- [ ] **Screenshots in the README.**
 
 ## Later
 
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
+- [ ] **Databases for apps.** An app built in Flint has nowhere to keep its data. People would connect their own Supabase or Neon project, so Flint pays for no servers.
+  - Done when: the agent writes the tables and migrations, the user approves each one before it runs, and a panel shows the rows.
+
+## Done (PR #31)
+
+- [x] **Follow up on pull requests.** Flint opened a pull request and then forgot it.
+  - Done when: checks and review comments show on the thread, and one click hands them to the agent, whose fix goes to the same pull request.
+- [x] **Comment on a line of the diff.** Feedback on a change had to be described in words.
+  - Done when: comments sit on lines, and go to the agent together.
+- [x] **The agent uses the app.** It could look at the preview but not click in it.
+  - Done when: it can click, type, choose and submit, then sees what happened.
+- [x] **Rename symbol, quick fixes and organize imports** for TypeScript and JavaScript, across files.
+- [x] **Try two models on one task**, compare the results, the time and the cost, and keep one.
+- [x] **Undo for deletes.** Deleted projects and threads stay in "Recently deleted" for 30 days.
+- [x] **Scheduled runs**, each on its own branch, that can end in a pull request.
+- [x] **Working together.** A project had one person in it.
+  - Done when: an owner can invite people to view or edit, everyone sees who is there, two people can type in one file without losing a line, and each person's runs use their own keys.
+- [x] **Browser tests in CI.**
 
 ## Done (PR #30)
 
