@@ -6,6 +6,7 @@ export const SOURCE_LABEL: Record<VersionSource, string> = {
   user: "You",
   agent: "Agent",
   restore: "Before restore",
+  other: "Other",
 };
 
 /** Text size for a version: "512 B", "4.2 KB". Characters stand in for bytes. */

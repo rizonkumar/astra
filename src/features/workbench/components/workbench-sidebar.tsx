@@ -24,6 +24,7 @@ const FAILURE_LABEL: Record<SidebarView, string> = {
   explorer: "the files",
   search: "search",
   sourceControl: "source control",
+  tests: "the tests",
   history: "the file history",
 };
 
@@ -36,6 +37,14 @@ const SourceControlPanel = dynamic(
   () =>
     import("@/features/source-control/components/source-control-panel").then(
       (mod) => mod.SourceControlPanel,
+    ),
+  { ssr: false, loading: PanelSkeleton },
+);
+
+const TestsPanel = dynamic(
+  () =>
+    import("@/features/test-runner/components/tests-panel").then(
+      (mod) => mod.TestsPanel,
     ),
   { ssr: false, loading: PanelSkeleton },
 );
@@ -65,7 +74,7 @@ const MobileViewSwitch = ({
     role="tablist"
     aria-label="Sidebar"
     onKeyDown={tablistKeyDown("horizontal")}
-    className="grid shrink-0 grid-cols-4 gap-1 border-b p-1"
+    className="grid shrink-0 grid-cols-5 gap-1 border-b p-1"
   >
     {SIDEBAR_VIEWS.map(({ value, label, icon: Icon }) => (
       <button
@@ -89,7 +98,7 @@ const MobileViewSwitch = ({
 );
 
 /**
- * The sidebar's views (explorer, search, source control, file history). Each
+ * The sidebar's views (explorer, search, source control, tests, file history). Each
  * loads on first show and then stays mounted, so tree expansion and the last
  * search survive switching. On desktop the activity bar switches views.
  */
@@ -111,6 +120,7 @@ export const WorkbenchSidebar = ({
     explorer: <FileExplorer projectId={projectId} />,
     search: <SearchPanel projectId={projectId} isDesktop={isDesktop} />,
     sourceControl: <SourceControlPanel projectId={projectId} />,
+    tests: <TestsPanel projectId={projectId} isDesktop={isDesktop} />,
     history: <HistoryView projectId={projectId} />,
   };
 

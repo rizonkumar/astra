@@ -47,7 +47,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { branchErrorText, useBranchActions } from "../hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "../lib/constants";
-import { ConflictDialog } from "./conflict-dialog";
+import { ConflictDialog, type MergedFile } from "./conflict-dialog";
 import { PullFeedbackSection } from "./pull-feedback-section";
 import { PullRequestLink } from "./pull-request-link";
 
@@ -88,6 +88,7 @@ export const BranchPanel = ({
 }) => {
   const data = useQuery(api.branches.changes, { branchId });
   const resolve = useMutation(api.branches.resolve);
+  const resolveMerged = useMutation(api.branches.resolveMerged);
   const undoFile = useMutation(api.branches.undoFile);
   const keepFile = useMutation(api.branches.keepFile);
   const [selected, setSelected] = useState<string | null>(null);
@@ -137,6 +138,17 @@ export const BranchPanel = ({
             ? `Kept the branch's ${path}`
             : `Took main's ${path}`,
         );
+      })
+      .catch((error: unknown) => toast.error(branchErrorText(error)))
+      .finally(() => setResolving(false));
+  };
+
+  const saveMerged = (file: MergedFile) => {
+    setResolving(true);
+    resolveMerged({ branchId, ...file })
+      .then(() => {
+        setComparing(null);
+        toast.success(`Merged ${file.path}`);
       })
       .catch((error: unknown) => toast.error(branchErrorText(error)))
       .finally(() => setResolving(false));
@@ -213,7 +225,7 @@ export const BranchPanel = ({
                     size="xs"
                     onClick={() => setComparing(file.path)}
                   >
-                    Compare
+                    {canEdit ? "Merge" : "Compare"}
                   </Button>
                   {canEdit && (
                     <>
@@ -510,6 +522,8 @@ export const BranchPanel = ({
         busy={resolving}
         onOpenChange={(isOpen) => !isOpen && setComparing(null)}
         onTake={take}
+        onSaveMerged={saveMerged}
+        readOnly={!canEdit}
       />
 
       <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>

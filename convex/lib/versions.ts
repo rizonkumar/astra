@@ -1,7 +1,7 @@
 /**
  * File version history: each version is a file's text right after a write,
  * labelled with who wrote it. Bursts of user saves coalesce into one version
- * so typing doesn't flood the history.
+ * so typing doesn't flood the history; two people's saves never do.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -55,12 +55,14 @@ const insertVersion = async (
   content: string,
   source: VersionSource,
   createdAt: number,
+  userId?: string,
 ) => {
   await ctx.db.insert("fileVersions", {
     projectId: file.projectId,
     fileId: file._id,
     content,
     source,
+    userId,
     createdAt,
   });
 };
@@ -80,20 +82,28 @@ export const recordVersion = async (
   if (next.length > MAX_VERSION_CHARS) return;
 
   const now = Date.now();
+  // The agent and the app's server write without a signed-in user.
+  const userId =
+    source === "user" ? (await ctx.auth.getUserIdentity())?.subject : undefined;
   const [latest] = await newestVersions(ctx, file._id, 1);
   if (latest?.content === next) return;
 
   const previous = file.content ?? "";
-  if (
-    !latest &&
-    previous &&
-    previous !== next &&
-    previous.length <= MAX_VERSION_CHARS
-  ) {
-    await insertVersion(ctx, file, previous, "user", file.updatedAt);
+  const canKeepPrevious =
+    previous !== next && previous.length <= MAX_VERSION_CHARS;
+  if (!latest) {
+    if (previous && canKeepPrevious) {
+      await insertVersion(ctx, file, previous, "user", file.updatedAt);
+    }
+  } else if (latest.content !== previous && canKeepPrevious) {
+    // Changed by a pull, a replace or an undo since: kept apart, so those
+    // lines aren't put down to whoever writes now.
+    const at = Math.max(file.updatedAt, latest.createdAt);
+    await insertVersion(ctx, file, previous, "other", at);
   } else if (
     source === "user" &&
-    latest?.source === "user" &&
+    latest.source === "user" &&
+    latest.userId === userId &&
     now - latest.createdAt < COALESCE_WINDOW_MS &&
     !isLargeChange(latest.content, next)
   ) {
@@ -101,6 +111,6 @@ export const recordVersion = async (
     return;
   }
 
-  await insertVersion(ctx, file, next, source, now);
+  await insertVersion(ctx, file, next, source, now, userId);
   await pruneVersions(ctx, file._id);
 };

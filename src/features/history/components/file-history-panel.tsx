@@ -23,6 +23,7 @@ import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { usePeople } from "@/features/members/hooks/use-people";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
@@ -40,14 +41,21 @@ const RowsSkeleton = () => (
 );
 
 /** Agent versions carry the tide accent: their text was AI-authored. */
-const SourceBadge = ({ source }: { source: VersionSource }) => (
+const SourceBadge = ({
+  source,
+  name,
+}: {
+  source: VersionSource;
+  /** Who made it; absent: the source says it. */
+  name?: string | null;
+}) => (
   <span
     className={cn(
-      "rounded-xs border px-1 py-px font-mono text-[10px] leading-4 uppercase",
+      "max-w-28 shrink-0 truncate rounded-xs border px-1 py-px font-mono text-[10px] leading-4 uppercase",
       source === "agent" ? "text-ai border-ai/40" : "text-muted-foreground",
     )}
   >
-    {SOURCE_LABEL[source]}
+    {name ?? SOURCE_LABEL[source]}
   </span>
 );
 
@@ -162,6 +170,7 @@ export const FileHistoryPanel = ({
 }: FileHistoryPanelProps) => {
   const file = useQuery(api.files.getFile, fileId ? { id: fileId } : "skip");
   const { canEdit } = useProjectAccess(projectId);
+  const { nameOf } = usePeople(projectId);
   const { results, status, loadMore } = usePaginatedQuery(
     api.history.listVersions,
     fileId ? { fileId } : "skip",
@@ -238,7 +247,14 @@ export const FileHistoryPanel = ({
                     isSelected && "bg-muted text-foreground",
                   )}
                 >
-                  <SourceBadge source={version.source} />
+                  <SourceBadge
+                    source={version.source}
+                    name={
+                      version.source === "user"
+                        ? (nameOf(version.userId) ?? "Someone")
+                        : null
+                    }
+                  />
                   <time
                     dateTime={new Date(version.createdAt).toISOString()}
                     title={new Date(version.createdAt).toLocaleString()}

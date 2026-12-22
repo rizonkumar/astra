@@ -451,6 +451,43 @@ describe("conflicts", () => {
     expect(await readFile(env, projectId, "src/util.ts")).toBe("branch util\n");
   });
 
+  it("a merged text settles the conflict and goes to main", async () => {
+    const env = setup();
+    const { projectId, branchId } = await conflicted(env);
+    const file = {
+      branchId,
+      path: "src/app.ts",
+      content: "main and branch\n",
+      main: "main version\n",
+      branch: "branch version\n",
+    };
+    await expect(
+      env.asStranger.mutation(api.branches.resolveMerged, file),
+    ).rejects.toThrow();
+    await env.asOwner.mutation(api.branches.resolveMerged, file);
+    await env.asOwner.mutation(api.branches.merge, { branchId });
+    expect(await readFile(env, projectId, "src/app.ts")).toBe(
+      "main and branch\n",
+    );
+  });
+
+  it("refuses a text merged from versions that changed since", async () => {
+    const env = setup();
+    const { projectId, branchId } = await conflicted(env);
+    await writeFile(env, projectId, "src/app.ts", "newer main\n");
+    await expect(
+      env.asOwner.mutation(api.branches.resolveMerged, {
+        branchId,
+        path: "src/app.ts",
+        content: "main and branch\n",
+        main: "main version\n",
+        branch: "branch version\n",
+      }),
+    ).rejects.toThrow("changed while you were merging");
+    const changes = await env.asOwner.query(api.branches.changes, { branchId });
+    expect(changes?.files.some((file) => file.conflict)).toBe(true);
+  });
+
   it("a main rename of a file the branch edited is a conflict", async () => {
     const env = setup();
     const { projectId, branchId, args, run } = await branchThread(env);

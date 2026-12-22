@@ -74,13 +74,16 @@ const setBaseline = async (
     blobSha: string;
     fileUpdatedAt: number;
     fileId?: Id<"files">;
+    mergeBaseSha?: string;
   },
 ) => {
   const row = await getBaselineRow(ctx, projectId, path);
+  // Always written, so a settled conflict doesn't leave its merge base.
+  const values = { ...synced, mergeBaseSha: synced.mergeBaseSha };
   if (row) {
-    await ctx.db.patch(row._id, synced);
+    await ctx.db.patch(row._id, values);
   } else {
-    await ctx.db.insert("gitBaseline", { projectId, path, ...synced });
+    await ctx.db.insert("gitBaseline", { projectId, path, ...values });
   }
 };
 
@@ -276,6 +279,7 @@ export const fileDiff = query({
       exists: Boolean(file),
       binary: Boolean(file?.storageId),
       baseSha: base?.blobSha ?? null,
+      mergeBaseSha: base?.mergeBaseSha ?? null,
       conflict: Boolean(project.git?.conflicts?.includes(path)),
     };
   },
@@ -289,6 +293,51 @@ export const keepMine = mutation({
     const git = requireGit(project);
     await patchGit(ctx, project, {
       conflicts: git.conflicts?.filter((path) => path !== args.path),
+    });
+  },
+});
+
+/**
+ * Resolves a conflict with a text put together from both versions; it stays a
+ * change to commit. Refused when the file changed since.
+ */
+export const resolveMerged = mutation({
+  args: {
+    projectId: v.id("projects"),
+    path: v.string(),
+    content: v.string(),
+    /** The local and synced versions the text was made from. */
+    current: v.string(),
+    baseSha: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    const git = requireGit(project);
+    const path = normalizePath(args.path);
+    const [entry, base] = await Promise.all([
+      resolvePath(ctx, args.projectId, path),
+      getBaselineRow(ctx, args.projectId, path),
+    ]);
+    const file = asFile(entry);
+    if (
+      !git.conflicts?.includes(path) ||
+      !file ||
+      file.storageId ||
+      (file.content ?? "") !== args.current ||
+      base?.blobSha !== args.baseSha
+    ) {
+      throw new ConvexError(
+        "This file changed while you were merging it. Check it again, then save.",
+      );
+    }
+    if (args.content !== args.current) {
+      const now = Date.now();
+      await recordVersion(ctx, file, args.content, "user");
+      await ctx.db.patch(file._id, { content: args.content, updatedAt: now });
+      await touchProject(ctx, args.projectId, now);
+    }
+    await patchGit(ctx, project, {
+      conflicts: git.conflicts.filter((other) => other !== path),
     });
   },
 });
@@ -617,6 +666,13 @@ export const applyRemote = mutation({
             blobSha: entry.sha,
             fileUpdatedAt: sameOnBothSides && local ? local.updatedAt : 0,
             fileId: local?._id,
+            // A second pull before the conflict is settled keeps the first
+            // one's: that is still what the local changes were made to.
+            mergeBaseSha: sameOnBothSides
+              ? undefined
+              : conflicts.has(path)
+                ? base?.mergeBaseSha
+                : base?.blobSha,
           });
         }
         if (sameOnBothSides) conflicts.delete(path);

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "convex/react";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -31,13 +30,17 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
-import { useRuntimeConfig } from "@/features/env/hooks/use-runtime-config";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
   ConsoleActions,
   ConsoleView,
 } from "@/features/preview/components/console-view";
+import {
+  ChecksActions,
+  ChecksView,
+} from "@/features/preview/components/checks-view";
+import { usePageCheckStore } from "@/features/preview/store/use-page-check-store";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import {
@@ -49,19 +52,15 @@ import {
   ShellTerminal,
   type ShellControls,
 } from "@/features/preview/components/shell-terminal";
-import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
+import { useBackgroundRuntime } from "@/features/preview/hooks/use-background-runtime";
 import type { TerminalSource } from "@/features/preview/lib/output-log";
-import {
-  getSharedRuntime,
-  retainSharedRuntime,
-} from "@/features/preview/lib/shared-runtime";
+import { getSharedRuntime } from "@/features/preview/lib/shared-runtime";
 import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { openFileAt } from "@/features/workbench/lib/workspace";
 import { cn } from "@/lib/utils";
 
-import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { IconButton } from "../workspace/icon-button";
 import { handleTablistKeyDown } from "@/lib/tablist";
@@ -81,36 +80,19 @@ const TABS: { id: PanelTab; label: string }[] = [
   { id: "output", label: "Output" },
   { id: "console", label: "Console" },
   { id: "problems", label: "Problems" },
+  { id: "checks", label: "Checks" },
 ];
 
-/**
- * Boots the project's shared runtime in the background (mount + install, no
- * dev server) once a shell is wanted, and keeps it alive while the panel is.
- */
-const useShellRuntime = (projectId: Id<"projects">, wanted: boolean) => {
-  const isolated = useCrossOriginIsolated();
-  const enabled = wanted && isolated;
-  const runtime = getSharedRuntime(projectId);
-  const files = useQuery(api.files.getFiles, enabled ? { projectId } : "skip");
-  const configured = useRuntimeConfig(runtime, projectId, enabled);
+/** The container for the panel's shells, booted once one is wanted. */
+const useShellRuntime = (projectId: Id<"projects">) => {
+  const { runtime, isolated } = useBackgroundRuntime(projectId, true);
   const { status } = useSyncExternalStore(
     runtime.subscribe,
     runtime.getSnapshot,
     runtime.getSnapshot,
   );
   // Shells attach once the runtime started booting, so they share its container.
-  const ready = enabled && status !== "idle";
-
-  useEffect(
-    () => (enabled ? retainSharedRuntime(projectId) : undefined),
-    [enabled, projectId],
-  );
-
-  useEffect(() => {
-    if (enabled && files && configured) runtime.prepare(files);
-  }, [enabled, files, configured, runtime]);
-
-  return { isolated, ready };
+  return { isolated, ready: isolated && status !== "idle" };
 };
 
 const TerminalView = ({
@@ -130,7 +112,7 @@ const TerminalView = ({
   onExit: (id: number) => void;
   onNew: () => void;
 }) => {
-  const { isolated, ready } = useShellRuntime(projectId, true);
+  const { isolated, ready } = useShellRuntime(projectId);
 
   useEffect(() => {
     if (!active || activeSession === null) return;
@@ -392,7 +374,7 @@ const Lazy = ({
   );
 };
 
-/** VS Code style bottom panel: Terminal · Output · Console · Problems (⌘J). */
+/** VS Code style bottom panel: Terminal · Output · Console · Problems · Checks (⌘J). */
 export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { panelTab, panelMaximized, openPanel, setShowPanel, setMaximized } =
     useWorkspaceStore(
@@ -406,6 +388,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     );
   const { errors, warnings } = useProblemCounts();
   const consoleErrors = useConsoleErrorCount();
+  const pageIssues = usePageCheckStore((store) => store.issues.length);
   const toggleShortcut = useShortcutText("view.togglePanel");
 
   const nextId = useRef(2);
@@ -478,6 +461,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
             let count = 0;
             if (id === "problems") count = errors + warnings;
             if (id === "console") count = consoleErrors;
+            if (id === "checks") count = pageIssues;
             return (
               <button
                 key={id}
@@ -532,6 +516,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
             </>
           )}
           {panelTab === "console" && <ConsoleActions />}
+          {panelTab === "checks" && <ChecksActions />}
           {panelTab === "terminal" && (
             <>
               {sessions.length > 1 && (
@@ -661,6 +646,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         </Lazy>
         <Lazy tab="console" active={panelTab === "console"}>
           <ConsoleView />
+        </Lazy>
+        <Lazy tab="checks" active={panelTab === "checks"}>
+          <ChecksView projectId={projectId} />
         </Lazy>
         <Lazy tab="problems" active={panelTab === "problems"}>
           <SectionErrorBoundary label="problems" className="size-full py-4">

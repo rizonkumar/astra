@@ -38,6 +38,10 @@ export interface ExecOptions {
   env?: Record<string, string>;
   timeoutMs: number;
   onOutput?: (output: string) => void;
+  /** Aborting it kills the command. */
+  signal?: AbortSignal;
+  /** The user ran it, not the agent. */
+  byUser?: boolean;
 }
 
 /** A branch's own dev server, as the preview shows it. */

@@ -28,6 +28,7 @@ import { PreviewSourceMenu } from "@/features/preview/components/preview-source-
 import { usePreviewBranch } from "@/features/preview/store/use-preview-branch";
 import { PreviewFrame } from "@/features/preview/components/preview-frame";
 import {
+  CheckPageButton,
   DeviceMenu,
   OpenInNewTab,
   PickElementButton,
@@ -247,6 +248,11 @@ export const PreviewView = ({
           </div>
         )}
         <PickElementButton state={frame} running={running} />
+        <CheckPageButton
+          state={frame}
+          running={running}
+          onOpen={() => useWorkspaceStore.getState().openPanel("checks")}
+        />
         <DeviceMenu device={device} onChange={setDevice} />
         <OpenInNewTab state={frame} running={running} />
         {issue && status !== "error" && (

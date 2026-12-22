@@ -78,6 +78,7 @@
     "@xterm/xterm": "^6.0.0",
     "ai": "^7.1.15",
     "allotment": "^1.20.6",
+    "axe-core": "^4.14.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

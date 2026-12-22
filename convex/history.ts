@@ -10,7 +10,8 @@ import {
   verifyProjectAccess,
   type ProjectNeed,
 } from "./lib/guards";
-import { recordVersion } from "./lib/versions";
+import { blameOf, type BlameRun, type BlameStep } from "./lib/blame";
+import { MAX_VERSIONS_PER_FILE, recordVersion } from "./lib/versions";
 
 const requireVersion = async (
   ctx: QueryCtx,
@@ -47,6 +48,7 @@ export const listVersions = query({
         _id: version._id,
         createdAt: version.createdAt,
         source: version.source,
+        userId: version.userId ?? null,
         size: version.content.length,
       })),
     };
@@ -87,5 +89,52 @@ export const restoreVersion = mutation({
     const now = Date.now();
     await ctx.db.patch(file._id, { content: version.content, updatedAt: now });
     await touchProject(ctx, file.projectId, now);
+  },
+});
+
+/** Text one blame reads; older versions of a big file are left out. */
+const MAX_BLAME_CHARS = 2_000_000;
+
+/**
+ * Who last changed each line of a file's current text, as runs of lines from
+ * the top. Null for files without versions of their own (binary, too large).
+ */
+export const blame = query({
+  args: { fileId: v.id("files") },
+  handler: async (ctx, { fileId }): Promise<BlameRun[] | null> => {
+    await verifyAuth(ctx);
+    const file = await ctx.db.get(fileId);
+    if (!file) return null;
+    await verifyProjectAccess(ctx, file.projectId, "view");
+    if (file.type !== "file" || file.storageId) return null;
+
+    const content = file.content ?? "";
+    // The text now; the same as the newest version unless something changed
+    // the file without recording it.
+    const steps: BlameStep[] = [
+      { content, source: "other", userId: null, createdAt: file.updatedAt },
+    ];
+    let chars = content.length;
+    let complete = true;
+    const versions = ctx.db
+      .query("fileVersions")
+      .withIndex("by_file_created", (q) => q.eq("fileId", fileId))
+      .order("desc");
+    for await (const version of versions) {
+      chars += version.content.length;
+      if (chars > MAX_BLAME_CHARS) {
+        complete = false;
+        break;
+      }
+      steps.push({
+        content: version.content,
+        source: version.source,
+        userId: version.userId ?? null,
+        createdAt: version.createdAt,
+      });
+    }
+    // Older versions were pruned, so the first one kept isn't the beginning.
+    if (steps.length > MAX_VERSIONS_PER_FILE) complete = false;
+    return blameOf(steps.reverse(), complete);
   },
 });

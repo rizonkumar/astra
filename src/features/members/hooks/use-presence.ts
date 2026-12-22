@@ -13,8 +13,11 @@ import { PRESENCE_EVERY_MS } from "../../../../convex/lib/memberLimits";
 /** Lets a run of quick tab switches settle before telling the others. */
 const SETTLE_MS = 400;
 
-const useIsShared = (projectId: Id<"projects">) =>
-  Boolean(useQuery(api.members.list, { projectId })?.members.length);
+const useIsShared = (projectId: Id<"projects"> | null) =>
+  Boolean(
+    useQuery(api.members.list, projectId ? { projectId } : "skip")?.members
+      .length,
+  );
 
 /**
  * Tells the others that this tab has the project open, and which file, while
@@ -55,7 +58,12 @@ export const usePresence = (projectId: Id<"projects">, inEditor: boolean) => {
  * The others who have the project open now. This tab's own heartbeat makes
  * the server look again, so people who closed theirs drop out by themselves.
  */
-export const usePresent = (projectId: Id<"projects">) => {
+export const usePresent = (projectId: Id<"projects"> | null) => {
   const shared = useIsShared(projectId);
-  return useQuery(api.members.present, shared ? { projectId } : "skip") ?? [];
+  return (
+    useQuery(
+      api.members.present,
+      projectId && shared ? { projectId } : "skip",
+    ) ?? []
+  );
 };
