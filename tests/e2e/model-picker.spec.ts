@@ -2,7 +2,10 @@ import { expect, openDashboard, test } from "./helpers";
 
 test("model picker opens and filters by search", async ({ page }) => {
   await openDashboard(page);
-  const trigger = page.getByRole("combobox", { name: /^Chat model:/ });
+  // The "Getting started" card has a picker too, until it is dismissed.
+  const trigger = page
+    .getByRole("region", { name: "What are we building?" })
+    .getByRole("combobox", { name: /^Chat model:/ });
   const before = await trigger.getAttribute("aria-label");
   await trigger.click();
 
@@ -20,7 +23,8 @@ test("model picker opens and filters by search", async ({ page }) => {
     .first();
   await expect(async () => {
     if (!(await search.isVisible())) await trigger.click();
-    await provider.click({ timeout: 2_000 });
+    // With a single provider there is no rail to pick from.
+    if (await provider.isVisible()) await provider.click({ timeout: 2_000 });
     await expect(options.first()).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 45_000 });
   const total = await options.count();
