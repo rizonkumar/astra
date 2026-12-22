@@ -25,6 +25,11 @@ import {
   findReferences,
   goToDefinition,
 } from "@/features/intellisense/lib/navigation";
+import {
+  organizeImports,
+  showQuickFixes,
+  startRename,
+} from "@/features/intellisense/lib/refactor";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -133,6 +138,8 @@ const EditorItems = ({
   const convex = useConvex();
   const definitionShortcut = useShortcutText("editor.goToDefinition");
   const referencesShortcut = useShortcutText("editor.findReferences");
+  const renameShortcut = useShortcutText("editor.renameSymbol");
+  const fixShortcut = useShortcutText("editor.quickFix");
   const formatShortcut = useShortcutText("editor.format");
   const paletteShortcut = useShortcutText("workbench.commandPalette");
 
@@ -172,6 +179,22 @@ const EditorItems = ({
             {referencesShortcut && (
               <ContextMenuShortcut>{referencesShortcut}</ContextMenuShortcut>
             )}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => void startRename()}>
+            Rename symbol…
+            {renameShortcut && (
+              <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void showQuickFixes()}>
+            Quick fix…
+            {fixShortcut && (
+              <ContextMenuShortcut>{fixShortcut}</ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void organizeImports()}>
+            Tidy imports
           </ContextMenuItem>
         </>
       )}

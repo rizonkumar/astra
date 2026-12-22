@@ -24,6 +24,12 @@ import {
   findReferences,
   goToDefinition,
 } from "@/features/intellisense/lib/navigation";
+import {
+  addMissingImports,
+  organizeImports,
+  showQuickFixes,
+  startRename,
+} from "@/features/intellisense/lib/refactor";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import {
@@ -77,6 +83,8 @@ export interface WorkbenchAction extends MaybeAi {
   keyHandledElsewhere?: boolean;
   /** Leave the key to the code editor while it has focus (e.g. ⌘/ comments there). */
   outsideEditorOnly?: boolean;
+  /** Only while the code editor has focus (F2 renames a file in the explorer). */
+  insideEditorOnly?: boolean;
   /** Let other listeners see the key too (⌘L also focuses the agent composer). */
   propagate?: boolean;
   isEnabled?: (context: ActionContext) => boolean;
@@ -487,6 +495,42 @@ const EDITOR_ACTIONS = [
     keywords: ["usages", "uses", "callers", "typescript"],
     isEnabled: canNavigateCode,
     run: () => void findReferences(),
+  },
+  {
+    id: "editor.renameSymbol",
+    label: "Rename symbol…",
+    category: "Editor",
+    keybinding: { key: "F2" },
+    insideEditorOnly: true,
+    keywords: ["refactor", "variable", "function", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void startRename(),
+  },
+  {
+    id: "editor.quickFix",
+    label: "Quick fix…",
+    category: "Editor",
+    keybinding: { key: ".", mod: true, alt: true },
+    insideEditorOnly: true,
+    keywords: ["error", "import", "suggestion", "refactor", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void showQuickFixes(),
+  },
+  {
+    id: "editor.addMissingImports",
+    label: "Add missing imports",
+    category: "Editor",
+    keywords: ["typescript", "fix"],
+    isEnabled: canNavigateCode,
+    run: () => void addMissingImports(),
+  },
+  {
+    id: "editor.organizeImports",
+    label: "Tidy imports",
+    category: "Editor",
+    keywords: ["organize", "sort", "unused", "remove", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void organizeImports(),
   },
   {
     id: "editor.nextProblem",

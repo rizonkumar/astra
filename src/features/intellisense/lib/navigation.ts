@@ -10,7 +10,7 @@ import type { CodeLocation } from "./protocol";
 const isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
 
 /** The focused editor's file and position in the language service, if it covers it. */
-const target = (position?: number) => {
+export const target = (position?: number) => {
   const session = getIntelSession();
   const editor = getActiveEditor();
   if (!session || !editor) return null;
@@ -21,6 +21,7 @@ const target = (position?: number) => {
   const word = state.wordAt(at);
   return {
     session,
+    ...editor,
     path,
     position: at,
     symbol: word ? state.sliceDoc(word.from, word.to) : "",
@@ -48,7 +49,7 @@ const showReferences = (symbol: string, locations: CodeLocation[]) => {
   useWorkbenchStore.getState().openOverlay("references");
 };
 
-const lookupFailed = () => toast.error("Couldn't look that up");
+export const lookupFailed = () => toast.error("Couldn't look that up");
 
 /** Opens where the symbol at `position` (or the cursor) is defined. */
 export const goToDefinition = async (position?: number) => {

@@ -34,8 +34,9 @@ import { h } from "@/features/editor/extensions/dom";
 import { highlightStyle } from "@/features/editor/extensions/highlight-style";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { applyToView } from "../lib/apply-edits";
 import { goToDefinition } from "../lib/navigation";
-import type { TsCompletion } from "../lib/protocol";
+import type { CodeFix, TsCompletion } from "../lib/protocol";
 import type { IntelSession } from "../lib/session";
 import { getIntelSession, useIntelStore } from "../store/use-intel-store";
 
@@ -67,6 +68,36 @@ type Connect = ReturnType<typeof connect>;
 
 /* ─────────────────────────────── Errors ─────────────────────────────── */
 
+/** The most fixes listed under an error; ⌥⌘. lists them all. */
+const FIXES_IN_TOOLTIP = 3;
+
+/** An error's text with its fixes under it, looked up once it is shown. */
+const messageWithFixes = (
+  view: EditorView,
+  message: string,
+  find: () => Promise<CodeFix[]>,
+) => {
+  const { doc } = view.state;
+  const list = h("div", { className: "cm-fixes" });
+  void find()
+    .then((fixes) => {
+      for (const { title, edits } of fixes.slice(0, FIXES_IN_TOOLTIP)) {
+        const button = h(
+          "button",
+          { className: "cm-fix", type: "button" },
+          title,
+        );
+        button.addEventListener("click", () => {
+          applyToView(view, doc, edits);
+          view.focus();
+        });
+        list.append(button);
+      }
+    })
+    .catch(() => undefined);
+  return h("span", {}, message, list);
+};
+
 const refresh = StateEffect.define<null>();
 
 const errors = (connection: Connect) =>
@@ -84,6 +115,12 @@ const errors = (connection: Connect) =>
         severity: severity === "unused" ? "hint" : severity,
         message,
         source: `ts ${code}`,
+        ...(severity !== "unused" && {
+          renderMessage: (shown) =>
+            messageWithFixes(shown, message, () =>
+              at.session.call("fixes", at.path, from, to, code),
+            ),
+        }),
         ...(severity === "unused" && { markClass: "cm-unused-code" }),
       }));
     },

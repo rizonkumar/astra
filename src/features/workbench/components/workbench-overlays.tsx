@@ -1,6 +1,8 @@
 "use client";
 
+import { QuickFixDialog } from "@/features/intellisense/components/quick-fix-dialog";
 import { ReferencesDialog } from "@/features/intellisense/components/references-dialog";
+import { RenameDialog } from "@/features/intellisense/components/rename-dialog";
 
 import type { ActionContext } from "../actions";
 import { CommandPalette } from "./command-palette";
@@ -16,6 +18,8 @@ export const WorkbenchOverlays = ({ context }: { context: ActionContext }) => (
     <QuickOpen projectId={context.projectId} isDesktop={context.isDesktop} />
     <GoToLine projectId={context.projectId} />
     <ReferencesDialog />
+    <RenameDialog />
+    <QuickFixDialog />
     <ShortcutsSheet context={context} />
     <EditorPreferencesDialog />
   </>

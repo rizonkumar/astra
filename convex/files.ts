@@ -21,6 +21,7 @@ import { verifyAuth, verifyProjectAccess } from "./lib/guards";
 import { normalizePath, resolvePath } from "./lib/paths";
 import { claimFileUpload } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
+import { restoreLineEndings } from "../src/lib/line-endings";
 
 /**
  * Resolves to null for a deleted file so open tabs and breadcrumbs can react
@@ -378,5 +379,69 @@ export const updateFile = mutation({
     const now = Date.now();
     await ctx.db.patch(args.id, { content: args.content, updatedAt: now });
     await touchProject(ctx, file.projectId, now);
+  },
+});
+
+/** The most files one rename may touch, so it fits a single transaction. */
+const MAX_FILES_PER_EDIT = 200;
+
+/**
+ * Applies edits to several files at once (a renamed symbol): all of them or,
+ * if any file no longer has the text the edits were made for, none.
+ * Offsets are into the text with `\n` line breaks, as the editor has it.
+ */
+export const applyEdits = mutation({
+  args: {
+    projectId: v.id("projects"),
+    files: v.array(
+      v.object({
+        id: v.id("files"),
+        length: v.number(),
+        edits: v.array(
+          v.object({
+            from: v.number(),
+            to: v.number(),
+            old: v.string(),
+            text: v.string(),
+          }),
+        ),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    if (args.files.length > MAX_FILES_PER_EDIT) {
+      throw new ConvexError(
+        `This would change more than ${MAX_FILES_PER_EDIT} files`,
+      );
+    }
+    const now = Date.now();
+    for (const { id, length, edits } of args.files) {
+      const file = await ctx.db.get(id);
+      const text = file?.content?.replace(/\r\n?/g, "\n") ?? "";
+      const fits =
+        file?.projectId === args.projectId &&
+        !file.storageId &&
+        text.length === length &&
+        edits.every(({ from, to, old }) => text.slice(from, to) === old);
+      if (!fits) {
+        throw new ConvexError("The files changed in the meantime. Try again.");
+      }
+      let next = "";
+      let at = 0;
+      for (const edit of [...edits].sort((a, b) => a.from - b.from)) {
+        if (edit.from < at) throw new ConvexError("The edits overlap");
+        next += text.slice(at, edit.from) + edit.text;
+        at = edit.to;
+      }
+      const content = restoreLineEndings(
+        file.content ?? "",
+        next + text.slice(at),
+      );
+      if (content === file.content) continue;
+      await recordVersion(ctx, file, content, "user");
+      await ctx.db.patch(id, { content, updatedAt: now });
+    }
+    if (args.files.length > 0) await touchProject(ctx, args.projectId, now);
   },
 });
