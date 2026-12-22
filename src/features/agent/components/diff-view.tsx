@@ -99,7 +99,7 @@ const HunkActions = ({
         {edited && " · you edited these lines"}
       </span>
       {onComment && (
-        <span role="cell" className="shrink-0">
+        <span role="cell" className="flex shrink-0 items-center">
           <Button
             type="button"
             variant="ghost"
