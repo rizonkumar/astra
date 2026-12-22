@@ -321,7 +321,14 @@ export const OverviewPanel = ({
               />
             </div>
           ))}
-        {view === "terminal" && <TerminalView runtime={runtime} />}
+        {view === "terminal" && (
+          <TerminalView
+            // A thread's own pick, so another one starts at its own branch.
+            key={threadId}
+            runtime={runtime}
+            branchId={branch?._id ?? null}
+          />
+        )}
         {view === "preview" && (
           <PreviewView runtime={runtime} projectId={project._id} />
         )}

@@ -30,6 +30,7 @@ import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
@@ -38,12 +39,17 @@ import {
 } from "@/features/preview/components/console-view";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
+import {
+  OutputTabs,
+  useOutputChoice,
+} from "@/features/preview/components/output-tabs";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import {
   ShellTerminal,
   type ShellControls,
 } from "@/features/preview/components/shell-terminal";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
+import type { TerminalSource } from "@/features/preview/lib/output-log";
 import {
   getSharedRuntime,
   retainSharedRuntime,
@@ -188,7 +194,13 @@ const TerminalView = ({
   );
 };
 
-const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
+const OutputView = ({
+  projectId,
+  source,
+}: {
+  projectId: Id<"projects">;
+  source: TerminalSource;
+}) => {
   const runtime = getSharedRuntime(projectId);
   const { status } = useSyncExternalStore(
     runtime.subscribe,
@@ -197,7 +209,7 @@ const OutputView = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
   return (
     <div className="relative flex size-full flex-col">
-      <PreviewTerminal source={runtime} />
+      <PreviewTerminal source={source} />
       {status === "idle" && (
         <EmptyState
           icon={SquareTerminalIcon}
@@ -429,7 +441,18 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     [],
   );
 
-  const runtimeClear = () => getSharedRuntime(projectId).clearOutput();
+  const runtime = getSharedRuntime(projectId);
+  const runtimeState = useSyncExternalStore(
+    runtime.subscribe,
+    runtime.getSnapshot,
+    runtime.getSnapshot,
+  );
+  const output = useOutputChoice(
+    runtime,
+    runtimeState,
+    useEditorBranch(projectId),
+  );
+  const outputSource = output.source ?? runtime.output;
 
   return (
     <section
@@ -479,12 +502,20 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
           {panelTab === "output" && (
             <>
-              <AgentCommandIndicator projectId={projectId} />
+              {runtimeState.branchOutputs.length > 0 ? (
+                <OutputTabs
+                  state={runtimeState}
+                  selected={output.selected}
+                  onSelect={output.select}
+                />
+              ) : (
+                <AgentCommandIndicator projectId={projectId} />
+              )}
               <FixIssueButton projectId={projectId} />
               <IconButton
                 label="Clear output"
                 className="size-6"
-                onClick={runtimeClear}
+                onClick={outputSource.clearOutput}
               >
                 <EraserIcon className="size-3.5 stroke-[1.5]" />
               </IconButton>
@@ -616,7 +647,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           />
         </Lazy>
         <Lazy tab="output" active={panelTab === "output"}>
-          <OutputView projectId={projectId} />
+          <OutputView projectId={projectId} source={outputSource} />
         </Lazy>
         <Lazy tab="console" active={panelTab === "console"}>
           <ConsoleView />

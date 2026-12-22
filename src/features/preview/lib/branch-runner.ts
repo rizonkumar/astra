@@ -32,6 +32,8 @@ export interface BranchRef {
 export interface ExecOptions {
   /** The command as the terminal and status line show it. */
   label: string;
+  /** The branch it runs for, whose own output it prints to; absent: main. */
+  branch?: BranchRef;
   env?: Record<string, string>;
   timeoutMs: number;
   onOutput?: (output: string) => void;
@@ -158,7 +160,8 @@ export class BranchRunner {
     const { workdir } = this.host.container;
     const exec = (script: string, prefix = "") =>
       this.host.exec(`cd ${workspace.dir} || exit 1\n${script}`, {
-        label: `${script} (${branch.name})`,
+        label: script,
+        branch,
         env: {
           NODE_OPTIONS: `--require ${workdir}/${PORT_HOOK_PATH}`,
           FLINT_BRANCH_PORTS: `${workdir}/${PORTS_DIR}`,

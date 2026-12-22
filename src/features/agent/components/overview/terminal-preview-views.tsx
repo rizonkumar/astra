@@ -12,6 +12,10 @@ import {
   ConsoleActions,
   ConsoleView,
 } from "@/features/preview/components/console-view";
+import {
+  OutputTabs,
+  useOutputChoice,
+} from "@/features/preview/components/output-tabs";
 import { PreviewFrame } from "@/features/preview/components/preview-frame";
 import {
   DeviceMenu,
@@ -56,11 +60,19 @@ export const useRuntimeState = (runtime: PreviewRuntime | null) => {
 
 export const TerminalView = ({
   runtime,
+  branchId,
 }: {
   runtime: PreviewRuntime | null;
+  /** The thread's branch, shown first when it has output. */
+  branchId: Id<"branches"> | null;
 }) => {
   const state = useRuntimeState(runtime);
-  if (!runtime) {
+  const { selected, select, source } = useOutputChoice(
+    runtime,
+    state,
+    branchId,
+  );
+  if (!runtime || !source) {
     return (
       <EmptyState icon={TerminalIcon} title="No commands yet">
         Commands the agent runs in your browser stream here live.
@@ -83,13 +95,19 @@ export const TerminalView = ({
           variant="ghost"
           size="xs"
           className="text-muted-foreground"
-          onClick={runtime.clearOutput}
+          onClick={source.clearOutput}
         >
           Clear
         </Button>
       </div>
-      <div className="min-h-0 flex-1">
-        <PreviewTerminal source={runtime} />
+      <OutputTabs
+        state={state}
+        selected={selected}
+        onSelect={select}
+        className="shrink-0 border-b px-2 py-1.5"
+      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <PreviewTerminal source={source} />
       </div>
     </div>
   );

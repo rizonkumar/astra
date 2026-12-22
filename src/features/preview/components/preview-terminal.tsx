@@ -6,7 +6,7 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 
 import "@xterm/xterm/css/xterm.css";
 
-import type { TerminalSource } from "../lib/preview-runtime";
+import type { TerminalSource } from "../lib/output-log";
 
 /**
  * Resolves a CSS color token (any syntax, e.g. oklch) to `rgba()` by painting
@@ -139,7 +139,7 @@ export const fitToElement = (element: HTMLElement, fitAddon: FitAddon) => {
   };
 };
 
-/** Read-only output of the project's runtime: install, dev server and agent commands. */
+/** Read-only output of main or a branch: install, dev server and agent commands. */
 export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);

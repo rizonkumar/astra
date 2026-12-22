@@ -25,6 +25,7 @@ import {
   snapshotFiles,
   type MountedEntry,
 } from "./file-tree";
+import { OutputLog } from "./output-log";
 import { previewScript } from "./preview-script";
 import { toPlainText } from "./terminal-text";
 import { getWebContainer, teardownWebContainer } from "./webcontainer";
@@ -32,8 +33,8 @@ import { getWebContainer, teardownWebContainer } from "./webcontainer";
 export const DEFAULT_INSTALL_COMMAND = "npm install";
 export const DEFAULT_DEV_COMMAND = "npm run dev";
 
-/** Keep the replay buffer bounded; long dev sessions can print a lot. */
-const MAX_OUTPUT_LENGTH = 200_000;
+/** Branches whose output is kept; the one that ran longest ago goes first. */
+const MAX_BRANCH_OUTPUTS = 8;
 /** Raw output kept per agent command, before escape codes are stripped. */
 const MAX_COMMAND_RAW_LENGTH = MAX_COMMAND_OUTPUT_CHARS * 4;
 /** Terminal output attached to a failure for "Fix with agent". */
@@ -68,7 +69,19 @@ export interface PreviewState {
   canRunCommands: boolean;
   /** The agent command running right now, if any; the latest of several. */
   agentCommand: string | null;
+  /** Thread branches that printed something, oldest first. */
+  branchOutputs: BranchOutput[];
   issue: PreviewIssue | null;
+}
+
+/** A thread branch with output of its own, next to main's. */
+export interface BranchOutput {
+  id: string;
+  /** "flint/…". */
+  name: string;
+  log: OutputLog;
+  /** The command it runs right now, if any. */
+  command: string | null;
 }
 
 export interface CommandResult {
@@ -82,16 +95,6 @@ export interface PreviewSettings {
   devCommand?: string;
 }
 
-export interface TerminalSink {
-  write: (data: string) => void;
-  clear: () => void;
-}
-
-export interface TerminalSource {
-  attachTerminal: (sink: TerminalSink) => () => void;
-  clearOutput: () => void;
-}
-
 const NOT_RUNNING: CommandResult = {
   exitCode: EXIT_NOT_RUNNABLE,
   output: "The browser container is not running.",
@@ -103,6 +106,7 @@ const INITIAL_STATE: PreviewState = {
   error: null,
   canRunCommands: false,
   agentCommand: null,
+  branchOutputs: [],
   issue: null,
 };
 
@@ -114,11 +118,11 @@ const errorMessage = (error: unknown) =>
  * process output to attached terminals and keeps the container's files in
  * sync with Convex. Exposes a `useSyncExternalStore`-compatible store.
  */
-export class PreviewRuntime implements TerminalSource {
+export class PreviewRuntime {
   private state = INITIAL_STATE;
   private readonly listeners = new Set<() => void>();
-  private readonly sinks = new Set<TerminalSink>();
-  private output = "";
+  /** What main's install, dev server and commands print. */
+  readonly output = new OutputLog();
   /** Incremented on every reset; async work from older runs is discarded. */
   private run = 0;
   private container: WebContainer | null = null;
@@ -151,19 +155,6 @@ export class PreviewRuntime implements TerminalSource {
 
   configure = (settings: PreviewSettings) => {
     this.settings = settings;
-  };
-
-  attachTerminal = (sink: TerminalSink) => {
-    if (this.output) sink.write(this.output);
-    this.sinks.add(sink);
-    return () => {
-      this.sinks.delete(sink);
-    };
-  };
-
-  clearOutput = () => {
-    this.output = "";
-    this.sinks.forEach((sink) => sink.clear());
   };
 
   /**
@@ -221,7 +212,7 @@ export class PreviewRuntime implements TerminalSource {
     if (settings) this.configure(settings);
     this.reset();
     this.wantsDevServer = true;
-    this.clearOutput();
+    this.output.clearOutput();
     void this.boot(this.run);
   };
 
@@ -321,14 +312,40 @@ export class PreviewRuntime implements TerminalSource {
       previewUrl: null,
       issue: {
         title: this.lastCommand ? `$ ${this.lastCommand}` : "Preview error",
-        output: toPlainText(this.output).slice(-MAX_ISSUE_OUTPUT),
+        output: toPlainText(this.output.text).slice(-MAX_ISSUE_OUTPUT),
       },
     });
   }
 
   private writeOutput(data: string) {
-    this.output = (this.output + data).slice(-MAX_OUTPUT_LENGTH);
-    this.sinks.forEach((sink) => sink.write(data));
+    this.output.write(data);
+  }
+
+  /** The branch's output log, made on its first command. */
+  private branchLog({ id, name }: BranchRef) {
+    const { branchOutputs } = this.state;
+    const known = branchOutputs.find((output) => output.id === id);
+    if (known) return known.log;
+    const log = new OutputLog();
+    const idle = branchOutputs.findIndex((output) => !output.command);
+    this.setState({
+      branchOutputs: [
+        ...(branchOutputs.length >= MAX_BRANCH_OUTPUTS && idle !== -1
+          ? branchOutputs.toSpliced(idle, 1)
+          : branchOutputs),
+        { id, name, log, command: null },
+      ],
+    });
+    return log;
+  }
+
+  private setBranchCommand(run: number, id: string, command: string | null) {
+    if (run !== this.run) return;
+    this.setState({
+      branchOutputs: this.state.branchOutputs.map((output) =>
+        output.id === id ? { ...output, command } : output,
+      ),
+    });
   }
 
   private async boot(run: number) {
@@ -535,29 +552,29 @@ export class PreviewRuntime implements TerminalSource {
   }
 
   /**
-   * Runs `script` in a shell until it exits or times out. The terminal shows
-   * it live when nothing else runs; next to another command its output
-   * follows in one piece at the end, so the two don't mix.
+   * Runs `script` in a shell until it exits or times out, live in main's
+   * output or its branch's.
    */
   private async exec(
     run: number,
     container: WebContainer,
     script: string,
-    { label, env, timeoutMs, onOutput }: ExecOptions,
+    { label, branch, env, timeoutMs, onOutput }: ExecOptions,
   ): Promise<CommandResult> {
     let raw = "";
     let timedOut = false;
     const plain = () => tailOutput(toPlainText(raw));
-    const live = this.activeCommands.length === 0;
+    const log = branch ? this.branchLog(branch) : this.output;
     const echo = (data: string) => {
-      if (run === this.run) this.writeOutput(data);
+      if (run === this.run) log.write(data);
     };
-    const heading = `\n\u001b[2m[agent]\u001b[22m $ ${label}\n`;
+    const active = branch ? `${label} (${branch.name})` : label;
 
-    this.setActive(run, [...this.activeCommands, label]);
+    this.setActive(run, [...this.activeCommands, active]);
+    if (branch) this.setBranchCommand(run, branch.id, label);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (live) echo(heading);
+      echo(`\n\u001b[2m[agent]\u001b[22m $ ${label}\n`);
       const process = await container.spawn("jsh", ["-c", script], { env });
       if (run !== this.run) {
         this.killQuietly(process);
@@ -577,7 +594,7 @@ export class PreviewRuntime implements TerminalSource {
           new WritableStream({
             write: (chunk) => {
               if (run !== this.run) return;
-              if (live) this.writeOutput(chunk);
+              log.write(chunk);
               raw = (raw + chunk).slice(-MAX_COMMAND_RAW_LENGTH);
               onOutput?.(plain());
             },
@@ -586,7 +603,6 @@ export class PreviewRuntime implements TerminalSource {
         .catch(() => undefined);
 
       const exitCode = await process.exit;
-      if (!live) echo(heading + raw);
 
       if (timedOut) {
         const notice = `Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes.`;
@@ -596,8 +612,9 @@ export class PreviewRuntime implements TerminalSource {
       return { exitCode, output: plain() };
     } finally {
       clearTimeout(timer);
-      const index = this.activeCommands.indexOf(label);
+      const index = this.activeCommands.indexOf(active);
       this.setActive(run, this.activeCommands.toSpliced(index, 1));
+      if (branch) this.setBranchCommand(run, branch.id, null);
     }
   }
 
