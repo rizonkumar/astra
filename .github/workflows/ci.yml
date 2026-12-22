@@ -26,13 +26,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ github.run_id }}
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 2s --health-retries 15
     env:
       # The database tests run against a real one; without this they skip.
-      FLINT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      FLINT_TEST_DATABASE_URL: postgres://postgres:${{ github.run_id }}@localhost:5432/postgres
       # Telemetry off; Sentry skips source map upload without an auth token.
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -84,12 +84,12 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ github.run_id }}
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 2s --health-retries 15
     env:
-      FLINT_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      FLINT_TEST_DATABASE_URL: postgres://postgres:${{ github.run_id }}@localhost:5432/postgres
       FLINT_DATABASE_HOSTS: localhost
       NEXT_TELEMETRY_DISABLED: "1"
       CONVEX_AGENT_MODE: anonymous
