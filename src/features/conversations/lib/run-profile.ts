@@ -89,6 +89,9 @@ export const pickSmallModelTools = (toolNames: string[], text: string) => {
   if (wantsRules(text)) extra.add("updateRules");
   if (wantsPlan(text)) extra.add("updatePlan");
   if (wantsWeb(text)) extra.add("searchWeb").add("scrapeUrls");
+  if (/\b(?:dependenc(?:y|ies)|packages?|npm)\b/i.test(text)) {
+    extra.add("npmVersions");
+  }
   if (/\b(?:delete|remove)\b/i.test(text)) extra.add("deleteFiles");
   if (/\b(?:rename|move)\b/i.test(text)) extra.add("renameFile");
   if (/\bfolder\b/i.test(text)) extra.add("createFolder");

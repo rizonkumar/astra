@@ -264,6 +264,12 @@ export const deployStatus = v.union(
   v.literal("canceled"),
 );
 
+export const scheduleEvery = v.union(
+  v.literal("day"),
+  v.literal("weekdays"),
+  v.literal("week"),
+);
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
@@ -375,6 +381,8 @@ export default defineSchema({
     comparisonId: v.optional(v.string()),
     /** The model such a thread keeps using, whatever the composer's is. */
     modelRef: v.optional(v.string()),
+    /** The schedule that started it (see `schedules`). */
+    scheduleId: v.optional(v.id("schedules")),
     /** The GitHub issue the thread was started from; its pull request closes it. */
     issue: v.optional(v.object({ number: v.number(), url: v.string() })),
     /**
@@ -397,6 +405,31 @@ export default defineSchema({
     .index("by_comparison", ["comparisonId"])
     .index("by_deleted_by", ["deletedBy", "deletedAt"])
     .index("by_deleted", ["deletedAt"]),
+
+  /** Tasks the agent does by itself at set times (see `schedules.ts`). */
+  schedules: defineTable({
+    projectId: v.id("projects"),
+    name: v.string(),
+    prompt: v.string(),
+    /** The model to use; unset for whatever the chat model is then. */
+    modelRef: v.optional(v.string()),
+    every: scheduleEvery,
+    weekday: v.number(),
+    minute: v.number(),
+    timeZone: v.string(),
+    /** Open a pull request with the changes when a run is done. */
+    openPr: v.boolean(),
+    /** Unset while the schedule is paused. */
+    nextRunAt: v.optional(v.number()),
+    lastRunAt: v.optional(v.number()),
+    lastThreadId: v.optional(v.id("conversations")),
+    /** The background job of the last run, so a retry doesn't start it twice. */
+    lastRunKey: v.optional(v.string()),
+    /** Why the last run didn't start, or didn't open its pull request. */
+    lastError: v.optional(v.string()),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_next_run", ["nextRunAt"]),
 
   messages: defineTable({
     conversationId: v.id("conversations"),

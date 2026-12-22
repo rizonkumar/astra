@@ -2,6 +2,7 @@
 
 import { useQuery } from "convex/react";
 import {
+  CalendarClockIcon,
   EllipsisIcon,
   KeyRoundIcon,
   PanelLeftOpenIcon,
@@ -29,7 +30,9 @@ import {
 import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
+import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -105,6 +108,10 @@ const ThreadMenu = ({
           <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
             <KeyRoundIcon />
             Environment variables…
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openSchedulesDialog(projectId)}>
+            <CalendarClockIcon />
+            Scheduled tasks…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -304,6 +311,7 @@ export const AgentHeader = ({
         <>
           <DeployDialog />
           <EnvDialog />
+          <SchedulesDialog />
         </>
       )}
     </header>

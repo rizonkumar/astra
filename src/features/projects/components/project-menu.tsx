@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CalendarClockIcon,
   ChevronDownIcon,
   DownloadIcon,
   FolderSyncIcon,
@@ -31,6 +32,8 @@ import { useFolderSyncStore } from "@/features/folder-sync/lib/engine";
 import { UNSUPPORTED_REASON } from "@/features/folder-sync/lib/support";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -117,6 +120,7 @@ const SyncItems = ({ projectId }: { projectId: Id<"projects"> }) => {
 /** ⌄ beside the project name: deploy, environment variables, folder sync and download. */
 export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
   const zip = useDownloadZip(projectId);
+  const aiFeatures = useAiFeatures();
   return (
     <DropdownMenu>
       <Tooltip>
@@ -143,6 +147,12 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
           <KeyRoundIcon />
           Environment variables…
         </DropdownMenuItem>
+        {aiFeatures && (
+          <DropdownMenuItem onSelect={() => openSchedulesDialog(projectId)}>
+            <CalendarClockIcon />
+            Scheduled tasks…
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="label-micro py-1">
           Local folder

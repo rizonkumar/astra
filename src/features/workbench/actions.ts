@@ -39,6 +39,7 @@ import {
 } from "@/features/settings/store/use-appearance";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import {
   findFolderSyncEngine,
   useFolderSyncStore,
@@ -185,6 +186,14 @@ const GENERAL_ACTIONS = [
     category: "General",
     keywords: ["env", ".env", "secrets", "api keys", "config"],
     run: ({ projectId }) => openEnvDialog(projectId),
+  },
+  {
+    id: "workbench.schedules",
+    label: "Scheduled tasks…",
+    category: "General",
+    ai: true,
+    keywords: ["cron", "automation", "weekly", "dependencies", "routine"],
+    run: ({ projectId }) => openSchedulesDialog(projectId),
   },
   {
     id: "workbench.turnOffAi",

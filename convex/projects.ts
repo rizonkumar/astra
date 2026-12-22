@@ -207,6 +207,13 @@ export const removeContents = internalMutation({
       async () =>
         deleteAll(
           await ctx.db
+            .query("schedules")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId))
+            .take(CONTENT_BATCH),
+        ),
+      async () =>
+        deleteAll(
+          await ctx.db
             .query("commandRunners")
             .withIndex("by_project", (q) => q.eq("projectId", projectId))
             .take(CONTENT_BATCH),

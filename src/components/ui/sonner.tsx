@@ -37,6 +37,8 @@ const Toaster = (props: ToasterProps) => {
       }}
       style={
         {
+          // An open dialog turns the rest of the page off for the pointer.
+          pointerEvents: "auto",
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
