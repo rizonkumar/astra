@@ -40,7 +40,7 @@ import {
 import { recordVersion } from "./lib/versions";
 
 /** Files listed for one run; runs rarely touch more. */
-const MAX_FILES_PER_RUN = 200;
+const MAX_FILES_PER_RUN = 500;
 
 const getMessage = async (
   ctx: QueryCtx,
@@ -73,6 +73,15 @@ const getCheckpoint = async (
   await verifyProjectAccess(ctx, checkpoint.projectId, need);
   return checkpoint;
 };
+
+/** All of the run's changes still to review: undone or kept together, or not at all. */
+const pendingOf = (ctx: QueryCtx, messageId: Id<"messages">) =>
+  ctx.db
+    .query("checkpoints")
+    .withIndex("by_message_status", (q) =>
+      q.eq("messageId", messageId).eq("status", "pending"),
+    )
+    .collect();
 
 const fileCheckpoints = (ctx: QueryCtx, messageId: Id<"messages">) =>
   ctx.db
@@ -556,11 +565,7 @@ export const revertRun = mutation({
     const message = await getMessage(ctx, args.messageId, "edit");
     assertNotRunning(message);
 
-    const pending = await ctx.db
-      .query("checkpoints")
-      .withIndex("by_message", (q) => q.eq("messageId", message._id))
-      .take(MAX_FILES_PER_RUN)
-      .then((all) => all.filter((c) => c.status === "pending"));
+    const pending = await pendingOf(ctx, message._id);
     if (pending.length === 0) return { message: null };
 
     // Folder entries are restored or removed with the files, as before.
@@ -588,19 +593,16 @@ export const acceptRun = mutation({
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
     const message = await getMessage(ctx, args.messageId, "edit");
-    const checkpoints = await ctx.db
-      .query("checkpoints")
-      .withIndex("by_message", (q) => q.eq("messageId", message._id))
-      .take(MAX_FILES_PER_RUN);
+    const checkpoints = await pendingOf(ctx, message._id);
     await keepPending(
       ctx,
-      checkpoints.filter((c) => c.status === "pending" && !c.isFolder),
+      checkpoints.filter((c) => !c.isFolder),
     );
     // Folder entries have nothing to review; close them with the run.
     const now = Date.now();
     await Promise.all(
       checkpoints
-        .filter((c) => c.status === "pending" && c.isFolder)
+        .filter((c) => c.isFolder)
         .map((c) =>
           ctx.db.patch(c._id, { status: "accepted", updatedAt: now }),
         ),

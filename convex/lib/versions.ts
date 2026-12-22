@@ -96,7 +96,7 @@ export const recordVersion = async (
       await insertVersion(ctx, file, previous, "user", file.updatedAt);
     }
   } else if (latest.content !== previous && canKeepPrevious) {
-    // Changed by a pull, a replace or an undo since: kept apart, so those
+    // Changed by a pull or an undo since: kept apart, so those
     // lines aren't put down to whoever writes now.
     const at = Math.max(file.updatedAt, latest.createdAt);
     await insertVersion(ctx, file, previous, "other", at);

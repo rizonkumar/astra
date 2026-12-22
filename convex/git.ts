@@ -18,7 +18,7 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
-import { deleteTree, touchProject } from "./lib/files";
+import { deleteTree, hasChildren, touchProject } from "./lib/files";
 import {
   baselinePage,
   deleteBaselineBatch,
@@ -612,6 +612,17 @@ export const clearBaseline = mutation({
   },
 });
 
+/** Removes a folder that has nothing left in it, and its parents likewise. */
+const removeEmptyFolders = async (
+  ctx: MutationCtx,
+  folderId: Id<"files"> | undefined,
+) => {
+  const folder = folderId && (await ctx.db.get(folderId));
+  if (!folder || (await hasChildren(ctx, folder))) return;
+  await ctx.db.delete(folder._id);
+  await removeEmptyFolders(ctx, folder.parentId);
+};
+
 const remoteEntry = v.union(
   v.object({
     path: v.string(),
@@ -681,7 +692,11 @@ export const applyRemote = mutation({
       }
 
       if (deleted) {
-        if (local) await deleteTree(ctx, local);
+        if (local) {
+          await deleteTree(ctx, local);
+          // Git has no empty folders, and one could be in a file's way.
+          await removeEmptyFolders(ctx, local.parentId);
+        }
         await removeBaseline(ctx, args.projectId, path);
       } else {
         const written = await writeFile(

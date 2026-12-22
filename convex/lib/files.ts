@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deleteStoredBlob } from "./uploads";
@@ -84,22 +85,40 @@ export const touchProject = (
   now = Date.now(),
 ) => ctx.db.patch(projectId, { updatedAt: now });
 
-/** Deletes a file or folder subtree, including any stored binaries. */
+/**
+ * Deletes a file or folder subtree, including any stored binaries. The saved
+ * versions go in the background: together they can be too much to read at once.
+ */
 export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
+  const fileIds: Id<"files">[] = [];
+  await deleteRows(ctx, file, fileIds);
+  if (fileIds.length > 0) {
+    await ctx.scheduler.runAfter(0, internal.history.purgeVersions, {
+      fileIds,
+    });
+  }
+};
+
+/** Deletes the subtree's rows; collects the files that have saved versions. */
+const deleteRows = async (
+  ctx: MutationCtx,
+  file: Doc<"files">,
+  versioned: Id<"files">[],
+) => {
   if (file.type === "folder") {
     const children = await getChildren(ctx, file.projectId, file._id);
     for (const child of children) {
-      await deleteTree(ctx, child);
+      await deleteRows(ctx, child, versioned);
     }
   }
   if (file.storageId) {
     await deleteStoredBlob(ctx, file.storageId);
   }
-  const versions = await ctx.db
+  const version = await ctx.db
     .query("fileVersions")
     .withIndex("by_file_created", (q) => q.eq("fileId", file._id))
-    .collect();
-  await Promise.all(versions.map((version) => ctx.db.delete(version._id)));
+    .first();
+  if (version) versioned.push(file._id);
   await ctx.db.delete(file._id);
 };
 

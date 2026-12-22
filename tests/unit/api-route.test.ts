@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
@@ -51,6 +52,17 @@ describe("handleRoute", () => {
       );
     });
     expect((await route(post())).status).toBe(400);
+  });
+
+  it("passes on what a Convex function tells the user", async () => {
+    const route = handleRoute<[Request]>("busy", async () => {
+      throw new ConvexError("This reply is already running");
+    });
+    const response = await route(post());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "This reply is already running",
+    });
   });
 
   it("keeps authenticated responses out of shared caches unless the route chose", async () => {

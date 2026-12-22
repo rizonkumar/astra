@@ -11,7 +11,12 @@
 import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { requireActiveRun } from "./lib/checkpoints";
 import {
   MAX_CHECKS_PER_RUN,
@@ -131,6 +136,17 @@ export const getForServer = query({
   },
 });
 
+/**
+ * The end of a command is a sign of life of its run. Without it, a run quiet
+ * for as long as the command took would count as dead the moment it ended.
+ */
+const countAsActivity = async (ctx: MutationCtx, command: Doc<"commands">) => {
+  const message = await ctx.db.get(command.messageId);
+  if (message?.status === "processing" && message.runId === command.runId) {
+    await ctx.db.patch(message._id, { lastActivityAt: Date.now() });
+  }
+};
+
 /** Gives up on a command the agent stopped waiting for; returns its final row. */
 export const expire = mutation({
   args: { internalKey, commandId: v.id("commands") },
@@ -143,6 +159,7 @@ export const expire = mutation({
     }
     const patch = { status: "timed_out" as const, updatedAt: Date.now() };
     await ctx.db.patch(args.commandId, patch);
+    await countAsActivity(ctx, command);
     return { ...command, ...patch };
   },
 });
@@ -196,6 +213,7 @@ export const complete = mutation({
       imageId,
       updatedAt: Date.now(),
     });
+    await countAsActivity(ctx, command);
     return { result: "settled" as const, status, output, imageId };
   },
 });

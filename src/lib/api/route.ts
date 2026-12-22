@@ -3,6 +3,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import * as Sentry from "@sentry/nextjs";
+import { ConvexError } from "convex/values";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 
@@ -152,6 +153,10 @@ export const handleRoute =
     } catch (error) {
       if (error instanceof HttpError) {
         return jsonError(error.status, error.message, error.headers);
+      }
+      // What a Convex function tells the user, e.g. "This reply is already running".
+      if (error instanceof ConvexError && typeof error.data === "string") {
+        return jsonError(400, error.data);
       }
       if (isConvexArgumentError(error)) {
         return jsonError(400, "Invalid request");

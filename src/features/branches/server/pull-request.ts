@@ -10,6 +10,7 @@ import {
 import {
   createBlob,
   getBranchHead,
+  getCommitHead,
   readTree,
   type BlobMode,
   type RepoTarget,
@@ -143,39 +144,53 @@ export const pullRequestBody = (
 };
 
 /**
- * Pushes the branch's files as a real git branch (one commit on top of the
- * linked branch's head on GitHub) and opens a pull request for it, or
- * reuses the open one. Only the branch's own changes go in; unpushed edits
- * on main stay out.
+ * Pushes the branch's files as a real git branch and opens a pull request for
+ * it, or reuses the open one. The commit sits on the last commit this project
+ * synced, which is what the files were made from: commits pushed to GitHub
+ * since are then merged there instead of being undone. Only the branch's own
+ * changes go in; unpushed edits on main stay out.
  */
 export const openPullRequest = async (
   userId: string,
   branchId: Id<"branches">,
 ) => {
-  const { branch, git, files, title, issue } = await requirePushable(
-    userId,
-    branchId,
-  );
+  const { branch, git, files, title, issue, pushedSha, conflicts } =
+    await requirePushable(userId, branchId);
   if (branch.status !== "open") {
     throw new HttpError(400, `This branch was already ${branch.status}.`);
   }
   if (files.length === 0) {
     throw new HttpError(400, "This branch has no changes to push yet.");
   }
+  if (conflicts.length > 0) {
+    throw new HttpError(
+      409,
+      `${conflicts.length === 1 ? `${conflicts[0]} was` : `${conflicts.length} files were`} also changed on main. Resolve the conflicts first.`,
+    );
+  }
   const octokit = await requireUserOctokit(userId);
   const target = { owner: git.owner, repo: git.repo };
+  // Older branches only have it with their pull request.
+  const expected = pushedSha ?? branch.pr?.headSha;
 
   return await withGithub(async () => {
-    const head = await getBranchHead(octokit, target, git.branch);
-    if (!head) {
+    const latest = await getBranchHead(octokit, target, git.branch);
+    if (!latest) {
       throw new HttpError(
         400,
         `"${git.branch}" has no commits on GitHub yet. Push main first.`,
       );
     }
+    if (!git.headSha) {
+      throw new HttpError(
+        400,
+        "This project hasn't synced with GitHub yet. Pull in Source control first.",
+      );
+    }
+    const head = await getCommitHead(octokit, target, git.headSha);
     // Fail fast, before uploading anything, if the remote branch moved.
     const currentRef = await readRef(octokit, target, branch.name);
-    assertRefWritable(branch.name, currentRef, branch.pr?.headSha);
+    assertRefWritable(branch.name, currentRef, expected);
     const { blobs } = await readTree(octokit, target, head.treeSha);
     // Keep each existing file's mode (an executable stays executable).
     const modes = new Map(blobs.map((blob) => [blob.path, blob.mode]));
@@ -219,8 +234,15 @@ export const openPullRequest = async (
     });
     // Re-read right before writing: the branch may have moved meanwhile.
     const latestRef = await readRef(octokit, target, branch.name);
-    assertRefWritable(branch.name, latestRef, branch.pr?.headSha);
+    assertRefWritable(branch.name, latestRef, expected);
     await writeRef(octokit, target, branch.name, commit.sha, latestRef);
+    // Saved before the pull request: if that fails, the next try must know
+    // that these commits are ours.
+    await convex.mutation(api.branches.setPushedSha, {
+      internalKey: getInternalKey(),
+      branchId,
+      sha: commit.sha,
+    });
 
     const { data: open } = await octokit.rest.pulls.list({
       ...target,

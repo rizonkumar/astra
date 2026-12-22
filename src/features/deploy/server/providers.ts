@@ -12,13 +12,14 @@ import type {
   DeployStatus,
   DeployTargetId,
 } from "../lib/targets";
-import type { Fetch } from "./http";
+import { DeployApiError, type Fetch } from "./http";
 import {
   createNetlifySite,
   deployNetlifyZip,
   getNetlifyDeploy,
   netlifyStatus,
   netlifyUrl,
+  type NetlifyDeploy,
 } from "./netlify";
 import {
   createVercelDeployment,
@@ -93,16 +94,38 @@ export const startDeploy = async (
 
   let site = siteId ?? null;
   let inspectUrl: string | undefined;
-  if (!site) {
+  const createSite = async () => {
     await onLog?.(`Creating the Netlify site ${name}…`);
     const created = await createNetlifySite(fetchFn, token, name);
-    site = created.id;
     inspectUrl = created.admin_url;
-    await onSite?.(site);
-  }
-  await onLog?.(`Uploading ${files.length} files as a zip…`);
+    await onSite?.(created.id);
+    return created.id;
+  };
+  const upload = async (to: string) => {
+    await onLog?.(`Uploading ${files.length} files as a zip…`);
+    return await deployNetlifyZip(fetchFn, token, to, zip);
+  };
   const zip = createZip(files.map(({ path, data }) => ({ path, data })));
-  const deploy = await deployNetlifyZip(fetchFn, token, site, zip);
+  let deploy: NetlifyDeploy;
+  if (site) {
+    try {
+      deploy = await upload(site);
+    } catch (error) {
+      // Deleted on Netlify, or it belongs to the account of an older token.
+      if (
+        !(error instanceof DeployApiError) ||
+        ![401, 403, 404].includes(error.status)
+      ) {
+        throw error;
+      }
+      await onLog?.("The earlier Netlify site can't be reached.");
+      site = await createSite();
+      deploy = await upload(site);
+    }
+  } else {
+    site = await createSite();
+    deploy = await upload(site);
+  }
   return {
     providerDeployId: deploy.id,
     url: netlifyUrl(deploy),

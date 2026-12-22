@@ -24,6 +24,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import {
+  assertWholeLayer,
   changeKindOf,
   conflictOf,
   deleteEntriesBatch,
@@ -138,8 +139,6 @@ const summary = (branch: Doc<"branches">) => ({
   mergedAt: branch.mergedAt ?? null,
   pr: branch.pr ?? null,
 });
-
-export type BranchSummary = ReturnType<typeof summary>;
 
 /** A thread's branch, or null for main-line threads. */
 export const forConversation = query({
@@ -664,11 +663,19 @@ export const getForPush = query({
     const project = await getLiveProject(ctx, branch.projectId);
     if (!project) return null;
     const rows = await listEntries(ctx, branch._id);
+    assertWholeLayer(rows);
     const conversation = branch.conversationId
       ? await ctx.db.get(branch.conversationId)
       : null;
+    const conflicts: string[] = [];
+    for (const row of rows) {
+      if (await conflictOf(ctx, row)) conflicts.push(row.path);
+    }
     return {
       branch: summary(branch),
+      pushedSha: branch.pushedSha ?? null,
+      /** Files main changed too: pushing them would undo main's side. */
+      conflicts,
       title: conversation?.title ?? branch.name,
       issue: conversation?.issue ?? null,
       ownerId: project.ownerId,
@@ -681,6 +688,20 @@ export const getForPush = query({
           content: row.kind === "file" ? (row.content ?? "") : undefined,
         })),
     };
+  },
+});
+
+/** Records what was pushed for a branch, before its pull request exists. */
+export const setPushedSha = mutation({
+  args: {
+    internalKey: v.string(),
+    branchId: v.id("branches"),
+    sha: v.string(),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const branch = await ctx.db.get(args.branchId);
+    if (branch) await ctx.db.patch(branch._id, { pushedSha: args.sha });
   },
 });
 

@@ -12,6 +12,9 @@ import { handleRoute, requireUserId } from "@/lib/api/route";
 
 const limit = createRateLimiter(RATE_LIMITS.read);
 
+const PAGE_SIZE = 100;
+const MAX_SEARCH_PAGES = 10;
+
 const querySchema = z.object({ q: z.string().trim().max(100).optional() });
 
 /** The signed-in user's repositories, most recently pushed first, filtered by `q`. */
@@ -21,12 +24,20 @@ export const GET = handleRoute("git/repos", async (request: Request) => {
   const { q } = parseSearchParams(request, querySchema);
   const octokit = await requireUserOctokit(userId);
 
-  const repos = await withGithub(async () => {
-    const { data } = await octokit.rest.repos.listForAuthenticatedUser({
+  const listPage = (page: number) =>
+    octokit.rest.repos.listForAuthenticatedUser({
       sort: "pushed",
-      per_page: 100,
+      per_page: PAGE_SIZE,
+      page,
       affiliation: "owner,collaborator,organization_member",
     });
+  const repos = await withGithub(async () => {
+    const { data } = await listPage(1);
+    // A search looks further back than the newest hundred.
+    for (let page = 2; q && page <= MAX_SEARCH_PAGES; page++) {
+      if (data.length < (page - 1) * PAGE_SIZE) break;
+      data.push(...(await listPage(page)).data);
+    }
     return data;
   });
   const needle = q?.toLowerCase();

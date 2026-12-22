@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { parseGithubUrl } from "@/features/projects/lib/github-url";
 import { withGithub } from "@/features/source-control/server/github";
+import { getBranchHead } from "@/features/source-control/server/repo";
 import { startSync } from "@/features/source-control/server/start-sync";
 import { requireReadOctokit } from "@/lib/api/github";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
@@ -49,6 +50,16 @@ export const POST = handleRoute("github/import", async (request: Request) => {
     });
     return data;
   });
+  const { branch } = ref;
+  if (
+    branch &&
+    !(await withGithub(() => getBranchHead(octokit, ref, branch)))
+  ) {
+    throw new HttpError(
+      404,
+      `There's no branch "${branch}" in this repository. Use the link of the repository or of one of its branches, not of a folder.`,
+    );
+  }
 
   const internalKey = getInternalKey();
   const projectId = await convex.mutation(api.github.createImportProject, {

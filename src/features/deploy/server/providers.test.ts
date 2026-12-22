@@ -260,6 +260,28 @@ describe("Netlify", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("makes a new site when the saved one is gone", async () => {
+    const { fetch } = mockFetch({
+      "POST /api/v1/sites/site_9/deploys": () =>
+        json({ message: "Not Found" }, 404),
+      "POST /api/v1/sites": () => json({ id: "site_10" }),
+      "POST /api/v1/sites/site_10/deploys": () =>
+        json({ id: "dep_3", state: "processing" }),
+    });
+    const onSite = vi.fn();
+    const started = await startDeploy(fetch, {
+      target: "netlify",
+      token: TOKEN,
+      name: "my-site",
+      files,
+      settings: staticSite,
+      siteId: "site_9",
+      onSite,
+    });
+    expect(started.siteId).toBe("site_10");
+    expect(onSite).toHaveBeenCalledWith("site_10");
+  });
+
   it("maps deploy states and errors", async () => {
     const { fetch } = mockFetch({
       "GET /api/v1/deploys/dep_1": () =>

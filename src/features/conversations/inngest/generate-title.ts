@@ -75,10 +75,11 @@ export const generateTitle = inngest.createFunction(
           instructions: TITLE_SYSTEM_PROMPT,
           // Framed as a message to title, so a model doesn't answer it.
           prompt: `Write a title for the conversation that starts with this message. Don't answer it.\n\n<message>\n${escapeXmlText(prompt.slice(0, TITLE_PROMPT_CHARS), "message")}\n</message>\n\nTitle:`,
-          maxOutputTokens: 24,
+          // Room for a reasoning model to think first; the title stays short.
+          maxOutputTokens: 1_000,
           temperature: 0,
         });
-        const title = cleanTitle(text);
+        const title = cleanTitle(text) || titleFromMessage(prompt);
         if (title) {
           await convex.mutation(api.system.renameConversation, {
             internalKey,

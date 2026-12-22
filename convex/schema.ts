@@ -600,6 +600,7 @@ export default defineSchema({
   })
     .index("by_message", ["messageId"])
     .index("by_message_path", ["messageId", "path"])
+    .index("by_message_status", ["messageId", "status"])
     .index("by_conversation", ["conversationId"])
     .index("by_project", ["projectId"])
     .index("by_project_status", ["projectId", "status"])
@@ -624,6 +625,8 @@ export default defineSchema({
     updatedAt: v.number(),
     mergedAt: v.optional(v.number()),
     pr: v.optional(branchPullRequest),
+    /** What Flint last pushed for it to GitHub, with or without a pull request. */
+    pushedSha: v.optional(v.string()),
   })
     .index("by_project", ["projectId"])
     .index("by_project_status", ["projectId", "status"])

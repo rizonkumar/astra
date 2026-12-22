@@ -68,8 +68,29 @@ const recordPath = async (
   file: FileDoc | null,
   kind: FileDoc["type"],
 ) => {
-  if (await findCheckpoint(ctx, message._id, path)) return;
   const isFolder = (file?.type ?? kind) === "folder";
+  const existing = await findCheckpoint(ctx, message._id, path);
+  if (existing) {
+    const reviewed = existing.status !== "pending";
+    if (!reviewed && existing.finalContent === undefined) return;
+    // An earlier attempt of this reply changed the path, and the retry does
+    // again: review starts over. What was undone starts from the file now;
+    // the rest still goes back to what it was before the first attempt.
+    await ctx.db.patch(existing._id, {
+      ...(existing.status === "reverted" && {
+        before: file && !isFolder ? (file.content ?? "") : undefined,
+        existedBefore: file !== null,
+        isFolder: isFolder || undefined,
+      }),
+      status: "pending",
+      finalContent: undefined,
+      keptIds: undefined,
+      keptHunks: undefined,
+      undoneHunks: undefined,
+      updatedAt: Date.now(),
+    });
+    return;
+  }
   await ctx.db.insert("checkpoints", {
     projectId: message.projectId,
     conversationId: message.conversationId,
