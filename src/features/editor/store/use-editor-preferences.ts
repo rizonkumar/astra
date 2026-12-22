@@ -20,6 +20,8 @@ export interface EditorPreferences {
   /** Keep lines at full scale (scrolling with the editor) or shrink to fit. */
   minimapSize: MinimapSize;
   lineNumbers: boolean;
+  /** Who last changed each line, beside it. */
+  blame: boolean;
   /** Errors, completions and types for TypeScript and JavaScript files. */
   codeIntelligence: boolean;
   /** Run Prettier on the open file when saving with ⌘S. */
@@ -52,6 +54,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   minimapRender: "blocks",
   minimapSize: "proportional",
   lineNumbers: true,
+  blame: false,
   codeIntelligence: true,
   formatOnSave: false,
   vimMode: false,
@@ -147,6 +150,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapRender,
         minimapSize,
         lineNumbers,
+        blame,
         codeIntelligence,
         formatOnSave,
         vimMode,
@@ -161,6 +165,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapRender,
         minimapSize,
         lineNumbers,
+        blame,
         codeIntelligence,
         formatOnSave,
         vimMode,

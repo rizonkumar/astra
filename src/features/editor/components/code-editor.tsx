@@ -22,6 +22,7 @@ import {
 import { mergeTexts, textChanges } from "@/lib/merge";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { blameCompartment } from "../extensions/blame";
 import { customSetup } from "../extensions/custom-setup";
 import {
   getLanguage,
@@ -44,6 +45,7 @@ import { selectionTooltip } from "../extensions/selection-tooltip";
 import { suggestion } from "../extensions/suggestion";
 import { themeExtensions } from "../extensions/theme";
 import { loadVim } from "../extensions/vim";
+import { useBlame } from "../hooks/use-blame";
 import { useLiveCursors } from "../hooks/use-live-cursors";
 import {
   getPendingContent,
@@ -82,8 +84,11 @@ interface CodeEditorProps {
   onChange: (value: string, base: string) => void;
   /** Errors, completions and types; only where the project's own files show. */
   intelligence?: boolean;
-  /** The project whose people see each other's cursors here; null for none. */
-  sharedWith?: Id<"projects"> | null;
+  /**
+   * The project, when this is its own file and not a branch's: only then are
+   * there other people's cursors and a history of who changed what.
+   */
+  mainProjectId?: Id<"projects"> | null;
   /** The agent run to review inline; null for none. */
   reviewSource?: ReviewSource | null;
   /** The review is closed on the server: only pending hunks show again. */
@@ -119,6 +124,7 @@ const aiExtensions = (
       ]
     : [];
 
+/** All but `blame`, which isn't part of the editor's setup. */
 const selectPreferences = ({
   fontSize,
   tabSize,
@@ -133,7 +139,7 @@ const selectPreferences = ({
   vimMode,
   autocompleteDelay,
   aiFeatures,
-}: EditorPreferences): EditorPreferences => ({
+}: EditorPreferences): Omit<EditorPreferences, "blame"> => ({
   fontSize,
   tabSize,
   wordWrap,
@@ -184,7 +190,7 @@ export const CodeEditor = ({
   autocompleteEnabled,
   onChange,
   intelligence: intelligenceAllowed = false,
-  sharedWith = null,
+  mainProjectId = null,
   reviewSource = null,
   reviewClosed = false,
   reviewHandlers,
@@ -194,6 +200,7 @@ export const CodeEditor = ({
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
   const { autocompleteDelay, vimMode } = preferences;
+  const showBlame = useEditorPreferences((store) => store.blame);
   const aiFeatures = preferences.aiFeatures && !readOnly;
   const intelEnabled = intelligenceAllowed && preferences.codeIntelligence;
   /** The file's text with its own line endings (the editor's is LF). */
@@ -259,6 +266,8 @@ export const CodeEditor = ({
           vim.of([]),
           readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
           themeExtensions(),
+          // Left of the line numbers.
+          blameCompartment.of([]),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
@@ -415,7 +424,8 @@ export const CodeEditor = ({
     }
   }, [reviewClosed]);
 
-  useLiveCursors(viewRef, sharedWith, fileId);
+  useLiveCursors(viewRef, mainProjectId, fileId);
+  useBlame(viewRef, showBlame ? mainProjectId : null, fileId, value);
 
   // Someone else (or the agent) changed the file. Without unsaved edits their
   // text shows; with some, their changes are merged in under the cursor.

@@ -20,7 +20,12 @@ import {
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 type Toggle =
-  "wordWrap" | "lineNumbers" | "codeIntelligence" | "formatOnSave" | "vimMode";
+  | "wordWrap"
+  | "lineNumbers"
+  | "blame"
+  | "codeIntelligence"
+  | "formatOnSave"
+  | "vimMode";
 
 interface ToggleRow {
   key: Toggle;
@@ -39,6 +44,12 @@ const DISPLAY: ToggleRow[] = [
     key: "lineNumbers",
     label: "Line numbers",
     description: "Show numbers in the gutter.",
+  },
+  {
+    key: "blame",
+    label: "Who changed each line",
+    description: "Show who last changed a line, and when, beside it.",
+    keywords: "blame annotate author git history",
   },
 ];
 
@@ -76,6 +87,7 @@ export const EditorSection = () => {
         minimapRender,
         minimapSize,
         lineNumbers,
+        blame,
         codeIntelligence,
         formatOnSave,
         vimMode,
@@ -89,6 +101,7 @@ export const EditorSection = () => {
         minimapRender,
         minimapSize,
         lineNumbers,
+        blame,
         codeIntelligence,
         formatOnSave,
         vimMode,

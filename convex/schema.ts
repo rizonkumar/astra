@@ -769,7 +769,11 @@ export default defineSchema({
       v.literal("user"),
       v.literal("agent"),
       v.literal("restore"),
+      // Changed in a way that isn't recorded as it happens, e.g. a pull.
+      v.literal("other"),
     ),
+    /** Who made a "user" version; unset on ones from before it was kept. */
+    userId: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_file_created", ["fileId", "createdAt"])

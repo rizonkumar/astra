@@ -736,6 +736,13 @@ const EDITOR_ACTIONS = [
     run: () => preferences().togglePreference("lineNumbers"),
   },
   {
+    id: "editor.toggleBlame",
+    label: "Toggle who changed each line",
+    category: "Editor",
+    keywords: ["blame", "annotate", "author", "git"],
+    run: () => preferences().togglePreference("blame"),
+  },
+  {
     id: "editor.fontSizeUp",
     label: "Increase font size",
     category: "Editor",

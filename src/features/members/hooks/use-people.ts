@@ -26,7 +26,17 @@ export const usePeople = (projectId: Id<"projects"> | null) => {
       if (author === people.userId) return null;
       return names.get(author) ?? "Someone who left";
     };
-    return { people, authorOf, userId: people?.userId ?? null };
+    /** "You", their name, or null for a change with no one on record. */
+    const nameOf = (userId: string | null) => {
+      if (!people) return null;
+      // From before names were kept: in a project of one it was them.
+      const known =
+        userId ?? (people.members.length === 0 ? people.owner.userId : null);
+      if (known === null) return null;
+      if (known === people.userId) return "You";
+      return names.get(known) ?? "Someone who left";
+    };
+    return { people, authorOf, nameOf, userId: people?.userId ?? null };
   }, [people]);
 };
 

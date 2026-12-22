@@ -22,6 +22,7 @@ import type * as git from "../git.js";
 import type * as github from "../github.js";
 import type * as history from "../history.js";
 import type * as lib_attachments from "../lib/attachments.js";
+import type * as lib_blame from "../lib/blame.js";
 import type * as lib_branches from "../lib/branches.js";
 import type * as lib_checkpoints from "../lib/checkpoints.js";
 import type * as lib_commands from "../lib/commands.js";
@@ -84,6 +85,7 @@ declare const fullApi: ApiFromModules<{
   github: typeof github;
   history: typeof history;
   "lib/attachments": typeof lib_attachments;
+  "lib/blame": typeof lib_blame;
   "lib/branches": typeof lib_branches;
   "lib/checkpoints": typeof lib_checkpoints;
   "lib/commands": typeof lib_commands;

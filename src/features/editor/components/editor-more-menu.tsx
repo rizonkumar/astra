@@ -30,10 +30,11 @@ interface EditorMoreMenuProps {
 /** The editor's "…" menu: view toggles and tab housekeeping. */
 export const EditorMoreMenu = ({ onCloseAll }: EditorMoreMenuProps) => {
   const prefs = useEditorPreferences(
-    useShallow(({ minimap, wordWrap, lineNumbers }) => ({
+    useShallow(({ minimap, wordWrap, lineNumbers, blame }) => ({
       minimap,
       wordWrap,
       lineNumbers,
+      blame,
     })),
   );
   const { togglePreference } = useEditorPreferences.getState();
@@ -81,6 +82,12 @@ export const EditorMoreMenu = ({ onCloseAll }: EditorMoreMenuProps) => {
           onCheckedChange={() => togglePreference("lineNumbers")}
         >
           Line numbers
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={prefs.blame}
+          onCheckedChange={() => togglePreference("blame")}
+        >
+          Who changed each line
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

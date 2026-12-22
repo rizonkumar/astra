@@ -23,6 +23,8 @@ export interface RemoteCursor {
 
 /** Someone's cursor in this editor's text, as offsets. */
 interface PlacedCursor {
+  /** Where they said it is: their own moves change it, our edits don't. */
+  sent: string;
   cursor: RemoteCursor;
   anchor: number;
   head: number;
@@ -43,6 +45,7 @@ export const setRemoteCursors = StateEffect.define<RemoteCursor[]>();
 
 const place = (doc: Text, cursor: RemoteCursor): PlacedCursor => ({
   cursor,
+  sent: JSON.stringify(cursor),
   anchor: toOffset(doc, cursor.anchor),
   head: toOffset(doc, cursor.head),
 });
@@ -50,13 +53,15 @@ const place = (doc: Text, cursor: RemoteCursor): PlacedCursor => ({
 class CaretWidget extends WidgetType {
   constructor(
     readonly name: string,
+    /** A new move draws it again, which shows the name again. */
+    readonly sent: string,
     /** On the first line the name would be cut off above. */
     readonly below: boolean,
   ) {
     super();
   }
   eq(other: CaretWidget) {
-    return other.name === this.name && other.below === this.below;
+    return other.sent === this.sent && other.below === this.below;
   }
   toDOM() {
     const caret = document.createElement("span");
@@ -77,7 +82,7 @@ const selectionMark = Decoration.mark({ class: "cm-remote-selection" });
 
 const decorate = (state: EditorState, placed: PlacedCursor[]) => {
   const ranges: Range<Decoration>[] = [];
-  for (const { cursor, anchor, head } of placed) {
+  for (const { cursor, sent, anchor, head } of placed) {
     const from = Math.min(anchor, head);
     const to = Math.max(anchor, head);
     if (from < to) ranges.push(selectionMark.range(from, to));
@@ -85,6 +90,7 @@ const decorate = (state: EditorState, placed: PlacedCursor[]) => {
       Decoration.widget({
         widget: new CaretWidget(
           cursor.name,
+          sent,
           state.doc.lineAt(head).number === 1,
         ),
         side: 1,
@@ -101,14 +107,18 @@ const field = StateField.define<PlacedCursor[]>({
     if (tr.docChanged && placed.length > 0) {
       next = tr.annotation(Transaction.remote)
         ? // Their text arrived: the place they named is right again.
-          placed.map(({ cursor }) => place(tr.newDoc, cursor))
-        : placed.map(({ cursor, anchor, head }) => {
+          placed.map((item) => ({
+            ...place(tr.newDoc, item.cursor),
+            sent: item.sent,
+          }))
+        : placed.map(({ cursor, sent, anchor, head }) => {
             const moved = {
               anchor: tr.changes.mapPos(anchor),
               head: tr.changes.mapPos(head),
             };
             return {
               ...moved,
+              sent,
               cursor: {
                 ...cursor,
                 anchor: toPosition(tr.newDoc, moved.anchor),
@@ -158,7 +168,10 @@ const theme = EditorView.baseTheme({
     fontSize: "10.5px",
     fontWeight: "500",
     lineHeight: "16px",
+    // It covers the line above, so it leaves once they stop.
+    animation: "cm-remote-name 300ms 2.5s forwards",
   },
+  "@keyframes cm-remote-name": { to: { opacity: "0" } },
   ".cm-remote-name-below": {
     bottom: "auto",
     top: "100%",
