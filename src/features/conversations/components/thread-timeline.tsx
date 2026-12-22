@@ -155,7 +155,11 @@ export const ThreadTimeline = ({
 
   const editFrom = async (message: Message) => {
     try {
-      const restored = await rewindTo({ messageId: message._id });
+      let restored = await rewindTo({ messageId: message._id });
+      // A long thread goes back a stretch at a time.
+      while (!restored.done) {
+        restored = await rewindTo({ messageId: message._id });
+      }
       setDraft({ text: restored.content, mode: restored.mode });
     } catch (error) {
       toast.error(errorText(error));

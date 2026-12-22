@@ -12,6 +12,7 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { sizeOf } from "./batches";
 import { deleteTree, hasChildren, touchProject } from "./files";
 import {
   binaryNotChangeable,
@@ -187,7 +188,7 @@ export const assertWholeLayer = (rows: BranchFile[]) => {
 };
 
 /** Number of changed files (not folders) on the branch, kept on the branch doc. */
-const recount = async (
+export const recount = async (
   ctx: MutationCtx,
   branch: BranchDoc,
   { grew = false } = {},
@@ -628,52 +629,43 @@ export const deleteUndoBatch = async (
 };
 
 /**
- * Puts the branch back as it was before the runs `messageIds` changed it,
- * newest run first (each record holds the path's state before its run).
- * Records older than the branch's current start are ignored. Returns how
- * many paths were restored.
+ * Puts the branch back as it was before the run `messageId` changed it. For
+ * several runs, undo the newest first: each record holds the path's state
+ * before its own run. Records older than the branch's current start are
+ * ignored. The caller recounts the branch afterwards if any restored a path.
  */
-export const undoBranchRuns = async (
+export const undoBranchRun = async (
   ctx: MutationCtx,
   branch: BranchDoc,
-  messageIds: Id<"messages">[],
+  messageId: Id<"messages">,
 ) => {
-  let restored = 0;
-  for (const messageId of messageIds) {
-    const records = await ctx.db
-      .query("branchUndo")
-      .withIndex("by_message_path", (q) => q.eq("messageId", messageId))
-      .collect();
-    for (const record of records) {
-      if (record.branchId !== branch._id) continue;
-      if (record._creationTime >= branch.baseAt) {
-        const current = await getEntry(ctx, branch._id, record.path);
-        if (record.prev === null) {
-          if (current) await ctx.db.delete(current._id);
-        } else if (current) {
-          await ctx.db.replace(current._id, {
-            branchId: branch._id,
-            projectId: branch.projectId,
-            path: record.path,
-            ...record.prev,
-            updatedAt: Date.now(),
-          });
-        } else {
-          await ctx.db.insert("branchFiles", {
-            branchId: branch._id,
-            projectId: branch.projectId,
-            path: record.path,
-            ...record.prev,
-            updatedAt: Date.now(),
-          });
-        }
-        restored += 1;
+  const records = await ctx.db
+    .query("branchUndo")
+    .withIndex("by_message_path", (q) => q.eq("messageId", messageId))
+    .collect();
+  let restored = false;
+  for (const record of records) {
+    if (record.branchId !== branch._id) continue;
+    if (record._creationTime >= branch.baseAt) {
+      const current = await getEntry(ctx, branch._id, record.path);
+      if (record.prev === null) {
+        if (current) await ctx.db.delete(current._id);
+      } else {
+        const row = {
+          branchId: branch._id,
+          projectId: branch.projectId,
+          path: record.path,
+          ...record.prev,
+          updatedAt: Date.now(),
+        };
+        if (current) await ctx.db.replace(current._id, row);
+        else await ctx.db.insert("branchFiles", row);
       }
-      await ctx.db.delete(record._id);
+      restored = true;
     }
+    await ctx.db.delete(record._id);
   }
-  if (restored > 0) await recount(ctx, branch);
-  return restored;
+  return { restored, bytes: sizeOf(records) };
 };
 
 /** Paths each run changed on the branch since it last started, by run. */

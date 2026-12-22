@@ -49,11 +49,10 @@ export const CloneButton = ({ token }: { token: string }) => {
   const clone = async () => {
     setIsCloning(true);
     try {
-      const { projectId, skippedBinaries } = await cloneShared({ token });
+      const { projectId, done, note } = await cloneShared({ token });
       toast.success(
-        skippedBinaries > 0
-          ? `Cloned. ${skippedBinaries} binary ${skippedBinaries === 1 ? "file was" : "files were"} left out.`
-          : "Cloned to your projects",
+        done ? "Cloned to your projects" : "Copying to your projects…",
+        { description: note ?? undefined },
       );
       router.push(`/projects/${projectId}`);
     } catch {

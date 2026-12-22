@@ -315,6 +315,8 @@ export default defineSchema({
         sync: v.optional(gitSyncState),
         /** Paths a pull changed remotely while they had local changes too. */
         conflicts: v.optional(v.array(v.string())),
+        /** What the last pull left out, until the owner has read it. */
+        note: v.optional(v.string()),
       }),
     ),
   })

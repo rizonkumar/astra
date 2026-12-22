@@ -3,7 +3,8 @@ const MAX_BATCH_BYTES = 4 * 1024 * 1024;
 
 const encoder = new TextEncoder();
 /** Roughly what reading `doc` counts for. */
-const sizeOf = (doc: unknown) => encoder.encode(JSON.stringify(doc)).byteLength;
+export const sizeOf = (doc: unknown) =>
+  encoder.encode(JSON.stringify(doc)).byteLength;
 
 /**
  * The first rows of a query, at most `count` and about `maxBytes` of them, so

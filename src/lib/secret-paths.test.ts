@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isInNeverDeployedDir, isSecretFile } from "./secret-paths";
+import { isInNeverDeployedDir, isSecretFile } from "@/lib/secret-paths";
 
 describe("isSecretFile", () => {
   it.each([

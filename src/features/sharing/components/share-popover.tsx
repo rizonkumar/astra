@@ -165,7 +165,8 @@ export const SharePopover = ({ projectId }: { projectId: Id<"projects"> }) => {
           <p className="text-sm font-medium">Share a read-only link</p>
           <p className="text-muted-foreground text-xs">
             Anyone with the link can browse the files and clone a copy. They
-            can&apos;t change this project.
+            can&apos;t change this project, and files that may hold secrets,
+            like .env, are never shown.
           </p>
         </div>
 

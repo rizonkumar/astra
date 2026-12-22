@@ -6,7 +6,7 @@ import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { isInNeverDeployedDir, isSecretFile } from "../lib/secret-paths";
+import { isInNeverDeployedDir, isSecretFile } from "@/lib/secret-paths";
 import type { DeployFile } from "./vercel";
 
 const PAGE = { numItems: 100, maximumBytesRead: 4 * 1024 * 1024 };

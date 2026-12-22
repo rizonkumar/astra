@@ -1,17 +1,33 @@
 /**
  * Read-only public share links. A project is shared while it holds a
  * `shareToken`; anyone with the token can read its files, and signed-in
- * visitors can clone them into a project of their own.
+ * visitors can clone them into a project of their own. Files that may hold
+ * secrets (see `src/lib/secret-paths.ts`) are in neither.
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 
+import { isSecretDir, isSecretFile } from "../src/lib/secret-paths";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { takeBatch } from "./lib/batches";
+import { findChild } from "./lib/files";
 import { verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { ensureFolder } from "./lib/paths";
 import { generateToken, isToken } from "./lib/tokens";
 
-/** Shared projects larger than this are listed only up to the cap. */
-const MAX_SHARED_ENTRIES = 2000;
+/** The public view lists at most this many entries of a project. */
+const MAX_LISTED_ENTRIES = 2000;
+/** Bytes read for that listing: a file's text comes with its row. */
+const MAX_LISTED_BYTES = 8 * 1024 * 1024;
+/** Entries copied per step of a clone. */
+const CLONE_BATCH = { numItems: 200, maximumBytesRead: 3 * 1024 * 1024 };
 
 const findSharedProject = (ctx: QueryCtx, token: string) =>
   isToken(token)
@@ -22,11 +38,35 @@ const findSharedProject = (ctx: QueryCtx, token: string) =>
         .unique()
     : Promise.resolve(null);
 
-const listProjectFiles = (ctx: QueryCtx, projectId: Id<"projects">) =>
-  ctx.db
-    .query("files")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .take(MAX_SHARED_ENTRIES);
+/** Whether an entry by itself may hold secrets, like `.env` or `.ssh`. */
+const isSecretEntry = ({ name, type }: Pick<Doc<"files">, "name" | "type">) =>
+  type === "folder" ? isSecretDir(name) : isSecretFile(name);
+
+type Folders = Map<Id<"files">, Doc<"files"> | null>;
+
+/**
+ * An entry's folders, outermost first, or null when it isn't shared: it or a
+ * folder around it may hold secrets, or its folder is gone.
+ */
+const sharedFolders = async (
+  ctx: QueryCtx,
+  entry: Doc<"files">,
+  known: Folders = new Map(),
+) => {
+  if (isSecretEntry(entry)) return null;
+  const folders: Doc<"files">[] = [];
+  let id = entry.parentId;
+  while (id) {
+    const folder: Doc<"files"> | null = known.has(id)
+      ? known.get(id)!
+      : await ctx.db.get(id);
+    known.set(id, folder);
+    if (!folder || isSecretEntry(folder)) return null;
+    folders.unshift(folder);
+    id = folder.parentId;
+  }
+  return folders;
+};
 
 /** The project's share token, if a link is active. Owner only. */
 export const getStatus = query({
@@ -65,13 +105,27 @@ export const getShared = query({
     const project = await findSharedProject(ctx, args.token);
     if (!project) return null;
 
-    const files = await listProjectFiles(ctx, project._id);
+    const known: Folders = new Map();
+    const entries: Doc<"files">[] = [];
+    const { batch, done } = await takeBatch(
+      ctx.db
+        .query("files")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id)),
+      MAX_LISTED_ENTRIES,
+      MAX_LISTED_BYTES,
+    );
+    for (const entry of batch) {
+      if (entry.type === "folder") known.set(entry._id, entry);
+    }
+    for (const entry of batch) {
+      if (await sharedFolders(ctx, entry, known)) entries.push(entry);
+    }
     return {
       name: project.name,
       updatedAt: project.updatedAt,
       template: project.template ?? null,
-      truncated: files.length === MAX_SHARED_ENTRIES,
-      entries: files.map((file) => ({
+      truncated: !done,
+      entries: entries.map((file) => ({
         _id: file._id,
         parentId: file.parentId ?? null,
         name: file.name,
@@ -82,7 +136,10 @@ export const getShared = query({
   },
 });
 
-/** Public: one file of a shared project. Binary files come back as a URL. */
+/**
+ * Public: one file of a shared project, or null when it isn't shared. Binary
+ * files come back as a URL.
+ */
 export const getSharedFile = query({
   args: { token: v.string(), fileId: v.id("files") },
   handler: async (ctx, args) => {
@@ -92,6 +149,7 @@ export const getSharedFile = query({
     if (!file || file.projectId !== project._id || file.type !== "file") {
       return null;
     }
+    if (!(await sharedFolders(ctx, file))) return null;
     return file.storageId
       ? {
           name: file.name,
@@ -106,10 +164,99 @@ export const getSharedFile = query({
   },
 });
 
+/** Files a clone leaves out so far. */
+const cloneSkipped = v.object({ binaries: v.number(), secrets: v.number() });
+
+const countFiles = (count: number, what: string) =>
+  `${count} ${what} ${count === 1 ? "file" : "files"}`;
+
+/** "Left out 2 binary files and 1 secret file.", or undefined. */
+const describeSkipped = ({ binaries, secrets }: Infer<typeof cloneSkipped>) => {
+  const parts = [
+    binaries > 0 && countFiles(binaries, "binary"),
+    secrets > 0 && `${countFiles(secrets, "secret")} (like .env)`,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Left out ${parts.join(" and ")}.` : undefined;
+};
+
+/** Copies one batch of `source` into `projectId`, then queues the next one. */
+const copyBatch = async (
+  ctx: MutationCtx,
+  source: Doc<"projects">,
+  {
+    token,
+    projectId,
+    cursor,
+    skipped: before,
+  }: {
+    token: string;
+    projectId: Id<"projects">;
+    cursor: string | null;
+    skipped: Infer<typeof cloneSkipped>;
+  },
+) => {
+  const skipped = { ...before };
+  const known: Folders = new Map();
+  const now = Date.now();
+  const { page, isDone, continueCursor } = await ctx.db
+    .query("files")
+    .withIndex("by_project", (q) => q.eq("projectId", source._id))
+    .paginate({ cursor, ...CLONE_BATCH });
+
+  for (const entry of page) {
+    const folders = await sharedFolders(ctx, entry, known);
+    if (!folders) {
+      if (entry.type === "file") skipped.secrets += 1;
+      continue;
+    }
+    if (entry.storageId) {
+      skipped.binaries += 1;
+      continue;
+    }
+    const names = folders.map((folder) => folder.name);
+    if (entry.type === "folder") {
+      await ensureFolder(ctx, projectId, [...names, entry.name].join("/"));
+      continue;
+    }
+    const parentId = await ensureFolder(
+      ctx,
+      projectId,
+      names.join("/") || null,
+    );
+    // Moved in the original while this runs, so its page came twice.
+    if (await findChild(ctx, projectId, parentId, entry.name)) continue;
+    await ctx.db.insert("files", {
+      projectId,
+      parentId,
+      name: entry.name,
+      type: "file",
+      content: entry.content ?? "",
+      updatedAt: now,
+    });
+  }
+
+  const note = isDone ? describeSkipped(skipped) : undefined;
+  await ctx.db.patch(projectId, {
+    updatedAt: now,
+    importStatus: isDone ? (note ? "completed" : undefined) : "importing",
+    importError: note,
+  });
+  if (!isDone) {
+    await ctx.scheduler.runAfter(0, internal.sharing.copyMore, {
+      token,
+      projectId,
+      cursor: continueCursor,
+      skipped,
+    });
+  }
+  return { done: isDone, note: note ?? null };
+};
+
 /**
  * Copies a shared project's text files and folders into a new project owned
- * by the caller. Binary files are skipped: their stored blobs belong to the
- * original project. Returns the new project's id and how many were skipped.
+ * by the caller; a large one goes on in the background. Left out are files
+ * that may hold secrets, and binary files: their stored blobs belong to the
+ * original project. Returns the new project and what was left out.
  */
 export const cloneShared = mutation({
   args: { token: v.string() },
@@ -118,47 +265,43 @@ export const cloneShared = mutation({
     const source = await findSharedProject(ctx, args.token);
     if (!source) throw new ConvexError("This share link is no longer active");
 
-    const files = await listProjectFiles(ctx, source._id);
-    const now = Date.now();
     const projectId = await ctx.db.insert("projects", {
       name: source.name,
       ownerId: identity.subject,
-      updatedAt: now,
+      updatedAt: Date.now(),
       ...(source.template && { template: source.template }),
       ...(source.settings && { settings: source.settings }),
     });
+    const { done, note } = await copyBatch(ctx, source, {
+      token: args.token,
+      projectId,
+      cursor: null,
+      skipped: { binaries: 0, secrets: 0 },
+    });
+    return { projectId, done, note };
+  },
+});
 
-    const childrenOf = new Map<Id<"files"> | undefined, Doc<"files">[]>();
-    for (const file of files) {
-      const siblings = childrenOf.get(file.parentId) ?? [];
-      siblings.push(file);
-      childrenOf.set(file.parentId, siblings);
+/** Later batches of `cloneShared`. */
+export const copyMore = internalMutation({
+  args: {
+    token: v.string(),
+    projectId: v.id("projects"),
+    cursor: v.string(),
+    skipped: cloneSkipped,
+  },
+  handler: async (ctx, args): Promise<void> => {
+    // The copy was deleted meanwhile.
+    if (!(await ctx.db.get(args.projectId))) return;
+    const source = await findSharedProject(ctx, args.token);
+    if (!source) {
+      await ctx.db.patch(args.projectId, {
+        importStatus: "completed",
+        importError:
+          "Sharing was turned off before every file was copied, so some are missing.",
+      });
+      return;
     }
-
-    let skipped = 0;
-    const queue: {
-      from: Id<"files"> | undefined;
-      to: Id<"files"> | undefined;
-    }[] = [{ from: undefined, to: undefined }];
-    // Folders are appended while walking, so this visits them breadth-first.
-    for (const next of queue) {
-      for (const file of childrenOf.get(next.from) ?? []) {
-        if (file.storageId) {
-          skipped++;
-          continue;
-        }
-        const id = await ctx.db.insert("files", {
-          projectId,
-          parentId: next.to,
-          name: file.name,
-          type: file.type,
-          ...(file.type === "file" && { content: file.content ?? "" }),
-          updatedAt: now,
-        });
-        if (file.type === "folder") queue.push({ from: file._id, to: id });
-      }
-    }
-
-    return { projectId, skippedBinaries: skipped };
+    await copyBatch(ctx, source, args);
   },
 });
