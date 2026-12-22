@@ -18,9 +18,13 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### The agent
 
 - **Agent / Ask / Plan modes** (<kbd>⇧Tab</kbd> cycles): Agent mode can create, edit, rename and delete files; Ask mode can only read; Plan mode reads the code and proposes a plan (steps and files) with a **Build** button that hands it to Agent mode.
-- **Checks its own work**: when it finishes, Flint type-checks what it changed and hands it only the errors those changes brought in, before you see the reply. It can also open a page of the running app: it gets a screenshot, the console errors and the visible text.
+- **Checks its own work**: when it finishes, Flint type-checks what it changed and hands it only the errors those changes brought in, before you see the reply. It can also open a page of the running app, where it gets a screenshot, the console errors and the visible text, and can click, type and submit forms.
 - **Thread branches**: start a thread on a branch of its own and several agents can work on one project at once. Each branch has its own files, packages, terminal tab and preview; review it, then merge it into main or open a pull request.
 - **Start from a GitHub issue**: pick an open issue and the agent works on it on a new branch. The pull request closes the issue.
+- **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
+- **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
+- **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
+- **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser.
 - **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed. The editor's Output tab (Terminal in the Agent layout) shows the output live, with a tab per branch. In Settings → Agent you choose whether commands run at once, only from an allow list, or after you approve each one.
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
 - **Context**: @-mention files, attach your editor selection, pick an element in the preview, or paste screenshots and mockups. Vision models see them.
@@ -34,7 +38,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### The editor
 
 - **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
-- **Code intelligence**: errors, completions, hover types, go to definition and find references for TypeScript and JavaScript.
+- **Code intelligence**: errors, completions, hover types, go to definition, find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app.
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
@@ -56,6 +60,8 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. Their values are hidden from the model and never go to GitHub, shared links or exports.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
+- **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables and schedules stay with the owner.
+- **Recently deleted**: deleted projects and threads can be restored for 30 days.
 - **Share links**: a read-only public link to a project, with "Clone to my projects".
 
 ### Any model
@@ -216,7 +222,7 @@ E2E_PREVIEW=1 npm run test:e2e    # also run the specs that start a WebContainer
 E2E_START_SERVER=1 npm run test:e2e   # let Playwright start `npm run dev` itself
 ```
 
-E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0.0.1:3210`; set `E2E_CONVEX_URL` if yours is elsewhere. They create projects named `e2e-…` and delete them afterwards. CI runs typecheck, lint, Prettier, the unit and Convex tests and a production build; it skips E2E, which needs Convex and Ollama running.
+E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0.0.1:3210`; set `E2E_CONVEX_URL` if yours is elsewhere. They create projects named `e2e-…` and delete them afterwards. CI runs typecheck, lint, Prettier, the unit and Convex tests, a production build, and these specs in local mode, without the ones behind `E2E_OLLAMA` and `E2E_PREVIEW`.
 
 ## Keyboard shortcuts
 
@@ -241,6 +247,8 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>⌘K</kbd>                   | Quick edit the selection              |
 | Editor    | <kbd>⌃G</kbd>                   | Go to line                            |
 | Editor    | <kbd>⇧⌥F</kbd>                  | Format document                       |
+| Editor    | <kbd>F2</kbd>                   | Rename symbol                         |
+| Editor    | <kbd>⌘⌥.</kbd>                  | Quick fix                             |
 | Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
 
 ## Screenshots

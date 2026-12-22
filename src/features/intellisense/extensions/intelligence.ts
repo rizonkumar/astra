@@ -14,7 +14,11 @@ import {
   typescriptLanguage,
   typescriptSnippets,
 } from "@codemirror/lang-javascript";
-import { linter, type Diagnostic } from "@codemirror/lint";
+import {
+  linter,
+  setDiagnosticsEffect,
+  type Diagnostic,
+} from "@codemirror/lint";
 import {
   StateEffect,
   StateField,
@@ -126,6 +130,17 @@ const errors = (connection: Connect) =>
     },
     {
       delay: LINT_DELAY_MS,
+      // Checking again (another file was saved) leaves an error's tooltip open
+      // while the error is still there; null is the usual behaviour.
+      hideOn: (tr, from, to) =>
+        !tr.docChanged &&
+        tr.effects.some(
+          (effect) =>
+            effect.is(setDiagnosticsEffect) &&
+            effect.value.some((at) => at.from === from && at.to === to),
+        )
+          ? false
+          : null,
       needsRefresh: ({ transactions }) =>
         transactions.some(({ effects }) =>
           effects.some((effect) => effect.is(refresh)),

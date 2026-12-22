@@ -2,25 +2,41 @@
 
 What we're building next, in order. Tick an item when its PR is merged, and add the PR number.
 
-## Now (PR #30)
+## Now (this PR)
 
-- [ ] **The agent checks its own work.** It finished with type errors it had caused.
-  - Done when: a run gets the new type errors in what it changed, on main and on branches, and fixes them before its reply shows.
-- [ ] **The agent sees the preview.** It changed a page without knowing how it looks.
-  - Done when: a `viewPreview` tool returns a screenshot, console errors and visible text, and the thread shows the screenshot.
-- [ ] **Preview for a thread branch.** The preview only ran main.
-  - Done when: both layouts can switch between main and a branch, and both keep running.
-- [ ] **Environment variables** for the preview, commands and deploys, encrypted at rest and redacted from the agent's output.
-- [ ] **Start a thread from a GitHub issue**, whose pull request closes it.
-- [ ] **Format document and format on save** (Prettier), and **Vim mode**.
-- [ ] **Live terminal output per branch.**
-- [ ] **Clearer budget stops** on the board and in the thread.
-- [ ] **Voice input** in the composer.
-- [ ] **README** covers deploys, MCP, slash commands and skills, themes, folder sync and thread branches.
+- [ ] **Follow up on pull requests.** Flint opened a pull request and then forgot it.
+  - Done when: checks and review comments show on the thread, and one click hands them to the agent, whose fix goes to the same pull request.
+- [ ] **Comment on a line of the diff.** Feedback on a change had to be described in words.
+  - Done when: comments sit on lines, and go to the agent together.
+- [ ] **The agent uses the app.** It could look at the preview but not click in it.
+  - Done when: it can click, type, choose and submit, then sees what happened.
+- [ ] **Rename symbol, quick fixes and organize imports** for TypeScript and JavaScript, across files.
+- [ ] **Try two models on one task**, compare the results, the time and the cost, and keep one.
+- [ ] **Undo for deletes.** Deleted projects and threads stay in "Recently deleted" for 30 days.
+- [ ] **Scheduled runs**, each on its own branch, that can end in a pull request.
+- [ ] **Working together.** A project had one person in it.
+  - Done when: an owner can invite people to view or edit, everyone sees who is there, two people can type in one file without losing a line, and each person's runs use their own keys.
+- [ ] **Browser tests in CI.**
 
 ## Later
 
-Nothing planned yet.
+- [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
+
+## Done (PR #30)
+
+- [x] **The agent checks its own work.** It finished with type errors it had caused.
+  - Done when: a run gets the new type errors in what it changed, on main and on branches, and fixes them before its reply shows.
+- [x] **The agent sees the preview.** It changed a page without knowing how it looks.
+  - Done when: a `viewPreview` tool returns a screenshot, console errors and visible text, and the thread shows the screenshot.
+- [x] **Preview for a thread branch.** The preview only ran main.
+  - Done when: both layouts can switch between main and a branch, and both keep running.
+- [x] **Environment variables** for the preview, commands and deploys, encrypted at rest and redacted from the agent's output.
+- [x] **Start a thread from a GitHub issue**, whose pull request closes it.
+- [x] **Format document and format on save** (Prettier), and **Vim mode**.
+- [x] **Live terminal output per branch.**
+- [x] **Clearer budget stops** on the board and in the thread.
+- [x] **Voice input** in the composer.
+- [x] **README** covers deploys, MCP, slash commands and skills, themes, folder sync and thread branches.
 
 ## Done (PR #29)
 
