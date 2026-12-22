@@ -97,7 +97,12 @@ export const CommandRow = ({
     command?.kind ??
     (["check", "view"] as const).find((name) =>
       fallback.startsWith(`${KINDS[name].verb} `),
-    );
+    ) ??
+    (fallback.startsWith("Tried out ") ? "view" : undefined);
+  /** It clicked or typed in the app before it looked. */
+  const tried = command
+    ? Boolean(command.view?.steps?.length)
+    : fallback.startsWith("Tried out ");
   // Errors it found are the agent's to fix next, not a failure to look into.
   const failed =
     !kind && (command?.status === "failed" || command?.status === "timed_out");
@@ -111,7 +116,8 @@ export const CommandRow = ({
   }, [output, open, kind]);
 
   const text =
-    command?.command ?? fallback.replace(/^(?:Ran|Checked|Looked at)\s+/, "");
+    command?.command ??
+    fallback.replace(/^(?:Ran|Checked|Looked at|Tried out)\s+/, "");
 
   return (
     <div className="min-w-0">
@@ -134,7 +140,7 @@ export const CommandRow = ({
               failed ? "text-destructive" : "text-foreground/90",
             )}
           >
-            {kind ? KINDS[kind].verb : "Ran"}
+            {tried ? "Tried out" : kind ? KINDS[kind].verb : "Ran"}
           </span>
           <code
             className={cn(

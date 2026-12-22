@@ -24,11 +24,19 @@ const unavailable = (output: string): ViewResult => ({ exitCode: -1, output });
 
 /** What the agent reads about a page, beside its screenshot. */
 export const describePage = (
-  { title, text, errors }: CapturedPage,
+  { title, text, errors, controls, steps }: CapturedPage,
   redact: (text: string) => string,
 ) =>
   redact(
     [
+      steps.length > 0 &&
+        `Steps:\n${steps
+          .map((step, index) =>
+            step.ok
+              ? `${index + 1}. ${step.text}`
+              : `${index + 1}. Failed: ${step.text}. The steps after it were not done.`,
+          )
+          .join("\n")}\nWhat follows is the page after them.`,
       title && `Title: ${title}`,
       errors.length > 0
         ? `Errors in the console:\n${errors.map((error) => `- ${error}`).join("\n")}`
@@ -36,6 +44,7 @@ export const describePage = (
       text
         ? `Visible text:\n${text.slice(0, MAX_TEXT_CHARS)}`
         : "The page shows no text.",
+      controls.length > 0 && `Controls on it: ${controls.join(", ")}`,
     ]
       .filter(Boolean)
       .join("\n\n"),
@@ -160,7 +169,8 @@ export const viewForAgent = async (
         })
       : undefined;
     return {
-      exitCode: page.errors.length,
+      exitCode:
+        page.errors.length + page.steps.filter((step) => !step.ok).length,
       output: describePage(page, runtime.redact),
       imageId,
     };

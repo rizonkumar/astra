@@ -323,7 +323,8 @@ const INPUT_EXAMPLES: Record<string, string> = {
     '{"steps": [{"title": "Add the footer", "status": "in_progress"}]}',
   runCommand: '{"command": "npm run build"}',
   checkCode: "{}",
-  viewPreview: '{"path": "/", "device": "desktop"}',
+  viewPreview:
+    '{"path": "/", "steps": [{"action": "type", "target": "Email", "value": "a@b.co"}, {"action": "click", "target": "Save"}]}',
 };
 
 /** Said to the model with every tool error, so it doesn't relay it. */

@@ -225,6 +225,8 @@ export const claim = mutation({
     if (command.status !== "queued") return false;
     if (command.branchId && !args.knowsBranches) return false;
     if (command.kind && !args.kinds?.includes(command.kind)) return false;
+    // It would open the page and skip the clicks.
+    if (command.view?.steps && !args.kinds?.includes("steps")) return false;
 
     const message = await ctx.db.get(command.messageId);
     if (message?.status !== "processing" || message.runId !== command.runId) {

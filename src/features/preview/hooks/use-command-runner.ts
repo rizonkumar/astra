@@ -75,7 +75,7 @@ const loadBranch = async (
 };
 
 /** Kinds of commands this version runs besides shell commands. */
-const KINDS = ["check", "view"];
+const KINDS = ["check", "view", "steps"];
 
 /**
  * A type check reads files and needs no container, only its packages when it

@@ -44,6 +44,20 @@ export const gitSyncState = v.object({
  */
 export const commandKind = v.union(v.literal("check"), v.literal("view"));
 
+/** One thing the agent does in the app before it looks at it. */
+export const previewStep = v.object({
+  action: v.union(
+    v.literal("click"),
+    v.literal("type"),
+    v.literal("select"),
+    v.literal("press"),
+  ),
+  /** What it is done to: the text or label of a control, or a CSS selector. */
+  target: v.optional(v.string()),
+  /** The text to type, the option to select or the key to press. */
+  value: v.optional(v.string()),
+});
+
 /** A page of the app to look at, for a "view". */
 export const previewView = v.object({
   /** Path in the app, e.g. "/settings?tab=1". */
@@ -55,6 +69,7 @@ export const previewView = v.object({
    * approve commands: the agent could have changed what the script runs.
    */
   start: v.boolean(),
+  steps: v.optional(v.array(previewStep)),
 });
 
 export const messageRole = v.union(v.literal("user"), v.literal("assistant"));

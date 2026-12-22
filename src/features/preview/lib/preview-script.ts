@@ -436,6 +436,187 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     BLOCKED.forEach(function (name) { window.removeEventListener(name, swallow, OPTIONS); });
   };
 
+  /* ---------- The agent's clicks and typing ---------- */
+
+  var CONTROLS =
+    "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab]," +
+    "[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],[contenteditable=''],[contenteditable=true]";
+  var squash = function (text) { return String(text || "").replace(/\s+/g, " ").trim(); };
+  var isShown = function (element) {
+    var rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    var style = getComputedStyle(element);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
+  var namesOf = function (element) {
+    var names = [element.getAttribute("aria-label")];
+    (element.getAttribute("aria-labelledby") || "").split(/\s+/).forEach(function (id) {
+      var by = id && document.getElementById(id);
+      if (by) names.push(by.textContent);
+    });
+    toArray(element.labels).forEach(function (label) { names.push(label.textContent); });
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)) {
+      names.push(element.getAttribute("placeholder"));
+      if (/^(submit|button|reset)$/.test(element.type)) names.push(element.value);
+    } else {
+      names.push(element.innerText);
+    }
+    var picture = element.querySelector && element.querySelector("img[alt],svg title");
+    if (picture) names.push(picture.getAttribute("alt") || picture.textContent);
+    names.push(element.getAttribute("title"), element.getAttribute("name"), element.id);
+    return names.map(squash).filter(Boolean);
+  };
+  var kindOf = function (element) {
+    var role = element.getAttribute("role");
+    if (role) return role;
+    var tag = element.tagName;
+    if (tag === "A") return "link";
+    if (tag === "SELECT") return "dropdown";
+    if (tag === "TEXTAREA") return "field";
+    if (tag !== "INPUT") return "button";
+    return /^(checkbox|radio)$/.test(element.type) ? element.type : /^(submit|button|reset|image)$/.test(element.type) ? "button" : "field";
+  };
+  var nameControl = function (element) {
+    var name = namesOf(element)[0];
+    return kindOf(element) + (name ? ' "' + clip(name, 60) + '"' : " " + selectorFor(element));
+  };
+  var shownControls = function () {
+    return toArray(document.querySelectorAll(CONTROLS)).filter(isShown);
+  };
+  var listControls = function () {
+    var seen = {};
+    return shownControls().map(function (element) {
+      return nameControl(element) + (element.disabled ? " (disabled)" : "");
+    }).filter(function (name) {
+      if (seen[name]) return false;
+      return (seen[name] = true);
+    }).slice(0, 40);
+  };
+  // By exact name, then as a selector, then by part of a name, then any text.
+  var findTarget = function (target, fields) {
+    var wanted = squash(target).toLowerCase();
+    var controls = shownControls().filter(function (element) {
+      return !fields || /^(field|dropdown|textbox|combobox|searchbox)$/.test(kindOf(element)) || element.isContentEditable;
+    });
+    var named = function (test) {
+      return controls.filter(function (element) {
+        return namesOf(element).some(function (name) { return test(name.toLowerCase()); });
+      });
+    };
+    var found = named(function (name) { return name === wanted; });
+    if (found.length === 0) {
+      try {
+        found = toArray(document.querySelectorAll(target)).filter(isShown);
+      } catch (_) {}
+    }
+    if (found.length === 0) found = named(function (name) { return name.indexOf(wanted) !== -1; });
+    if (found.length === 0 && !fields && document.body) {
+      found = toArray(document.body.querySelectorAll("*")).filter(function (element) {
+        return element.children.length === 0 && squash(element.textContent).toLowerCase() === wanted && isShown(element);
+      });
+    }
+    return found[0] || null;
+  };
+  var fire = function (element, Kind, type, init) {
+    var options = { bubbles: true, cancelable: true, composed: true, view: window };
+    Object.keys(init || {}).forEach(function (key) { options[key] = init[key]; });
+    return element.dispatchEvent(new Kind(type, options));
+  };
+  var active = null;
+  // The frame is inert, so nothing in it really gets focus: say it did.
+  var focusOn = function (element) {
+    if (active === element) return;
+    if (active && active.isConnected) {
+      fire(active, FocusEvent, "blur", { bubbles: false });
+      fire(active, FocusEvent, "focusout");
+    }
+    active = element;
+    fire(element, FocusEvent, "focus", { bubbles: false });
+    fire(element, FocusEvent, "focusin");
+  };
+  var press = function (element, key) {
+    var init = { key: key, code: key.length === 1 ? "" : key };
+    var go = fire(element, KeyboardEvent, "keydown", init);
+    if (go && key === "Enter") {
+      if (element.form && element.tagName === "INPUT") {
+        if (element.form.requestSubmit) element.form.requestSubmit();
+      } else if (/^(A|BUTTON|SUMMARY)$/.test(element.tagName)) {
+        element.click();
+      }
+    }
+    fire(element, KeyboardEvent, "keyup", init);
+  };
+  // React and others watch the value's own setter, so go around theirs.
+  var setValue = function (element, value) {
+    var proto = element.tagName === "TEXTAREA" ? HTMLTextAreaElement : element.tagName === "SELECT" ? HTMLSelectElement : HTMLInputElement;
+    Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(element, value);
+    fire(element, InputEvent, "input", { data: value, inputType: "insertText" });
+    fire(element, Event, "change");
+  };
+  var doStep = function (step) {
+    var target = step.target;
+    var value = step.value === undefined ? "" : String(step.value);
+    var element = target ? findTarget(target, step.action === "type" || step.action === "select") : null;
+    if (target && !element) throw new Error('nothing on the page is called "' + target + '"');
+    if (!element && step.action === "press") element = active && active.isConnected ? active : document.body;
+    if (!element) throw new Error("say what to " + step.action);
+    if (element.disabled || element.getAttribute("aria-disabled") === "true") throw new Error(nameControl(element) + " is disabled");
+    var name = nameControl(element);
+    if (element.scrollIntoView) element.scrollIntoView({ block: "center" });
+    if (step.action === "press") {
+      if (!value) throw new Error("say which key to press");
+      press(element, value);
+      return "Pressed " + value + (target ? " in " + name : "");
+    }
+    if (step.action === "type") {
+      if (element.readOnly) throw new Error(name + " is read-only");
+      focusOn(element);
+      if (element.isContentEditable) {
+        element.textContent = value;
+        fire(element, InputEvent, "input", { data: value, inputType: "insertText" });
+      } else if (/^(INPUT|TEXTAREA)$/.test(element.tagName)) {
+        setValue(element, value);
+        if (value && element.value === "") throw new Error(name + " doesn't accept that text");
+      } else {
+        throw new Error(name + " is not a text field");
+      }
+      return "Typed into " + name;
+    }
+    if (step.action === "select") {
+      if (element.tagName !== "SELECT") throw new Error(name + " is not a dropdown; click it, then click the option");
+      var wanted = squash(value).toLowerCase();
+      var option = toArray(element.options).filter(function (item) {
+        return squash(item.label).toLowerCase() === wanted || item.value.toLowerCase() === wanted;
+      })[0];
+      if (!option) throw new Error(name + ' has no option "' + value + '"');
+      focusOn(element);
+      setValue(element, option.value);
+      return 'Selected "' + squash(option.label) + '" in ' + name;
+    }
+    var pointer = { button: 0, buttons: 1, pointerId: 1, isPrimary: true, pointerType: "mouse" };
+    fire(element, PointerEvent, "pointerdown", pointer);
+    fire(element, MouseEvent, "mousedown", { button: 0, buttons: 1 });
+    focusOn(element);
+    pointer.buttons = 0;
+    fire(element, PointerEvent, "pointerup", pointer);
+    fire(element, MouseEvent, "mouseup", { button: 0 });
+    if (element.click) element.click();
+    else fire(element, MouseEvent, "click", { button: 0 });
+    return "Clicked " + name;
+  };
+  var act = async function (index, step) {
+    var ok = true;
+    var text;
+    try {
+      await settle();
+      text = doStep(step);
+    } catch (error) {
+      ok = false;
+      text = (error && error.message) || "it didn't work";
+    }
+    send({ type: "acted", index: index, ok: ok, text: clip(squash(text), 300) });
+  };
+
   /* ---------- Screenshot ---------- */
 
   var SETTLE_MS = 600;
@@ -632,6 +813,7 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
       type: "captured",
       image: picture,
       title: clip(document.title || "", 200),
+      controls: listControls(),
       text: clip(((document.body && document.body.innerText) || "").trim(), 3900)
     });
   };
@@ -643,6 +825,7 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     event.stopImmediatePropagation();
     if (data.type === "pick") (data.on ? startPicking : stopPicking)();
     if (data.type === "capture") capture();
+    if (data.type === "act") act(data.index, data.step);
   });
 })`;
 
