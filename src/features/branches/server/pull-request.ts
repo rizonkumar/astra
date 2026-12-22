@@ -24,7 +24,10 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 type PullState = "open" | "closed" | "merged";
 
 /** A branch the user owns in a project linked to GitHub, with its files. */
-const requirePushable = async (userId: string, branchId: Id<"branches">) => {
+export const requirePushable = async (
+  userId: string,
+  branchId: Id<"branches">,
+) => {
   const found = await convex.query(api.branches.getForPush, {
     internalKey: getInternalKey(),
     branchId,
@@ -49,9 +52,16 @@ const stateOf = (pull: {
   return pull.state === "open" ? "open" : "closed";
 };
 
-const savePullRequest = (
+export const savePullRequest = (
   branchId: Id<"branches">,
-  pr: { number: number; url: string; state: PullState; headSha: string },
+  pr: {
+    number: number;
+    url: string;
+    state: PullState;
+    headSha: string;
+    /** The branch's `updatedAt` when its files were read for the push. */
+    pushedAt?: number;
+  },
 ) =>
   convex.mutation(api.branches.setPullRequest, {
     internalKey: getInternalKey(),
@@ -234,6 +244,7 @@ export const openPullRequest = async (
       url: pull.html_url,
       state: stateOf(pull),
       headSha: commit.sha,
+      pushedAt: branch.updatedAt,
     };
     await savePullRequest(branchId, pr);
     return pr;
@@ -259,6 +270,7 @@ export const refreshPullRequest = async (
       url: pull.html_url,
       state: stateOf(pull),
       headSha: branch.pr!.headSha,
+      pushedAt: branch.pr!.pushedAt,
     };
     if (pr.state !== branch.pr!.state) await savePullRequest(branchId, pr);
     return pr;

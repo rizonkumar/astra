@@ -119,6 +119,7 @@ const summary = (branch: Doc<"branches">) => ({
   status: branch.status,
   changes: branch.changes,
   baseAt: branch.baseAt,
+  updatedAt: branch.updatedAt,
   mergedAt: branch.mergedAt ?? null,
   pr: branch.pr ?? null,
 });
@@ -621,6 +622,7 @@ export const setPullRequest = mutation({
     validateInternalKey(args.internalKey);
     const branch = await ctx.db.get(args.branchId);
     if (!branch) return;
-    await ctx.db.patch(branch._id, { pr: args.pr, updatedAt: Date.now() });
+    // Not `updatedAt`: that marks changes to the files, for "not pushed yet".
+    await ctx.db.patch(branch._id, { pr: args.pr });
   },
 });

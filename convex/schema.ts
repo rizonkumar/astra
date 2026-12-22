@@ -235,6 +235,8 @@ export const branchPullRequest = v.object({
   state: v.union(v.literal("open"), v.literal("closed"), v.literal("merged")),
   /** The head commit Flint pushed. */
   headSha: v.string(),
+  /** The branch's `updatedAt` when Flint pushed; another one means new changes. */
+  pushedAt: v.optional(v.number()),
   updatedAt: v.number(),
 });
 

@@ -46,6 +46,7 @@ import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { branchErrorText, useBranchActions } from "../hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "../lib/constants";
 import { ConflictDialog } from "./conflict-dialog";
+import { PullFeedbackSection } from "./pull-feedback-section";
 import { PullRequestLink } from "./pull-request-link";
 
 const BranchDiffView = dynamic(
@@ -457,6 +458,23 @@ export const BranchPanel = ({
           The agent is still working on this branch; merging unlocks when it
           finishes.
         </p>
+      )}
+
+      {open && branch.pr?.state === "open" && (
+        <PullFeedbackSection
+          key={branchId}
+          branchId={branchId}
+          conversationId={branch.conversationId}
+          running={running}
+          // Pull requests from before pushes were recorded say nothing.
+          unpushed={
+            files.length > 0 &&
+            branch.pr.pushedAt !== undefined &&
+            branch.pr.pushedAt !== branch.updatedAt
+          }
+          updating={actions.busy === "pr"}
+          onUpdate={() => void actions.openPullRequest()}
+        />
       )}
 
       {content}
