@@ -47,6 +47,7 @@ describe("MarkdownDocument", () => {
     );
     expect(html).toContain("data:image/svg+xml,%3Csvg%2F%3E");
     expect(html).toContain('width="100"');
+    expect(html).toContain("text-align:center");
     expect(html).not.toMatch(/alert\(|<script|<iframe|onerror/);
   });
 

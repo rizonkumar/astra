@@ -125,12 +125,19 @@ export const MarkdownPreview = ({
       const root = scroller.current;
       const view = getEditorView(group);
       if (!root || !view) return;
-      const { scrollTop } = view.scrollDOM;
-      const block = view.lineBlockAtHeight(scrollTop);
+      const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
+      // The line compared moves from the top of the view to its bottom, so
+      // both sides start and end together.
+      const share = Math.min(
+        Math.max(scrollTop / Math.max(scrollHeight - clientHeight, 1), 0),
+        1,
+      );
+      const height = scrollTop + share * clientHeight;
+      const block = view.lineBlockAtHeight(height);
       const { doc } = view.state;
       const line =
         doc.lineAt(block.from).number +
-        (block.height ? (scrollTop - block.top) / block.height : 0);
+        (block.height ? (height - block.top) / block.height : 0);
       const origin = root.getBoundingClientRect().top - root.scrollTop;
       const blocks = [...root.querySelectorAll<HTMLElement>("[data-line]")].map(
         (element) => ({
@@ -138,13 +145,9 @@ export const MarkdownPreview = ({
           top: element.getBoundingClientRect().top - origin,
         }),
       );
+      const end = { line: doc.lines + 1, top: root.scrollHeight };
       root.scrollTop =
-        scrollTop <= 0
-          ? 0
-          : offsetOfLine(blocks, line, {
-              line: doc.lines,
-              top: root.scrollHeight,
-            });
+        offsetOfLine(blocks, line, end) - share * root.clientHeight;
     };
     const onScroll = (event: Event) => {
       if (event.target !== getEditorView(group)?.scrollDOM) return;

@@ -28,11 +28,13 @@ export const slugOf = (heading: string) =>
 const textOf = (node: HtmlNode): string =>
   node.value ?? (node.children ?? []).map(textOf).join("");
 
+const ALIGN = /^(?:left|center|right)$/;
 const HEADING = /^h[1-6]$/;
 
 /**
  * Marks each block with the source line it starts on, to scroll along with
- * the source, and each heading with the name links use for it.
+ * the source, and each heading with the name links use for it. Runs on
+ * sanitized HTML.
  */
 export const markBlocks = () => (tree: HtmlNode) => {
   const taken = new Map<string, number>();
@@ -40,6 +42,11 @@ export const markBlocks = () => (tree: HtmlNode) => {
     if (node.type === "element") {
       const line = node.position?.start.line;
       if (top && line) node.properties = { ...node.properties, dataLine: line };
+      // How HTML in READMEs centres logos and badges.
+      const align = node.properties?.align;
+      if (typeof align === "string" && ALIGN.test(align)) {
+        node.properties = { ...node.properties, style: `text-align:${align}` };
+      }
       if (HEADING.test(node.tagName ?? "")) {
         const slug = slugOf(textOf(node));
         const count = taken.get(slug) ?? 0;

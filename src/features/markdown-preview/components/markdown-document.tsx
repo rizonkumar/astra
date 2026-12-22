@@ -2,7 +2,12 @@
 
 import { ImageOffIcon } from "lucide-react";
 import { memo, useContext, createContext, type ComponentProps } from "react";
-import { defaultRehypePlugins, Streamdown, type Components } from "streamdown";
+import {
+  defaultRehypePlugins,
+  Streamdown,
+  type Components,
+  type ExtraProps,
+} from "streamdown";
 
 import {
   markdownComponents,
@@ -125,6 +130,11 @@ const DocumentImage = ({ src, alt, width, height }: ComponentProps<"img">) => {
   return id ? <ProjectImage id={id} {...props} /> : <MissingImage alt={alt} />;
 };
 
+const lineOf = (node: ExtraProps["node"]) => {
+  const line = node?.properties?.dataLine;
+  return typeof line === "number" ? line : undefined;
+};
+
 /** Module-level so Streamdown's memo comparator sees stable references. */
 const components: Components = {
   ...markdownComponents,
@@ -133,6 +143,18 @@ const components: Components = {
   ),
   img: ({ src, alt, width, height }) => (
     <DocumentImage src={src} alt={alt} width={width} height={height} />
+  ),
+  // Streamdown's own drops the paragraph around an image, and frames a table
+  // for its copy buttons, which are off here.
+  p: ({ children, node, style }) => (
+    <p data-line={lineOf(node)} style={style}>
+      {children}
+    </p>
+  ),
+  table: ({ children, node }) => (
+    <div data-line={lineOf(node)} className="overflow-x-auto">
+      <table>{children}</table>
+    </div>
   ),
 };
 const LINK_SAFETY = { enabled: false } as const;
