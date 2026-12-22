@@ -508,7 +508,8 @@ const MobileSettings = ({
 }) => {
   const { current } = useSection();
   const setOpen = useSettingsDialog((state) => state.setOpen);
-  const [view, setView] = useState<"list" | "detail">("list");
+  const view = useSettingsDialog((state) => state.mobileView);
+  const setView = useSettingsDialog((state) => state.setMobileView);
 
   if (view === "list") {
     return (
