@@ -163,7 +163,10 @@ interface ProblemsStore {
   problems: Problem[];
   /** Live from the editor's language service, for each open file. */
   editorProblems: ReadonlyMap<string, Problem[]>;
+  /** From the project's ESLint, for each open file it could check. */
+  lintProblems: ReadonlyMap<string, Problem[]>;
   setProblems: (problems: Problem[]) => void;
+  setLintProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
   setEditorProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
 }
 
@@ -171,21 +174,23 @@ const problemKey = ({ path, line, message }: Problem) =>
   `${path}:${line}:${message}`;
 
 /**
- * One list from both sources. The editor knows the current text, so for a
- * file it checks, older TypeScript errors from the output are left out.
+ * One list from all sources. The editor knows the current text, so for a
+ * file it checks, older errors of the same tool in the output are left out.
  */
 export const mergeProblems = (
   output: Problem[],
   editor: ReadonlyMap<string, Problem[]>,
+  lint: ReadonlyMap<string, Problem[]> = new Map(),
 ): Problem[] => {
-  if (editor.size === 0) return output;
-  const live = [...editor.values()].flat();
+  if (editor.size === 0 && lint.size === 0) return output;
+  const live = [...editor.values(), ...lint.values()].flat();
   const known = new Set(live.map(problemKey));
   return [
     ...live,
     ...output.filter(
       (problem) =>
         !(problem.source === "ts" && editor.has(problem.path)) &&
+        !(problem.source?.startsWith("eslint") && lint.has(problem.path)) &&
         !known.has(problemKey(problem)),
     ),
   ];
@@ -195,14 +200,20 @@ export const mergeProblems = (
 export const useProblemsStore = create<ProblemsStore>((set) => ({
   problems: [],
   editorProblems: new Map(),
+  lintProblems: new Map(),
   setProblems: (problems) => set({ problems }),
+  setLintProblems: (lintProblems) => set({ lintProblems }),
   setEditorProblems: (editorProblems) => set({ editorProblems }),
 }));
 
 export const useProblems = () => {
   const output = useProblemsStore((store) => store.problems);
   const editor = useProblemsStore((store) => store.editorProblems);
-  return useMemo(() => mergeProblems(output, editor), [output, editor]);
+  const lint = useProblemsStore((store) => store.lintProblems);
+  return useMemo(
+    () => mergeProblems(output, editor, lint),
+    [output, editor, lint],
+  );
 };
 
 const count = (problems: Problem[], severity: ProblemSeverity) =>

@@ -82,6 +82,9 @@ export class IntelSession {
   pathOf = (fileId: FileId) => this.paths.get(fileId) ?? null;
   fileAt = (path: string) => this.project.get(path)?.id ?? null;
 
+  /** The file's text as it is now, with an open editor's unsaved edits. */
+  textOf = (path: string) => this.sent.get(path) ?? null;
+
   /** Takes the project's saved files, sending what changed. */
   setProject = (files: Map<string, ProjectFile>) => {
     const changes: SourceText[] = [];

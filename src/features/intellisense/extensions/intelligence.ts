@@ -15,6 +15,7 @@ import {
   typescriptSnippets,
 } from "@codemirror/lang-javascript";
 import {
+  forEachDiagnostic,
   linter,
   setDiagnosticsEffect,
   type Diagnostic,
@@ -36,6 +37,7 @@ import { highlightCode } from "@lezer/highlight";
 
 import { h } from "@/features/editor/extensions/dom";
 import { highlightStyle } from "@/features/editor/extensions/highlight-style";
+import { getLinter } from "@/features/lint/lib/project-linter";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { applyToView } from "../lib/apply-edits";
@@ -148,6 +150,62 @@ const errors = (connection: Connect) =>
     },
   );
 
+const ESLINT = "eslint";
+
+/** The ESLint marks shown now, moved along with the edits made since. */
+const shownLint = (view: EditorView) => {
+  const shown: Diagnostic[] = [];
+  forEachDiagnostic(view.state, (diagnostic, from, to) => {
+    if (diagnostic.source?.startsWith(ESLINT)) {
+      shown.push({ ...diagnostic, from, to });
+    }
+  });
+  return shown;
+};
+
+/**
+ * What the project's own ESLint says. It is slower than the type checker, so
+ * the marks from before stay until its new answer is in.
+ */
+const lintProblems = (connection: Connect) => {
+  let answered: { doc: Text; found: Diagnostic[] } | null = null;
+  return linter(
+    (view): Diagnostic[] => {
+      const { doc } = view.state;
+      const at = connection(doc);
+      if (!at) return [];
+      const lint = getLinter(at.session.projectId);
+      const answer = lint.lint(at.path, doc.toString());
+      void answer.then((problems) => {
+        const found = (problems ?? []).map(
+          ({ from, to, severity, message, rule, fixes }): Diagnostic => ({
+            from,
+            to,
+            severity,
+            message,
+            source: `${ESLINT} ${rule}`.trim(),
+            renderMessage: (shown) =>
+              messageWithFixes(shown, message, async () => fixes),
+          }),
+        );
+        const current =
+          view.dom.isConnected && view.state.doc.eq(doc) ? view : null;
+        const same =
+          answered?.doc === doc &&
+          answered.found
+            .map(({ from, source }) => `${from} ${source}`)
+            .join() ===
+            found.map(({ from, source }) => `${from} ${source}`).join();
+        if (!current || same) return;
+        answered = { doc, found };
+        current.dispatch({ effects: refresh.of(null) });
+      });
+      return answered?.doc === doc ? answered.found : shownLint(view);
+    },
+    { delay: LINT_DELAY_MS },
+  );
+};
+
 /** Holds the file open in the session and checks again when the project changes. */
 const follow = (fileId: FileId) =>
   ViewPlugin.define((view) => {
@@ -166,9 +224,11 @@ const follow = (fileId: FileId) =>
       if (!session) return;
       const letGo = session.hold(fileId);
       const unsubscribe = session.subscribe(recheck);
+      const unsubscribeLint = getLinter(session.projectId).subscribe(recheck);
       release = () => {
         letGo();
         unsubscribe();
+        unsubscribeLint();
       };
       recheck();
     };
@@ -438,6 +498,7 @@ export const intelligence = (
   return [
     follow(fileId),
     errors(connection),
+    lintProblems(connection),
     autocompletion({
       override: [
         typedCompletions(connection),

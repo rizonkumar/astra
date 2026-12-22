@@ -75,6 +75,12 @@ export const getActiveEditor = () => {
   return editor ? { fileId: editor.fileId, view: editor.view } : null;
 };
 
+/** The focused editor's file, when it is a Markdown one. */
+export const getActiveMarkdownFile = () => {
+  const editor = active();
+  return editor?.commands.isMarkdown(editor.view) ? editor.fileId : null;
+};
+
 export const getActiveEditorView = () => active()?.view ?? null;
 
 export const getEditorView = (group: GroupIndex) =>

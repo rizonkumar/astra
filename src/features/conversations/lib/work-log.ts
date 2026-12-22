@@ -11,7 +11,7 @@ export const WRITE_TOOLS = new Set([
   "updateRules",
 ]);
 
-/** Whether a write call can change what the type checker says. */
+/** Whether a write call can change what the code check says. */
 export const touchesCode = (toolName: string, input: unknown) => {
   if (!WRITE_TOOLS.has(toolName) || toolName === "createFolder") return false;
   const { path, paths, files, newName } = (input ?? {}) as Record<
@@ -86,7 +86,7 @@ const GROUPS: Record<string, Group> = {
     byPath: false,
   },
   checkCode: {
-    label: (n) => `Checked types ${times(n)}`,
+    label: (n) => `Checked the code ${times(n)}`,
     byPath: false,
   },
   viewPreview: {

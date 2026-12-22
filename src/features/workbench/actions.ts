@@ -7,6 +7,7 @@ import {
 } from "@/features/editor/lib/ai-features";
 import {
   getActiveEditorView,
+  getActiveMarkdownFile,
   revealInEditor,
   runEditorCommand,
 } from "@/features/editor/lib/editor-bridge";
@@ -30,6 +31,7 @@ import {
   showQuickFixes,
   startRename,
 } from "@/features/intellisense/lib/refactor";
+import { useMarkdownPreviewStore } from "@/features/markdown-preview/store/use-markdown-preview";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import {
@@ -671,6 +673,17 @@ const EDITOR_ACTIONS = [
     ai: true,
     keybinding: { key: "K", mod: true },
     keyHandledElsewhere: true,
+  },
+  {
+    id: "editor.markdownPreview",
+    label: "Show or hide Markdown preview",
+    category: "Editor",
+    keywords: ["readme", "md", "render", "docs"],
+    isEnabled: () => getActiveMarkdownFile() !== null,
+    run: () => {
+      const fileId = getActiveMarkdownFile();
+      if (fileId) useMarkdownPreviewStore.getState().toggle(fileId);
+    },
   },
   {
     id: "editor.split",

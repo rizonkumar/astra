@@ -45,6 +45,15 @@ export const onFileSaved = (
   return () => void savedListeners.delete(listener);
 };
 
+/** Hears about each edit, before it is saved, with the file's new text. */
+const editedListeners = new Set<(fileId: FileId, content: string) => void>();
+export const onFileEdited = (
+  listener: (fileId: FileId, content: string) => void,
+) => {
+  editedListeners.add(listener);
+  return () => void editedListeners.delete(listener);
+};
+
 const setSaveState = (fileId: FileId, state: SaveState) =>
   useEditorStore.getState().setSaveState(fileId, state);
 
@@ -142,6 +151,7 @@ export const scheduleSave = (
   if (existing) clearTimeout(existing.timer);
   queueSave(fileId, content, base, save, 0, AUTOSAVE_DELAY_MS);
   setSaveState(fileId, "dirty");
+  editedListeners.forEach((listener) => listener(fileId, content));
 };
 
 /** The newest unsaved content of a file (queued or being written), if any. */

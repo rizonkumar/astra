@@ -2,6 +2,11 @@ import type { ConvexReactClient } from "convex/react";
 
 import { describeCodeCheck } from "@/features/intellisense/lib/code-checker";
 import { runCodeCheck } from "@/features/intellisense/lib/run-code-check";
+import {
+  describeLintErrors,
+  lintChanges,
+} from "@/features/lint/lib/lint-changes";
+import { getLinter } from "@/features/lint/lib/project-linter";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
@@ -11,9 +16,9 @@ import type { CommandResult } from "./preview-runtime";
 import { getSharedRuntime } from "./shared-runtime";
 
 /**
- * Checks the types of what an agent run changed: on a branch against main,
- * else against the files as they were before the run. The "exit code" is the
- * number of new errors.
+ * Checks the types of what an agent run changed, and its lint rules: on a
+ * branch against main, else against the files as they were before the run.
+ * The "exit code" is the number of new errors.
  */
 export const checkAgentChanges = async (
   convex: ConvexReactClient,
@@ -37,10 +42,19 @@ export const checkAgentChanges = async (
       else before.set(path, text);
     }
   }
-  const result = await runCodeCheck(projectId, getSharedRuntime(projectId), {
+  const change = {
     now,
     before,
     changed: new Set((layer ?? touched ?? []).map(({ path }) => path)),
-  });
-  return { exitCode: result.errors.length, output: describeCodeCheck(result) };
+  };
+  const [types, lint] = await Promise.all([
+    runCodeCheck(projectId, getSharedRuntime(projectId), change),
+    lintChanges(getLinter(projectId), change),
+  ]);
+  return {
+    exitCode: types.errors.length + lint.length,
+    output: [describeCodeCheck(types), describeLintErrors(lint)]
+      .filter(Boolean)
+      .join("\n"),
+  };
 };
