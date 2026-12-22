@@ -331,7 +331,7 @@ export const startExchange = mutation({
       }
     }
 
-    const cancelledMessageIds = await cancelProcessing(
+    const cancelledRuns = await cancelProcessing(
       ctx,
       await getProcessingInConversation(ctx, conversation),
     );
@@ -378,7 +378,7 @@ export const startExchange = mutation({
     return {
       assistantMessageId,
       projectId,
-      cancelledMessageIds,
+      cancelledRuns,
       runId,
       branchId,
     };
@@ -408,7 +408,7 @@ export const resetMessageForRetry = mutation({
 
     const conversation = await getLiveThread(ctx, message.conversationId);
     if (!conversation) throw new ConvexError("Conversation not found");
-    const cancelledMessageIds = await cancelProcessing(
+    const cancelledRuns = await cancelProcessing(
       ctx,
       await getProcessingInConversation(ctx, conversation),
     );
@@ -444,7 +444,7 @@ export const resetMessageForRetry = mutation({
     });
     await touchConversation(ctx, message.conversationId, "processing");
 
-    return { cancelledMessageIds, runId };
+    return { cancelledRuns, runId };
   },
 });
 
@@ -811,6 +811,25 @@ export const answerQuestions = mutation({
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: undefined });
     return true;
+  },
+});
+
+/**
+ * Takes a running reply's questions away unanswered once the run stopped
+ * waiting for them. They count as skipped.
+ */
+export const closeQuestions = mutation({
+  args: { internalKey, ...runArgs },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const message = await getRunningMessage(ctx, args);
+    const questions = message?.questions;
+    if (!message || !questions || questions.answers) return;
+    await ctx.db.patch(message._id, {
+      questions: { ...questions, answers: questions.items.map(() => null) },
+      lastActivityAt: Date.now(),
+    });
+    await ctx.db.patch(message.conversationId, { awaitingAnswer: undefined });
   },
 });
 

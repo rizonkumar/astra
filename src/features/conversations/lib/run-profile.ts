@@ -28,7 +28,11 @@ const CODE_SHAPE = /[/\\`{}()<>=;]|\.\w{1,5}\b|https?:/;
 
 /** Greetings, thanks, small talk and questions about the assistant itself. */
 const SMALL_TALK =
-  /^(?:hi|hey|hello|yo|hiya|howdy|sup|thanks|thank you|thx|ty|cheers|good (?:morning|afternoon|evening|night)|bye|goodbye|see you|how are you(?: doing)?|how(?:'s| is) it going|how do you do|what's up|whats up|who are you|what are you|what can you do|are you there|lol|haha)\b/i;
+  /\b(?:hi|hey|hello|yo|hiya|howdy|sup|thanks|thank you|thx|ty|cheers|good (?:morning|afternoon|evening|night)|bye|goodbye|see you|how are you(?: doing| today)*|how(?:'s| is) it going|how do you do|what's up|whats up|who are you|what are you|what can you do|are you there|lol|haha)\b/gi;
+
+/** Words that add nothing to small talk ("thank you so much", "hi there"). */
+const FILLER =
+  /\b(?:there|flint|again|so|very|much|a|lot|for|that|this|the|your|help|and|you|today|all|everyone|later|soon|tomorrow|really|man|buddy|mate|friend|please|to|me|just|well|then|now)\b/gi;
 
 /** Words that only acknowledge, when they are the whole message. */
 const ACKNOWLEDGEMENT =
@@ -38,19 +42,35 @@ const ACKNOWLEDGEMENT =
  * "chat" for a message that is plain conversation (greetings, thanks, small
  * talk) with no sign of wanting work done; "task" for everything else.
  * Attached files or images always mean a task. Short replies like "yes" or
- * "go ahead" are tasks: they usually answer the agent's question.
+ * "go ahead" are tasks: they usually answer the agent's question, and so does
+ * "ok" when the last reply asked one (`afterQuestion`).
  */
 export const classifyMessage = (
   text: string,
-  { hasContext = false }: { hasContext?: boolean } = {},
+  {
+    hasContext = false,
+    afterQuestion = false,
+  }: { hasContext?: boolean; afterQuestion?: boolean } = {},
 ): "chat" | "task" => {
   const message = text.trim();
   if (hasContext || !message) return "task";
-  if (ACKNOWLEDGEMENT.test(message)) return "chat";
+  if (ACKNOWLEDGEMENT.test(message)) return afterQuestion ? "task" : "chat";
   if (CODE_SHAPE.test(message) || CODE_INTENT.test(message)) return "task";
-  const words = message.split(/\s+/).length;
-  return SMALL_TALK.test(message) && words <= 8 ? "chat" : "task";
+  // Small talk and nothing else: "hey the login is broken" is work.
+  const rest = message.replace(SMALL_TALK, "");
+  return rest !== message && !/\w/.test(rest.replace(FILLER, ""))
+    ? "chat"
+    : "task";
 };
+
+/** Whether a reply left the user something to answer: a question or a plan. */
+export const asksUser = (
+  reply: { content: string; proposal?: unknown } | undefined,
+) =>
+  Boolean(reply?.proposal) ||
+  /\?["'”)*_`]*\s*$/.test(
+    reply?.content.trim().split("\n").at(-1)?.trim() ?? "",
+  );
 
 /** The user asked to save a rule ("remember…", "from now on…", "always…", "never…"). */
 export const wantsRules = (text: string) =>

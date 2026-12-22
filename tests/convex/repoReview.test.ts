@@ -313,6 +313,29 @@ it("shows a settled thread again when a retry of its reply fails", async () => {
   expect(row.state).toBe("failed");
 });
 
+it("closes questions nobody answered, for the run that asked only", async () => {
+  const env = setup();
+  const { conversationId, run } = await startRun(env, {});
+  await env.t.mutation(api.system.setQuestions, {
+    internalKey: KEY,
+    ...run,
+    items: [{ question: "Which one?", options: ["A", "B"] }],
+  });
+  const close = (runId: string) =>
+    env.t.mutation(api.system.closeQuestions, {
+      internalKey: KEY,
+      messageId: run.messageId,
+      runId,
+    });
+  await close("another");
+  expect((await getDoc(env, conversationId))?.awaitingAnswer).toBe(true);
+  await close(run.runId);
+  expect((await getDoc(env, conversationId))?.awaitingAnswer).toBeUndefined();
+  expect((await getDoc(env, run.messageId))?.questions?.answers).toEqual([
+    null,
+  ]);
+});
+
 describe("takeBatch", () => {
   const rows = async function* (count: number, size: number) {
     for (let i = 0; i < count; i++) yield "x".repeat(size);

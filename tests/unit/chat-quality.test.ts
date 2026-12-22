@@ -18,8 +18,12 @@ import {
   formatBytes,
   imageTypeOf,
 } from "@/features/conversations/lib/binary-files";
-import { cleanReplyText } from "@/features/conversations/lib/reply-text";
 import {
+  cleanReplyText,
+  replyTextOf,
+} from "@/features/conversations/lib/reply-text";
+import {
+  asksUser,
   classifyMessage,
   findRepetitionLoop,
   isSmallModel,
@@ -316,6 +320,21 @@ describe("reply cleaning", () => {
   });
 });
 
+describe("replies of hosted models", () => {
+  it("keep JSON that looks like a tool call, and every sentence", () => {
+    const reply =
+      'Since the user asked, the API returns:\n```json\n{"name": "deploy", "arguments": {}}\n```';
+    expect(replyTextOf(reply, "openai:gpt-5")).toBe(reply);
+    expect(replyTextOf(reply, "ollama:llama3.2")).not.toContain("deploy");
+  });
+
+  it("a dotfile at the start of a line keeps its dot", () => {
+    expect(cleanReplyText(".gitignore now lists dist. Done.")).toBe(
+      ".gitignore now lists dist. Done.",
+    );
+  });
+});
+
 describe("binary files", () => {
   it("describes an image in one line", () => {
     expect(
@@ -393,10 +412,15 @@ describe("run profile", () => {
       "continue",
       "thanks, now add a dark mode toggle",
       "hi, can you fix the build?",
+      "hey the login is broken",
+      "thanks, the sidebar still flickers",
     ]) {
       expect(classifyMessage(text), text).toBe("task");
     }
     expect(classifyMessage("hi", { hasContext: true })).toBe("task");
+    expect(classifyMessage("ok", { afterQuestion: true })).toBe("task");
+    expect(asksUser({ content: "All done.\n\nShall I add tests?" })).toBe(true);
+    expect(asksUser({ content: "Why? Because.\nDone." })).toBe(false);
   });
 
   it("gives small models the core file tools plus what the request asks for", () => {

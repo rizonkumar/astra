@@ -50,11 +50,13 @@ export const POST = handleRoute("messages/cancel", async (request: Request) => {
     target = { projectId };
   }
 
-  const cancelledMessageIds = await convex.mutation(
+  const cancelledRuns = await convex.mutation(
     api.system.cancelProcessingMessages,
     { internalKey: getInternalKey(), ...target },
   );
-  await dispatchCancellations(cancelledMessageIds);
+  await dispatchCancellations(cancelledRuns);
 
-  return NextResponse.json({ cancelledMessageIds });
+  return NextResponse.json({
+    cancelledMessageIds: cancelledRuns.map(({ messageId }) => messageId),
+  });
 });

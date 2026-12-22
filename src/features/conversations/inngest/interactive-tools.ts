@@ -9,6 +9,7 @@ import { convex } from "@/lib/convex-server";
 import {
   DEFAULT_ALLOWED_COMMANDS,
   isCommandAllowed,
+  keepsRunning,
 } from "@/lib/shell-command";
 
 import { api } from "../../../../convex/_generated/api";
@@ -51,13 +52,6 @@ export const runCommandTool = tool({
   inputSchema: runCommandInput,
 });
 
-/** Dev servers and watchers never exit; the preview already runs the app. */
-const LONG_RUNNING_PATTERNS = [
-  /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b/,
-  /(?:^|[\s;&|])(?:vite(?!\s+build)|next\s+dev|nodemon|http-server|live-server|webpack-dev-server)(?:\s|$)/,
-  /--watch\b/,
-];
-
 export type QueuedCommand =
   { commandId: Id<"commands">; command: string } | { output: string };
 
@@ -82,9 +76,7 @@ const runnableCommand = (input: unknown) => {
   const parsed = parseToolInput(runCommandInput, input);
   if (!parsed.success) return null;
   const { command } = parsed.data;
-  return LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))
-    ? null
-    : command;
+  return keepsRunning(command) ? null : command;
 };
 
 /**
@@ -161,7 +153,7 @@ export const queueCommand = async (
     return { output };
   };
 
-  if (LONG_RUNNING_PATTERNS.some((pattern) => pattern.test(command))) {
+  if (keepsRunning(command)) {
     return refuse(
       `Error: this command keeps running (dev server or watch mode). The Preview tab already runs ${
         ctx.branchId ? "this branch's" : "the"

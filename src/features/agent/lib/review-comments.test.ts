@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { placeOf, reviewPrompt, type ReviewComment } from "./review-comments";
+import {
+  placeOf,
+  fittingComments,
+  reviewPrompt,
+  type ReviewComment,
+} from "./review-comments";
 
 const comment = (over: Partial<ReviewComment>): ReviewComment => ({
   id: "1",
@@ -22,6 +27,19 @@ describe("placeOf", () => {
       side: "new",
       line: 6,
     });
+  });
+});
+
+describe("fittingComments", () => {
+  it("keeps what one message can hold and leaves the rest", () => {
+    const long = Array.from({ length: 30 }, (_, line) =>
+      comment({ line, text: "x".repeat(1_000) }),
+    );
+    const batch = fittingComments(long);
+    expect(batch.length).toBeGreaterThan(10);
+    expect(batch.length).toBeLessThan(30);
+    expect(reviewPrompt(batch).length).toBeLessThan(20_000);
+    expect(fittingComments(long.slice(0, 3))).toHaveLength(3);
   });
 });
 

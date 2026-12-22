@@ -65,8 +65,9 @@ import {
   getSystemPrompt,
   NO_TOOLS_NOTE,
 } from "./prompts";
-import { cleanReplyText } from "../lib/reply-text";
+import { cleanReplyText, replyTextOf } from "../lib/reply-text";
 import {
+  asksUser,
   classifyMessage,
   isLocalModelRef,
   isSmallModel,
@@ -291,7 +292,7 @@ export const processMessage = inngest.createFunction(
     cancelOn: [
       {
         event: messageCancelled,
-        if: "async.data.messageId == event.data.messageId",
+        if: "async.data.messageId == event.data.messageId && async.data.runId == event.data.runId",
       },
     ],
     onFailure: async ({ event, error, step }) => {
@@ -376,6 +377,9 @@ export const processMessage = inngest.createFunction(
               hasContext: Boolean(
                 latestUser?.context?.paths.length ||
                 latestUser?.context?.snippets.length,
+              ),
+              afterQuestion: asksUser(
+                history.findLast((m) => m.role === "assistant"),
               ),
             });
       const [, attached, rules, userRules, images, overview, env] =
@@ -540,6 +544,16 @@ export const processMessage = inngest.createFunction(
     /** An answer event for this reply and this run only. */
     const waitsForAnswer = `async.data.messageId == ${JSON.stringify(messageId)} && async.data.runId == ${JSON.stringify(runId)}`;
 
+    /** Nobody answered in time: takes the card away while the run goes on. */
+    const closeQuestions = (stepId: string) =>
+      step.run(`${stepId}-close`, () =>
+        convex.mutation(api.system.closeQuestions, {
+          internalKey,
+          messageId,
+          runId,
+        }),
+      );
+
     /** Waits for Approve or Deny on the approval card a step just showed. */
     const waitForApproval = async (stepId: string) => {
       const answered = await step.waitForEvent(`${stepId}-wait`, {
@@ -547,7 +561,10 @@ export const processMessage = inngest.createFunction(
         timeout: ASK_USER_TIMEOUT_MS,
         if: waitsForAnswer,
       });
-      if (!answered) return "timeout" as const;
+      if (!answered) {
+        await closeQuestions(stepId);
+        return "timeout" as const;
+      }
       return answered.data.answers[0] === MCP_APPROVE
         ? ("approved" as const)
         : ("denied" as const);
@@ -668,6 +685,7 @@ export const processMessage = inngest.createFunction(
         timeout: ASK_USER_TIMEOUT_MS,
         if: waitsForAnswer,
       });
+      if (!answered) await closeQuestions(stepId);
       return describeAnswers(shown.items, answered?.data.answers ?? null);
     };
 
@@ -727,13 +745,12 @@ export const processMessage = inngest.createFunction(
         const shown = await step.run(`${stepId}-ask`, () =>
           requestMcpApproval(mcpContext, tool, input),
         );
-        if (shown) {
-          const answered = await waitForApproval(stepId);
-          if (answered !== "approved") {
-            return step.run(`${stepId}-skip`, () =>
-              recordMcpDenied(mcpContext, tool, input, answered),
-            );
-          }
+        if (!shown) return "Error: the run was stopped.";
+        const answered = await waitForApproval(stepId);
+        if (answered !== "approved") {
+          return step.run(`${stepId}-skip`, () =>
+            recordMcpDenied(mcpContext, tool, input, answered),
+          );
         }
       }
       return step.run(stepId, () => callMcpTool(mcpContext, tool, input));
@@ -794,7 +811,9 @@ export const processMessage = inngest.createFunction(
      * after it changed files, a plain summary of the changes stands in.
      */
     const replyText = () => {
-      if (!context.small) return cleanReplyText(joinText(textParts));
+      if (!context.small) {
+        return replyTextOf(joinText(textParts), context.modelRef);
+      }
       const last = cleanReplyText(textParts.at(-1) ?? "");
       const words = last.split(/\s+/).filter((word) => /[a-z]{2}/i.test(word));
       if (written.length === 0 || words.length >= MIN_REPLY_WORDS) return last;
@@ -839,7 +858,8 @@ export const processMessage = inngest.createFunction(
             messages,
             tools: chatOnly || wrapUp ? undefined : tools,
             toolNames,
-            allowTextCalls: !chatOnly && !wrapUp,
+            allowTextCalls:
+              isLocalModelRef(context.modelRef) && !chatOnly && !wrapUp,
             turn,
             textParts,
             reasoningParts,
@@ -937,7 +957,9 @@ export const processMessage = inngest.createFunction(
           messageId,
           runId,
           status: "failed",
-          content: replyText(),
+          // What the failed turn had streamed stays, as the page showed it. A
+          // small model's is mostly narration (see `replyText`).
+          ...(context.small && { content: replyText() }),
           error: errorMessage(error),
           errorCode: errorCodeOf(error),
           usage: runUsage(),

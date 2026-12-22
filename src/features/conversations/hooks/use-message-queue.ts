@@ -13,6 +13,12 @@ export interface QueuedMessage {
   failed?: boolean;
 }
 
+/**
+ * How long a sent message's reply may take to show as running here. A reply
+ * that came and went unseen only holds the queue up for this long.
+ */
+const REPLY_WAIT_MS = 5_000;
+
 /** Counts queued messages, so two in the same millisecond still differ. */
 let queuedCount = 0;
 
@@ -41,19 +47,35 @@ export const useMessageQueue = ({
   // Bumped when a send settles, so a queue that was blocked by it (a message
   // queued on another thread meanwhile) gets another turn to dispatch.
   const [settled, setSettled] = useState(0);
+  // The send resolves before the new reply shows here. Until it does, another
+  // message would go out at once and stop that reply.
+  const awaitingReply = useRef(false);
+  useEffect(() => {
+    if (running) awaitingReply.current = false;
+  }, [running]);
   const latestThread = useRef(threadId);
   useEffect(() => {
     latestThread.current = threadId;
   }, [threadId]);
   useEffect(() => {
     const next = queue[0];
-    if (running || !next || next.failed || dispatching.current) return;
+    if (running || !next || next.failed) return;
+    if (dispatching.current || awaitingReply.current) return;
     dispatching.current = true;
+    awaitingReply.current = true;
     const sentFrom = threadId;
     setQueue((current) => current.slice(1));
     void onSubmit(next.submission)
       .catch(() => false)
       .then((sent) => {
+        if (!sent || latestThread.current !== sentFrom) {
+          awaitingReply.current = false;
+        } else if (awaitingReply.current) {
+          setTimeout(() => {
+            awaitingReply.current = false;
+            setSettled((count) => count + 1);
+          }, REPLY_WAIT_MS);
+        }
         // A thread opened meanwhile has its own queue; this one is gone.
         if (!sent && latestThread.current === sentFrom) {
           setQueue((current) => [{ ...next, failed: true }, ...current]);

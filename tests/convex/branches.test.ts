@@ -229,7 +229,7 @@ describe("parallel runs", () => {
       content: "Write tests",
       mode: "agent",
     });
-    expect(second.cancelledMessageIds).toEqual([]);
+    expect(second.cancelledRuns).toEqual([]);
     expect((await getDoc(env, first.run.messageId))?.status).toBe("processing");
 
     const again = await env.t.mutation(api.system.startExchange, {
@@ -238,7 +238,9 @@ describe("parallel runs", () => {
       content: "Actually, write more tests",
       mode: "agent",
     });
-    expect(again.cancelledMessageIds).toEqual([second.assistantMessageId]);
+    expect(again.cancelledRuns).toEqual([
+      { messageId: second.assistantMessageId, runId: second.runId },
+    ]);
     expect((await getDoc(env, first.run.messageId))?.status).toBe("processing");
   });
 });

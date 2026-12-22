@@ -149,3 +149,45 @@ export const allowEntryProblem = (entry: string) => {
     ? null
     : "Add one plain command, without &&, pipes, redirects or variables.";
 };
+
+/** Scripts that start a server or a watcher, also as "dev:web". */
+const SERVER_SCRIPT = /^(?:dev|start|serve|preview|watch)(?::|$)/;
+const SERVERS = new Set([
+  "nodemon",
+  "http-server",
+  "live-server",
+  "webpack-dev-server",
+]);
+/** `vite` on its own is a dev server; these end. */
+const VITE_ENDS = new Set(["build", "optimize", "--version", "-v", "--help"]);
+
+const isServer = (words: string[]): boolean => {
+  const [name, ...rest] = words.filter((word) => !ENV_ASSIGNMENT.test(word));
+  if (!name) return false;
+  if (rest.some((word) => /^--watch(?:All)?(?:=true)?$/.test(word))) {
+    return true;
+  }
+  if (["npx", "bunx", "pnpx"].includes(name)) {
+    const at = rest.findIndex((word) => !word.startsWith("-"));
+    return at !== -1 && isServer(rest.slice(at));
+  }
+  if (["npm", "pnpm", "yarn", "bun"].includes(name)) {
+    const [sub, next = ""] = rest;
+    if (sub === "run" || sub === "run-script") return SERVER_SCRIPT.test(next);
+    if (sub === "exec" || sub === "dlx" || sub === "x") {
+      return isServer(rest.slice(1).filter((word) => word !== "--"));
+    }
+    // pnpm and yarn also run a package's command by its bare name.
+    return SERVER_SCRIPT.test(sub ?? "") || (name !== "npm" && isServer(rest));
+  }
+  if (name === "next") return rest[0] === "dev" || rest[0] === "start";
+  if (name === "vite") return !VITE_ENDS.has(rest[0]);
+  return SERVERS.has(name);
+};
+
+/**
+ * Whether a part of `command` never exits by itself: a dev server or watch
+ * mode. Only what is run counts, so "npm install -D vite" does not.
+ */
+export const keepsRunning = (command: string) =>
+  command.split(/[;&|\n]+/).some((part) => isServer(part.trim().split(/\s+/)));

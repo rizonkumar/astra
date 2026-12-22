@@ -31,7 +31,7 @@ import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
 import { describeFailureKind } from "../lib/failure-kind";
-import { cleanReplyText } from "../lib/reply-text";
+import { replyTextOf } from "../lib/reply-text";
 import { smallModelNotice } from "../lib/run-profile";
 import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
 import { describeUsage, formatUsage } from "../lib/usage";
@@ -319,8 +319,8 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
   const reasoning = message.reasoning?.trim() ?? "";
   // Also cleans replies saved before the agent kept raw tool calls out.
   const content = useMemo(
-    () => cleanReplyText(message.content, running),
-    [message.content, running],
+    () => replyTextOf(message.content, message.modelId, running),
+    [message.content, message.modelId, running],
   );
   const files = filesByMessage?.[message._id] ?? [];
   const branchFiles = branchRuns?.byRun[message._id] ?? [];

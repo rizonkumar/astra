@@ -5,6 +5,8 @@
  * before the agent did.
  */
 
+import { isLocalModelRef } from "./run-profile";
+
 /** Python-ish literals ('a', True, None) → JSON. Good enough for tool args. */
 const pythonToJson = (text: string) =>
   text
@@ -137,7 +139,7 @@ const TOOL_ONLY_BLOCK = new RegExp(`^(?:${TOOL_NAMES})\\b[^\\n]*$`);
 
 /** Splits a paragraph into sentences, keeping their punctuation. */
 const sentences = (line: string) =>
-  line.match(/[^.!?]+(?:[.!?]+|$)\s*/g) ?? [line];
+  line.match(/[.!?]*[^.!?]+(?:[.!?]+|$)\s*/g) ?? [line];
 
 /**
  * Drops sentences about tool internals (see `TOOL_TALK`) from prose lines;
@@ -242,3 +244,17 @@ export const cleanReplyText = (text: string, streaming = false) => {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 };
+
+/**
+ * A model's reply as the user should see it. Only local models write their
+ * tool calls and talk to themselves in the text; from others, JSON that looks
+ * like a call is part of the answer. A reply without a model is an old one.
+ */
+export const replyTextOf = (
+  text: string,
+  modelRef: string | undefined,
+  streaming = false,
+) =>
+  modelRef && !isLocalModelRef(modelRef)
+    ? text.trim()
+    : cleanReplyText(text, streaming);

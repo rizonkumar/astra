@@ -31,7 +31,7 @@ export const POST = handleRoute("messages/retry", async (request: Request) => {
   );
   await requireBudget(userId, body.modelRef);
 
-  const { cancelledMessageIds, runId } = await convex.mutation(
+  const { cancelledRuns, runId } = await convex.mutation(
     api.system.resetMessageForRetry,
     {
       internalKey: getInternalKey(),
@@ -48,7 +48,7 @@ export const POST = handleRoute("messages/retry", async (request: Request) => {
     projectId: message.projectId,
     userId,
     modelRef: body.modelRef,
-    cancelledMessageIds,
+    cancelledRuns,
   });
 
   return NextResponse.json({ messageId: message._id });
