@@ -148,10 +148,12 @@ export const get = query({
 });
 
 /** Null once it is deleted or the visitor is taken out of it, so an open page can close. */
+/** `id` comes from the address bar: one that can't be an id is no project. */
 export const getById = query({
-  args: { id: v.id("projects") },
+  args: { id: v.string() },
   handler: async (ctx, args) => {
-    const access = await findProjectAccess(ctx, args.id, "view");
+    const id = ctx.db.normalizeId("projects", args.id);
+    const access = id && (await findProjectAccess(ctx, id, "view"));
     return access && viewAs(access.project, access.role);
   },
 });

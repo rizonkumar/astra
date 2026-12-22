@@ -31,6 +31,7 @@ import {
 import { starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
 import {
+  backsFile,
   deleteCommands,
   deleteAttachments,
   getUpload,
@@ -354,7 +355,8 @@ export const registerAttachment = mutation({
     if (
       !stored ||
       existing ||
-      Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS
+      Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
+      (await backsFile(ctx, args.storageId))
     ) {
       throw new ConvexError(
         "The image didn't upload correctly. Attach it again.",

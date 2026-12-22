@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ConvexError } from "convex/values";
 import { NonRetriableError, type GetStepTools } from "inngest";
 import type { Octokit } from "octokit";
 
@@ -303,6 +304,20 @@ const pull = async (
   const batches = batchBlobs(plan.fetch);
 
   if (operation.replace) {
+    await step.run("check-room", async () => {
+      try {
+        await convex.query(api.github.assertRoomToReplace, {
+          internalKey,
+          projectId,
+          bytes: plan.fetch.reduce((bytes, { size }) => bytes + size, 0),
+        });
+      } catch (error) {
+        if (error instanceof ConvexError) {
+          throw new NonRetriableError(String(error.data));
+        }
+        throw error;
+      }
+    });
     // Clearing can't be undone and the file batches below run as separate
     // steps, so a blob that can't be read must fail the pull before anything
     // is cleared, not after the project is already empty. Each blob is

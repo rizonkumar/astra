@@ -12,7 +12,11 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { assertProjectRoom, assertStorageRoom } from "./lib/accountLimits";
+import {
+  assertProjectRoom,
+  assertStorageRoom,
+  getSize,
+} from "./lib/accountLimits";
 import { deleteProjectFilesBatch } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { importStatus } from "./schema";
@@ -30,10 +34,12 @@ const getProjectOrThrow = async (
 };
 
 export const getProject = query({
-  args: { internalKey: v.string(), projectId: v.id("projects") },
+  // As it came with a request: one that can't be an id is no project.
+  args: { internalKey: v.string(), projectId: v.string() },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    return await ctx.db.get(args.projectId);
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    return projectId && (await ctx.db.get(projectId));
   },
 });
 
@@ -80,7 +86,30 @@ export const clearFiles = mutation({
   args: { internalKey: v.string(), projectId: v.id("projects") },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    return await deleteProjectFilesBatch(ctx, args.projectId);
+    const done = await deleteProjectFilesBatch(ctx, args.projectId);
+    const size = done && (await getSize(ctx, args.projectId));
+    // What comes next must not be counted on top of what is gone.
+    if (size) await ctx.db.patch(size._id, { bytes: 0 });
+    return done;
+  },
+});
+
+/** Throws unless `bytes` fit once the project's own files are gone. */
+export const assertRoomToReplace = query({
+  args: {
+    internalKey: v.string(),
+    projectId: v.id("projects"),
+    bytes: v.number(),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const project = await getProjectOrThrow(ctx, args.projectId);
+    const size = await getSize(ctx, args.projectId);
+    await assertStorageRoom(
+      ctx,
+      project.ownerId,
+      args.bytes - (size?.bytes ?? 0),
+    );
   },
 });
 

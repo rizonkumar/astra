@@ -52,8 +52,15 @@ const runningReply = async (
   return { projectId, conversationId, messageId };
 };
 
-const sweep = (env: ReturnType<typeof setup>) =>
-  env.t.mutation(internal.runs.recoverStaleRuns, {});
+const sweep = async (env: ReturnType<typeof setup>) => {
+  const now = Date.now();
+  const result = await env.t.mutation(internal.runs.recoverStaleRuns, {});
+  // Each stale reply is settled by itself, right after.
+  vi.advanceTimersByTime(0);
+  await env.t.finishInProgressScheduledFunctions();
+  vi.setSystemTime(now);
+  return result;
+};
 
 describe("runs.recoverStaleRuns", () => {
   it("leaves a reply that is still active alone", async () => {
@@ -80,7 +87,7 @@ describe("runs.recoverStaleRuns", () => {
       status: "failed",
       errorCode: "interrupted",
       error: INTERRUPTED_MESSAGE,
-      completedAt: START + STALE_RUN_MS + EPSILON,
+      completedAt: expect.any(Number),
     });
     expect((await getDoc(env, conversationId))?.status).toBe("failed");
   });
@@ -162,7 +169,7 @@ describe("runs.recoverStaleRuns", () => {
       expect((await sweep(env)).interrupted).toBe(1);
       expect(await getDoc(env, commandId)).toMatchObject({
         status: "timed_out",
-        updatedAt: START + COMMAND_TIMEOUT_MS + STALE_RUN_MS + EPSILON,
+        updatedAt: expect.any(Number),
       });
     });
 

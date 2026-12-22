@@ -3,7 +3,9 @@
  * before its first change, so the run can be reviewed as diffs and reverted.
  */
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { sizeOf } from "./batches";
 import { deleteTree, hasChildren } from "./files";
 import {
   binaryNotChangeable,
@@ -104,23 +106,49 @@ const recordPath = async (
   });
 };
 
+/** A Convex document holds 1 MiB; this leaves room for a row's other fields. */
+const MAX_ROW_TEXT_BYTES = 1_000_000;
+/** Bytes of snapshots and files sealed at once; the rest follows by itself. */
+const SEAL_BYTES = 1024 * 1024;
+
+/** Whether these texts can be stored in one document. */
+export const fitsInRow = (...texts: (string | null | undefined)[]) =>
+  texts.reduce((bytes, text) => bytes + (text ? sizeOf(text) : 0), 0) <=
+  MAX_ROW_TEXT_BYTES;
+
 /**
  * Records every file as the run left it, once the run stops for any reason.
  * Review then compares the file before the run with this, so what the user
- * types afterwards is never counted as the agent's change.
+ * types afterwards is never counted as the agent's change. A file too large
+ * to keep twice stays without it, and is compared with the file now.
  */
-export const sealRun = async (ctx: MutationCtx, messageId: Id<"messages">) => {
-  const checkpoints = await ctx.db
+export const sealRun = async (
+  ctx: MutationCtx,
+  messageId: Id<"messages">,
+  after = 0,
+) => {
+  const checkpoints = ctx.db
     .query("checkpoints")
-    .withIndex("by_message", (q) => q.eq("messageId", messageId))
-    .collect();
-  for (const checkpoint of checkpoints) {
+    .withIndex("by_message", (q) =>
+      q.eq("messageId", messageId).gt("_creationTime", after),
+    );
+  let bytes = 0;
+  for await (const checkpoint of checkpoints) {
     if (checkpoint.isFolder || checkpoint.finalContent !== undefined) continue;
     const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
-    await ctx.db.patch(checkpoint._id, {
-      finalContent:
-        node?.type === "file" && !node.storageId ? (node.content ?? "") : null,
-    });
+    const finalContent =
+      node?.type === "file" && !node.storageId ? (node.content ?? "") : null;
+    if (fitsInRow(checkpoint.before, finalContent)) {
+      await ctx.db.patch(checkpoint._id, { finalContent });
+    }
+    bytes += sizeOf(checkpoint) + sizeOf(finalContent);
+    if (bytes >= SEAL_BYTES) {
+      await ctx.scheduler.runAfter(0, internal.runs.sealRest, {
+        messageId,
+        after: checkpoint._creationTime,
+      });
+      return;
+    }
   }
 };
 

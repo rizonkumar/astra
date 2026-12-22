@@ -35,6 +35,7 @@ import {
 import {
   createBranchFolder,
   deleteBranchPath,
+  isBranchFull,
   layerForListing,
   listEntries,
   readNode,
@@ -1229,6 +1230,7 @@ export const createFiles = mutation({
             );
         results.push({ path });
       } catch (error) {
+        if (isBranchFull(error)) throw error;
         results.push({ path: file.path, error: errorMessage(error) });
       }
     }
@@ -1423,6 +1425,7 @@ export const deleteFiles = mutation({
         }
         results.push({ path });
       } catch (error) {
+        if (isBranchFull(error)) throw error;
         results.push({ path: rawPath, error: errorMessage(error) });
       }
     }

@@ -24,6 +24,7 @@ import {
   resolvePath,
   splitPath,
 } from "./paths";
+import { fitsInRow } from "./checkpoints";
 import { recordVersion } from "./versions";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -182,6 +183,13 @@ const mainText = (file: Doc<"files"> | null) => {
 
 const TOO_MANY = `A branch can change at most ${MAX_BRANCH_FILES} files. Merge or discard it first.`;
 
+/**
+ * Whether a write failed because the branch is full. Part of it is written by
+ * then, so callers that go on after an error must let this one through.
+ */
+export const isBranchFull = (error: unknown) =>
+  error instanceof ConvexError && error.data === TOO_MANY;
+
 /** Throws when `rows` may not be all of the branch's: the rest would be lost. */
 export const assertWholeLayer = (rows: BranchFile[]) => {
   if (rows.length >= LIST_LIMIT) fail(TOO_MANY);
@@ -319,6 +327,14 @@ const writeRow = async (
   if (node?.type === "folder") fail(`"${path}" is a folder, not a file`);
   if (!node) await assertParentsAreFolders(ctx, branch, path);
   const row = await touch(ctx, branch, path, "file", run);
+  // The row holds the text up to three times.
+  if (
+    !fitsInRow(content, agent ? content : row.agentContent, row.baseContent)
+  ) {
+    fail(
+      `"${path}" is too large to change on a branch. Change it in a thread on main.`,
+    );
+  }
   const next: BranchFile = {
     ...row,
     kind: "file",
@@ -750,6 +766,33 @@ export const forkBranch = async (
     });
   }
   return branchId;
+};
+
+/**
+ * Gives a copied reply the undo records of the original, so that "Edit from
+ * here" works in a fork too. Returns the bytes it read.
+ */
+export const copyBranchUndo = async (
+  ctx: MutationCtx,
+  { from, to }: { from: BranchDoc; to: Id<"branches"> },
+  messageId: Id<"messages">,
+  copyId: Id<"messages">,
+) => {
+  const records = await ctx.db
+    .query("branchUndo")
+    .withIndex("by_message_path", (q) => q.eq("messageId", messageId))
+    .collect();
+  for (const { branchId, projectId, path, prev, _creationTime } of records) {
+    if (branchId !== from._id || _creationTime < from.baseAt) continue;
+    await ctx.db.insert("branchUndo", {
+      branchId: to,
+      projectId,
+      messageId: copyId,
+      path,
+      prev,
+    });
+  }
+  return sizeOf(records);
 };
 
 /** Paths each run changed on the branch since it last started, by run. */

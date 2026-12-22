@@ -23,6 +23,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { sizeOf, takeBatch } from "./lib/batches";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
 import {
@@ -260,6 +261,9 @@ export const listByMessage = query({
 });
 
 const MAX_STATS_CHECKPOINTS = 300;
+const MAX_STATS_BYTES = 5 * 1024 * 1024;
+/** Runs only need counting, so more of their rows can be read. */
+const MAX_RUN_BYTES = 10 * 1024 * 1024;
 
 const lineStats = (before: string | undefined, after: string | undefined) => {
   if ((before?.length ?? 0) + (after?.length ?? 0) > MAX_STATS_CHARS) {
@@ -279,13 +283,20 @@ export const filesByConversation = query({
     if (!conversation) return {};
     await verifyProjectAccess(ctx, conversation.projectId, "view");
 
-    const checkpoints = await ctx.db
-      .query("checkpoints")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId),
-      )
-      .order("desc")
-      .take(MAX_STATS_CHECKPOINTS);
+    const { batch: checkpoints } = await takeBatch(
+      ctx.db
+        .query("checkpoints")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", args.conversationId),
+        )
+        .order("desc"),
+      MAX_STATS_CHECKPOINTS,
+      MAX_STATS_BYTES,
+    );
+    // Many replies change the same files: each is read once, and only as
+    // many as fit in what one query may read.
+    const nodes = new Map<string, Doc<"files"> | null>();
+    let fileBytes = 0;
 
     const byMessage: Record<
       string,
@@ -302,18 +313,20 @@ export const filesByConversation = query({
 
     for (const checkpoint of checkpoints) {
       if (checkpoint.isFolder) continue;
-      const current = await resolvePath(
-        ctx,
-        checkpoint.projectId,
-        checkpoint.path,
-      );
+      let current = nodes.get(checkpoint.path);
+      if (current === undefined) {
+        if (fileBytes >= MAX_STATS_BYTES) break;
+        current = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
+        nodes.set(checkpoint.path, current);
+        fileBytes += sizeOf(current);
+      }
       const existsNow = current?.type === "file";
       const before = checkpoint.existedBefore
         ? (checkpoint.before ?? "")
         : undefined;
       // What the run itself changed, not edits made since.
       const after =
-        finalOf(checkpoint, existsNow ? (current.content ?? "") : undefined) ??
+        finalOf(checkpoint, existsNow ? (current?.content ?? "") : undefined) ??
         undefined;
       // A reverted file is back to `before`; nothing left to count.
       const stats =
@@ -350,13 +363,16 @@ export const runsByConversation = query({
     if (!conversation) return [];
     await verifyProjectAccess(ctx, conversation.projectId, "view");
 
-    const checkpoints = await ctx.db
-      .query("checkpoints")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", args.conversationId),
-      )
-      .order("desc")
-      .take(1000);
+    const { batch: checkpoints } = await takeBatch(
+      ctx.db
+        .query("checkpoints")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", args.conversationId),
+        )
+        .order("desc"),
+      1000,
+      MAX_RUN_BYTES,
+    );
 
     const runs = new Map<
       Id<"messages">,

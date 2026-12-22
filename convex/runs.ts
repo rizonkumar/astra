@@ -4,6 +4,9 @@
  * cron marks every reply that went quiet as interrupted, which frees the
  * thread: the composer sends again and the reply can be retried.
  */
+import { v } from "convex/values";
+
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { sealRun } from "./lib/checkpoints";
@@ -101,6 +104,31 @@ const sweepOrphanedCommands = async (ctx: MutationCtx, now: number) => {
   return orphaned;
 };
 
+/** Goes on where `sealRun` stopped, unless the reply is being retried. */
+export const sealRest = internalMutation({
+  args: { messageId: v.id("messages"), after: v.number() },
+  handler: async (ctx, { messageId, after }) => {
+    const message = await ctx.db.get(messageId);
+    if (!message || message.status === "processing") return;
+    await sealRun(ctx, messageId, after);
+  },
+});
+
+const isStale = async (ctx: MutationCtx, message: Doc<"messages">) => {
+  const quiet = Date.now() - lastActivity(message);
+  return quiet >= STALE_RUN_MS && quiet >= (await allowedQuiet(ctx, message));
+};
+
+/** One reply at a time, so one that fails doesn't keep the others waiting. */
+export const interruptStale = internalMutation({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, { messageId }) => {
+    const message = await ctx.db.get(messageId);
+    if (message?.status !== "processing") return;
+    if (await isStale(ctx, message)) await interrupt(ctx, message);
+  },
+});
+
 /** Cron: marks running replies that went quiet as interrupted. */
 export const recoverStaleRuns = internalMutation({
   args: {},
@@ -113,11 +141,10 @@ export const recoverStaleRuns = internalMutation({
 
     let interrupted = 0;
     for (const message of running) {
-      if (now - lastActivity(message) < STALE_RUN_MS) continue;
-      if (now - lastActivity(message) < (await allowedQuiet(ctx, message))) {
-        continue;
-      }
-      await interrupt(ctx, message);
+      if (!(await isStale(ctx, message))) continue;
+      await ctx.scheduler.runAfter(0, internal.runs.interruptStale, {
+        messageId: message._id,
+      });
       interrupted += 1;
     }
     const orphaned = await sweepOrphanedCommands(ctx, now);

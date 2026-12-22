@@ -14,10 +14,11 @@ import {
   getSize,
   maxProjects,
   maxStorageBytes,
+  measureSoon,
   usedStorage,
 } from "./lib/accountLimits";
 import { verifyAuth } from "./lib/guards";
-import { getUpload } from "./lib/uploads";
+import { backsFile, getUpload } from "./lib/uploads";
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -159,12 +160,14 @@ export const removeUnused = internalMutation({
       )
       .take(BATCH);
     for (const { _id: storageId } of stored) {
-      if (await getUpload(ctx, storageId)) continue;
-      const file = await ctx.db
-        .query("files")
-        .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-        .first();
-      if (!file) await ctx.storage.delete(storageId);
+      const upload = await getUpload(ctx, storageId);
+      // Attached in the composer but never sent; it is too old to send now.
+      if (upload?.consumed || (await backsFile(ctx, storageId))) continue;
+      await ctx.storage.delete(storageId);
+      if (upload) {
+        await ctx.db.delete(upload._id);
+        await measureSoon(ctx, upload.projectId);
+      }
     }
     if (stored.length === BATCH) {
       await ctx.scheduler.runAfter(0, internal.storage.removeUnused, {

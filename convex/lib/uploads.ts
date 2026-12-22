@@ -82,7 +82,8 @@ export const claimFileUpload = async (
     }
   } else if (
     stored &&
-    Date.now() - stored._creationTime <= ATTACHMENT_UPLOAD_TTL_MS
+    Date.now() - stored._creationTime <= ATTACHMENT_UPLOAD_TTL_MS &&
+    !(await backsFile(ctx, storageId))
   ) {
     await takeStorage(ctx, projectId, stored.size);
     await ctx.db.insert("uploads", {
@@ -96,6 +97,16 @@ export const claimFileUpload = async (
   }
   throw new ConvexError("The file didn't upload correctly. Upload it again.");
 };
+
+/** Whether a file already shows this blob, one stored without an upload row. */
+export const backsFile = async (
+  ctx: QueryCtx | MutationCtx,
+  storageId: Id<"_storage">,
+) =>
+  (await ctx.db
+    .query("files")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first()) !== null;
 
 /** Deletes commands with the screenshots they took. */
 export const deleteCommands = async (
