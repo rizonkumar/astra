@@ -2,7 +2,7 @@
 
 What we're building next, in order. Tick an item when its PR is merged, and add the PR number.
 
-## Now (this PR)
+## Now (PR #31)
 
 - [ ] **Follow up on pull requests.** Flint opened a pull request and then forgot it.
   - Done when: checks and review comments show on the thread, and one click hands them to the agent, whose fix goes to the same pull request.
