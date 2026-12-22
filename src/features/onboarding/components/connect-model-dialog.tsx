@@ -27,6 +27,7 @@ import {
   type ProviderInfo,
 } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 import { finishConnecting, useConnectModel } from "../store/use-connect-model";
 
@@ -124,9 +125,7 @@ const ConnectForm = () => {
       await saveKey(provider.id, apiKey);
       await setChatModel(modelRef);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Couldn't save the key",
-      );
+      setError(errorText(cause, "Couldn't save the key"));
       setPending(false);
       return;
     }

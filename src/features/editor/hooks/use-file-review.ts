@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -15,9 +16,6 @@ import {
 import { getEditorView } from "../lib/editor-bridge";
 import type { GroupIndex } from "../store/use-editor-store";
 import { useFileSaver } from "./use-file-saver";
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 /** Files opened with "Next file": jump to their first change once it renders. */
 const revealFirstChange = new Set<Id<"files">>();

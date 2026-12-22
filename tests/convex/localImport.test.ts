@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { textKey } from "../../src/features/folder-sync/lib/hash";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { getDoc, readFile } from "./seed";
@@ -234,5 +235,41 @@ describe("localImport.dismissNote", () => {
     const projectId = await create(env);
     await env.asOwner.mutation(api.localImport.dismissNote, { projectId });
     expect((await getDoc(env, projectId))?.importStatus).toBe("importing");
+  });
+});
+
+describe("localImport.syncFromDisk", () => {
+  it("leaves a file alone that isn't as the client saw it", async () => {
+    const env = setup();
+    const projectId = await create(env);
+    await write(env, projectId, [
+      { path: "a.ts", content: "1" },
+      { path: "b.ts", content: "1" },
+      { path: "c.ts", content: "1" },
+    ]);
+    const result = await env.asOwner.mutation(api.localImport.syncFromDisk, {
+      projectId,
+      entries: [
+        { path: "a.ts", content: "disk" },
+        { path: "b.ts", content: "disk" },
+        { path: "new.ts", content: "disk" },
+      ],
+      deletes: ["c.ts"],
+      expected: [
+        { path: "a.ts", key: textKey("1") },
+        { path: "b.ts", key: textKey("0") },
+        { path: "c.ts", key: textKey("0") },
+        { path: "new.ts", key: null },
+      ],
+    });
+    expect(result).toEqual({ skipped: ["b.ts", "c.ts"] });
+    expect(await tree(env, projectId)).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+      "new.ts",
+    ]);
+    expect(await readFile(env, projectId, "a.ts")).toBe("disk");
+    expect(await readFile(env, projectId, "b.ts")).toBe("1");
   });
 });

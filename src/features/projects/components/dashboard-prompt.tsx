@@ -232,7 +232,11 @@ export const DashboardPrompt = ({
             <ModelPicker
               purpose="chat"
               value={chatModel}
-              onChange={(ref) => void setChatModel(ref)}
+              onChange={(ref) => {
+                setChatModel(ref).catch(() =>
+                  toast.error("Couldn't save the model. Try again."),
+                );
+              }}
               plain
             />
           </div>

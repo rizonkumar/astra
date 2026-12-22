@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -52,9 +53,6 @@ const COLUMN = {
   compact: "gap-6 px-3 py-4",
   roomy: "mx-auto w-full max-w-3xl gap-6 px-4 py-6 sm:px-6",
 } as const;
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 /** Screen-reader announcement for the newest reply's state. */
 const describeLatestReply = (message: Message | undefined) => {
@@ -182,7 +180,9 @@ export const ThreadTimeline = ({
     try {
       const { thread: forked, draft } = await fork({ messageId: message._id });
       openThread(forked);
-      if (draft) setDraft({ text: draft.text, mode: draft.mode ?? "agent" });
+      if (draft) {
+        setDraft({ text: draft.text, mode: draft.mode ?? "agent", add: true });
+      }
       toast.success("Forked into a new thread", {
         description: onBranch
           ? "It has a branch of its own. This thread stays as it is."

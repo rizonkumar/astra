@@ -89,8 +89,10 @@ interface ComposerProps {
   density: "compact" | "roomy";
   /** A reply is running: show Stop; messages sent now wait in a queue. */
   running: boolean;
-  /** The open thread; the queue is cleared when it changes. */
+  /** The open thread; each has its own queue. */
   threadId?: Id<"conversations"> | null;
+  /** The thread's messages aren't here yet, so `running` can't be known. */
+  loading?: boolean;
   /** The open thread's messages: drive the placeholder and agent questions. */
   messages?: Message[];
   modelRef: string;
@@ -147,6 +149,7 @@ export const Composer = ({
   density,
   running,
   threadId = null,
+  loading = false,
   messages = [],
   modelRef,
   onModelChange,
@@ -218,8 +221,11 @@ export const Composer = ({
     if (pending) takeDraft(pending);
     return useComposerStore.subscribe((state) => {
       if (!state.draft) return;
-      setValue(state.draft.text);
-      takeDraft(state.draft);
+      const { text, add } = state.draft;
+      const typed = add ? (textareaRef.current?.value.trimEnd() ?? "") : "";
+      const next = typed && typed !== text ? `${typed}\n\n${text}` : text;
+      setValue(next);
+      takeDraft({ ...state.draft, text: next });
     });
   }, [takeDraft]);
 
@@ -228,7 +234,7 @@ export const Composer = ({
     enqueue,
     remove: removeQueued,
     retry: retryQueued,
-  } = useMessageQueue({ threadId, running, onSubmit });
+  } = useMessageQueue({ threadId, running, loading, onSubmit });
 
   const pendingQuestions = messages.findLast(
     (message) =>

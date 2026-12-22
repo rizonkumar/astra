@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
 import { HOME_HREF } from "@/lib/routes";
+import { errorText } from "@/lib/error-text";
 
 import { DELETE_ACCOUNT_PHRASE } from "../lib/delete-account";
 import { SettingsRow } from "./settings-row";
@@ -57,10 +58,7 @@ const Row = ({ signOut }: { signOut: () => Promise<unknown> }) => {
     try {
       await requestDeletion();
     } catch (error) {
-      toast.error(
-        (error instanceof Error && error.message) ||
-          "Couldn't delete your account. Try again.",
-      );
+      toast.error(errorText(error, "Couldn't delete your account. Try again."));
       setPending(false);
       return;
     }

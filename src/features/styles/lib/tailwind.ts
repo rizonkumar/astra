@@ -21,6 +21,9 @@ const COLOR_PROPERTY =
 const COLOR_VALUE =
   /^(?:#[\da-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(.*\)|white|black)$/i;
 
+/** `--name: value;`, starting at the name's first dash. */
+export const CSS_VARIABLE = /(?<![\w-])(--[\w-]+)\s*:\s*([^;{}]+)[;}]/g;
+
 const PACKAGE_CSS: Record<string, (theme: string) => string> = {
   tailwindcss: (theme) => `${theme}\n@tailwind utilities;`,
   "tailwindcss/index": (theme) => `${theme}\n@tailwind utilities;`,
@@ -28,6 +31,13 @@ const PACKAGE_CSS: Record<string, (theme: string) => string> = {
   "tailwindcss/utilities": () => "@tailwind utilities;",
   "tailwindcss/preflight": () => "",
 };
+
+/**
+ * Stylesheets that import each other would load forever: each is read a few
+ * times at most, and so is the whole set.
+ */
+const MAX_LOADS_OF_ONE = 5;
+const MAX_LOADS = 300;
 
 const DEFAULT_ENTRY = '@import "tailwindcss";';
 
@@ -95,8 +105,12 @@ export class Tailwind {
   ) {
     const css = files.filter(({ path }) => isCssFile(path));
     const byPath = new Map(css.map(({ path, text }) => [path, text]));
-    const entry = css.find(({ text }) => isTailwindEntry(text));
-    let partial = setup === "config";
+    const entries = css.filter(({ text }) => isTailwindEntry(text));
+    const [entry] = entries;
+    // Each entry file has its own classes; only the first one's are known.
+    let partial = setup === "config" || entries.length > 1;
+    const loads = new Map<string, number>();
+    let loaded = 0;
 
     const system = await loadDesignSystem(entry?.text ?? DEFAULT_ENTRY, {
       base: entry ? folderOf(entry.path) : "",
@@ -104,7 +118,13 @@ export class Tailwind {
         const known = PACKAGE_CSS[id.replace(/\.css$/, "")];
         if (known) return { path: id, base, content: known(theme) };
         const path = joinPath(base, id);
-        const content = byPath.get(path) ?? byPath.get(`${path}.css`);
+        const times = (loads.get(path) ?? 0) + 1;
+        loads.set(path, times);
+        loaded += 1;
+        const content =
+          times > MAX_LOADS_OF_ONE || loaded > MAX_LOADS
+            ? undefined
+            : (byPath.get(path) ?? byPath.get(`${path}.css`));
         if (content === undefined) partial = true;
         return { path, base: folderOf(path), content: content ?? "" };
       },
@@ -121,9 +141,7 @@ export class Tailwind {
 
     const variables = new Map<string, string>();
     for (const { text } of css) {
-      for (const [, name, value] of text.matchAll(
-        /(--[\w-]+)\s*:\s*([^;{}]+)[;}]/g,
-      )) {
+      for (const [, name, value] of text.matchAll(CSS_VARIABLE)) {
         // The first one is `:root`'s; a dark theme's comes later.
         if (!variables.has(name)) variables.set(name, value.trim());
       }

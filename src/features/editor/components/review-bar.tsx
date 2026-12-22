@@ -21,6 +21,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useModifierKey } from "@/hooks/use-modifier-key";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -34,9 +35,6 @@ import { useFileSaver } from "../hooks/use-file-saver";
 import { markRevealFirstChange } from "../hooks/use-file-review";
 import { getEditorView } from "../lib/editor-bridge";
 import type { GroupIndex } from "../store/use-editor-store";
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 const Keys = ({ keys }: { keys: string[] }) => (
   <KbdGroup className="hidden pointer-fine:inline-flex">

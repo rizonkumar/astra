@@ -29,6 +29,7 @@ import {
 } from "@/features/conversations/components/changed-files";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -55,9 +56,6 @@ const KIND = {
 } as const;
 
 const STATUS_LABEL = { accepted: "Kept", reverted: "Reverted" } as const;
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 interface ChangesPanelProps {
   projectId: Id<"projects">;

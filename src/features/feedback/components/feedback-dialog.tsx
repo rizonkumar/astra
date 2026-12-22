@@ -42,15 +42,15 @@ const KINDS: { value: FeedbackKind; label: string; placeholder: string }[] = [
   },
 ];
 
-const FeedbackForm = ({ onSent }: { onSent: () => void }) => {
+const FeedbackForm = () => {
   const send = useMutation(api.feedback.send);
   const pathname = usePathname();
   const id = useId();
-  const [kind, setKind] = useState<FeedbackKind>("problem");
-  const [message, setMessage] = useState("");
+  const { draft, setDraft, setSending, finish } = useFeedbackDialog();
+  const { kind, message } = draft;
   const [withDetails, setWithDetails] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const pending = useFeedbackDialog((state) => state.sending);
   const [browser] = useState(() =>
     describeBrowser(navigator.userAgent, {
       width: window.innerWidth,
@@ -61,7 +61,7 @@ const FeedbackForm = ({ onSent }: { onSent: () => void }) => {
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (pending || !message.trim()) return;
-    setPending(true);
+    setSending(true);
     setError(null);
     try {
       await send({
@@ -76,11 +76,11 @@ const FeedbackForm = ({ onSent }: { onSent: () => void }) => {
           ? cause.data
           : "Couldn't send it. Try again.",
       );
-      setPending(false);
+      setSending(false);
       return;
     }
     toast.success("Sent. Thank you!");
-    onSent();
+    finish();
   };
 
   return (
@@ -89,7 +89,7 @@ const FeedbackForm = ({ onSent }: { onSent: () => void }) => {
         label="Kind of feedback"
         value={kind}
         options={KINDS}
-        onChange={setKind}
+        onChange={(next) => setDraft({ kind: next })}
         className="self-start"
       />
       <div className="flex flex-col gap-2">
@@ -104,7 +104,7 @@ const FeedbackForm = ({ onSent }: { onSent: () => void }) => {
           placeholder={KINDS.find(({ value }) => value === kind)?.placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={`${id}-note`}
-          onChange={(event) => setMessage(event.target.value)}
+          onChange={(event) => setDraft({ message: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               void submit(event);
@@ -165,7 +165,7 @@ export const FeedbackDialog = () => {
             It goes to the people who run this copy of Flint.
           </DialogDescription>
         </DialogHeader>
-        <FeedbackForm onSent={() => setOpen(false)} />
+        <FeedbackForm />
       </DialogContent>
     </Dialog>
   );

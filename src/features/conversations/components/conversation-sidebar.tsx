@@ -146,6 +146,7 @@ export const ConversationSidebar = ({
             density="compact"
             running={running}
             threadId={activeId}
+            loading={thread.isLoading}
             messages={thread.messages}
             modelRef={actions.chatModel}
             onModelChange={actions.setChatModel}

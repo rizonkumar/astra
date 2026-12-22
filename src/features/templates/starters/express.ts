@@ -153,6 +153,7 @@ button {
     {
       path: ".gitignore",
       content: `node_modules
+.env
 `,
     },
     {

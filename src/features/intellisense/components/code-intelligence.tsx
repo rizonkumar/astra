@@ -1,7 +1,8 @@
 "use client";
 
-import { Component, useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 
+import { Optional } from "@/components/optional";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import {
   getTabState,
@@ -220,15 +221,6 @@ const Service = ({ projectId }: { projectId: Id<"projects"> }) => {
   useLintProblems(session, projectId);
   return null;
 };
-
-/** A project too large to read in one go still edits fine, just without this. */
-class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError = () => ({ failed: true });
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
 
 /**
  * The TypeScript and JavaScript language service. Starts with the first code

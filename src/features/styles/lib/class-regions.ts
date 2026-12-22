@@ -133,13 +133,18 @@ const htmlRegions = (text: string) => {
 /** The classes of each `@apply` in a stylesheet, comments left out. */
 const applyRegions = (text: string) => {
   const code = text.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, (comment) =>
-    " ".repeat(comment.length),
+    "\0".repeat(comment.length),
   );
-  return [...code.matchAll(/@apply\s+([^;{}]*)/g)].map((match) => {
-    const from = match.index + match[0].length - match[1].length;
+  return [...code.matchAll(/@apply[\s\0]+([^;{}]*)/g)].flatMap((match) => {
+    const start = match.index + match[0].length - match[1].length;
     // Unfinished, `@apply` runs into the next line's declaration.
     const colon = /\n[^\n]*?[\w-]+\s*:\s/.exec(match[1]);
-    return { from, to: from + (colon ? colon.index : match[1].length) };
+    const listed = colon ? match[1].slice(0, colon.index) : match[1];
+    if (!listed) return [{ from: start, to: start }];
+    return [...listed.matchAll(/[^\0]+/g)].map((part) => ({
+      from: start + part.index,
+      to: start + part.index + part[0].length,
+    }));
   });
 };
 

@@ -172,6 +172,7 @@ const connected = (files: Record<string, string>) => {
     queue: Promise<void>;
     save: () => Promise<void>;
     pushChanges: () => Promise<void>;
+    conflicts: Map<string, unknown>;
   };
   internals.record = {
     handle: folder.handle,
@@ -222,5 +223,78 @@ describe("syncing with a folder", () => {
     expect(mutation.mock.lastCall?.[1]).toMatchObject({
       entries: [{ path: "a.ts", content: "y" }],
     });
+  });
+
+  /** Edits the file on disk while an earlier write of the same sync runs. */
+  const editDuringPush = (
+    { folder }: ReturnType<typeof connected>,
+    first: string,
+    name: string,
+    text: string,
+  ) => {
+    const { getFileHandle } = folder.handle;
+    folder.handle.getFileHandle = async (path, options) => {
+      if (path === first && options?.create) folder.touch(name, text);
+      return getFileHandle(path, options);
+    };
+  };
+
+  it("doesn't overwrite or delete what was edited on disk meanwhile", async () => {
+    const setup = connected({ "a.ts": "1", "b.ts": "1", "c.ts": "1" });
+    const { engine, internals, folder } = setup;
+    const flint = (a: string, b: string, at: number) => [
+      doc("a", "a.ts", "file", undefined, a, at),
+      doc("b", "b.ts", "file", undefined, b, at),
+    ];
+    engine.setFlintFiles([
+      ...flint("1", "1", 1),
+      doc("c", "c.ts", "file", undefined, "1"),
+    ]);
+    await engine.pullNow();
+    engine.setFlintFiles([
+      ...flint("2", "2", 2),
+      doc("c", "c.ts", "file", undefined, "1"),
+    ]);
+    engine.cancelPendingPush();
+    editDuringPush(setup, "a.ts", "b.ts", "mine");
+    await internals.pushChanges();
+    expect(folder.files()).toEqual({
+      "a.ts": "2",
+      "b.ts": "mine",
+      "c.ts": "1",
+    });
+    expect([...internals.conflicts.values()]).toMatchObject([
+      { path: "b.ts", flintText: "2", diskText: "mine" },
+    ]);
+  });
+
+  it("says what it pulls onto, and keeps a skipped file as changed", async () => {
+    const { engine, internals, folder, mutation } = connected({ "a.ts": "x" });
+    engine.setFlintFiles([doc("f", "a.ts", "file", undefined, "x")]);
+    engine.cancelPendingPush();
+    await engine.pullNow();
+    folder.touch("a.ts", "disk");
+    mutation.mockResolvedValue({ skipped: ["a.ts"] });
+    const before = internals.record.snapshot["a.ts"];
+    await engine.pullNow();
+    expect(mutation.mock.lastCall?.[1]).toMatchObject({
+      expected: [{ path: "a.ts", key: textKey("x") }],
+    });
+    expect(internals.record.snapshot["a.ts"]).toBe(before);
+  });
+
+  it("forgets Flint's files with the folder", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    const { engine } = connected({});
+    engine.setFlintFiles([doc("f", "a.ts", "file", undefined, "x")]);
+    engine.cancelPendingPush();
+    await engine.disconnect();
+    const internals = engine as unknown as {
+      hasFlintFiles: boolean;
+      flint: Map<string, unknown>;
+    };
+    expect(internals.hasFlintFiles).toBe(false);
+    expect(internals.flint.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });

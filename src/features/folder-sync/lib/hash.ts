@@ -14,3 +14,7 @@ export const textKey = (text: string) => {
 
 /** A binary file is identified by its stored blob. */
 export const blobKey = (storageId: string) => `b:${storageId}`;
+
+/** The key of a project's file: what `toFlintMap` gives it. */
+export const fileKey = (file: { content?: string; storageId?: string }) =>
+  file.storageId ? blobKey(file.storageId) : textKey(file.content ?? "");

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { usePendingMcpOff } from "@/features/mcp/store/use-pending-mcp-off";
+import { ensureModel } from "@/features/onboarding/store/use-connect-model";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import {
   pullReviewPrompt,
@@ -14,16 +15,15 @@ import {
   issuePrompt,
   type IssueSummary,
 } from "@/features/source-control/lib/issues";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, ComposerSubmission } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
+import { useComposerStore } from "../store/use-composer-store";
 import { useAgentActions } from "./use-agent-actions";
 import { useCreateConversation } from "./use-conversations";
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 const titleOf = (issue?: IssueSummary, pull?: PullSummary) => {
   if (pull) return `Review #${pull.number}: ${pull.title.trim()}`;
@@ -72,7 +72,11 @@ export const useThreadActions = ({
   const chatModel = ownModel ?? settings.chatModel;
   const setChatModel = (modelRef: string) => {
     if (threadModel) setPicked({ for: conversationId, modelRef });
-    else void settings.setChatModel(modelRef);
+    else {
+      settings
+        .setChatModel(modelRef)
+        .catch(() => toast.error("Couldn't save the model. Try again."));
+    }
   };
 
   /**
@@ -107,7 +111,6 @@ export const useThreadActions = ({
       ...(mcpOff.length > 0 && { mcpOff }),
     });
     pending.take(projectId);
-    onConversationCreated(id);
     return id;
   };
   const startConversation = () => {
@@ -127,7 +130,9 @@ export const useThreadActions = ({
     // "New thread" always starts a fresh one.
     pendingThread.current = null;
     try {
-      return await startConversation();
+      const id = await startConversation();
+      onConversationCreated(id);
+      return id;
     } catch (error) {
       toast.error(errorText(error));
       return null;
@@ -141,15 +146,20 @@ export const useThreadActions = ({
     attachments,
   }: ComposerSubmission) => {
     try {
+      // Asked for before there is a thread, so that saying no leaves none.
+      const modelRef = await ensureModel(chatModel);
       const id = conversationId ?? (await startConversation());
       await sendMessage({
         conversationId: id,
         message: text,
-        modelRef: chatModel,
+        modelRef,
         mode,
         context,
         attachments,
       });
+      // Opened once the message is in it: until then the composer keeps the
+      // text, and another try goes to the same thread.
+      if (!conversationId) onConversationCreated(id);
       return true;
     } catch (error) {
       toast.error(errorText(error));
@@ -190,6 +200,12 @@ export const useThreadActions = ({
       return conversationId;
     };
     try {
+      const firstModel = (await ensureModel(chatModel)) ?? chatModel;
+      const secondModel = (await ensureModel(otherModel)) ?? otherModel;
+      if (firstModel === secondModel) {
+        toast.error("Pick two different models to compare.");
+        return false;
+      }
       // Before either is sent: a sent image can't be copied any more.
       const copies =
         attachments &&
@@ -202,10 +218,10 @@ export const useThreadActions = ({
             }),
           })),
         ));
-      const first = await start(chatModel, attachments);
+      const first = await start(firstModel, attachments);
       pending.take(projectId);
       try {
-        await start(otherModel, copies);
+        await start(secondModel, copies);
       } catch (error) {
         toast.error(`The second model didn't start: ${errorText(error)}`);
       }
@@ -228,16 +244,21 @@ export const useThreadActions = ({
   ) => {
     if (starting.current) return;
     starting.current = true;
+    let created = false;
     try {
+      const modelRef = await ensureModel(chatModel);
       const id = await createThread(source);
-      await sendMessage({
-        conversationId: id,
-        message,
-        modelRef: chatModel,
-        mode,
-      });
+      created = true;
+      onConversationCreated(id);
+      await sendMessage({ conversationId: id, message, modelRef, mode });
     } catch (error) {
       toast.error(errorText(error));
+      // The thread is open, so its message waits there to be sent.
+      if (created) {
+        useComposerStore
+          .getState()
+          .setDraft({ text: message, mode, add: true });
+      }
     } finally {
       starting.current = false;
     }

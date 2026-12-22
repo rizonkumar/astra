@@ -30,6 +30,7 @@ import {
 } from "@/lib/review";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -60,9 +61,6 @@ const SIGN = { add: "+", del: "−", context: " " } as const;
 
 /** Rows rendered before "Show all", so a huge new file can't stall the page. */
 const ROW_LIMIT = 1500;
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 const STATE_LABEL = { kept: "Kept", undone: "Undone" } as const;
 

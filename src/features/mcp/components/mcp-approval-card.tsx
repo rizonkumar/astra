@@ -16,6 +16,7 @@ import { useAgentActions } from "@/features/conversations/hooks/use-agent-action
 import type { Message } from "@/features/conversations/types";
 import { deletions } from "@/features/database/lib/sql";
 import { allowEntriesFor } from "@/lib/shell-command";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import { MCP_APPROVE, MCP_DENY } from "../../../../convex/lib/mcp";
@@ -40,7 +41,7 @@ const OPEN_LAYER =
 /**
  * Above the composer while a run waits to call an MCP tool that can change
  * things, or a shell command: what runs and its arguments, with Deny and
- * Approve (keys 1 and 2 when not typing). With an allow list, a command can
+ * Approve (keys 1 and 2 when not typing, but not for a database). With an allow list, a command can
  * also be allowed from now on. Sent through the askUser answer route.
  */
 export const McpApprovalCard = ({
@@ -65,7 +66,7 @@ export const McpApprovalCard = ({
     try {
       await answerQuestions({ messageId: message._id, answers: [choice] });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't send.");
+      toast.error(errorText(error));
       setSending(null);
     }
   };
@@ -94,8 +95,14 @@ export const McpApprovalCard = ({
   useEffect(() => {
     answerRef.current = answer;
   });
+  const cardRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    // A change to the user's data takes a click on the button that says so.
+    if (isDatabase) return;
     const onKey = (event: KeyboardEvent) => {
+      // The card may be in a pane that is closed or behind another one.
+      const card = cardRef.current;
+      if (!card?.checkVisibility() || card.closest("[inert]")) return;
       if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTyping(event.target)) return;
@@ -110,13 +117,14 @@ export const McpApprovalCard = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [isDatabase]);
 
   const args = approval.args.trim();
   const hasArgs = args && args !== "{}";
 
   return (
     <section
+      ref={cardRef}
       aria-label={isCommand ? "Approve command" : `Approve ${approval.tool}`}
       className="bg-card edge-paper shadow-overlay flex flex-col gap-3 rounded-2xl p-3.5"
     >
@@ -195,7 +203,7 @@ export const McpApprovalCard = ({
           onClick={() => void answer(MCP_DENY)}
         >
           Deny
-          <Kbd className="hidden sm:inline-flex">1</Kbd>
+          {!isDatabase && <Kbd className="hidden sm:inline-flex">1</Kbd>}
         </Button>
         <Button
           type="button"
@@ -205,9 +213,11 @@ export const McpApprovalCard = ({
           onClick={() => void answer(MCP_APPROVE)}
         >
           {sending === MCP_APPROVE ? "Approving…" : "Approve"}
-          <Kbd className="bg-primary-foreground/15 text-primary-foreground hidden border-transparent sm:inline-flex">
-            2
-          </Kbd>
+          {!isDatabase && (
+            <Kbd className="bg-primary-foreground/15 text-primary-foreground hidden border-transparent sm:inline-flex">
+              2
+            </Kbd>
+          )}
         </Button>
       </footer>
     </section>

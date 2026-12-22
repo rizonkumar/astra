@@ -335,6 +335,11 @@ export class FolderSyncEngine {
     await this.enqueue(async () => {
       this.record = null;
       this.conflicts.clear();
+      // Flint's files aren't followed without a folder. A folder chosen later
+      // waits for them, instead of syncing with what they were now.
+      this.flint = new Map();
+      this.hasFlintFiles = false;
+      this.stale.clear();
       await deleteSyncRecord(this.projectId);
     });
   }
@@ -486,6 +491,16 @@ export class FolderSyncEngine {
   ) {
     const root = record.handle;
     const snapshot = record.snapshot;
+    /** What the actions were planned with; it is replaced, never changed. */
+    const planned = this.flint;
+    /** The file on disk when it isn't the one the actions were planned with. */
+    const changedSince = async (path: string) => {
+      const now = await statDisk(root, path);
+      const before = disk.get(path);
+      return now && (now.mtime !== before?.mtime || now.size !== before.size)
+        ? now
+        : null;
+    };
     const pulls: DiskFile[] = [];
     const deletes: string[] = [];
     // Deletes go first: on a disk that ignores case, `App.tsx` and its new
@@ -501,13 +516,22 @@ export class FolderSyncEngine {
       for (const action of ordered) {
         const { path } = action;
         switch (action.kind) {
-          case "push":
-            await this.pushFile(record, path);
+          case "push": {
+            const edited = await changedSince(path);
+            if (edited) await this.compare(record, path, edited);
+            else await this.pushFile(record, path);
             break;
-          case "deleteDisk":
+          }
+          case "deleteDisk": {
+            const edited = await changedSince(path);
+            if (edited) {
+              await this.addConflict(path, "deleted-in-flint", edited);
+              break;
+            }
             await deleteDisk(root, path);
             delete snapshot[path];
             break;
+          }
           case "pull":
             pulls.push(disk.get(path)!);
             break;
@@ -529,7 +553,7 @@ export class FolderSyncEngine {
             break;
         }
       }
-      await this.pullFiles(record, pulls, deletes);
+      await this.pullFiles(record, pulls, deletes, planned);
     } finally {
       // Keep what got done even if a later step failed, so the next sync
       // doesn't redo it or mistake it for a change.
@@ -615,11 +639,16 @@ export class FolderSyncEngine {
     };
   }
 
-  /** Brings disk files (and disk deletions) into Flint, in batches. */
+  /**
+   * Brings disk files (and disk deletions) into Flint, in batches. With
+   * `expected`, a file that is no longer as it was there is left alone: the
+   * next sync sees that both sides changed.
+   */
   private async pullFiles(
     record: SyncRecord,
     files: DiskFile[],
     deletes: string[],
+    expected?: ReadonlyMap<string, FlintFile>,
   ) {
     const snapshot = record.snapshot;
     type Entry = { path: string } & (
@@ -681,14 +710,22 @@ export class FolderSyncEngine {
           job.type === "write" ? [prepare(job.disk)] : [],
         ),
       );
-      await this.convex.mutation(api.localImport.syncFromDisk, {
+      const result = await this.convex.mutation(api.localImport.syncFromDisk, {
         projectId: this.projectId,
         entries: prepared.map((item) => item.entry),
         deletes: batch.flatMap((job) =>
           job.type === "delete" ? [job.path] : [],
         ),
+        ...(expected && {
+          expected: batch.map((job) => {
+            const path = job.type === "delete" ? job.path : job.disk.path;
+            return { path, key: expected.get(path)?.key ?? null };
+          }),
+        }),
       });
+      const skipped = new Set(result?.skipped);
       for (const { entry, key, disk } of prepared) {
+        if (skipped.has(entry.path)) continue;
         expect(entry.path, key);
         snapshot[entry.path] = {
           flint: key,
@@ -697,7 +734,7 @@ export class FolderSyncEngine {
         };
       }
       for (const job of batch) {
-        if (job.type !== "delete") continue;
+        if (job.type !== "delete" || skipped.has(job.path)) continue;
         expect(job.path, MISSING);
         delete snapshot[job.path];
       }

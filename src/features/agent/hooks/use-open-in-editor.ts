@@ -6,6 +6,7 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 
 import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
+import { flushAllSaves } from "@/features/editor/lib/autosave";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 
@@ -53,8 +54,16 @@ export const useOpenInEditor = () => {
       await useEditorStore.persist.rehydrate();
       await useWorkspaceStore.persist.rehydrate();
       await useEditorBranchStore.persist.rehydrate();
-      if (thread)
+      if (thread) {
+        // Unsaved edits land where they were made before the view switches.
+        try {
+          await flushAllSaves(async () => undefined);
+        } catch {
+          toast.error("Couldn't save your edits. Try again.");
+          return;
+        }
         useEditorBranchStore.getState().setBranch(projectId, branchId);
+      }
       if (fileId) {
         useEditorStore.getState().openFile(projectId, fileId, { pinned: true });
       } else {

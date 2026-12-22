@@ -20,7 +20,7 @@ import type {
   StyleText,
 } from "./protocol";
 import { isCssFile, type TailwindSetup } from "./style-files";
-import { Tailwind } from "./tailwind";
+import { CSS_VARIABLE, splitClass, Tailwind } from "./tailwind";
 
 const MAX_COLORS = 1_000;
 const MAX_PROBLEMS = 200;
@@ -44,6 +44,14 @@ const AT_RULES = [
   ["@config", "Loads a JavaScript configuration file."],
   ["@reference", "Uses another file's theme without repeating its CSS."],
 ].map(([name, description]) => ({ name, description }));
+
+/** The ones that go inside a rule. */
+const RULES_IN_RULES = new Set(["@apply", "@variant"]);
+
+const isInRule = (text: string, position: number) => {
+  const before = text.slice(0, position).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "");
+  return before.split("{").length > before.split("}").length;
+};
 
 const createCss = (tailwind: boolean) => {
   const service = getCSSLanguageService({
@@ -77,9 +85,37 @@ const plainText = (
   value: string | MarkupContent | { value: string } | undefined,
 ) => (typeof value === "string" ? value : value?.value)?.trim() || undefined;
 
-/** Tailwind's own functions (`--spacing(4)`) under names CSS can parse. */
+const blank = (text: string) => " ".repeat(text.length);
+
+/**
+ * The text with what only Tailwind and CSS modules understand written in a
+ * way CSS can parse. Nothing moves: every position stays the same.
+ */
 const readable = (text: string) =>
-  text.replace(/--([a-z]+)\(/g, (_, name: string) => `xx${name}(`);
+  text
+    // --spacing(4)
+    .replace(/--([a-z]+)\(/g, (_, name: string) => `xx${name}(`)
+    // @import "tailwindcss" source("../src") prefix(tw);
+    .replace(
+      /(@import\s+(?:"[^"\n]*"|'[^'\n]*'|url\([^)\n]*\)))([^;{}]*)/g,
+      (_, start: string, options: string) =>
+        start +
+        options.replace(
+          /\b(?:(?:prefix|source|theme)\([^)]*\)|important\b)/g,
+          blank,
+        ),
+    )
+    // theme(colors.red.500 / 50%)
+    .replace(
+      /\btheme\(([^"'()\n-][^"'()\n]*)\)/g,
+      (_, path: string) => `theme(${"x".repeat(path.length)})`,
+    )
+    // @media screen(md)
+    .replace(
+      /(@media\s+screen)(\([^)\n]*\))/g,
+      (_, start: string, name: string) => start + blank(name),
+    )
+    .replace(/(?<![\w-])composes(?=\s*:)/g, "--compos");
 
 /**
  * What the editor knows about CSS and Tailwind classes. Runs in a worker;
@@ -102,7 +138,7 @@ export class StyleService {
     const round = ++this.round;
     this.variables = new Map(
       files.flatMap(({ text }) =>
-        [...text.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+)[;}]/g)].map(
+        [...text.matchAll(CSS_VARIABLE)].map(
           ([, name, value]) => [name, value.trim()] as const,
         ),
       ),
@@ -266,15 +302,22 @@ export class StyleService {
 
   private classCompletions(
     text: string,
-    { from }: ClassRegion,
+    { from, to }: ClassRegion,
     position: number,
   ): StyleCompletions {
     const [typed] = /\S*$/.exec(text.slice(from, position))!;
     const { start, options } = this.tailwind!.complete(typed);
+    // The rest of a word the cursor is in is replaced too. In "ho|ver:p-2"
+    // that is the variant, and only another variant can take its place.
+    const rest = typed ? /^\S*/.exec(text.slice(position, to))![0] : "";
+    const [variant] = splitClass(typed.slice(start) + rest).variants;
+    const inVariant = variant !== undefined && rest !== "";
     return {
       from: position - typed.length + start,
-      to: position,
-      options,
+      to:
+        position +
+        (inVariant ? variant.length + 1 - (typed.length - start) : rest.length),
+      options: inVariant ? options.filter((option) => option.variant) : options,
       complete: false,
     };
   }
@@ -312,6 +355,19 @@ export class StyleService {
           type: "variable",
           detail: value,
           insert: name,
+        });
+      }
+    }
+    // The service only offers at-rules outside of a rule.
+    if (this.tailwind && word.startsWith("@") && isInRule(text, position)) {
+      const known = new Set(options.map(({ label }) => label));
+      for (const { name, description } of AT_RULES) {
+        if (!RULES_IN_RULES.has(name) || known.has(name)) continue;
+        options.push({
+          label: name,
+          type: "keyword",
+          insert: name,
+          info: description,
         });
       }
     }

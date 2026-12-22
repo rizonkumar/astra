@@ -149,6 +149,8 @@ button {
       path: ".gitignore",
       content: `node_modules
 dist
+.env
+.env.local
 `,
     },
     {

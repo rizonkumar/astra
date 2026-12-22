@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import { CheckIcon, GitForkIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import {
   Popover,
@@ -52,8 +53,9 @@ export const EditorBranchItem = ({
     setOpen(false);
     if (branchId === viewing) return;
     // Unsaved edits land where they were made before the view switches.
-    void flushAllSaves(async () => undefined).finally(() =>
-      setBranch(projectId, branchId),
+    void flushAllSaves(async () => undefined).then(
+      () => setBranch(projectId, branchId),
+      () => toast.error("Couldn't save your edits, so the branch stays open."),
     );
   };
 

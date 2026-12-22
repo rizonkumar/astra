@@ -61,12 +61,12 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 - **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, or a GitHub repo.
 - **Source control**:
-  - connect a GitHub repo or create one
+  - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
   - see changes with diffs, then commit and push, with AI-written commit messages
   - pull, and merge conflicts side by side, part by part
   - switch branches and view history
 - **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
-- **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. Their values are hidden from the model and never go to GitHub, shared links or exports.
+- **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. The agent's commands get a stand-in for a database address, so changes to your data always go through your approval. Their values are hidden from the model and never go to GitHub, shared links or exports.
 - **Databases**: connect your own Supabase or Neon database, and the agent can build apps that keep their data. It reads tables and rows by itself, and shows you the SQL of every change to approve before it runs. Changes run whole or not at all and are kept as migration files. The Database tab shows the rows. Only the owner can use it.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.

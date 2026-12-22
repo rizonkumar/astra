@@ -6,6 +6,7 @@
  */
 import { ConvexError, v, type Infer } from "convex/values";
 
+import { fileKey } from "../src/features/folder-sync/lib/hash";
 import { isTemplateId } from "../src/features/templates/catalog";
 import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
@@ -176,14 +177,20 @@ const MAX_SYNC_CHANGES = MAX_ENTRIES_PER_BATCH;
 /**
  * Folder sync ("Sync to folder"): brings files that changed on disk into the
  * project, by path. Text edits are versioned like a user save; `deletes`
- * removes files the user deleted on disk. Returns nothing: the client
- * already knows what it sent and records it as synced.
+ * removes files the user deleted on disk. `expected` says what each file was
+ * when the client decided (its content key, null for no file): one that was
+ * edited since is skipped, and named in the answer.
  */
 export const syncFromDisk = mutation({
   args: {
     projectId: v.id("projects"),
     entries: v.array(entry),
     deletes: v.array(v.string()),
+    expected: v.optional(
+      v.array(
+        v.object({ path: v.string(), key: v.union(v.string(), v.null()) }),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
@@ -191,10 +198,19 @@ export const syncFromDisk = mutation({
       throw new ConvexError("Too many changes in one batch");
     }
 
+    const skipped = new Set<string>();
+    for (const { path, key } of args.expected ?? []) {
+      const file = await resolvePath(ctx, args.projectId, normalizePath(path));
+      if (file?.type === "folder") continue;
+      const current = file && fileKey(file);
+      if (current !== key) skipped.add(path);
+    }
+
     let grown = 0;
     const now = Date.now();
     // First, so a file can take the place of a folder and the other way round.
     for (const raw of args.deletes) {
+      if (skipped.has(raw)) continue;
       const existing = await resolvePath(
         ctx,
         args.projectId,
@@ -203,6 +219,7 @@ export const syncFromDisk = mutation({
       if (existing?.type === "file") await deleteTree(ctx, existing);
     }
     for (const file of args.entries) {
+      if (skipped.has(file.path)) continue;
       const { hasContent, parentId, name, existing } = await resolveEntry(
         ctx,
         userId,
@@ -243,5 +260,6 @@ export const syncFromDisk = mutation({
     }
     await takeStorage(ctx, args.projectId, grown);
     await ctx.db.patch(args.projectId, { updatedAt: now });
+    return { skipped: [...skipped] };
   },
 });

@@ -36,14 +36,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { agentHref } from "../lib/routes";
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 /** Puts the settled flag back (or sets it) for Undo actions, toasting a failure. */
 const reportUndoFailure = (error: unknown) =>

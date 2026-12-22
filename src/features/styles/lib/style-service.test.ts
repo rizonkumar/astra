@@ -243,6 +243,61 @@ describe("suggestions", () => {
   });
 });
 
+describe("syntax only Tailwind or CSS modules know", () => {
+  it.each([
+    '@import "tailwindcss" prefix(tw) source("../src") important;',
+    '@import "tailwindcss" theme(static);',
+    "a { color: theme(colors.red.500 / 50%); margin: theme(spacing[2.5]); }",
+    "@media screen(md) { a { color: red } }",
+    '.a { composes: b from "./c.css"; }',
+    "a { @apply p-2 /* not-a-class */ m-2; }",
+  ])("finds no mistake in %s", async (text) => {
+    const service = await create();
+    expect(service.problems("src/a.module.css", text)).toEqual([]);
+  });
+
+  it("still finds a mistake after it, in the right place", async () => {
+    const text = '@import "x.css" source(none);\na { colr: red; }';
+    const [problem] = (await create()).problems("a.css", text);
+    expect(text.slice(problem.from, problem.to)).toBe("colr");
+  });
+
+  it("gives up on stylesheets that import each other", async () => {
+    const service = new StyleService(async () => theme);
+    await service.setProject(
+      [
+        { path: "a.css", text: '@import "tailwindcss"; @import "./b.css";' },
+        { path: "b.css", text: '@import "./a.css"; @import "./b.css";' },
+      ],
+      "css",
+    );
+    expect(service.hover("x.html", '<p class="p-2">', 11)?.code).toContain(
+      "padding",
+    );
+  });
+});
+
+describe("suggestions in the middle of something", () => {
+  it("replaces the rest of the class", async () => {
+    const text = '<p class="fl|ex m-1">';
+    expect(await completeAt("a.html", text)).toMatchObject({
+      from: 10,
+      to: 14,
+    });
+  });
+
+  it("replaces only a variant with a variant", async () => {
+    const found = await completeAt("a.html", '<p class="ho|v:p-2">');
+    expect(found).toMatchObject({ from: 10, to: 14 });
+    expect(found?.options.every(({ variant }) => variant)).toBe(true);
+  });
+
+  it("offers @apply inside a rule", async () => {
+    const inside = await completeAt("a.css", "a { @ap| }");
+    expect(inside?.options.map(({ label }) => label)).toContain("@apply");
+  });
+});
+
 describe("what is under the pointer", () => {
   it("shows a class's CSS and a property's meaning", async () => {
     const service = await create();

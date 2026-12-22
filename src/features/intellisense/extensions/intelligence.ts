@@ -77,14 +77,18 @@ type Connect = ReturnType<typeof connect>;
 /** The most fixes listed under an error; ⌥⌘. lists them all. */
 const FIXES_IN_TOOLTIP = 3;
 
-/** An error's text with its fixes under it, looked up once it is shown. */
+/**
+ * An error's text with its fixes under it, looked up once it is shown. `doc`
+ * is the text the error was found in: the fixes only fit that one.
+ */
 const messageWithFixes = (
   view: EditorView,
+  doc: Text,
   message: string,
   find: () => Promise<CodeFix[]>,
 ) => {
-  const { doc } = view.state;
   const list = h("div", { className: "cm-fixes" });
+  if (!view.state.doc.eq(doc)) return h("span", {}, message, list);
   void find()
     .then((fixes) => {
       for (const { title, edits } of fixes.slice(0, FIXES_IN_TOOLTIP)) {
@@ -123,7 +127,7 @@ const errors = (connection: Connect) =>
         source: `ts ${code}`,
         ...(severity !== "unused" && {
           renderMessage: (shown) =>
-            messageWithFixes(shown, message, () =>
+            messageWithFixes(shown, doc, message, () =>
               at.session.call("fixes", at.path, from, to, code),
             ),
         }),
@@ -185,7 +189,7 @@ const lintProblems = (connection: Connect) => {
             message,
             source: `${ESLINT} ${rule}`.trim(),
             renderMessage: (shown) =>
-              messageWithFixes(shown, message, async () => fixes),
+              messageWithFixes(shown, doc, message, async () => fixes),
           }),
         );
         const current =

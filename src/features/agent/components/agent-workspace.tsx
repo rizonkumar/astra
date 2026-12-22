@@ -126,6 +126,7 @@ export const AgentWorkspace = ({
       density="roomy"
       running={running}
       threadId={threadId}
+      loading={thread.isLoading}
       messages={thread.messages}
       modelRef={actions.chatModel}
       onModelChange={actions.setChatModel}

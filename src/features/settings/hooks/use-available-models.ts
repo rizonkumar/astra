@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { AvailableModelsResponse } from "@/lib/ai/model-ref";
+import { errorText } from "@/lib/error-text";
 
 interface ModelsState {
   data: AvailableModelsResponse | null;
@@ -66,7 +67,7 @@ export const refreshAvailableModels = () => {
     })
     .catch((error: unknown) => {
       setState({
-        error: error instanceof Error ? error.message : "Couldn't load models",
+        error: errorText(error, "Couldn't load models"),
         isLoading: false,
       });
       return null;
