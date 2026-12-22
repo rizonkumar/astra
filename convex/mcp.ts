@@ -518,6 +518,7 @@ export const requestApproval = mutation({
       },
       lastActivityAt: Date.now(),
     });
+    await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
     return true;
   },
 });

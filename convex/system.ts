@@ -89,7 +89,8 @@ const touchConversation = (
 ) =>
   ctx.db.patch(conversationId, {
     updatedAt: Date.now(),
-    ...(status && { status }),
+    // A new status means the reply moved on from any question it asked.
+    ...(status && { status, awaitingAnswer: undefined }),
   });
 
 /* ────────────────────────────── Conversations ────────────────────────────── */
@@ -752,11 +753,13 @@ export const setQuestions = mutation({
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    if (!(await getRunningMessage(ctx, args))) return false;
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return false;
     await ctx.db.patch(args.messageId, {
       questions: { items: args.items },
       lastActivityAt: Date.now(),
     });
+    await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
     return true;
   },
 });
@@ -804,6 +807,7 @@ export const answerQuestions = mutation({
       questions: { ...questions, answers },
       lastActivityAt: Date.now(),
     });
+    await ctx.db.patch(message.conversationId, { awaitingAnswer: undefined });
     return true;
   },
 });

@@ -295,6 +295,12 @@ export default defineSchema({
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
     status: v.optional(messageStatus),
+    /**
+     * The running reply asked the user something (a question or an approval).
+     * Kept here so notifications don't read a reply that is being streamed;
+     * only meaningful while `status` is "processing".
+     */
+    awaitingAnswer: v.optional(v.boolean()),
     /** When the user pinned the thread to the top of the sidebar. */
     pinnedAt: v.optional(v.number()),
     /** When the user archived the thread; hidden from lists and the Board. */

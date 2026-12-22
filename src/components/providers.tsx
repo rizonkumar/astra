@@ -18,6 +18,7 @@ import {
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
+import { AgentNotifier } from "@/features/notifications/components/agent-notifier";
 import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
 import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
 import { useColorScheme } from "@/lib/appearance/runtime";
@@ -109,7 +110,14 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
   return (
     <AuthProviders client={convex}>
       <ConnectionBanner />
-      {isSelfGated ? children : <AuthGate>{children}</AuthGate>}
+      {isSelfGated ? (
+        children
+      ) : (
+        <AuthGate>
+          <AgentNotifier />
+          {children}
+        </AuthGate>
+      )}
     </AuthProviders>
   );
 };

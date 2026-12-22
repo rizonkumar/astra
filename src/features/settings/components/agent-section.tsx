@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { NotificationsField } from "@/features/notifications/components/notifications-field";
 import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-rules";
 import { useComposerStore } from "@/features/conversations/store/use-composer-store";
 import { AGENT_MODES, type AgentMode } from "@/features/conversations/types";
@@ -81,6 +82,7 @@ export const AgentSection = () => {
           </ToggleGroup>
         </SettingsRow>
         <CommandApprovalField />
+        <NotificationsField />
         <SettingsRow
           label="Max steps per reply"
           description="The agent pauses after this many tool steps; reply “continue” to resume."

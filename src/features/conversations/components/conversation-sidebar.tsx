@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { agentHref } from "@/features/agent/lib/routes";
@@ -20,6 +20,7 @@ import {
 } from "../hooks/use-conversations";
 import { useThreadActions } from "../hooks/use-thread-actions";
 import { useComposerStore } from "../store/use-composer-store";
+import { useThreadRequest } from "../store/use-thread-request";
 import { Composer } from "./composer";
 import { ConversationEmptyState } from "./conversation-empty-state";
 import { ConversationHeader } from "./conversation-header";
@@ -55,6 +56,14 @@ export const ConversationSidebar = ({
     threadParam as Id<"conversations"> | null,
   );
   const [historyOpen, setHistoryOpen] = useState(false);
+  // A clicked notification picks a thread without reloading the workspace.
+  useEffect(
+    () =>
+      useThreadRequest.subscribe(({ thread }) => {
+        if (thread?.projectId === projectId) setSelectedId(thread._id);
+      }),
+    [projectId],
+  );
 
   const threads = useProjectThreads(projectId);
   const removeConversation = useRemoveConversation();
