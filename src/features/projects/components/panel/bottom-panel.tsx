@@ -32,6 +32,11 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import {
+  ConsoleActions,
+  ConsoleView,
+} from "@/features/preview/components/console-view";
+import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import {
@@ -66,6 +71,7 @@ const panelId = (tab: PanelTab) => `panel-view-${tab}`;
 const TABS: { id: PanelTab; label: string }[] = [
   { id: "terminal", label: "Terminal" },
   { id: "output", label: "Output" },
+  { id: "console", label: "Console" },
   { id: "problems", label: "Problems" },
 ];
 
@@ -360,7 +366,7 @@ const Lazy = ({
   );
 };
 
-/** VS Code style bottom panel: Terminal · Output · Problems (⌘J). */
+/** VS Code style bottom panel: Terminal · Output · Console · Problems (⌘J). */
 export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { panelTab, panelMaximized, openPanel, setShowPanel, setMaximized } =
     useWorkspaceStore(
@@ -373,6 +379,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
       })),
     );
   const { errors, warnings } = useProblemCounts();
+  const consoleErrors = useConsoleErrorCount();
   const toggleShortcut = useShortcutText("view.togglePanel");
 
   const nextId = useRef(2);
@@ -431,7 +438,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         >
           {TABS.map(({ id, label }) => {
             const selected = panelTab === id;
-            const count = id === "problems" ? errors + warnings : 0;
+            let count = 0;
+            if (id === "problems") count = errors + warnings;
+            if (id === "console") count = consoleErrors;
             return (
               <button
                 key={id}
@@ -474,6 +483,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
               </IconButton>
             </>
           )}
+          {panelTab === "console" && <ConsoleActions />}
           {panelTab === "terminal" && (
             <>
               {sessions.length > 1 && (
@@ -600,6 +610,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         </Lazy>
         <Lazy tab="output" active={panelTab === "output"}>
           <OutputView projectId={projectId} />
+        </Lazy>
+        <Lazy tab="console" active={panelTab === "console"}>
+          <ConsoleView />
         </Lazy>
         <Lazy tab="problems" active={panelTab === "problems"}>
           <SectionErrorBoundary label="problems" className="size-full py-4">

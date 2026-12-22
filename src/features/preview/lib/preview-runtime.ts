@@ -17,6 +17,7 @@ import {
   snapshotFiles,
   type MountedEntry,
 } from "./file-tree";
+import { previewScript } from "./preview-script";
 import { toPlainText } from "./terminal-text";
 import { getWebContainer, teardownWebContainer } from "./webcontainer";
 
@@ -411,6 +412,14 @@ export class PreviewRuntime implements TerminalSource {
         }),
       );
 
+      // Without it the preview still works, just with no console or picker.
+      await container
+        .setPreviewScript(previewScript(window.location.origin))
+        .catch((error) =>
+          console.warn("[preview] couldn't add the preview script", error),
+        );
+      if (!isCurrent()) return;
+
       const snapshot = snapshotFiles(this.files);
       await container.mount(buildFileTree(snapshot.values()));
       if (!isCurrent()) return;
@@ -446,9 +455,13 @@ export class PreviewRuntime implements TerminalSource {
       if (!isCurrent()) return;
 
       const process = await this.spawn(run, container, server);
-      void process.exit.then((code) => {
-        if (isCurrent()) this.fail(`Dev server exited with code ${code}`);
-      });
+      void process.exit.then(
+        (code) => {
+          if (isCurrent()) this.fail(`Dev server exited with code ${code}`);
+        },
+        // Tearing the container down rejects it; that isn't a failure.
+        () => undefined,
+      );
     } catch (error) {
       if (isCurrent()) this.fail(errorMessage(error));
     }

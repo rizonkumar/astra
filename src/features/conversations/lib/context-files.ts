@@ -15,6 +15,9 @@ export interface ContextFileInfo {
   url?: string | null;
 }
 
+/** An element picked in the preview ("<button>"), rather than lines of a file. */
+export const isPickedElement = (path: string) => path.startsWith("<");
+
 export const baseName = (path: string | undefined | null) =>
   (path ?? "").split("/").pop() ?? "";
 

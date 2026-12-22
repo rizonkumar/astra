@@ -19,12 +19,15 @@ import {
   binaryMeta,
   formatSize,
   isImageFile,
+  isPickedElement,
   type ContextFileInfo,
 } from "../lib/context-files";
 import type { ContextSnippet } from "../types";
 
 export const snippetLabel = ({ path, fromLine, toLine }: ContextSnippet) =>
-  `${baseName(path)}:${fromLine === toLine ? fromLine : `${fromLine}-${toLine}`}`;
+  isPickedElement(path)
+    ? path
+    : `${baseName(path)}:${fromLine === toLine ? fromLine : `${fromLine}-${toLine}`}`;
 
 /** Binary details for the chips' paths, keyed by path. */
 export const useContextFileInfo = (

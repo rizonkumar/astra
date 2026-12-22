@@ -1,14 +1,31 @@
 "use client";
 
-import { GlobeIcon, ExternalLinkIcon, TerminalIcon } from "lucide-react";
+import { GlobeIcon, SquareChevronRightIcon, TerminalIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  ConsoleActions,
+  ConsoleView,
+} from "@/features/preview/components/console-view";
+import { PreviewFrame } from "@/features/preview/components/preview-frame";
+import {
+  DeviceMenu,
+  OpenInNewTab,
+  PickElementButton,
+  PreviewAddress,
+  PreviewNavigation,
+} from "@/features/preview/components/preview-toolbar";
+import { usePreviewFrame } from "@/features/preview/hooks/use-preview-frame";
+import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import type { PreviewRuntime } from "@/features/preview/lib/preview-runtime";
+import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { editorHref } from "../../lib/routes";
@@ -86,6 +103,10 @@ export const PreviewView = ({
   projectId: Id<"projects">;
 }) => {
   const state = useRuntimeState(runtime);
+  const frame = usePreviewFrame(state?.previewUrl ?? null);
+  const [device, setDevice] = useState<PreviewDevice>("responsive");
+  const [showConsole, setShowConsole] = useState(false);
+  const consoleErrors = useConsoleErrorCount();
   if (!state?.previewUrl) {
     return (
       <EmptyState
@@ -104,29 +125,51 @@ export const PreviewView = ({
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[12px]">
-          {state.previewUrl}
-        </span>
-        <Button
-          asChild
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Open in new tab"
+      <div className="@container flex h-9 shrink-0 items-center gap-1 border-b px-1 pointer-coarse:h-11">
+        <PreviewNavigation state={frame} running />
+        <PreviewAddress state={frame} />
+        <PickElementButton state={frame} running />
+        <DeviceMenu device={device} onChange={setDevice} />
+        <IconButton
+          label={showConsole ? "Hide console" : "Show console"}
+          aria-pressed={showConsole}
+          onClick={() => setShowConsole(!showConsole)}
+          className={cn("relative", showConsole && "bg-muted text-foreground")}
         >
-          <a href={state.previewUrl} target="_blank" rel="noreferrer">
-            <ExternalLinkIcon />
-          </a>
-        </Button>
+          <SquareChevronRightIcon strokeWidth={1.5} />
+          {consoleErrors > 0 && (
+            <span className="bg-destructive absolute top-1 right-1 size-1.5 rounded-full">
+              <span className="sr-only">, {consoleErrors} errors</span>
+            </span>
+          )}
+        </IconButton>
+        <OpenInNewTab state={frame} running />
       </div>
-      <iframe
-        title="Preview"
-        src={state.previewUrl}
-        // The app is untrusted user code on another origin: scripts, forms,
-        // popups and downloads work; top navigation and the parent page don't.
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-        className="min-h-0 w-full flex-1 bg-white"
-      />
+      <div className="min-h-0 flex-1">
+        <PreviewFrame
+          state={frame}
+          device={device}
+          // The app is untrusted user code on another origin: scripts, forms,
+          // popups and downloads work; top navigation and the parent page don't.
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+        />
+      </div>
+      {showConsole && (
+        <section
+          aria-label="Preview console"
+          className="flex h-2/5 min-h-0 shrink-0 flex-col border-t"
+        >
+          <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b pr-1 pl-3 text-[12px]">
+            Console
+            <div className="flex items-center gap-0.5">
+              <ConsoleActions />
+            </div>
+          </div>
+          <div className="min-h-0 flex-1">
+            <ConsoleView />
+          </div>
+        </section>
+      )}
     </div>
   );
 };

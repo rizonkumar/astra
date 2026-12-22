@@ -394,6 +394,16 @@ const VIEW_ACTIONS = [
     },
   },
   {
+    id: "view.console",
+    label: "Show preview console",
+    category: "View",
+    keywords: ["console.log", "browser errors", "failed requests", "logs"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("console");
+    },
+  },
+  {
     id: "view.problems",
     label: "Show problems",
     category: "View",
