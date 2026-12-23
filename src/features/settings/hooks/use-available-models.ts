@@ -77,6 +77,9 @@ export const refreshAvailableModels = () => {
   return inflight;
 };
 
+/** What the last request found, or null before the first one settled. */
+export const getAvailableModels = () => state.data;
+
 /** Available models + provider status for the signed-in user. Fetches on first use. */
 export const useAvailableModels = () => {
   const snapshot = useSyncExternalStore(

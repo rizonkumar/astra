@@ -28,10 +28,10 @@ import {
   useAiSettings,
   useAvailableModels,
 } from "@/features/settings/hooks/use-ai-settings";
-import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { connectModel } from "../store/use-connect-model";
 
 /**
  * Whether the dashboard shows Getting started: while the user has no
@@ -126,14 +126,17 @@ const ModelDetail = () => {
         <span className="text-foreground font-mono text-[12px]">
           {names.join(", ")}
         </span>
-        {more > 0 ? ` and ${more} more` : ""}. Or connect a provider.
+        {more > 0 ? ` and ${more} more` : ""}. Or add a provider&apos;s key.
       </>
     );
   }
   return data.ollama.status === "running" ? (
-    <>Ollama is running but has no models yet. Connect a provider instead.</>
+    <>
+      Ollama is running but has no models yet. Add a provider&apos;s key
+      instead.
+    </>
   ) : (
-    <>Connect a provider with your own key, or run Ollama on this machine.</>
+    <>Gemini and Groq have free keys. Or run a model on your own machine.</>
   );
 };
 
@@ -309,9 +312,19 @@ export const GettingStarted = ({
         <Step
           index={1}
           done={modelReady}
-          title="Pick a model"
+          title="Connect a model"
           detail={<ModelDetail />}
         >
+          {!modelReady && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void connectModel()}
+              className="h-8 px-2.5 text-xs pointer-coarse:h-10"
+            >
+              Add your key
+            </Button>
+          )}
           <div className="bg-background flex h-8 items-center rounded-md border px-1 pointer-coarse:h-10">
             <ModelPicker
               purpose="chat"
@@ -320,15 +333,6 @@ export const GettingStarted = ({
               plain
             />
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => openSettings("providers")}
-            className="text-muted-foreground hover:text-foreground h-8 px-2.5 text-xs pointer-coarse:h-10"
-          >
-            Connect a provider
-          </Button>
         </Step>
         <Step
           index={2}

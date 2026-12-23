@@ -286,6 +286,8 @@ export const cursorPosition = v.object({
   column: v.number(),
 });
 
+export const feedbackKind = v.union(v.literal("problem"), v.literal("idea"));
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
@@ -343,6 +345,27 @@ export default defineSchema({
   })
     .index("by_project", ["projectId"])
     .index("by_owner", ["ownerId"]),
+
+  /** When each person first got to a step (see `milestones.ts`). */
+  milestones: defineTable({
+    userId: v.string(),
+    joinedAt: v.number(),
+    keyAt: v.optional(v.number()),
+    projectAt: v.optional(v.number()),
+    replyAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_joined", ["joinedAt"]),
+
+  /** What people sent from "Send feedback". */
+  feedback: defineTable({
+    userId: v.string(),
+    kind: feedbackKind,
+    message: v.string(),
+    page: v.optional(v.string()),
+    browser: v.optional(v.string()),
+    version: v.string(),
+  }).index("by_user", ["userId"]),
 
   /** People invited to a project; its owner isn't one of them. */
   projectMembers: defineTable({

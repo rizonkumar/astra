@@ -13,6 +13,11 @@ What we're building next, in order. Tick an item when its PR is merged, and add 
 - [ ] **Privacy policy and terms**, linked from the landing page, sign-in and settings.
 - [ ] **A full content security policy.**
   - Done when: only Flint's own scripts run, and pages talk only to the services Flint uses.
+- [ ] **First-run setup.** Without a key, a prompt made a project and then failed.
+  - Done when: Flint asks for a key where one is needed, checks it, and goes on with what was typed.
+- [ ] **Send feedback** from the app, with the page and browser if the sender agrees.
+- [ ] **Launch basics.** A sitemap, `robots.txt`, and the picture on every shared link.
+- [ ] **How far new people get.** Times of the first key, project and reply, without cookies or content.
 
 ## Later
 

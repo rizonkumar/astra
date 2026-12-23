@@ -7,6 +7,7 @@ import {
   isDevAuthEnabled,
 } from "@/features/auth/lib/public-env";
 import { MarketingPage } from "@/features/marketing/components/marketing-page";
+import { socialMetadata } from "@/lib/social-metadata";
 
 const title = "Flint — an AI code editor that runs in your browser";
 const description =
@@ -16,8 +17,7 @@ export const metadata: Metadata = {
   title: { absolute: title },
   description,
   alternates: { canonical: "/" },
-  openGraph: { title, description },
-  twitter: { title, description },
+  ...socialMetadata(title, description),
 };
 
 /**

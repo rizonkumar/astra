@@ -104,6 +104,14 @@ const erase = async (ctx: MutationCtx, userId: string): Promise<void> => {
       ctx.db
         .query("usageRuns")
         .withIndex("by_owner_cost", (q) => q.eq("ownerId", userId)),
+    () =>
+      ctx.db
+        .query("milestones")
+        .withIndex("by_user", (q) => q.eq("userId", userId)),
+    () =>
+      ctx.db
+        .query("feedback")
+        .withIndex("by_user", (q) => q.eq("userId", userId)),
   ];
   for (const rows of rest) {
     if (!(await deleteRows(ctx, rows()))) return void (await more());

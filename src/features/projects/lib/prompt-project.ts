@@ -1,5 +1,7 @@
 import ky from "ky";
 
+import { ensureModel } from "@/features/onboarding/store/use-connect-model";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 
 /** Starter ideas offered next to the prompt box. */
@@ -16,10 +18,13 @@ export const MAX_PROMPT_LENGTH = 4000;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 /** Creates a project from a description; the agent starts building it. */
-export const createProjectFromPrompt = (prompt: string, modelRef?: string) =>
+export const createProjectFromPrompt = async (
+  prompt: string,
+  modelRef?: string,
+) =>
   ky
     .post("/api/projects/create-with-prompt", {
-      json: { prompt, modelRef },
+      json: { prompt, modelRef: await ensureModel(modelRef) },
       timeout: REQUEST_TIMEOUT_MS,
     })
     .json<{

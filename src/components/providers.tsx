@@ -18,6 +18,9 @@ import {
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
+import { FeedbackDialog } from "@/features/feedback/components/feedback-dialog";
+import { Arrival } from "@/features/onboarding/components/arrival";
+import { ConnectModelDialog } from "@/features/onboarding/components/connect-model-dialog";
 import { AgentNotifier } from "@/features/notifications/components/agent-notifier";
 import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
 import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
@@ -126,6 +129,9 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
       ) : (
         <AuthGate>
           <AgentNotifier />
+          <Arrival />
+          <ConnectModelDialog />
+          <FeedbackDialog />
           {children}
         </AuthGate>
       )}

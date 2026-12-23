@@ -20,6 +20,7 @@ import {
 import { takeBatch } from "./lib/batches";
 import { verifyProjectAccess } from "./lib/guards";
 import { listProjects } from "./projects";
+import { reachMilestone } from "./lib/milestones";
 
 /**
  * Per project: the latest agent thread and the last file an agent run
@@ -86,6 +87,7 @@ export const duplicate = mutation({
   handler: async (ctx, args) => {
     const { project, userId } = await verifyProjectAccess(ctx, args.id, "view");
     await assertProjectRoom(ctx, userId);
+    await reachMilestone(ctx, userId, "projectAt");
     // Asked for the whole copy now: it can't stop halfway for lack of room.
     const size = await getSize(ctx, args.id);
     await assertStorageRoom(ctx, userId, size?.bytes);

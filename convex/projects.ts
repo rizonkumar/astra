@@ -23,6 +23,7 @@ import {
 import { ensureFolder, splitPath } from "./lib/paths";
 import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
 import { syncThreadLists } from "./lib/threads";
+import { reachMilestone } from "./lib/milestones";
 
 const projectName = (name: string) => {
   const trimmed = name.trim();
@@ -85,6 +86,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
     await assertProjectRoom(ctx, identity.subject);
+    await reachMilestone(ctx, identity.subject, "projectAt");
     return await ctx.db.insert("projects", {
       name: projectName(args.name),
       ownerId: identity.subject,
@@ -105,6 +107,7 @@ export const createFromTemplate = mutation({
       throw new ConvexError("Unknown template");
     }
     await assertProjectRoom(ctx, identity.subject);
+    await reachMilestone(ctx, identity.subject, "projectAt");
     const starter = STARTERS[args.templateId];
 
     const now = Date.now();
