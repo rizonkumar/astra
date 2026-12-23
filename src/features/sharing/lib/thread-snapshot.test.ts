@@ -27,6 +27,7 @@ const message = (fields: Partial<SourceMessage> = {}): SourceMessage => ({
   errorCode: null,
   error: null,
   modelId: null,
+  switched: false,
   attachments: 0,
   plan: [],
   proposal: null,

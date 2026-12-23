@@ -73,6 +73,7 @@ export const get = query({
     return {
       chatModel: settings?.chatModel ?? null,
       completionModel: settings?.completionModel ?? null,
+      backupModel: settings?.backupModel ?? null,
       autocompleteEnabled: settings?.autocompleteEnabled ?? true,
       preferredLayout: settings?.preferredLayout ?? "editor",
       /** False until the user saves a layout (the default is assumed). */
@@ -98,6 +99,8 @@ export const update = mutation({
   args: {
     chatModel: v.optional(v.union(v.string(), v.null())),
     completionModel: v.optional(v.union(v.string(), v.null())),
+    /** Null turns it off. */
+    backupModel: v.optional(v.union(v.string(), v.null())),
     autocompleteEnabled: v.optional(v.boolean()),
     preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.union(v.string(), v.null())),
@@ -127,6 +130,12 @@ export const update = mutation({
         assertModelRef(args.completionModel, "Autocomplete model");
       }
       patch.completionModel = args.completionModel ?? undefined;
+    }
+    if (args.backupModel !== undefined) {
+      if (args.backupModel !== null) {
+        assertModelRef(args.backupModel, "Backup model");
+      }
+      patch.backupModel = args.backupModel ?? undefined;
     }
     if (args.autocompleteEnabled !== undefined) {
       patch.autocompleteEnabled = args.autocompleteEnabled;

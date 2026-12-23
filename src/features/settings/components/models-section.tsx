@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import type { ModelPurpose } from "@/lib/ai/model-ref";
 
-import { useAiSettings } from "../hooks/use-ai-settings";
+import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
+import { describeBackup } from "../lib/describe-backup";
 import { AiOffNotice } from "./ai-off-notice";
 import { ModelPicker } from "./model-picker";
 import { SettingsGroup, SettingsRow } from "./settings-row";
@@ -14,10 +15,15 @@ export const ModelsSection = () => {
   const {
     chatModel,
     completionModel,
+    backupModel,
+    isLoading,
     autocompleteEnabled,
     setModel,
+    setBackupModel,
     setAutocompleteEnabled,
   } = useAiSettings();
+  const { data: available } = useAvailableModels();
+  const backupNote = describeBackup(backupModel, chatModel, available);
 
   const change = (purpose: ModelPurpose) => (modelRef: string) =>
     setModel(purpose, modelRef).catch(() =>
@@ -38,6 +44,38 @@ export const ModelsSection = () => {
               purpose="chat"
               value={chatModel}
               onChange={change("chat")}
+            />
+          </div>
+        </SettingsRow>
+        <SettingsRow
+          label="Backup model"
+          description={
+            <>
+              Takes over when the chat model is down, rate limited or out of
+              credit, and keeps the work done so far. Uses your own key for it.
+              <span
+                role="status"
+                className="text-foreground block not-empty:mt-1"
+              >
+                {backupNote}
+              </span>
+            </>
+          }
+          keywords="fallback failover switch down rate limited out of credit"
+        >
+          <div className="w-full sm:w-64">
+            <ModelPicker
+              align="end"
+              purpose="chat"
+              name="Backup model"
+              noneLabel="Off"
+              value={backupModel ?? ""}
+              onChange={(modelRef) =>
+                void setBackupModel(modelRef || null).catch(() =>
+                  toast.error("Couldn't save the backup model"),
+                )
+              }
+              disabled={isLoading}
             />
           </div>
         </SettingsRow>
