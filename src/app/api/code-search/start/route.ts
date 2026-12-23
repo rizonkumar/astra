@@ -47,7 +47,7 @@ export const POST = handleRoute(
     try {
       await embedQuestion(embedder, "test", request.signal);
     } catch (error) {
-      throw toAiHttpError(error, embedder.info.provider);
+      throw toAiHttpError(error, embedder.info.provider, "the list above");
     }
     const indexId = await convex.mutation(api.codeIndex.start, {
       internalKey: getInternalKey(),

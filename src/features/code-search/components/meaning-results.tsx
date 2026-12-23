@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import { SearchXIcon, Settings2Icon, TextSearchIcon } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
@@ -13,13 +13,20 @@ import { useNow } from "@/features/agent/hooks/use-now";
 import { shortRelativeTime } from "@/features/agent/lib/relative-time";
 import { useRemote } from "@/features/database/hooks/use-remote";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { useFiles } from "@/features/projects/hooks/use-files";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { searchMeaning, type MeaningResult } from "../lib/client";
-import { count, isWorking, progressOf, type IndexStatus } from "../lib/status";
+import {
+  count,
+  isWorking,
+  placeToFix,
+  progressOf,
+  type IndexStatus,
+} from "../lib/status";
 import { CodeIndexDialog } from "./code-index-dialog";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -224,7 +231,14 @@ export const MeaningResults = ({
         signal,
       ),
   );
-  const { data: results, error, loading } = search;
+  const { data, error, loading } = search;
+  // A file deleted since is no longer a result; its row would open nothing.
+  const files = useFiles(projectId);
+  const results = useMemo(() => {
+    if (!data || !files) return data;
+    const ids = new Set(files.map((file) => file._id));
+    return data.filter((result) => ids.has(result.fileId));
+  }, [data, files]);
 
   let body: ReactNode;
   if (status === undefined) {
@@ -245,20 +259,34 @@ export const MeaningResults = ({
       </p>
     );
   } else if (error) {
-    const needsKey = error.includes("Settings → Providers");
+    const place = placeToFix(error);
+    // The index's settings are its owner's.
+    const fix = place === "index" && !isOwner ? null : place;
     body = (
       <EmptyState
         action={
-          <Button
-            size="sm"
-            variant="outline"
-            className="pointer-coarse:h-10"
-            onClick={() =>
-              needsKey ? openSettings("providers") : search.reload()
-            }
-          >
-            {needsKey ? "Open Settings" : "Try again"}
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {fix && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="pointer-coarse:h-10"
+                onClick={() =>
+                  fix === "index" ? setManaging(true) : openSettings(fix)
+                }
+              >
+                {fix === "index" ? "Index settings" : "Open Settings"}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={fix ? "ghost" : "outline"}
+              className="pointer-coarse:h-10"
+              onClick={search.reload}
+            >
+              Try again
+            </Button>
+          </div>
         }
       >
         <span role="alert">{error}</span>
@@ -281,7 +309,7 @@ export const MeaningResults = ({
         ) : (
           <p
             role="status"
-            className="text-muted-foreground truncate px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+            className="text-muted-foreground shrink-0 truncate px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
           >
             {count(results.length, "result")}, closest first
             {branch && ` · on ${branch.name}`}

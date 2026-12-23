@@ -111,6 +111,7 @@ const isOutOfCredit = ({ status, text }: ProviderFailure) =>
 const describeProviderFailure = (
   failure: ProviderFailure,
   label: string,
+  modelPlace: string,
 ): AiErrorDescription | null => {
   const { status, text } = failure;
   // Ollama: "registry.ollama.ai/library/phi3:latest does not support tools".
@@ -120,7 +121,7 @@ const describeProviderFailure = (
   if (isOutOfCredit(failure)) {
     return {
       status: 400,
-      message: `Your ${label} account has no credit left, or billing isn't set up. Add credit there, or switch models in Settings → Models.`,
+      message: `Your ${label} account has no credit left, or billing isn't set up. Add credit there, or switch models in ${modelPlace}.`,
     };
   }
   if (
@@ -137,13 +138,13 @@ const describeProviderFailure = (
   if (status === 429) {
     return {
       status: 429,
-      message: `${label} rate limit or quota reached. Wait a moment or switch models in Settings → Models.`,
+      message: `${label} rate limit or quota reached. Wait a moment or switch models in ${modelPlace}.`,
     };
   }
   if (status === 404) {
     return {
       status: 400,
-      message: `${label} doesn't recognize this model. Pick another one in Settings → Models.`,
+      message: `${label} doesn't recognize this model. Pick another one in ${modelPlace}.`,
     };
   }
   if (status === 400 && /context|too long|token/i.test(text)) {
@@ -161,13 +162,18 @@ const describeProviderFailure = (
   return null;
 };
 
+/** Where the chat, edit and suggestion models are picked. */
+const MODEL_SETTINGS = "Settings → Models";
+
 /**
  * Maps provider failures to a status + message safe to show the user, or
  * null when the error isn't a recognized provider/config failure.
+ * `modelPlace` is where this model can be changed.
  */
 export const describeAiError = (
   error: unknown,
   provider?: ProviderId,
+  modelPlace = MODEL_SETTINGS,
 ): AiErrorDescription | null => {
   const cause = unwrap(error);
   const label = provider ? PROVIDER_CATALOG[provider].label : "The AI provider";
@@ -177,7 +183,7 @@ export const describeAiError = (
   }
   const failure = providerFailureOf(cause);
   if (failure) {
-    const described = describeProviderFailure(failure, label);
+    const described = describeProviderFailure(failure, label, modelPlace);
     if (described) return described;
   }
   if (
@@ -230,7 +236,11 @@ export const toFriendlyAiMessage = (error: unknown, provider?: ProviderId) =>
   "The model request failed. Please try again.";
 
 /** Converts recognized provider failures into an `HttpError`; leaves others untouched. */
-export const toAiHttpError = (error: unknown, provider?: ProviderId) => {
-  const described = describeAiError(error, provider);
+export const toAiHttpError = (
+  error: unknown,
+  provider?: ProviderId,
+  modelPlace?: string,
+) => {
+  const described = describeAiError(error, provider, modelPlace);
   return described ? new HttpError(described.status, described.message) : error;
 };

@@ -11,6 +11,8 @@ export interface RevealTarget {
   line: number;
   column?: number;
   length?: number;
+  /** What was on that line and after it, to find it again if it moved. */
+  lines?: string[];
 }
 
 interface MountedEditor {

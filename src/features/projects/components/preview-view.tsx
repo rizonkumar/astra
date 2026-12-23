@@ -232,7 +232,15 @@ export const PreviewView = ({
   return (
     <div className="bg-background flex h-full flex-col">
       {/* On a phone the buttons need the room of the gaps. */}
-      <div className="bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 max-md:gap-0 pointer-coarse:h-11">
+      <div
+        className={cn(
+          "bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 max-md:gap-0 pointer-coarse:h-11",
+          // Buttons of a finger's size leave no room for the address on a
+          // phone, so the ones after it get a row of their own.
+          running &&
+            "pointer-coarse:max-md:h-auto pointer-coarse:max-md:flex-wrap pointer-coarse:max-md:py-0.5",
+        )}
+      >
         <IconButton
           label={branch ? "Restart this branch's server" : "Restart container"}
           // Preview settings can restart it too, so it gives way first.
@@ -250,7 +258,13 @@ export const PreviewView = ({
         <PreviewSourceMenu branch={branch} branches={branches} onShow={show} />
         <PreviewNavigation state={frame} running={running} />
         {running ? (
-          <PreviewAddress state={frame} />
+          <>
+            <PreviewAddress state={frame} />
+            <span
+              aria-hidden
+              className="hidden basis-full pointer-coarse:max-md:block"
+            />
+          </>
         ) : (
           <div
             className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"

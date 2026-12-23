@@ -8,6 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { openReplacePanel } from "../extensions/find-panel";
 import { getOutline } from "../extensions/outline";
 import type { RevealTarget } from "./editor-bridge";
+import { findMovedLines } from "./moved-lines";
 
 export type { OutlineItem } from "../extensions/outline";
 
@@ -22,8 +23,11 @@ export const editorCommands = {
       view.focus();
       return;
     }
-    const { line, column = 0, length = 0 } = target;
+    const { column = 0, length = 0, lines } = target;
     const { doc } = view.state;
+    const line = lines
+      ? findMovedLines(doc.toString().split("\n"), lines, target.line)
+      : target.line;
     const lineInfo = doc.line(Math.min(Math.max(1, line), doc.lines));
     const from = Math.min(lineInfo.from + column, lineInfo.to);
     const to = Math.min(from + length, lineInfo.to);
