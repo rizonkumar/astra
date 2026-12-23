@@ -35,6 +35,9 @@ import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFiles } from "@/features/projects/hooks/use-files";
+import { VisualEditButton } from "@/features/visual-edit/components/visual-edit-button";
+import { VisualEditLayout } from "@/features/visual-edit/components/visual-edit-layout";
+import { useVisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -69,6 +72,13 @@ export const PreviewView = ({
       enabled: wanted && loaded && isIsolated,
     });
   const frame = usePreviewFrame(previewUrl);
+  const edit = useVisualEdit({
+    projectId,
+    branchId: shown?._id ?? null,
+    frame,
+    running: previewUrl !== null,
+    canOpenFiles: false,
+  });
   const [device, setDevice] = useState<PreviewDevice>("responsive");
   const [showConsole, setShowConsole] = useState(false);
   const consoleErrors = useConsoleErrorCount();
@@ -155,6 +165,7 @@ export const PreviewView = ({
         <PreviewNavigation state={frame} running />
         <PreviewAddress state={frame} />
         <PickElementButton state={frame} running />
+        <VisualEditButton edit={edit} frame={frame} running />
         <DeviceMenu device={device} onChange={setDevice} />
         <IconButton
           label={showConsole ? "Hide console" : "Show console"}
@@ -172,13 +183,15 @@ export const PreviewView = ({
         <OpenInNewTab state={frame} running />
       </div>
       <div className="min-h-0 flex-1">
-        <PreviewFrame
-          state={frame}
-          device={device}
-          // The app is untrusted user code on another origin: scripts, forms,
-          // popups and downloads work; top navigation and the parent page don't.
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-        />
+        <VisualEditLayout edit={edit}>
+          <PreviewFrame
+            state={frame}
+            device={device}
+            // The app is untrusted user code on another origin: scripts, forms,
+            // popups and downloads work; top navigation and the parent page don't.
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+          />
+        </VisualEditLayout>
       </div>
       {showConsole && (
         <section

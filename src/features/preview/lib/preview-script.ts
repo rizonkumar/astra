@@ -1,3 +1,5 @@
+import { EDIT_SCRIPT } from "@/features/visual-edit/lib/page-script";
+
 /** Marks messages from Flint's script inside the previewed app. */
 export const PREVIEW_SOURCE = "flint-preview";
 /** Marks messages Flint sends to that script. */
@@ -219,6 +221,8 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
       try {
         var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
         var url = String((input && input.url) || input);
+        // Next.js asks for changed server components like this.
+        if (init && init.headers && new Headers(init.headers).has("next-hmr-refresh")) hotUpdate();
         request.then(
           function (response) {
             if (response.status >= 400) {
@@ -440,6 +444,7 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     BLOCKED.forEach(function (name) { window.removeEventListener(name, swallow, OPTIONS); });
   };
 
+${EDIT_SCRIPT}
   /* ---------- The agent's clicks and typing ---------- */
 
   var CONTROLS =
@@ -1009,11 +1014,15 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     var data = event.data;
     if (!data || data.source !== inSource) return;
     event.stopImmediatePropagation();
-    if (data.type === "pick") (data.on ? startPicking : stopPicking)();
+    if (data.type === "pick") {
+      if (data.on) stopEditing();
+      (data.on ? startPicking : stopPicking)();
+    }
     if (data.type === "capture") capture();
     if (data.type === "act") act(data.index, data.step);
     if (data.type === "check") check(data.id, data.axe);
     if (data.type === "highlight") highlight(data.selector);
+    if (/^edit/.test(data.type)) onEditMessage(data);
   });
 })`;
 

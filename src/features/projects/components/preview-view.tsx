@@ -45,6 +45,9 @@ import type {
   PreviewStatus,
 } from "@/features/preview/lib/preview-runtime";
 import { useFiles } from "@/features/projects/hooks/use-files";
+import { VisualEditButton } from "@/features/visual-edit/components/visual-edit-button";
+import { VisualEditLayout } from "@/features/visual-edit/components/visual-edit-layout";
+import { useVisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { cn } from "@/lib/utils";
 
 import { IconButton } from "./workspace/icon-button";
@@ -131,6 +134,13 @@ export const PreviewView = ({
   });
   const frame = usePreviewFrame(previewUrl);
   const running = previewUrl !== null;
+  const edit = useVisualEdit({
+    projectId,
+    branchId: branch?._id ?? null,
+    frame,
+    running,
+    canOpenFiles: true,
+  });
 
   // A dev server that never opens a port: say where to look.
   const [slowStatus, setSlowStatus] = useState<PreviewStatus | null>(null);
@@ -195,11 +205,13 @@ export const PreviewView = ({
     }
     if (previewUrl) {
       return (
-        <PreviewFrame
-          state={frame}
-          device={device}
-          allow="cross-origin-isolated; clipboard-read; clipboard-write"
-        />
+        <VisualEditLayout edit={edit}>
+          <PreviewFrame
+            state={frame}
+            device={device}
+            allow="cross-origin-isolated; clipboard-read; clipboard-write"
+          />
+        </VisualEditLayout>
       );
     }
     return (
@@ -219,7 +231,16 @@ export const PreviewView = ({
 
   return (
     <div className="bg-background flex h-full flex-col">
-      <div className="bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 pointer-coarse:h-11">
+      {/* On a phone the buttons need the room of the gaps. */}
+      <div
+        className={cn(
+          "bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 max-md:gap-0 pointer-coarse:h-11",
+          // Buttons of a finger's size leave no room for the address on a
+          // phone, so the ones after it get a row of their own.
+          running &&
+            "pointer-coarse:max-md:h-auto pointer-coarse:max-md:flex-wrap pointer-coarse:max-md:py-0.5",
+        )}
+      >
         <IconButton
           label={branch ? "Restart this branch's server" : "Restart container"}
           // Preview settings can restart it too, so it gives way first.
@@ -237,7 +258,13 @@ export const PreviewView = ({
         <PreviewSourceMenu branch={branch} branches={branches} onShow={show} />
         <PreviewNavigation state={frame} running={running} />
         {running ? (
-          <PreviewAddress state={frame} />
+          <>
+            <PreviewAddress state={frame} />
+            <span
+              aria-hidden
+              className="hidden basis-full pointer-coarse:max-md:block"
+            />
+          </>
         ) : (
           <div
             className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"
@@ -250,6 +277,7 @@ export const PreviewView = ({
         {/* Off until the page runs; on a phone the status needs the room. */}
         <div className={cn("contents", !running && "@max-md:hidden")}>
           <PickElementButton state={frame} running={running} />
+          <VisualEditButton edit={edit} frame={frame} running={running} />
         </div>
         <CheckPageButton
           state={frame}
