@@ -55,6 +55,9 @@ const FavoriteKbd = ({ index }: { index: number }) => {
   return text ? <Kbd className="hidden sm:inline-flex">{text}</Kbd> : null;
 };
 
+/** The row for no model; cmdk needs a value of its own for it. */
+const NONE = "none";
+
 type RailId = "favorites" | ProviderId;
 
 /** Fast models first for autocomplete, smart models first for chat. */
@@ -100,6 +103,8 @@ const RailButton = ({
 interface ModelPickerPanelProps {
   purpose: ModelPurpose;
   value: string;
+  /** Adds a row that picks no model (""), e.g. "Off". */
+  noneLabel?: string;
   onSelect: (ref: string) => void;
   /** Effort for a ref; only used for chat. */
   getEffort: (ref: string) => ReasoningEffort;
@@ -115,6 +120,7 @@ interface ModelPickerPanelProps {
 export const ModelPickerPanel = ({
   purpose,
   value,
+  noneLabel,
   onSelect,
   getEffort,
   onEffort,
@@ -172,7 +178,7 @@ export const ModelPickerPanel = ({
   }
   const rail: RailId = pickedRail ?? followedRail;
   const [query, setQuery] = useState("");
-  const [highlighted, setHighlighted] = useState(value);
+  const [highlighted, setHighlighted] = useState(value || NONE);
 
   const search = query.trim().toLowerCase();
   const railModels =
@@ -293,6 +299,21 @@ export const ModelPickerPanel = ({
               <CommandEmpty className="text-muted-foreground px-4 py-8 text-center text-[13px]">
                 {emptyText}
               </CommandEmpty>
+            )}
+            {noneLabel && !search && (value || listed.length > 0) && (
+              <CommandItem
+                value={NONE}
+                onSelect={() => onSelect("")}
+                className="h-8 gap-2 rounded-md px-2 text-[13px] pointer-coarse:h-11"
+              >
+                {noneLabel}
+                {!value && (
+                  <CheckIcon
+                    aria-label="Current choice"
+                    className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
+                  />
+                )}
+              </CommandItem>
             )}
             {listed.map((model) => {
               const selected = model.ref === value;

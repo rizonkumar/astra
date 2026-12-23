@@ -34,10 +34,10 @@ import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
 import { describeFailureKind } from "../lib/failure-kind";
-import { replyTextOf } from "../lib/reply-text";
+import { savedReplyText } from "../lib/reply-text";
 import { smallModelNotice } from "../lib/run-profile";
 import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
-import { describeUsage, formatUsage } from "../lib/usage";
+import { describeRunUsage, formatUsage, totalUsage } from "../lib/usage";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { Message } from "../types";
@@ -53,6 +53,7 @@ import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
   ErrorRow,
+  ModelSwitchRow,
   NoticeRow,
   GutterRow,
   ReasoningRow,
@@ -340,10 +341,17 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
   const plan = message.plan ?? [];
   const reasoning = message.reasoning?.trim() ?? "";
   // Also cleans replies saved before the agent kept raw tool calls out.
+  const { modelSwitch } = message;
+  const switched = modelSwitch !== undefined;
   const content = useMemo(
-    () => replyTextOf(message.content, message.modelId, running),
-    [message.content, message.modelId, running],
+    () =>
+      savedReplyText(
+        { content: message.content, modelId: message.modelId, switched },
+        running,
+      ),
+    [message.content, message.modelId, switched, running],
   );
+  const usage = totalUsage(message);
   const files = filesByMessage?.[message._id] ?? [];
   const pullComments = pullReview?.byMessage[message._id] ?? [];
   const branchFiles = branchRuns?.byRun[message._id] ?? [];
@@ -450,6 +458,8 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
             </TurnSummary>
           )
         )}
+
+        {modelSwitch && <ModelSwitchRow modelSwitch={modelSwitch} />}
 
         {content && (
           <ReplyCodeProvider message={message}>
@@ -615,12 +625,12 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
                 · {getModelLabel(message.modelId)}
               </span>
             )}
-            {message.usage && (
+            {usage && (
               <span
-                title={describeUsage(message.usage)}
+                title={describeRunUsage(message)}
                 className="hidden truncate @[30rem]/timeline:inline"
               >
-                · {formatUsage(message.usage)}
+                · {formatUsage(usage)}
               </span>
             )}
           </span>

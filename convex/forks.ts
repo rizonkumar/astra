@@ -162,6 +162,10 @@ export const copyMessages = internalMutation({
         lastActivityAt: undefined,
         // The run is paid for once, in the thread it ran in.
         usage: undefined,
+        modelSwitch: message.modelSwitch && {
+          ...message.modelSwitch,
+          usage: undefined,
+        },
         // Points at a message of the original.
         buildsPlan: undefined,
         // Commands go with the run that started them; their summary stays.

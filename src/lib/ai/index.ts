@@ -3,8 +3,10 @@ import "server-only";
 export {
   AiConfigError,
   describeAiError,
+  outageReasonOf,
   toAiHttpError,
   toFriendlyAiMessage,
+  type OutageReason,
 } from "./errors";
 export {
   FALLBACK_MODEL_REFS,

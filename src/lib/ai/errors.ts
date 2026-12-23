@@ -1,6 +1,6 @@
 import "server-only";
 
-import { APICallError, RetryError } from "ai";
+import { APICallError, DownloadError, RetryError } from "ai";
 
 import { HttpError } from "@/lib/api/route";
 
@@ -49,25 +49,75 @@ const isConnectionFailure = (error: unknown, depth = 0): boolean => {
   return "cause" in error && isConnectionFailure(error.cause, depth + 1);
 };
 
+/** A connection that broke off or never answered, on top of the codes above. */
+const DROPPED_CODES = new Set([
+  "EPIPE",
+  "EAI_AGAIN",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+]);
+
+const isDropped = (error: unknown, depth = 0): boolean => {
+  if (typeof error !== "object" || error === null || depth > 4) return false;
+  if ("code" in error && DROPPED_CODES.has(String(error.code))) return true;
+  return "cause" in error && isDropped(error.cause, depth + 1);
+};
+
 type AiErrorDescription = { status: number; message: string };
 
-/** A provider's HTTP failure as a status + message, or null when not recognized. */
-const describeApiCallError = (
-  cause: APICallError,
+interface ProviderFailure {
+  status: number | undefined;
+  text: string;
+}
+
+const isErrorStatus = (value: unknown): value is number =>
+  typeof value === "number" && value >= 400 && value < 600;
+
+/**
+ * What the provider answered: a refused request, or an error it sent in the
+ * middle of a stream (those carry a `statusCode`, or OpenRouter's numeric
+ * `code`). Null for an error that isn't the provider's.
+ */
+const providerFailureOf = (cause: unknown): ProviderFailure | null => {
+  if (APICallError.isInstance(cause)) {
+    return {
+      status: cause.statusCode,
+      text: `${cause.message} ${cause.responseBody ?? ""}`,
+    };
+  }
+  if (typeof cause !== "object" || cause === null) return null;
+  // The AI SDK couldn't fetch an attachment; the provider had no part in it.
+  if (DownloadError.isInstance(cause)) return null;
+  const { statusCode, code, type, message } = cause as Record<string, unknown>;
+  const status = [statusCode, code].find(isErrorStatus);
+  if (status === undefined) return null;
+  return {
+    status,
+    text: [message, type, code]
+      .filter((value) => typeof value === "string")
+      .join(" "),
+  };
+};
+
+const isOutOfCredit = ({ status, text }: ProviderFailure) =>
+  status === 402 ||
+  /insufficient_quota|credit balance|out of credits/i.test(text) ||
+  // A 429 also mentions billing when it is only a limit per minute.
+  ((status === 400 || status === 403) && /billing/i.test(text));
+
+/** A provider's failure as a status + message, or null when not recognized. */
+const describeProviderFailure = (
+  failure: ProviderFailure,
   label: string,
 ): AiErrorDescription | null => {
-  const status = cause.statusCode;
-  const text = `${cause.message} ${cause.responseBody ?? ""}`;
+  const { status, text } = failure;
   // Ollama: "registry.ollama.ai/library/phi3:latest does not support tools".
   if (/does not support tools/i.test(text)) {
     return { status: 400, message: NO_TOOLS_MESSAGE };
   }
-  if (
-    status === 402 ||
-    /insufficient_quota|credit balance|out of credits/i.test(text) ||
-    // A 429 also mentions billing when it is only a limit per minute.
-    ((status === 400 || status === 403) && /billing/i.test(text))
-  ) {
+  if (isOutOfCredit(failure)) {
     return {
       status: 400,
       message: `Your ${label} account has no credit left, or billing isn't set up. Add credit there, or switch models in Settings → Models.`,
@@ -125,8 +175,9 @@ export const describeAiError = (
   if (cause instanceof AiConfigError) {
     return { status: cause.status, message: cause.message };
   }
-  if (APICallError.isInstance(cause)) {
-    const described = describeApiCallError(cause, label);
+  const failure = providerFailureOf(cause);
+  if (failure) {
+    const described = describeProviderFailure(failure, label);
     if (described) return described;
   }
   if (
@@ -140,6 +191,37 @@ export const describeAiError = (
     };
   }
   return null;
+};
+
+/** Why a provider couldn't serve a request that another one could. */
+export type OutageReason =
+  "unavailable" | "overloaded" | "rate_limit" | "no_credit";
+
+/**
+ * The outage behind a failed model call, or null when another model isn't the
+ * answer: a bad request, a refusal, or a key the user has to fix. Pass only
+ * errors of the model call itself; a connection lost elsewhere (the database)
+ * looks the same.
+ */
+export const outageReasonOf = (error: unknown): OutageReason | null => {
+  const cause = unwrap(error);
+  if (cause instanceof AiConfigError) return null;
+  const failure = providerFailureOf(cause);
+  if (failure?.status !== undefined) {
+    const { status, text } = failure;
+    if (/does not support tools/i.test(text)) return null;
+    if (isOutOfCredit(failure)) return "no_credit";
+    if (status === 429) return "rate_limit";
+    if (status === 529 || (status >= 500 && /overloaded/i.test(text))) {
+      return "overloaded";
+    }
+    return status >= 500 || status === 408 ? "unavailable" : null;
+  }
+  return [cause, error].some(
+    (candidate) => isConnectionFailure(candidate) || isDropped(candidate),
+  )
+    ? "unavailable"
+    : null;
 };
 
 /** User-facing message for any AI failure (used where an error must be stored, e.g. agent messages). */

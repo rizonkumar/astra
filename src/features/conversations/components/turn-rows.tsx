@@ -20,7 +20,9 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { describeSwitchReason, modelName } from "../lib/backup-model";
 import { formatDuration } from "../lib/timeline";
+import type { Message } from "../types";
 import { DiffStat } from "./changed-files";
 
 /**
@@ -406,6 +408,25 @@ export const ErrorRow = ({
       )}
     </div>
   </div>
+);
+
+/** Says that the run went on with the backup model, and why. */
+export const ModelSwitchRow = ({
+  modelSwitch,
+}: {
+  modelSwitch: NonNullable<Message["modelSwitch"]>;
+}) => (
+  <GutterRow compact icon={<ArrowLeftRightIcon />}>
+    <p
+      role="status"
+      className="text-muted-foreground py-1 text-[13px] leading-5 break-words"
+    >
+      Switched from{" "}
+      <span className="text-foreground">{modelName(modelSwitch.from)}</span> to{" "}
+      <span className="text-foreground">{modelName(modelSwitch.to)}</span>.{" "}
+      {describeSwitchReason(modelSwitch)}.
+    </p>
+  </GutterRow>
 );
 
 /**
