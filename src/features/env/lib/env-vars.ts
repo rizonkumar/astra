@@ -48,6 +48,7 @@ const MIN_SECRET_CHARS = 8;
 /** Frameworks put these in the browser bundle, so they aren't secrets. */
 const PUBLIC_NAME =
   /^(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|PUBLIC|NUXT_PUBLIC)_/;
+export const isPublicName = (name: string) => PUBLIC_NAME.test(name);
 const LOCAL_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/?$/;
 
 /**
@@ -59,7 +60,7 @@ export const redactEnv = (text: string, env: EnvVars) =>
     .filter(
       ([name, value]) =>
         value.length >= MIN_SECRET_CHARS &&
-        !PUBLIC_NAME.test(name) &&
+        !isPublicName(name) &&
         !LOCAL_URL.test(value),
     )
     .map(([, value]) => value)

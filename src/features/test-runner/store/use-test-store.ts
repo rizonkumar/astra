@@ -2,8 +2,8 @@ import { create } from "zustand";
 
 import type { CoverageReport } from "../lib/coverage";
 import type { CoverageSetup } from "../lib/coverage-setup";
+import { countTests } from "../lib/counts";
 import type { TestFile } from "../lib/report";
-import { countTests } from "../lib/report";
 import type { TestTarget } from "../lib/runners";
 
 export interface RunProblem {

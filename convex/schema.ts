@@ -26,6 +26,14 @@ export const runErrorCode = v.union(
 /** A hint under a completed reply ("small_model": try a larger model). */
 export const replyNotice = v.literal("small_model");
 
+/** Why a run went on with the user's backup model. */
+export const switchReason = v.union(
+  v.literal("unavailable"),
+  v.literal("overloaded"),
+  v.literal("rate_limit"),
+  v.literal("no_credit"),
+);
+
 export const exportStatus = v.union(
   v.literal("exporting"),
   v.literal("completed"),
@@ -221,6 +229,17 @@ export const tokenUsage = v.object({
   outputTokens: v.number(),
   /** Estimated USD cost; absent when the model's price is unknown (e.g. Ollama). */
   costUsd: v.optional(v.number()),
+});
+
+/**
+ * A run that went on with the backup model. The reply's `modelId` and `usage`
+ * are then the backup's; what the first model used is here.
+ */
+export const modelSwitch = v.object({
+  from: v.string(),
+  to: v.string(),
+  reason: switchReason,
+  usage: v.optional(tokenUsage),
 });
 
 /** Provider ids — keep in sync with `src/lib/ai/providers.ts`. */
@@ -802,8 +821,10 @@ export default defineSchema({
     context: v.optional(messageContext),
     /** User messages only: images pasted or dropped into the composer. */
     attachments: v.optional(v.array(messageAttachment)),
-    /** Assistant messages only: token usage summed over the run. */
+    /** Assistant messages only: token usage of `modelId`, summed over the run. */
     usage: v.optional(tokenUsage),
+    /** Set once the run went on with the backup model; at most one per run. */
+    modelSwitch: v.optional(modelSwitch),
     /**
      * Assistant messages only: how full the context window was at the end of
      * the run, the last model call's input plus output tokens (not the run's
@@ -1156,6 +1177,8 @@ export default defineSchema({
     chatModel: v.optional(v.string()),
     /** "<provider>:<model>" for inline autocomplete. */
     completionModel: v.optional(v.string()),
+    /** Takes over a run whose model is down; unset means off. */
+    backupModel: v.optional(v.string()),
     autocompleteEnabled: v.optional(v.boolean()),
     /** Layout projects open in from the dashboard. Defaults to "editor". */
     preferredLayout: v.optional(workspaceLayout),

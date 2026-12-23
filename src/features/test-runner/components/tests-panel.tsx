@@ -39,8 +39,8 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useTestRuns } from "../hooks/use-test-runs";
 import { COVERAGE_PACKAGE } from "../lib/coverage-setup";
+import { countTests } from "../lib/counts";
 import {
-  countTests,
   describeFailures,
   findTestLine,
   type TestCase,

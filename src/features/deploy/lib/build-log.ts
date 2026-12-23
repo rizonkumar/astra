@@ -1,6 +1,11 @@
 /** Turns a host's raw build log into the short, safe text Flint keeps. */
-import { redactEnv, type EnvVars } from "@/features/env/lib/env-vars";
+import {
+  isPublicName,
+  redactEnv,
+  type EnvVars,
+} from "@/features/env/lib/env-vars";
 import { toPlainText } from "@/features/preview/lib/terminal-text";
+import { createRedactor, variablesOf } from "@/features/sharing/lib/redact";
 import { redactSecrets } from "@/lib/redact-secrets";
 
 /** What is kept, within the deployment's own log cap (`convex/deployments.ts`). */
@@ -41,7 +46,17 @@ const withLines = (env: EnvVars): EnvVars =>
 export const redactBuildText = (
   text: string,
   { token, env }: { token: string; env: EnvVars },
-) => redactSecrets(redactEnv(text, withLines(env)), [token]);
+) => {
+  // Every form a value can have: short, encoded, in JSON, cut by a line's end.
+  const redact = createRedactor({
+    variables: variablesOf(env).filter(({ name }) => !isPublicName(name)),
+    values: [token],
+  });
+  return redactSecrets(
+    redact(redactEnv(text, withLines(env)), { code: true }),
+    [token],
+  );
+};
 
 /** Plain lines: no colours, redraws, control characters or trailing blanks. */
 export const cleanLog = (raw: string) => {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -46,6 +47,7 @@ export const Segmented = <T extends string>({
   <div
     role="radiogroup"
     aria-label={label}
+    onKeyDown={handleRadiogroupKeyDown}
     className="bg-muted/60 inline-flex w-fit rounded-md p-0.5"
   >
     {options.map((option) => {
@@ -56,6 +58,7 @@ export const Segmented = <T extends string>({
           type="button"
           role="radio"
           aria-checked={selected}
+          tabIndex={selected ? 0 : -1}
           onClick={() => onChange(option.value)}
           className={cn(
             "focus-visible:outline-ring h-6 rounded-[5px] px-2.5 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-9",
@@ -334,6 +337,7 @@ export const McpServerForm = ({
           </span>
           <div
             role="radiogroup"
+            onKeyDown={handleRadiogroupKeyDown}
             aria-labelledby={`${id}-preset`}
             className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
           >
@@ -346,6 +350,7 @@ export const McpServerForm = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => pickPreset(value)}
                   className={cn(
                     "focus-visible:outline-ring flex h-9 min-w-0 items-center gap-2 rounded-md border px-2.5 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-11",
@@ -405,7 +410,7 @@ export const McpServerForm = ({
 
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <span className={fieldLabel}>
+          <span className={fieldLabel} id={`${id}-token`}>
             {chosen?.tokenLabel ?? "Bearer token"}
             {(chosen?.tokenOptional || !chosen) && (
               <span className="text-faint-foreground font-normal">
@@ -456,6 +461,7 @@ export const McpServerForm = ({
           <>
             <Input
               type="password"
+              aria-labelledby={`${id}-token`}
               value={token}
               onChange={(event) => setToken(event.target.value)}
               placeholder={

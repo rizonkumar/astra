@@ -5,9 +5,9 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { countTests } from "./counts";
 import { NODE_REPORTER } from "./runners";
 import {
-  countTests,
   describeFailures,
   findTestLine,
   mergeResults,

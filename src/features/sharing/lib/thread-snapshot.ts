@@ -5,7 +5,7 @@
  */
 import type { FunctionReturnType } from "convex/server";
 
-import { replyTextOf } from "@/features/conversations/lib/reply-text";
+import { savedReplyText } from "@/features/conversations/lib/reply-text";
 import { diffLines, diffStats, splitLines, toRows } from "@/lib/diff";
 import { isSecretPath } from "@/lib/secret-paths";
 
@@ -305,7 +305,7 @@ const toReply = (
   redact: Redact,
 ): SharedReply => {
   const outcome = outcomeOf(message);
-  const text = replyTextOf(message.content, message.modelId ?? undefined);
+  const text = savedReplyText(message);
   return {
     role: "assistant",
     text: clip(withoutImages(redact(text)), MAX_TEXT),
@@ -358,10 +358,13 @@ export const buildSnapshot = ({
   truncated?: boolean;
   limits?: typeof SNAPSHOT_LIMITS;
 }): ThreadSnapshot => {
-  const byMessage = Map.groupBy(
-    changes.filter(({ path }) => !isSecretPath(path)),
-    ({ messageId }) => messageId,
-  );
+  const byMessage = new Map<SourceChange["messageId"], SourceChange[]>();
+  for (const change of changes) {
+    if (isSecretPath(change.path)) continue;
+    const group = byMessage.get(change.messageId);
+    if (group) group.push(change);
+    else byMessage.set(change.messageId, [change]);
+  }
   const turns: ThreadSnapshot["turns"] = [];
   const diffs: SharedDiff[] = [];
   let turnChars = 0;

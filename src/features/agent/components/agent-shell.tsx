@@ -2,7 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import {
   Sheet,
@@ -12,6 +18,7 @@ import {
 } from "@/components/ui/sheet";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import { SettingsDialogHost } from "@/features/settings/components/settings-button";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 
 import { useAgentRoute } from "../hooks/use-agent-route";
 import { useIsDesktop } from "../hooks/use-media-query";
@@ -99,6 +106,30 @@ const ResizeHandle = () => {
   );
 };
 
+/**
+ * The sidebar or its rail. Swapping one for the other keeps keyboard focus on
+ * the button that swaps them back.
+ */
+const DesktopSidebar = ({
+  style,
+  children,
+}: {
+  style?: CSSProperties;
+  children: ReactNode;
+}) => {
+  const ref = useReturnFocus<HTMLElement>("[data-sidebar-toggle]");
+  return (
+    <aside
+      ref={ref}
+      aria-label="Sidebar"
+      style={style}
+      className="relative shrink-0 border-r"
+    >
+      {children}
+    </aside>
+  );
+};
+
 /** Marks the open thread as seen up to its latest activity. */
 const useMarkActiveThreadSeen = (threadId: string | null) => {
   const board = useThreadBoard();
@@ -171,23 +202,19 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   return (
     <div className="flex h-dvh w-full overflow-hidden [&_svg.lucide]:stroke-[1.5]">
       {isDesktop && sidebarOpen && (
-        <aside
-          aria-label="Sidebar"
-          style={{ width: sidebarWidth }}
-          className="relative shrink-0 border-r"
-        >
+        <DesktopSidebar key="open" style={{ width: sidebarWidth }}>
           {sidebar(() => setSidebarOpen(false))}
           <ResizeHandle />
-        </aside>
+        </DesktopSidebar>
       )}
       {isDesktop && !sidebarOpen && (
-        <aside aria-label="Sidebar" className="shrink-0 border-r">
+        <DesktopSidebar key="rail">
           <AgentSidebarRail
             activeProjectId={projectId}
             activeThreadId={threadId}
             onExpand={() => setSidebarOpen(true)}
           />
-        </aside>
+        </DesktopSidebar>
       )}
       {!isDesktop && (
         <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>

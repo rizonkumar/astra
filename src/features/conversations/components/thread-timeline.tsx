@@ -2,7 +2,14 @@
 
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ArrowDownIcon } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
@@ -22,6 +29,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
+import { useStableCallback } from "@/hooks/use-stable-callback";
 import { cn } from "@/lib/utils";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
@@ -36,6 +45,7 @@ import {
 } from "../hooks/use-conversations";
 import { useOpenThread } from "../hooks/use-open-thread";
 import { useTimelinePaths } from "../hooks/use-timeline-paths";
+import { describeLatestReply } from "../lib/describe-reply";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { AgentMode, Message } from "../types";
@@ -54,21 +64,12 @@ const COLUMN = {
   roomy: "mx-auto w-full max-w-3xl gap-6 px-4 py-6 sm:px-6",
 } as const;
 
-/** Screen-reader announcement for the newest reply's state. */
-const describeLatestReply = (message: Message | undefined) => {
-  switch (message?.status) {
-    case "processing":
-      return "Flint is working on a reply.";
-    case "completed":
-      return "Flint replied.";
-    case "failed":
-      return `Reply failed: ${message.error ?? "unknown error"}`;
-    case "cancelled":
-      return "Reply stopped.";
-    default:
-      return "";
-  }
-};
+/** Reads the newest reply's state out as it changes. */
+const ReplyAnnouncer = ({ reply }: { reply: Message | undefined }) => (
+  <p aria-live="polite" className="sr-only">
+    {describeLatestReply(reply)}
+  </p>
+);
 
 const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
   <div className={cn("flex flex-col", COLUMN[density])} aria-hidden>
@@ -88,13 +89,14 @@ const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
  */
 const ScrollOverlays = () => {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  const reducedMotion = useMediaQuery(REDUCED_MOTION);
   if (isAtBottom) return null;
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      onClick={() => void scrollToBottom()}
+      onClick={() => void scrollToBottom(reducedMotion ? "instant" : undefined)}
       className="bg-popover text-foreground hover:bg-muted shadow-overlay edge-paper animate-in fade-in-0 absolute bottom-3 left-1/2 h-7 -translate-x-1/2 gap-1.5 rounded-full px-3 text-xs motion-reduce:animate-none pointer-coarse:h-10"
     >
       <ArrowDownIcon className="size-3.5" />
@@ -274,6 +276,56 @@ export const ThreadTimeline = ({
   const { canEdit } = useProjectAccess(projectId);
   const { authorOf } = usePeople(projectId);
 
+  // Turns are memoized: with stable handlers and a stable context value, a
+  // streaming reply renders its own turn and leaves the others alone.
+  const retry = useStableCallback(onRetry);
+  const review = useStableCallback(
+    (...args: Parameters<NonNullable<typeof onReview>>) => onReview?.(...args),
+  );
+  const canReview = onReview !== undefined;
+  const forkMessage = useStableCallback(
+    (message: Message) => void forkFrom(message),
+  );
+  const latestReplyId = latestReply?._id ?? null;
+  const timeline = useMemo(
+    () => ({
+      density,
+      projectFiles,
+      filesByMessage,
+      branchRuns,
+      pullReview,
+      latestReplyId,
+      running,
+      retryingId,
+      onRetry: retry,
+      onReview: canReview ? review : undefined,
+      reviewingId,
+      canEdit,
+      authorOf,
+      onEditFrom: canEdit ? setEditing : undefined,
+      onFork: canEdit ? forkMessage : undefined,
+      forkingId,
+    }),
+    [
+      density,
+      projectFiles,
+      filesByMessage,
+      branchRuns,
+      pullReview,
+      latestReplyId,
+      running,
+      retryingId,
+      retry,
+      canReview,
+      review,
+      reviewingId,
+      canEdit,
+      authorOf,
+      forkMessage,
+      forkingId,
+    ],
+  );
+
   if (isLoading) {
     return (
       <div className="min-h-0 flex-1">
@@ -287,26 +339,7 @@ export const ThreadTimeline = ({
   }
 
   return (
-    <TimelineProvider
-      value={{
-        density,
-        projectFiles,
-        filesByMessage,
-        branchRuns,
-        pullReview,
-        latestReplyId: latestReply?._id ?? null,
-        running,
-        retryingId,
-        onRetry,
-        onReview,
-        reviewingId,
-        canEdit,
-        authorOf,
-        onEditFrom: canEdit ? setEditing : undefined,
-        onFork: canEdit ? (message) => void forkFrom(message) : undefined,
-        forkingId,
-      }}
-    >
+    <TimelineProvider value={timeline}>
       <Conversation>
         <ConversationContent
           className={cn("@container/timeline", COLUMN[density])}
@@ -350,9 +383,7 @@ export const ThreadTimeline = ({
           />
         )}
       </Conversation>
-      <p aria-live="polite" className="sr-only">
-        {describeLatestReply(latestReply)}
-      </p>
+      <ReplyAnnouncer reply={latestReply} />
 
       <AlertDialog
         open={editing !== null}

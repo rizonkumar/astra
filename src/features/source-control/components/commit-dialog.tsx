@@ -88,6 +88,9 @@ const Patch = ({ patch }: { patch: string }) => {
                   {row.line ?? ""}
                 </span>
                 <span
+                  role={
+                    row.type === "add" || row.type === "del" ? "img" : undefined
+                  }
                   aria-label={
                     row.type === "add"
                       ? "added"

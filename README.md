@@ -82,7 +82,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### Any model
 
-Pick separate models for the agent and for autocomplete. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
+Pick separate models for the agent and for autocomplete. A backup model (**Settings → Models**, off by default) can take over when the agent's model is down. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
 
 ## Models
 
@@ -98,6 +98,10 @@ Pick separate models for the agent and for autocomplete. Keys you add are encryp
 | Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
 Everyone brings their own keys. Flint asks for one the first time it needs it, and **Settings → Providers** (<kbd>⌘,</kbd>) has them all. Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
+
+### Backup model
+
+When the agent's model is down, overloaded, still rate limited after the normal retries, or out of credit, the run goes on with the backup from where it was, at most once per run. The thread says what it switched to and why, usage is counted for each model, and the model picked for the next message stays the same. Flint doesn't switch for a rejected or missing key, a bad request, a stopped run or a used-up budget, nor while you compare two models. It says so when the backup can't take over: no tool calling, images or PDFs it can't read, or a thread too long for it.
 
 ### Ollama
 

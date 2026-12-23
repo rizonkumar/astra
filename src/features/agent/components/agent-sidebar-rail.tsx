@@ -32,6 +32,7 @@ const RailButton = ({
   active,
   href,
   onClick,
+  sidebarToggle,
   children,
 }: {
   label: string;
@@ -40,6 +41,8 @@ const RailButton = ({
   active?: boolean;
   href?: string;
   onClick?: () => void;
+  /** Where focus goes when the full sidebar folds away. */
+  sidebarToggle?: boolean;
   children: ReactNode;
 }) => (
   <Tooltip>
@@ -50,6 +53,7 @@ const RailButton = ({
         variant="ghost"
         size="icon-sm"
         aria-label={label}
+        data-sidebar-toggle={sidebarToggle || undefined}
         aria-current={active ? "page" : undefined}
         onClick={onClick}
         className={cn(
@@ -100,6 +104,7 @@ export const AgentSidebarRail = ({
         label="Show sidebar"
         command="agentLayout.toggleSidebar"
         onClick={onExpand}
+        sidebarToggle
       >
         <PanelLeftOpenIcon />
       </RailButton>

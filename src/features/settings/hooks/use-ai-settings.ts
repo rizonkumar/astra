@@ -22,6 +22,7 @@ export { refreshAvailableModels, useAvailableModels };
 export interface AiSettingsUpdate {
   chatModel?: string | null;
   completionModel?: string | null;
+  backupModel?: string | null;
   autocompleteEnabled?: boolean;
   preferredLayout?: "editor" | "agent";
   ollamaBaseUrl?: string | null;
@@ -111,6 +112,8 @@ export const useAiSettings = () => {
     isLoading: settings === undefined,
     chatModel: settings?.chatModel ?? defaults.chat,
     completionModel: settings?.completionModel ?? defaults.completion,
+    /** Null while it is off. */
+    backupModel: settings?.backupModel ?? null,
     autocompleteEnabled: settings?.autocompleteEnabled ?? true,
     ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
     keys: settings?.keys ?? [],
@@ -119,6 +122,8 @@ export const useAiSettings = () => {
     setModel,
     setChatModel: (modelRef: string) => setModel("chat", modelRef),
     setCompletionModel: (modelRef: string) => setModel("completion", modelRef),
+    setBackupModel: (modelRef: string | null) =>
+      update({ backupModel: modelRef }),
     setAutocompleteEnabled,
     getReasoningEffort,
     setReasoningEffort,
