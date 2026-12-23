@@ -10,6 +10,7 @@ import {
 
 import { classRegions, classTokens, type ClassRegion } from "./class-regions";
 import type {
+  ClassDescription,
   Rgba,
   StyleColor,
   StyleCompletion,
@@ -18,6 +19,7 @@ import type {
   StyleProblem,
   StyleRange,
   StyleText,
+  ThemeValues,
 } from "./protocol";
 import { isCssFile, type TailwindSetup } from "./style-files";
 import { CSS_VARIABLE, splitClass, Tailwind } from "./tailwind";
@@ -157,6 +159,27 @@ export class StyleService {
     if (round !== this.round) return;
     this.tailwind = loaded ?? this.tailwind ?? (await load([]));
   };
+
+  describe = (names: string[]): ClassDescription[] =>
+    names.map(
+      (name) =>
+        this.tailwind?.describe(name) ?? {
+          name,
+          variants: [],
+          important: false,
+          sets: [],
+        },
+    );
+
+  /** The theme's named colours and text sizes; null without Tailwind. */
+  themeValues = (): ThemeValues | null => this.tailwind?.themeValues() ?? null;
+
+  /** A class that sets `property` to `css`; `token` names a theme colour. */
+  classFor = (
+    property: string,
+    value: { css: string; token?: string },
+    rootPx: number,
+  ): string | null => this.tailwind?.classFor(property, value, rootPx) ?? null;
 
   private parse(path: string, text: string) {
     const document = TextDocument.create(

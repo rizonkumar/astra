@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { pageElementAt } from "@/features/visual-edit/lib/test-page";
+
 import { appendEntries } from "../store/use-console-store";
 import { fitDevice } from "./preview-devices";
 import {
@@ -161,4 +163,45 @@ it("sends the page a script any encoding reads the same", () => {
   const script = previewScript("https://flint.test");
   expect(script).not.toMatch(/[^\x00-\x7f]/);
   expect(() => new Function(script)).not.toThrow();
+});
+
+describe("visual editing messages", () => {
+  const selected = (element: object) =>
+    parsePreviewMessage({
+      source: PREVIEW_SOURCE,
+      type: "edit-selected",
+      why: "click",
+      element: { ...pageElementAt("src/App.tsx", "<p>a</p>", 0), ...element },
+    });
+
+  it("accepts an element and clips its HTML", () => {
+    const parsed = selected({ html: "x".repeat(9_000) });
+    expect(parsed?.type === "edit-selected" && parsed.element.html.length).toBe(
+      2_100,
+    );
+  });
+
+  it("refuses shapes the script never sends", () => {
+    expect(selected({ tag: "p onclick=" })).toBeNull();
+    expect(selected({ source: { kind: "file", file: "x" } })).toBeNull();
+    expect(selected({ styles: { behavior: "url(x)" } })).toBeNull();
+    expect(
+      selected({
+        source: {
+          kind: "module",
+          file: "a.tsx",
+          line: 0,
+          column: 1,
+          hash: null,
+        },
+      }),
+    ).toBeNull();
+    expect(
+      parsePreviewMessage({
+        source: PREVIEW_SOURCE,
+        type: "edit-key",
+        action: "delete",
+      }),
+    ).toBeNull();
+  });
 });

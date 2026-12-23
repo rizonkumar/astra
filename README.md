@@ -61,6 +61,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
+- **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
 
 ### Projects
