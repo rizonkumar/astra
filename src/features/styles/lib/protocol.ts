@@ -61,9 +61,42 @@ export interface StyleHover extends StyleRange {
   text?: string;
 }
 
+/** What one Tailwind class does, for changing an element's classes. */
+export interface ClassDescription {
+  name: string;
+  /** "md", "hover"; without the project's own prefix. */
+  variants: string[];
+  important: boolean;
+  /** The CSS properties it sets; none when Tailwind doesn't know it. */
+  sets: string[];
+}
+
+/** A named value of the project's theme. */
+export interface ThemeValue {
+  name: string;
+  css: string;
+  /** For the page itself, which may have a dark theme of its own. */
+  live: string;
+  /** The project defines it, rather than Tailwind's defaults. */
+  own: boolean;
+}
+
+export interface ThemeValues {
+  colors: ThemeValue[];
+  fontSizes: ThemeValue[];
+}
+
 export type StyleApi = Pick<
   StyleService,
-  "setProject" | "problems" | "colors" | "completions" | "hover" | "recolor"
+  | "setProject"
+  | "problems"
+  | "colors"
+  | "completions"
+  | "hover"
+  | "recolor"
+  | "describe"
+  | "themeValues"
+  | "classFor"
 >;
 export type StyleMethod = keyof StyleApi;
 

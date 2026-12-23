@@ -18,7 +18,7 @@ export interface ClassToken extends StyleRange {
 
 const CLASS_ATTRIBUTE = /^(?:class|className|\w+ClassName)$/;
 /** Helpers whose object keys are classes: `cn({ "p-2": open })`. */
-const JOINERS = new Set([
+export const JOINERS = new Set([
   "cn",
   "cx",
   "clsx",

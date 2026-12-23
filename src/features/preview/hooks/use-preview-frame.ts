@@ -12,7 +12,11 @@ import {
   toPath,
   visit,
 } from "../lib/preview-history";
-import { describePicked, parsePreviewMessage } from "../lib/preview-messages";
+import {
+  describePicked,
+  parsePreviewMessage,
+  type PreviewMessage,
+} from "../lib/preview-messages";
 import { FLINT_SOURCE } from "../lib/preview-script";
 import { useConsoleStore } from "../store/use-console-store";
 import { usePageCheckStore } from "../store/use-page-check-store";
@@ -29,6 +33,9 @@ export const usePreviewFrame = (previewUrl: string | null) => {
   /** The script in the page has reported in, so it can pick elements. */
   const [ready, setReady] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [listeners] = useState(
+    () => new Set<(message: PreviewMessage) => void>(),
+  );
 
   // A new server is a new app: start from its first page.
   if (server !== previewUrl) {
@@ -41,31 +48,52 @@ export const usePreviewFrame = (previewUrl: string | null) => {
 
   const href = history.entries[history.index] ?? previewUrl;
 
-  const setPick = useCallback(
-    (on: boolean) => {
+  /** Tells the script in the page something. */
+  const post = useCallback(
+    (message: { type: string; [key: string]: unknown }) => {
       const target = iframe?.contentWindow;
-      if (!target || !previewUrl) return;
-      setPicking(on);
+      if (!target || !previewUrl) return false;
       target.postMessage(
-        { source: FLINT_SOURCE, type: "pick", on },
+        { ...message, source: FLINT_SOURCE },
         new URL(previewUrl).origin,
       );
+      return true;
     },
     [iframe, previewUrl],
+  );
+
+  /** Hears the page's messages, once they are checked. */
+  const listen = useCallback(
+    (listener: (message: PreviewMessage) => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    [listeners],
+  );
+
+  const setPick = useCallback(
+    (on: boolean) => {
+      if (post({ type: "pick", on })) setPicking(on);
+    },
+    [post],
   );
 
   useEffect(() => {
     if (!previewUrl) return;
     const origin = new URL(previewUrl).origin;
+    const isOwnPage = (url: string) => new URL(url).origin === origin;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== iframe?.contentWindow) {
         return;
       }
       const message = parsePreviewMessage(event.data);
       if (!message) return;
+      if (message.type !== "location" || isOwnPage(message.href)) {
+        listeners.forEach((listener) => listener(message));
+      }
       switch (message.type) {
         case "location":
-          if (new URL(message.href).origin !== origin) return;
+          if (!isOwnPage(message.href)) return;
           if (message.kind === "load") {
             useConsoleStore.getState().clear();
             setReady(true);
@@ -91,7 +119,7 @@ export const usePreviewFrame = (previewUrl: string | null) => {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [iframe, previewUrl]);
+  }, [iframe, previewUrl, listeners]);
 
   // Lets the Checks panel, which has no frame, reach the page.
   useEffect(() => {
@@ -158,6 +186,8 @@ export const usePreviewFrame = (previewUrl: string | null) => {
     frame,
     href,
     path: href ? toPath(href) : null,
+    post,
+    listen,
     ready,
     picking,
     canGoBack: canStep(history, -1),
