@@ -55,7 +55,7 @@ const usageByModel = async (env: ReturnType<typeof setup>) => {
 
 describe("switching a run to the backup model", () => {
   it("counts each model's own usage once", async () => {
-    const { env, messageId } = await running();
+    const { env, threadId, messageId } = await running();
     expect(await switchModel(env, messageId, { usage: USED })).toBe(true);
     // The step ran again after its answer was lost.
     expect(await switchModel(env, messageId, { usage: USED })).toBe(true);
@@ -81,6 +81,11 @@ describe("switching a run to the backup model", () => {
       [FROM]: [100, 0.5],
       [TO]: [40, 0.25],
     });
+    // The status bar adds both up.
+    const latest = await env.asOwner.query(api.conversations.latestReply, {
+      conversationId: threadId,
+    });
+    expect(latest?.modelSwitch?.usage).toEqual(USED);
   });
 
   it("counts the first model's usage for a run stopped later", async () => {
