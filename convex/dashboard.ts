@@ -201,6 +201,15 @@ export const attachBlob = internalMutation({
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);
     if (!file) {
+      // Deleted while its copy was being made: the copy waits with it.
+      const trashed = await ctx.db
+        .query("trashedFiles")
+        .withIndex("by_original", (q) => q.eq("originalId", args.fileId))
+        .first();
+      if (trashed) {
+        await ctx.db.patch(trashed._id, { storageId: args.storageId });
+        return;
+      }
       await ctx.storage.delete(args.storageId);
       return;
     }

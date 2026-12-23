@@ -13,7 +13,8 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { sizeOf, takeBatch } from "./batches";
-import { deleteTree, hasChildren, touchProject } from "./files";
+import { hasChildren, touchProject } from "./files";
+import { trashTree } from "./fileTrash";
 import {
   binaryNotChangeable,
   binaryNotMovable,
@@ -852,7 +853,9 @@ export const mergeBranch = async (ctx: MutationCtx, branch: BranchDoc) => {
     if (!main) continue;
     // Main may have added files to a folder the branch deleted; keep those.
     if (main.type === "folder" && (await hasChildren(ctx, main))) continue;
-    await deleteTree(ctx, main);
+    // An empty folder has nothing to bring back.
+    if (main.type === "folder") await ctx.db.delete(main._id);
+    else await trashTree(ctx, main);
     changed += 1;
   }
   for (const row of writes) {

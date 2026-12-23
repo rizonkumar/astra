@@ -5,10 +5,14 @@ import { ensureModel } from "@/features/onboarding/store/use-connect-model";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, MessageAttachment, MessageContext } from "../types";
 
-/** POSTs JSON and throws with the route's `{ error }` message on failure. */
-const postJson = async <T>(url: string, body: unknown): Promise<T> => {
+/** Sends JSON and throws with the route's `{ error }` message on failure. */
+export const postJson = async <T>(
+  url: string,
+  body: unknown,
+  method = "POST",
+): Promise<T> => {
   const response = await fetch(url, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

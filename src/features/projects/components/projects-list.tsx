@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { formatDistanceStrict } from "date-fns";
 import {
@@ -34,6 +34,7 @@ import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { PeopleDialog } from "@/features/members/components/people-dialog";
 
 import { api } from "../../../../convex/_generated/api";
+import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { ProjectView } from "../../../../convex/projects";
 import { useProjects } from "../hooks/use-projects";
@@ -109,6 +110,7 @@ const ProjectCard = ({
   onDuplicate,
   onDelete,
 }: ProjectCardProps) => {
+  const convex = useConvex();
   const router = useRouter();
   const projectHref = useProjectHref();
   const aiFeatures = useAiFeatures();
@@ -204,6 +206,9 @@ const ProjectCard = ({
             onRename={onRename}
             onDuplicate={onDuplicate}
             onPeople={() => openPeopleDialog(project._id)}
+            onDownload={() =>
+              void downloadZipWithToast(convex, project._id, project.name)
+            }
             onDelete={onDelete}
           />
         </div>

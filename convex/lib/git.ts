@@ -147,11 +147,59 @@ export const baselinePage = async (
 
 const BASELINE_BATCH = 1000;
 
-/** Deletes one batch of a project's baseline rows; true once none are left. */
+/** Most files that can be staged in part at once, and their text together. */
+export const MAX_STAGED_FILES = 20;
+export const MAX_STAGED_BYTES = 3 * 1024 * 1024;
+/** Largest text kept inline in a document. */
+export const MAX_STAGED_FILE_BYTES = 900_000;
+
+export const getStagedRow = (
+  ctx: Ctx,
+  projectId: Id<"projects">,
+  path: string,
+) =>
+  ctx.db
+    .query("gitStaged")
+    .withIndex("by_project_path", (q) =>
+      q.eq("projectId", projectId).eq("path", path),
+    )
+    .unique();
+
+export const stagedRows = (ctx: Ctx, projectId: Id<"projects">) =>
+  ctx.db
+    .query("gitStaged")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .take(MAX_STAGED_FILES * 2);
+
+export const deleteStagedRow = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  path: string,
+) => {
+  const row = await getStagedRow(ctx, projectId, path);
+  if (row) await ctx.db.delete(row._id);
+};
+
+/** Whether what was staged was staged on another synced version of the file. */
+export const isStagedStale = (
+  row: Doc<"gitStaged">,
+  base: Doc<"gitBaseline"> | null,
+) => row.baseSha !== base?.blobSha;
+
+/** Whether the staged text differs from the synced one. A new file staged as "" isn't staged. */
+export const hasStagedChange = async (row: Doc<"gitStaged">) =>
+  row.baseSha
+    ? (await gitBlobSha(row.content)) !== row.baseSha
+    : row.content !== "";
+
+/** Deletes one batch of a project's baseline rows (and what was staged on them); true once none are left. */
 export const deleteBaselineBatch = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ) => {
+  for (const row of await stagedRows(ctx, projectId)) {
+    await ctx.db.delete(row._id);
+  }
   const rows = await ctx.db
     .query("gitBaseline")
     .withIndex("by_project", (q) => q.eq("projectId", projectId))

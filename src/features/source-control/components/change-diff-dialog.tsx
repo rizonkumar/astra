@@ -22,6 +22,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { useGitRequest } from "../hooks/use-git-request";
 import type { GitChange } from "../lib/types";
 import { CHANGE_KIND } from "./changes-list";
+import { StagingDiff } from "./staging-diff";
 
 type BaseBlob = { binary: true } | { binary: false; content: string };
 
@@ -144,6 +145,8 @@ const ChangeDiff = ({
 interface ChangeDiffDialogProps {
   projectId: Id<"projects">;
   change: GitChange | null;
+  /** The whole file is staged (when nothing is staged in part). */
+  stagedWhole: boolean;
   busy: boolean;
   onOpenChange: (open: boolean) => void;
   /** Restores the synced version ("Take theirs" for conflicts). */
@@ -155,6 +158,7 @@ interface ChangeDiffDialogProps {
 export const ChangeDiffDialog = ({
   projectId,
   change,
+  stagedWhole,
   busy,
   onOpenChange,
   onDiscard,
@@ -213,7 +217,14 @@ export const ChangeDiffDialog = ({
         ) : (
           <>
             <div className="bg-background min-h-0 flex-1 overflow-y-auto rounded-sm border">
-              <ChangeDiff projectId={projectId} change={change} />
+              <StagingDiff
+                key={change.path}
+                projectId={projectId}
+                change={change}
+                stagedWhole={stagedWhole}
+                busy={busy}
+                fallback={<ChangeDiff projectId={projectId} change={change} />}
+              />
             </div>
             <DialogFooter>
               <Button

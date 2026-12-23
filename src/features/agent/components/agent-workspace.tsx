@@ -44,7 +44,7 @@ export const AgentWorkspace = ({
   projectId: Id<"projects">;
 }) => {
   const router = useRouter();
-  const { threadId, runId } = useAgentRoute();
+  const { threadId, runId, messageId } = useAgentRoute();
   const isDesktop = useIsDesktop();
   const overviewOpen = useAgentUiStore((s) => s.overviewOpen);
   const mobileOverviewOpen = useAgentUiStore((s) => s.mobileOverviewOpen);
@@ -126,7 +126,6 @@ export const AgentWorkspace = ({
       density="roomy"
       running={running}
       threadId={threadId}
-      loading={thread.isLoading}
       messages={thread.messages}
       modelRef={actions.chatModel}
       onModelChange={actions.setChatModel}
@@ -169,6 +168,13 @@ export const AgentWorkspace = ({
                   void actions.retry(messageId, mode)
                 }
                 onReview={review}
+                focusMessageId={messageId}
+                onFocused={() =>
+                  router.replace(
+                    agentHref(projectId, { thread: threadId ?? undefined }),
+                    { scroll: false },
+                  )
+                }
                 reviewingId={
                   panelOpen && overviewView === "changes"
                     ? (selectedRun ?? runs?.[0]?.messageId)

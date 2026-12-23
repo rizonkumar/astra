@@ -18,6 +18,7 @@ import {
 } from "../src/lib/review";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+  internalMutation,
   mutation,
   query,
   type MutationCtx,
@@ -38,6 +39,13 @@ import {
   MAX_REVIEW_CHARS,
   MAX_STATS_CHARS,
 } from "./lib/reviewLimits";
+import {
+  applyRevert,
+  deleteRevert,
+  fingerprint,
+  saveRevert,
+  type RevertStep,
+} from "./lib/revertUndo";
 import { recordVersion } from "./lib/versions";
 
 /** Files listed for one run; runs rarely touch more. */
@@ -460,11 +468,12 @@ const settle = async (
   checkpoint: Doc<"checkpoints">,
   hunks: AgentHunk[],
   text: string | undefined,
+  log?: RevertStep[],
 ) => {
   const counts = countHunks(hunks);
   if (counts.pending > 0) return false;
   if (!checkpoint.existedBefore && counts.kept === 0 && text === "") {
-    await revertCheckpoints(ctx, [checkpoint]);
+    await revertCheckpoints(ctx, [checkpoint], log);
     await touchProject(ctx, checkpoint.projectId);
   }
   await ctx.db.patch(checkpoint._id, {
@@ -481,11 +490,59 @@ const writeFile = async (
   ctx: MutationCtx,
   node: Doc<"files">,
   content: string,
+  log: RevertStep[],
 ) => {
   await recordVersion(ctx, node, content, "user");
   const now = Date.now();
   await ctx.db.patch(node._id, { content, updatedAt: now });
   await touchProject(ctx, node.projectId, now);
+  log.push({
+    kind: "text",
+    fileId: node._id,
+    content: node.content ?? "",
+    left: await fingerprint(content),
+  });
+};
+
+/**
+ * Runs a revert and keeps what an undo of it needs: the steps it logs, and how
+ * each checkpoint was reviewed before. Resolves to the id that undoes it.
+ */
+const undoable = async <T>(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  checkpoints: Doc<"checkpoints">[],
+  revert: (log: RevertStep[]) => Promise<T>,
+) => {
+  const log: RevertStep[] = [];
+  const result = await revert(log);
+  for (const before of checkpoints) {
+    const after = await ctx.db.get(before._id);
+    if (!after || after.status === before.status) continue;
+    log.push({
+      kind: "checkpoint",
+      id: before._id,
+      status: before.status,
+      keptIds: before.keptIds,
+      keptHunks: before.keptHunks,
+      undoneHunks: before.undoneHunks,
+      left: after.status,
+    });
+  }
+  return { result, undoId: await saveRevert(ctx, projectId, log) };
+};
+
+/**
+ * Whether undoing left nothing of a file the run created. It is then removed
+ * as it is, so what can be restored is the file and not an empty one.
+ */
+const emptiedCreated = (
+  checkpoint: Doc<"checkpoints">,
+  hunks: AgentHunk[],
+  text: string,
+) => {
+  const { pending, kept } = countHunks(hunks);
+  return !checkpoint.existedBefore && !pending && !kept && text === "";
 };
 
 /**
@@ -497,6 +554,7 @@ const writeFile = async (
 const undoPending = async (
   ctx: MutationCtx,
   checkpoints: Doc<"checkpoints">[],
+  log: RevertStep[],
 ) => {
   const whole: Doc<"checkpoints">[] = [];
   let edited = 0;
@@ -512,17 +570,19 @@ const undoPending = async (
       review.hunks,
       checkpoint.before,
     );
-    if (undone > 0) await writeFile(ctx, review.node, text);
     const hunks = locateHunks(
       runHunks(checkpoint.before ?? "", review.final),
       review.final,
       text,
       checkpoint.keptIds ?? [],
     );
-    if (!(await settle(ctx, checkpoint, hunks, text))) edited += 1;
+    if (undone > 0 && !emptiedCreated(checkpoint, hunks, text)) {
+      await writeFile(ctx, review.node, text, log);
+    }
+    if (!(await settle(ctx, checkpoint, hunks, text, log))) edited += 1;
   }
   if (whole.length > 0) {
-    await revertCheckpoints(ctx, whole);
+    await revertCheckpoints(ctx, whole, log);
     await Promise.all(
       whole.map((c) => ctx.db.patch(c._id, { undoneHunks: 1 })),
     );
@@ -566,11 +626,18 @@ export const revertFile = mutation({
     const checkpoint = await getCheckpoint(ctx, args.checkpointId, "edit");
     const message = await getCheckpointMessage(ctx, checkpoint);
     assertNotRunning(message);
-    if (checkpoint.status !== "pending") return { message: null };
+    if (checkpoint.status !== "pending") {
+      return { message: null, undoId: null };
+    }
 
-    const { edited } = await undoPending(ctx, [checkpoint]);
+    const { result, undoId } = await undoable(
+      ctx,
+      checkpoint.projectId,
+      [checkpoint],
+      (log) => undoPending(ctx, [checkpoint], log),
+    );
     await touchProject(ctx, checkpoint.projectId);
-    return { message: edited > 0 ? EDITED_MESSAGE : null };
+    return { message: result.edited > 0 ? EDITED_MESSAGE : null, undoId };
   },
 });
 
@@ -582,17 +649,27 @@ export const revertRun = mutation({
     assertNotRunning(message);
 
     const pending = await pendingOf(ctx, message._id);
-    if (pending.length === 0) return { message: null };
+    if (pending.length === 0) return { message: null, undoId: null };
 
     // Folder entries are restored or removed with the files, as before.
     const folders = pending.filter((c) => c.isFolder);
-    const { edited } = await undoPending(
+    const { result, undoId } = await undoable(
       ctx,
-      pending.filter((c) => !c.isFolder),
+      message.projectId,
+      pending,
+      async (log) => {
+        const undone = await undoPending(
+          ctx,
+          pending.filter((c) => !c.isFolder),
+          log,
+        );
+        if (folders.length > 0) await revertCheckpoints(ctx, folders, log);
+        return undone;
+      },
     );
-    if (folders.length > 0) await revertCheckpoints(ctx, folders);
     await touchProject(ctx, message.projectId);
-    return { message: edited > 0 ? EDITED_FILES(edited) : null };
+    const { edited } = result;
+    return { message: edited > 0 ? EDITED_FILES(edited) : null, undoId };
   },
 });
 
@@ -687,15 +764,43 @@ export const undoHunk = mutation({
     const content = undoInText(review.text, hunk, checkpoint.before);
     if (content === null) throw new ConvexError(EDITED_MESSAGE);
 
-    await writeFile(ctx, review.node, content);
-    const hunks = locateHunks(
-      runHunks(checkpoint.before ?? "", review.final),
-      review.final,
-      content,
-      checkpoint.keptIds ?? [],
+    const { undoId } = await undoable(
+      ctx,
+      checkpoint.projectId,
+      [checkpoint],
+      async (log) => {
+        const hunks = locateHunks(
+          runHunks(checkpoint.before ?? "", review.final),
+          review.final,
+          content,
+          checkpoint.keptIds ?? [],
+        );
+        if (!emptiedCreated(checkpoint, hunks, content)) {
+          await writeFile(ctx, review.node, content, log);
+        }
+        await settle(ctx, checkpoint, hunks, content, log);
+      },
     );
-    await settle(ctx, checkpoint, hunks, content);
+    return { message: null, undoId };
   },
+});
+
+/** Takes a revert back: the files and their review state as they were. */
+export const undoRevert = mutation({
+  args: { revertId: v.id("reverts") },
+  handler: async (ctx, args) => {
+    const revert = await ctx.db.get(args.revertId);
+    if (!revert) throw new ConvexError("It's too late to undo this.");
+    const { userId } = await verifyProjectAccess(ctx, revert.projectId, "edit");
+    if (revert.userId !== userId) throw new ConvexError("Change not found");
+    await applyRevert(ctx, revert);
+    await touchProject(ctx, revert.projectId);
+  },
+});
+
+export const forgetRevert = internalMutation({
+  args: { revertId: v.id("reverts") },
+  handler: (ctx, { revertId }) => deleteRevert(ctx, revertId),
 });
 
 /**

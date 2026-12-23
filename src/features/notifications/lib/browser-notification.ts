@@ -1,3 +1,5 @@
+import { SERVICE_WORKER_URL } from "./push";
+
 /** Whether this browser can show notifications, and whether it may. */
 export const notificationPermission = ():
   NotificationPermission | "unsupported" =>
@@ -5,30 +7,58 @@ export const notificationPermission = ():
     ? "unsupported"
     : Notification.permission;
 
+const worker = async () => {
+  const registration =
+    await navigator.serviceWorker?.getRegistration(SERVICE_WORKER_URL);
+  return registration?.active ? registration : null;
+};
+
 /**
- * Shows a notification, or returns null where the browser refuses to:
- * Chrome on Android has the API but throws outside a service worker. The
- * same `tag` replaces an earlier one, so several open tabs show it once.
+ * Shows a notification, or returns false where the browser refuses to. It
+ * goes through the service worker when there is one, so it and a push about
+ * the same thread share a `tag` and show once (as do several open tabs).
+ * Without one, Chrome on Android has the API but throws.
  */
-export const showNotification = (
+export const showNotification = async (
   title: string,
-  options: { body: string; tag: string; onClick?: () => void },
+  options: {
+    body: string;
+    tag: string;
+    thread?: { _id: string; projectId: string };
+    onClick?: () => void;
+  },
 ) => {
+  const { body, tag, thread, onClick } = options;
+  const icon = "/icons/icon-192.png";
   try {
-    const notification = new Notification(title, {
-      body: options.body,
-      tag: options.tag,
-      icon: "/apple-icon.png",
-    });
+    const registration = await worker();
+    if (registration) {
+      // The worker opens the thread: see `public/sw.js`.
+      await registration.showNotification(title, {
+        body,
+        tag,
+        icon,
+        badge: "/icons/badge-96.png",
+        data: { thread },
+      });
+      return true;
+    }
+    const notification = new Notification(title, { body, tag, icon });
     notification.onclick = () => {
       window.focus();
       notification.close();
-      options.onClick?.();
+      onClick?.();
     };
-    return notification;
+    return true;
   } catch {
-    return null;
+    return false;
   }
+};
+
+/** Clears what is still in the tray once the user is looking at Flint. */
+export const closeThreadNotifications = async () => {
+  const shown = await (await worker())?.getNotifications();
+  for (const notification of shown ?? []) notification.close();
 };
 
 const FOCUS_LOCK = "flint-focused";

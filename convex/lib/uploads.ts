@@ -98,13 +98,20 @@ export const claimFileUpload = async (
   throw new ConvexError("The file didn't upload correctly. Upload it again.");
 };
 
-/** Whether a file already shows this blob, one stored without an upload row. */
+/**
+ * Whether a file, deleted or not, already shows this blob: one stored without
+ * an upload row.
+ */
 export const backsFile = async (
   ctx: QueryCtx | MutationCtx,
   storageId: Id<"_storage">,
 ) =>
   (await ctx.db
     .query("files")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first()) !== null ||
+  (await ctx.db
+    .query("trashedFiles")
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .first()) !== null;
 
@@ -134,4 +141,17 @@ export const deleteStoredBlob = async (
   const upload = await getUpload(ctx, storageId);
   await ctx.storage.delete(storageId);
   if (upload) await ctx.db.delete(upload._id);
+};
+
+/**
+ * `deleteStoredBlob` unless a file, deleted or not, still shows the blob: the
+ * same upload can back more than one. Delete the row that held it first.
+ */
+export const deleteUnbackedBlob = async (
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+) => {
+  if (!(await backsFile(ctx, storageId))) {
+    await deleteStoredBlob(ctx, storageId);
+  }
 };

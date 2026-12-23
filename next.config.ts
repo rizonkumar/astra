@@ -39,6 +39,16 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       {
+        // The notification worker: always the current one, and it may load
+        // nothing from anywhere else.
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache" },
+          { key: "Content-Security-Policy", value: "default-src 'self'" },
+          crossOriginIsolationHeaders[0],
+        ],
+      },
+      {
         // An isolated page may only start workers that carry this header too
         // (the editor's TypeScript service).
         source: "/_next/static/:path*",

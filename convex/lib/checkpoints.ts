@@ -6,7 +6,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { sizeOf } from "./batches";
-import { deleteTree, hasChildren } from "./files";
+import { takeFromTrash, trashTree } from "./fileTrash";
+import { hasChildren } from "./files";
 import {
   binaryNotChangeable,
   binaryNotMovable,
@@ -18,6 +19,7 @@ import {
   splitPath,
   type FileDoc,
 } from "./paths";
+import { fingerprint, type RevertStep } from "./revertUndo";
 
 /** Identifies the agent run making a change. */
 export interface RunRef {
@@ -208,6 +210,7 @@ export const snapshotRename = async (
 const removeCreated = async (
   ctx: MutationCtx,
   checkpoint: Doc<"checkpoints">,
+  log: RevertStep[],
 ) => {
   const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
   if (!node) return;
@@ -215,20 +218,46 @@ const removeCreated = async (
     // Only folders the run created and that are now empty; never user files.
     if (checkpoint.isFolder && !(await hasChildren(ctx, node))) {
       await ctx.db.delete(node._id);
+      log.push({ kind: "folderRemoved", path: checkpoint.path });
     }
     return;
   }
-  if (!checkpoint.isFolder) await deleteTree(ctx, node);
+  if (!checkpoint.isFolder) {
+    log.push({ kind: "removed", trashId: await trashTree(ctx, node) });
+  }
+};
+
+/**
+ * `ensureFolder` for a revert: folders that were deleted come out of the trash,
+ * and the ones made are recorded for an undo.
+ */
+const restoreFolder = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  path: string | null,
+  log: RevertStep[],
+) => {
+  const made: string[] = [];
+  const id = await ensureFolder(ctx, projectId, path, async (folder) => {
+    made.push(folder);
+  });
+  for (const folder of made) {
+    await takeFromTrash(ctx, projectId, folder, "folder", undefined);
+    const node = await resolvePath(ctx, projectId, folder);
+    if (node) log.push({ kind: "folderAdded", fileId: node._id });
+  }
+  return id;
 };
 
 /** Puts back what was at a path before the run. */
 const restoreExisting = async (
   ctx: MutationCtx,
   checkpoint: Doc<"checkpoints">,
+  log: RevertStep[],
 ) => {
   const { projectId, path } = checkpoint;
   if (checkpoint.isFolder) {
-    await ensureFolder(ctx, projectId, path);
+    await restoreFolder(ctx, projectId, path, log);
     return;
   }
 
@@ -240,30 +269,42 @@ const restoreExisting = async (
   if (node) {
     if (node.content !== content) {
       await ctx.db.patch(node._id, { content, updatedAt: Date.now() });
+      log.push({
+        kind: "text",
+        fileId: node._id,
+        content: node.content ?? "",
+        left: await fingerprint(content),
+      });
     }
     return;
   }
 
   const { parentPath, name } = splitPath(path);
-  await ctx.db.insert("files", {
-    projectId,
-    parentId: await ensureFolder(ctx, projectId, parentPath),
-    name,
-    type: "file",
-    content,
-    updatedAt: Date.now(),
-  });
+  const parentId = await restoreFolder(ctx, projectId, parentPath, log);
+  // A file the run deleted comes back with its history.
+  const fileId =
+    (await takeFromTrash(ctx, projectId, path, "file", parentId, content)) ??
+    (await ctx.db.insert("files", {
+      projectId,
+      parentId,
+      name,
+      type: "file",
+      content,
+      updatedAt: Date.now(),
+    }));
+  log.push({ kind: "restored", fileId, left: await fingerprint(content) });
 };
 
 /**
  * Reverts checkpoints in a safe order: first remove what the run created
  * (files, then folders deepest first), then restore what existed (shallowest
  * first, recreating missing parents). Runs in one transaction, so a conflict
- * leaves everything untouched.
+ * leaves everything untouched. `log` collects what was done, for an undo.
  */
 export const revertCheckpoints = async (
   ctx: MutationCtx,
   checkpoints: Doc<"checkpoints">[],
+  log: RevertStep[] = [],
 ) => {
   const created = checkpoints
     .filter((c) => !c.existedBefore)
@@ -276,8 +317,8 @@ export const revertCheckpoints = async (
     .filter((c) => c.existedBefore)
     .sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
 
-  for (const checkpoint of created) await removeCreated(ctx, checkpoint);
-  for (const checkpoint of existed) await restoreExisting(ctx, checkpoint);
+  for (const checkpoint of created) await removeCreated(ctx, checkpoint, log);
+  for (const checkpoint of existed) await restoreExisting(ctx, checkpoint, log);
 
   const now = Date.now();
   await Promise.all(

@@ -13,9 +13,12 @@ import { ErrorState } from "@/components/error-state";
 import { ListSkeleton } from "@/components/skeletons";
 import { cn } from "@/lib/utils";
 
+import type { Id } from "../../../../convex/_generated/dataModel";
 import type { CommitSummary } from "../lib/types";
+import { CommitDialog } from "./commit-dialog";
 
 interface CommitHistoryProps {
+  projectId: Id<"projects">;
   commits: CommitSummary[] | undefined;
   error: string | undefined;
   /** The commit the project is synced to; newer ones are marked as incoming. */
@@ -24,14 +27,16 @@ interface CommitHistoryProps {
   onRetry?: () => void;
 }
 
-/** Recent commits on the branch, newest first, linking to GitHub. */
+/** Recent commits on the branch, newest first; each opens here or on GitHub. */
 export const CommitHistory = ({
+  projectId,
   commits,
   error,
   headSha,
   onRetry,
 }: CommitHistoryProps) => {
   const [open, setOpen] = useState(true);
+  const [viewing, setViewing] = useState<CommitSummary | null>(null);
   const headIndex = commits?.findIndex((commit) => commit.sha === headSha);
 
   return (
@@ -78,9 +83,15 @@ export const CommitHistory = ({
                   key={commit.sha}
                   className="flex flex-col gap-0.5 px-3 py-1.5"
                 >
-                  <p className="truncate text-[13px]" title={commit.message}>
+                  <button
+                    type="button"
+                    onClick={() => setViewing(commit)}
+                    title={commit.message}
+                    aria-haspopup="dialog"
+                    className="hover:bg-muted/60 focus-visible:outline-ring -mx-1 truncate rounded-sm px-1 text-left text-[13px] focus-visible:outline-2 pointer-coarse:py-2"
+                  >
                     {subject}
-                  </p>
+                  </button>
                   <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
                     <a
                       href={commit.url}
@@ -119,6 +130,11 @@ export const CommitHistory = ({
           </ol>
         )}
       </CollapsibleContent>
+      <CommitDialog
+        projectId={projectId}
+        commit={viewing}
+        onClose={() => setViewing(null)}
+      />
     </Collapsible>
   );
 };

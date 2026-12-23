@@ -7,6 +7,43 @@ import { takeBatch } from "./batches";
 import { getLiveProject, getProjectRole } from "./guards";
 import { deleteCommands, deleteAttachments } from "./uploads";
 
+/** Removes what someone who may no longer change a project had waiting. */
+export const discardQueuedOf = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  userId: string,
+) => {
+  const queued = await ctx.db
+    .query("queuedMessages")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .collect();
+  const theirs = queued.filter((item) => item.userId === userId);
+  await Promise.all(theirs.map(({ _id }) => ctx.db.delete(_id)));
+  await deleteAttachments(
+    ctx,
+    projectId,
+    theirs.flatMap((item) => item.attachments ?? []),
+  );
+};
+
+/**
+ * Keeps restored messages from going out by themselves, long after they were
+ * typed: each waits until its sender retries or removes it.
+ */
+export const holdRestored = async (
+  ctx: MutationCtx,
+  queued: Doc<"queuedMessages">[],
+) => {
+  await Promise.all(
+    queued.map(({ _id }) =>
+      ctx.db.patch(_id, {
+        failed: true,
+        error: "Not sent: it was deleted before its turn.",
+      }),
+    ),
+  );
+};
+
 /** Threads looked at per step when a whole project changes. */
 const LISTING_BATCH = 200;
 
@@ -102,6 +139,20 @@ export const deleteThread = async (
   );
   await Promise.all(comments.batch.map(({ _id }) => ctx.db.delete(_id)));
   if (!comments.done) return void (await later());
+
+  // Queued follow-ups go with the thread; their files with them.
+  const queued = await ctx.db
+    .query("queuedMessages")
+    .withIndex("by_conversation", (q) =>
+      q.eq("conversationId", conversation._id),
+    )
+    .collect();
+  await Promise.all(queued.map(({ _id }) => ctx.db.delete(_id)));
+  await deleteAttachments(
+    ctx,
+    conversation.projectId,
+    queued.flatMap((item) => item.attachments ?? []),
+  );
 
   const { batch: messages, done } = await takeBatch(
     ctx.db

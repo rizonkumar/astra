@@ -6,10 +6,10 @@ import {
   BotIcon,
   CheckIcon,
   ChevronDownIcon,
-  ImageIcon,
   ListChecksIcon,
   MicIcon,
   MessageCircleQuestionIcon,
+  PaperclipIcon,
   PlusIcon,
   SquareIcon,
 } from "lucide-react";
@@ -31,12 +31,13 @@ import {
 } from "@/components/ui/tooltip";
 import { McpIndicator } from "@/features/mcp/components/mcp-indicator";
 import { ModelPicker } from "@/features/settings/components/model-picker";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import type { AvailableModelsResponse } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { MAX_ATTACHMENTS } from "../../../../convex/lib/attachments";
-import { ACCEPT_IMAGES } from "../lib/attachments";
+import { ACCEPT_ATTACHMENTS } from "../lib/attachments";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import { isLocalModelRef } from "../lib/run-profile";
 import { AGENT_MODES, type AgentMode } from "../types";
@@ -64,14 +65,14 @@ interface ComposerToolbarProps {
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
   availableModels: AvailableModelsResponse | null | undefined;
-  imageCount: number;
-  onAddImages: (files: File[]) => void;
+  fileCount: number;
+  onAddFiles: (files: File[]) => void;
   /** Opens the "@" context picker. */
   onOpenPicker: () => void;
   onNewThread?: () => void;
   onCompact?: () => void;
   running: boolean;
-  /** The message has text or images, so a run in progress can queue it. */
+  /** The message has text or files, so a run in progress can queue it. */
   hasContent: boolean;
   canSend: boolean;
   onStop: () => void;
@@ -80,7 +81,7 @@ interface ComposerToolbarProps {
 }
 
 /**
- * The composer's bottom row: + (files, images), the mode pill, the model
+ * The composer's bottom row: + (context, files), the mode pill, the model
  * picker, the MCP / rules / context indicators, and the round send button
  * that becomes Stop (with a Queue button beside it) while a reply runs.
  */
@@ -95,8 +96,8 @@ export const ComposerToolbar = ({
   modelPickerOpen,
   onModelPickerOpenChange,
   availableModels,
-  imageCount,
-  onAddImages,
+  fileCount,
+  onAddFiles,
   onOpenPicker,
   onNewThread,
   onCompact,
@@ -119,7 +120,7 @@ export const ComposerToolbar = ({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Attach files or images"
+            aria-label="Add context or attach files"
             className="text-muted-foreground hover:text-foreground rounded-full"
           >
             <PlusIcon />
@@ -137,13 +138,13 @@ export const ComposerToolbar = ({
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={imageCount >= MAX_ATTACHMENTS}
+            disabled={fileCount >= MAX_ATTACHMENTS}
             onSelect={() => fileInputRef.current?.click()}
           >
-            <ImageIcon />
-            Images
+            <PaperclipIcon />
+            Attach files
             <DropdownMenuShortcut className="tabular-nums">
-              {imageCount > 0 ? `${imageCount}/${MAX_ATTACHMENTS}` : "⌘V"}
+              {fileCount > 0 ? `${fileCount}/${MAX_ATTACHMENTS}` : "⌘V"}
             </DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -151,11 +152,11 @@ export const ComposerToolbar = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept={ACCEPT_IMAGES}
+        accept={ACCEPT_ATTACHMENTS}
         multiple
         hidden
         onChange={(event) => {
-          onAddImages([...(event.target.files ?? [])]);
+          onAddFiles([...(event.target.files ?? [])]);
           event.target.value = "";
         }}
       />
@@ -299,15 +300,22 @@ export const ComposerToolbar = ({
         </Button>
       )}
       {running ? (
-        <Button
-          type="button"
-          aria-label="Stop"
-          title="Stop the agent"
-          onClick={onStop}
-          className={roundButton}
-        >
-          <SquareIcon className="!size-3 fill-current" />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              aria-label="Stop"
+              onClick={onStop}
+              className={roundButton}
+            >
+              <SquareIcon className="!size-3 fill-current" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="flex items-center gap-1.5">
+            Stop the agent
+            <CommandKbd id="agent.stopRun" />
+          </TooltipContent>
+        </Tooltip>
       ) : (
         <Tooltip>
           <TooltipTrigger asChild>

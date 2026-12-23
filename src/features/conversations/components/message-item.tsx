@@ -45,7 +45,7 @@ import { BranchRunCard } from "./branch-run-card";
 import { ChangedFilesCard, totalStats } from "./changed-files";
 import { baseName, clashDirs } from "../lib/context-files";
 import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
-import { MessageImages } from "./message-attachments";
+import { MessageAttachments } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
 import { RuleOfferCard } from "./rule-offer-card";
@@ -236,7 +236,7 @@ const UserMessageView = ({ message }: { message: Message }) => {
         </div>
       )}
       {message.attachments && message.attachments.length > 0 && (
-        <MessageImages
+        <MessageAttachments
           messageId={message._id}
           attachments={message.attachments}
         />

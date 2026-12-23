@@ -51,7 +51,8 @@ interface PushedBlob {
   path: string;
   blobSha: string;
   fileUpdatedAt: number;
-  fileId: Id<"files">;
+  /** None for a staged part of a file deleted since. */
+  fileId?: Id<"files">;
 }
 
 export const PULL_FIRST_MESSAGE =
@@ -416,10 +417,24 @@ const push = async (
       throw new NonRetriableError(PULL_FIRST_MESSAGE);
     }
     const staged = new Set(operation.paths);
-    const changes = (context?.changes ?? []).filter((change) =>
-      staged.has(change.path),
+    // Files staged in part are committed as staged, not as they are now.
+    const parts = await convex.query(api.git.readStaged, {
+      internalKey,
+      projectId,
+      paths: operation.paths,
+    });
+    const outdated = parts.find((part) => part.stale);
+    if (outdated) {
+      throw new NonRetriableError(
+        `What you staged in ${outdated.path} is out of date. Stage it again.`,
+      );
+    }
+    const inParts = new Set(parts.map((part) => part.path));
+    const partial = parts.filter((part) => part.changed).map((p) => p.path);
+    const changes = (context?.changes ?? []).filter(
+      (change) => staged.has(change.path) && !inParts.has(change.path),
     );
-    if (changes.length === 0) {
+    if (changes.length === 0 && partial.length === 0) {
       throw new NonRetriableError("There are no changes to commit.");
     }
     // The first push to a repository that was connected while empty.
@@ -428,6 +443,7 @@ const push = async (
       (await github(() => createMissingBranch(octokit, target, job.branch)));
     return {
       head,
+      partial,
       upload: changes
         .filter((change) => change.kind !== "deleted")
         .map((change) => change.path),
@@ -464,6 +480,33 @@ const push = async (
         );
       },
     );
+    blobs.push(...created);
+  }
+
+  if (plan.partial.length > 0) {
+    const created = await step.run("push-staged-parts", async () => {
+      const parts = await convex.query(api.git.readStaged, {
+        internalKey,
+        projectId,
+        paths: plan.partial,
+      });
+      if (parts.length < plan.partial.length || parts.some((p) => p.stale)) {
+        throw new NonRetriableError(
+          "What you staged changed while pushing. Review your changes and try again.",
+        );
+      }
+      return await Promise.all(
+        parts.map(async ({ path, content, fileId }) => ({
+          path,
+          blobSha: await github(() =>
+            createBlob(octokit, target, { content, storageUrl: null }),
+          ),
+          // Older than any write: the rest of the file stays a change.
+          fileUpdatedAt: 0,
+          fileId,
+        })),
+      );
+    });
     blobs.push(...created);
   }
 

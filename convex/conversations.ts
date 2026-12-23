@@ -12,7 +12,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { takeStorage, takeText } from "./lib/accountLimits";
-import { ATTACHMENT_UPLOAD_TTL_MS } from "./lib/attachments";
+import { ATTACHMENT_UPLOAD_TTL_MS, MAX_ATTACHMENTS } from "./lib/attachments";
 import { sizeOf } from "./lib/batches";
 import { recount, undoBranchRun } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
@@ -327,6 +327,31 @@ export const attachmentUrls = query({
         async ({ storageId }) =>
           [storageId, await ctx.storage.getUrl(storageId)] as const,
       ),
+    );
+    return Object.fromEntries(entries);
+  },
+});
+
+/**
+ * Signed URLs for files in the caller's drafts: their own uploads to this
+ * project that no message has used. Null for any other.
+ */
+export const draftAttachmentUrls = query({
+  args: { projectId: v.id("projects"), storageIds: v.array(v.id("_storage")) },
+  handler: async (ctx, args) => {
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
+    const entries = await Promise.all(
+      args.storageIds.slice(0, MAX_ATTACHMENTS).map(async (storageId) => {
+        const upload = await getUpload(ctx, storageId);
+        const own =
+          upload?.ownerId === userId &&
+          upload.projectId === args.projectId &&
+          !upload.consumed;
+        return [
+          storageId,
+          own ? await ctx.storage.getUrl(storageId) : null,
+        ] as const;
+      }),
     );
     return Object.fromEntries(entries);
   },

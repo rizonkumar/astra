@@ -244,11 +244,11 @@ export const useThreadActions = ({
   ) => {
     if (starting.current) return;
     starting.current = true;
-    let created = false;
+    let created: Id<"conversations"> | null = null;
     try {
       const modelRef = await ensureModel(chatModel);
       const id = await createThread(source);
-      created = true;
+      created = id;
       onConversationCreated(id);
       await sendMessage({ conversationId: id, message, modelRef, mode });
     } catch (error) {
@@ -257,7 +257,7 @@ export const useThreadActions = ({
       if (created) {
         useComposerStore
           .getState()
-          .setDraft({ text: message, mode, add: true });
+          .setDraft({ text: message, mode, add: true, threadId: created });
       }
     } finally {
       starting.current = false;

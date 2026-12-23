@@ -3,6 +3,7 @@
 import {
   CircleCheckIcon,
   CodeXmlIcon,
+  DownloadIcon,
   EllipsisIcon,
   FolderIcon,
   FolderOpenIcon,
@@ -11,6 +12,7 @@ import {
   PlusIcon,
   SquarePenIcon,
 } from "lucide-react";
+import { useConvex } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -33,6 +35,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
+import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import { DeleteProjectDialog } from "@/features/projects/components/delete-project-dialog";
 import { RenameProjectDialog } from "@/features/projects/components/rename-project-dialog";
 import type { ProjectView } from "../../../../../convex/projects";
@@ -220,6 +223,7 @@ const ProjectMenuItems = ({
   onOpenEditor,
   onRename,
   onSettleAll,
+  onDownload,
   onDelete,
 }: {
   kind: MenuKind;
@@ -229,6 +233,7 @@ const ProjectMenuItems = ({
   onOpenEditor: () => void;
   onRename: () => void;
   onSettleAll: () => void;
+  onDownload: () => void;
   onDelete: () => void;
 }) => {
   const { Item, Separator } = MENU_PARTS[kind];
@@ -250,6 +255,10 @@ const ProjectMenuItems = ({
           Rename…
         </Item>
       )}
+      <Item onSelect={onDownload}>
+        <DownloadIcon />
+        Download as zip
+      </Item>
       {settleCount > 0 && (
         <Item onSelect={onSettleAll}>
           <CircleCheckIcon />
@@ -287,6 +296,7 @@ export const ProjectGroup = ({
   onNavigate: () => void;
 }) => {
   const router = useRouter();
+  const convex = useConvex();
   const setProjectExpanded = useAgentUiStore((s) => s.setProjectExpanded);
   const settleThreads = useSettleThreads();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -315,6 +325,9 @@ export const ProjectGroup = ({
       onOpenEditor={() => router.push(editorHref(project._id))}
       onRename={() => setRenaming(true)}
       onSettleAll={settleAll}
+      onDownload={() =>
+        void downloadZipWithToast(convex, project._id, project.name)
+      }
       onDelete={() => setDeleting(true)}
     />
   );

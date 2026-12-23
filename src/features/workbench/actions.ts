@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-import { focusAgent } from "@/features/editor/lib/agent-bridge";
+import { focusAgent, requestStopRun } from "@/features/editor/lib/agent-bridge";
 import {
   withoutAiWhenOff,
   type MaybeAi,
@@ -819,6 +819,18 @@ const AGENT_ACTIONS = [
       revealAgent(isDesktop);
       focusAgent();
     },
+  },
+  {
+    id: "agent.stopRun",
+    needs: "edit",
+    label: "Stop run",
+    category: "Agent",
+    keybinding: { key: ".", mod: true, shift: true },
+    ai: true,
+    // The composer listens: it knows whether a run is going.
+    keyHandledElsewhere: true,
+    keywords: ["cancel", "interrupt", "agent"],
+    run: () => requestStopRun(),
   },
   {
     id: "agent.createRulesFile",

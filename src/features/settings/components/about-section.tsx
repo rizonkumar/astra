@@ -4,6 +4,7 @@ import { ExternalLinkIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
+import { InstallRow } from "@/features/install/components/install-row";
 import { openFeedback } from "@/features/feedback/store/use-feedback-dialog";
 import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 import { useAvailableModels } from "../hooks/use-available-models";
@@ -42,6 +43,7 @@ export const AboutSection = () => {
             {packageJson.version}
           </span>
         </SettingsRow>
+        <InstallRow />
         <SettingsRow label="License" description="Free and open source." inline>
           <ExternalLink href={`${REPO_URL}/blob/main/LICENSE`} label="MIT" />
         </SettingsRow>

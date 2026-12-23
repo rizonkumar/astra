@@ -2,7 +2,7 @@
 
 import { useAction, useMutation, useQuery } from "convex/react";
 import { ArrowDownIcon } from "lucide-react";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
@@ -103,6 +103,55 @@ const ScrollOverlays = () => {
   );
 };
 
+/** How long a message that was jumped to stays marked. */
+const FOCUS_MS = 2_500;
+
+/**
+ * Scrolls to a message asked for by a link (a search result), loading earlier
+ * pages until it is there, and marks it for a moment.
+ */
+const FocusMessage = ({
+  messageId,
+  thread,
+  onFocused,
+}: {
+  messageId: Id<"messages">;
+  thread: ThreadMessages;
+  onFocused: () => void;
+}) => {
+  const { scrollRef, stopScroll } = useStickToBottomContext();
+  const { messages, canLoadEarlier, loadingEarlier, loadEarlier } = thread;
+  const done = useRef<Id<"messages"> | null>(null);
+
+  useEffect(() => {
+    if (done.current === messageId || messages.length === 0) return;
+    if (!messages.some((message) => message._id === messageId)) {
+      if (loadingEarlier) return;
+      if (canLoadEarlier) return loadEarlier();
+      done.current = messageId;
+      toast.info("That message is no longer in this thread.");
+      onFocused();
+      return;
+    }
+    // After the list has stuck to the bottom for the first time.
+    const timer = window.setTimeout(() => {
+      const node = scrollRef.current?.querySelector<HTMLElement>(
+        `[data-message="${messageId}"]`,
+      );
+      if (!node) return;
+      done.current = messageId;
+      stopScroll();
+      node.scrollIntoView({ block: "center" });
+      node.dataset.focused = "";
+      window.setTimeout(() => delete node.dataset.focused, FOCUS_MS);
+      onFocused();
+    }, 100);
+    return () => window.clearTimeout(timer);
+  });
+
+  return null;
+};
+
 interface ThreadTimelineProps {
   thread: ThreadMessages;
   density: TimelineDensity;
@@ -113,6 +162,9 @@ interface ThreadTimelineProps {
   /** Opens the review of a reply's changes, optionally on one file. */
   onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
   reviewingId?: Id<"messages"> | null;
+  /** A message to scroll to, and what to do once it has been. */
+  focusMessageId?: Id<"messages"> | null;
+  onFocused?: () => void;
 }
 
 /**
@@ -129,6 +181,8 @@ export const ThreadTimeline = ({
   onRetry,
   onReview,
   reviewingId,
+  focusMessageId,
+  onFocused,
 }: ThreadTimelineProps) => {
   const { messages, isLoading, canLoadEarlier, loadingEarlier, loadEarlier } =
     thread;
@@ -169,7 +223,11 @@ export const ThreadTimeline = ({
       while (!restored.done) {
         restored = await rewindTo({ messageId: message._id });
       }
-      setDraft({ text: restored.content, mode: restored.mode });
+      setDraft({
+        text: restored.content,
+        mode: restored.mode,
+        threadId: message.conversationId,
+      });
     } catch (error) {
       toast.error(errorText(error));
     }
@@ -181,7 +239,12 @@ export const ThreadTimeline = ({
       const { thread: forked, draft } = await fork({ messageId: message._id });
       openThread(forked);
       if (draft) {
-        setDraft({ text: draft.text, mode: draft.mode ?? "agent", add: true });
+        setDraft({
+          text: draft.text,
+          mode: draft.mode ?? "agent",
+          add: true,
+          threadId: forked._id,
+        });
       }
       toast.success("Forked into a new thread", {
         description: onBranch
@@ -262,11 +325,16 @@ export const ThreadTimeline = ({
           )}
           {messages.map((message) => (
             <Fragment key={message._id}>
-              {message.role === "user" ? (
-                <UserMessage message={message} />
-              ) : (
-                <AssistantMessage message={message} />
-              )}
+              <div
+                data-message={message._id}
+                className="data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) data-focused:ring-4"
+              >
+                {message.role === "user" ? (
+                  <UserMessage message={message} />
+                ) : (
+                  <AssistantMessage message={message} />
+                )}
+              </div>
               {memory?.throughMessageId === message._id && (
                 <MemoryDivider summary={memory.summary} />
               )}
@@ -274,6 +342,13 @@ export const ThreadTimeline = ({
           ))}
         </ConversationContent>
         <ScrollOverlays />
+        {focusMessageId && (
+          <FocusMessage
+            messageId={focusMessageId}
+            thread={thread}
+            onFocused={() => onFocused?.()}
+          />
+        )}
       </Conversation>
       <p aria-live="polite" className="sr-only">
         {describeLatestReply(latestReply)}

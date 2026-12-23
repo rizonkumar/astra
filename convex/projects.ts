@@ -12,7 +12,7 @@ import { isTemplateId } from "../src/features/templates/catalog";
 import { STARTERS } from "../src/features/templates/registry";
 import { assertProjectRoom } from "./lib/accountLimits";
 import { takeBatch } from "./lib/batches";
-import { deleteProjectFilesBatch } from "./lib/files";
+import { deleteProjectFilesBatch, deleteTrashedFilesBatch } from "./lib/files";
 import {
   findProjectAccess,
   getLiveProject,
@@ -217,6 +217,25 @@ export const removeContents = internalMutation({
     // never mixes tables and the work splits evenly across reschedules.
     const steps = [
       () => deleteProjectFilesBatch(ctx, projectId),
+      () => deleteTrashedFilesBatch(ctx, projectId),
+      () =>
+        deleteAll(
+          ctx.db
+            .query("fileTrash")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
+            .query("revertSteps")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
+            .query("reverts")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
       () =>
         deleteAll(
           ctx.db
@@ -301,6 +320,12 @@ export const removeContents = internalMutation({
       () =>
         deleteAll(
           ctx.db
+            .query("gitStaged")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
             .query("gitBaseline")
             .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
@@ -349,6 +374,12 @@ export const removeContents = internalMutation({
         deleteAll(
           ctx.db
             .query("conversations")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
+            .query("queuedMessages")
             .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
     ];

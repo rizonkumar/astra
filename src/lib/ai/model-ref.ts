@@ -367,6 +367,22 @@ export const supportsVision = (ref: string) => {
   return findCatalogModel(parsed.provider, parsed.modelId)?.vision ?? true;
 };
 
+/** OpenRouter models whose maker reads PDF files. */
+const OPENROUTER_PDF_PATTERN = /^(anthropic|google|openai)\//;
+
+/**
+ * Whether a model can be sent a PDF as a file. Gemini, Claude and OpenAI's
+ * models read them; the others can't.
+ */
+export const supportsPdf = (ref: string) => {
+  const parsed = parseModelRef(ref);
+  if (!parsed) return false;
+  if (parsed.provider === "openrouter") {
+    return OPENROUTER_PDF_PATTERN.test(parsed.modelId);
+  }
+  return ["google", "anthropic", "openai"].includes(parsed.provider);
+};
+
 export type KeySource = "user" | "server" | null;
 
 export type OllamaConnection = "running" | "unreachable" | "blocked";

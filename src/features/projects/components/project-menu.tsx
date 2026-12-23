@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   ChevronDownIcon,
   DownloadIcon,
+  EllipsisIcon,
   FolderSyncIcon,
   DatabaseIcon,
   KeyRoundIcon,
@@ -28,6 +29,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { useDownloadZip } from "@/features/folder-sync/components/folder-sync-panel";
 import { useFolderSync } from "@/features/folder-sync/hooks/use-folder-sync";
 import { useFolderSyncStore } from "@/features/folder-sync/lib/engine";
@@ -122,8 +124,18 @@ const SyncItems = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
 };
 
-/** ⌄ beside the project name: deploy, environment variables, folder sync and download. */
-export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
+/**
+ * ⌄ beside the project name: deploy, environment variables, folder sync and
+ * download. `header` is the Agent layout's ⋯, without folder sync, which only
+ * the Editor runs.
+ */
+export const ProjectMenu = ({
+  projectId,
+  header = false,
+}: {
+  projectId: Id<"projects">;
+  header?: boolean;
+}) => {
   const zip = useDownloadZip(projectId);
   const aiFeatures = useAiFeatures();
   const { isOwner, canEdit } = useProjectAccess(projectId);
@@ -134,17 +146,20 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-xs"
+              size={header ? "icon-sm" : "icon-xs"}
               aria-label="Project menu"
-              className="text-muted-foreground hover:text-foreground size-6 pointer-coarse:size-10"
+              className={cn(
+                "text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground pointer-coarse:size-10",
+                !header && "size-6",
+              )}
             >
-              <ChevronDownIcon />
+              {header ? <EllipsisIcon /> : <ChevronDownIcon />}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent>Project</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align={header ? "end" : "start"} className="w-56">
         <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
           <UsersIcon />
           People…
@@ -172,10 +187,12 @@ export const ProjectMenu = ({ projectId }: { projectId: Id<"projects"> }) => {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="label-micro py-1">
-          Local folder
-        </DropdownMenuLabel>
-        {canEdit && <SyncItems projectId={projectId} />}
+        {!header && (
+          <DropdownMenuLabel className="label-micro py-1">
+            Local folder
+          </DropdownMenuLabel>
+        )}
+        {!header && canEdit && <SyncItems projectId={projectId} />}
         <DropdownMenuItem
           disabled={zip.downloading}
           onSelect={() => void zip.download()}

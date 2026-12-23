@@ -19,6 +19,7 @@ import { getModelLabel } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
+import { isImageMimeType } from "../../../../../convex/lib/attachments";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
 import type { ReviewRun } from "../../lib/review-run";
 import type { OverviewView } from "../../store/use-agent-ui-store";
@@ -172,7 +173,9 @@ const ContextUsed = ({
       if (message.role !== "user") continue;
       message.context?.paths.forEach((path) => paths.add(path));
       message.context?.snippets.forEach((snippet) => paths.add(snippet.path));
-      message.attachments?.forEach((image) => images.push(image));
+      message.attachments?.forEach((file) => {
+        if (isImageMimeType(file.mimeType)) images.push(file);
+      });
     }
     return [
       ...(rules ?? []).map((rule) => ({

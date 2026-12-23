@@ -28,10 +28,11 @@ import {
   snapshotRename,
 } from "./lib/checkpoints";
 import {
-  ATTACHMENT_UPLOAD_TTL_MS,
-  MAX_ATTACHMENT_BYTES,
+  ATTACHMENT_SEND_TTL_MS,
   MAX_ATTACHMENTS,
+  maxAttachmentBytes,
 } from "./lib/attachments";
+import { isSecretFile } from "../src/lib/secret-paths";
 import {
   createBranchFolder,
   deleteBranchPath,
@@ -44,7 +45,8 @@ import {
   writeBranchFile,
   type BranchDoc,
 } from "./lib/branches";
-import { deleteTree, findChild } from "./lib/files";
+import { findChild } from "./lib/files";
+import { trashTree } from "./lib/fileTrash";
 import {
   getLiveProject,
   getLiveThread,
@@ -86,6 +88,7 @@ import {
   toolActivity,
 } from "./schema";
 import { reachMilestone } from "./lib/milestones";
+import { notifyThread } from "./lib/push";
 
 const internalKey = v.string();
 
@@ -248,17 +251,17 @@ export const getMessage = query({
  * match the claim and the limits. Marks the uploads used; returns the
  * attachments with the stored values.
  */
-const verifyAttachments = async (
+export const verifyAttachments = async (
   ctx: MutationCtx,
   project: Doc<"projects">,
   userId: string,
   attachments: Infer<typeof messageAttachment>[],
 ) => {
   if (attachments.length > MAX_ATTACHMENTS) {
-    throw new ConvexError(`Attach at most ${MAX_ATTACHMENTS} images`);
+    throw new ConvexError(`Attach at most ${MAX_ATTACHMENTS} files`);
   }
   if (new Set(attachments.map((a) => a.storageId)).size < attachments.length) {
-    throw new ConvexError("The same image is attached twice");
+    throw new ConvexError("The same file is attached twice");
   }
   return await Promise.all(
     attachments.map(async (attachment) => {
@@ -272,18 +275,118 @@ const verifyAttachments = async (
         upload.ownerId !== userId ||
         upload.projectId !== project._id ||
         upload.consumed ||
-        Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
+        Date.now() - stored._creationTime > ATTACHMENT_SEND_TTL_MS ||
         stored.contentType !== attachment.mimeType ||
-        stored.size > MAX_ATTACHMENT_BYTES
+        stored.size > maxAttachmentBytes(attachment.mimeType)
       ) {
         throw new ConvexError(
           `"${attachment.name}" didn't upload correctly. Attach it again.`,
+        );
+      }
+      if (isSecretFile(attachment.name)) {
+        throw new ConvexError(
+          `"${attachment.name}" may hold secrets, so it can't be attached.`,
         );
       }
       await ctx.db.patch(upload._id, { consumed: true });
       return { ...attachment, size: stored.size };
     }),
   );
+};
+
+/**
+ * Saves a user message and its empty reply, cancelling what still runs in the
+ * thread. A normal send and a queued one both go through here.
+ */
+export const beginExchange = async (
+  ctx: MutationCtx,
+  args: {
+    conversationId: Id<"conversations">;
+    userId?: string;
+    content: string;
+    mode: Infer<typeof agentMode>;
+    context?: Infer<typeof messageContext>;
+    attachments?: Infer<typeof messageAttachment>[];
+    /** Files already verified for this sender (a queued message's). */
+    verified?: Infer<typeof messageAttachment>[];
+    buildsPlan?: Id<"messages">;
+  },
+) => {
+  const conversation = await getLiveThread(ctx, args.conversationId);
+  if (!conversation) {
+    throw new ConvexError("Conversation not found");
+  }
+  const { projectId } = conversation;
+  const project = await getLiveProject(ctx, projectId);
+  if (!project) {
+    throw new ConvexError("Project not found");
+  }
+  const userId = args.userId ?? project.ownerId;
+  // Checked here too: they may have been removed since the request began.
+  if (!roleAllows(await getProjectRole(ctx, project, userId), "edit")) {
+    throw new ConvexError("You can view this project but not change it");
+  }
+  const attachments =
+    args.verified ??
+    (await verifyAttachments(ctx, project, userId, args.attachments ?? []));
+  if (args.buildsPlan) {
+    const planned = await ctx.db.get(args.buildsPlan);
+    if (planned?.conversationId !== args.conversationId || !planned.proposal) {
+      throw new ConvexError("That plan isn't in this conversation");
+    }
+  }
+
+  const cancelledRuns = await cancelProcessing(
+    ctx,
+    await getProcessingInConversation(ctx, conversation),
+  );
+  const branchId = await ensureThreadBranch(
+    ctx,
+    conversation,
+    userId,
+    args.content,
+  );
+
+  await ctx.db.insert("messages", {
+    conversationId: args.conversationId,
+    projectId,
+    userId,
+    role: "user",
+    content: args.content,
+    mode: args.mode,
+    context: args.context,
+    ...(attachments.length > 0 && { attachments }),
+    ...(args.buildsPlan && { buildsPlan: args.buildsPlan }),
+  });
+  const runId = crypto.randomUUID();
+  const assistantMessageId = await ctx.db.insert("messages", {
+    conversationId: args.conversationId,
+    projectId,
+    userId,
+    role: "assistant",
+    content: "",
+    status: "processing",
+    runId,
+    mode: args.mode,
+  });
+  await touchConversation(ctx, args.conversationId, "processing");
+
+  // In nobody's list: from before threads had an owner, or whoever started
+  // it left the project. It is now the sender's.
+  if (!conversation.ownerId) {
+    await ctx.db.patch(args.conversationId, {
+      ownerId: userId,
+      startedBy: userId,
+    });
+  }
+
+  return {
+    assistantMessageId,
+    projectId,
+    cancelledRuns,
+    runId,
+    branchId,
+  };
 };
 
 /**
@@ -304,90 +407,9 @@ export const startExchange = mutation({
     /** A Plan-mode reply in this conversation whose plan the new run builds. */
     buildsPlan: v.optional(v.id("messages")),
   },
-  handler: async (ctx, args) => {
-    validateInternalKey(args.internalKey);
-
-    const conversation = await getLiveThread(ctx, args.conversationId);
-    if (!conversation) {
-      throw new ConvexError("Conversation not found");
-    }
-    const { projectId } = conversation;
-    const project = await getLiveProject(ctx, projectId);
-    if (!project) {
-      throw new ConvexError("Project not found");
-    }
-    const userId = args.userId ?? project.ownerId;
-    // Checked here too: they may have been removed since the request began.
-    if (!roleAllows(await getProjectRole(ctx, project, userId), "edit")) {
-      throw new ConvexError("You can view this project but not change it");
-    }
-    const attachments = await verifyAttachments(
-      ctx,
-      project,
-      userId,
-      args.attachments ?? [],
-    );
-    if (args.buildsPlan) {
-      const planned = await ctx.db.get(args.buildsPlan);
-      if (
-        planned?.conversationId !== args.conversationId ||
-        !planned.proposal
-      ) {
-        throw new ConvexError("That plan isn't in this conversation");
-      }
-    }
-
-    const cancelledRuns = await cancelProcessing(
-      ctx,
-      await getProcessingInConversation(ctx, conversation),
-    );
-    const branchId = await ensureThreadBranch(
-      ctx,
-      conversation,
-      userId,
-      args.content,
-    );
-
-    await ctx.db.insert("messages", {
-      conversationId: args.conversationId,
-      projectId,
-      userId,
-      role: "user",
-      content: args.content,
-      mode: args.mode,
-      context: args.context,
-      ...(attachments.length > 0 && { attachments }),
-      ...(args.buildsPlan && { buildsPlan: args.buildsPlan }),
-    });
-    const runId = crypto.randomUUID();
-    const assistantMessageId = await ctx.db.insert("messages", {
-      conversationId: args.conversationId,
-      projectId,
-      userId,
-      role: "assistant",
-      content: "",
-      status: "processing",
-      runId,
-      mode: args.mode,
-    });
-    await touchConversation(ctx, args.conversationId, "processing");
-
-    // In nobody's list: from before threads had an owner, or whoever started
-    // it left the project. It is now the sender's.
-    if (!conversation.ownerId) {
-      await ctx.db.patch(args.conversationId, {
-        ownerId: userId,
-        startedBy: userId,
-      });
-    }
-
-    return {
-      assistantMessageId,
-      projectId,
-      cancelledRuns,
-      runId,
-      branchId,
-    };
+  handler: async (ctx, { internalKey, ...args }) => {
+    validateInternalKey(internalKey);
+    return await beginExchange(ctx, args);
   },
 });
 
@@ -705,9 +727,15 @@ export const finishMessage = mutation({
     );
     await sealRun(ctx, message._id);
     await touchConversation(ctx, message.conversationId, args.status);
-    if (args.status === "failed" && args.errorCode === "budget") {
+    const budget = args.status === "failed" && args.errorCode === "budget";
+    if (budget) {
       await ctx.db.patch(message.conversationId, { budgetReached: true });
     }
+    await notifyThread(
+      ctx,
+      message.conversationId,
+      budget ? "budget" : args.status,
+    );
     return true;
   },
 });
@@ -769,6 +797,7 @@ export const setQuestions = mutation({
       lastActivityAt: Date.now(),
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
+    await notifyThread(ctx, message.conversationId, "waiting");
     return true;
   },
 });
@@ -1423,7 +1452,7 @@ export const deleteFiles = mutation({
         } else if (!insideDeleted) {
           const file = await requirePath(ctx, args.projectId, path);
           if (message) await snapshotDeletion(ctx, message, file, path);
-          await deleteTree(ctx, file);
+          await trashTree(ctx, file, message?.userId);
           deleted.push(path);
         }
         results.push({ path });

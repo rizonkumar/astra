@@ -7,6 +7,7 @@ import {
   requireMessage,
   requireEditableProject,
 } from "@/features/conversations/server/agent-runs";
+import { requestDrain } from "@/features/conversations/server/request-drain";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
@@ -32,17 +33,20 @@ export const POST = handleRoute("messages/cancel", async (request: Request) => {
     | { messageId: Id<"messages"> }
     | { conversationId: Id<"conversations"> }
     | { projectId: Id<"projects"> };
+  let conversationId: Id<"conversations"> | null = null;
   if ("conversationId" in body) {
     const conversation = await requireConversation(
       userId,
       body.conversationId as Id<"conversations">,
     );
-    target = { conversationId: conversation._id };
+    conversationId = conversation._id;
+    target = { conversationId };
   } else if ("messageId" in body) {
     const message = await requireMessage(
       userId,
       body.messageId as Id<"messages">,
     );
+    conversationId = message.conversationId;
     target = { messageId: message._id };
   } else {
     const projectId = body.projectId as Id<"projects">;
@@ -55,6 +59,11 @@ export const POST = handleRoute("messages/cancel", async (request: Request) => {
     { internalKey: getInternalKey(), ...target },
   );
   await dispatchCancellations(cancelledRuns);
+  // Stopping a reply sends the next queued message; a whole project's are
+  // picked up by the periodic check.
+  if (conversationId && cancelledRuns.length > 0) {
+    await requestDrain(conversationId);
+  }
 
   return NextResponse.json({
     cancelledMessageIds: cancelledRuns.map(({ messageId }) => messageId),

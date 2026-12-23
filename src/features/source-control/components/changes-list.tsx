@@ -66,6 +66,8 @@ interface ChangesSectionProps {
   title: string;
   changes: GitChange[];
   staged: boolean;
+  /** Files with some changes staged and some not. */
+  partial: ReadonlySet<string>;
   /** Disables discards and staging while a sync runs. */
   busy: boolean;
   onOpen: (change: GitChange) => void;
@@ -78,6 +80,7 @@ export const ChangesSection = ({
   title,
   changes,
   staged,
+  partial,
   busy,
   onOpen,
   onToggleStaged,
@@ -128,6 +131,7 @@ export const ChangesSection = ({
           {changes.map((change) => {
             const kind = CHANGE_KIND[change.kind];
             const { name, folder } = splitName(change.path);
+            const partly = partial.has(change.path);
             return (
               <li
                 key={change.path}
@@ -137,7 +141,7 @@ export const ChangesSection = ({
                   type="button"
                   onClick={() => onOpen(change)}
                   title={change.path}
-                  aria-label={`${change.path}, ${kind.label}${change.conflict ? ", conflict" : ""}. Show diff`}
+                  aria-label={`${change.path}, ${kind.label}${change.conflict ? ", conflict" : ""}${partly ? ", partly staged" : ""}. Show diff`}
                   className="focus-visible:outline-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded-sm text-left text-[13px] focus-visible:outline-2"
                 >
                   <span
@@ -170,6 +174,14 @@ export const ChangesSection = ({
                     <ToggleIcon />
                   </RowAction>
                 </div>
+                {partly && (
+                  <span
+                    title="Some changes are staged, some are not"
+                    className="text-muted-foreground shrink-0 font-mono text-[11px]"
+                  >
+                    partial
+                  </span>
+                )}
                 {change.conflict && (
                   <span className="text-warning font-mono text-[11px]">
                     conflict

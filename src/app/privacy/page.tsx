@@ -79,6 +79,10 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
           people get stuck.
         </li>
         <li>
+          <strong>Notifications:</strong> if you turn them on, the address your
+          browser gets them at, until you turn them off or sign out.
+        </li>
+        <li>
           <strong>Feedback you send:</strong> your message and, unless you
           untick them, the page and browser you were using.
         </li>
@@ -142,6 +146,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
             with them. Some free plans, such as Gemini&apos;s, let the provider
             use what you send to improve its products. Models you run yourself
             with Ollama send nothing to a provider.
+          </li>
+          <li>
+            <strong>Your browser&apos;s notification service</strong> delivers
+            notifications while Flint is closed. The thread&apos;s name and what
+            happened are encrypted for your browser.
           </li>
           <li>
             <strong>Firecrawl</strong> gets the search words and page addresses

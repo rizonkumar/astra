@@ -33,9 +33,10 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Voice input**: dictate into the composer, in browsers with speech recognition.
 - **Slash commands and skills**: type <kbd>/</kbd> for the built-in commands (`/compact`, for example) and your own, saved in settings or kept with the project in `.flint/commands`, `.claude/commands` or `.cursor/commands`.
 - **MCP servers**: connect tools such as GitHub, Linear or your own server in settings, and decide per server whether a call needs your approval.
+- **Install as an app**: Flint installs with its own window and icon (Settings → About, or your browser's menu).
 - **Web search**: with a Firecrawl key the agent can search the web and read pages.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run. When you correct the agent, it can offer to keep that as a rule in `.flint/rules.md`; nothing is saved until you say yes.
-- **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a browser notification can tell you when one finishes or needs an answer. A monthly budget can warn you or stop runs.
+- **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a notification can tell you when one finishes or needs an answer, also while Flint is closed if Web Push is set up. A monthly budget can warn you or stop runs.
 
 ### The editor
 
@@ -47,6 +48,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app.
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
+- **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
   - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index)
@@ -71,7 +73,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
-- **Recently deleted**: deleted projects and threads can be restored for 30 days.
+- **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
 - **Share links**: a read-only public link to a project, with "Clone to my projects". `.env` files, keys and other secrets are left out of both.
 
@@ -185,6 +187,13 @@ cp .env.example .env.local
    ```
 4. **Models** — for development, set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`, or add keys in the app. Everything else in `.env.example` is optional.
 5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
+6. Optional: notifications while Flint is closed. Without these keys they only come while a Flint tab is open. Generate a pair once and give it to Convex:
+   ```bash
+   npx web-push generate-vapid-keys
+   npx convex env set VAPID_PUBLIC_KEY <public key>
+   npx convex env set VAPID_PRIVATE_KEY <private key>
+   npx convex env set VAPID_SUBJECT mailto:you@example.com
+   ```
 
 Run it (three terminals):
 
@@ -274,6 +283,11 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>F2</kbd>                   | Rename symbol                         |
 | Editor    | <kbd>⌘⌥.</kbd>                  | Quick fix                             |
 | Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
+| Agent     | <kbd>⌘⇧.</kbd>                  | Stop the run                          |
+| Agent     | <kbd>↑</kbd> / <kbd>↓</kbd>     | Recall earlier prompts                |
+| Agent     | <kbd>⌘K</kbd>                   | Search threads, projects and commands |
+| Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>   | Previous / next change                |
+| Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd> | Previous / next changed file          |
 
 ## Screenshots
 

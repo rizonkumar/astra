@@ -4,7 +4,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { measureSoon } from "./accountLimits";
-import { deleteStoredBlob } from "./uploads";
+import { deleteUnbackedBlob } from "./uploads";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -113,15 +113,13 @@ const deleteRows = async (
       await deleteRows(ctx, child, versioned);
     }
   }
-  if (file.storageId) {
-    await deleteStoredBlob(ctx, file.storageId);
-  }
   const version = await ctx.db
     .query("fileVersions")
     .withIndex("by_file_created", (q) => q.eq("fileId", file._id))
     .first();
   if (version) versioned.push(file._id);
   await ctx.db.delete(file._id);
+  if (file.storageId) await deleteUnbackedBlob(ctx, file.storageId);
 };
 
 /**
@@ -142,10 +140,28 @@ export const deleteProjectFilesBatch = async (
       maximumBytesRead: 4 * 1024 * 1024,
     });
   for (const file of page) {
-    if (file.storageId) {
-      await deleteStoredBlob(ctx, file.storageId);
-    }
     await ctx.db.delete(file._id);
+    if (file.storageId) await deleteUnbackedBlob(ctx, file.storageId);
+  }
+  return isDone;
+};
+
+/** `deleteProjectFilesBatch` for the project's deleted files. */
+export const deleteTrashedFilesBatch = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+) => {
+  const { page, isDone } = await ctx.db
+    .query("trashedFiles")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .paginate({
+      cursor: null,
+      numItems: 500,
+      maximumBytesRead: 4 * 1024 * 1024,
+    });
+  for (const file of page) {
+    await ctx.db.delete(file._id);
+    if (file.storageId) await deleteUnbackedBlob(ctx, file.storageId);
   }
   return isDone;
 };

@@ -21,6 +21,7 @@ import {
   internalMutation,
   mutation,
   query,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
 import {
@@ -52,6 +53,7 @@ import {
   MAX_REVIEW_CHARS,
   MAX_STATS_CHARS,
 } from "./lib/reviewLimits";
+import { branchRowState, fingerprint, saveRevert } from "./lib/revertUndo";
 import { branchPullRequest } from "./schema";
 import { mergeTexts } from "../src/lib/merge";
 
@@ -422,6 +424,27 @@ const getReviewable = async (
   return { branch, row, hunks };
 };
 
+/** Runs a revert of one branch path and resolves to the id that undoes it. */
+const undoableOnBranch = async (
+  ctx: MutationCtx,
+  branch: Doc<"branches">,
+  row: Doc<"branchFiles">,
+  revert: () => Promise<unknown>,
+) => {
+  await revert();
+  const after = await getEntry(ctx, branch._id, row.path);
+  const undoId = await saveRevert(ctx, branch.projectId, [
+    {
+      kind: "branchRow",
+      branchId: branch._id,
+      path: row.path,
+      row: branchRowState(row),
+      left: await fingerprint(after ? branchRowState(after) : null),
+    },
+  ]);
+  return { undoId };
+};
+
 /** Keeps one hunk: the branch's text stays, the hunk stops asking for review. */
 export const keepHunk = mutation({
   args: hunkArgs,
@@ -446,7 +469,9 @@ export const undoHunk = mutation({
     if (hunk.state === "edited") throw new ConvexError(EDITED_MESSAGE);
     const content = undoInText(row.content ?? "", hunk);
     if (content === null) throw new ConvexError(EDITED_MESSAGE);
-    await writeBranchFile(ctx, branch, row.path, content, { agent: false });
+    return await undoableOnBranch(ctx, branch, row, () =>
+      writeBranchFile(ctx, branch, row.path, content, { agent: false }),
+    );
   },
 });
 
@@ -456,7 +481,12 @@ export const undoFile = mutation({
   handler: async (ctx, args) => {
     const branch = await requireOpen(ctx, args.branchId);
     await assertIdle(ctx, branch);
-    await resolveConflict(ctx, branch, normalizePath(args.path), "main");
+    const path = normalizePath(args.path);
+    const row = await getEntry(ctx, branch._id, path);
+    if (!row) return { undoId: null };
+    return await undoableOnBranch(ctx, branch, row, () =>
+      resolveConflict(ctx, branch, path, "main"),
+    );
   },
 });
 

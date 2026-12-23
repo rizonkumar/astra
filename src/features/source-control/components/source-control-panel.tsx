@@ -12,7 +12,7 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -52,6 +52,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { useGitRequest } from "../hooks/use-git-request";
 import { useGitStatus, type ConnectedGitStatus } from "../hooks/use-git-status";
 import { errorMessage, postGit } from "../lib/client";
+import { splitChanges, type StagedState } from "../lib/staging";
 import type { CommitSummary, GitChange } from "../lib/types";
 import { BranchPicker } from "./branch-picker";
 import { ChangeDiffDialog, type MergedChange } from "./change-diff-dialog";
@@ -218,6 +219,44 @@ const PullNote = ({
   );
 };
 
+const NO_PARTS: StagedState[] = [];
+
+/** Files whose staged part no longer fits, since GitHub has another version. */
+const OutdatedNote = ({
+  paths,
+  onDismiss,
+}: {
+  paths: string[];
+  onDismiss: () => void;
+}) => (
+  <div
+    role="status"
+    className="flex items-start gap-2 border-b px-3 py-2 text-xs"
+  >
+    <CircleAlertIcon
+      aria-hidden
+      className="text-warning mt-0.5 size-3.5 shrink-0 stroke-[1.5]"
+    />
+    <p className="min-w-0 flex-1 break-words">
+      <span className="font-medium">Stage these again</span>
+      <span className="text-muted-foreground">
+        {" "}
+        · {paths.join(", ")} changed on GitHub since you staged part of{" "}
+        {paths.length === 1 ? "it" : "them"}. Your files are as they were.
+      </span>
+    </p>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      aria-label="Dismiss"
+      onClick={onDismiss}
+    >
+      <XIcon />
+    </Button>
+  </div>
+);
+
 /** Every change is staged at first, but a new file that can hold secrets. */
 const isStagedAtFirst = ({ kind, path }: GitChange) =>
   kind !== "added" || !isSecretFile(path);
@@ -243,12 +282,20 @@ const ConnectedPanel = ({
   const [committing, setCommitting] = useState(false);
   const [pulling, setPulling] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
-  const [discarding, setDiscarding] = useState<string[] | null>(null);
+  const [discarding, setDiscarding] = useState<{
+    paths: string[];
+    /** Files staged in part keep what's staged. */
+    keepStaged: boolean;
+  } | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const keepMine = useMutation(api.git.keepMine);
   const resolveMerged = useMutation(api.git.resolveMerged);
   const disconnect = useMutation(api.git.disconnect);
+  const clearStaged = useMutation(api.git.clearStaged);
+  const discardUnstaged = useMutation(api.git.discardUnstaged);
+  const loadedParts = useQuery(api.git.staged, { projectId });
+  const parts = loadedParts ?? NO_PARTS;
 
   const history = useGitRequest<{
     commits: CommitSummary[];
@@ -274,22 +321,41 @@ const ConnectedPanel = ({
     if (kept.length !== picked.size) setPicked(new Map(kept));
   }
 
-  const { staged, pending } = useMemo(() => {
-    const isStaged = (change: GitChange) =>
-      picked.get(change.path) ?? isStagedAtFirst(change);
-    return {
-      staged: changes.filter(isStaged),
-      pending: changes.filter((change) => !isStaged(change)),
-    };
-  }, [changes, picked]);
-  const viewed = changes.find((change) => change.path === viewing) ?? null;
+  const isStagedWhole = useCallback(
+    (change: GitChange) => picked.get(change.path) ?? isStagedAtFirst(change),
+    [picked],
+  );
+  const { staged, pending, partial } = useMemo(
+    () => splitChanges(changes, parts, isStagedWhole),
+    [changes, parts, isStagedWhole],
+  );
+  const viewed =
+    staged.find((change) => change.path === viewing) ??
+    pending.find((change) => change.path === viewing) ??
+    null;
+  const changedCount = new Set(
+    [...staged, ...pending].map((change) => change.path),
+  ).size;
+  const outdated = parts.filter((part) => part.stale).map((part) => part.path);
   const behind = history.data?.behind;
 
-  const toggleStaged = (paths: string[], stage: boolean) =>
+  const forgetParts = (paths: string[]) => {
+    const inParts = new Set(parts.map((part) => part.path));
+    const found = paths.filter((path) => inParts.has(path));
+    if (found.length === 0) return;
+    void clearStaged({ projectId, paths: found }).catch((error: unknown) =>
+      toast.error(getMutationErrorMessage(error, "Couldn't update staging.")),
+    );
+  };
+
+  /** Stages or unstages whole files, dropping what was staged in part. */
+  const toggleStaged = (paths: string[], stage: boolean) => {
     setPicked(
       (current) =>
         new Map([...current, ...paths.map((path) => [path, stage] as const)]),
     );
+    forgetParts(paths);
+  };
 
   const generate = async () => {
     setGenerating(true);
@@ -339,10 +405,16 @@ const ConnectedPanel = ({
     }
   };
 
-  const discard = async (paths: string[]) => {
+  const discard = async (paths: string[], keepStaged = false) => {
     setDiscarding(null);
+    const partly = keepStaged ? paths.filter((path) => partial.has(path)) : [];
+    const whole = paths.filter((path) => !partly.includes(path));
     try {
-      await postGit("discard", { projectId, paths });
+      for (const path of partly) await discardUnstaged({ projectId, path });
+      if (whole.length > 0) {
+        await postGit("discard", { projectId, paths: whole });
+        forgetParts(whole);
+      }
       setViewing(null);
       toast.success(
         paths.length === 1
@@ -350,9 +422,15 @@ const ConnectedPanel = ({
           : `${paths.length} changes discarded`,
       );
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(getMutationErrorMessage(error, errorMessage(error)));
     }
   };
+
+  /** Whether every file to discard only loses its unstaged edits. */
+  const onlyUnstaged = Boolean(
+    discarding?.keepStaged &&
+    discarding.paths.every((path) => partial.has(path)),
+  );
 
   const resolveKeepMine = (change: GitChange) => {
     setViewing(null);
@@ -467,7 +545,7 @@ const ConnectedPanel = ({
         <BranchPicker
           projectId={projectId}
           branch={branch}
-          changedCount={changes.length}
+          changedCount={changedCount}
           busy={busy}
         />
       </div>
@@ -478,6 +556,12 @@ const ConnectedPanel = ({
         onRetryPull={() => void pull()}
       />
       {note && !sync && <PullNote projectId={projectId} note={note} />}
+      {outdated.length > 0 && !sync && (
+        <OutdatedNote
+          paths={outdated}
+          onDismiss={() => toggleStaged(outdated, false)}
+        />
+      )}
 
       <CommitBox
         message={message}
@@ -487,7 +571,7 @@ const ConnectedPanel = ({
           setAiWritten(false);
         }}
         branch={branch}
-        stagedCount={staged.length}
+        stagedCount={loadedParts ? staged.length : 0}
         generating={generating}
         committing={committing}
         busy={busy}
@@ -496,7 +580,7 @@ const ConnectedPanel = ({
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {changes.length === 0 ? (
+        {changedCount === 0 ? (
           <EmptyState icon={CheckIcon} size="inline" className="px-3 py-3">
             No changes since the last sync.
           </EmptyState>
@@ -506,23 +590,26 @@ const ConnectedPanel = ({
               title="Staged changes"
               changes={staged}
               staged
+              partial={partial}
               busy={busy}
               onOpen={(change) => setViewing(change.path)}
               onToggleStaged={(paths) => toggleStaged(paths, false)}
-              onDiscard={setDiscarding}
+              onDiscard={(paths) => setDiscarding({ paths, keepStaged: false })}
             />
             <ChangesSection
               title="Changes"
               changes={pending}
               staged={false}
+              partial={partial}
               busy={busy}
               onOpen={(change) => setViewing(change.path)}
               onToggleStaged={(paths) => toggleStaged(paths, true)}
-              onDiscard={setDiscarding}
+              onDiscard={(paths) => setDiscarding({ paths, keepStaged: true })}
             />
           </div>
         )}
         <CommitHistory
+          projectId={projectId}
           commits={history.data?.commits}
           error={history.error}
           headSha={headSha}
@@ -533,12 +620,13 @@ const ConnectedPanel = ({
       <ChangeDiffDialog
         projectId={projectId}
         change={viewed}
+        stagedWhole={viewed ? isStagedWhole(viewed) : false}
         busy={busy}
         onOpenChange={(open) => !open && setViewing(null)}
         onDiscard={(change) =>
           change.conflict
             ? void discard([change.path])
-            : setDiscarding([change.path])
+            : setDiscarding({ paths: [change.path], keepStaged: false })
         }
         onKeepMine={resolveKeepMine}
         onSaveMerged={saveMerged}
@@ -551,20 +639,28 @@ const ConnectedPanel = ({
         <AlertDialogContent className="sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {discarding?.length === 1
-                ? `Discard changes to ${discarding[0].split("/").pop()}?`
-                : `Discard ${discarding?.length ?? 0} changes?`}
+              {discarding?.paths.length === 1
+                ? `Discard ${onlyUnstaged ? "unstaged " : ""}changes to ${discarding.paths[0].split("/").pop()}?`
+                : `Discard ${discarding?.paths.length ?? 0} changes?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Files go back to the version from the last sync; added files are
-              deleted. Earlier text stays in each file&apos;s history.
+              {onlyUnstaged
+                ? "Files go back to what you staged, and that stays staged."
+                : discarding?.keepStaged &&
+                    discarding.paths.some((path) => partial.has(path))
+                  ? "Files go back to the version from the last sync, or to what you staged where only part is staged. Added files are deleted."
+                  : "Files go back to the version from the last sync; added files are deleted."}{" "}
+              Earlier text stays in each file&apos;s history.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/88"
-              onClick={() => discarding && void discard(discarding)}
+              onClick={() =>
+                discarding &&
+                void discard(discarding.paths, discarding.keepStaged)
+              }
             >
               Discard
             </AlertDialogAction>

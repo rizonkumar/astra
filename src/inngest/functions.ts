@@ -1,4 +1,8 @@
 import { generateTitle } from "@/features/conversations/inngest/generate-title";
+import {
+  checkQueues,
+  drainQueued,
+} from "@/features/conversations/inngest/drain-queued";
 import { processMessage } from "@/features/conversations/inngest/process-message";
 import { deployProject } from "@/features/deploy/server/deploy-function";
 import {
@@ -15,4 +19,6 @@ export const functions = [
   deployProject,
   checkSchedules,
   runSchedule,
+  drainQueued,
+  checkQueues,
 ];

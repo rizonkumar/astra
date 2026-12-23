@@ -108,6 +108,7 @@
     "use-stick-to-bottom": "^1.1.6",
     "vaul": "^1.1.2",
     "vscode-css-languageservice": "^6.3.10",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -119,6 +120,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "@vitest/coverage-v8": "^4.1.12",
     "convex-test": "^0.0.76",
     "eslint": "^9",

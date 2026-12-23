@@ -21,7 +21,9 @@ import {
 import { FeedbackDialog } from "@/features/feedback/components/feedback-dialog";
 import { Arrival } from "@/features/onboarding/components/arrival";
 import { ConnectModelDialog } from "@/features/onboarding/components/connect-model-dialog";
+import "@/features/install/lib/store";
 import { AgentNotifier } from "@/features/notifications/components/agent-notifier";
+import { ForgetPushSignedOut } from "@/features/notifications/components/forget-push-signed-out";
 import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
 import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
 import { useColorScheme } from "@/lib/appearance/runtime";
@@ -124,6 +126,7 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
   return (
     <AuthProviders client={convex} nonce={nonce}>
       <ConnectionBanner />
+      <ForgetPushSignedOut />
       {isSelfGated ? (
         children
       ) : (

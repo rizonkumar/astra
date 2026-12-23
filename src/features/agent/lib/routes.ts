@@ -22,14 +22,22 @@ const withQuery = (path: string, query: Record<string, string | undefined>) => {
   return search ? `${path}?${search}` : path;
 };
 
-/** The Agent layout: all threads, or one project's (optionally a thread / run). */
+/**
+ * The Agent layout: all threads, or one project's (optionally a thread, a
+ * run to review, or a message to scroll to).
+ */
 export const agentHref = (
   projectId?: Id<"projects">,
-  options: { thread?: Id<"conversations">; run?: Id<"messages"> } = {},
+  options: {
+    thread?: Id<"conversations">;
+    run?: Id<"messages">;
+    message?: Id<"messages">;
+  } = {},
 ) =>
   withQuery(projectId ? `/agent/${projectId}` : "/agent", {
     thread: options.thread,
     run: options.run,
+    message: options.message,
   });
 
 /** The Editor layout (IDE), optionally with a thread open in its agent panel. */

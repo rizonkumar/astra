@@ -4,6 +4,7 @@ import {
   BotIcon,
   CodeXmlIcon,
   CopyIcon,
+  DownloadIcon,
   MoreHorizontalIcon,
   PencilIcon,
   Trash2Icon,
@@ -30,6 +31,7 @@ interface ProjectRowActionsProps {
   onRename: () => void;
   onDuplicate: () => void;
   onPeople: () => void;
+  onDownload: () => void;
   onDelete: () => void;
   className?: string;
 }
@@ -42,6 +44,7 @@ export const ProjectRowActions = ({
   onRename,
   onDuplicate,
   onPeople,
+  onDownload,
   onDelete,
   className,
 }: ProjectRowActionsProps) => (
@@ -82,6 +85,10 @@ export const ProjectRowActions = ({
       <DropdownMenuItem onSelect={onPeople}>
         <UsersIcon />
         People…
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onDownload}>
+        <DownloadIcon />
+        Download as zip
       </DropdownMenuItem>
       {isOwner && (
         <>

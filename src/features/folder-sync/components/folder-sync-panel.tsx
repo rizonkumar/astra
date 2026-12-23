@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useFolderSync } from "../hooks/use-folder-sync";
-import { downloadProjectZip } from "../lib/download-zip";
+import { downloadZipWithToast } from "../lib/download-zip";
 import { useFolderSyncStore, type FolderSyncView } from "../lib/engine";
 import { UNSUPPORTED_REASON } from "../lib/support";
 
@@ -85,18 +85,8 @@ export const useDownloadZip = (projectId: Id<"projects">) => {
   const [downloading, setDownloading] = useState(false);
   const download = async () => {
     setDownloading(true);
-    try {
-      const count = await downloadProjectZip(
-        convex,
-        projectId,
-        project?.name ?? "project",
-      );
-      toast.success(`Downloaded ${plural(count, "file")}`);
-    } catch {
-      toast.error("Couldn't build the zip. Try again.");
-    } finally {
-      setDownloading(false);
-    }
+    await downloadZipWithToast(convex, projectId, project?.name ?? "project");
+    setDownloading(false);
   };
   return { download, downloading };
 };

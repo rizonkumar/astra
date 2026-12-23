@@ -1,0 +1,214 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { useCallback, useEffect } from "react";
+import { toast } from "sonner";
+import { create } from "zustand";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import {
+  attachmentKind,
+  MAX_ATTACHMENTS,
+  type AttachmentKind,
+} from "../../../../convex/lib/attachments";
+import {
+  AttachmentError,
+  attachableType,
+  prepareAttachment,
+  uploadBlob,
+} from "../lib/attachments";
+import { EMPTY_DRAFT, sendableAttachments } from "../lib/drafts";
+import { useDraftStore } from "../store/use-draft-store";
+
+/** A file in the composer, uploading or ready. */
+export interface ComposerFile {
+  /** The upload's id while it runs, then its storage id. */
+  key: string;
+  name: string;
+  kind: AttachmentKind;
+  size: number;
+  /** For the thumbnail or the chip's link. */
+  url?: string;
+  /** Upload progress from 0 to 1. */
+  progress: number;
+  ready: boolean;
+}
+
+interface Upload extends Omit<ComposerFile, "ready" | "url"> {
+  /** The draft it goes into, also when another thread is open meanwhile. */
+  draft: string;
+  url: string;
+}
+
+/** Uploads under way. Module state: they outlive a thread switch. */
+const useUploads = create<{ uploads: Upload[] }>(() => ({ uploads: [] }));
+
+/** Local previews of files uploaded in this tab, by storage id. */
+const previews = new Map<string, string>();
+
+const patchUpload = (key: string, next: Partial<Upload>) =>
+  useUploads.setState(({ uploads }) => ({
+    uploads: uploads.map((upload) =>
+      upload.key === key ? { ...upload, ...next } : upload,
+    ),
+  }));
+
+const takeUpload = (key: string) => {
+  const found = useUploads.getState().uploads.find((u) => u.key === key);
+  useUploads.setState(({ uploads }) => ({
+    uploads: uploads.filter((upload) => upload.key !== key),
+  }));
+  return found;
+};
+
+const errorText = (error: unknown) =>
+  error instanceof AttachmentError
+    ? error.message
+    : "Upload failed. Try again.";
+
+/**
+ * The files of one draft: each is checked and uploaded to Convex storage as
+ * soon as it is added. Failed uploads are dropped with a toast.
+ */
+export const useAttachments = (projectId: Id<"projects">, draft: string) => {
+  const attachments = useDraftStore(
+    (store) => (store.drafts[draft] ?? EMPTY_DRAFT).attachments,
+  );
+  const update = useDraftStore((store) => store.update);
+  const uploads = useUploads((store) => store.uploads);
+  const generateUploadUrl = useMutation(
+    api.conversations.generateAttachmentUploadUrl,
+  );
+  const registerAttachment = useMutation(api.conversations.registerAttachment);
+
+  // A draft from a while ago may hold files too old to send.
+  useEffect(() => {
+    if (
+      sendableAttachments(attachments, Date.now()).length < attachments.length
+    ) {
+      update(draft, (current) => ({
+        ...current,
+        attachments: sendableAttachments(current.attachments, Date.now()),
+      }));
+      toast(
+        "Files over a day old were removed from your draft. Attach them again.",
+      );
+    }
+  }, [attachments, draft, update]);
+
+  // Files restored after a reload have no local preview.
+  const missing = attachments
+    .filter((file) => !previews.has(file.storageId))
+    .map((file) => file.storageId);
+  const urls = useQuery(
+    api.conversations.draftAttachmentUrls,
+    missing.length > 0 ? { projectId, storageIds: missing } : "skip",
+  );
+
+  const upload = async (key: string, file: File) => {
+    try {
+      const { blob, mimeType } = await prepareAttachment(file);
+      const uploadUrl = await generateUploadUrl({ projectId });
+      const storageId = await uploadBlob(
+        uploadUrl,
+        blob,
+        mimeType,
+        (progress) => patchUpload(key, { progress }),
+      );
+      await registerAttachment({ projectId, storageId });
+      const done = takeUpload(key);
+      // Removed while it uploaded.
+      if (!done) return;
+      previews.set(storageId, done.url);
+      update(done.draft, (current) => ({
+        ...current,
+        attachments: [
+          ...current.attachments,
+          {
+            storageId,
+            mimeType,
+            name: done.name,
+            size: blob.size,
+            uploadedAt: Date.now(),
+          },
+        ],
+      }));
+    } catch (error) {
+      toast.error(`${file.name}: ${errorText(error)}`);
+      const failed = takeUpload(key);
+      if (failed) URL.revokeObjectURL(failed.url);
+    }
+  };
+
+  const add = (files: File[]) => {
+    const count =
+      (useDraftStore.getState().drafts[draft]?.attachments.length ?? 0) +
+      useUploads.getState().uploads.filter((u) => u.draft === draft).length;
+    const room = MAX_ATTACHMENTS - count;
+    if (files.length > room) {
+      toast.error(`Attach up to ${MAX_ATTACHMENTS} files per message.`);
+    }
+    const added = files.slice(0, Math.max(room, 0)).map((file) => ({
+      file,
+      upload: {
+        key: crypto.randomUUID(),
+        draft,
+        name: file.name || "Pasted file",
+        kind: attachmentKind(attachableType(file) ?? ""),
+        size: file.size,
+        url: URL.createObjectURL(file),
+        progress: 0,
+      },
+    }));
+    if (added.length === 0) return;
+    useUploads.setState(({ uploads }) => ({
+      uploads: [...uploads, ...added.map(({ upload }) => upload)],
+    }));
+    added.forEach(({ file, upload: { key } }) => void upload(key, file));
+  };
+
+  /** Takes files out of the draft; also how they leave it once sent. */
+  const release = useCallback(
+    (keys: string[], from = draft) =>
+      update(from, (current) => ({
+        ...current,
+        attachments: current.attachments.filter(
+          (file) => !keys.includes(file.storageId),
+        ),
+      })),
+    [draft, update],
+  );
+
+  const remove = useCallback(
+    (key: string) => {
+      const uploading = takeUpload(key);
+      if (uploading) URL.revokeObjectURL(uploading.url);
+      else release([key]);
+    },
+    [release],
+  );
+
+  const pending = uploads.filter((u) => u.draft === draft);
+  const files: ComposerFile[] = [
+    ...attachments.map((file) => ({
+      key: file.storageId,
+      name: file.name,
+      kind: attachmentKind(file.mimeType),
+      size: file.size,
+      url: previews.get(file.storageId) ?? urls?.[file.storageId] ?? undefined,
+      progress: 1,
+      ready: true,
+    })),
+    ...pending.map((u) => ({ ...u, ready: false })),
+  ];
+
+  return {
+    files,
+    attachments,
+    uploading: pending.length > 0,
+    add,
+    remove,
+    release,
+  };
+};

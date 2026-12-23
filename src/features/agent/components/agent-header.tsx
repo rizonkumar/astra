@@ -1,8 +1,9 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import {
   CalendarClockIcon,
+  DownloadIcon,
   EllipsisIcon,
   DatabaseIcon,
   KeyRoundIcon,
@@ -34,6 +35,8 @@ import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { DatabaseDialog } from "@/features/database/components/database-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
 import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
+import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
+import { ProjectMenu } from "@/features/projects/components/project-menu";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
@@ -59,15 +62,18 @@ import {
 /** ⋯ menu for the open thread: rename, pin, copy link, deploy, archive, delete. */
 const ThreadMenu = ({
   projectId,
+  projectName,
   threadId,
   title,
   onRename,
 }: {
   projectId: Id<"projects">;
+  projectName: string;
   threadId: Id<"conversations">;
   title: string;
   onRename: () => void;
 }) => {
+  const convex = useConvex();
   const thread = useQuery(api.conversations.getById, { id: threadId });
   const { isOwner } = useProjectAccess(projectId);
   const canManage = useCanManageThread(projectId, threadId);
@@ -115,6 +121,14 @@ const ThreadMenu = ({
           <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
             <UsersIcon />
             People…
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() =>
+              void downloadZipWithToast(convex, projectId, projectName)
+            }
+          >
+            <DownloadIcon />
+            Download as zip
           </DropdownMenuItem>
           {isOwner && (
             <>
@@ -329,9 +343,11 @@ export const AgentHeader = ({
             </TooltipContent>
           </Tooltip>
         )}
+        {project && !threadId && <ProjectMenu projectId={project._id} header />}
         {project && threadId && threadTitle && (
           <ThreadMenu
             projectId={project._id}
+            projectName={project.name}
             threadId={threadId}
             title={threadTitle}
             onRename={() => setEditingTitle(true)}
