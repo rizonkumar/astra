@@ -46,7 +46,11 @@ export const loadServerAiSettings = (
     ownerId: userId,
   });
 
-const getUserKey = (settings: ServerAiSettings, provider: ProviderId) => {
+/** The user's own key for a provider, decrypted. */
+export const getUserKey = (
+  settings: ServerAiSettings,
+  provider: ProviderId,
+) => {
   const stored = settings?.providerKeys.find(
     (key) => key.provider === provider,
   );

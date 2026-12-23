@@ -296,6 +296,8 @@ export const latestReply = query({
           status: reply.status,
           usage: reply.usage,
           modelSwitch: reply.modelSwitch,
+          // Without their reports, which nobody reads here.
+          helpers: reply.helpers?.map(({ usage }) => ({ usage })),
         }
       : null;
   },

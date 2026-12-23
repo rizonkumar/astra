@@ -46,6 +46,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   listFiles: ListTreeIcon,
   readFiles: FileTextIcon,
   searchFiles: SearchIcon,
+  searchByMeaning: SearchIcon,
   searchWeb: GlobeIcon,
   scrapeUrls: GlobeIcon,
   npmVersions: PackageIcon,

@@ -78,6 +78,7 @@ import {
   agentMode,
   agentQuestions,
   figmaFrame,
+  helperRun,
   messageAttachment,
   messageContext,
   messageStatus,
@@ -517,6 +518,7 @@ export const resetMessageForRetry = mutation({
       modelId: undefined,
       usage: undefined,
       modelSwitch: undefined,
+      helpers: undefined,
       reasoning: undefined,
       questions: undefined,
       proposal: undefined,
@@ -777,7 +779,12 @@ export const switchModel = mutation({
     if (message.modelSwitch) return true;
 
     const now = Date.now();
-    await recordMessageUsage(ctx, { ...message, usage: args.usage }, now);
+    // What helpers used is counted once, when the reply settles.
+    await recordMessageUsage(
+      ctx,
+      { ...message, usage: args.usage, helpers: undefined },
+      now,
+    );
     await ctx.db.patch(message._id, {
       modelId: args.to,
       modelSwitch: {
@@ -859,6 +866,109 @@ export const appendToolActivity = mutation({
       toolActivity: [...(message.toolActivity ?? []), args.activity],
       lastActivityAt: Date.now(),
     });
+  },
+});
+
+/** A helper's result and error are for a glance; the agent gets the same text. */
+const MAX_HELPER_TEXT = 8_000;
+const MAX_HELPER_TITLE = 120;
+
+/**
+ * Adds a helper to a running reply. Returns false once the reply is no longer
+ * this run's; a repeated call changes nothing.
+ */
+export const startHelper = mutation({
+  args: {
+    internalKey,
+    ...runArgs,
+    helperId: helperRun.fields.id,
+    title: helperRun.fields.title,
+    kind: helperRun.fields.kind,
+    modelId: helperRun.fields.modelId,
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return false;
+    const helpers = message.helpers ?? [];
+    if (helpers.some((helper) => helper.id === args.helperId)) return true;
+
+    const now = Date.now();
+    await ctx.db.patch(message._id, {
+      helpers: [
+        ...helpers,
+        {
+          id: args.helperId,
+          title: args.title.slice(0, MAX_HELPER_TITLE),
+          kind: args.kind,
+          status: "running",
+          modelId: args.modelId,
+          steps: 0,
+          usage: [],
+          startedAt: now,
+        },
+      ],
+      lastActivityAt: now,
+    });
+    return true;
+  },
+});
+
+/**
+ * Updates a helper of a running reply; like `updateMessage` it is a heartbeat
+ * too, and returns false once the run was stopped. `usage` is what the helper
+ * used of `modelId` so far, not what to add, so a repeated call counts once.
+ */
+export const updateHelper = mutation({
+  args: {
+    internalKey,
+    ...runArgs,
+    helperId: helperRun.fields.id,
+    modelId: v.optional(helperRun.fields.modelId),
+    steps: v.optional(v.number()),
+    usage: v.optional(helperRun.fields.usage.element),
+    /** Set when it is done. */
+    status: v.optional(v.union(v.literal("completed"), v.literal("failed"))),
+    result: v.optional(v.string()),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return false;
+
+    const { usage, status } = args;
+    const now = Date.now();
+    await ctx.db.patch(message._id, {
+      helpers: message.helpers?.map((helper) => {
+        if (helper.id !== args.helperId) return helper;
+        const known = helper.usage.some(
+          ({ modelId }) => modelId === usage?.modelId,
+        );
+        return {
+          ...helper,
+          ...(args.modelId !== undefined && { modelId: args.modelId }),
+          ...(args.steps !== undefined && { steps: args.steps }),
+          ...(usage && {
+            usage: known
+              ? helper.usage.map((part) =>
+                  part.modelId === usage.modelId ? usage : part,
+                )
+              : [...helper.usage, usage],
+          }),
+          ...(status && {
+            status,
+            result: args.result?.slice(0, MAX_HELPER_TEXT),
+            error: args.error?.slice(0, MAX_HELPER_TEXT),
+            completedAt: helper.completedAt ?? now,
+          }),
+        };
+      }),
+      lastActivityAt: now,
+    });
+    return true;
   },
 });
 

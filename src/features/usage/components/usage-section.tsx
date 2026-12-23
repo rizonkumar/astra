@@ -45,7 +45,9 @@ const UsageBody = ({ range, today }: { range: UsageRange; today: string }) => {
       </p>
     );
   }
-  if (summary.totals.runs === 0) return <UsageEmptyState range={range} />;
+  // Searches by meaning cost a little too, without being runs.
+  if (summary.totals.runs === 0 && summary.totals.inputTokens === 0)
+    return <UsageEmptyState range={range} />;
 
   return (
     <div className="flex flex-col gap-6">

@@ -1,6 +1,12 @@
 import { __unstable__loadDesignSystem as loadDesignSystem } from "tailwindcss";
 
-import type { StyleCompletion, StyleText } from "./protocol";
+import type {
+  ClassDescription,
+  StyleCompletion,
+  StyleText,
+  ThemeValue,
+  ThemeValues,
+} from "./protocol";
 import { isCssFile, isTailwindEntry, type TailwindSetup } from "./style-files";
 
 type DesignSystem = Awaited<ReturnType<typeof loadDesignSystem>>;
@@ -79,6 +85,52 @@ export const splitClass = (name: string) => {
   const rest = name.slice(start);
   const utility = rest.replace(/^!|!$/g, "");
   return { variants, start, utility, important: utility !== rest };
+};
+
+/** The start of the classes that set a property. */
+const UTILITY: Record<string, string> = {
+  color: "text",
+  "background-color": "bg",
+  "border-color": "border",
+  "font-size": "text",
+  "font-weight": "font",
+  "text-align": "text",
+  "border-radius": "rounded",
+  ...Object.fromEntries(
+    ["padding", "margin"].flatMap((box) =>
+      Object.entries({
+        "": "",
+        "-inline": "x",
+        "-block": "y",
+        "-top": "t",
+        "-right": "r",
+        "-bottom": "b",
+        "-left": "l",
+      }).map(([side, short]) => [`${box}${side}`, `${box[0]}${short}`]),
+    ),
+  ),
+};
+
+/** Tailwind 3's names for a radius in pixels; version 4 moved them. */
+const RADIUS_V3: Record<number, string> = {
+  2: "-sm",
+  4: "",
+  6: "-md",
+  8: "-lg",
+  12: "-xl",
+  16: "-2xl",
+  24: "-3xl",
+};
+/** Steps of Tailwind 3's spacing scale; version 4 has every one. */
+const SPACING_V3 = new Set([
+  0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 24,
+  28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 96,
+]);
+
+const pixels = (css: string, rootPx: number) => {
+  const match = /^(-?[\d.]+)(px|rem)?$/.exec(css.trim());
+  if (!match || (!match[2] && Number(match[1]) !== 0)) return null;
+  return Number(match[1]) * (match[2] === "rem" ? rootPx : 1);
 };
 
 /** What a project's Tailwind knows: its classes, their CSS and colours. */
@@ -238,6 +290,111 @@ export class Tailwind {
     if (!first || first.sets !== second?.sets) return null;
     const shown = first.properties.filter((name) => !name.startsWith("--"));
     return shown.length > 0 ? shown : first.properties;
+  }
+
+  /** `tw:` in front of every class, when the project asks for it. */
+  private get prefix() {
+    return this.system.theme.prefix ?? null;
+  }
+
+  describe(name: string): ClassDescription {
+    const { variants, utility, important } = splitClass(name);
+    const { prefix } = this;
+    if (prefix && variants[0] !== prefix) {
+      return { name, variants, important, sets: [] };
+    }
+    return {
+      name,
+      variants: prefix ? variants.slice(1) : variants,
+      important,
+      sets:
+        this.infoOf(prefix ? `${prefix}:${utility}` : utility)?.properties ??
+        [],
+    };
+  }
+
+  private themeGroup(
+    group: "--color" | "--text" | "--radius" | "--font-weight",
+  ) {
+    const values: ThemeValue[] = [];
+    for (const [name, css] of this.system.theme.namespace(group)) {
+      if (name === null || name.includes("--")) continue;
+      values.push({
+        name,
+        css: this.resolve(css),
+        live: `var(${group}-${name}, ${css})`,
+        own: this.variables.has(`${group}-${name}`),
+      });
+    }
+    return values;
+  }
+
+  themeValues(): ThemeValues {
+    // A configuration file can replace the palette, and Flint doesn't run it.
+    const colors =
+      this.setup === "config"
+        ? []
+        : this.themeGroup("--color").filter(({ css }) => COLOR_VALUE.test(css));
+    return { colors, fontSizes: this.themeGroup("--text") };
+  }
+
+  classFor(
+    property: string,
+    { css, token }: { css: string; token?: string },
+    rootPx: number,
+  ) {
+    const start = UTILITY[property];
+    if (!start) return null;
+    const names: string[] = [];
+    if (token && !token.startsWith("--")) names.push(`${start}-${token}`);
+    const variable = token?.startsWith("--") ? token : null;
+    if (variable) names.push(`${start}-[var(${variable})]`);
+    const px = pixels(css, rootPx);
+    if (property === "text-align") names.push(`text-${css}`);
+    if (property === "font-weight") {
+      const named = this.themeGroup("--font-weight").find(
+        (weight) => weight.css === css,
+      );
+      if (named) names.push(`font-${named.name}`);
+    }
+    if (property === "font-size" && px !== null) {
+      const named = this.themeGroup("--text").find(
+        (size) => pixels(size.css, rootPx) === px,
+      );
+      if (named) names.push(`text-${named.name}`);
+    }
+    if (property === "border-radius" && px !== null) {
+      if (px === 0) names.push("rounded-none");
+      else if (px >= 9999) names.push("rounded-full");
+      else if (this.setup === "config") {
+        if (px in RADIUS_V3) names.push(`rounded${RADIUS_V3[px]}`);
+      } else {
+        const named = this.themeGroup("--radius").find(
+          (radius) => pixels(radius.css, rootPx) === px,
+        );
+        if (named) names.push(`rounded-${named.name}`);
+      }
+    }
+    if (/^(?:padding|margin)/.test(property)) {
+      if (css === "auto") names.push(`${start}-auto`);
+      const step = pixels(this.resolve("var(--spacing)"), rootPx);
+      if (px !== null && step) {
+        const count = Math.abs(px) / step;
+        const inScale =
+          this.setup === "config"
+            ? SPACING_V3.has(count)
+            : Number.isInteger(count * 4);
+        if (inScale) names.push(`${px < 0 ? "-" : ""}${start}-${count}`);
+      }
+    }
+    names.push(`${start}-[${css.replace(/\s+/g, "_")}]`);
+    const { prefix } = this;
+    return (
+      names
+        .map((name) => (prefix ? `${prefix}:${name}` : name))
+        .find((name) => this.infoOf(name)?.properties.includes(property)) ??
+      null
+    );
   }
 
   /** Classes and variants for the word typed so far, best first. */

@@ -11,6 +11,7 @@ import { inngest } from "@/inngest/client";
 import {
   estimateCostUsd,
   NO_TOOLS_MESSAGE,
+  loadServerAiSettings,
   resolveModel,
   supportsVision,
 } from "@/lib/ai";
@@ -30,6 +31,7 @@ import {
   skipChange,
   type AppliedChange,
 } from "@/features/database/server/agent-tools";
+import { canSearchByMeaning } from "@/features/code-search/server/search";
 import { requestChatDelivery } from "@/features/notifications/server/request-delivery";
 import { toMcpToolSet, type McpRunTool } from "@/features/mcp/lib/toolset";
 import {
@@ -62,9 +64,11 @@ import {
   loadMessageTexts,
   prependUserText,
   toImageParts,
+  toScreenshotMessage,
   type MessageImage,
 } from "../server/message-images";
 import { findBackup } from "../server/find-backup";
+import { findHelperModel } from "../server/helper-model";
 import { summarizeThread } from "../server/summarize-thread";
 import { toModelHistory } from "../server/thread-history";
 import {
@@ -73,6 +77,14 @@ import {
   toPortableMessages,
   type SwitchReason,
 } from "../lib/backup-model";
+import {
+  HELPER_TOOL,
+  helperBatchSize,
+  MAX_HELPER_TOOL_CHARS,
+  MAX_HELPERS_AT_ONCE,
+  MAX_HELPERS_PER_RUN,
+  type HelperKind,
+} from "../lib/helpers";
 import { splitHistory } from "../lib/thread-memory";
 import { buildContextBlock } from "../server/context-block";
 import { loadProjectRules, loadUserRules } from "../server/project-rules";
@@ -87,7 +99,9 @@ import {
   BRANCH_NOTE,
   CHAT_ONLY_NOTE,
   WRAP_UP_NOTE,
+  getHelperPrompt,
   getSystemPrompt,
+  helpersNote,
   NO_TOOLS_NOTE,
 } from "./prompts";
 import { dropOldToolResults, maxToolOutputChars } from "../lib/context-room";
@@ -126,9 +140,16 @@ import {
   VIEW_PREVIEW_TOOL,
   type SettledCommand,
 } from "./interactive-tools";
-import type { AgentToolContext } from "./tool-kit";
+import { createHelper, type Helper, type HelperModel } from "./helper-run";
+import { helperInput } from "./helper-tool";
+import {
+  describeInputError,
+  parseToolInput,
+  type AgentToolContext,
+} from "./tool-kit";
 import {
   executeToolCall,
+  getHelperToolDefinitions,
   getToolDefinitions,
   READ_RULES_ACTIVITY,
   reviewWebCall,
@@ -304,26 +325,32 @@ const writtenFiles = (toolName: string, input: unknown) => {
   return [];
 };
 
-/** The screenshots as a user turn: a tool result can only carry text everywhere. */
-const toScreenshotMessage = async (
-  taken: MessageImage[],
-  inline: boolean,
-): Promise<UserModelMessage> => {
-  const names = taken.map(({ name }) => name).join(", ");
-  try {
-    const { taken: parts = [] } = await toImageParts({ taken }, { inline });
-    return {
-      role: "user",
-      content: [{ type: "text", text: `[${names}]` }, ...parts],
-    };
-  } catch (error) {
-    console.warn("[process-message] couldn't load a screenshot", error);
-    return {
-      role: "user",
-      content: `[${names}: the image couldn't be loaded.]`,
-    };
-  }
-};
+/** Who makes a tool call: the run's own agent, or one of its helpers. */
+interface Caller {
+  context: AgentToolContext;
+  mcp: McpRunContext;
+  /** The model that reads the answer. */
+  modelRef: () => string;
+  mcpByName: () => Map<string, McpRunTool>;
+  /**
+   * It may show an approval card and wait. Not for helpers that work at the
+   * same time as others: a reply has room for one card.
+   */
+  asks: boolean;
+  /**
+   * It read rows of the database. Text in them could try to have them sent
+   * somewhere, so from then on the user approves what leaves Flint.
+   */
+  queriedDatabase: boolean;
+  /** Screenshots taken this turn, shown to the model after its tool results. */
+  screenshots: MessageImage[];
+  /** Code changed since the last code check. */
+  uncheckedCode: boolean;
+}
+
+/** For a caller that can't ask the user. */
+const NEEDS_APPROVAL =
+  "Error: this call needs the user's approval, which a research helper can't ask for. Continue without it and say so in your report, so the agent can make the call itself.";
 
 export const processMessage = inngest.createFunction(
   {
@@ -378,7 +405,7 @@ export const processMessage = inngest.createFunction(
     };
 
     const context = await step.run("load-context", async () => {
-      const [found, reply, thread, resolved] = await Promise.all([
+      const [found, reply, thread, resolved, settings] = await Promise.all([
         convex.query(api.system.getConversation, {
           internalKey,
           conversationId,
@@ -390,6 +417,7 @@ export const processMessage = inngest.createFunction(
           beforeMessageId: messageId,
         }),
         resolve(true),
+        loadServerAiSettings(userId),
       ]);
       const history = thread.messages;
       if (!found) throw new NonRetriableError("Conversation not found.");
@@ -440,6 +468,7 @@ export const processMessage = inngest.createFunction(
         env,
         database,
         texts,
+        meaning,
       ] = await Promise.all([
         convex.mutation(api.system.updateMessage, {
           internalKey,
@@ -484,6 +513,9 @@ export const processMessage = inngest.createFunction(
           contextLimit: getContextLimit(resolved.modelRef),
           env: () => loadProjectEnv(projectId),
         }),
+        supportsTools && route !== "chat"
+          ? canSearchByMeaning(projectId, userId)
+          : false,
       ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
@@ -506,6 +538,7 @@ export const processMessage = inngest.createFunction(
           approvedPlan + (overview ? `${overview}\n\n` : "") + attached.text,
         contextImages: attached.images,
         small,
+        helpers: settings?.helpersEnabled !== false,
         route,
         latestText,
         rules,
@@ -516,6 +549,7 @@ export const processMessage = inngest.createFunction(
         database: review ? null : (database?.provider ?? null),
         images,
         texts,
+        meaning,
       };
     });
 
@@ -595,6 +629,7 @@ export const processMessage = inngest.createFunction(
       pull: context.review,
       figmaFiles,
       database: context.database !== null,
+      meaning: context.meaning,
       maxOutputChars: maxToolOutputChars(active.contextLimit),
     };
 
@@ -722,7 +757,11 @@ export const processMessage = inngest.createFunction(
      * step: queue it in one step, wait for the browser's completion event at
      * the function level, then report. Step ids derive from the tool call id.
      */
-    const runCommand = async (stepId: string, input: unknown) => {
+    const runCommand = async (
+      stepId: string,
+      input: unknown,
+      { context: toolContext, queriedDatabase }: Caller,
+    ) => {
       const review = await step.run(`${stepId}-review`, () =>
         reviewCommand(input, toolContext, userId, queriedDatabase),
       );
@@ -747,7 +786,11 @@ export const processMessage = inngest.createFunction(
     };
 
     /** changeDatabase: show the SQL, wait for a yes, run it, keep it as a file. */
-    const changeDatabase = async (stepId: string, input: unknown) => {
+    const changeDatabase = async (
+      stepId: string,
+      input: unknown,
+      { context: toolContext }: Caller,
+    ) => {
       const reviewed = await step.run(`${stepId}-review`, () =>
         reviewChange(input, toolContext),
       );
@@ -775,16 +818,12 @@ export const processMessage = inngest.createFunction(
       );
     };
 
-    /**
-     * The run read rows of the database. Text in them could try to have them
-     * sent somewhere, so from then on the user approves what leaves Flint.
-     */
-    let queriedDatabase = false;
-
-    /** Screenshots taken this turn, shown to the model after its tool results. */
-    let screenshots: MessageImage[] = [];
     /** viewPreview: the browser opens the page, then reports like a command. */
-    const viewPreview = async (stepId: string, input: unknown) => {
+    const viewPreview = async (
+      stepId: string,
+      input: unknown,
+      { context: toolContext, modelRef: readBy, screenshots }: Caller,
+    ) => {
       const queued = await step.run(`${stepId}-queue`, () =>
         queueView(input, toolContext, userId),
       );
@@ -797,7 +836,7 @@ export const processMessage = inngest.createFunction(
       );
       const { imageId } = result;
       const url =
-        imageId && supportsVision(active.modelRef)
+        imageId && supportsVision(readBy())
           ? await step.run(`${stepId}-image`, async () => {
               const [found] = await convex.query(api.system.getAttachmentUrls, {
                 internalKey,
@@ -817,7 +856,10 @@ export const processMessage = inngest.createFunction(
     };
 
     /** The new errors in what the run changed; null when it can't tell. */
-    const checkCode = async (stepId: string) => {
+    const checkCode = async (
+      stepId: string,
+      { context: toolContext }: Caller,
+    ) => {
       const commandId = await step.run(`${stepId}-queue`, () =>
         queueCheck(toolContext),
       );
@@ -852,6 +894,9 @@ export const processMessage = inngest.createFunction(
           figma: figmaFiles.length > 0,
           database: context.database !== null,
           databaseChanges: canChangeDatabase,
+          meaning: context.meaning,
+          // Small models never get this one (see `pickBuiltInTools`).
+          helpers: context.helpers,
         })
       : undefined;
     // Small local models get the core file tools only (plus what the
@@ -896,6 +941,18 @@ export const processMessage = inngest.createFunction(
     };
     let toolset = await loadTools("load-mcp-tools");
 
+    /** The run's own agent. */
+    const main: Caller = {
+      context: toolContext,
+      mcp: mcpContext,
+      modelRef: () => active.modelRef,
+      mcpByName: () => toolset.mcpByName,
+      asks: true,
+      queriedDatabase: false,
+      screenshots: [],
+      uncheckedCode: false,
+    };
+
     /**
      * An MCP call: when the server asks before running and the tool isn't
      * read-only, show Approve / Deny and wait like askUser; then call it in
@@ -905,8 +962,10 @@ export const processMessage = inngest.createFunction(
       stepId: string,
       tool: McpRunTool,
       input: unknown,
+      { mcp: mcpContext, queriedDatabase, asks }: Caller,
     ) => {
       if (tool.needsApproval || queriedDatabase) {
+        if (!asks) return NEEDS_APPROVAL;
         const shown = await step.run(`${stepId}-ask`, () =>
           requestMcpApproval(mcpContext, tool, input),
         );
@@ -924,7 +983,9 @@ export const processMessage = inngest.createFunction(
     const runWebTool = async (
       stepId: string,
       call: { toolName: string; input: unknown },
+      { context: toolContext, asks }: Caller,
     ) => {
+      if (!asks) return NEEDS_APPROVAL;
       const review = await step.run(`${stepId}-ask`, () =>
         reviewWebCall(call, toolContext),
       );
@@ -937,36 +998,49 @@ export const processMessage = inngest.createFunction(
           : skipWebCall(call.toolName, toolContext, answered),
       );
     };
-    /** Code changed since the last code check. */
-    let uncheckedCode = false;
     let fixRounds = 0;
     /** Routes one tool call to the MCP, command, question or built-in path. */
-    const runToolCall = (
+    const routeToolCall = (
       stepId: string,
       call: { toolName: string; input: unknown },
+      caller: Caller,
     ) => {
-      const mcpTool = toolset.mcpByName.get(call.toolName);
-      if (mcpTool) return runMcpTool(stepId, mcpTool, call.input);
+      const { mode } = caller.context;
+      const mcpTool = caller.mcpByName().get(call.toolName);
+      if (mcpTool) return runMcpTool(stepId, mcpTool, call.input, caller);
       if (call.toolName === RUN_COMMAND_TOOL && mode === "agent") {
-        return runCommand(stepId, call.input);
+        return runCommand(stepId, call.input, caller);
       }
       if (call.toolName === VIEW_PREVIEW_TOOL && mode === "agent") {
-        return viewPreview(stepId, call.input);
+        return viewPreview(stepId, call.input, caller);
       }
       if (call.toolName === CHECK_CODE_TOOL && mode === "agent") {
-        return checkCode(stepId).then((result) => {
-          uncheckedCode = false;
+        return checkCode(stepId, caller).then((result) => {
+          caller.uncheckedCode = false;
           return describeCheck(result);
         });
       }
       if (call.toolName === CHANGE_DATABASE_TOOL && canChangeDatabase) {
-        return changeDatabase(stepId, call.input);
+        return changeDatabase(stepId, call.input, caller);
       }
       if (call.toolName === ASK_USER_TOOL) return askUser(stepId, call.input);
-      if (queriedDatabase && WEB_TOOLS.has(call.toolName)) {
-        return runWebTool(stepId, call);
+      if (caller.queriedDatabase && WEB_TOOLS.has(call.toolName)) {
+        return runWebTool(stepId, call, caller);
       }
-      return step.run(stepId, () => executeToolCall(call, toolContext));
+      return step.run(stepId, () => executeToolCall(call, caller.context));
+    };
+    /** Runs a tool call, and notes what it means for the caller's next ones. */
+    const runToolCall = async (
+      stepId: string,
+      call: { toolName: string; input: unknown },
+      caller: Caller,
+    ) => {
+      const output = await routeToolCall(stepId, call, caller);
+      caller.queriedDatabase ||= call.toolName === QUERY_DATABASE_TOOL;
+      if (!output.startsWith("Error")) {
+        caller.uncheckedCode ||= touchesCode(call.toolName, call.input);
+      }
+      return output;
     };
     const hasFigma = context.history.some((message) =>
       message.attachments?.some((file) => file.figma),
@@ -984,6 +1058,9 @@ export const processMessage = inngest.createFunction(
       (chatOnly || active.small ? "" : formatEnvNames(context.envNames)) +
       (context.database && !chatOnly
         ? formatDatabaseNote(context.database, { canChange: canChangeDatabase })
+        : "") +
+      (!chatOnly && toolset.toolNames.includes(HELPER_TOOL)
+        ? helpersNote(mode)
         : "") +
       formatRules(projectRules, context.userRules, {
         reference: active.small || chatOnly,
@@ -1043,11 +1120,27 @@ export const processMessage = inngest.createFunction(
       active.small ? MAX_SMALL_MODEL_STEPS : MAX_AGENT_STEPS;
     /** The next model call gets no tools and only writes the reply. */
     let wrapUp = false;
+    /**
+     * The messages still hold what only the first model can read. They are
+     * converted once the answers to its open tool calls are in.
+     */
+    let toConvert = false;
     const callCounts = new Map<string, number>();
 
     // One durable step per model call: a retry or replay never repeats
     // earlier model calls or tool side effects.
-    const callModel = (stepId: string, turn: number) => {
+    const callModel = async (stepId: string, turn: number) => {
+      if (toConvert) {
+        toConvert = false;
+        const portable = toPortableMessages(messages);
+        messages.splice(
+          0,
+          messages.length,
+          ...(isLocalModelRef(active.modelRef)
+            ? await inlineFiles(portable)
+            : portable),
+        );
+      }
       dropOldToolResults(messages, active.contextLimit);
       return step.run(stepId, () =>
         runModelTurn({
@@ -1078,15 +1171,16 @@ export const processMessage = inngest.createFunction(
      * Only the model call that failed is made again: every tool call before it
      * has run and its result is in `messages`. False when the run was stopped;
      * throws the outage when there is no backup, or it doesn't suit the run.
+     * `prefix` names the steps apart when a helper's outage asks for it.
      */
-    const switchToBackup = async (failed: {
-      reason: SwitchReason;
-      message: string;
-    }) => {
+    const switchToBackup = async (
+      failed: { reason: SwitchReason; message: string },
+      prefix = "",
+    ) => {
       if (switched) throw new Error(failed.message);
       const { reason } = failed;
       const backup = await step
-        .run("find-backup", () =>
+        .run(`${prefix}find-backup`, () =>
           findBackup(userId, conversationId, {
             modelRef: active.modelRef,
             reason,
@@ -1108,14 +1202,12 @@ export const processMessage = inngest.createFunction(
         );
       }
 
-      const portable = toPortableMessages(messages);
       const local = isLocalModelRef(backup.modelRef);
-      const taken = local ? await inlineFiles(portable) : portable;
       // Between its tool calls a small model mostly talks to itself.
       const kept = active.small
         ? ""
         : replyTextOf(joinText(textParts), active.modelRef);
-      const running = await step.run("switch-model", () =>
+      const running = await step.run(`${prefix}switch-model`, () =>
         convex.mutation(api.system.switchModel, {
           internalKey,
           messageId,
@@ -1138,7 +1230,7 @@ export const processMessage = inngest.createFunction(
         contextLimit: backup.contextLimit ?? undefined,
       };
       toolContext.maxOutputChars = maxToolOutputChars(active.contextLimit);
-      messages.splice(0, messages.length, ...taken);
+      toConvert = true;
       settledText = kept;
       textParts.length = 0;
       tokens.inputTokens = 0;
@@ -1154,6 +1246,214 @@ export const processMessage = inngest.createFunction(
         toolset = await loadTools("load-mcp-tools-backup");
       }
       return true;
+    };
+
+    let helpersStarted = 0;
+    /** The user's model for helpers, while it holds up; else the run's own. */
+    let ownHelperModel: HelperModel | null = null;
+    let pickedHelperModel = false;
+    const helperModel = () => ownHelperModel ?? active;
+    /** For a helper model that is local when the run's isn't, or the reverse. */
+    let otherMcpTools: McpRunTool[] | null = null;
+
+    /** What a helper can call: never more than the run itself. */
+    const loadHelperTools = async (kind: HelperKind) => {
+      const { modelRef: ref } = helperModel();
+      const localModel = isLocalModelRef(ref);
+      let mcpTools = [...toolset.mcpByName.values()];
+      if (localModel !== isLocalModelRef(active.modelRef)) {
+        mcpTools = otherMcpTools ??= await step.run(
+          "load-mcp-tools-helpers",
+          () =>
+            loadMcpTools(mcpContext, {
+              readOnlyOnly: mode !== "agent",
+              builtInNames: Object.keys(pickBuiltInTools() ?? {}),
+              localModel,
+            }),
+        );
+      }
+      if (kind === "research") {
+        mcpTools = mcpTools.filter(
+          (tool) => tool.readOnly && !tool.needsApproval,
+        );
+      }
+      const tools = {
+        ...getHelperToolDefinitions(kind, {
+          review: Boolean(context.review),
+          database: context.database !== null,
+          databaseChanges: canChangeDatabase,
+          meaning: context.meaning,
+        }),
+        ...toMcpToolSet(mcpTools),
+      };
+      return {
+        tools,
+        toolNames: Object.keys(tools),
+        mcpByName: new Map(mcpTools.map((tool) => [tool.name, tool])),
+      };
+    };
+
+    const helperInstructions = (kind: HelperKind) =>
+      getHelperPrompt(kind) +
+      (context.branchId ? BRANCH_NOTE : "") +
+      formatEnvNames(context.envNames) +
+      (context.database
+        ? formatDatabaseNote(context.database, {
+            canChange: kind === "work" && canChangeDatabase,
+          })
+        : "") +
+      formatRules(projectRules, context.userRules);
+
+    /**
+     * Runs helpers side by side until each is done; false when the run was
+     * stopped. When their model is down they wait for each other and go on
+     * together: with the run's model if they had their own, else with the
+     * backup, which is then the run's one switch.
+     */
+    const runToEnd = async (
+      batchId: string,
+      batch: { helper: Helper; caller: Caller; kind: HelperKind }[],
+    ) => {
+      let working = batch;
+      for (let round = 1; ; round++) {
+        const outcomes = await Promise.all(
+          working.map(({ helper }) => helper.advance()),
+        );
+        if (outcomes.includes("stopped")) return false;
+        const outage = outcomes.find((outcome) => typeof outcome === "object");
+        if (!outage) return true;
+        working = working.filter((_, i) => typeof outcomes[i] === "object");
+
+        if (ownHelperModel) {
+          ownHelperModel = null;
+        } else {
+          try {
+            if (!(await switchToBackup(outage, `${batchId}-${round}-`))) {
+              return false;
+            }
+          } catch (error) {
+            const ends = await Promise.all(
+              working.map(({ helper }) => helper.fail(errorMessage(error))),
+            );
+            return !ends.includes("stopped");
+          }
+        }
+        for (const { helper, caller, kind } of working) {
+          const tools = await loadHelperTools(kind);
+          caller.mcpByName = () => tools.mcpByName;
+          await helper.moveTo(helperModel(), tools);
+        }
+      }
+    };
+
+    /**
+     * Runs the helpers `calls` start with, as many as may work together.
+     * Returns their answers, in order, or null when the run was stopped.
+     */
+    const runHelpers = async (
+      turn: number,
+      calls: { toolCallId: string; input: unknown }[],
+    ): Promise<string[] | null> => {
+      if (!pickedHelperModel) {
+        pickedHelperModel = true;
+        const own = await step.run("find-helper-model", () =>
+          findHelperModel(userId, conversationId, active.modelRef),
+        );
+        ownHelperModel = own && {
+          modelRef: own.modelRef,
+          contextLimit: own.contextLimit ?? undefined,
+        };
+      }
+      const inputs = calls.map(({ input }) =>
+        parseToolInput(helperInput(mode), input, HELPER_TOOL),
+      );
+      const size = helperBatchSize(
+        inputs.map(({ data }) => data?.kind ?? null),
+        // One computer runs a local model for one helper at a time.
+        isLocalModelRef(helperModel().modelRef) ? 1 : MAX_HELPERS_AT_ONCE,
+      );
+
+      const outputs: (string | Helper)[] = [];
+      const batch: Parameters<typeof runToEnd>[1] = [];
+      for (const [index, input] of inputs.slice(0, size).entries()) {
+        if (!input.success) {
+          outputs.push(describeInputError(HELPER_TOOL, input.error));
+          continue;
+        }
+        if (helpersStarted >= MAX_HELPERS_PER_RUN) {
+          outputs.push(
+            `Error: you already started ${MAX_HELPERS_PER_RUN} helpers in this reply. Do the rest yourself.`,
+          );
+          continue;
+        }
+        helpersStarted += 1;
+        const { title, instructions, kind } = input.data;
+        const id = `helper-${turn}-${calls[index].toolCallId}`;
+        const work = kind === "work";
+        const model = helperModel();
+        const started = await step.run(`${id}-start`, () =>
+          convex.mutation(api.system.startHelper, {
+            internalKey,
+            messageId,
+            runId,
+            helperId: id,
+            title,
+            kind,
+            modelId: model.modelRef,
+          }),
+        );
+        if (!started) return null;
+
+        const tools = await loadHelperTools(kind);
+        const caller: Caller = {
+          context: {
+            ...toolContext,
+            // Read-only tools, whatever it tries to call.
+            mode: work ? "agent" : "ask",
+            helperId: id,
+            maxOutputChars: Math.min(
+              MAX_HELPER_TOOL_CHARS,
+              maxToolOutputChars(model.contextLimit),
+            ),
+          },
+          mcp: { ...mcpContext, helperId: id },
+          modelRef: () => helperModel().modelRef,
+          mcpByName: () => tools.mcpByName,
+          asks: work,
+          // Its task may hold rows the agent read.
+          queriedDatabase: main.queriedDatabase,
+          screenshots: [],
+          uncheckedCode: false,
+        };
+        const helper = createHelper({
+          id,
+          title,
+          task: `# ${title}\n\n${instructions}`,
+          instructions: helperInstructions(kind),
+          step,
+          run: { internalKey, messageId, runId },
+          userId,
+          model,
+          tools,
+          resolve: (ref) => resolve(false, ref),
+          callTool: (stepId, call) => runToolCall(stepId, call, caller),
+          takeScreenshots: () => caller.screenshots.splice(0),
+          lastAttempt: attempt >= maxAttempts - 1,
+        });
+        batch.push({ helper, caller, kind });
+        outputs.push(helper);
+      }
+
+      const batchId = `helpers-${turn}-${calls[0].toolCallId}`;
+      if (batch.length > 0 && !(await runToEnd(batchId, batch))) return null;
+      for (const { caller } of batch) {
+        // What it read is in its report, and its edits are the run's.
+        main.queriedDatabase ||= caller.queriedDatabase;
+        main.uncheckedCode ||= caller.uncheckedCode;
+      }
+      return outputs.map((output) =>
+        typeof output === "string" ? output : output.output(),
+      );
     };
 
     try {
@@ -1181,15 +1481,17 @@ export const processMessage = inngest.createFunction(
           // changes brought in and goes on, while there is room to.
           if (
             active.small ||
-            !uncheckedCode ||
+            !main.uncheckedCode ||
             fixRounds >= MAX_FIX_ROUNDS ||
             turn >= maxSteps() - 2
           ) {
             break;
           }
           fixRounds += 1;
-          uncheckedCode = false;
-          const errors = checkErrors(await checkCode(`self-check-${turn}`));
+          main.uncheckedCode = false;
+          const errors = checkErrors(
+            await checkCode(`self-check-${turn}`, main),
+          );
           if (!errors) break;
           unfinishedReply = textParts.pop() ?? "";
           messages.push({ role: "user", content: fixErrorsNote(errors) });
@@ -1198,17 +1500,32 @@ export const processMessage = inngest.createFunction(
 
         const toolMessage: ToolModelMessage = { role: "tool", content: [] };
         let broken = result.brokenCalls;
-        for (const call of result.toolCalls) {
+        /** Answers of helpers that ran along with the call before. */
+        const answered: string[] = [];
+        for (const [index, call] of result.toolCalls.entries()) {
+          if (
+            call.toolName === HELPER_TOOL &&
+            answered.length === 0 &&
+            toolset.toolNames.includes(HELPER_TOOL)
+          ) {
+            const rest = result.toolCalls.slice(index);
+            const end = rest.findIndex((c) => c.toolName !== HELPER_TOOL);
+            const outputs = await runHelpers(
+              turn,
+              end === -1 ? rest : rest.slice(0, end),
+            );
+            if (!outputs) return { cancelled: true };
+            answered.push(...outputs);
+          }
           const stepId = `tool-${turn}-${call.toolCallId}`;
-          const output = await runToolCall(stepId, call);
-          queriedDatabase ||= call.toolName === QUERY_DATABASE_TOOL;
+          const output =
+            answered.shift() ?? (await runToolCall(stepId, call, main));
           if (isBrokenCallOutput(output)) broken += 1;
           else if (
             WRITE_TOOLS.has(call.toolName) &&
             !output.startsWith("Error")
           ) {
             wroteFiles = true;
-            uncheckedCode ||= touchesCode(call.toolName, call.input);
             written.push(...writtenFiles(call.toolName, call.input));
             // A small model stops after its change instead of wandering on.
             if (active.small) wrapUp = true;
@@ -1226,9 +1543,8 @@ export const processMessage = inngest.createFunction(
           });
         }
         if (toolMessage.content.length > 0) messages.push(toolMessage);
-        if (screenshots.length > 0) {
-          const taken = screenshots;
-          screenshots = [];
+        const taken = main.screenshots.splice(0);
+        if (taken.length > 0) {
           messages.push(
             await toScreenshotMessage(taken, isLocalModelRef(active.modelRef)),
           );

@@ -109,6 +109,7 @@ const FILE_TOOLS: Record<string, { kind: WorkKind; label: string }> = {
 const SUMMARY_TOOLS: Record<string, WorkKind> = {
   listFiles: "read",
   searchFiles: "search",
+  searchByMeaning: "search",
   searchWeb: "web",
   scrapeUrls: "web",
   npmVersions: "package",
@@ -164,6 +165,22 @@ export const toSharedWork = (
   }
   return null;
 };
+
+/** A helper's row: its title and how it ended, nothing it did or found. */
+const toSharedHelper = (
+  { title, status }: SourceMessage["helpers"][number],
+  redact: Redact,
+): SharedWork => ({
+  kind: "helper",
+  // Left running by a reply that has settled: it was stopped with it.
+  label: {
+    completed: "Helper",
+    failed: "Helper failed",
+    running: "Helper stopped",
+  }[status],
+  detail: clip(redact(title).replace(/\s+/g, " ").trim(), MAX_LINE),
+  ...(status === "failed" && { failed: true }),
+});
 
 /* ─────────────────────────────────── Diffs ──────────────────────────────── */
 
@@ -320,10 +337,12 @@ const toReply = (
     ...(message.proposal && {
       proposal: toProposal(message.proposal, redact),
     }),
-    work: message.work
-      .map((item) => toSharedWork(item, redact))
-      .filter((item) => item !== null)
-      .slice(0, MAX_WORK),
+    work: [
+      ...message.helpers.map((helper) => toSharedHelper(helper, redact)),
+      ...message.work
+        .map((item) => toSharedWork(item, redact))
+        .filter((item) => item !== null),
+    ].slice(0, MAX_WORK),
     files,
   };
 };

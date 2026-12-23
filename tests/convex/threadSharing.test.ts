@@ -407,6 +407,26 @@ describe("what is saved for visitors", () => {
             summary: "CANARY_new_tool",
             status: "ok",
           },
+          {
+            tool: "readFiles",
+            summary: "Read CANARY_helper.ts",
+            status: "ok",
+            paths: ["CANARY_helper.ts"],
+            helperId: "CANARY_id",
+          },
+        ],
+        helpers: [
+          {
+            id: "CANARY_id",
+            title: "Look for correct-horse-battery",
+            kind: "research",
+            status: "completed",
+            modelId: "openai:CANARY_helper_model",
+            steps: 7,
+            usage: [],
+            result: "CANARY_report",
+            startedAt: 1,
+          },
         ],
       });
     });
@@ -445,6 +465,7 @@ describe("what is saved for visitors", () => {
     expect(page.turns).toHaveLength(3);
     expect(page.turns[1].turn).toMatchObject({
       work: [
+        { kind: "helper", label: "Helper", detail: "Look for [redacted]" },
         { kind: "command", label: "Ran", detail: "echo [redacted]" },
         { kind: "tool", label: "Used", detail: "list_things" },
       ],

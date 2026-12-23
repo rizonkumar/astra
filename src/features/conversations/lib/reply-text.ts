@@ -104,7 +104,7 @@ const JSON_DEBRIS = /^\s*[^\s]{0,40}["'][\]}]+["']?[\]}]+[,;]?\s*$/;
 
 /** Flint's own tool names, which never belong in a reply's prose. */
 const TOOL_NAMES =
-  "listFiles|readFiles|searchFiles|createFiles|updateFile|createFolder|renameFile|deleteFiles|updateRules|offerRule|updatePlan|proposePlan|runCommand|checkCode|viewPreview|askUser|searchWeb|scrapeUrls|npmVersions|describeDatabase|queryDatabase|changeDatabase|saveFigmaImages";
+  "listFiles|readFiles|searchFiles|searchByMeaning|createFiles|updateFile|createFolder|renameFile|deleteFiles|updateRules|offerRule|updatePlan|proposePlan|runCommand|checkCode|viewPreview|askUser|searchWeb|scrapeUrls|npmVersions|describeDatabase|queryDatabase|changeDatabase|runHelper|saveFigmaImages";
 
 /**
  * A sentence about tool internals: a tool's input ("the readFiles tool

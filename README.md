@@ -31,10 +31,12 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed. The editor's Output tab (Terminal in the Agent layout) shows the output live, with a tab per branch. In Settings → Agent you choose whether commands run at once, only from an allow list, or after you approve each one.
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
 - **Context**: @-mention files, attach your editor selection, pick an element in the preview, or paste screenshots and mockups. Vision models see them.
+- **Finds code by meaning**: when the project has an index (see [Search by meaning](#search-by-meaning)), the agent can look for what code does, not only for words.
 - **Voice input**: dictate into the composer, in browsers with speech recognition.
 - **Slash commands and skills**: type <kbd>/</kbd> for the built-in commands (`/compact`, for example) and your own, saved in settings or kept with the project in `.flint/commands`, `.claude/commands` or `.cursor/commands`.
 - **MCP servers**: connect tools such as GitHub, Linear or your own server in settings, and decide per server whether a call needs your approval.
 - **Install as an app**: Flint installs with its own window and icon (Settings → About, or your browser's menu).
+- **Helpers**: on a big task the agent can hand parts to helpers, each with a context of its own, so the thread's stays small. Several can research at the same time; ones that edit files work one after the other. You see what each did, reported and cost. See [Helpers](#helpers).
 - **Web search**: with a Firecrawl key the agent can search the web and read pages.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run. When you correct the agent, it can offer to keep that as a rule in `.flint/rules.md`; nothing is saved until you say yes.
 - **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a notification can tell you when one finishes or needs an answer, also while Flint is closed if Web Push is set up. A monthly budget can warn you or stop runs.
@@ -53,7 +55,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
-  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index)
+  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?"
   - go to line, editor preferences and a shortcuts sheet
 - **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
@@ -61,6 +63,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
+- **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
 
 ### Projects
@@ -101,6 +104,14 @@ Pick separate models for the agent and for autocomplete. A backup model (**Setti
 
 Everyone brings their own keys. Flint asks for one the first time it needs it, and **Settings → Providers** (<kbd>⌘,</kbd>) has them all. Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
 
+### Helpers
+
+The agent starts a helper by itself, and only when a task is big enough. A research helper can only read; a work helper edits the same files and branch as the run, so its changes are reviewed and reverted with the rest. Helpers follow the run's rules: command, MCP and database approvals, limits on commands, and the budget. They can't start helpers or ask you questions, and a research helper leaves out anything that needs your approval. Stopping the run stops them. A shared thread shows only their titles and how they ended.
+
+- **Limits**: 6 helpers per reply, 3 researching at once (1 on a local model), and 20 model calls and 40 tool calls each. They are constants in `src/features/conversations/lib/helpers.ts`.
+- **Model**: helpers use the agent's model unless you pick another in **Settings → Models**, where you can also turn them off. If that model is down, they go on with the agent's. If the agent's model is down, the whole run switches to the backup, still at most once. While you compare two models, each uses its own for its helpers.
+- Small local models (under 8B) never get helpers. In Ask and Plan mode helpers only research.
+
 ### Backup model
 
 When the agent's model is down, overloaded, still rate limited after the normal retries, or out of credit, the run goes on with the backup from where it was, at most once per run. The thread says what it switched to and why, usage is counted for each model, and the model picked for the next message stays the same. Flint doesn't switch for a rejected or missing key, a bad request, a stopped run or a used-up budget, nor while you compare two models. It says so when the backup can't take over: no tool calling, images or PDFs it can't read, or a thread too long for it.
@@ -121,6 +132,24 @@ Ollama requests come from the Flint **server**, not your browser. Pull a model f
   ```
 
   Anyone with the tunnel URL can use your Ollama, so stop the tunnel when you're done.
+
+### Search by meaning
+
+Off until a project's owner turns it on: Search panel (<kbd>⌘⇧F</kbd>) → **By meaning** → **Set up**. Flint counts the code and shows what each model would cost before anything is sent.
+
+| Provider   | Models                                                             |
+| ---------- | ------------------------------------------------------------------ |
+| Gemini     | `gemini-embedding-2`                                               |
+| OpenAI     | `text-embedding-3-small`, `text-embedding-3-large`                 |
+| OpenRouter | `openai/text-embedding-3-small`, `google/gemini-embedding-2`       |
+| Ollama     | `embeddinggemma`, `qwen3-embedding`, `nomic-embed-text` (all free) |
+
+- **What is sent**: the project's code, in pieces, to the provider you pick, with the owner's key. Files that can hold secrets, lockfiles, generated, binary and very large files are left out, and so are the values of the project's environment variables. The index keeps vectors and hashes, not code.
+- **After edits** only the pieces that changed are sent again, in the background, usually within five minutes. Saving a file never waits for it.
+- **Searching** uses the key of whoever searches, also for the agent's runs. Each question costs a fraction of a cent. All of it counts in usage and the monthly budget.
+- **Thread branches**: the index covers main. Files a branch changed show the branch's text, and only where that part is unchanged.
+- **Switching model** builds a new index; two models' vectors can't be compared.
+- **Limits**: 10,000 pieces of code per project (`FLINT_MAX_INDEX_PIECES`). The index doesn't count towards anyone's storage. It is deleted with the file or project, or with **Turn off and delete**.
 
 ## Architecture
 
@@ -156,7 +185,7 @@ flowchart LR
 ```
 
 - **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
-- **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles) outside the request, with retries and cancellation. When the agent runs a shell command, checks types or looks at the preview, the run waits for an event that an open tab sends once it has done the work.
+- **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles, indexing code) outside the request, with retries and cancellation. When the agent runs a shell command, checks types or looks at the preview, the run waits for an event that an open tab sends once it has done the work.
 - **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
 
 ## Setup
@@ -217,6 +246,7 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 ### Before you open it to the public
 
 - **Limits.** Each person can have 100 projects and 500 MB of files. Change that with `FLINT_MAX_PROJECTS` and `FLINT_MAX_STORAGE_MB` in the **Convex** dashboard's environment variables. Rate limits are kept in Convex, so they hold however many servers run Flint. A deployment that already has projects should measure them once: `npx convex run storage:measureChanged '{"since":0}'`.
+- **Search by meaning.** An index can have 10,000 pieces of code per project, about 80 MB in Convex. Change that with `FLINT_MAX_INDEX_PIECES` in the Convex environment variables. It isn't part of a person's storage limit.
 - **Databases.** People can only connect hosts of Supabase and Neon. To allow others, list them in `FLINT_DATABASE_HOSTS`. Leave out addresses inside your own network.
 - **Legal pages.** `/privacy` and `/terms` are drafts that describe what Flint does with data. Have a lawyer check them, and set `FLINT_LEGAL_NAME`, `FLINT_LEGAL_EMAIL` and `FLINT_LEGAL_LAW` so they name you.
 - **Account deletion.** Turn off "Allow users to delete their accounts" in Clerk. Clerk's own button removes only the sign-in and leaves the data; the one in Flint's settings removes both.

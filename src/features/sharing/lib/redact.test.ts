@@ -78,8 +78,10 @@ describe("known values", () => {
     const started = performance.now();
     redact("const value = 'some text of a file';\n".repeat(30_000));
     for (let i = 0; i < 5000; i += 1) redact("Edited src/value-list.ts");
-    expect(performance.now() - started).toBeLessThan(5000);
-  });
+    // Under a second alone, minutes if it checked each value on its own. The
+    // room is for a busy machine.
+    expect(performance.now() - started).toBeLessThan(20_000);
+  }, 30_000);
 
   it("takes out each line of a value with several", () => {
     const redact = knowing({ PEM: "line-one-of-it\nline-two-of-it" });

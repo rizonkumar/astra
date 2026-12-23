@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { pageElement } from "@/features/visual-edit/lib/page-element";
+import { STYLE_PROPERTIES } from "@/features/visual-edit/lib/types";
+
 import { PREVIEW_SOURCE } from "./preview-script";
 
 /**
@@ -125,6 +128,33 @@ const message = z.discriminatedUnion("type", [
     metrics: pageMetrics,
     /** Parts that couldn't run on this page. */
     failed: z.array(z.enum(["accessibility", "speed"])).max(2),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("edit-selected"),
+    /** `refresh`: the same element, looked up again. */
+    why: z.enum(["click", "restore", "refresh"]),
+    element: pageElement,
+  }),
+  /** Another element was clicked while this one has unsaved changes. */
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("edit-switch"),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("edit-gone"),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("edit-key"),
+    action: z.enum(["leave", "undo", "redo", "save", "parent"]),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("edit-settled"),
+    /** Saved, but the page still doesn't look that way. */
+    missing: z.array(z.enum(STYLE_PROPERTIES)).max(STYLE_PROPERTIES.length),
   }),
 ]);
 export type PreviewMessage = z.infer<typeof message>;
