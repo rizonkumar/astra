@@ -15,7 +15,11 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { STATE_LABEL, type ThreadState } from "../lib/thread-state";
+import {
+  STATE_LABEL,
+  useLiveThread,
+  type ThreadState,
+} from "../lib/thread-state";
 
 /** "+13 −1" for the files a thread's latest run changed (diff colours). */
 export const DiffStat = ({
@@ -30,6 +34,7 @@ export const DiffStat = ({
   return (
     <span
       className={cn("shrink-0 font-mono text-[11px] tabular-nums", className)}
+      role="img"
       aria-label={`${stat.added} lines added, ${stat.removed} removed`}
     >
       <span className="text-diff-add">+{stat.added}</span>{" "}
@@ -90,7 +95,12 @@ export const StatusGlyph = ({
   if (state === "working") {
     return (
       <span className={box}>
-        <Spinner aria-label="Working" className="text-muted-foreground" />
+        {/* A picture, not a live region: lists show one for each running row. */}
+        <Spinner
+          role="img"
+          aria-label="Working"
+          className="text-muted-foreground"
+        />
       </span>
     );
   }
@@ -106,6 +116,13 @@ export const StatusGlyph = ({
   );
 };
 
+const LiveActivity = ({ threadId }: { threadId: Id<"conversations"> }) => {
+  const live = useLiveThread(threadId, "working");
+  return (
+    <span className="truncate">{live?.activity ?? STATE_LABEL.working}</span>
+  );
+};
+
 /**
  * The live part of a thread's second line: "Working…", "Ready for review ·
  * +13 −1", "Needs you", "Failed", or a one-line summary when done.
@@ -113,19 +130,15 @@ export const StatusGlyph = ({
 export const StateLine = ({
   threadId,
   state,
-  activity,
   summary,
 }: {
   threadId: Id<"conversations">;
   state: ThreadState;
-  activity?: string | null;
   summary?: string;
 }) => {
   switch (state) {
     case "working":
-      return (
-        <span className="truncate">{activity ?? STATE_LABEL.working}</span>
-      );
+      return <LiveActivity threadId={threadId} />;
     case "needs_you":
       return <span className="text-warning shrink-0">Needs you</span>;
     case "failed":

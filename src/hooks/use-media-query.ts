@@ -23,3 +23,6 @@ export const useMediaQuery = <T extends boolean | null = boolean>(
     () => serverValue,
   );
 };
+
+/** The user asked the system for less motion. */
+export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";

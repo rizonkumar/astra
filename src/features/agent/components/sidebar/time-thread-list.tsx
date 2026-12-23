@@ -79,7 +79,6 @@ const TimeThreadRow = ({
             <StateLine
               threadId={thread._id}
               state={thread.state}
-              activity={thread.activity}
               summary={thread.state === "done" ? "Done" : thread.summary}
             />
           </span>

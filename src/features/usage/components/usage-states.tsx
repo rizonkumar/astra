@@ -7,7 +7,12 @@ import { useSettingsDialog } from "@/features/settings/store/use-settings-dialog
 import type { UsageRange } from "../lib/usage";
 
 export const LoadingState = () => (
-  <div aria-busy aria-label="Loading usage" className="flex flex-col gap-6">
+  <div
+    role="status"
+    aria-busy
+    aria-label="Loading usage"
+    className="flex flex-col gap-6"
+  >
     <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
       {Array.from({ length: 4 }, (_, i) => (
         <div

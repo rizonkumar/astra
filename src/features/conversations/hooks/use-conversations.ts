@@ -1,8 +1,10 @@
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { shareMessages } from "../lib/share-messages";
+import type { Message } from "../types";
 
 const THREAD_PAGE = 20;
 const MESSAGE_PAGE = 30;
@@ -36,7 +38,13 @@ export const useThreadMessages = (
     conversationId ? { conversationId } : "skip",
     { initialNumItems: MESSAGE_PAGE },
   );
-  const messages = useMemo(() => [...results].reverse(), [results]);
+  const [shown, setShown] = useState<Message[]>([]);
+  const messages = useMemo(
+    () => shareMessages(shown, [...results].reverse()),
+    [results, shown],
+  );
+  // Kept to compare the next update with; settles after one more render.
+  if (messages !== shown) setShown(messages);
 
   return {
     messages,

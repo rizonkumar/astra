@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -346,6 +347,12 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const tree = treeRef.current;
+    if (tree && event.key === "Tab" && event.shiftKey) {
+      // Step over the tree itself, which would send focus straight back.
+      tree.tabIndex = -1;
+      window.setTimeout(() => (tree.tabIndex = 0));
+      return;
+    }
     const row = (event.target as HTMLElement).closest<HTMLElement>(
       '[role="treeitem"]',
     );
@@ -403,6 +410,18 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         return;
     }
     event.preventDefault();
+  };
+
+  // The selected row is the tree's Tab stop, but it may not be drawn: in a
+  // closed folder, or deleted. The tree itself then takes focus and passes it
+  // on, so the keyboard can always get in.
+  const handleTreeFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const tree = event.currentTarget;
+    if (event.target !== tree) return;
+    const rows = rowsIn(tree);
+    const row =
+      rows.find((candidate) => candidate.dataset.id === selectedId) ?? rows[0];
+    row?.focus();
   };
 
   const isEmpty =
@@ -523,8 +542,10 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                   id="explorer-tree"
                   role="tree"
                   aria-label="Project files"
+                  tabIndex={0}
+                  onFocus={handleTreeFocus}
                   onKeyDown={handleKeyDown}
-                  className="pb-1"
+                  className="pb-1 outline-none"
                 >
                   <TreeChildren parentId={undefined} level={0} parentPath="" />
                 </div>

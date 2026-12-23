@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { CheckIcon, LockIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, LockIcon } from "lucide-react";
 import ky from "ky";
 import { useState, type ReactNode } from "react";
 
@@ -220,7 +220,11 @@ const ShareThread = ({
         )}
       </div>
       <details className="group text-[13px]">
-        <summary className="text-muted-foreground hover:text-foreground focus-visible:outline-ring w-fit cursor-pointer rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 pointer-coarse:py-2.5">
+        <summary className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:outline-2 pointer-coarse:py-2.5 [&::-webkit-details-marker]:hidden">
+          <ChevronRightIcon
+            aria-hidden
+            className="size-3.5 transition-transform duration-(--duration-fast) group-open:rotate-90"
+          />
           What&apos;s on the page
         </summary>
         <div className="mt-2">

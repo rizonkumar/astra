@@ -20,6 +20,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { BranchPanel } from "@/features/branches/components/branch-panel";
 import type { ThreadMessages } from "@/features/conversations/hooks/use-conversations";
 import type { PreviewRuntime } from "@/features/preview/lib/preview-runtime";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -168,6 +169,7 @@ export const OverviewPanel = ({
     fileId: Id<"files">;
   } | null>(null);
   const openFile = opened?.projectId === project._id ? opened.fileId : null;
+  const panelRef = useReturnFocus<HTMLElement>("[data-overview-toggle]");
   const tabsId = useId();
   const openInEditor = useOpenInEditor();
   const runtimeState = useRuntimeState(runtime);
@@ -186,6 +188,7 @@ export const OverviewPanel = ({
 
   return (
     <section
+      ref={panelRef}
       aria-label="Overview"
       className={cn(
         "flex h-full min-h-0 w-full flex-col",

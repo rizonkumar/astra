@@ -56,7 +56,7 @@ const Hunks = ({ path, hunks }: { path: string; hunks: SharedHunk[] }) => (
   <div
     role="table"
     aria-label={`Changes to ${path}`}
-    className="w-max min-w-full font-mono text-[12px] leading-5"
+    className="font-mono text-[12px] leading-5"
   >
     <div role="rowgroup" className="sr-only">
       <div role="row">
@@ -89,7 +89,10 @@ const Hunks = ({ path, hunks }: { path: string; hunks: SharedHunk[] }) => (
             >
               {LINE[sign].sign}
             </span>
-            <span role="cell" className="pr-4 whitespace-pre">
+            <span
+              role="cell"
+              className="min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
+            >
               {text || " "}
             </span>
           </div>
