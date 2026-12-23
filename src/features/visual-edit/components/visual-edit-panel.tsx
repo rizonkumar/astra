@@ -5,6 +5,7 @@ import {
   AlignJustifyIcon,
   AlignLeftIcon,
   AlignRightIcon,
+  ChevronRightIcon,
   CornerLeftUpIcon,
   Redo2Icon,
   SquareMousePointerIcon,
@@ -15,6 +16,11 @@ import { useEffect, type KeyboardEvent, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Select,
   SelectContent,
@@ -37,6 +43,7 @@ import { hasChanges } from "../lib/session";
 import { placesChanged, placesOf, reachOf, refusalsOf } from "../lib/summary";
 import type { StyleProperty } from "../lib/types";
 import { currentValue, readAlign } from "../lib/values";
+import { usePanelStore, type SectionId } from "../store/use-panel-store";
 import { BoxField } from "./box-field";
 import { ColorField } from "./color-field";
 import { LengthField } from "./length-field";
@@ -60,18 +67,52 @@ const ALIGNMENTS = [
   { value: "justify", label: "Justify", icon: AlignJustifyIcon },
 ];
 
+/** A part of the panel that folds. Its fields stay, so nothing typed is lost. */
 const Section = ({
+  id,
   title,
+  changed,
   children,
 }: {
+  id: SectionId;
   title: string;
+  /** It has unsaved changes, which is said while it is folded. */
+  changed: boolean;
   children: ReactNode;
-}) => (
-  <section aria-label={title} className="flex flex-col gap-1.5 px-1 py-3">
-    <h3 className="label-micro text-faint-foreground px-2">{title}</h3>
-    {children}
-  </section>
-);
+}) => {
+  const folded = usePanelStore((store) => store.folded.includes(id));
+  const setFolded = usePanelStore((store) => store.setFolded);
+  return (
+    <Collapsible
+      asChild
+      open={!folded}
+      onOpenChange={(open) => setFolded(id, !open)}
+    >
+      <section aria-label={title} className="px-1 py-1.5">
+        <h3>
+          <CollapsibleTrigger className="label-micro text-faint-foreground hover:text-foreground focus-visible:outline-ring flex h-7 w-full items-center gap-1 rounded-sm px-1 outline-none focus-visible:outline-2 pointer-coarse:h-10">
+            <ChevronRightIcon
+              aria-hidden
+              className={cn("size-3 shrink-0", !folded && "rotate-90")}
+            />
+            {title}
+            {folded && changed && (
+              <span className="text-muted-foreground ml-auto pr-1 font-sans text-[11px] tracking-normal normal-case">
+                Changed
+              </span>
+            )}
+          </CollapsibleTrigger>
+        </h3>
+        <CollapsibleContent
+          forceMount
+          className="flex flex-col gap-1.5 pt-0.5 pb-1.5 data-[state=closed]:hidden"
+        >
+          {children}
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
+  );
+};
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex items-center gap-2 px-2">
@@ -200,6 +241,10 @@ const Fields = ({
   const setOne = (property: StyleProperty, css: string) =>
     setStyles({ [property]: { css } }, property);
   const weight = valueOf("font-weight");
+  const changed = (...properties: string[]) =>
+    Object.keys(changes.styles).some((name) =>
+      properties.some((property) => name.startsWith(property)),
+    );
   const color = (property: StyleProperty, label: string) => (
     <ColorField
       label={label}
@@ -214,7 +259,7 @@ const Fields = ({
 
   return (
     <div className="divide-y">
-      <Section title="Text">
+      <Section id="text" title="Text" changed={changes.text !== undefined}>
         {text && "text" in text ? (
           <div className="px-2">
             <Textarea
@@ -242,7 +287,7 @@ const Fields = ({
           </p>
         )}
       </Section>
-      <Section title="Type">
+      <Section id="type" title="Type" changed={changed("font", "text-align")}>
         <Row label="Size">
           <LengthField
             label="Font size"
@@ -305,12 +350,20 @@ const Fields = ({
           </ToggleGroup>
         </Row>
       </Section>
-      <Section title="Colour">
+      <Section
+        id="colour"
+        title="Colour"
+        changed={changed("color", "background-color", "border-color")}
+      >
         {color("color", "Text")}
         {color("background-color", "Background")}
         {element.hasBorder && color("border-color", "Border")}
       </Section>
-      <Section title="Spacing">
+      <Section
+        id="spacing"
+        title="Spacing"
+        changed={changed("padding", "margin")}
+      >
         {(["padding", "margin"] as const).map((box) => (
           <BoxField
             key={box}
@@ -322,7 +375,7 @@ const Fields = ({
           />
         ))}
       </Section>
-      <Section title="Corners">
+      <Section id="corners" title="Corners" changed={changed("border-radius")}>
         <Row label="Radius">
           <LengthField
             label="Corner radius"
@@ -471,10 +524,16 @@ const Footer = ({
 export const VisualEditPanel = ({
   edit,
   below,
+  size,
+  handle,
 }: {
   edit: VisualEdit;
   /** Under the page, for a narrow pane. */
   below: boolean;
+  /** Its height below the page, or its width beside it, in pixels. */
+  size: number;
+  /** The edge that resizes it. */
+  handle?: ReactNode;
 }) => {
   const { state, session } = edit;
   const { element, target, blocked, locating, note } = state;
@@ -523,12 +582,14 @@ export const VisualEditPanel = ({
       data-own-save=""
       onKeyDown={onKeyDown}
       className={cn(
-        "bg-sidebar flex min-h-0 shrink-0 flex-col outline-none",
+        "bg-sidebar relative flex min-h-0 shrink-0 flex-col outline-none",
         below
-          ? "h-[55%] rounded-t-lg border-t pb-[env(safe-area-inset-bottom)]"
-          : "w-72 border-l",
+          ? "rounded-t-lg border-t pb-[env(safe-area-inset-bottom)]"
+          : "border-l",
       )}
+      style={below ? { height: size } : { width: size }}
     >
+      {handle}
       <Header edit={edit} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {!element ? (

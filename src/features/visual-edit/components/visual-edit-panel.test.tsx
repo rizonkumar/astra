@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { PreviewFrameState } from "@/features/preview/hooks/use-preview-frame";
@@ -8,6 +8,7 @@ import type { VisualEdit } from "../hooks/use-visual-edit";
 import type { Target } from "../lib/plan";
 import { EditSession, type EditState } from "../lib/session";
 import { pageElementAt } from "../lib/test-page";
+import { usePanelStore } from "../store/use-panel-store";
 import { VisualEditButton } from "./visual-edit-button";
 import { VisualEditPanel } from "./visual-edit-panel";
 
@@ -48,11 +49,31 @@ const editWith = (
 const render = (edit: VisualEdit) =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <VisualEditPanel edit={edit} below={false} />
+      <VisualEditPanel edit={edit} below={false} size={288} />
     </TooltipProvider>,
   );
 
+/** The server render reads a store's first state, so that is what is set. */
+const fold = (folded: "type"[]) => {
+  usePanelStore.getInitialState().folded = folded;
+};
+afterEach(() => fold([]));
+
 describe("the visual editing panel", () => {
+  it("keeps the fields of a folded section, and says it has changes", () => {
+    const edit = editWith({
+      element,
+      target,
+      changes: { styles: { "font-size": { css: "20px" } } },
+    });
+    expect(render(edit)).not.toContain("Changed");
+    fold(["type"]);
+    const html = render(edit);
+    expect(html).toContain("Changed");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('value="20"');
+  });
+
   it("says what to do, and that it is looking", () => {
     expect(render(editWith({}))).toContain("Select an element");
     expect(render(editWith({ element, locating: true }))).toContain("Finding");
