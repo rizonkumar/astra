@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,15 +54,32 @@ export const ChatWebhooksGroup = () => {
   const [adding, setAdding] = useState<ChatService | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  /** What takes the focus once a form is gone: a row, or an "add" button. */
+  const focusNext = useRef<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const takeFocus = (target: string) => {
+    const element = root.current?.querySelector<HTMLElement>(
+      `[data-webhook="${target}"]`,
+    );
+    element?.focus();
+    return Boolean(element);
+  };
+  // A new webhook's row can come a moment after its form closes.
+  useEffect(() => {
+    if (adding || editing || !focusNext.current) return;
+    if (takeFocus(focusNext.current)) focusNext.current = null;
+  }, [adding, editing, webhooks]);
   const full = (webhooks?.length ?? 0) >= MAX_CHAT_WEBHOOKS;
 
   const add = (service: ChatService, label: string) => (
     <Button
       variant="outline"
       size="sm"
+      data-webhook={service}
       disabled={!webhooks || full || info?.canStore === false}
       onClick={() => {
         setEditing(null);
+        focusNext.current = service;
         setAdding(service);
       }}
     >
@@ -72,70 +89,77 @@ export const ChatWebhooksGroup = () => {
   );
 
   return (
-    <SettingsGroup
-      title="Slack and Discord"
-      description="Get a message when a run of yours finishes, stops or needs you. It has the thread's title, the project, what happened and a link, never your code, prompts or replies."
-    >
-      {webhooks === undefined && (
-        <div
-          role="status"
-          aria-label="Loading webhooks"
-          className="flex min-h-14 items-center gap-3 px-4"
-        >
-          <Skeleton className="size-8 rounded-md" />
-          <Skeleton className="h-4 w-40" />
-        </div>
-      )}
-      {webhooks?.map((webhook) =>
-        editing === webhook._id ? (
+    <div ref={root}>
+      <SettingsGroup
+        title="Slack and Discord"
+        description="Get a message when a run of yours finishes, stops or needs you. It has the thread's title, the project, what happened and a link, never your code, prompts or replies."
+      >
+        {webhooks === undefined && (
+          <div
+            role="status"
+            aria-label="Loading webhooks"
+            className="flex min-h-14 items-center gap-3 px-4"
+          >
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+        )}
+        {webhooks?.map((webhook) =>
+          editing === webhook._id ? (
+            <ChatWebhookForm
+              key={webhook._id}
+              service={webhook.service}
+              webhook={webhook}
+              onDone={() => setEditing(null)}
+              onSaved={setOpen}
+            />
+          ) : (
+            <ChatWebhookRow
+              key={webhook._id}
+              webhook={webhook}
+              projects={projects}
+              open={open === webhook._id}
+              onOpenChange={(isOpen) => setOpen(isOpen ? webhook._id : null)}
+              onEdit={() => {
+                setAdding(null);
+                focusNext.current = webhook._id;
+                setEditing(webhook._id);
+              }}
+              onRemoved={() => takeFocus(webhook.service)}
+            />
+          ),
+        )}
+        {adding ? (
           <ChatWebhookForm
-            key={webhook._id}
-            service={webhook.service}
-            webhook={webhook}
-            onDone={() => setEditing(null)}
-            onSaved={setOpen}
-          />
-        ) : (
-          <ChatWebhookRow
-            key={webhook._id}
-            webhook={webhook}
-            projects={projects}
-            open={open === webhook._id}
-            onOpenChange={(isOpen) => setOpen(isOpen ? webhook._id : null)}
-            onEdit={() => {
-              setAdding(null);
-              setEditing(webhook._id);
+            key={adding}
+            service={adding}
+            onDone={() => setAdding(null)}
+            onSaved={(id) => {
+              focusNext.current = id;
+              setOpen(id);
             }}
           />
-        ),
-      )}
-      {adding ? (
-        <ChatWebhookForm
-          key={adding}
-          service={adding}
-          onDone={() => setAdding(null)}
-          onSaved={setOpen}
-        />
-      ) : (
-        <SettingsRow
-          label="Add a webhook"
-          description={describeAdding(info, full)}
-          keywords="slack discord webhook message notify notifications chat channel scheduled"
-        >
-          {add("slack", "Slack")}
-          {add("discord", "Discord")}
-        </SettingsRow>
-      )}
-      {info && !info.hasLinks && (webhooks?.length ?? 0) > 0 && (
-        <p className="text-muted-foreground px-4 py-3 text-xs leading-relaxed">
-          Messages have no link to the thread, because this server&apos;s public
-          address isn&apos;t set. Whoever runs it can set{" "}
-          <code className="font-mono text-[11px] break-all">
-            NEXT_PUBLIC_APP_URL
-          </code>
-          .
-        </p>
-      )}
-    </SettingsGroup>
+        ) : (
+          <SettingsRow
+            label="Add a webhook"
+            description={describeAdding(info, full)}
+            keywords="slack discord webhook message notify notifications chat channel scheduled"
+          >
+            {add("slack", "Slack")}
+            {add("discord", "Discord")}
+          </SettingsRow>
+        )}
+        {info && !info.hasLinks && (webhooks?.length ?? 0) > 0 && (
+          <p className="text-muted-foreground px-4 py-3 text-xs leading-relaxed">
+            Messages have no link to the thread, because this server&apos;s
+            public address isn&apos;t set. Whoever runs it can set{" "}
+            <code className="font-mono text-[11px] break-words">
+              NEXT_PUBLIC_APP_URL
+            </code>
+            .
+          </p>
+        )}
+      </SettingsGroup>
+    </div>
   );
 };

@@ -10,7 +10,7 @@ import {
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { FaDiscord, FaSlack } from "react-icons/fa6";
 import { toast } from "sonner";
 
@@ -110,12 +110,14 @@ export const ChatWebhookRow = ({
   open,
   onOpenChange,
   onEdit,
+  onRemoved,
 }: {
   webhook: PublicChatWebhook;
   projects: Doc<"projects">[] | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onEdit: () => void;
+  onRemoved: () => void;
 }) => {
   const id = useId();
   const update = useMutation(api.chatWebhooks.update);
@@ -124,6 +126,7 @@ export const ChatWebhookRow = ({
   const [tested, setTested] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   /** The choices as ticked here, ahead of what is saved. */
   const [draft, setDraft] = useState<Partial<
     Pick<PublicChatWebhook, "events" | "scope" | "projectIds">
@@ -158,6 +161,7 @@ export const ChatWebhookRow = ({
   };
 
   const test = async () => {
+    if (testing) return;
     setTesting(true);
     setTested(false);
     setTestError(null);
@@ -172,6 +176,7 @@ export const ChatWebhookRow = ({
       <div className="flex min-h-14 min-w-0 items-center gap-2 py-2 pr-3 pl-2 sm:gap-3">
         <button
           type="button"
+          data-webhook={webhook._id}
           aria-expanded={open}
           aria-controls={`${id}-body`}
           onClick={() => onOpenChange(!open)}
@@ -188,16 +193,18 @@ export const ChatWebhookRow = ({
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="truncate text-[13px] font-medium" title={title}>
               {title}
-              <span className="sr-only">, {service}</span>
+              {webhook.name && <span className="sr-only">, {service}</span>}
             </span>
-            <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
+            <span className="text-muted-foreground flex min-w-0 items-start gap-1 text-xs">
               {hasProblem && (
                 <CircleAlertIcon
                   aria-hidden
-                  className="text-warning size-3 shrink-0"
+                  className="text-warning mt-0.5 size-3 shrink-0"
                 />
               )}
-              <span className="truncate">{describeState(webhook)}</span>
+              <span className="min-w-0 sm:truncate">
+                {describeState(webhook)}
+              </span>
             </span>
           </span>
           <ChevronRightIcon
@@ -219,6 +226,7 @@ export const ChatWebhookRow = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={menuButton}
               variant="ghost"
               size="icon-sm"
               aria-label={`More for ${title}`}
@@ -255,7 +263,9 @@ export const ChatWebhookRow = ({
             <Button
               variant="outline"
               size="sm"
-              disabled={testing}
+              // Not `disabled`: that would drop the keyboard focus.
+              aria-disabled={testing}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
               onClick={() => void test()}
             >
               {testing && <Spinner className="size-3.5" />}
@@ -282,7 +292,7 @@ export const ChatWebhookRow = ({
                 <span className="min-w-0 break-words">
                   {error}
                   {!testError && webhook.lastErrorAt !== null && (
-                    <span className="text-muted-foreground">
+                    <span className="text-muted-foreground whitespace-nowrap">
                       {" "}
                       {ago(webhook.lastErrorAt)}
                     </span>
@@ -361,7 +371,12 @@ export const ChatWebhookRow = ({
       )}
 
       <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            menuButton.current?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">
               Remove {title}?
@@ -377,7 +392,10 @@ export const ChatWebhookRow = ({
               variant="destructive"
               onClick={() =>
                 remove({ id: webhook._id })
-                  .then(() => toast.success(`${title} removed`))
+                  .then(() => {
+                    toast.success(`${title} removed`);
+                    onRemoved();
+                  })
                   .catch(failed)
               }
             >

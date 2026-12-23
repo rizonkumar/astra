@@ -133,11 +133,21 @@ export const ChatWebhookForm = ({
           aria-describedby={error ? `${id}-error` : `${id}-hint`}
           className="font-mono"
         />
-        <p id={`${id}-hint`} className="text-faint-foreground text-xs">
-          {webhook
-            ? "Leave it empty to keep the saved address."
-            : "Anyone with this address can post to the channel, so Flint stores it encrypted."}
-        </p>
+        {error ? (
+          <p
+            id={`${id}-error`}
+            role="alert"
+            className="text-destructive text-xs break-words"
+          >
+            {error}
+          </p>
+        ) : (
+          <p id={`${id}-hint`} className="text-faint-foreground text-xs">
+            {webhook
+              ? "Leave it empty to keep the saved address."
+              : "Anyone with this address can post to the channel, so Flint stores it encrypted."}
+          </p>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-name`} className="text-[13px]">
@@ -152,15 +162,6 @@ export const ChatWebhookForm = ({
           onChange={(event) => setName(event.target.value)}
         />
       </div>
-      {error && (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="text-destructive text-xs leading-relaxed break-words"
-        >
-          {error}
-        </p>
-      )}
       <div className="flex items-center justify-end gap-1.5">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel
