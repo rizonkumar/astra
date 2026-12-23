@@ -52,7 +52,13 @@ import {
   updateIndex,
   type IndexEstimate,
 } from "../lib/client";
-import { count, isWorking, progressOf, type IndexStatus } from "../lib/status";
+import {
+  count,
+  isWorking,
+  placeToFix,
+  progressOf,
+  type IndexStatus,
+} from "../lib/status";
 
 const linkClass =
   "text-foreground focus-visible:outline-ring rounded-sm underline underline-offset-2 focus-visible:outline-2 pointer-coarse:py-2";
@@ -71,6 +77,13 @@ const MISSING: Record<
     action: "Local models",
     section: "local",
   },
+};
+
+/** "About $0.02", "Less than $0.001". */
+const costText = (usd: number) => {
+  const cost = formatCost(usd);
+  if (cost.startsWith("<")) return `Less than ${cost.slice(1)}`;
+  return usd === 0 ? cost : `About ${cost}`;
 };
 
 /** What happens to the code, in the words of the chosen model. */
@@ -122,7 +135,7 @@ const ModelRow = ({
         <label
           htmlFor={id}
           className={cn(
-            "flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] leading-5 font-medium",
+            "flex items-baseline justify-between gap-x-3 text-[13px] leading-5 font-medium",
             missing ? "text-muted-foreground" : "cursor-pointer",
           )}
         >
@@ -133,10 +146,10 @@ const ModelRow = ({
               · {PROVIDER_CATALOG[info.provider].label}
             </span>
           </span>
-          <span className="text-muted-foreground font-normal tabular-nums">
+          <span className="text-muted-foreground shrink-0 font-normal tabular-nums">
             {info.price === 0
               ? "Free"
-              : `About ${formatCost(estimateIndexing(model.ref, size).costUsd)}`}
+              : costText(estimateIndexing(model.ref, size).costUsd)}
           </span>
         </label>
         <p
@@ -266,20 +279,22 @@ const SetupForm = ({
         disabled={starting}
         className="-mx-3 max-h-[min(20rem,45dvh)] gap-0.5 overflow-y-auto px-px py-px"
       >
-        {models.map((entry) => (
-          <ModelRow
-            key={entry.ref}
-            model={entry}
-            size={size}
-            selected={entry.ref === model}
-            onLeave={onLeave}
-          />
-        ))}
+        {[...usable, ...models.filter(({ missing }) => missing)].map(
+          (entry) => (
+            <ModelRow
+              key={entry.ref}
+              model={entry}
+              size={size}
+              selected={entry.ref === model}
+              onLeave={onLeave}
+            />
+          ),
+        )}
       </RadioGroup>
       <p className="text-muted-foreground text-xs leading-5">
         {model
           ? `${privacyNote(model)} Costs count in your usage and monthly budget. The index doesn't use up your storage.`
-          : "Add a key for one of these, or start Ollama, to go on."}
+          : "Add a key for one of these, or set one up in Ollama, to go on."}
         {current &&
           " The current index is replaced, and search by meaning is off until the new one is ready."}
       </p>
@@ -323,11 +338,13 @@ const Overview = ({
   projectId,
   status,
   onRebuild,
+  onLeave,
   onClose,
 }: {
   projectId: Id<"projects">;
   status: IndexStatus;
   onRebuild: () => void;
+  onLeave: (section: SettingsSection) => void;
   onClose: () => void;
 }) => {
   const now = useNow(15_000);
@@ -336,6 +353,7 @@ const Overview = ({
   const [busy, setBusy] = useState<"off" | "update" | null>(null);
   const working = isWorking(status);
   const percent = progressOf(status);
+  const place = status.error && placeToFix(status.error);
   const age = status.indexedAt && shortRelativeTime(status.indexedAt, now);
 
   const update = async () => {
@@ -387,6 +405,20 @@ const Overview = ({
       {status.error && (
         <p role="alert" className="text-destructive text-[13px] leading-5">
           {status.error}
+          {place && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className={linkClass}
+                onClick={() =>
+                  place === "index" ? onRebuild() : onLeave(place)
+                }
+              >
+                {place === "index" ? "Pick another model" : "Open Settings"}
+              </button>
+            </>
+          )}
         </p>
       )}
       <dl className="divide-border/70 divide-y text-[13px]">
@@ -453,7 +485,7 @@ const Overview = ({
             <AlertDialogTitle>Turn off search by meaning?</AlertDialogTitle>
             <AlertDialogDescription>
               The index is deleted for everyone in the project. Your files stay
-              as they are. Turning it on again means paying for a new index.
+              as they are. Turning it on again builds a new one.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -487,6 +519,10 @@ const DialogBody = ({
   const status = useQuery(api.codeIndex.status, { projectId });
   const [rebuilding, setRebuilding] = useState(false);
   const setup = status === null || rebuilding;
+  const leave = (section: SettingsSection) => {
+    onClose();
+    openSettings(section);
+  };
   return (
     <>
       <DialogHeader>
@@ -506,10 +542,7 @@ const DialogBody = ({
           projectId={projectId}
           current={status}
           onCancel={() => (rebuilding ? setRebuilding(false) : onClose())}
-          onLeave={(section) => {
-            onClose();
-            openSettings(section);
-          }}
+          onLeave={leave}
           onStarted={() => setRebuilding(false)}
         />
       ) : (
@@ -517,6 +550,7 @@ const DialogBody = ({
           projectId={projectId}
           status={status}
           onRebuild={() => setRebuilding(true)}
+          onLeave={leave}
           onClose={onClose}
         />
       )}

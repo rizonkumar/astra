@@ -26,3 +26,17 @@ export const progressOf = ({
 /** "1 file", "1,240 files". */
 export const count = (number: number, noun: string) =>
   `${number.toLocaleString("en")} ${noun}${number === 1 ? "" : "s"}`;
+
+/** Where the owner picks another model, as error messages call it. */
+export const INDEX_SETTINGS = "the index's settings";
+
+/** Where an error's message sends its reader; null when it only needs time. */
+export const placeToFix = (
+  error: string,
+): "providers" | "local" | "index" | null => {
+  if (error.includes("Settings → Providers")) return "providers";
+  if (error.includes("Settings → Local models")) return "local";
+  return error.includes(INDEX_SETTINGS) || error.includes("another model")
+    ? "index"
+    : null;
+};

@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { combineMatches } from "@/features/code-search/lib/combine";
-import { progressOf } from "@/features/code-search/lib/status";
+import {
+  INDEX_SETTINGS,
+  placeToFix,
+  progressOf,
+} from "@/features/code-search/lib/status";
 import {
   EMBEDDING_MODELS,
   estimateIndexing,
   findEmbeddingModel,
 } from "@/lib/code-index/models";
+import { describeAiError } from "@/lib/ai/errors";
 import { MODEL_PRICES } from "@/lib/ai/providers";
 
 import type { Id } from "../../convex/_generated/dataModel";
@@ -243,4 +248,31 @@ it("shows progress of the first build only, and never 100 early", () => {
   expect(progressOf({ ...status, files: 12 })).toBe(99);
   expect(progressOf({ ...status, total: null })).toBeNull();
   expect(progressOf({ ...status, searchable: true })).toBeNull();
+});
+
+describe("what an error asks for", () => {
+  it("a key, Ollama's settings, another model, or only time", () => {
+    expect(placeToFix("Add a Gemini key in Settings → Providers.")).toBe(
+      "providers",
+    );
+    expect(placeToFix("Use a public URL in Settings → Local models.")).toBe(
+      "local",
+    );
+    expect(placeToFix("Ollama is having trouble right now.")).toBeNull();
+    expect(placeToFix("It has a size we can't use. Pick another model.")).toBe(
+      "index",
+    );
+  });
+
+  it("another model for the index, not for the chat", () => {
+    const missing = { statusCode: 404, message: "not found" };
+    const message = describeAiError(missing, "ollama", INDEX_SETTINGS)?.message;
+    expect(message).toBe(
+      "Ollama doesn't recognize this model. Pick another one in the index's settings.",
+    );
+    expect(placeToFix(message ?? "")).toBe("index");
+    expect(describeAiError(missing, "ollama")?.message).toContain(
+      "Settings → Models",
+    );
+  });
 });

@@ -33,6 +33,7 @@ import type * as lib_blame from "../lib/blame.js";
 import type * as lib_branches from "../lib/branches.js";
 import type * as lib_chatWebhooks from "../lib/chatWebhooks.js";
 import type * as lib_checkpoints from "../lib/checkpoints.js";
+import type * as lib_codeIndex from "../lib/codeIndex.js";
 import type * as lib_commands from "../lib/commands.js";
 import type * as lib_feedbackLimits from "../lib/feedbackLimits.js";
 import type * as lib_fileTrash from "../lib/fileTrash.js";
@@ -127,6 +128,7 @@ declare const fullApi: ApiFromModules<{
   "lib/branches": typeof lib_branches;
   "lib/chatWebhooks": typeof lib_chatWebhooks;
   "lib/checkpoints": typeof lib_checkpoints;
+  "lib/codeIndex": typeof lib_codeIndex;
   "lib/commands": typeof lib_commands;
   "lib/feedbackLimits": typeof lib_feedbackLimits;
   "lib/fileTrash": typeof lib_fileTrash;

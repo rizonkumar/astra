@@ -392,8 +392,11 @@ export const SearchPanel = ({
     revealInEditor(branchFileKey(searchBranch, file.path), target);
   };
 
-  const openMeaning = ({ fileId, startLine }: MeaningResult) =>
-    openFileAt(projectId, fileId, { isDesktop, target: { line: startLine } });
+  const openMeaning = ({ fileId, startLine, lines }: MeaningResult) =>
+    openFileAt(projectId, fileId, {
+      isDesktop,
+      target: { line: startLine, lines },
+    });
 
   const ask = () => {
     const text = query.trim();
