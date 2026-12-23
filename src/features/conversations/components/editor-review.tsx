@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
+import { keepEscapeForComment } from "@/features/agent/lib/review-comments";
 import { gotoHunk } from "@/features/editor/extensions/review";
 import { markRevealFirstChange } from "@/features/editor/hooks/use-file-review";
 import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
@@ -25,6 +26,7 @@ import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { reviewTarget } from "../lib/review-target";
 
 const Loading = () => (
   <div className="flex flex-col gap-2 p-3" aria-hidden>
@@ -91,19 +93,13 @@ export const useEditorReview = (
       convex.query(api.checkpoints.listByMessage, { messageId }),
       convex.query(api.checkpoints.pendingFiles, { projectId }),
     ]);
-    const entry = (file: (typeof files)[number]) =>
-      file.status === "pending"
-        ? waiting.find((item) => item.path === file.path)
-        : undefined;
-    const target = fileId
-      ? files.find((file) => file._id === fileId)
-      : files.find((file) => entry(file));
-    const found = target && entry(target);
-    if (!target || !found) return false;
+    const found = reviewTarget(files, waiting, fileId);
+    if (!found) return false;
+    const { file: target, entry } = found;
     const showing =
       getTabState(useEditorStore.getState().tabs, projectId).activeTabId ===
-      found.fileId;
-    if (!showing) markRevealFirstChange(found.fileId);
+      entry.fileId;
+    if (!showing) markRevealFirstChange(entry.fileId);
     await openInEditor(projectId, target.path, threadId);
     // Already on screen: nothing loads again, so jump now.
     const view = showing ? getActiveEditorView() : null;
@@ -122,7 +118,11 @@ export const useEditorReview = (
 
   const sheet = (
     <Sheet open={open !== null} onOpenChange={(next) => !next && close()}>
-      <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-2xl">
+      <SheetContent
+        side="right"
+        className="w-full gap-0 p-0 sm:max-w-2xl"
+        onEscapeKeyDown={keepEscapeForComment}
+      >
         <div className="flex h-12 shrink-0 items-center border-b pr-12 pl-3">
           <SheetTitle className="truncate text-[14px]">
             Review changes

@@ -1,4 +1,6 @@
 /** How files staged in part sit among the changes. */
+import { isSecretFile } from "@/lib/secret-paths";
+
 import type { GitChange } from "./types";
 
 export interface StagedPart {
@@ -32,6 +34,38 @@ export interface StagedState {
   hasStaged: boolean;
   hasUnstaged: boolean;
 }
+
+/**
+ * Whether a file with nothing staged in part goes into the next commit whole.
+ * Every change does at first, except one the user left out (`held`) and a file
+ * that can hold secrets, which only goes once the user stages it (`chosen`).
+ */
+export const isStagedWhole = (
+  path: string,
+  held: ReadonlySet<string>,
+  chosen: ReadonlySet<string>,
+) => !held.has(path) && (chosen.has(path) || !isSecretFile(path));
+
+/**
+ * The text a commit would push for a file, as the diff shows it. A staged part
+ * made from another synced version no longer counts: nothing is staged then.
+ */
+export const stagedText = ({
+  part,
+  stagedWhole,
+  working,
+  base,
+}: {
+  part: { content: string; stale: boolean } | null;
+  stagedWhole: boolean;
+  /** The file now; null when it is gone. */
+  working: string | null;
+  /** The synced text; null while it loads. */
+  base: string | null;
+}) => {
+  if (part) return part.stale ? base : part.content;
+  return stagedWhole && working !== null ? working : base;
+};
 
 /**
  * The "Staged changes" and "Changes" lists. A file staged in part can be in

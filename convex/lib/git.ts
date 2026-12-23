@@ -180,6 +180,16 @@ export const deleteStagedRow = async (
   if (row) await ctx.db.delete(row._id);
 };
 
+export const heldRows = (ctx: Ctx, projectId: Id<"projects">) =>
+  ctx.db
+    .query("gitHeld")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .collect();
+
+/** The held rows by path. */
+export const heldByPath = async (ctx: Ctx, projectId: Id<"projects">) =>
+  new Map((await heldRows(ctx, projectId)).map((row) => [row.path, row]));
+
 /** Whether what was staged was staged on another synced version of the file. */
 export const isStagedStale = (
   row: Doc<"gitStaged">,
@@ -198,6 +208,9 @@ export const deleteBaselineBatch = async (
   projectId: Id<"projects">,
 ) => {
   for (const row of await stagedRows(ctx, projectId)) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of await heldRows(ctx, projectId)) {
     await ctx.db.delete(row._id);
   }
   const rows = await ctx.db

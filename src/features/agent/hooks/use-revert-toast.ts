@@ -14,12 +14,14 @@ interface Reverted {
   message?: string | null;
   /** Takes the revert back; null when it changed nothing. */
   undoId: Id<"reverts"> | null;
+  /** The revert was too large to keep a way back. */
+  tooLarge?: boolean;
 }
 
 /** Says what a revert did, with an Undo that puts it all back. */
 export const useRevertToast = () => {
   const undoRevert = useMutation(api.checkpoints.undoRevert);
-  return ({ message, undoId }: Reverted, done: string) => {
+  return ({ message, undoId, tooLarge }: Reverted, done: string) => {
     const options = undoId
       ? {
           duration: UNDO_MS,
@@ -32,7 +34,11 @@ export const useRevertToast = () => {
           },
         }
       : undefined;
-    if (message) toast.info(message, options);
+    const description = tooLarge
+      ? "This revert was too large to undo."
+      : undefined;
+    if (message) toast.info(message, { ...options, description });
     else if (undoId) toast(done, options);
+    else if (tooLarge) toast(done, { description, duration: UNDO_MS });
   };
 };

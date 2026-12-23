@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
   type SetStateAction,
 } from "react";
+import { toast } from "sonner";
 
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -37,7 +38,7 @@ import {
   MAX_CONTEXT_SNIPPETS,
   MAX_SNIPPET_CHARS,
 } from "../constants";
-import { useAttachments } from "../hooks/use-attachments";
+import { moveUploads, useAttachments } from "../hooks/use-attachments";
 import { baseName, clashDirs } from "../lib/context-files";
 import {
   expandSkill,
@@ -283,7 +284,10 @@ export const Composer = ({
     if (previous === key) return;
     recalled.current = null;
     cancelVoice();
-    if (previous.startsWith("pending:")) moveDraft(previous, key);
+    if (previous.startsWith("pending:")) {
+      moveDraft(previous, key);
+      moveUploads(previous, key);
+    }
     const carry = takeCarried();
     if (!carry || carry.from === key) return;
     updateDraft(carry.from, (current) =>
@@ -698,6 +702,11 @@ export const Composer = ({
       let accepted: boolean;
       if (queues) {
         accepted = await enqueue(submission, () => ensureModel(modelRef));
+        if (accepted && queue.some((item) => item.failed)) {
+          toast("Queued behind a message that couldn't send", {
+            description: "Retry or remove it to send this one.",
+          });
+        }
       } else {
         accepted = await onSubmit(submission);
       }
@@ -881,6 +890,9 @@ export const Composer = ({
         onHold={holdQueued}
         onRemove={removeQueued}
         onRetry={retryQueued}
+        onRescue={(text) =>
+          setValue((current) => [current, text].filter(Boolean).join("\n\n"))
+        }
       />
       <form
         className={cn(

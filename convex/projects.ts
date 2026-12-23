@@ -326,6 +326,12 @@ export const removeContents = internalMutation({
       () =>
         deleteAll(
           ctx.db
+            .query("gitHeld")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
             .query("gitBaseline")
             .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),

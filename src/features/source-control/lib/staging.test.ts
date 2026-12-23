@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { splitChanges, withStagedParts, type StagedState } from "./staging";
+import {
+  isStagedWhole,
+  splitChanges,
+  stagedText,
+  withStagedParts,
+  type StagedState,
+} from "./staging";
 import type { GitChange } from "./types";
 
 const change = (path: string, kind: GitChange["kind"] = "modified") => ({
@@ -55,5 +61,38 @@ describe("the change lists", () => {
       [{ path: "a", baseSha: "sha" }],
     );
     expect(result.kind).toBe("modified");
+  });
+});
+
+describe("what is staged by default", () => {
+  const none = new Set<string>();
+
+  it("never takes a file that can hold secrets until it is chosen", () => {
+    expect(isStagedWhole(".env", none, none)).toBe(false);
+    expect(isStagedWhole("app.ts", none, none)).toBe(true);
+    expect(isStagedWhole(".env", none, new Set([".env"]))).toBe(true);
+  });
+
+  it("never takes a file the user left out", () => {
+    const held = new Set(["app.ts"]);
+    expect(isStagedWhole("app.ts", held, new Set(["app.ts"]))).toBe(false);
+  });
+});
+
+describe("the staged side of a diff", () => {
+  const sides = { stagedWhole: true, working: "now", base: "synced" };
+
+  it("shows nothing staged when the staged part is out of date", () => {
+    const part = { content: "old part", stale: true };
+    expect(stagedText({ ...sides, part })).toBe("synced");
+  });
+
+  it("is the staged part, else the whole file or nothing", () => {
+    const part = { content: "part", stale: false };
+    expect(stagedText({ ...sides, part })).toBe("part");
+    expect(stagedText({ ...sides, part: null })).toBe("now");
+    expect(stagedText({ ...sides, part: null, stagedWhole: false })).toBe(
+      "synced",
+    );
   });
 });

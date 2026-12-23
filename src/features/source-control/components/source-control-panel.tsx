@@ -44,7 +44,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { isSecretFile } from "@/lib/secret-paths";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 
 import { api } from "../../../../convex/_generated/api";
@@ -52,7 +51,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { useGitRequest } from "../hooks/use-git-request";
 import { useGitStatus, type ConnectedGitStatus } from "../hooks/use-git-status";
 import { errorMessage, postGit } from "../lib/client";
-import { splitChanges, type StagedState } from "../lib/staging";
+import { isStagedWhole, splitChanges, type StagedState } from "../lib/staging";
 import type { CommitSummary, GitChange } from "../lib/types";
 import { BranchPicker } from "./branch-picker";
 import { ChangeDiffDialog, type MergedChange } from "./change-diff-dialog";
@@ -220,6 +219,7 @@ const PullNote = ({
 };
 
 const NO_PARTS: StagedState[] = [];
+const NO_PATHS: string[] = [];
 
 /** Files whose staged part no longer fits, since GitHub has another version. */
 const OutdatedNote = ({
@@ -257,10 +257,6 @@ const OutdatedNote = ({
   </div>
 );
 
-/** Every change is staged at first, but a new file that can hold secrets. */
-const isStagedAtFirst = ({ kind, path }: GitChange) =>
-  kind !== "added" || !isSecretFile(path);
-
 const ConnectedPanel = ({
   projectId,
   status,
@@ -269,11 +265,15 @@ const ConnectedPanel = ({
   status: ConnectedGitStatus;
 }) => {
   const { owner, repo, branch, headSha, changes, sync, note } = status;
+  const { lastSyncedAt } = status;
   const repoUrl = `https://github.com/${owner}/${repo}`;
   const busy = sync?.state === "running";
 
-  /** Paths the user staged (true) or unstaged (false) themselves. */
-  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  /**
+   * Paths the user staged here since the last sync. Only files that can hold
+   * secrets need it; what was unstaged is kept with the project (`held`).
+   */
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState("");
   /** The message of the push under way, to give back if it fails. */
   const [sentMessage, setSentMessage] = useState<string | null>(null);
@@ -296,6 +296,32 @@ const ConnectedPanel = ({
   const discardUnstaged = useMutation(api.git.discardUnstaged);
   const loadedParts = useQuery(api.git.staged, { projectId });
   const parts = loadedParts ?? NO_PARTS;
+  const loadedHeld = useQuery(api.git.held, { projectId });
+  const held = useMemo(() => new Set(loadedHeld ?? NO_PATHS), [loadedHeld]);
+  /** Until both are known, a file left out could show as staged. */
+  const loaded = loadedParts !== undefined && loadedHeld !== undefined;
+  const setStaged = useMutation(api.git.setStaged).withOptimisticUpdate(
+    (store, args) => {
+      const paths = new Set(args.paths);
+      const current = store.getQuery(api.git.held, { projectId });
+      if (current) {
+        const others = current.filter((path) => !paths.has(path));
+        store.setQuery(
+          api.git.held,
+          { projectId },
+          args.staged ? others : [...others, ...paths],
+        );
+      }
+      const staged = store.getQuery(api.git.staged, { projectId });
+      if (staged) {
+        store.setQuery(
+          api.git.staged,
+          { projectId },
+          staged.filter((part) => !paths.has(part.path)),
+        );
+      }
+    },
+  );
 
   const history = useGitRequest<{
     commits: CommitSummary[];
@@ -317,17 +343,24 @@ const ConnectedPanel = ({
   if (seenChanges !== changes) {
     setSeenChanges(changes);
     const live = new Set(changes.map((change) => change.path));
-    const kept = [...picked].filter(([path]) => live.has(path));
-    if (kept.length !== picked.size) setPicked(new Map(kept));
+    const kept = [...chosen].filter((path) => live.has(path));
+    if (kept.length !== chosen.size) setChosen(new Set(kept));
   }
 
-  const isStagedWhole = useCallback(
-    (change: GitChange) => picked.get(change.path) ?? isStagedAtFirst(change),
-    [picked],
+  // A file that can hold secrets is asked about again after every sync.
+  const [seenSyncedAt, setSeenSyncedAt] = useState(lastSyncedAt);
+  if (seenSyncedAt !== lastSyncedAt) {
+    setSeenSyncedAt(lastSyncedAt);
+    setChosen(new Set());
+  }
+
+  const stagedWhole = useCallback(
+    (change: GitChange) => isStagedWhole(change.path, held, chosen),
+    [held, chosen],
   );
   const { staged, pending, partial } = useMemo(
-    () => splitChanges(changes, parts, isStagedWhole),
-    [changes, parts, isStagedWhole],
+    () => splitChanges(changes, parts, stagedWhole),
+    [changes, parts, stagedWhole],
   );
   const viewed =
     staged.find((change) => change.path === viewing) ??
@@ -339,6 +372,7 @@ const ConnectedPanel = ({
   const outdated = parts.filter((part) => part.stale).map((part) => part.path);
   const behind = history.data?.behind;
 
+  /** Drops what was staged in part of files that were discarded. */
   const forgetParts = (paths: string[]) => {
     const inParts = new Set(parts.map((part) => part.path));
     const found = paths.filter((path) => inParts.has(path));
@@ -350,11 +384,18 @@ const ConnectedPanel = ({
 
   /** Stages or unstages whole files, dropping what was staged in part. */
   const toggleStaged = (paths: string[], stage: boolean) => {
-    setPicked(
-      (current) =>
-        new Map([...current, ...paths.map((path) => [path, stage] as const)]),
+    setChosen((current) => {
+      const next = new Set(current);
+      for (const path of paths) {
+        if (stage) next.add(path);
+        else next.delete(path);
+      }
+      return next;
+    });
+    void setStaged({ projectId, paths, staged: stage }).catch(
+      (error: unknown) =>
+        toast.error(getMutationErrorMessage(error, "Couldn't update staging.")),
     );
-    forgetParts(paths);
   };
 
   const generate = async () => {
@@ -571,7 +612,7 @@ const ConnectedPanel = ({
           setAiWritten(false);
         }}
         branch={branch}
-        stagedCount={loadedParts ? staged.length : 0}
+        stagedCount={loaded ? staged.length : 0}
         generating={generating}
         committing={committing}
         busy={busy}
@@ -580,7 +621,9 @@ const ConnectedPanel = ({
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {changedCount === 0 ? (
+        {!loaded ? (
+          <ListSkeleton />
+        ) : changedCount === 0 ? (
           <EmptyState icon={CheckIcon} size="inline" className="px-3 py-3">
             No changes since the last sync.
           </EmptyState>
@@ -620,7 +663,7 @@ const ConnectedPanel = ({
       <ChangeDiffDialog
         projectId={projectId}
         change={viewed}
-        stagedWhole={viewed ? isStagedWhole(viewed) : false}
+        stagedWhole={viewed ? stagedWhole(viewed) : false}
         busy={busy}
         onOpenChange={(open) => !open && setViewing(null)}
         onDiscard={(change) =>

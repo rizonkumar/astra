@@ -115,7 +115,8 @@ const applyStep = async (
       return;
     }
     case "restored": {
-      await trashTree(ctx, await fileAsLeft(ctx, step.fileId, step.left));
+      const file = await fileAsLeft(ctx, step.fileId, step.left);
+      await trashTree(ctx, file, undefined, step.messageId);
       return;
     }
     case "folderAdded": {

@@ -22,6 +22,7 @@ import {
   unstageHunk,
   type FileHunk,
 } from "../lib/hunks";
+import { stagedText } from "../lib/staging";
 import type { GitChange } from "../lib/types";
 
 type BaseBlob = { binary: true } | { binary: false; content: string };
@@ -210,8 +211,12 @@ export const StagingDiff = ({
       : null
     : "";
   const working = local?.current ?? null;
-  const index =
-    part ?? (stagedWhole && working !== null ? working : base) ?? null;
+  const index = stagedText({
+    part: local?.staged ?? null,
+    stagedWhole,
+    working,
+    base,
+  });
 
   const sides = useMemo(() => {
     if (base === null || index === null) return null;
@@ -270,7 +275,7 @@ export const StagingDiff = ({
       <p aria-live="polite" className="sr-only">
         {announced}
       </p>
-      {!baseSha && isSecretFile(change.path) && (
+      {sides.staged.length === 0 && isSecretFile(change.path) && (
         <p className="text-warning border-b px-3 py-2 text-xs">
           This file can hold secrets. It stays out of commits until you stage
           it.

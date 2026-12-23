@@ -235,6 +235,7 @@ const restoreFolder = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
   path: string | null,
+  messageId: Id<"messages">,
   log: RevertStep[],
 ) => {
   const made: string[] = [];
@@ -242,7 +243,7 @@ const restoreFolder = async (
     made.push(folder);
   });
   for (const folder of made) {
-    await takeFromTrash(ctx, projectId, folder, "folder", undefined);
+    await takeFromTrash(ctx, projectId, folder, "folder", undefined, messageId);
     const node = await resolvePath(ctx, projectId, folder);
     if (node) log.push({ kind: "folderAdded", fileId: node._id });
   }
@@ -255,9 +256,9 @@ const restoreExisting = async (
   checkpoint: Doc<"checkpoints">,
   log: RevertStep[],
 ) => {
-  const { projectId, path } = checkpoint;
+  const { projectId, path, messageId } = checkpoint;
   if (checkpoint.isFolder) {
-    await restoreFolder(ctx, projectId, path, log);
+    await restoreFolder(ctx, projectId, path, messageId, log);
     return;
   }
 
@@ -280,10 +281,25 @@ const restoreExisting = async (
   }
 
   const { parentPath, name } = splitPath(path);
-  const parentId = await restoreFolder(ctx, projectId, parentPath, log);
+  const parentId = await restoreFolder(
+    ctx,
+    projectId,
+    parentPath,
+    messageId,
+    log,
+  );
   // A file the run deleted comes back with its history.
+  const taken = await takeFromTrash(
+    ctx,
+    projectId,
+    path,
+    "file",
+    parentId,
+    messageId,
+    content,
+  );
   const fileId =
-    (await takeFromTrash(ctx, projectId, path, "file", parentId, content)) ??
+    taken ??
     (await ctx.db.insert("files", {
       projectId,
       parentId,
@@ -292,7 +308,12 @@ const restoreExisting = async (
       content,
       updatedAt: Date.now(),
     }));
-  log.push({ kind: "restored", fileId, left: await fingerprint(content) });
+  log.push({
+    kind: "restored",
+    fileId,
+    left: await fingerprint(content),
+    ...(taken && { messageId }),
+  });
 };
 
 /**

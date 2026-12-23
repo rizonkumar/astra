@@ -68,3 +68,20 @@ export const fittingComments = (comments: ReviewComment[]) => {
   }
   return comments.slice(0, count);
 };
+
+/** Marks the box a comment is written in. */
+export const COMMENT_EDITOR_ATTRIBUTE = "data-comment-editor";
+
+/**
+ * For a dialog or drawer's `onEscapeKeyDown`. Radix hears Escape before the
+ * comment box does, so without this it closes everything around the box
+ * instead of only cancelling the comment.
+ */
+export const keepEscapeForComment = (event: {
+  target: EventTarget | null;
+  preventDefault: () => void;
+}) => {
+  const target = event.target as Partial<Element> | null;
+  if (target?.closest?.(`[${COMMENT_EDITOR_ATTRIBUTE}]`))
+    event.preventDefault();
+};

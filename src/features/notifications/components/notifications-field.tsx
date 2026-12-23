@@ -5,6 +5,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { Switch } from "@/components/ui/switch";
+import { isAppleMobile } from "@/features/install/lib/install-state";
 import { SettingsRow } from "@/features/settings/components/settings-row";
 
 import { api } from "../../../../convex/_generated/api";
@@ -19,7 +20,7 @@ import { useNotificationPreference } from "../store/use-notification-preference"
 const subscribeNever = () => () => undefined;
 /** iPhone and iPad only allow notifications for installed web apps. */
 const needsHomeScreen = () =>
-  /iPhone|iPad|iPod/.test(navigator.userAgent) &&
+  isAppleMobile(navigator.userAgent, navigator.maxTouchPoints > 1) &&
   !window.matchMedia("(display-mode: standalone)").matches;
 
 /** Turns browser notifications on, asking the browser for permission first. */

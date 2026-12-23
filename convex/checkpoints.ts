@@ -25,7 +25,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { sizeOf, takeBatch } from "./lib/batches";
-import { revertCheckpoints } from "./lib/checkpoints";
+import { fitsInRow, revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
 import {
   getLiveThread,
@@ -454,7 +454,10 @@ const sealed = async (ctx: MutationCtx, checkpoint: Doc<"checkpoints">) => {
   if (checkpoint.finalContent !== undefined) return checkpoint;
   const { text } = await currentText(ctx, checkpoint);
   const finalContent = text ?? null;
-  await ctx.db.patch(checkpoint._id, { finalContent });
+  // A file too large to keep twice is compared with the file now each time.
+  if (fitsInRow(checkpoint.before, finalContent)) {
+    await ctx.db.patch(checkpoint._id, { finalContent });
+  }
   return { ...checkpoint, finalContent };
 };
 
@@ -505,6 +508,33 @@ const writeFile = async (
 };
 
 /**
+ * Past this much text, a revert keeps no undo log: writing the log in the same
+ * transaction could pass what Convex lets one write.
+ */
+const MAX_UNDOABLE_BYTES = 4 * 1024 * 1024;
+
+/** Whether reverting these files is small enough to be taken back. */
+const fitsUndo = async (ctx: QueryCtx, checkpoints: Doc<"checkpoints">[]) => {
+  let bytes = 0;
+  for (const checkpoint of checkpoints) {
+    if (checkpoint.isFolder) continue;
+    const { text } = await currentText(ctx, checkpoint);
+    bytes += sizeOf(checkpoint.before ?? "") + sizeOf(text ?? "");
+    if (bytes > MAX_UNDOABLE_BYTES) return false;
+  }
+  return true;
+};
+
+/** Asked before "Revert all", to warn when it can't be taken back. */
+export const canUndoRevertRun = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, args) => {
+    const message = await getMessage(ctx, args.messageId, "view");
+    return await fitsUndo(ctx, await pendingOf(ctx, message._id));
+  },
+});
+
+/**
  * Runs a revert and keeps what an undo of it needs: the steps it logs, and how
  * each checkpoint was reviewed before. Resolves to the id that undoes it.
  */
@@ -515,6 +545,8 @@ const undoable = async <T>(
   revert: (log: RevertStep[]) => Promise<T>,
 ) => {
   const log: RevertStep[] = [];
+  // Measured first: reverting changes what the files hold.
+  const fits = await fitsUndo(ctx, checkpoints);
   const result = await revert(log);
   for (const before of checkpoints) {
     const after = await ctx.db.get(before._id);
@@ -529,7 +561,11 @@ const undoable = async <T>(
       left: after.status,
     });
   }
-  return { result, undoId: await saveRevert(ctx, projectId, log) };
+  return {
+    result,
+    undoId: fits ? await saveRevert(ctx, projectId, log) : null,
+    tooLarge: !fits && log.length > 0,
+  };
 };
 
 /**
@@ -653,7 +689,7 @@ export const revertRun = mutation({
 
     // Folder entries are restored or removed with the files, as before.
     const folders = pending.filter((c) => c.isFolder);
-    const { result, undoId } = await undoable(
+    const { result, undoId, tooLarge } = await undoable(
       ctx,
       message.projectId,
       pending,
@@ -669,7 +705,11 @@ export const revertRun = mutation({
     );
     await touchProject(ctx, message.projectId);
     const { edited } = result;
-    return { message: edited > 0 ? EDITED_FILES(edited) : null, undoId };
+    return {
+      message: edited > 0 ? EDITED_FILES(edited) : null,
+      undoId,
+      tooLarge,
+    };
   },
 });
 

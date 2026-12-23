@@ -50,6 +50,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useNavSummary } from "../hooks/use-nav-summary";
 import { useThreadSearch } from "../hooks/use-thread-search";
+import { noMatchText, PARTIAL_MATCHES_TEXT } from "../lib/search-text";
 import { matchesQuery } from "../lib/palette";
 import { agentHref, editorHref } from "../lib/routes";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
@@ -251,7 +252,9 @@ const PaletteBody = ({
       />
       <CommandList className="max-h-[min(26rem,60dvh)]">
         {nothing && !said.loading && (
-          <CommandEmpty>Nothing matches “{typed}”.</CommandEmpty>
+          <CommandEmpty className="text-muted-foreground px-4 py-8 text-center text-[13px]">
+            {noMatchText(typed, said.partial)}
+          </CommandEmpty>
         )}
         {/* Commands first until something is typed, then what was found. */}
         {!typed && <ActionGroup actions={shownActions} close={close} />}
@@ -326,6 +329,11 @@ const PaletteBody = ({
                 </span>
               </CommandItem>
             ))}
+            {said.partial && (
+              <p className="text-faint-foreground px-2 py-1 text-[11.5px]">
+                {PARTIAL_MATCHES_TEXT}
+              </p>
+            )}
           </CommandGroup>
         )}
         {typed && threads.status !== "Exhausted" && (

@@ -19,6 +19,7 @@ export const trashTree = async (
   ctx: MutationCtx,
   root: Doc<"files">,
   deletedBy?: string,
+  messageId?: Id<"messages">,
 ) => {
   const project = await ctx.db.get(root.projectId);
   if (!project) throw new ConvexError("Project not found");
@@ -35,6 +36,7 @@ export const trashTree = async (
     path: rootPath,
     name: root.name,
     type: root.type,
+    messageId,
   });
 
   const move = async (file: Doc<"files">, path: string) => {
@@ -191,10 +193,30 @@ export const restoreEntry = async (
   return { name: restored };
 };
 
+/** The newest thing at `path` that the run of `messageId` deleted. */
+const deletedByRun = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  path: string,
+  messageId: Id<"messages">,
+) => {
+  const rows = ctx.db
+    .query("trashedFiles")
+    .withIndex("by_project_path", (q) =>
+      q.eq("projectId", projectId).eq("path", path),
+    )
+    .order("desc");
+  for await (const row of rows) {
+    const entry = await ctx.db.get(row.trashId);
+    if (entry?.messageId === messageId) return row;
+  }
+  return null;
+};
+
 /**
- * Takes what was deleted at `path` back out of the trash, for a revert of the
- * run that deleted it: the file keeps its history. Returns the new file's id,
- * or null when there is nothing of that kind there.
+ * Takes what a run deleted at `path` back out of the trash, for a revert of
+ * that run: the file keeps its history. What anyone else deleted stays there.
+ * Returns the new file's id, or null when there is nothing of that kind.
  */
 export const takeFromTrash = async (
   ctx: MutationCtx,
@@ -202,15 +224,10 @@ export const takeFromTrash = async (
   path: string,
   type: TrashedFile["type"],
   parentId: Id<"files"> | undefined,
+  messageId: Id<"messages">,
   content?: string,
 ) => {
-  const row = await ctx.db
-    .query("trashedFiles")
-    .withIndex("by_project_path", (q) =>
-      q.eq("projectId", projectId).eq("path", path),
-    )
-    .order("desc")
-    .first();
+  const row = await deletedByRun(ctx, projectId, path, messageId);
   if (!row || row.type !== type || row.storageId) return null;
 
   let id: Id<"files"> | null = null;

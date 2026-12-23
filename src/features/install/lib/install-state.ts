@@ -11,6 +11,10 @@ export type InstallState =
   /** Through the browser's own menu, if it can at all. */
   | "manual";
 
+/** iPhone, iPod or iPad. An iPad calls itself a Mac, but has a touch screen. */
+export const isAppleMobile = (userAgent: string, touch: boolean) =>
+  /iPhone|iPad|iPod/.test(userAgent) || (touch && /Macintosh/.test(userAgent));
+
 export const installState = ({
   standalone,
   canPrompt,
@@ -25,12 +29,7 @@ export const installState = ({
 }): InstallState => {
   if (standalone) return "installed";
   if (canPrompt) return "prompt";
-  if (
-    /iPhone|iPad|iPod/.test(userAgent) ||
-    (touch && /Macintosh/.test(userAgent))
-  ) {
-    return "ios";
-  }
+  if (isAppleMobile(userAgent, touch)) return "ios";
   if (/^((?!chrome|chromium|android).)*safari/i.test(userAgent))
     return "safari";
   return "manual";

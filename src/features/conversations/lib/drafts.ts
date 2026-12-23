@@ -70,6 +70,34 @@ export const mergeDrafts = (
   updatedAt: Math.max(into.updatedAt, from.updatedAt),
 });
 
+/** Uploads under way for draft `from`, now going into `to`. */
+export const retargetUploads = <T extends { draft: string }>(
+  uploads: T[],
+  from: string,
+  to: string,
+): T[] =>
+  uploads.map((upload) =>
+    upload.draft === from ? { ...upload, draft: to } : upload,
+  );
+
+/** Whose drafts are saved in this browser, and the drafts. */
+export interface OwnedDrafts {
+  owner: string | null;
+  drafts: Record<string, ThreadDraft>;
+}
+
+/**
+ * The drafts as `userId` may see them: none once signed out (`null`) or when
+ * they were someone else's. Ones saved before they had an owner are kept.
+ */
+export const draftsFor = (
+  { owner, drafts }: OwnedDrafts,
+  userId: string | null,
+): OwnedDrafts => ({
+  owner: userId,
+  drafts: userId !== null && (owner ?? userId) === userId ? drafts : {},
+});
+
 /** Files still recent enough to send. */
 export const sendableAttachments = (
   attachments: DraftAttachment[],

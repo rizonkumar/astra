@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
+  COMMENT_EDITOR_ATTRIBUTE,
   fittingComments,
   MAX_COMMENT_CHARS,
   reviewPrompt,
@@ -54,7 +55,10 @@ export const CommentEditor = ({
     }
   };
   return (
-    <div className="flex flex-col gap-1.5 p-2">
+    <div
+      className="flex flex-col gap-1.5 p-2"
+      {...{ [COMMENT_EDITOR_ATTRIBUTE]: "" }}
+    >
       <Textarea
         autoFocus
         value={text}

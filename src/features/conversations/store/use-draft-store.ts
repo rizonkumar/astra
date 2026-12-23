@@ -2,17 +2,18 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import {
+  draftsFor,
   EMPTY_DRAFT,
   mergeDrafts,
   putDraft,
   quotaSafeStorage,
+  type OwnedDrafts,
   type ThreadDraft,
 } from "../lib/drafts";
 
 const STORAGE_KEY = "flint-drafts";
 
-interface DraftStore {
-  drafts: Record<string, ThreadDraft>;
+interface DraftStore extends OwnedDrafts {
   update: (key: string, change: (draft: ThreadDraft) => ThreadDraft) => void;
   /** Appends `from`'s draft to `to`'s and forgets `from`'s. */
   move: (from: string, to: string) => void;
@@ -21,6 +22,7 @@ interface DraftStore {
 export const useDraftStore = create<DraftStore>()(
   persist(
     (set) => ({
+      owner: null,
       drafts: {},
       update: (key, change) =>
         set(({ drafts }) => {
@@ -54,6 +56,15 @@ export const useDraftStore = create<DraftStore>()(
     },
   ),
 );
+
+/**
+ * Keeps saved drafts to whoever is signed in; `null` (signed out) forgets
+ * them. Reads them first, so nothing saved is overwritten unseen.
+ */
+export const claimDrafts = async (userId: string | null) => {
+  await useDraftStore.persist.rehydrate();
+  useDraftStore.setState((saved) => draftsFor(saved, userId));
+};
 
 /** Reads what is saved, and again whenever another tab writes it. */
 export const syncDrafts = () => {

@@ -28,6 +28,8 @@ import {
   getStagedRow,
   gitBlobSha,
   hasStagedChange,
+  heldByPath,
+  heldRows,
   isLocallyChanged,
   isStagedStale,
   localChangesPage,
@@ -424,6 +426,42 @@ export const clearStaged = mutation({
   },
 });
 
+/** The changed paths the user left out of the next commit. */
+export const held = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return (await heldRows(ctx, args.projectId)).map((row) => row.path);
+  },
+});
+
+/**
+ * Stages or unstages whole files, dropping what was staged of them in part.
+ * An unstaged path stays out of commits until it is staged again.
+ */
+export const setStaged = mutation({
+  args: {
+    projectId: v.id("projects"),
+    paths: v.array(v.string()),
+    staged: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const paths = new Set(args.paths.map(normalizePath));
+    const held = await heldByPath(ctx, args.projectId);
+    for (const row of await stagedRows(ctx, args.projectId)) {
+      if (paths.has(row.path)) await ctx.db.delete(row._id);
+    }
+    for (const path of paths) {
+      const row = held.get(path);
+      if (args.staged && row) await ctx.db.delete(row._id);
+      if (!args.staged && !row) {
+        await ctx.db.insert("gitHeld", { projectId: args.projectId, path });
+      }
+    }
+  },
+});
+
 /** Puts a file staged in part back to its staged text, keeping what's staged. */
 export const discardUnstaged = mutation({
   args: {
@@ -453,6 +491,8 @@ export const discardUnstaged = mutation({
       args.projectId,
       row.content.length - (file?.content?.length ?? 0),
     );
+    // With nothing staged, the file is back to the last sync: forget the part.
+    if (!(await hasStagedChange(row))) await ctx.db.delete(row._id);
     await touchProject(ctx, args.projectId);
   },
 });
@@ -872,6 +912,7 @@ export const applyRemote = mutation({
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
     const conflicts = new Set(requireGit(project).conflicts);
+    const held = await heldByPath(ctx, args.projectId);
 
     let grown = 0;
     for (const entry of args.entries) {
@@ -885,8 +926,12 @@ export const applyRemote = mutation({
       // A discard takes the staged part with it. A pull leaves it, marked out
       // of date by its `baseSha`, so the panel can say so.
       if (args.force) await deleteStagedRow(ctx, args.projectId, path);
+      const changedHere = !args.force && (await isLocallyChanged(local, base));
+      // Nothing here is being left out of a commit any more.
+      const hold = held.get(path);
+      if (hold && !changedHere) await ctx.db.delete(hold._id);
 
-      if (!args.force && (await isLocallyChanged(local, base))) {
+      if (changedHere) {
         const sameOnBothSides = deleted
           ? !local
           : Boolean(
@@ -951,6 +996,20 @@ export const applyRemote = mutation({
   },
 });
 
+const isSameText = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  path: string,
+  blobSha: string,
+) => {
+  const file = asFile(await resolvePath(ctx, projectId, path));
+  return Boolean(
+    file &&
+    !file.storageId &&
+    (await gitBlobSha(file.content ?? "")) === blobSha,
+  );
+};
+
 /** Records pushed paths as synced (`fileUpdatedAt` = the version that was read). */
 export const recordPush = mutation({
   args: {
@@ -972,6 +1031,10 @@ export const recordPush = mutation({
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
     const conflicts = new Set(requireGit(project).conflicts);
+    const held = await heldByPath(ctx, args.projectId);
+    const parts = new Map(
+      (await stagedRows(ctx, args.projectId)).map((row) => [row.path, row]),
+    );
     for (const entry of args.entries) {
       if ("deleted" in entry) {
         await removeBaseline(ctx, args.projectId, entry.path);
@@ -980,8 +1043,23 @@ export const recordPush = mutation({
         await setBaseline(ctx, args.projectId, path, synced);
       }
       conflicts.delete(entry.path);
-      // What was staged for the path is in the commit now.
-      await deleteStagedRow(ctx, args.projectId, entry.path);
+
+      const part = parts.get(entry.path);
+      const hold = held.get(entry.path);
+      if (!part && !hold) continue;
+      // What was staged is in the commit now. Whatever the file has beyond
+      // it was left out, and must not be staged by default from here on.
+      const leftOut =
+        !("deleted" in entry) &&
+        !(await isSameText(ctx, args.projectId, entry.path, entry.blobSha));
+      if (part) await ctx.db.delete(part._id);
+      if (leftOut && !hold) {
+        await ctx.db.insert("gitHeld", {
+          projectId: args.projectId,
+          path: entry.path,
+        });
+      }
+      if (!leftOut && hold) await ctx.db.delete(hold._id);
     }
     await patchGit(ctx, project, { conflicts: [...conflicts] });
   },

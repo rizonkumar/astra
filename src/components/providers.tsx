@@ -18,6 +18,7 @@ import {
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
+import { ForgetDraftsSignedOut } from "@/features/conversations/components/forget-drafts-signed-out";
 import { FeedbackDialog } from "@/features/feedback/components/feedback-dialog";
 import { Arrival } from "@/features/onboarding/components/arrival";
 import { ConnectModelDialog } from "@/features/onboarding/components/connect-model-dialog";
@@ -127,6 +128,8 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
     <AuthProviders client={convex} nonce={nonce}>
       <ConnectionBanner />
       <ForgetPushSignedOut />
+      {/* Local mode has no sign-out, and no Clerk to ask. */}
+      {!isDevAuthEnabled && <ForgetDraftsSignedOut />}
       {isSelfGated ? (
         children
       ) : (

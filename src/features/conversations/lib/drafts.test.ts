@@ -4,6 +4,8 @@ import { ATTACHMENT_SEND_TTL_MS } from "../../../../convex/lib/attachments";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   draftKey,
+  draftsFor,
+  retargetUploads,
   EMPTY_DRAFT,
   mergeDrafts,
   putDraft,
@@ -38,6 +40,24 @@ describe("drafts", () => {
   it("joins two drafts", () => {
     expect(mergeDrafts(draft("a"), draft("b")).text).toBe("a\n\nb");
     expect(mergeDrafts(EMPTY_DRAFT, draft("b")).text).toBe("b");
+  });
+
+  it("sends uploads under way into the thread that opened", () => {
+    expect(
+      retargetUploads(
+        [{ draft: "pending:p" }, { draft: "other" }],
+        "pending:p",
+        "t",
+      ),
+    ).toEqual([{ draft: "t" }, { draft: "other" }]);
+  });
+
+  it("shows drafts only to whoever wrote them", () => {
+    const saved = { owner: "a", drafts: { t: draft("secret") } };
+    expect(draftsFor(saved, "a").drafts).toBe(saved.drafts);
+    expect(draftsFor(saved, "b")).toEqual({ owner: "b", drafts: {} });
+    expect(draftsFor(saved, null)).toEqual({ owner: null, drafts: {} });
+    expect(draftsFor({ ...saved, owner: null }, "a").drafts).toBe(saved.drafts);
   });
 
   it("forgets files too old to send", () => {

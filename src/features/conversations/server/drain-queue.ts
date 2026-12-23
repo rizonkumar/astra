@@ -15,19 +15,31 @@ import { requireConversation } from "./agent-runs";
 
 const limit = sharedRateLimiter("run");
 
-const reasonOf = (error: unknown) => {
-  if (error instanceof HttpError) return error.message;
-  if (error instanceof ConvexError && typeof error.data === "string") {
-    return error.data;
+/**
+ * Why a send was refused, or null when it only went wrong (a dropped
+ * connection, a server error) and is worth trying again.
+ */
+const refusalOf = (error: unknown) => {
+  if (error instanceof HttpError) {
+    const { status, message } = error;
+    return status >= 400 && status < 500 ? { status, message } : null;
   }
-  console.warn("[drain-queue] couldn't send", error);
-  return "Something went wrong. Please try again.";
+  if (error instanceof ConvexError) {
+    const message =
+      typeof error.data === "string"
+        ? error.data
+        : "Something went wrong. Please try again.";
+    return { status: 0, message };
+  }
+  return null;
 };
 
 /**
  * Sends a thread's next queued message, if its reply has ended. It goes out as
  * whoever queued it, after the same checks as a normal send: rate, access,
- * budget and a key for the model. A refusal stays on the message.
+ * budget and a key for the model. A refusal stays on the message; anything
+ * else is thrown, to be retried. Retrying can't send twice: sending takes the
+ * message off the queue in the same step.
  */
 export const drainQueue = async (conversationId: Id<"conversations">) => {
   const internalKey = getInternalKey();
@@ -37,17 +49,36 @@ export const drainQueue = async (conversationId: Id<"conversations">) => {
   });
   if (!item) return "idle" as const;
   const { userId, modelRef } = item;
+  let started;
   try {
     await limit(userId);
     await requireConversation(userId, conversationId);
     await requireBudget(userId, modelRef);
     await resolveModel({ userId, purpose: "chat", modelRef });
-    const started = await convex.mutation(api.queue.send, {
+    started = await convex.mutation(api.queue.send, {
       internalKey,
       id: item._id,
       content: item.content,
     });
-    if (!started) return "idle" as const;
+  } catch (error) {
+    const refusal = refusalOf(error);
+    if (!refusal) throw error;
+    // Too many requests: it goes out on a later check.
+    if (refusal.status === 429) return "later" as const;
+    // They can't change this project any more.
+    if (refusal.status === 403 || refusal.status === 404) {
+      await convex.mutation(api.queue.drop, { internalKey, id: item._id });
+    } else {
+      await convex.mutation(api.queue.fail, {
+        internalKey,
+        id: item._id,
+        error: refusal.message,
+      });
+    }
+    return "refused" as const;
+  }
+  if (!started) return "idle" as const;
+  try {
     await dispatchAgentRunOrFail({
       messageId: started.assistantMessageId,
       runId: started.runId,
@@ -57,21 +88,10 @@ export const drainQueue = async (conversationId: Id<"conversations">) => {
       modelRef,
       cancelledRuns: started.cancelledRuns,
     });
-    return "sent" as const;
   } catch (error) {
-    const status = error instanceof HttpError ? error.status : 0;
-    // Too many requests: it goes out on a later check.
-    if (status === 429) return "later" as const;
-    // They can't change this project any more.
-    if (status === 403 || status === 404) {
-      await convex.mutation(api.queue.drop, { internalKey, id: item._id });
-    } else {
-      await convex.mutation(api.queue.fail, {
-        internalKey,
-        id: item._id,
-        error: reasonOf(error),
-      });
-    }
-    return "refused" as const;
+    // The message is in the thread and its reply says it failed: retrying
+    // here would send the next one on top of it.
+    console.warn("[drain-queue] couldn't start the reply", error);
   }
+  return "sent" as const;
 };

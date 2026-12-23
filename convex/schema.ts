@@ -341,6 +341,8 @@ export const revertStep = v.union(
     kind: v.literal("restored"),
     fileId: v.id("files"),
     left: v.string(),
+    /** The run that had deleted it, so an undo trashes it as that run's. */
+    messageId: v.optional(v.id("messages")),
   }),
   v.object({ kind: v.literal("folderAdded"), fileId: v.id("files") }),
   v.object({ kind: v.literal("folderRemoved"), path: v.string() }),
@@ -532,6 +534,8 @@ export default defineSchema({
     path: v.string(),
     name: v.string(),
     type: v.union(v.literal("file"), v.literal("folder")),
+    /** The reply whose run deleted it; only reverting that run takes it back. */
+    messageId: v.optional(v.id("messages")),
   })
     .index("by_project", ["projectId"])
     .index("by_deleted_by", ["deletedBy", "deletedAt"])
@@ -1003,6 +1007,15 @@ export default defineSchema({
   })
     .index("by_project", ["projectId"])
     .index("by_project_path", ["projectId", "path"]),
+
+  /**
+   * Changed paths the user left out of the next commit, so no tab or reload
+   * stages them by default again (`convex/git.ts`).
+   */
+  gitHeld: defineTable({
+    projectId: v.id("projects"),
+    path: v.string(),
+  }).index("by_project", ["projectId"]),
 
   /**
    * Image attachments uploaded from the composer, bound to the uploader and

@@ -1452,7 +1452,7 @@ export const deleteFiles = mutation({
         } else if (!insideDeleted) {
           const file = await requirePath(ctx, args.projectId, path);
           if (message) await snapshotDeletion(ctx, message, file, path);
-          await trashTree(ctx, file, message?.userId);
+          await trashTree(ctx, file, message?.userId, message?._id);
           deleted.push(path);
         }
         results.push({ path });

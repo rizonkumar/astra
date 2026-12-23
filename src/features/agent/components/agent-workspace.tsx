@@ -23,6 +23,7 @@ import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { ViewerNote } from "@/features/members/components/viewer-note";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
+import { keepEscapeForComment } from "../lib/review-comments";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useAgentRoute } from "../hooks/use-agent-route";
@@ -216,7 +217,10 @@ export const AgentWorkspace = ({
 
       {!isDesktop && project && (
         <Drawer open={mobileOverviewOpen} onOpenChange={setMobileOverviewOpen}>
-          <DrawerContent className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0! [&>div:first-child]:mt-2 [&>div:first-child]:h-1 [&>div:first-child]:w-9 [&>div:first-child]:bg-[color-mix(in_oklab,var(--foreground)_22%,transparent)]">
+          <DrawerContent
+            className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0! [&>div:first-child]:mt-2 [&>div:first-child]:h-1 [&>div:first-child]:w-9 [&>div:first-child]:bg-[color-mix(in_oklab,var(--foreground)_22%,transparent)]"
+            onEscapeKeyDown={keepEscapeForComment}
+          >
             <DrawerTitle className="sr-only">Overview</DrawerTitle>
             <DrawerDescription className="sr-only">
               Summary, changes, files, terminal and preview for this thread

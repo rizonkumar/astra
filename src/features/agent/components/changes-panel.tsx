@@ -35,6 +35,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useOpenInEditor } from "../hooks/use-open-in-editor";
 import { useRevertToast } from "../hooks/use-revert-toast";
+import { TooLargeToUndo } from "./too-large-to-undo";
 import { stepIndex } from "../lib/diff-nav";
 import type { ReviewRun } from "../lib/review-run";
 import { ReviewCommentsBar } from "./review-comments";
@@ -96,6 +97,10 @@ export const ChangesPanel = ({
     initialFileId ?? null,
   );
   const [confirmRevertAll, setConfirmRevertAll] = useState(false);
+  const canUndoRevert = useQuery(
+    api.checkpoints.canUndoRevertRun,
+    confirmRevertAll && selectedRun ? { messageId: selectedRun } : "skip",
+  );
 
   const revertFile = useMutation(api.checkpoints.revertFile);
   const acceptFile = useMutation(api.checkpoints.acceptFile);
@@ -395,12 +400,14 @@ export const ChangesPanel = ({
               {pending === 1 ? "file" : "files"} are undone. Changes you already
               kept, and your own edits, stay. Files the agent created move to
               Recently deleted.
+              {canUndoRevert === false && <TooLargeToUndo />}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              disabled={canUndoRevert === undefined}
               onClick={() =>
                 selectedRun &&
                 void run(

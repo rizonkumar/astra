@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
 import { api } from "../../../../convex/_generated/api";
+import { shownSearch } from "../lib/shown-search";
 
 const DEBOUNCE_MS = 200;
 
@@ -24,9 +25,11 @@ export const useThreadSearch = (query: string) => {
     settled.trim().length >= 2 ? { query: settled.trim() } : "skip",
   );
   const [last, setLast] = useState(found);
-  if (found && found !== last) setLast(found);
-
-  const shown = wanted ? (found ?? last) : undefined;
+  const shown = shownSearch(wanted, found, last);
+  if (shown !== last) setLast(shown);
+  // Cleared: forget the query too, or typing again before the debounce ends
+  // would bring its results back.
+  if (!wanted && settled !== "") setSettled("");
   return {
     results: shown?.results ?? [],
     partial: shown?.partial ?? false,

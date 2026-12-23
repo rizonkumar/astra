@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { describeNotifications } from "@/features/notifications/lib/describe";
 
-import { installState } from "./install-state";
+import { installState, isAppleMobile } from "./install-state";
 
 const base = { standalone: false, canPrompt: false, touch: false };
 const chrome = "Mozilla/5.0 (Macintosh) Chrome/140.0 Safari/537.36";
@@ -42,5 +42,14 @@ describe("describeNotifications", () => {
     expect(
       describe_({ permission: "unsupported", homeScreen: true }),
     ).toContain("Home Screen");
+  });
+});
+
+describe("isAppleMobile", () => {
+  it("tells an iPad that calls itself a Mac by its touch screen", () => {
+    expect(isAppleMobile(safari, true)).toBe(true);
+    expect(isAppleMobile(safari, false)).toBe(false);
+    expect(isAppleMobile("Mozilla/5.0 (iPhone)", false)).toBe(true);
+    expect(isAppleMobile("Mozilla/5.0 (Linux; Android 15)", true)).toBe(false);
   });
 });

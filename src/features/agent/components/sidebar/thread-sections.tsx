@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
 import { useThreadSearch } from "../../hooks/use-thread-search";
+import { noMatchText, PARTIAL_MATCHES_TEXT } from "../../lib/search-text";
 import { agentHref } from "../../lib/routes";
 import { type BoardThread } from "../../lib/thread-state";
 import { useAgentUiStore } from "../../store/use-agent-ui-store";
@@ -104,7 +105,7 @@ const MessageResults = ({
       </ul>
       {partial && (
         <p className="text-faint-foreground px-2 pt-1 text-[11.5px]">
-          Showing the closest matches. Add words to narrow them.
+          {PARTIAL_MATCHES_TEXT}
         </p>
       )}
     </section>
@@ -158,7 +159,9 @@ export const SearchResults = ({
       <>
         {!said.loading && !saidShown && (
           <EmptyState size="inline" icon={SearchIcon}>
-            No threads match “{search}”.
+            {said.partial
+              ? noMatchText(search, true)
+              : `No threads match “${search}”.`}
           </EmptyState>
         )}
         <LoadOlder status={status} onLoad={() => loadMore(SEARCH_PAGE)} />

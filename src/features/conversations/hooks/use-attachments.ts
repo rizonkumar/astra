@@ -18,7 +18,11 @@ import {
   prepareAttachment,
   uploadBlob,
 } from "../lib/attachments";
-import { EMPTY_DRAFT, sendableAttachments } from "../lib/drafts";
+import {
+  EMPTY_DRAFT,
+  retargetUploads,
+  sendableAttachments,
+} from "../lib/drafts";
 import { useDraftStore } from "../store/use-draft-store";
 
 /** A file in the composer, uploading or ready. */
@@ -61,6 +65,12 @@ const takeUpload = (key: string) => {
   }));
   return found;
 };
+
+/** Sends files still uploading for draft `from` into `to` instead. */
+export const moveUploads = (from: string, to: string) =>
+  useUploads.setState(({ uploads }) => ({
+    uploads: retargetUploads(uploads, from, to),
+  }));
 
 const errorText = (error: unknown) =>
   error instanceof AttachmentError

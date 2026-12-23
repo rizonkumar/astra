@@ -25,6 +25,11 @@ export interface QueuedMessage {
 
 const NO_MESSAGES: QueuedMessage[] = [];
 
+/** How saving an edit went; "gone" means it was sent or removed first. */
+export type EditResult = "saved" | "gone" | "failed";
+
+type Action = "edit" | "retry" | "hold" | "release";
+
 /** Runs a change, saying why when it couldn't be made. */
 const attempt = async (change: () => Promise<{ found?: boolean }>) => {
   try {
@@ -46,11 +51,8 @@ export const useMessageQueue = (threadId: Id<"conversations"> | null) => {
     api.queue.list,
     threadId ? { conversationId: threadId } : "skip",
   );
-  const update = (
-    id: Id<"queuedMessages">,
-    action: "edit" | "retry" | "hold" | "release",
-    content?: string,
-  ) => attempt(() => postJson(URL, { id, action, content }, "PATCH"));
+  const patch = (id: Id<"queuedMessages">, action: Action, content?: string) =>
+    postJson<{ found: boolean }>(URL, { id, action, content }, "PATCH");
 
   return {
     queue: queue ?? NO_MESSAGES,
@@ -68,12 +70,27 @@ export const useMessageQueue = (threadId: Id<"conversations"> | null) => {
           attachments,
         }),
       ),
-    edit: (id: Id<"queuedMessages">, content: string) =>
-      update(id, "edit", content),
-    /** Keeps it from going out while it is being edited, or lets it go. */
+    edit: async (
+      id: Id<"queuedMessages">,
+      content: string,
+    ): Promise<EditResult> => {
+      try {
+        const { found } = await patch(id, "edit", content);
+        return found ? "saved" : "gone";
+      } catch (error) {
+        toast.error(errorText(error));
+        return "failed";
+      }
+    },
+    /**
+     * Keeps it from going out while it is being edited, or lets it go. Quiet
+     * when it has left the queue: the editor deals with that.
+     */
     hold: (id: Id<"queuedMessages">, held: boolean) =>
-      void update(id, held ? "hold" : "release"),
-    retry: (id: Id<"queuedMessages">) => void update(id, "retry"),
+      void patch(id, held ? "hold" : "release").catch((error: unknown) =>
+        toast.error(errorText(error), { id: "queue-hold" }),
+      ),
+    retry: (id: Id<"queuedMessages">) => void attempt(() => patch(id, "retry")),
     remove: (id: Id<"queuedMessages">) =>
       void attempt(() => postJson(URL, { id }, "DELETE")),
   };
