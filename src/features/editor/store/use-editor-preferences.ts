@@ -22,6 +22,8 @@ export interface EditorPreferences {
   lineNumbers: boolean;
   /** Who last changed each line, beside it. */
   blame: boolean;
+  /** Which lines the tests ran, beside them, after a run with coverage. */
+  coverage: boolean;
   /** Errors, completions and types for TypeScript and JavaScript files. */
   codeIntelligence: boolean;
   /** Run Prettier on the open file when saving with ⌘S. */
@@ -55,6 +57,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   minimapSize: "proportional",
   lineNumbers: true,
   blame: false,
+  coverage: true,
   codeIntelligence: true,
   formatOnSave: false,
   vimMode: false,
@@ -151,6 +154,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapSize,
         lineNumbers,
         blame,
+        coverage,
         codeIntelligence,
         formatOnSave,
         vimMode,
@@ -166,6 +170,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapSize,
         lineNumbers,
         blame,
+        coverage,
         codeIntelligence,
         formatOnSave,
         vimMode,

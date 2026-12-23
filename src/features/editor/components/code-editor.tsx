@@ -8,6 +8,7 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
+import { useConvex } from "convex/react";
 import { useEffect, useReducer, useRef } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -19,6 +20,10 @@ import { styleCompletions, styles } from "@/features/styles/extensions/styles";
 import { hasClasses } from "@/features/styles/lib/style-files";
 import { requestStyles } from "@/features/styles/store/use-styles-store";
 import {
+  askForTests,
+  canWriteTestsFor,
+} from "@/features/test-runner/lib/write-tests";
+import {
   convertLineEndings,
   detectLineEnding,
   restoreLineEndings,
@@ -27,6 +32,7 @@ import { mergeTexts, textChanges } from "@/lib/merge";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { blameCompartment } from "../extensions/blame";
+import { coverageCompartment } from "../extensions/coverage";
 import { customSetup } from "../extensions/custom-setup";
 import {
   getLanguage,
@@ -50,6 +56,7 @@ import { suggestion } from "../extensions/suggestion";
 import { themeExtensions } from "../extensions/theme";
 import { loadVim } from "../extensions/vim";
 import { useBlame } from "../hooks/use-blame";
+import { useCoverageMarks } from "../hooks/use-coverage-marks";
 import { useLiveCursors } from "../hooks/use-live-cursors";
 import {
   getPendingContent,
@@ -136,7 +143,7 @@ const aiExtensions = (
       ]
     : [];
 
-/** All but `blame`, which isn't part of the editor's setup. */
+/** All but `blame` and `coverage`, which aren't part of the editor's setup. */
 const selectPreferences = ({
   fontSize,
   tabSize,
@@ -151,7 +158,7 @@ const selectPreferences = ({
   vimMode,
   autocompleteDelay,
   aiFeatures,
-}: EditorPreferences): Omit<EditorPreferences, "blame"> => ({
+}: EditorPreferences): Omit<EditorPreferences, "blame" | "coverage"> => ({
   fontSize,
   tabSize,
   wordWrap,
@@ -214,6 +221,7 @@ export const CodeEditor = ({
   reviewClosed = false,
   reviewHandlers,
 }: CodeEditorProps) => {
+  const convex = useConvex();
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -287,6 +295,7 @@ export const CodeEditor = ({
           themeExtensions(),
           // Left of the line numbers.
           blameCompartment.of([]),
+          coverageCompartment.of([]),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
@@ -455,6 +464,7 @@ export const CodeEditor = ({
 
   useLiveCursors(viewRef, mainProjectId, fileId);
   useBlame(viewRef, showBlame ? mainProjectId : null, fileId, value);
+  useCoverageMarks(viewRef, mainProjectId, fileId);
 
   // Someone else (or the agent) changed the file. Without unsaved edits their
   // text shows; with some, their changes are merged in under the cursor.
@@ -483,7 +493,14 @@ export const CodeEditor = ({
   }, [value, saveState, savedCount, fileId]);
 
   return (
-    <EditorContextMenu viewRef={viewRef}>
+    <EditorContextMenu
+      viewRef={viewRef}
+      onWriteTests={
+        mainProjectId && canWriteTestsFor(fileName)
+          ? () => void askForTests(convex, mainProjectId, fileId)
+          : undefined
+      }
+    >
       <div ref={containerRef} className="size-full overflow-hidden" />
     </EditorContextMenu>
   );
