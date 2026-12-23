@@ -49,7 +49,9 @@ export const resolveEmbedder = async (
   const info = findEmbeddingModel(modelRef);
   const parsed = parseModelRef(modelRef);
   if (!info || !parsed) {
-    throw new AiConfigError("Flint can't search with this model any more.");
+    throw new AiConfigError(
+      "Flint can't search with this model any more. Pick another model.",
+    );
   }
   const settings = await loadServerAiSettings(userId);
   const { provider, modelId } = parsed;

@@ -14,6 +14,7 @@ import { redactSecrets } from "@/lib/redact-secrets";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { SyncPosition } from "./events";
+import { INDEX_SETTINGS } from "../lib/status";
 import { embedPieces, resolveEmbedder } from "./embed";
 
 /** New pieces sent and saved together; one file with more goes on its own. */
@@ -202,7 +203,7 @@ export const syncPart = async (
     if (!(await saveGroup())) return { status: "gone" };
     return { status: "next", position: after(position, page) };
   } catch (error) {
-    const described = describeAiError(error, provider);
+    const described = describeAiError(error, provider, INDEX_SETTINGS);
     // An account without credit answers like a busy one, but waiting won't help.
     if (isTemporary(error) && described?.status !== 400) {
       const reason = described?.message ?? "The model didn't answer in time.";
@@ -212,7 +213,8 @@ export const syncPart = async (
         indexId,
         files: [],
         vectors: [],
-        waiting: reason,
+        // Nobody has to try again: the work goes on by itself.
+        waiting: reason.replace(/ Try again shortly\.$/, ""),
       });
       return { status: "wait", position, moved, reason };
     }

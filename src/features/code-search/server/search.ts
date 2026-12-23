@@ -8,6 +8,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { INDEX_SETTINGS } from "../lib/status";
 import { embedQuestion, resolveEmbedder } from "./embed";
 import { indexDue } from "./events";
 import { failSync } from "./sync";
@@ -96,7 +97,11 @@ export const searchByMeaning = async ({
   try {
     embedded = await embedQuestion(embedder, question, signal);
   } catch (error) {
-    throw toAiHttpError(error, parseModelRef(index.modelRef)?.provider);
+    throw toAiHttpError(
+      error,
+      parseModelRef(index.modelRef)?.provider,
+      INDEX_SETTINGS,
+    );
   }
   const hits = await convex.action(api.codeIndex.search, {
     internalKey,
