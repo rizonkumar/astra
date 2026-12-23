@@ -191,6 +191,11 @@ export const ModelPickerPanel = ({
           .includes(search),
       )
     : railModels;
+  const showNone =
+    noneLabel !== undefined &&
+    (search
+      ? noneLabel.toLowerCase().includes(search)
+      : Boolean(value) || listed.length > 0);
   const showMarks = Boolean(search) || rail === "favorites";
   // With one provider and no favourites the rail is just noise; the list
   // carries a "Connect a provider" row instead.
@@ -301,7 +306,7 @@ export const ModelPickerPanel = ({
                 {emptyText}
               </CommandEmpty>
             )}
-            {noneLabel && !search && (value || listed.length > 0) && (
+            {showNone && (
               <CommandItem
                 value={NONE}
                 onSelect={() => onSelect("")}
