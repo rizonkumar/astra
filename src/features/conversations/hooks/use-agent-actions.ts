@@ -5,7 +5,10 @@ import { ensureModel } from "@/features/onboarding/store/use-connect-model";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, MessageAttachment, MessageContext } from "../types";
 
-/** Sends JSON and throws with the route's `{ error }` message on failure. */
+/**
+ * Sends JSON and throws with the route's `{ error }` message on failure, and
+ * its `code` when it has one.
+ */
 export const postJson = async <T>(
   url: string,
   body: unknown,
@@ -17,9 +20,10 @@ export const postJson = async <T>(
     body: JSON.stringify(body),
   });
   const data = (await response.json().catch(() => null)) as
-    (T & { error?: string }) | null;
+    (T & { error?: string; code?: string }) | null;
   if (!response.ok) {
-    throw new Error(data?.error ?? "Something went wrong. Please try again.");
+    const message = data?.error ?? "Something went wrong. Please try again.";
+    throw Object.assign(new Error(message), { code: data?.code });
   }
   return data as T;
 };

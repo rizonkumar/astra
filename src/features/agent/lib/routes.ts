@@ -46,8 +46,12 @@ export const editorHref = (
   options: { thread?: Id<"conversations"> } = {},
 ) => withQuery(`/projects/${projectId}`, { thread: options.thread });
 
-/** Where a project opens for someone who prefers `layout`. */
+/** Where a project, or a thread in it, opens for someone who prefers `layout`. */
 export const projectHref = (
   projectId: Id<"projects">,
   layout: WorkspaceLayout,
-) => (layout === "agent" ? agentHref(projectId) : editorHref(projectId));
+  options: { thread?: Id<"conversations"> } = {},
+) =>
+  layout === "agent"
+    ? agentHref(projectId, options)
+    : editorHref(projectId, options);
