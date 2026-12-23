@@ -290,7 +290,12 @@ export const latestReply = query({
       .take(2);
     const reply = recent.find((message) => message.role === "assistant");
     return reply
-      ? { _id: reply._id, status: reply.status, usage: reply.usage }
+      ? {
+          _id: reply._id,
+          status: reply.status,
+          usage: reply.usage,
+          modelSwitch: reply.modelSwitch,
+        }
       : null;
   },
 });

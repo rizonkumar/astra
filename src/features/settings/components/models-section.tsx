@@ -53,7 +53,10 @@ export const ModelsSection = () => {
             <>
               Takes over when the chat model is down, rate limited or out of
               credit, and keeps the work done so far. Uses your own key for it.
-              <span role="status" className="text-foreground block">
+              <span
+                role="status"
+                className="text-foreground block not-empty:mt-1"
+              >
                 {backupNote}
               </span>
             </>
