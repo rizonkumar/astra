@@ -31,6 +31,24 @@ const USABLE_SHARE = 0.8;
 export const modelName = (modelRef: string) =>
   getModelLabel(modelRef).replace(/:latest$/, "");
 
+/** Longest model name shown whole inside a sentence. */
+const MAX_SHOWN_NAME = 32;
+/** Kept from the end, where a name says its size and format. */
+const NAME_TAIL = 11;
+
+/**
+ * "Qwen3-Coder-30B-A3B-…GGUF:Q4_K_M" for
+ * "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M": without where it
+ * is from, then without its middle.
+ */
+export const shortModelName = (name: string) => {
+  if (name.length <= MAX_SHOWN_NAME) return name;
+  const own = name.slice(name.lastIndexOf("/") + 1) || name;
+  if (own.length <= MAX_SHOWN_NAME) return own;
+  const head = own.slice(0, MAX_SHOWN_NAME - NAME_TAIL - 1);
+  return `${head.trimEnd()}…${own.slice(-NAME_TAIL).trimStart()}`;
+};
+
 const providerName = (modelRef: string) => {
   const provider = parseModelRef(modelRef)?.provider;
   return provider ? PROVIDER_CATALOG[provider].label : "The provider";

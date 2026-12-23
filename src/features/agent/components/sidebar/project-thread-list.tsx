@@ -42,6 +42,7 @@ import type { ProjectView } from "../../../../../convex/projects";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { useThreadDetails } from "../../hooks/use-thread-details";
 import { agentHref, editorHref } from "../../lib/routes";
 import {
   fallbackThreadState,
@@ -56,6 +57,8 @@ import { StatusGlyph } from "../thread-status";
 import {
   THREAD_LINK,
   RowTime,
+  RowTitle,
+  titleWithDetail,
   rowBase,
   rowActive,
   rowIdle,
@@ -66,6 +69,7 @@ const THREADS_PER_PROJECT = 6;
 
 export const ProjectThreadRow = ({
   thread,
+  detail,
   boardThread,
   active,
   activeThreadId,
@@ -77,6 +81,8 @@ export const ProjectThreadRow = ({
   onNavigate,
 }: {
   thread: ThreadSummary;
+  /** What tells it from another thread with its title (see `useThreadDetails`). */
+  detail?: string;
   boardThread: BoardThread | undefined;
   active: boolean;
   activeThreadId: Id<"conversations"> | null;
@@ -96,6 +102,7 @@ export const ProjectThreadRow = ({
   );
   const archived = thread.archivedAt !== null;
   const live = useLiveThread(thread._id, state);
+  const name = titleWithDetail(thread.title, detail);
   return (
     <ThreadRowFrame
       thread={{
@@ -112,7 +119,7 @@ export const ProjectThreadRow = ({
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
-        title={live ? `${thread.title} · ${live.activity}` : thread.title}
+        title={live ? `${name} · ${live.activity}` : name}
         {...{ [THREAD_LINK]: "" }}
         className={cn(
           rowBase,
@@ -124,13 +131,13 @@ export const ProjectThreadRow = ({
         )}
       >
         <StatusGlyph state={state} unread={unread} />
-        <span className="min-w-0 flex-1 truncate">
+        <RowTitle detail={detail} className="flex-1">
           {thread.title}
           {showProject && (
             <span className="text-faint-foreground"> · {showProject}</span>
           )}
           {author && <span className="text-faint-foreground"> · {author}</span>}
-        </span>
+        </RowTitle>
         <RowTime at={thread.updatedAt} now={now} />
       </Link>
     </ThreadRowFrame>
@@ -155,6 +162,12 @@ export const ProjectThreads = ({
     THREADS_PER_PROJECT,
   );
   const { people, authorOf } = usePeople(projectId);
+  const visible = useMemo(
+    () => results.filter((thread) => thread.archivedAt === null),
+    [results],
+  );
+  // Pinned ones count too: they are on screen, in the list above.
+  const details = useThreadDetails(visible, boardById);
 
   if (status === "LoadingFirstPage") {
     return (
@@ -165,22 +178,21 @@ export const ProjectThreads = ({
     );
   }
 
-  const visible = results.filter(
-    (thread) => thread.pinnedAt === null && thread.archivedAt === null,
-  );
+  const listed = visible.filter((thread) => thread.pinnedAt === null);
 
   return (
     <ul className="flex flex-col gap-px">
-      {visible.length === 0 &&
+      {listed.length === 0 &&
         (status === "Exhausted" || results.length > 0) && (
           <li className="text-faint-foreground flex h-8 items-center pl-8 text-xs">
             {results.length === 0 ? "No threads yet" : "No other threads"}
           </li>
         )}
-      {visible.map((thread) => (
+      {listed.map((thread) => (
         <ProjectThreadRow
           key={thread._id}
           thread={thread}
+          detail={details.get(thread._id)}
           boardThread={boardById.get(thread._id)}
           active={thread._id === activeThreadId}
           activeThreadId={activeThreadId}

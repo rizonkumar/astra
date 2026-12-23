@@ -170,6 +170,16 @@ export const EXTRA_COMMANDS: readonly ShortcutCommand[] = [
     keybinding: { key: ".", mod: true },
     note: "⇧Tab too",
   },
+  {
+    id: "thread.find",
+    label: "Find in thread",
+    category: "Agent",
+    scope: "composer",
+    singleStroke: true,
+    keybinding: { key: "F", mod: true },
+    keywords: ["search", "messages"],
+    note: "in a thread",
+  },
   ...favorites,
 ];
 

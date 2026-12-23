@@ -30,7 +30,7 @@ import {
   hasRule,
   pickActiveRules,
 } from "./lib/rules";
-import { starterOf } from "./lib/threads";
+import { promptStart, starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
 import {
   deleteCommands,
@@ -107,6 +107,9 @@ const toThread = (conversation: Doc<"conversations">) => ({
   pinnedAt: conversation.pinnedAt ?? null,
   archivedAt: conversation.archivedAt ?? null,
   modelRef: conversation.modelRef ?? null,
+  createdAt: conversation._creationTime,
+  /** The start of it; null on threads last used before it was kept. */
+  latestPrompt: conversation.latestPrompt ?? null,
   /** Who started it; null on old threads, which are the project owner's. */
   startedBy: conversation.startedBy ?? conversation.ownerId ?? null,
 });
@@ -787,16 +790,24 @@ export const rewindTo = mutation({
     ]);
     const oldest = removed[removed.length - 1]._creationTime;
     // The thread list shows the latest remaining reply's status.
-    const previousReply = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation", (q) =>
-        q.eq("conversationId", conversation._id).lt("_creationTime", oldest),
-      )
-      .order("desc")
-      .filter((q) => q.eq(q.field("role"), "assistant"))
-      .first();
+    const previous = (role: Doc<"messages">["role"]) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_conversation", (q) =>
+          q.eq("conversationId", conversation._id).lt("_creationTime", oldest),
+        )
+        .order("desc")
+        .filter((q) => q.eq(q.field("role"), role))
+        .first();
+    const [previousReply, previousPrompt] = await Promise.all([
+      previous("assistant"),
+      previous("user"),
+    ]);
     await ctx.db.patch(conversation._id, {
       status: previousReply?.status,
+      latestPrompt: previousPrompt
+        ? promptStart(previousPrompt.content)
+        : undefined,
       updatedAt: Date.now(),
       // A summary that covers a removed message would still mention it.
       ...(conversation.memory &&

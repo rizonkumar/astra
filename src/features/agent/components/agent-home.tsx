@@ -17,6 +17,7 @@ import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import { useNow } from "../hooks/use-now";
+import { useBoardDetails } from "../hooks/use-thread-details";
 import { agentHref } from "../lib/routes";
 import {
   columnOf,
@@ -75,6 +76,8 @@ export const AgentHome = () => {
             .includes(needle)),
     );
   }, [board, status, projectFilter, search, projectsById]);
+
+  const details = useBoardDetails(threads);
 
   const setStatus = (value: string) =>
     router.replace(value === "all" ? "/agent" : `/agent?status=${value}`);
@@ -168,6 +171,7 @@ export const AgentHome = () => {
                   <Card
                     key={thread._id}
                     thread={thread}
+                    detail={details.get(thread._id)}
                     project={projectsById.get(thread.projectId)}
                     now={now}
                   />
@@ -191,6 +195,7 @@ export const AgentHome = () => {
           <ListRow
             key={thread._id}
             thread={thread}
+            detail={details.get(thread._id)}
             project={projectsById.get(thread.projectId)}
             now={now}
           />

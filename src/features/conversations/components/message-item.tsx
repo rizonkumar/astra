@@ -36,9 +36,15 @@ import { cn } from "@/lib/utils";
 import { useLiveReply } from "../hooks/use-live-reply";
 import { modelName } from "../lib/backup-model";
 import { describeFailureKind } from "../lib/failure-kind";
+import { FIND_REGION } from "../lib/find-dom";
 import { savedReplyText } from "../lib/reply-text";
 import { smallModelNotice } from "../lib/run-profile";
-import { formatClock, formatStamp, turnTiming } from "../lib/timeline";
+import {
+  formatClock,
+  formatStamp,
+  shownDuration,
+  turnTiming,
+} from "../lib/timeline";
 import { describeRunUsage, formatUsage, totalUsage } from "../lib/usage";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
@@ -56,6 +62,7 @@ import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
   ErrorRow,
+  ModelName,
   ModelSwitchRow,
   NoticeRow,
   GutterRow,
@@ -202,6 +209,17 @@ const turnVerb = (message: Message) => {
   return message.status === "failed" ? "Failed" : "Worked";
 };
 
+/** Follows the model's name while a run waits for it. */
+const NOT_ANSWERING = "isn't answering, trying again";
+
+/**
+ * Whether a turn without any work to unfold still gets its summary line: how
+ * long a failed one took, or that it was stopped, which nothing else says.
+ */
+const saysEnough = (message: Message, durationMs: number | null) =>
+  message.status === "cancelled" ||
+  (message.status === "failed" && durationMs !== null);
+
 /** Hover meta row: shown on hover or focus, or always for the newest turn. */
 const footerClass = (alwaysVisible: boolean) =>
   cn(
@@ -235,7 +253,10 @@ const UserMessageView = ({ message }: { message: Message }) => {
         </span>
       )}
       {message.content && (
-        <div className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap">
+        <div
+          {...{ [FIND_REGION]: "" }}
+          className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap"
+        >
           {message.content}
         </div>
       )}
@@ -378,10 +399,7 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
       : `Waiting for your ${what}`;
   }
 
-  const notAnswering =
-    retrying && !waiting
-      ? `${modelName(retrying.modelId)} isn't answering, trying again`
-      : null;
+  const notAnswering = retrying && !waiting ? retrying : null;
 
   const canRetry =
     canEdit &&
@@ -432,6 +450,7 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
     helpers.length > 0;
   const failure = message.status === "failed" ? describeFailure(message) : null;
   const verb = turnVerb(message);
+  const durationMs = shownDuration(startedAt, completedAt);
   const stats = totalStats(liveFiles);
 
   return (
@@ -461,11 +480,11 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
             {workLog}
           </>
         ) : (
-          (hasWork || verb !== "Worked") && (
+          (hasWork || saysEnough(message, durationMs)) && (
             <TurnSummary
               messageId={message._id}
               verb={verb}
-              durationMs={completedAt ? completedAt - startedAt : null}
+              durationMs={durationMs}
               steps={
                 plan.length > 0
                   ? {
@@ -495,21 +514,23 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
 
         {content && (
           <ReplyCodeProvider message={message}>
-            <Markdown
-              streaming={running}
-              className={cn(
-                TURN_TEXT,
-                "pt-0.5",
-                density === "roomy" && "text-[14px]",
-              )}
-            >
-              {content}
-            </Markdown>
+            <div {...{ [FIND_REGION]: "" }} className="min-w-0">
+              <Markdown
+                streaming={running}
+                className={cn(
+                  TURN_TEXT,
+                  "pt-0.5",
+                  density === "roomy" && "text-[14px]",
+                )}
+              >
+                {content}
+              </Markdown>
+            </div>
           </ReplyCodeProvider>
         )}
 
         {message.proposal && (
-          <div className={TURN_TEXT}>
+          <div {...{ [FIND_REGION]: "" }} className={TURN_TEXT}>
             <PlanProposalCard
               message={message}
               proposal={message.proposal}
@@ -526,14 +547,23 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
 
         {running && (
           <WorkingRow
-            startedAt={notAnswering && retrying ? retrying.since : startedAt}
-            label={notAnswering ?? workingLabel}
+            startedAt={notAnswering ? notAnswering.since : startedAt}
+            label={
+              notAnswering ? (
+                <>
+                  <ModelName modelRef={notAnswering.modelId} /> {NOT_ANSWERING}
+                </>
+              ) : (
+                workingLabel
+              )
+            }
           />
         )}
         {running && (
           // The row's timer ticks, so it isn't read out itself.
           <p role="status" className="sr-only">
-            {notAnswering}
+            {notAnswering &&
+              `${modelName(notAnswering.modelId)} ${NOT_ANSWERING}`}
           </p>
         )}
 

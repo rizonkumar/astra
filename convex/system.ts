@@ -78,6 +78,7 @@ import {
   splitPath,
 } from "./lib/paths";
 import { ensureThreadBranch, resolveWriteBranch } from "./lib/threadBranch";
+import { promptStart } from "./lib/threads";
 import { recordMessageUsage, recordRunUsage, UNKNOWN_MODEL } from "./lib/usage";
 import { recordVersion } from "./lib/versions";
 import {
@@ -234,6 +235,7 @@ export const createProjectForServer = mutation({
       projectId,
       ownerId: args.ownerId,
       title: args.conversationTitle,
+      latestPrompt: promptStart(args.prompt),
       updatedAt: now,
       status: "processing",
     });
@@ -434,14 +436,12 @@ export const beginExchange = async (
   });
   await touchConversation(ctx, args.conversationId, "processing");
 
-  // In nobody's list: from before threads had an owner, or whoever started
-  // it left the project. It is now the sender's.
-  if (!conversation.ownerId) {
-    await ctx.db.patch(args.conversationId, {
-      ownerId: userId,
-      startedBy: userId,
-    });
-  }
+  await ctx.db.patch(args.conversationId, {
+    latestPrompt: promptStart(args.content),
+    // In nobody's list: from before threads had an owner, or whoever started
+    // it left the project. It is now the sender's.
+    ...(!conversation.ownerId && { ownerId: userId, startedBy: userId }),
+  });
 
   return {
     assistantMessageId,

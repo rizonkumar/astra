@@ -116,10 +116,13 @@ export const StatusGlyph = ({
   );
 };
 
+/** Text of any length: it gives way before the project's name beside it. */
+const LONG_TEXT = "min-w-0 shrink-[999] truncate";
+
 const LiveActivity = ({ threadId }: { threadId: Id<"conversations"> }) => {
   const live = useLiveThread(threadId, "working");
   return (
-    <span className="truncate">{live?.activity ?? STATE_LABEL.working}</span>
+    <span className={LONG_TEXT}>{live?.activity ?? STATE_LABEL.working}</span>
   );
 };
 
@@ -158,6 +161,6 @@ export const StateLine = ({
         </span>
       );
     default:
-      return <span className="truncate">{summary || STATE_LABEL[state]}</span>;
+      return <span className={LONG_TEXT}>{summary || STATE_LABEL[state]}</span>;
   }
 };

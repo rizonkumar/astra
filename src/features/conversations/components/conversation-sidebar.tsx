@@ -21,6 +21,8 @@ import {
   useThreadMessages,
 } from "../hooks/use-conversations";
 import { useThreadActions } from "../hooks/use-thread-actions";
+import { hasPromptList } from "../lib/thread-prompts";
+import { THREAD_SCOPE } from "../lib/thread-tools";
 import { useComposerStore } from "../store/use-composer-store";
 import { useThreadRequest } from "../store/use-thread-request";
 import { Composer } from "./composer";
@@ -110,53 +112,59 @@ export const ConversationSidebar = ({
         onShare={
           isOwner && activeId ? () => openShareThread(activeId) : undefined
         }
+        tools={{
+          find: thread.messages.length > 0,
+          prompts: hasPromptList(thread),
+        }}
       />
 
-      <ThreadTimeline
-        thread={loading ? { ...thread, isLoading: true } : thread}
-        density="compact"
-        retryingId={actions.retryingId}
-        onRetry={(messageId, mode) => void actions.retry(messageId, mode)}
-        onReview={editorReview.review}
-        reviewingId={editorReview.reviewingId}
-        emptyState={
-          canEdit ? (
-            <ConversationEmptyState
-              onPick={(prompt) =>
-                void actions.send({
-                  text: prompt,
-                  mode: useComposerStore.getState().mode,
-                })
-              }
+      <div {...{ [THREAD_SCOPE]: "" }} className="flex min-h-0 flex-1 flex-col">
+        <ThreadTimeline
+          thread={loading ? { ...thread, isLoading: true } : thread}
+          density="compact"
+          retryingId={actions.retryingId}
+          onRetry={(messageId, mode) => void actions.retry(messageId, mode)}
+          onReview={editorReview.review}
+          reviewingId={editorReview.reviewingId}
+          emptyState={
+            canEdit ? (
+              <ConversationEmptyState
+                onPick={(prompt) =>
+                  void actions.send({
+                    text: prompt,
+                    mode: useComposerStore.getState().mode,
+                  })
+                }
+              />
+            ) : (
+              <p className="text-muted-foreground px-4 py-6 text-[13px]">
+                No messages yet. What others ask the agent shows up here.
+              </p>
+            )
+          }
+        />
+
+        <div className="shrink-0 p-2 pt-0">
+          {canEdit ? (
+            <Composer
+              projectId={projectId}
+              density="compact"
+              running={running}
+              threadId={activeId}
+              resolving={!selectedId && loading}
+              messages={thread.messages}
+              modelRef={actions.chatModel}
+              onModelChange={actions.setChatModel}
+              onSubmit={actions.send}
+              onStop={() => void actions.stop()}
+              activeFilePath={activeFilePath}
+              onNewThread={() => void actions.newThread()}
+              onCompact={actions.compact}
             />
           ) : (
-            <p className="text-muted-foreground px-4 py-6 text-[13px]">
-              No messages yet. What others ask the agent shows up here.
-            </p>
-          )
-        }
-      />
-
-      <div className="shrink-0 p-2 pt-0">
-        {canEdit ? (
-          <Composer
-            projectId={projectId}
-            density="compact"
-            running={running}
-            threadId={activeId}
-            resolving={!selectedId && loading}
-            messages={thread.messages}
-            modelRef={actions.chatModel}
-            onModelChange={actions.setChatModel}
-            onSubmit={actions.send}
-            onStop={() => void actions.stop()}
-            activeFilePath={activeFilePath}
-            onNewThread={() => void actions.newThread()}
-            onCompact={actions.compact}
-          />
-        ) : (
-          <ViewerNote projectId={projectId} />
-        )}
+            <ViewerNote projectId={projectId} />
+          )}
+        </div>
       </div>
 
       {editorReview.sheet}

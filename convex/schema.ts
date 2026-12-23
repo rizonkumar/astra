@@ -704,6 +704,8 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
     deletedBy: v.optional(v.string()),
     title: v.string(),
+    /** The start of the latest prompt: tells threads with one title apart. */
+    latestPrompt: v.optional(v.string()),
     updatedAt: v.number(),
     /** Status of the latest reply, for thread lists (running / failed / done). */
     status: v.optional(messageStatus),

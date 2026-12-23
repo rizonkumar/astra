@@ -74,6 +74,34 @@ export const GroupLabel = ({
   </h3>
 );
 
+/**
+ * A thread's title on one line, with what tells it from another thread of the
+ * same name. A long title gives way first, so the detail can be read.
+ */
+export const RowTitle = ({
+  detail,
+  className,
+  children,
+}: {
+  detail?: string;
+  className?: string;
+  children: ReactNode;
+}) =>
+  detail ? (
+    <span className={cn("flex min-w-0", className)}>
+      <span className="min-w-0 truncate">{children}</span>
+      <span className="text-faint-foreground max-w-[60%] shrink-0 truncate font-normal whitespace-pre">
+        {` · ${detail}`}
+      </span>
+    </span>
+  ) : (
+    <span className={cn("min-w-0 truncate", className)}>{children}</span>
+  );
+
+/** "Fix login · on a phone", for a row's tooltip. */
+export const titleWithDetail = (title: string, detail?: string) =>
+  detail ? `${title} · ${detail}` : title;
+
 /** Time on a row; hidden while the row's ⋯ button shows in its place. */
 export const RowTime = ({ at, now }: { at: number; now: number }) => (
   <time

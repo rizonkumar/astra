@@ -17,7 +17,7 @@ export type ShortcutScope =
   | "agent"
   /** Both layouts (⌘L asks the agent in either). */
   | "workspace"
-  /** The agent composer while it has focus. */
+  /** The open thread or its composer, while it has focus. */
   | "composer"
   /** The model picker while it is open. */
   | "modelPicker"
