@@ -20,7 +20,11 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { describeSwitchReason, modelName } from "../lib/backup-model";
+import {
+  describeSwitchReason,
+  modelName,
+  shortModelName,
+} from "../lib/backup-model";
 import { formatDuration } from "../lib/timeline";
 import type { Message } from "../types";
 import { DiffStat } from "./changed-files";
@@ -76,18 +80,15 @@ export const WorkingRow = ({
   label = "Working",
 }: {
   startedAt: number;
-  label?: string;
+  label?: ReactNode;
 }) => {
   const now = useNow(1000);
   return (
-    <p
-      className={cn(
-        TURN_TEXT,
-        "flex min-h-7 flex-wrap items-center gap-x-1.5 text-[13px]",
-      )}
-    >
-      <span className="text-shimmer min-w-0 break-words">{label}</span>
-      <span className="text-faint-foreground tabular-nums">
+    // Plain running text: as flex items the two would sit a gap apart, wider
+    // than the spaces between the words.
+    <p className={cn(TURN_TEXT, "min-h-7 py-1 text-[13px] leading-5")}>
+      <span className="text-shimmer break-words">{label}</span>{" "}
+      <span className="text-faint-foreground whitespace-nowrap tabular-nums">
         for {formatDuration(now - startedAt)}
       </span>
     </p>
@@ -415,6 +416,22 @@ export const ErrorRow = ({
   </div>
 );
 
+/**
+ * A model's name in a sentence. A very long one is shortened to the eye only:
+ * hovering shows it all, and screen readers read it all.
+ */
+export const ModelName = ({ modelRef }: { modelRef: string }) => {
+  const name = modelName(modelRef);
+  const short = shortModelName(name);
+  if (short === name) return name;
+  return (
+    <span title={name}>
+      <span aria-hidden>{short}</span>
+      <span className="sr-only">{name}</span>
+    </span>
+  );
+};
+
 /** Says that the run went on with the backup model, and why. */
 export const ModelSwitchRow = ({
   modelSwitch,
@@ -427,9 +444,14 @@ export const ModelSwitchRow = ({
       className="text-muted-foreground py-1 text-[13px] leading-5 break-words"
     >
       Switched from{" "}
-      <span className="text-foreground">{modelName(modelSwitch.from)}</span> to{" "}
-      <span className="text-foreground">{modelName(modelSwitch.to)}</span>.{" "}
-      {describeSwitchReason(modelSwitch)}.
+      <span className="text-foreground">
+        <ModelName modelRef={modelSwitch.from} />
+      </span>{" "}
+      to{" "}
+      <span className="text-foreground">
+        <ModelName modelRef={modelSwitch.to} />
+      </span>
+      . {describeSwitchReason(modelSwitch)}.
     </p>
   </GutterRow>
 );

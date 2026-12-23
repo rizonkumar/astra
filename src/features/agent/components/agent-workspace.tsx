@@ -19,6 +19,8 @@ import {
   useThreadMessages,
 } from "@/features/conversations/hooks/use-conversations";
 import { useThreadActions } from "@/features/conversations/hooks/use-thread-actions";
+import { hasPromptList } from "@/features/conversations/lib/thread-prompts";
+import { THREAD_SCOPE } from "@/features/conversations/lib/thread-tools";
 import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { ViewerNote } from "@/features/members/components/viewer-note";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -147,6 +149,10 @@ export const AgentWorkspace = ({
         project={project}
         threadId={threadId}
         threadTitle={conversation?.title}
+        threadTools={{
+          find: thread.messages.length > 0,
+          prompts: hasPromptList(thread),
+        }}
         overview={{ open: panelOpen, onToggle: () => setPanelOpen(!panelOpen) }}
       >
         {threadId && (
@@ -157,7 +163,10 @@ export const AgentWorkspace = ({
         )}
       </AgentHeader>
       <div className="flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main
+          {...{ [THREAD_SCOPE]: "" }}
+          className="flex min-w-0 flex-1 flex-col"
+        >
           {threadId ? (
             <>
               <ComparisonBar projectId={projectId} threadId={threadId} />

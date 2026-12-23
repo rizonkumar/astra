@@ -95,6 +95,10 @@ describe("conversations.rewindTo", () => {
     expect((await getDoc(env, thread.conversationId))?.status).toBe(
       "completed",
     );
+    // And lists tell it apart by the prompt that is left.
+    expect((await getDoc(env, thread.conversationId))?.latestPrompt).toBe(
+      "first",
+    );
   });
 
   it("rewinding to the first message undoes every turn and clears the status", async () => {
@@ -109,7 +113,9 @@ describe("conversations.rewindTo", () => {
     expect(await messagesOf(env, thread.conversationId)).toEqual([]);
     expect(await readFile(env, thread.projectId, "a.ts")).toBe("v1");
     expect(await readFile(env, thread.projectId, "notes.md")).toBeNull();
-    expect((await getDoc(env, thread.conversationId))?.status).toBeUndefined();
+    const conversation = await getDoc(env, thread.conversationId);
+    expect(conversation?.status).toBeUndefined();
+    expect(conversation?.latestPrompt).toBeUndefined();
   });
 
   it("leaves already-reverted checkpoints alone", async () => {

@@ -34,6 +34,8 @@ import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { DatabaseDialog } from "@/features/database/components/database-dialog";
 import { EnvDialog } from "@/features/env/components/env-dialog";
+import { useThreadToolItems } from "@/features/conversations/components/thread-tool-items";
+import { THREAD_MENU } from "@/features/conversations/lib/thread-tools";
 import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import { ProjectMenu } from "@/features/projects/components/project-menu";
@@ -59,20 +61,23 @@ import {
   useThreadMenuActions,
 } from "./thread-actions";
 
-/** ⋯ menu for the open thread: rename, pin, copy link, deploy, archive, delete. */
+/** ⋯ menu for the open thread: find, jump to a prompt, rename, pin, copy link, deploy, archive, delete. */
 const ThreadMenu = ({
   projectId,
   projectName,
   threadId,
   title,
+  tools,
   onRename,
 }: {
   projectId: Id<"projects">;
   projectName: string;
   threadId: Id<"conversations">;
   title: string;
+  tools: { find: boolean; prompts: boolean };
   onRename: () => void;
 }) => {
+  const threadTools = useThreadToolItems(tools);
   const convex = useConvex();
   const thread = useQuery(api.conversations.getById, { id: threadId });
   const { isOwner } = useProjectAccess(projectId);
@@ -98,6 +103,7 @@ const ThreadMenu = ({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Thread options"
+                {...{ [THREAD_MENU]: "" }}
                 className="text-muted-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground pointer-coarse:size-10"
               >
                 <EllipsisIcon />
@@ -106,7 +112,13 @@ const ThreadMenu = ({
           </TooltipTrigger>
           <TooltipContent>Thread options</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuContent
+          align="end"
+          className="w-52"
+          onCloseAutoFocus={threadTools.onCloseAutoFocus}
+        >
+          {threadTools.items}
+          {tools.find && <DropdownMenuSeparator />}
           <ThreadMenuItems
             kind="dropdown"
             thread={ref}
@@ -206,11 +218,15 @@ const ThreadTitle = ({
   );
 };
 
+const NO_TOOLS = { find: false, prompts: false };
+
 interface AgentHeaderProps {
   /** undefined while loading; null on the all-threads page. */
   project?: Doc<"projects"> | null;
   threadId?: Id<"conversations"> | null;
   threadTitle?: string;
+  /** What the open thread's timeline offers. */
+  threadTools?: { find: boolean; prompts: boolean };
   /** Title shown when there is no project (e.g. "All threads"). */
   title?: string;
   /** Shows the Overview panel toggle. */
@@ -227,6 +243,7 @@ export const AgentHeader = ({
   project,
   threadId,
   threadTitle,
+  threadTools = NO_TOOLS,
   title = "All threads",
   overview,
   children,
@@ -351,6 +368,7 @@ export const AgentHeader = ({
             projectName={project.name}
             threadId={threadId}
             title={threadTitle}
+            tools={threadTools}
             onRename={() => setEditingTitle(true)}
           />
         )}

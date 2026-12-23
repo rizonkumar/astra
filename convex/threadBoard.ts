@@ -10,6 +10,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { getLiveThread, verifyProjectAccess } from "./lib/guards";
 import { resolvePath } from "./lib/paths";
+import { promptStart } from "./lib/threads";
 
 /** Threads the status view looks at (most recently active first). */
 const BOARD_THREADS = 60;
@@ -54,7 +55,7 @@ const firstLine = (text: string) => {
   return "";
 };
 
-const latestReply = async (
+const latestExchange = async (
   ctx: QueryCtx,
   conversationId: Id<"conversations">,
 ) => {
@@ -63,8 +64,15 @@ const latestReply = async (
     .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
     .order("desc")
     .take(2);
-  return recent.find((message) => message.role === "assistant") ?? null;
+  const latest = (role: Doc<"messages">["role"]) =>
+    recent.find((message) => message.role === role) ?? null;
+  return { reply: latest("assistant"), prompt: latest("user") };
 };
+
+const latestReply = async (
+  ctx: QueryCtx,
+  conversationId: Id<"conversations">,
+) => (await latestExchange(ctx, conversationId)).reply;
 
 const describeRunning = ({ kind, command }: Doc<"commands">) => {
   if (kind === "check") return "Checking types";
@@ -186,7 +194,9 @@ export const board = query({
         .filter((thread) => thread.archivedAt === undefined)
         .map(async (thread) => {
           const running = thread.status === "processing";
-          const reply = running ? null : await latestReply(ctx, thread._id);
+          const { reply, prompt } = running
+            ? { reply: null, prompt: null }
+            : await latestExchange(ctx, thread._id);
           const branch = thread.branchId
             ? await ctx.db.get(thread.branchId)
             : null;
@@ -226,7 +236,13 @@ export const board = query({
             _id: thread._id,
             projectId: thread.projectId,
             title: thread.title,
+            createdAt: thread._creationTime,
             updatedAt: thread.updatedAt,
+            /** The start of it, to tell threads with the same title apart. */
+            latestPrompt:
+              thread.latestPrompt ??
+              (prompt && promptStart(prompt.content)) ??
+              null,
             state,
             pending,
             summary: running ? "" : doneSummary(reply),

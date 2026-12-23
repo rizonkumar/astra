@@ -5,6 +5,7 @@ import {
   backupProblem,
   describeSwitchReason,
   notSwitchedMessage,
+  shortModelName,
   toPortableMessages,
   type BackupCandidate,
   type RunState,
@@ -37,6 +38,26 @@ const withFile = (mediaType: string): ModelMessage[] => [
     ],
   },
 ];
+
+describe("shortModelName", () => {
+  it("leaves a name that fits alone, with its slash", () => {
+    expect(shortModelName("qwen/qwen3-coder")).toBe("qwen/qwen3-coder");
+  });
+
+  it("drops where the model is from first", () => {
+    expect(
+      shortModelName("some-long-publisher-name/Llama-3.3-70B-Instruct"),
+    ).toBe("Llama-3.3-70B-Instruct");
+  });
+
+  it("then cuts the middle, keeping the end", () => {
+    const short = shortModelName(
+      "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M",
+    );
+    expect(short).toBe("Qwen3-Coder-30B-A3B-…GGUF:Q4_K_M");
+    expect(short.length).toBeLessThanOrEqual(32);
+  });
+});
 
 describe("backupProblem", () => {
   it("lets a model that fits take over", () => {

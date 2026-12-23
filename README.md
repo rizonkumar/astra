@@ -24,6 +24,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Start from Figma**: paste a link to a frame, for a new project or in a message. The agent gets a picture of the frame and an outline of its layout, sizes, colours and text, and can save its images and icons as files. Each person uses their own Figma token, saved encrypted in Settings → Providers. It needs one scope, `file_content:read`. On a thread branch, which holds text files only, icons can be saved but photos can't.
 - **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
 - **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub.
+- **Find your way in a long thread**: <kbd>⌘F</kbd> finds text in your prompts and the agent's replies, older ones that weren't loaded yet too (work logs are left out). The thin rail at the thread's left edge lists your prompts to jump to. On touch, both are in the thread's menu.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
@@ -323,6 +324,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>⌘⌥.</kbd>                  | Quick fix                             |
 | Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
 | Agent     | <kbd>⌘⇧.</kbd>                  | Stop the run                          |
+| Agent     | <kbd>⌘F</kbd>                   | Find in the thread                    |
 | Agent     | <kbd>↑</kbd> / <kbd>↓</kbd>     | Recall earlier prompts                |
 | Agent     | <kbd>⌘K</kbd>                   | Search threads, projects and commands |
 | Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>   | Previous / next change                |

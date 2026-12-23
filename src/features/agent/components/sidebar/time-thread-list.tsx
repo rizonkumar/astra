@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import { useBoardDetails } from "../../hooks/use-thread-details";
 import { timeBucket } from "../../lib/relative-time";
 import { agentHref } from "../../lib/routes";
 import { useIsUnread, type BoardThread } from "../../lib/thread-state";
@@ -15,6 +16,8 @@ import {
   THREAD_LINK,
   GroupLabel,
   RowTime,
+  RowTitle,
+  titleWithDetail,
   rowBase,
   rowActive,
   rowIdle,
@@ -23,6 +26,7 @@ import { ThreadRowFrame } from "./thread-row-frame";
 
 const TimeThreadRow = ({
   thread,
+  detail,
   project,
   active,
   activeThreadId,
@@ -30,6 +34,7 @@ const TimeThreadRow = ({
   onNavigate,
 }: {
   thread: BoardThread;
+  detail?: string;
   project: Doc<"projects"> | undefined;
   active: boolean;
   activeThreadId: Id<"conversations"> | null;
@@ -47,7 +52,7 @@ const TimeThreadRow = ({
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
-        title={thread.title}
+        title={titleWithDetail(thread.title, detail)}
         {...{ [THREAD_LINK]: "" }}
         className={cn(
           rowBase,
@@ -60,19 +65,21 @@ const TimeThreadRow = ({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
-            <span
+            <RowTitle
+              detail={detail}
               className={cn(
-                "min-w-0 flex-1 truncate text-[13px] leading-[18px] font-medium",
+                "flex-1 text-[13px] leading-[18px] font-medium",
                 active || unread ? "text-foreground" : "text-foreground/85",
               )}
             >
               {thread.title}
-            </span>
+            </RowTitle>
             <RowTime at={thread.updatedAt} now={now} />
           </span>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4">
-            {/* Gives way first: the state is what the row is scanned for. */}
-            <span className="max-w-[45%] min-w-[25%] truncate">
+            {/* As wide as its name, up to a point; what the agent is doing
+                gives way before it does (see `StateLine`). */}
+            <span className="max-w-[45%] min-w-[3ch] truncate">
               {project?.name ?? "Project"}
             </span>
             <span aria-hidden>·</span>
@@ -108,6 +115,7 @@ export const ByTime = ({
   onNavigate: () => void;
 }) => {
   const [showEarlier, setShowEarlier] = useState(false);
+  const details = useBoardDetails(board);
   const byBucket = useMemo(() => {
     const groups: Record<(typeof BUCKETS)[number]["id"], BoardThread[]> = {
       recent: [],
@@ -164,6 +172,7 @@ export const ByTime = ({
                   <TimeThreadRow
                     key={thread._id}
                     thread={thread}
+                    detail={details.get(thread._id)}
                     project={projects.get(thread.projectId)}
                     active={thread._id === activeThreadId}
                     activeThreadId={activeThreadId}

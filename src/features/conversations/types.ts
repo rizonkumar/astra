@@ -37,7 +37,10 @@ export interface ThreadSummary {
   _id: Id<"conversations">;
   projectId: Id<"projects">;
   title: string;
+  createdAt: number;
   updatedAt: number;
+  /** The start of it, to tell threads with the same title apart. */
+  latestPrompt: string | null;
   status: Message["status"] | null;
   pinnedAt: number | null;
   archivedAt: number | null;
