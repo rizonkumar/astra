@@ -11,6 +11,7 @@ import {
 } from "./css";
 import {
   applyEdits,
+  editsBetween,
   hashText,
   lineAt,
   mapPosition,
@@ -81,6 +82,9 @@ export interface Target {
 const STALE =
   "The page is running a different version of this file. Wait for it to update or reload it, then select the element again.";
 
+const RELOAD =
+  "This part of the page was made by older code. Reload the page, then select it again.";
+
 /** The one project file the page's path stands for. */
 const findFile = (
   files: ProjectFiles,
@@ -105,24 +109,61 @@ const findFile = (
   );
 };
 
-const findJsx = (files: ProjectFiles, element: PageElement): Target => {
+/** A file's earlier texts, oldest first. */
+export type Versions = (path: string) => string[];
+
+/**
+ * A hot update keeps elements that were made by older code. Finds one in that
+ * code, and follows it to `text`.
+ */
+const followFromOlder = (
+  path: string,
+  text: string,
+  element: PageElement,
+  versions: string[],
+): number => {
   const { source, tag } = element;
   if (source.kind !== "module") throw new Error("Not made by a module");
-  const path = findFile(files, source.file, source.hash);
+  const from = versions.findLastIndex((old) => hashText(old) === source.hash);
+  const old = versions[from];
+  let at =
+    old === undefined || source.column === null
+      ? null
+      : offsetAt(old, source.line, source.column);
+  if (at === null || !elementAt(parseJsx(old), old, at, tag)) {
+    throw new CannotEdit(RELOAD);
+  }
+  const steps = [...versions.slice(from), text];
+  for (let step = 1; step < steps.length && at !== null; step++) {
+    at = mapPosition(at, editsBetween(steps[step - 1], steps[step]));
+  }
+  if (at === null) throw new CannotEdit(RELOAD);
+  return at;
+};
+
+const findJsx = (
+  files: ProjectFiles,
+  element: PageElement,
+  versions: Versions,
+): Target => {
+  const { source, tag } = element;
+  if (source.kind !== "module") throw new Error("Not made by a module");
+  const now = source.now ?? source.hash;
+  const path = findFile(files, source.file, now);
   if (!path) {
     throw new CannotEdit(
       "The code that makes this element isn't in the project.",
     );
   }
   const text = files.get(path)!;
-  if (source.hash !== null && hashText(text) !== source.hash) {
-    throw new OutOfStep(STALE);
-  }
+  if (now !== null && hashText(text) !== now) throw new OutOfStep(STALE);
   const tree = parseJsx(text);
   const at =
-    source.column === null
-      ? elementOnLine(tree, text, source.line, tag)
-      : offsetAt(text, source.line, source.column);
+    source.hash !== now
+      ? followFromOlder(path, text, element, versions(path))
+      : source.column === null
+        ? elementOnLine(tree, text, source.line, tag)
+        : offsetAt(text, source.line, source.column);
   const found = at === null ? null : elementAt(tree, text, at, tag);
   if (!found || at === null) {
     // With the same text this is a wrapper, a clone or `createElement`.
@@ -214,10 +255,11 @@ const findHtml = (files: ProjectFiles, element: PageElement): Target => {
 export const findTarget = (
   files: ProjectFiles,
   element: PageElement,
+  versions: Versions = () => [],
 ): Target => {
   switch (element.source.kind) {
     case "module":
-      return findJsx(files, element);
+      return findJsx(files, element, versions);
     case "html":
       return findHtml(files, element);
     case "library":

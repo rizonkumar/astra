@@ -221,6 +221,8 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
       try {
         var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
         var url = String((input && input.url) || input);
+        // Next.js asks for changed server components like this.
+        if (init && init.headers && new Headers(init.headers).has("next-hmr-refresh")) hotUpdate();
         request.then(
           function (response) {
             if (response.status >= 400) {

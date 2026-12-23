@@ -9,6 +9,11 @@ import { STYLE_PROPERTIES } from "./types";
  * Nothing is added to the project for this. A development build of React 19
  * keeps the stack of the JSX call that made each element, and the dev server
  * serves that module's source map, which leads to the exact line and column.
+ *
+ * React never renews that stack: after a hot update an element that stayed on
+ * the page still names its place in the old code, while the dev server only has
+ * the new code's map. So the maps are kept from when editing starts, and Flint
+ * follows the place through the versions of the file it has seen since.
  */
 export const EDIT_SCRIPT = String.raw`
   /* ---------- Visual editing: where an element comes from ---------- */
@@ -94,6 +99,10 @@ export const EDIT_SCRIPT = String.raw`
     }
     return fiber;
   };
+  // React numbers a server component's stacks: "webpack-internal:///(rsc)/./app/page.jsx?2".
+  var moduleOf = function (url) {
+    return /^https?:/.test(url) ? url : url.replace(/\?\d*$/, "");
+  };
   // Equal for elements that the same place in the code made.
   var origins = new WeakMap();
   var originOf = function (element) {
@@ -108,8 +117,9 @@ export const EDIT_SCRIPT = String.raw`
     var known = typeof trace === "object" && origins.get(trace);
     if (known) return known;
     var caller = callerIn(trace.stack || trace);
-    var url = caller && caller.url.replace(/([?&])t=\d+/, "$1").replace(/\?\d*$/, "");
-    var origin = caller ? { caller: caller, key: url + ":" + caller.line + ":" + caller.column } : { key: null };
+    // Webpack gives every version of a module the same name.
+    var version = caller && !/^https?:/.test(caller.url) ? "#" + hotUpdates : "";
+    var origin = caller ? { caller: caller, trace: trace, key: moduleOf(caller.url) + ":" + caller.line + ":" + caller.column + version } : { key: null };
     if (typeof trace === "object") origins.set(trace, origin);
     return origin;
   };
@@ -141,6 +151,71 @@ export const EDIT_SCRIPT = String.raw`
     var file = await originalFetch.call(window, other.href);
     return file.ok ? file.json() : null;
   };
+  // What is asked for at once is shared, but the code behind an address can change.
+  var mapFor = function (url) {
+    var name = moduleOf(url);
+    if (!maps[name]) {
+      maps[name] = loadMap(url).then(
+        function (map) { delete maps[name]; return map; },
+        function () { delete maps[name]; return null; }
+      );
+    }
+    return maps[name];
+  };
+
+  /* Hot updates: the page's code was replaced without loading it again. */
+  var hotUpdates = 0;
+  var unseenUpdate = false;
+  var hotUpdate = function () {
+    hotUpdates++;
+    unseenUpdate = true;
+  };
+  var isHotUpdate = function (url, startedAt) {
+    // Vite keeps "?t=" on a module it once updated, also when the page loads.
+    var load = performance.getEntriesByType("navigation")[0];
+    if (!load || !load.loadEventStart || startedAt < load.loadEventStart) return false;
+    if (/\.hot-update\.m?js(?:\?|$)/.test(url)) return true;
+    return /[?&]t=\d{12,}/.test(url) && !/\.(?:css|scss|sass|less|styl|pcss)\?/.test(url);
+  };
+  try {
+    new PerformanceObserver(function (list) {
+      list.getEntries().forEach(function (entry) {
+        if (entry.initiatorType !== "fetch" && isHotUpdate(entry.name, entry.startTime)) hotUpdate();
+      });
+    }).observe({ type: "resource", buffered: true });
+  } catch (_) {}
+
+  // The map of the code that made an element, by React's stack for it.
+  var madeWith = new WeakMap();
+  var traceOf = function (element) {
+    var origin = originOf(element);
+    return origin && origin.trace && typeof origin.trace === "object" ? origin : null;
+  };
+  var eachElement = function (visit) {
+    var all = document.getElementsByTagName("*");
+    for (var i = 0; i < all.length && i < 20000; i++) visit(all[i]);
+  };
+  var keepMaps = function () {
+    eachElement(function (element) {
+      var origin = traceOf(element);
+      if (!origin || madeWith.has(origin.trace)) return;
+      var url = origin.caller.url;
+      madeWith.set(origin.trace, /node_modules/.test(url) ? null : mapFor(url));
+    });
+    unseenUpdate = false;
+  };
+  // Elements whose code may have been replaced before its map was kept.
+  var isOutdated = function () {
+    if (!unseenUpdate) return false;
+    var found = false;
+    eachElement(function (element) {
+      if (found) return;
+      var origin = traceOf(element);
+      found = Boolean(origin) && !madeWith.has(origin.trace);
+    });
+    return found;
+  };
+
   var sourceOf = async function (element) {
     var origin = originOf(element);
     if (!origin) return null;
@@ -150,13 +225,14 @@ export const EDIT_SCRIPT = String.raw`
     if (!origin.caller) return { kind: "library" };
     var caller = origin.caller;
     if (/node_modules/.test(caller.url)) return { kind: "library" };
-    var map;
-    try {
-      map = await (maps[caller.url] || (maps[caller.url] = loadMap(caller.url)));
-    } finally {
-      // The code behind an address can change: only what is asked for at once is shared.
-      delete maps[caller.url];
+    var latest = mapFor(caller.url);
+    var kept = typeof origin.trace === "object" ? madeWith.get(origin.trace) : null;
+    if (!kept) {
+      kept = latest;
+      if (typeof origin.trace === "object") madeWith.set(origin.trace, latest);
     }
+    latest = await latest;
+    var map = (await kept) || latest;
     var place = originalPosition(map, caller.line, caller.column);
     if (!place) return { kind: "unknown" };
     var name = String(map.sources[place.source] || "");
@@ -164,8 +240,13 @@ export const EDIT_SCRIPT = String.raw`
     var file = /^https?:/.test(caller.url)
       ? decodeURIComponent(new URL(caller.url).pathname).replace(/^\/@fs\//, "/")
       : name.replace(/^webpack:\/\/(?:_N_E)?\/?/, "").replace(/^\.\//, "").replace(/\?\w*$/, "");
-    var content = map.sourcesContent && map.sourcesContent[place.source];
-    return { kind: "module", file: file, line: place.line, column: place.column, hash: typeof content === "string" ? hashText(content) : null };
+    var hashIn = function (from) {
+      var at = from.sources.indexOf(map.sources[place.source]);
+      var content = from.sourcesContent && from.sourcesContent[at];
+      return typeof content === "string" ? hashText(content) : null;
+    };
+    var hash = hashIn(map);
+    return { kind: "module", file: file, line: place.line, column: place.column, hash: hash, now: latest && latest !== map ? hashIn(latest) : hash };
   };
   // An element no framework made is in the page's HTML file, at the same place in the tree.
   var htmlSource = function (element) {
@@ -189,6 +270,39 @@ export const EDIT_SCRIPT = String.raw`
   var COMPUTED = { "border-color": "border-top-color", "border-radius": "border-top-left-radius" };
   var computed = function (element, name) {
     return getComputedStyle(element).getPropertyValue(COMPUTED[name] || name);
+  };
+  // The pointer is over what was just clicked, but its hover style isn't its own.
+  var atRest = function (element, read) {
+    if (!element.matches(":hover")) return read();
+    var off = [];
+    var walk = function (rules) {
+      toArray(rules).forEach(function (rule) {
+        try {
+          if (rule.styleSheet) walk(rule.styleSheet.cssRules);
+          var selector = rule.selectorText;
+          if (selector && /:(?:hover|active)\b/.test(selector)) {
+            // The rest of a list still counts: "a.on, a:hover".
+            var rest = selector.split(/,(?![^([]*[)\]])/).filter(function (part) { return !/:(?:hover|active)\b/.test(part); });
+            off.push({ rule: rule, selector: selector });
+            rule.selectorText = rest.join(",") || ":not(*)";
+          } else if (rule.cssRules) walk(rule.cssRules);
+        } catch (_) {}
+      });
+    };
+    var transition = element.style.transition;
+    element.style.transition = "none";
+    try {
+      toArray(document.styleSheets).concat(toArray(document.adoptedStyleSheets)).forEach(function (sheet) {
+        try { walk(sheet.cssRules); } catch (_) {}
+      });
+      return read();
+    } finally {
+      off.forEach(function (item) { item.rule.selectorText = item.selector; });
+      // Settled before transitions are back, so nothing on the page moves.
+      computed(element, "color");
+      element.style.transition = transition;
+      if (!element.getAttribute("style")) element.removeAttribute("style");
+    }
   };
   var setsIn = function (style) {
     return PROPERTIES.filter(function (name) {
@@ -395,7 +509,7 @@ export const EDIT_SCRIPT = String.raw`
         var transition = item.element.style.transition;
         item.element.style.transition = "none";
         putBack(item);
-        var done = computed(item.element, item.name) === entry.wanted;
+        var done = atRest(item.element, function () { return computed(item.element, item.name) === entry.wanted; });
         if (!done && late && missing.indexOf(item.name) === -1) missing.push(item.name);
         if (!done && !late) item.element.style.setProperty(item.name, item.now, "important");
         item.element.style.transition = transition;
@@ -429,7 +543,9 @@ export const EDIT_SCRIPT = String.raw`
     if (held.length > 0) element.style.transition = "none";
     held.forEach(putBack);
     var styles = {};
-    PROPERTIES.forEach(function (name) { styles[name] = clip(computed(element, name), 190); });
+    atRest(element, function () {
+      PROPERTIES.forEach(function (name) { styles[name] = clip(computed(element, name), 190); });
+    });
     var rules = [];
     try {
       rules = rulesFor(element);
@@ -468,19 +584,28 @@ export const EDIT_SCRIPT = String.raw`
   };
   var select = function (element, why) {
     if (!element) return;
+    restoring = null;
     if (element !== selected) resetShown();
     selected = element;
     selectedPath = selectorFor(element);
     putFrames();
     report(why);
   };
-  var selectBy = function (selector, why) {
+  // After a load: the app may not have drawn the element, or made it its own, yet.
+  var restoring = null;
+  var restore = function () {
     var element = null;
     try {
-      element = document.querySelector(selector);
+      element = document.querySelector(restoring.selector);
     } catch (_) {}
-    if (element) select(element, why);
-    else send({ type: "edit-gone" });
+    var late = Date.now() > restoring.end;
+    var hydrates = window.__next_f || window.__NEXT_DATA__ || window.__reactRouterContext || window.__remixContext;
+    if (element && (late || (document.readyState !== "loading" && (!hydrates || fiberOf(element))))) {
+      select(element, "restore");
+    } else if (late) {
+      restoring = null;
+      send({ type: "edit-gone" });
+    }
   };
 
   var onEditMove = function (event) {
@@ -521,8 +646,15 @@ export const EDIT_SCRIPT = String.raw`
     send({ type: "edit-key", action: action });
   };
   // The app may replace the element, e.g. when its code reloads.
+  var changed = false;
+  var changes = null;
   var lookAfter = function () {
     if (!editing) return;
+    if (changed) {
+      changed = false;
+      keepMaps();
+    }
+    if (restoring) restore();
     if (selected && !selected.isConnected) {
       var again = null;
       try {
@@ -540,8 +672,17 @@ export const EDIT_SCRIPT = String.raw`
   };
   var startEditing = function (selector) {
     if (!editing) {
+      // Where such elements come from can't be told; a fresh page can. Flint
+      // turns editing on again once it has loaded.
+      if (isOutdated()) {
+        location.reload();
+        return;
+      }
       stopPicking();
       editing = true;
+      keepMaps();
+      changes = new MutationObserver(function () { changed = true; });
+      changes.observe(document.documentElement, { childList: true, subtree: true });
       makeFrame("hover", "border:1px solid #111;outline:1px solid #fff");
       makeFrame("selected", "border:2px solid #111;outline:1px solid #fff");
       window.addEventListener("pointermove", onEditMove, OPTIONS);
@@ -553,7 +694,10 @@ export const EDIT_SCRIPT = String.raw`
       BLOCKED.forEach(function (name) { window.addEventListener(name, blockEvent, OPTIONS); });
       watch = setInterval(lookAfter, 300);
     }
-    if (selector) selectBy(selector, "restore");
+    if (selector) {
+      restoring = { selector: selector, end: Date.now() + 10000 };
+      restore();
+    }
   };
   // The app hears none of it, but touches still scroll the page.
   var blockEvent = function (event) {
@@ -563,8 +707,10 @@ export const EDIT_SCRIPT = String.raw`
   var stopEditing = function () {
     if (!editing) return;
     editing = false;
+    changes.disconnect();
+    keepMaps();
     resetShown();
-    selected = editHovered = candidate = null;
+    selected = editHovered = candidate = restoring = null;
     clearInterval(watch);
     Object.keys(frames).forEach(function (name) { frames[name].remove(); });
     frames = {};

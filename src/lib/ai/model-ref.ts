@@ -407,6 +407,8 @@ export interface AvailableModel extends CatalogModel {
    * only answer in Ask mode, from the files attached to the message.
    */
   tools?: boolean;
+  /** True for a small local model, which never gets helpers. */
+  small?: boolean;
 }
 
 /** Shown when a model without tool calling is used for Agent or Plan mode. */

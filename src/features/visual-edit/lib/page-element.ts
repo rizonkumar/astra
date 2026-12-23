@@ -25,6 +25,11 @@ const source = z.discriminatedUnion("kind", [
       .string()
       .regex(/^[\da-f]{1,8}$/)
       .nullable(),
+    /** Of the module's text as it is now; an element can be from an older one. */
+    now: z
+      .string()
+      .regex(/^[\da-f]{1,8}$/)
+      .nullish(),
   }),
   z.object({
     kind: z.literal("html"),
