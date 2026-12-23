@@ -34,6 +34,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Slash commands and skills**: type <kbd>/</kbd> for the built-in commands (`/compact`, for example) and your own, saved in settings or kept with the project in `.flint/commands`, `.claude/commands` or `.cursor/commands`.
 - **MCP servers**: connect tools such as GitHub, Linear or your own server in settings, and decide per server whether a call needs your approval.
 - **Install as an app**: Flint installs with its own window and icon (Settings → About, or your browser's menu).
+- **Helpers**: on a big task the agent can hand parts to helpers, each with a context of its own, so the thread's stays small. Several can research at the same time; ones that edit files work one after the other. You see what each did, reported and cost. See [Helpers](#helpers).
 - **Web search**: with a Firecrawl key the agent can search the web and read pages.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run. When you correct the agent, it can offer to keep that as a rule in `.flint/rules.md`; nothing is saved until you say yes.
 - **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a notification can tell you when one finishes or needs an answer, also while Flint is closed if Web Push is set up. A monthly budget can warn you or stop runs.
@@ -99,6 +100,14 @@ Pick separate models for the agent and for autocomplete. A backup model (**Setti
 | Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
 Everyone brings their own keys. Flint asks for one the first time it needs it, and **Settings → Providers** (<kbd>⌘,</kbd>) has them all. Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
+
+### Helpers
+
+The agent starts a helper by itself, and only when a task is big enough. A research helper can only read; a work helper edits the same files and branch as the run, so its changes are reviewed and reverted with the rest. Helpers follow the run's rules: command, MCP and database approvals, limits on commands, and the budget. They can't start helpers or ask you questions, and a research helper leaves out anything that needs your approval. Stopping the run stops them. A shared thread shows only their titles and how they ended.
+
+- **Limits**: 6 helpers per reply, 3 researching at once (1 on a local model), and 20 model calls and 40 tool calls each. They are constants in `src/features/conversations/lib/helpers.ts`.
+- **Model**: helpers use the agent's model unless you pick another in **Settings → Models**, where you can also turn them off. If that model is down, they go on with the agent's. If the agent's model is down, the whole run switches to the backup, still at most once. While you compare two models, each uses its own for its helpers.
+- Small local models (under 8B) never get helpers. In Ask and Plan mode helpers only research.
 
 ### Backup model
 

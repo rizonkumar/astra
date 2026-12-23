@@ -33,6 +33,8 @@ export interface McpRunContext {
   conversationId: Id<"conversations">;
   messageId: Id<"messages">;
   runId: string;
+  /** Set when a helper makes the calls. */
+  helperId?: string;
 }
 
 /** The header values a server's requests carry, to keep out of error text. */

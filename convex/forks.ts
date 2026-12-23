@@ -166,6 +166,7 @@ export const copyMessages = internalMutation({
           ...message.modelSwitch,
           usage: undefined,
         },
+        helpers: message.helpers?.map((helper) => ({ ...helper, usage: [] })),
         // Points at a message of the original.
         buildsPlan: undefined,
         // Commands go with the run that started them; their summary stays.

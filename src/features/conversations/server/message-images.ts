@@ -235,6 +235,27 @@ export const toImageParts = async (
     ),
   );
 
+/** The screenshots as a user turn: a tool result can only carry text everywhere. */
+export const toScreenshotMessage = async (
+  taken: MessageImage[],
+  inline: boolean,
+): Promise<UserModelMessage> => {
+  const names = taken.map(({ name }) => name).join(", ");
+  try {
+    const { taken: parts = [] } = await toImageParts({ taken }, { inline });
+    return {
+      role: "user",
+      content: [{ type: "text", text: `[${names}]` }, ...parts],
+    };
+  } catch (error) {
+    console.warn("[process-message] couldn't load a screenshot", error);
+    return {
+      role: "user",
+      content: `[${names}: the image couldn't be loaded.]`,
+    };
+  }
+};
+
 /** Downloads the files `messages` link to, for a model that can't fetch URLs. */
 export const inlineFiles = (messages: ModelMessage[]) =>
   Promise.all(
