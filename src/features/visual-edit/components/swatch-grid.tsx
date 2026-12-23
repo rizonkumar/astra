@@ -34,7 +34,7 @@ export const SwatchGrid = ({
       ref={ref}
       role="group"
       aria-label={label}
-      className="grid gap-1 pointer-coarse:gap-1.5"
+      className="grid gap-1"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
       onKeyDown={(event) => {
         const move = {

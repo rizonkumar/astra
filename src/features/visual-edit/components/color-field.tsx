@@ -108,9 +108,9 @@ export const ColorField = ({
       <PopoverTrigger
         disabled={disabled}
         aria-label={`${label} colour: ${name}`}
-        className="hover:bg-muted aria-expanded:bg-muted focus-visible:outline-ring flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-[13px] outline-none focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10"
+        className="hover:bg-muted aria-expanded:bg-muted focus-visible:outline-ring flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10"
       >
-        <span className="text-muted-foreground w-20 shrink-0">{label}</span>
+        <span className="text-muted-foreground w-18 shrink-0">{label}</span>
         <span
           aria-hidden
           className={cn(
@@ -130,7 +130,8 @@ export const ColorField = ({
       <PopoverContent
         align="end"
         aria-label={`Choose the ${words}`}
-        className="flex max-h-[min(24rem,var(--radix-popover-content-available-height))] w-64 flex-col gap-3 overflow-y-auto p-3"
+        data-own-save=""
+        className="flex max-h-[min(24rem,var(--radix-popover-content-available-height))] w-64 flex-col gap-3 overflow-y-auto p-3 pointer-coarse:w-[min(22rem,calc(100vw-1.5rem))]"
       >
         {swatches === null ? (
           <p className="text-faint-foreground flex items-center gap-2 text-xs">

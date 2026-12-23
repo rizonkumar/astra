@@ -55,9 +55,9 @@ export const BoxField = ({
     <div
       role="group"
       aria-label={title}
-      className="flex items-start gap-2 pl-2"
+      className="flex items-start gap-2 px-2"
     >
-      <span className="text-muted-foreground flex h-7 w-16 shrink-0 items-center text-[13px] pointer-coarse:h-10">
+      <span className="text-muted-foreground flex h-7 w-18 shrink-0 items-center text-[13px] pointer-coarse:h-10">
         {title}
       </span>
       <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
