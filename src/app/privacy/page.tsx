@@ -80,7 +80,9 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         </li>
         <li>
           <strong>Notifications:</strong> if you turn them on, the address your
-          browser gets them at, until you turn them off or sign out.
+          browser gets them at, until you turn them off or sign out. If you add
+          Slack or Discord, the address of the channel&apos;s webhook,
+          encrypted.
         </li>
         <li>
           <strong>Feedback you send:</strong> your message and, unless you
@@ -154,6 +156,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
             <strong>Your browser&apos;s notification service</strong> delivers
             notifications while Flint is closed. The thread&apos;s name and what
             happened are encrypted for your browser.
+          </li>
+          <li>
+            <strong>Slack and Discord</strong> get a message about your runs if
+            you add them: the conversation&apos;s title, the project&apos;s
+            name, what happened and a link.
           </li>
           <li>
             <strong>Firecrawl</strong> gets the search words and page addresses

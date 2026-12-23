@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ChatWebhooksGroup } from "@/features/notifications/components/chat-webhooks-group";
 import { NotificationsField } from "@/features/notifications/components/notifications-field";
 import {
   useCreateRulesFile,
@@ -110,6 +111,8 @@ export const AgentSection = () => {
           </span>
         </SettingsRow>
       </SettingsGroup>
+
+      <ChatWebhooksGroup />
 
       <SettingsGroup title="Rules">
         <MyRulesField />

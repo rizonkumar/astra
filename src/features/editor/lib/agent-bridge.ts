@@ -48,8 +48,10 @@ export const takePendingAgentRequest = () => {
   return request;
 };
 
-export const askAgent = (detail: AskAgentDetail) => {
+/** Attaches a snippet, with what to ask about it when `prefill` is given. */
+export const askAgent = (detail: AskAgentDetail, prefill?: string) => {
   requestAgentFocus(detail);
+  if (pending && prefill) pending.prefill = prefill;
   window.dispatchEvent(
     new CustomEvent<AskAgentDetail>(ASK_AGENT_EVENT, { detail }),
   );
@@ -95,12 +97,7 @@ export const askAgentToFix = ({
   /** What to ask, when it isn't a command that failed. */
   request?: string;
 }) => {
-  // Set before `askAgent`: a mounted composer consumes the request synchronously.
-  pending = {
-    focus: true,
-    prefill: request,
-  };
-  askAgent(failureSnippet(title, output));
+  askAgent(failureSnippet(title, output), request);
 };
 
 export const onAskAgent = (listener: (detail: AskAgentDetail) => void) => {

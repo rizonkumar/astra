@@ -26,6 +26,13 @@ export const RUNNER_LABEL: Record<RunnerId, string> = {
 const TOOL_DIR = "node_modules/.flint";
 export const REPORT_PATH = `${TOOL_DIR}/tests.json`;
 export const NODE_REPORTER_PATH = `${TOOL_DIR}/node-reporter.mjs`;
+/** The runner's own coverage report; big. */
+export const COVERAGE_DIR = `${TOOL_DIR}/coverage`;
+/** What Flint reads: only which lines ran. */
+export const COVERAGE_PATH = `${TOOL_DIR}/coverage.json`;
+/** The test report of a coverage run, without the coverage in it. */
+export const COVERED_TESTS_PATH = `${TOOL_DIR}/covered-tests.json`;
+export const COVERAGE_SCRIPT_PATH = `${TOOL_DIR}/coverage-script.mjs`;
 
 const TEST_FILE =
   /(?:\.(?:test|spec)\.[cm]?[jt]sx?$)|(?:__tests__\/.+\.[cm]?[jt]sx?$)/;
@@ -142,15 +149,32 @@ const nodeParts = (command: string) => {
   };
 };
 
+const NODE_COVERAGE = "--experimental-test-coverage";
+
 /**
- * `label` is what a person would type; `command` also writes the report
+ * Last in the command: Jest's options would take a path after them as their
+ * own. They win over the project's config, so nothing lands in its folders.
+ */
+const COVERAGE_OPTIONS = {
+  vitest: `--coverage.enabled --coverage.provider=istanbul --coverage.reportOnFailure --coverage.reporter=json --coverage.reportsDirectory=${COVERAGE_DIR}`,
+  jest: `--coverage --coverageProvider=babel --coverageReporters=json --coverageDirectory=${COVERAGE_DIR}`,
+};
+
+/**
+ * `label` is what a person would type; `command` also writes the reports
  * Flint reads.
  */
-export const buildCommand = (runner: Runner, target: TestTarget) => {
+export const buildCommand = (
+  runner: Runner,
+  target: TestTarget,
+  { coverage = false }: { coverage?: boolean } = {},
+) => {
   const { id, env, options } = runner;
   if (id === "node") {
     // It can't reliably run one test by its full name, so its file runs.
-    const { before, flags, files } = nodeParts(options);
+    const { before, flags: own, files } = nodeParts(options);
+    const flags =
+      coverage && !own.includes(NODE_COVERAGE) ? join(own, NODE_COVERAGE) : own;
     const what = target.kind === "all" ? files : quote(target.path);
     return {
       label: `${env}${join(before, flags, what)}`,
@@ -176,8 +200,19 @@ export const buildCommand = (runner: Runner, target: TestTarget) => {
       ? `--reporter=default --reporter=json --outputFile.json=${REPORT_PATH}`
       : `--json --outputFile=${REPORT_PATH} --testLocationInResults`;
   return {
-    label: `${env}${join(base.replace("--no-install ", ""), what, options)}`,
-    command: `${env}${join(base, what, options, report)}`,
+    label: `${env}${join(
+      base.replace("--no-install ", ""),
+      what,
+      options,
+      coverage ? "--coverage" : "",
+    )}`,
+    command: `${env}${join(
+      base,
+      what,
+      options,
+      report,
+      coverage ? COVERAGE_OPTIONS[id] : "",
+    )}`,
   };
 };
 
@@ -185,7 +220,41 @@ export const buildCommand = (runner: Runner, target: TestTarget) => {
  * Reports `node --test` in the shape Jest and Vitest use. Runs in the
  * container, on whatever Node it has.
  */
-export const NODE_REPORTER = String.raw`export default async function* (source) {
+export const NODE_REPORTER = String.raw`import { writeFileSync } from "node:fs";
+import { relative } from "node:path";
+
+const ranges = (lines) => {
+  const parts = [];
+  for (let i = 0; i < lines.length; i++) {
+    const from = lines[i];
+    while (lines[i + 1] === lines[i] + 1) i++;
+    parts.push(from === lines[i] ? String(from) : from + "-" + lines[i]);
+  }
+  return parts.join(",");
+};
+const hit = ({ count }) => count > 0;
+const writeCoverage = ({ files, workingDirectory }) => {
+  const result = files.map((file) => {
+    const lines = file.lines || [];
+    const partial = new Set(
+      (file.branches || []).filter((branch) => !hit(branch)).map(({ line }) => line),
+    );
+    const pick = (test) => ranges(lines.filter(test).map(({ line }) => line));
+    const ratio = (items = []) => [items.filter(hit).length, items.length];
+    return {
+      path: relative(workingDirectory, file.path).replaceAll("\\", "/"),
+      lines: ratio(lines),
+      branches: ratio(file.branches),
+      functions: ratio(file.functions),
+      covered: pick((line) => hit(line) && !partial.has(line.line)),
+      partial: pick((line) => hit(line) && partial.has(line.line)),
+      missed: pick((line) => !hit(line)),
+    };
+  });
+  writeFileSync("${COVERAGE_PATH}", JSON.stringify({ files: result }));
+};
+
+export default async function* (source) {
   const files = new Map();
   const errors = new Map();
   const stack = [];
@@ -196,6 +265,10 @@ export const NODE_REPORTER = String.raw`export default async function* (source) 
     return files.get(name);
   };
   for await (const { type, data } of source) {
+    if (type === "test:coverage") {
+      writeCoverage(data.summary);
+      continue;
+    }
     if (type === "test:stderr") {
       errors.set(data.file, (errors.get(data.file) || "") + data.message);
       continue;

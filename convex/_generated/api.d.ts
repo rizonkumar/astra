@@ -11,6 +11,7 @@
 import type * as account from "../account.js";
 import type * as auth from "../auth.js";
 import type * as branches from "../branches.js";
+import type * as chatWebhooks from "../chatWebhooks.js";
 import type * as checkpoints from "../checkpoints.js";
 import type * as codeBlocks from "../codeBlocks.js";
 import type * as codeIndex from "../codeIndex.js";
@@ -30,6 +31,7 @@ import type * as lib_attachments from "../lib/attachments.js";
 import type * as lib_batches from "../lib/batches.js";
 import type * as lib_blame from "../lib/blame.js";
 import type * as lib_branches from "../lib/branches.js";
+import type * as lib_chatWebhooks from "../lib/chatWebhooks.js";
 import type * as lib_checkpoints from "../lib/checkpoints.js";
 import type * as lib_commands from "../lib/commands.js";
 import type * as lib_feedbackLimits from "../lib/feedbackLimits.js";
@@ -40,6 +42,7 @@ import type * as lib_guards from "../lib/guards.js";
 import type * as lib_mcp from "../lib/mcp.js";
 import type * as lib_memberLimits from "../lib/memberLimits.js";
 import type * as lib_milestones from "../lib/milestones.js";
+import type * as lib_noticeThread from "../lib/noticeThread.js";
 import type * as lib_notices from "../lib/notices.js";
 import type * as lib_paths from "../lib/paths.js";
 import type * as lib_pullReviews from "../lib/pullReviews.js";
@@ -102,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   account: typeof account;
   auth: typeof auth;
   branches: typeof branches;
+  chatWebhooks: typeof chatWebhooks;
   checkpoints: typeof checkpoints;
   codeBlocks: typeof codeBlocks;
   codeIndex: typeof codeIndex;
@@ -121,6 +125,7 @@ declare const fullApi: ApiFromModules<{
   "lib/batches": typeof lib_batches;
   "lib/blame": typeof lib_blame;
   "lib/branches": typeof lib_branches;
+  "lib/chatWebhooks": typeof lib_chatWebhooks;
   "lib/checkpoints": typeof lib_checkpoints;
   "lib/commands": typeof lib_commands;
   "lib/feedbackLimits": typeof lib_feedbackLimits;
@@ -131,6 +136,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mcp": typeof lib_mcp;
   "lib/memberLimits": typeof lib_memberLimits;
   "lib/milestones": typeof lib_milestones;
+  "lib/noticeThread": typeof lib_noticeThread;
   "lib/notices": typeof lib_notices;
   "lib/paths": typeof lib_paths;
   "lib/pullReviews": typeof lib_pullReviews;

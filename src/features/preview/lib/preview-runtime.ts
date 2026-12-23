@@ -307,6 +307,11 @@ export class PreviewRuntime {
     await container.fs.writeFile(path, content);
   };
 
+  /** Removes a file or folder only the container has, if it is there. */
+  removeToolFile = async (path: string) => {
+    await this.container?.fs.rm(path, { recursive: true, force: true });
+  };
+
   /**
    * Starts a Node script of Flint's own next to the project's packages. It
    * isn't shown in the output, and stops with the container.

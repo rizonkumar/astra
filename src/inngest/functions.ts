@@ -10,6 +10,10 @@ import {
 import { processMessage } from "@/features/conversations/inngest/process-message";
 import { deployProject } from "@/features/deploy/server/deploy-function";
 import {
+  checkChatNotices,
+  deliverChatNotices,
+} from "@/features/notifications/server/functions";
+import {
   checkSchedules,
   runSchedule,
 } from "@/features/schedules/server/functions";
@@ -27,4 +31,6 @@ export const functions = [
   checkQueues,
   checkCodeIndexes,
   syncCodeIndex,
+  deliverChatNotices,
+  checkChatNotices,
 ];

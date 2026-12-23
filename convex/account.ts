@@ -49,6 +49,12 @@ const deleteSecrets = async (ctx: MutationCtx, userId: string) => {
     ctx.db
       .query("pushSubscriptions")
       .withIndex("by_owner", (q) => q.eq("ownerId", userId)),
+    ctx.db
+      .query("chatWebhooks")
+      .withIndex("by_owner", (q) => q.eq("ownerId", userId)),
+    ctx.db
+      .query("chatNotices")
+      .withIndex("by_owner", (q) => q.eq("ownerId", userId)),
   ];
   for (const rows of tables) await deleteRows(ctx, rows);
 };

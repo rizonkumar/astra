@@ -72,7 +72,7 @@ import {
   splitPath,
 } from "./lib/paths";
 import { ensureThreadBranch, resolveWriteBranch } from "./lib/threadBranch";
-import { recordMessageUsage, recordRunUsage } from "./lib/usage";
+import { recordMessageUsage, recordRunUsage, UNKNOWN_MODEL } from "./lib/usage";
 import { recordVersion } from "./lib/versions";
 import {
   agentMode,
@@ -84,6 +84,7 @@ import {
   replyNotice,
   runErrorCode,
   planStep,
+  switchReason,
   tokenUsage,
   toolActivity,
 } from "./schema";
@@ -140,6 +141,37 @@ export const getConversation = query({
     if (!project) return null;
 
     return { conversation, role: await roleOf(ctx, project, args.userId) };
+  },
+});
+
+/** The tries of a comparison are all started within this time. */
+const COMPARISON_START_MS = 10 * 60_000;
+
+/**
+ * Whether a thread is still one of several tries at a task with different
+ * models ("Try two models"); false once only one is left.
+ */
+export const isCompared = query({
+  args: { internalKey, conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const thread = await getLiveThread(ctx, args.conversationId);
+    const comparisonId = thread?.comparisonId;
+    if (!comparisonId) return false;
+    const tries = await ctx.db
+      .query("conversations")
+      .withIndex("by_comparison", (q) => q.eq("comparisonId", comparisonId))
+      .take(4);
+    const others = tries.filter(
+      (other) =>
+        other._id !== thread._id && other.projectId === thread.projectId,
+    );
+    // The first try starts, and can fail, before the second one is there.
+    if (others.length === 0) {
+      return Date.now() - thread._creationTime < COMPARISON_START_MS;
+    }
+    return others.some((other) => other.deletedAt === undefined);
   },
 });
 
@@ -458,6 +490,7 @@ export const resetMessageForRetry = mutation({
       plan: undefined,
       modelId: undefined,
       usage: undefined,
+      modelSwitch: undefined,
       reasoning: undefined,
       questions: undefined,
       proposal: undefined,
@@ -691,6 +724,54 @@ export const updateMessage = mutation({
   },
 });
 
+/**
+ * Hands a running reply to the backup model. What the first model used goes
+ * into the rollups under its own name now, and `usage` starts again for the
+ * backup, however the run ends. Returns false once the reply is no longer
+ * this run's; a repeated call changes nothing.
+ */
+export const switchModel = mutation({
+  args: {
+    internalKey,
+    ...runArgs,
+    to: v.string(),
+    reason: switchReason,
+    /** What the first model used, when it used anything. */
+    usage: v.optional(tokenUsage),
+    /** The reply without what the failed call had streamed. */
+    content: v.string(),
+    reasoning: v.string(),
+    contextLimit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return false;
+    if (message.modelSwitch) return true;
+
+    const now = Date.now();
+    await recordMessageUsage(ctx, { ...message, usage: args.usage }, now);
+    await ctx.db.patch(message._id, {
+      modelId: args.to,
+      modelSwitch: {
+        from: message.modelId ?? UNKNOWN_MODEL,
+        to: args.to,
+        reason: args.reason,
+        ...(args.usage && { usage: args.usage }),
+      },
+      usage: undefined,
+      content: args.content,
+      reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS) || undefined,
+      // The last call's count was the first model's.
+      contextTokens: undefined,
+      contextLimit: args.contextLimit,
+      lastActivityAt: now,
+    });
+    return true;
+  },
+});
+
 /** Settles a running reply as completed or failed. No-op if already settled or superseded. */
 export const finishMessage = mutation({
   args: {
@@ -731,11 +812,7 @@ export const finishMessage = mutation({
     if (budget) {
       await ctx.db.patch(message.conversationId, { budgetReached: true });
     }
-    await notifyThread(
-      ctx,
-      message.conversationId,
-      budget ? "budget" : args.status,
-    );
+    await notifyThread(ctx, message, budget ? "budget" : args.status);
     return true;
   },
 });
@@ -797,7 +874,7 @@ export const setQuestions = mutation({
       lastActivityAt: Date.now(),
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
-    await notifyThread(ctx, message.conversationId, "waiting");
+    await notifyThread(ctx, message, "waiting");
     return true;
   },
 });

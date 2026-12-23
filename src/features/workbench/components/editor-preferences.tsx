@@ -63,6 +63,7 @@ export const EditorPreferencesForm = () => {
         minimap,
         lineNumbers,
         blame,
+        coverage,
         codeIntelligence,
         autocompleteDelay,
       }) => ({
@@ -72,6 +73,7 @@ export const EditorPreferencesForm = () => {
         minimap,
         lineNumbers,
         blame,
+        coverage,
         codeIntelligence,
         autocompleteDelay,
       }),
@@ -153,6 +155,11 @@ export const EditorPreferencesForm = () => {
         label="Who changed each line"
         checked={prefs.blame}
         onToggle={() => togglePreference("blame")}
+      />
+      <SwitchRow
+        label="Test coverage"
+        checked={prefs.coverage}
+        onToggle={() => togglePreference("coverage")}
       />
       <SwitchRow
         label="Code intelligence"
