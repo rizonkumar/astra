@@ -67,7 +67,7 @@ import {
 } from "./explorer-context";
 import { MoveDialog } from "./move-dialog";
 import { OpenEditors } from "./open-editors";
-import { topmost, type TreeEntry } from "./selection";
+import { rowAfterDelete, topmost, type TreeEntry } from "./selection";
 import { TreeChildren, useDropTarget } from "./tree";
 import { useAddToAgent } from "./use-add-to-agent";
 import { useDeleteEntries } from "./use-delete-entries";
@@ -682,6 +682,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     treeRef.current?.focus();
   };
 
+  /** The row that gets focus once the ones being deleted are gone. */
+  const focusAfterDelete = useRef<FileId | null>(null);
+
   const isEmpty =
     rootFiles !== undefined && rootFiles.length === 0 && !creating;
 
@@ -839,10 +842,21 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         <DeleteDialog
           items={toDelete}
           onDelete={(entries) => {
+            const rows = treeRef.current ? rowsIn(treeRef.current) : [];
+            focusAfterDelete.current =
+              rowAfterDelete(rows.map(entryOf), selectedId, entries)?._id ??
+              null;
             clearMarks();
             void deleteEntries(entries);
           }}
           onClose={() => setToDelete(null)}
+          onCloseAutoFocus={(event) => {
+            const next = focusAfterDelete.current;
+            if (!next) return;
+            focusAfterDelete.current = null;
+            event.preventDefault();
+            focusRowWhenRendered(() => treeRef.current, next);
+          }}
         />
         <MoveDialog
           projectId={projectId}

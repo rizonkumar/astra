@@ -45,6 +45,28 @@ export const topmost = <T extends { path: string }>(entries: readonly T[]) => {
   });
 };
 
+/**
+ * Where focus goes when rows are deleted: the first row below `focused` that
+ * stays, else the first one above it.
+ */
+export const rowAfterDelete = <T extends { _id: FileId; path: string }>(
+  rows: readonly T[],
+  focused: FileId | null,
+  deleted: readonly { path: string }[],
+) => {
+  const isGone = ({ path }: T) =>
+    deleted.some(
+      (entry) => path === entry.path || path.startsWith(`${entry.path}/`),
+    );
+  const at = rows.findIndex((row) => row._id === focused);
+  const from = at === -1 ? rows.findIndex(isGone) : at;
+  return (
+    rows.slice(from).find((row) => !isGone(row)) ??
+    rows.slice(0, from).findLast((row) => !isGone(row)) ??
+    null
+  );
+};
+
 const count = (amount: number, noun: string) =>
   `${amount} ${noun}${amount === 1 ? "" : "s"}`;
 

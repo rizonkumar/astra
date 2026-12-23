@@ -23,6 +23,8 @@ interface DeleteDialogProps {
   items: readonly TreeEntry[] | null;
   onDelete: (items: readonly TreeEntry[]) => void;
   onClose: () => void;
+  /** The dialog is gone; may put focus elsewhere than where it was. */
+  onCloseAutoFocus: (event: Event) => void;
 }
 
 const OneItem = ({ item }: { item: TreeEntry }) => (
@@ -71,6 +73,7 @@ export const DeleteDialog = ({
   items,
   onDelete,
   onClose,
+  onCloseAutoFocus,
 }: DeleteDialogProps) => {
   const shown = useLast(items) ?? [];
   return (
@@ -78,7 +81,7 @@ export const DeleteDialog = ({
       open={items !== null}
       onOpenChange={(open) => !open && onClose()}
     >
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           {shown.length === 1 ? (
             <OneItem item={shown[0]} />

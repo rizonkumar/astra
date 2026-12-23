@@ -76,6 +76,13 @@ export const useDropTarget = (
   return {
     isOver,
     handlers: {
+      "data-drop-target": "",
+      // A folder inside this one is under the pointer now: that one shows it.
+      onDragOverCapture: (event: DragEvent) => {
+        const { target, currentTarget } = event;
+        if (!(target instanceof Element)) return;
+        if (target.closest("[data-drop-target]") !== currentTarget) leave();
+      },
       onDragOver: (event: DragEvent) => {
         if (!canEdit || !acceptsDrop(event)) return;
         const dragged = getDragged();

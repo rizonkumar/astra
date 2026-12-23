@@ -7,6 +7,7 @@ import {
   collectTextFiles,
   describeEntries,
   rangeBetween,
+  rowAfterDelete,
   toDragged,
   topmost,
   type TreeEntry,
@@ -88,6 +89,36 @@ describe("canDropAll", () => {
   it("refuses a folder that is one of them, or inside one", () => {
     expect(canDropAll(dragged, id("src/lib"), "src/lib")).toBe(false);
     expect(canDropAll(dragged, id("src/lib/x"), "src/lib/x")).toBe(false);
+  });
+});
+
+describe("rowAfterDelete", () => {
+  const rows = [
+    entry("src", "folder"),
+    entry("src/lib", "folder"),
+    entry("src/lib/a.ts"),
+    entry("src/b.ts"),
+    entry("src/c.ts"),
+  ];
+  const after = (focused: string, ...deleted: string[]) =>
+    rowAfterDelete(
+      rows,
+      id(focused),
+      deleted.map((path) => entry(path)),
+    )?.path;
+
+  it("goes to the next row that stays, past what is in a deleted folder", () => {
+    expect(after("src/b.ts", "src/b.ts")).toBe("src/c.ts");
+    expect(after("src/lib", "src/lib", "src/b.ts")).toBe("src/c.ts");
+  });
+
+  it("goes up when nothing below stays, and nowhere when nothing does", () => {
+    expect(after("src/c.ts", "src/c.ts", "src/b.ts")).toBe("src/lib/a.ts");
+    expect(after("src", "src")).toBeUndefined();
+  });
+
+  it("starts at the deleted rows when the focused one isn't shown", () => {
+    expect(after("elsewhere", "src/b.ts")).toBe("src/c.ts");
   });
 });
 
