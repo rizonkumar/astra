@@ -12,12 +12,10 @@ import {
   PlusIcon,
   SquareArrowOutUpRightIcon,
   Undo2Icon,
-  WrapTextIcon,
 } from "lucide-react";
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { HighlightedLine } from "@/components/ai-elements/code/highlight";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -35,13 +33,7 @@ import {
   type AgentHunk,
 } from "@/lib/review";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
-import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 
@@ -56,6 +48,7 @@ import {
   useThreadComments,
 } from "../store/use-review-comments";
 import { useDiffPreferences } from "../store/use-diff-preferences";
+import { HeaderButton, LineText, WrapButton } from "./diff-parts";
 import { CommentEditor, CommentNote } from "./review-comments";
 
 const LINE_STYLES = {
@@ -83,62 +76,6 @@ const STATE_LABEL = { kept: "Kept", undone: "Undone" } as const;
 
 /** A row across the whole panel, however far the lines scroll sideways. */
 const FULL_ROW = "sticky left-0 w-[100cqw]";
-
-const LineText = ({
-  text,
-  tokens,
-}: {
-  text: string;
-  tokens: HighlightedLine | undefined;
-}) =>
-  tokens?.length
-    ? tokens.map(([part, className], index) => (
-        <span key={index} className={className ?? undefined}>
-          {part}
-        </span>
-      ))
-    : text || " ";
-
-const HeaderButton = ({
-  label,
-  command,
-  onClick,
-  disabled,
-  pressed,
-  children,
-}: {
-  label: string;
-  /** A keybinding command whose current keys show in the tooltip. */
-  command?: string;
-  onClick: () => void;
-  disabled?: boolean;
-  pressed?: boolean;
-  children: ReactNode;
-}) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={label}
-        aria-pressed={pressed}
-        disabled={disabled}
-        onClick={onClick}
-        className={cn(
-          "text-muted-foreground size-6 pointer-coarse:size-10 [&_svg]:size-3.5",
-          pressed && "bg-muted text-foreground",
-        )}
-      >
-        {children}
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent className="flex items-center gap-2">
-      {label}
-      {command && <CommandKbd id={command} />}
-    </TooltipContent>
-  </Tooltip>
-);
 
 /** Undo / Keep for one hunk under its last line, or what was decided. */
 const HunkActions = ({
@@ -370,7 +307,6 @@ const DiffContent = ({
   const stats = useMemo(() => diffStats(lines), [lines]);
   const tokens = useDiffTokens(diff?.path, diff?.before, diff?.final);
   const wrap = useDiffPreferences((store) => store.wrap);
-  const setWrap = useDiffPreferences((store) => store.setWrap);
   const starts = useMemo(() => changeStarts(rows), [rows]);
   /** Which change was last stepped to; -1 before the first step. */
   const [at, setAt] = useState(-1);
@@ -604,13 +540,7 @@ const DiffContent = ({
             </>
           )}
           <span aria-hidden className="bg-border mx-0.5 h-4 w-px" />
-          <HeaderButton
-            label="Wrap long lines"
-            pressed={wrap}
-            onClick={() => setWrap(!wrap)}
-          >
-            <WrapTextIcon />
-          </HeaderButton>
+          <WrapButton />
           {onOpenInEditor && diff.after !== undefined && (
             <HeaderButton label="Open in Editor" onClick={onOpenInEditor}>
               <SquareArrowOutUpRightIcon />

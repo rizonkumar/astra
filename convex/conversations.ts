@@ -272,6 +272,29 @@ export const listMessages = query({
   },
 });
 
+/**
+ * The latest reply's state and token use, without its text: the client is
+ * only sent a new result when one of these changes, not as the reply streams.
+ */
+export const latestReply = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    if (!(await findThread(ctx, args.conversationId))) return null;
+    // The newest reply is at most one user message away from the end.
+    const recent = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
+      )
+      .order("desc")
+      .take(2);
+    const reply = recent.find((message) => message.role === "assistant");
+    return reply
+      ? { _id: reply._id, status: reply.status, usage: reply.usage }
+      : null;
+  },
+});
+
 /** Replies scanned for the latest one with context numbers. */
 const THREAD_CONTEXT_SCAN = 20;
 

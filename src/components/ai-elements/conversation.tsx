@@ -5,20 +5,24 @@ import type { ComponentProps } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
 import { Button } from "@/components/ui/button";
+import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 
 /** Scroll container that stays pinned to the newest message while it streams. */
 export const Conversation = ({
   className,
   ...props
-}: ComponentProps<typeof StickToBottom>) => (
-  <StickToBottom
-    className={cn("relative min-h-0 flex-1 overflow-y-hidden", className)}
-    initial="instant"
-    resize="smooth"
-    {...props}
-  />
-);
+}: ComponentProps<typeof StickToBottom>) => {
+  const reducedMotion = useMediaQuery(REDUCED_MOTION);
+  return (
+    <StickToBottom
+      className={cn("relative min-h-0 flex-1 overflow-y-hidden", className)}
+      initial="instant"
+      resize={reducedMotion ? "instant" : "smooth"}
+      {...props}
+    />
+  );
+};
 
 export const ConversationContent = ({
   className,

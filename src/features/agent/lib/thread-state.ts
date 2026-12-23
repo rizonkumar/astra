@@ -19,6 +19,21 @@ export type BoardThread = NonNullable<
 export const useThreadBoard = () => useQuery(api.threadBoard.board);
 
 /**
+ * What a running thread is doing. Every row asks for its own, so a streaming
+ * reply updates that row and not the whole list.
+ */
+export const useLiveThread = (
+  threadId: Id<"conversations">,
+  state: ThreadState,
+) =>
+  useQuery(
+    api.threadBoard.live,
+    state === "working" || state === "needs_you"
+      ? { conversationId: threadId }
+      : "skip",
+  );
+
+/**
  * Board columns, in order. "Needs you" is everything waiting on the user: a
  * question, changes to review, or a run that failed or stopped. Settling a
  * thread moves it to Done.

@@ -1,5 +1,6 @@
 "use client";
 
+import { CommandIcon, FileSearchIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
@@ -7,6 +8,7 @@ import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { ListSkeleton } from "@/components/skeletons";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { FileExplorer } from "@/features/projects/components/file-explorer";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -62,40 +64,63 @@ const HistoryView = ({ projectId }: { projectId: Id<"projects"> }) => {
   return <FileHistoryPanel projectId={projectId} fileId={activeTabId} />;
 };
 
-/** Mobile replacement for the activity bar: a 40px segmented row. */
+/**
+ * Mobile replacement for the activity bar: a 40px row with the views, then the
+ * two pickers that search everything.
+ */
 const MobileViewSwitch = ({
   view,
   onChange,
 }: {
   view: SidebarView;
   onChange: (view: SidebarView) => void;
-}) => (
-  <div
-    role="tablist"
-    aria-label="Sidebar"
-    onKeyDown={tablistKeyDown("horizontal")}
-    className="grid shrink-0 grid-cols-5 gap-1 border-b p-1"
-  >
-    {SIDEBAR_VIEWS.map(({ value, label, icon: Icon }) => (
-      <button
-        key={value}
-        type="button"
-        role="tab"
-        aria-label={label}
-        aria-selected={view === value}
-        tabIndex={view === value ? 0 : -1}
-        aria-controls={`sidebar-${value}`}
-        onClick={() => onChange(value)}
-        className={cn(
-          "text-muted-foreground flex h-10 items-center justify-center rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-          view === value && "bg-muted text-foreground",
-        )}
+}) => {
+  const openOverlay = useWorkbenchStore((store) => store.openOverlay);
+  return (
+    <div className="flex shrink-0 items-center gap-1 border-b p-1">
+      <div
+        role="tablist"
+        aria-label="Sidebar"
+        onKeyDown={tablistKeyDown("horizontal")}
+        className="grid min-w-0 flex-1 grid-cols-5 gap-1"
       >
-        <Icon className="size-[18px]" />
-      </button>
-    ))}
-  </div>
-);
+        {SIDEBAR_VIEWS.map(({ value, label, icon: Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-label={label}
+            aria-selected={view === value}
+            tabIndex={view === value ? 0 : -1}
+            aria-controls={`sidebar-${value}`}
+            onClick={() => onChange(value)}
+            className={cn(
+              "text-muted-foreground flex h-10 items-center justify-center rounded-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+              view === value && "bg-muted text-foreground",
+            )}
+          >
+            <Icon className="size-[18px]" />
+          </button>
+        ))}
+      </div>
+      <span aria-hidden className="bg-border h-5 w-px shrink-0" />
+      <IconButton
+        label="Go to file"
+        className="size-10 shrink-0 [&_svg]:size-[18px]"
+        onClick={() => openOverlay("quickOpen")}
+      >
+        <FileSearchIcon />
+      </IconButton>
+      <IconButton
+        label="All commands"
+        className="size-10 shrink-0 [&_svg]:size-[18px]"
+        onClick={() => openOverlay("commandPalette")}
+      >
+        <CommandIcon />
+      </IconButton>
+    </div>
+  );
+};
 
 /**
  * The sidebar's views (explorer, search, source control, tests, file history). Each

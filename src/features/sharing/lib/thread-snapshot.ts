@@ -376,10 +376,13 @@ export const buildSnapshot = ({
   truncated?: boolean;
   limits?: typeof SNAPSHOT_LIMITS;
 }): ThreadSnapshot => {
-  const byMessage = Map.groupBy(
-    changes.filter(({ path }) => !isSecretPath(path)),
-    ({ messageId }) => messageId,
-  );
+  const byMessage = new Map<SourceChange["messageId"], SourceChange[]>();
+  for (const change of changes) {
+    if (isSecretPath(change.path)) continue;
+    const group = byMessage.get(change.messageId);
+    if (group) group.push(change);
+    else byMessage.set(change.messageId, [change]);
+  }
   const turns: ThreadSnapshot["turns"] = [];
   const diffs: SharedDiff[] = [];
   let turnChars = 0;

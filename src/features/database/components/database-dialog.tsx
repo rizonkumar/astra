@@ -99,7 +99,11 @@ const ConnectForm = ({
             data-1p-ignore
             data-lpignore="true"
             aria-invalid={error !== null}
-            aria-describedby="database-url-help"
+            aria-describedby={
+              error
+                ? "database-url-error database-url-help"
+                : "database-url-help"
+            }
             onChange={(event) => {
               setConnectionString(event.target.value);
               setError(null);
@@ -175,7 +179,11 @@ const ConnectForm = ({
         </div>
       )}
       {error && (
-        <p role="alert" className="text-destructive text-xs leading-5">
+        <p
+          id="database-url-error"
+          role="alert"
+          className="text-destructive text-xs leading-5"
+        >
           {error}
         </p>
       )}

@@ -138,30 +138,36 @@ const SETTLEABLE: ReadonlySet<ThreadState> = new Set([
 
 /** A thread's state before the user's "settled" mark is applied. */
 const deriveThreadState = ({
-  reply,
+  waiting,
+  errorCode,
   running,
   status,
   reviewable,
 }: {
-  reply: Doc<"messages"> | null;
+  /** The run asked the user something still unanswered. */
+  waiting: boolean;
+  errorCode: Doc<"messages">["errorCode"];
   running: boolean;
   status: Doc<"conversations">["status"];
   reviewable: boolean;
 }): ThreadState => {
-  if (awaitsAnswer(reply)) return "needs_you";
+  if (waiting) return "needs_you";
   if (running) return "working";
   if (status === "failed") {
-    const code = reply?.errorCode;
-    return code === "interrupted" || code === "budget" ? code : "failed";
+    return errorCode === "interrupted" || errorCode === "budget"
+      ? errorCode
+      : "failed";
   }
   if (status === "cancelled") return "stopped";
   return reviewable ? "review" : "done";
 };
 
 /**
- * The signed-in user's recent threads with their live state: running ones
- * with what the agent is doing, finished ones with a one-line summary and how
- * many changed files still wait for review.
+ * The signed-in user's recent threads with their state: finished ones with a
+ * one-line summary and how many changed files still wait for review. A
+ * running thread's reply is not read here: it is saved several times a second
+ * while it streams, and each save would run this whole query again for every
+ * open list. `live` says what one running thread is doing.
  */
 export const board = query({
   args: {},
@@ -179,8 +185,8 @@ export const board = query({
       threads
         .filter((thread) => thread.archivedAt === undefined)
         .map(async (thread) => {
-          const reply = await latestReply(ctx, thread._id);
           const running = thread.status === "processing";
+          const reply = running ? null : await latestReply(ctx, thread._id);
           const branch = thread.branchId
             ? await ctx.db.get(thread.branchId)
             : null;
@@ -202,7 +208,8 @@ export const board = query({
                       .length,
                 );
           const derived = deriveThreadState({
-            reply,
+            waiting: running && thread.awaitingAnswer === true,
+            errorCode: reply?.errorCode,
             running,
             status: thread.status,
             reviewable: pending > 0 || branchReady,
@@ -222,22 +229,13 @@ export const board = query({
             updatedAt: thread.updatedAt,
             state,
             pending,
-            activity: running ? await liveStatus(ctx, reply) : null,
             summary: running ? "" : doneSummary(reply),
+            /** Null while running (see above). */
             modelId: reply?.modelId ?? null,
             pinned: thread.pinnedAt !== undefined,
             settled,
             /** Whether "Mark as settled" applies: it still asks for attention. */
             settleable: !settled && SETTLEABLE.has(derived),
-            /** Plan progress of the running reply, e.g. 2 of 5 steps done. */
-            steps:
-              running && reply?.plan?.length
-                ? {
-                    done: reply.plan.filter((step) => step.status === "done")
-                      .length,
-                    total: reply.plan.length,
-                  }
-                : null,
             branch: branch
               ? {
                   _id: branch._id,
@@ -250,6 +248,27 @@ export const board = query({
           };
         }),
     );
+  },
+});
+
+/** What one running thread is doing right now, or null once it ended. */
+export const live = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const thread = await getLiveThread(ctx, args.conversationId);
+    if (thread?.status !== "processing") return null;
+    await verifyProjectAccess(ctx, thread.projectId, "view");
+    const reply = await latestReply(ctx, thread._id);
+    return {
+      activity: await liveStatus(ctx, reply),
+      /** Plan progress, e.g. 2 of 5 steps done. */
+      steps: reply?.plan?.length
+        ? {
+            done: reply.plan.filter((step) => step.status === "done").length,
+            total: reply.plan.length,
+          }
+        : null,
+    };
   },
 });
 
@@ -297,7 +316,8 @@ export const comparison = query({
           _id: attempt._id,
           modelRef: attempt.modelRef!,
           state: deriveThreadState({
-            reply,
+            waiting: awaitsAnswer(reply),
+            errorCode: reply?.errorCode,
             running,
             status: attempt.status,
             reviewable: branch?.status === "open" && branch.changes > 0,

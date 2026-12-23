@@ -545,7 +545,12 @@ export const McpSection = () => {
   let list: ReactNode = null;
   if (servers === undefined) {
     list = (
-      <div className="flex flex-col gap-2" aria-busy aria-label="Loading">
+      <div
+        className="flex flex-col gap-2"
+        role="status"
+        aria-busy
+        aria-label="Loading"
+      >
         <Skeleton className="h-14 w-full rounded-lg" />
         <Skeleton className="h-14 w-full rounded-lg" />
       </div>

@@ -17,6 +17,8 @@ const MIN_WORD = 4;
 /** Characters of a value that are enough to find it cut off at the end. */
 const MIN_TAIL = 6;
 const MIN_CLIPPED_TAIL = 4;
+/** The longest variable there can be, encoded. */
+const MAX_TAIL = 50_000;
 /** Lines of a multi-line value, such as a private key. */
 const MIN_LINE = 12;
 
@@ -47,27 +49,67 @@ const LOCAL_ADDRESS =
   /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?\/?$/;
 
 const SECRET_NAME =
-  "(?:api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|signing[_-]?key|encryption[_-]?key|service[_-]?role|secret|token(?!s|iz|_?count|_?limit)|passwd|password|passphrase|passcode|pwd|credential|connection[_-]?string|database[_-]?url|dsn|webhook[_-]?url)";
+  "(?:(?<![a-z])pass(?![a-z])|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|signing[_-]?key|encryption[_-]?key|service[_-]?role|secret|token(?!s|iz|_?count|_?limit)|passwd|password|passphrase|passcode|pwd|credential|connection[_-]?string|database[_-]?url|dsn|webhook[_-]?url)";
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const base64 = (text: string) => {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=+$/, "");
+/**
+ * A value in base64: alone, and as the middle of a longer text such as
+ * "user:value", where up to two bytes before it shift every character. Only
+ * the characters that don't depend on what is around it are kept.
+ */
+const base64Forms = (bytes: Uint8Array) => {
+  const encode = (shift: number) => {
+    let binary = "\0".repeat(shift);
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/=+$/, "");
+  };
+  const forms = [encode(0)];
+  for (const shift of [0, 1, 2]) {
+    const text = encode(shift);
+    const isWhole = (bytes.length + shift) % 3 === 0;
+    forms.push(text.slice(shift && shift + 1, isWhole ? undefined : -1));
+  }
+  return forms.flatMap((form) => [
+    form,
+    form.replaceAll("+", "-").replaceAll("/", "_"),
+  ]);
 };
+
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 /** A value as it can show up: as it is, in JSON, in a URL, encoded, by line. */
 const formsOf = (value: string) => {
-  const forms = [value, JSON.stringify(value).slice(1, -1)];
+  const json = JSON.stringify(value).slice(1, -1);
+  const forms = [value, json, json.replaceAll("/", "\\/")];
+  forms.push(
+    value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;"),
+  );
   try {
-    forms.push(encodeURIComponent(value));
+    const url = encodeURIComponent(value);
+    forms.push(
+      url,
+      url.replace(/%[0-9A-F]{2}/g, (code) => code.toLowerCase()),
+      url.replaceAll("%20", "+"),
+    );
   } catch {
     // Half of a surrogate pair: it can't be in a URL either.
   }
-  if (value.length >= MIN_ANYWHERE) forms.push(base64(value));
+  if (value.length >= MIN_ANYWHERE) {
+    const bytes = new TextEncoder().encode(value);
+    const code = hex(bytes);
+    forms.push(
+      ...base64Forms(bytes).filter((form) => form.length >= MIN_ANYWHERE),
+      code,
+      code.toUpperCase(),
+    );
+  }
   if (value.includes("\n")) {
     forms.push(
       ...value
@@ -81,6 +123,94 @@ const formsOf = (value: string) => {
 
 const isHarmless = (value: string) =>
   HARMLESS.has(value.toLowerCase()) || LOCAL_ADDRESS.test(value);
+
+/** `"abc" + "def"`, `"abc" "def"` or a line that ends in "\\". */
+const JOINT = /["'`]\s{0,40}\+?\s{0,40}["'`]|\\\r?\n[ \t]*/g;
+
+/** Finds any of many values in a text, in one pass over it. */
+const createFinder = (values: Set<string>) => {
+  const byStart = new Map<string, string[]>();
+  // A value that contains another one goes first, so no part of it is left.
+  for (const value of [...values].sort((a, b) => b.length - a.length)) {
+    const start = value.slice(0, MIN_WORD);
+    const same = byStart.get(start);
+    if (same) same.push(value);
+    else byStart.set(start, [value]);
+  }
+
+  /** Where values are, as [start, end) pairs in order. */
+  const find = (text: string) => {
+    const found: [number, number][] = [];
+    if (byStart.size === 0) return found;
+    for (let at = 0; at + MIN_WORD <= text.length; at += 1) {
+      const value = byStart
+        .get(text.slice(at, at + MIN_WORD))
+        ?.find((candidate) => text.startsWith(candidate, at));
+      if (!value) continue;
+      found.push([at, at + value.length]);
+      at += value.length - 1;
+    }
+    return found;
+  };
+
+  const cut = (text: string, found: [number, number][]) => {
+    let result = "";
+    let from = 0;
+    for (const [start, end] of found) {
+      result += text.slice(from, start) + REDACTED;
+      from = end;
+    }
+    return result + text.slice(from);
+  };
+
+  /** Values that code puts together from two or more strings. */
+  const withoutSplit = (text: string) => {
+    const joints = [...text.matchAll(JOINT)];
+    if (joints.length === 0 || byStart.size === 0) return text;
+    let joined = "";
+    let from = 0;
+    /** Where each piece starts, in the joined text and in the real one. */
+    const pieces: [number, number][] = [[0, 0]];
+    for (const joint of joints) {
+      joined += text.slice(from, joint.index);
+      from = joint.index + joint[0].length;
+      pieces.push([joined.length, from]);
+    }
+    joined += text.slice(from);
+    let piece = 0;
+    const real = (at: number) => {
+      while (piece + 1 < pieces.length && pieces[piece + 1][0] <= at) {
+        piece += 1;
+      }
+      return pieces[piece][1] + at - pieces[piece][0];
+    };
+    const split = find(joined).flatMap(([start, end]): [number, number][] => {
+      const range: [number, number] = [real(start), real(end - 1) + 1];
+      return range[1] - range[0] > end - start ? [range] : [];
+    });
+    return cut(text, split);
+  };
+
+  /** The start of a value at the end of a text that was cut there. */
+  const withoutTail = (text: string) => {
+    const end = text.replace(/(?:…|\.\.\.)?\s*$/, "").length;
+    const min = end < text.trimEnd().length ? MIN_CLIPPED_TAIL : MIN_TAIL;
+    for (let at = Math.max(0, end - MAX_TAIL); at + min <= end; at += 1) {
+      const candidates = byStart.get(text.slice(at, at + MIN_WORD));
+      if (!candidates) continue;
+      const tail = text.slice(at, end);
+      if (candidates.some((value) => value.startsWith(tail))) {
+        return text.slice(0, at) + REDACTED + text.slice(end);
+      }
+    }
+    return text;
+  };
+
+  return (text: string) => {
+    const whole = withoutSplit(text);
+    return withoutTail(cut(whole, find(whole)));
+  };
+};
 
 export interface KnownSecrets {
   /** Environment variables, and anything else that has a name and a value. */
@@ -181,6 +311,30 @@ const PATTERNS: [RegExp, string][] = [
     /\b(set-cookie|cookie)(["'`]?\s*:\s*["'`]?)[^\s"'`;=]{1,128}=[^\n"'`]+/gi,
     `$1$2${REDACTED}`,
   ],
+  // Variables named after a key, whose value looks like one.
+  [
+    /(?<![\w-])([A-Z][A-Z0-9_]{0,60}(?:KEY|PASS|PAT|SALT|CREDS)["'`]?(?:\s{0,10}[:=]\s{0,10}|[ \t]+)["'`]?)(?=[^\s"'`]{0,500}\d)[^\s"'`,;(){}<>$[\]]{6,}/g,
+    `$1${REDACTED}`,
+  ],
+  // What commands take: `-u name:secret`, `mysql -psecret`, `sshpass -p x`.
+  [
+    /((?<=\s)(?:-u|--user|--proxy-user)[ \t=]*["']?(?!\d+:\d+(?!\w))[^\s:"'$]{1,128}:)[^\s"'$][^\s"']*/g,
+    `$1${REDACTED}`,
+  ],
+  [
+    /(\b(?:mysql\w*|mariadb[\w-]*)[ \t][^\n]{0,300}?(?<=\s)-p["']?)[^\s"'$][^\s"']*/g,
+    `$1${REDACTED}`,
+  ],
+  [
+    /(\b(?:sshpass[ \t]+-p|redis-cli[ \t][^\n]{0,300}?(?<=\s)-a)[ \t]*["']?)[^\s"'$][^\s"']*/g,
+    `$1${REDACTED}`,
+  ],
+  // The name of the person whose computer it is.
+  [
+    /(?<![\w.@~\]-])(\/Users\/)(?!Shared\/)[^\s/"'`<>:]+/g,
+    `$1${REDACTED_NAME}`,
+  ],
+  [/(\b[A-Z]:\\{1,2}Users\\{1,2})[^\s\\/"'`<>:]+/g, `$1${REDACTED_NAME}`],
   // Flint's own links that let someone in, and files kept by it.
   [/(\/(?:join|share|share\/thread)\/)[\w-]{24}(?![\w-])/g, `$1${REDACTED}`],
   [/https?:\/\/[^\s"'`<>()]{1,256}\/api\/storage\/[\w-]+/g, REDACTED],
@@ -203,6 +357,14 @@ const UNQUOTED = new RegExp(
   `(?<![\\w-])([\\w-]{0,64}?${SECRET_NAME}[\\w-]{0,64}["'\`]?[ \\t]*[:=][ \\t]*)([^\\s"'\`,;(){}<>&\\\\|$[\\]]{3,})(.{0,2})`,
   "gi",
 );
+/** `--token abc` */
+const FLAG = new RegExp(
+  `(?<![\\w-])(--?(?:[\\w-]{0,64}-)?${SECRET_NAME}[\\w-]{0,64}[ \\t]+["'\`]?)([^\\s"'\`$<{[|&;-][^\\s"'\`]*)`,
+  "gi",
+);
+/** "password hunter2" */
+const BESIDE =
+  /(?<![\w-])((?:password|passwd|passphrase|passcode)[ \t]+["'`]?)(?=[^\s"'`]*[a-z])([^\s"'`]*\d[^\s"'`]*)/gi;
 /** "the password is hunter2" */
 const SPOKEN = new RegExp(
   `(?<![\\w-])(${SECRET_NAME}[ \\t]+(?:is|was|to|are)[ \\t]+["'\`]?)([^\\s"'\`]*\\d[^\\s"'\`]*|(?<=["'\`])[^\\s"'\`]+)`,
@@ -247,6 +409,8 @@ const redactAssigned = (text: string, inCode: boolean) =>
         ? whole
         : `${before}${REDACTED}${next}`,
     )
+    .replace(FLAG, `$1${REDACTED}`)
+    .replace(BESIDE, `$1${REDACTED}`)
     .replace(SPOKEN, (whole, before: string, value: string) =>
       value.startsWith("[redacted") ? whole : `${before}${REDACTED}`,
     );
@@ -294,9 +458,6 @@ export const createRedactor = ({
   const alternatives = (set: Set<string>) =>
     [...set].sort((a, b) => b.length - a.length).map(escapeRegExp);
   const rules: [RegExp, string][] = [];
-  if (anywhere.size > 0) {
-    rules.push([new RegExp(alternatives(anywhere).join("|"), "g"), REDACTED]);
-  }
   if (words.size > 0) {
     rules.push([
       new RegExp(`(?<!\\w)(?:${alternatives(words).join("|")})(?!\\w)`, "g"),
@@ -324,31 +485,14 @@ export const createRedactor = ({
     ]);
   }
 
-  /** The start of a known value at the end of a text that was cut there. */
-  const withoutTail = (text: string) => {
-    const end = text.replace(/(?:…|\.\.\.)?\s*$/, "").length;
-    const min = end < text.trimEnd().length ? MIN_CLIPPED_TAIL : MIN_TAIL;
-    let start = end;
-    for (const value of anywhere) {
-      const probe = value.slice(0, min);
-      let at = text.indexOf(probe, Math.max(0, end - value.length + 1));
-      while (at !== -1 && at + min <= end && at < start) {
-        if (value.startsWith(text.slice(at, end))) start = at;
-        at = text.indexOf(probe, at + 1);
-      }
-    }
-    return start < end
-      ? text.slice(0, start) + REDACTED + text.slice(end)
-      : text;
-  };
+  const withoutKnown = createFinder(anywhere);
 
   return (text, { code = false } = {}) => {
     if (!text) return text;
-    let result = text;
+    let result = withoutKnown(text);
     for (const [pattern, replacement] of rules) {
       result = result.replace(pattern, replacement);
     }
-    result = withoutTail(result);
     for (const [pattern, replacement] of PATTERNS) {
       result = result.replace(pattern, replacement);
     }

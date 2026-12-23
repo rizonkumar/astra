@@ -33,6 +33,7 @@ import {
   type ProviderId,
   type ReasoningEffort,
 } from "@/lib/ai/model-ref";
+import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
 import { useAvailableModels } from "../../hooks/use-available-models";
@@ -421,6 +422,7 @@ export const ModelPickerPanel = ({
             <div
               role="radiogroup"
               aria-label="Reasoning effort"
+              onKeyDown={handleRadiogroupKeyDown}
               className="flex gap-1 px-2 pb-2 sm:flex-col sm:p-1"
             >
               {REASONING_EFFORTS.map((effort) => {
@@ -431,6 +433,7 @@ export const ModelPickerPanel = ({
                     type="button"
                     role="radio"
                     aria-checked={checked}
+                    tabIndex={checked ? 0 : -1}
                     onClick={() => pickEffort(effort)}
                     className={cn(
                       "focus-visible:outline-ring flex h-8 flex-1 items-center justify-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 sm:flex-none sm:justify-between pointer-coarse:h-10",
