@@ -117,6 +117,7 @@ const CUTTABLE_FIELDS: Record<string, ReadonlySet<string>> = {
   changeDatabase: new Set(["name"]),
   askUser: new Set(["questions", "question", "options"]),
   searchFiles: new Set(["query"]),
+  searchByMeaning: new Set(["question"]),
   searchWeb: new Set(["query"]),
 };
 const NONE: ReadonlySet<string> = new Set();
@@ -349,6 +350,7 @@ const INPUT_EXAMPLES: Record<string, string> = {
   listFiles: "{}",
   readFiles: '{"paths": ["src/app/page.tsx"]}',
   searchFiles: '{"query": "Footer"}',
+  searchByMeaning: '{"question": "where payments are handled"}',
   createFiles:
     '{"files": [{"path": "src/components/footer.tsx", "content": "…"}]}',
   updateFile:

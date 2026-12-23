@@ -281,7 +281,17 @@ export const removeContents = internalMutation({
             .query("pullComments")
             .withIndex("by_project", (q) => q.eq("projectId", projectId)),
         ),
-      ...(["threadShares", "sharedTurns", "sharedDiffs"] as const).map(
+      // The index first, so work on it that is still going stops.
+      ...(
+        [
+          "codeIndexes",
+          "codeFiles",
+          "codeVectors",
+          "threadShares",
+          "sharedTurns",
+          "sharedDiffs",
+        ] as const
+      ).map(
         (table) => () =>
           deleteAll(
             ctx.db

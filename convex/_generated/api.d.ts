@@ -13,6 +13,7 @@ import type * as auth from "../auth.js";
 import type * as branches from "../branches.js";
 import type * as checkpoints from "../checkpoints.js";
 import type * as codeBlocks from "../codeBlocks.js";
+import type * as codeIndex from "../codeIndex.js";
 import type * as commands from "../commands.js";
 import type * as conversations from "../conversations.js";
 import type * as crons from "../crons.js";
@@ -103,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   branches: typeof branches;
   checkpoints: typeof checkpoints;
   codeBlocks: typeof codeBlocks;
+  codeIndex: typeof codeIndex;
   commands: typeof commands;
   conversations: typeof conversations;
   crons: typeof crons;

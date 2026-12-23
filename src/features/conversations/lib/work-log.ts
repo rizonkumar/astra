@@ -57,6 +57,10 @@ const GROUPS: Record<string, Group> = {
     byPath: true,
   },
   searchFiles: { label: (n) => `Searched code ${times(n)}`, byPath: false },
+  searchByMeaning: {
+    label: (n) => `Searched by meaning ${times(n)}`,
+    byPath: false,
+  },
   searchWeb: {
     label: (n) => `Searched the web ${times(n)}`,
     byPath: false,

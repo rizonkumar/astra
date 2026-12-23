@@ -108,6 +108,7 @@ const FILE_TOOLS: Record<string, { kind: WorkKind; label: string }> = {
 const SUMMARY_TOOLS: Record<string, WorkKind> = {
   listFiles: "read",
   searchFiles: "search",
+  searchByMeaning: "search",
   searchWeb: "web",
   scrapeUrls: "web",
   npmVersions: "package",

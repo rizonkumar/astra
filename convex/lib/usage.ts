@@ -35,6 +35,50 @@ export interface RunUsage {
   costUsd?: number;
 }
 
+/** Adds tokens and cost to the day's row of a person, project and model. */
+export const addDailyUsage = async (
+  ctx: MutationCtx,
+  usage: Pick<
+    RunUsage,
+    "ownerId" | "at" | "projectId" | "inputTokens" | "outputTokens" | "costUsd"
+  > & { modelId: string; runs: number },
+) => {
+  const { ownerId, projectId, modelId, runs, costUsd } = usage;
+  const day = utcDay(usage.at);
+  const unpricedRuns = costUsd === undefined ? runs : 0;
+  const existing = await ctx.db
+    .query("usageDaily")
+    .withIndex("by_owner_day_project_model", (q) =>
+      q
+        .eq("ownerId", ownerId)
+        .eq("day", day)
+        .eq("projectId", projectId)
+        .eq("modelId", modelId),
+    )
+    .unique();
+  if (existing) {
+    await ctx.db.patch("usageDaily", existing._id, {
+      runs: existing.runs + runs,
+      inputTokens: existing.inputTokens + usage.inputTokens,
+      outputTokens: existing.outputTokens + usage.outputTokens,
+      costUsd: existing.costUsd + (costUsd ?? 0),
+      unpricedRuns: existing.unpricedRuns + unpricedRuns,
+    });
+  } else {
+    await ctx.db.insert("usageDaily", {
+      ownerId,
+      day,
+      projectId,
+      modelId,
+      runs,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      costUsd: costUsd ?? 0,
+      unpricedRuns,
+    });
+  }
+};
+
 /** Adds one finished run to the rollups. */
 export const recordRunUsage = async (ctx: MutationCtx, run: RunUsage) => {
   await reachMilestone(ctx, run.ownerId, "replyAt");
@@ -56,37 +100,7 @@ export const recordRunUsage = async (ctx: MutationCtx, run: RunUsage) => {
     ...(costUsd !== undefined && { costUsd }),
   });
 
-  const existing = await ctx.db
-    .query("usageDaily")
-    .withIndex("by_owner_day_project_model", (q) =>
-      q
-        .eq("ownerId", run.ownerId)
-        .eq("day", day)
-        .eq("projectId", run.projectId)
-        .eq("modelId", modelId),
-    )
-    .unique();
-  if (existing) {
-    await ctx.db.patch("usageDaily", existing._id, {
-      runs: existing.runs + 1,
-      inputTokens: existing.inputTokens + run.inputTokens,
-      outputTokens: existing.outputTokens + run.outputTokens,
-      costUsd: existing.costUsd + (costUsd ?? 0),
-      unpricedRuns: existing.unpricedRuns + (costUsd === undefined ? 1 : 0),
-    });
-  } else {
-    await ctx.db.insert("usageDaily", {
-      ownerId: run.ownerId,
-      day,
-      projectId: run.projectId,
-      modelId,
-      runs: 1,
-      inputTokens: run.inputTokens,
-      outputTokens: run.outputTokens,
-      costUsd: costUsd ?? 0,
-      unpricedRuns: costUsd === undefined ? 1 : 0,
-    });
-  }
+  await addDailyUsage(ctx, { ...run, modelId, costUsd, runs: 1 });
 };
 
 /**

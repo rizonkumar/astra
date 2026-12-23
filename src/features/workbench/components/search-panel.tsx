@@ -7,6 +7,7 @@ import {
   InfoIcon,
   RegexIcon,
   ReplaceAllIcon,
+  SearchIcon,
   SearchXIcon,
   WholeWordIcon,
   type LucideIcon,
@@ -40,6 +41,13 @@ import {
   useEditorBranch,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
+import {
+  MeaningResults,
+  type Question,
+} from "@/features/code-search/components/meaning-results";
+import type { MeaningResult } from "@/features/code-search/lib/client";
+import { SegmentedControl } from "@/features/conversations/components/segmented-control";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
@@ -60,6 +68,14 @@ import { openFileAt, showMainView } from "../lib/workspace";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 
 const SEARCH_DEBOUNCE_MS = 200;
+/** The most a question may have, as the server checks it. */
+const MAX_QUESTION_CHARS = 500;
+
+type SearchMode = "text" | "meaning";
+const MODES: { value: SearchMode; label: string }[] = [
+  { value: "text", label: "Text" },
+  { value: "meaning", label: "By meaning" },
+];
 
 const OPTION_TOGGLES: {
   key: keyof SearchOptions;
@@ -273,6 +289,9 @@ export const SearchPanel = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
+  const [mode, setMode] = useState<SearchMode>("text");
+  const byMeaning = mode === "meaning";
+  const [question, setQuestion] = useState<Question | null>(null);
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [showReplace, setShowReplace] = useState(false);
@@ -312,7 +331,7 @@ export const SearchPanel = ({
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const result = useQuery(
     api.search.searchContent,
-    debouncedQuery && branchKnown
+    debouncedQuery && branchKnown && !byMeaning
       ? {
           projectId,
           query: debouncedQuery,
@@ -341,7 +360,8 @@ export const SearchPanel = ({
   const isLoading =
     Boolean(query) && (result === undefined || query !== debouncedQuery);
   const found = visible?.result.ok ? visible.result : null;
-  const error = visible && !visible.result.ok ? visible.result.error : null;
+  const error =
+    !byMeaning && visible && !visible.result.ok ? visible.result.error : null;
   const previewReplacement =
     canEdit && showReplace && replacement ? replacement : null;
 
@@ -370,6 +390,15 @@ export const SearchPanel = ({
     showMainView(isDesktop, "code");
     useEditorBranchStore.getState().openPath(projectId, file.path);
     revealInEditor(branchFileKey(searchBranch, file.path), target);
+  };
+
+  const openMeaning = ({ fileId, startLine }: MeaningResult) =>
+    openFileAt(projectId, fileId, { isDesktop, target: { line: startLine } });
+
+  const ask = () => {
+    const text = query.trim();
+    if (!text) return;
+    setQuestion({ projectId, text, nonce: (question?.nonce ?? 0) + 1 });
   };
 
   const replaceAll = async ({
@@ -492,11 +521,17 @@ export const SearchPanel = ({
 
   return (
     <section aria-label="Search" className="bg-sidebar flex size-full flex-col">
-      <header className="flex h-9 shrink-0 items-center border-b px-3">
+      <header className="flex h-9 shrink-0 items-center justify-between border-b pr-1.5 pl-3 pointer-coarse:h-11">
         <h2 className="label-micro">Search</h2>
+        <SegmentedControl
+          label="Search mode"
+          value={mode}
+          options={MODES}
+          onChange={setMode}
+        />
       </header>
       <div className="flex shrink-0 gap-1 border-b p-2">
-        {canEdit && (
+        {canEdit && !byMeaning && (
           <button
             type="button"
             aria-label={showReplace ? "Hide replace" : "Show replace"}
@@ -515,32 +550,52 @@ export const SearchPanel = ({
               ref={inputRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search"
-              aria-label="Search in files"
+              onKeyDown={(event) => {
+                if (!byMeaning || event.key !== "Enter") return;
+                if (!isComposingKey(event.nativeEvent)) ask();
+              }}
+              placeholder={byMeaning ? "What does the code do?" : "Search"}
+              aria-label={byMeaning ? "Search by meaning" : "Search in files"}
+              maxLength={byMeaning ? MAX_QUESTION_CHARS : undefined}
+              enterKeyHint="search"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? errorId : undefined}
               spellCheck={false}
               className={fieldClass}
             />
-            {OPTION_TOGGLES.map(({ key, label, icon: Icon }) => (
+            {byMeaning && (
               <button
-                key={key}
                 type="button"
-                title={label}
-                aria-label={label}
-                aria-pressed={options[key]}
-                onClick={() => toggleOption(key)}
-                className={cn(
-                  "text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 pointer-coarse:size-9",
-                  options[key] &&
-                    "bg-primary/15 text-foreground ring-primary/60 ring-1 ring-inset",
-                )}
+                title="Search"
+                aria-label="Search"
+                disabled={!query.trim()}
+                onClick={ask}
+                className="text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 disabled:opacity-40 pointer-coarse:size-9"
               >
-                <Icon className="size-3.5" />
+                <SearchIcon className="size-3.5" />
               </button>
-            ))}
+            )}
+            {(byMeaning ? [] : OPTION_TOGGLES).map(
+              ({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={options[key]}
+                  onClick={() => toggleOption(key)}
+                  className={cn(
+                    "text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 pointer-coarse:size-9",
+                    options[key] &&
+                      "bg-primary/15 text-foreground ring-primary/60 ring-1 ring-inset",
+                  )}
+                >
+                  <Icon className="size-3.5" />
+                </button>
+              ),
+            )}
           </FieldShell>
-          {canEdit && showReplace && (
+          {canEdit && showReplace && !byMeaning && (
             <FieldShell>
               <input
                 value={replacement}
@@ -588,15 +643,31 @@ export const SearchPanel = ({
         </div>
       </div>
 
-      <div
-        aria-busy={isLoading}
-        className={cn(
-          "min-h-0 flex-1 overflow-auto pb-6 transition-opacity duration-(--duration-fast)",
-          isLoading && found && "opacity-60",
-        )}
-      >
-        {body}
-      </div>
+      {byMeaning ? (
+        <MeaningResults
+          projectId={projectId}
+          branch={
+            branchKnown
+              ? searchBranch && branch
+                ? { id: searchBranch, name: branch.name }
+                : null
+              : undefined
+          }
+          question={question?.projectId === projectId ? question : null}
+          onOpen={openMeaning}
+          onKeyDown={moveFocus}
+        />
+      ) : (
+        <div
+          aria-busy={isLoading}
+          className={cn(
+            "min-h-0 flex-1 overflow-auto pb-6 transition-opacity duration-(--duration-fast)",
+            isLoading && found && "opacity-60",
+          )}
+        >
+          {body}
+        </div>
+      )}
 
       <AlertDialog
         open={confirming !== null}

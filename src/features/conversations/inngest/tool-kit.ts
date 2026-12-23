@@ -30,6 +30,8 @@ export interface AgentToolContext {
   pull?: { owner: string; repo: string; number: number };
   /** The project has a database and this is its owner's run. */
   database?: boolean;
+  /** The project's index is ready and the user has a key for its model. */
+  meaning?: boolean;
   /** The most text one answer may take of the model's context window. */
   maxOutputChars?: number;
 }

@@ -1,3 +1,7 @@
+import {
+  checkCodeIndexes,
+  syncCodeIndex,
+} from "@/features/code-search/server/functions";
 import { generateTitle } from "@/features/conversations/inngest/generate-title";
 import {
   checkQueues,
@@ -21,4 +25,6 @@ export const functions = [
   runSchedule,
   drainQueued,
   checkQueues,
+  checkCodeIndexes,
+  syncCodeIndex,
 ];

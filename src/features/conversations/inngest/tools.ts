@@ -8,6 +8,7 @@ import {
   changeDatabaseTool,
   databaseReadTools,
 } from "@/features/database/server/agent-tools";
+import { meaningTools } from "@/features/code-search/server/agent-tool";
 import { pullTools } from "@/features/pull-review/server/tools";
 import { convex } from "@/lib/convex-server";
 import { getFirecrawl, scrapeUrls, searchWeb } from "@/lib/firecrawl";
@@ -398,16 +399,19 @@ interface ToolOptions {
   database?: boolean;
   /** It can be changed too, with the user there to approve it. */
   databaseChanges?: boolean;
+  /** The project can be searched by meaning. */
+  meaning?: boolean;
 }
 
 /** A mode's tools, with those for what the thread and the project have. */
 const getAgentTools = (
   mode: AgentMode,
-  { review, database }: ToolOptions,
+  { review, database, meaning }: ToolOptions,
 ): Record<string, AgentTool> => ({
   ...getModeTools(mode),
   ...(review && pullTools),
   ...(database && databaseReadTools),
+  ...(meaning && meaningTools),
 });
 
 /**
@@ -447,7 +451,11 @@ export const executeToolCall = async (
   call: { toolName: string; input: unknown },
   ctx: AgentToolContext,
 ): Promise<string> => {
-  const available = { review: ctx.pull !== undefined, database: ctx.database };
+  const available = {
+    review: ctx.pull !== undefined,
+    database: ctx.database,
+    meaning: ctx.meaning,
+  };
   const tools = getAgentTools(ctx.mode, available);
   const definition = tools[call.toolName];
   if (!definition) {

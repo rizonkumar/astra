@@ -145,7 +145,10 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
             the code around them, with your own key and under your agreement
             with them. Some free plans, such as Gemini&apos;s, let the provider
             use what you send to improve its products. Models you run yourself
-            with Ollama send nothing to a provider.
+            with Ollama send nothing to a provider. If a project&apos;s owner
+            turns on search by meaning, the provider they pick for it gets the
+            project&apos;s code, except files that can hold secrets, and the
+            questions people ask.
           </li>
           <li>
             <strong>Your browser&apos;s notification service</strong> delivers
