@@ -730,6 +730,11 @@ describe("editing an earlier message", () => {
       }),
     );
 
+    // Records are told apart by time: the new work can't be in the same
+    // millisecond as the old.
+    const discardedAt = Date.now();
+    await vi.waitUntil(() => Date.now() > discardedAt, { interval: 1 });
+
     const next = await env.t.mutation(api.system.startExchange, {
       internalKey: KEY,
       conversationId,
