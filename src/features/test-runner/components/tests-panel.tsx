@@ -37,8 +37,8 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useTestRuns } from "../hooks/use-test-runs";
+import { countTests } from "../lib/counts";
 import {
-  countTests,
   describeFailures,
   findTestLine,
   type TestCase,

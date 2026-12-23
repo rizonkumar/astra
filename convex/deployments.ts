@@ -293,6 +293,14 @@ export const updateForServer = mutation({
       if (args.status && args.status !== row.status) return;
     }
     const { appendLog, log, ...rest } = args;
+    // What failed first is the reason; what went wrong after it isn't.
+    if (row.status === "error" && rest.status === "error" && row.error) {
+      delete rest.error;
+    }
+    // A log that was read stays, though another read of it failed.
+    if (row.logState === "ready" && rest.logState !== "ready") {
+      delete rest.logState;
+    }
     const fields = {
       status: rest.status,
       url: rest.url,

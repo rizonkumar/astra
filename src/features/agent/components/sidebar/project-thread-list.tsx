@@ -47,6 +47,7 @@ import {
   fallbackThreadState,
   settleOption,
   useIsUnread,
+  useLiveThread,
   type BoardThread,
 } from "../../lib/thread-state";
 import { useAgentUiStore } from "../../store/use-agent-ui-store";
@@ -94,6 +95,7 @@ export const ProjectThreadRow = ({
     activeThreadId,
   );
   const archived = thread.archivedAt !== null;
+  const live = useLiveThread(thread._id, state);
   return (
     <ThreadRowFrame
       thread={{
@@ -110,11 +112,7 @@ export const ProjectThreadRow = ({
         href={agentHref(thread.projectId, { thread: thread._id })}
         aria-current={active ? "page" : undefined}
         onClick={onNavigate}
-        title={
-          boardThread?.activity
-            ? `${thread.title} · ${boardThread.activity}`
-            : thread.title
-        }
+        title={live ? `${thread.title} · ${live.activity}` : thread.title}
         {...{ [THREAD_LINK]: "" }}
         className={cn(
           rowBase,

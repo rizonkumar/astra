@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 
+import { AppearanceScript } from "@/components/appearance-script";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { appearanceScript } from "@/lib/appearance/script";
@@ -59,12 +60,7 @@ export default async function RootLayout({
           id="flint-themes"
           dangerouslySetInnerHTML={{ __html: themeCss }}
         />
-        {/* Browsers hide a nonce from the page, so React sees another value. */}
-        <script
-          nonce={nonce}
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: appearanceScript }}
-        />
+        <AppearanceScript nonce={nonce} html={appearanceScript} />
       </head>
       <body>
         <Providers nonce={nonce}>

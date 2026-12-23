@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
+import { countTests } from "../lib/counts";
 import type { TestFile } from "../lib/report";
-import { countTests } from "../lib/report";
 import type { TestTarget } from "../lib/runners";
 
 export interface TestRunState {

@@ -116,8 +116,8 @@ export const DeployLog = ({
     const box = scroller.current;
     if (!box) return;
     const line = box.querySelector<HTMLElement>("[data-first-error]");
-    // One line of context stays above it.
-    box.scrollTop = line ? line.offsetTop - 28 : box.scrollHeight;
+    // One whole line (leading-5) of context stays above it.
+    box.scrollTop = line ? line.offsetTop - 20 : box.scrollHeight;
   }, [log, open, firstError]);
 
   return (
@@ -151,7 +151,11 @@ export const DeployLog = ({
               role="region"
               aria-label="Deploy log"
               tabIndex={0}
-              className="bg-background text-muted-foreground focus-visible:outline-ring relative h-48 overflow-auto overscroll-contain rounded-md border px-3 py-2 font-mono text-[11.5px] leading-5 break-words whitespace-pre-wrap focus-visible:outline-2"
+              className={cn(
+                "bg-background text-muted-foreground focus-visible:outline-ring relative overflow-auto overscroll-contain rounded-md border px-3 py-2 font-mono text-[11.5px] leading-5 break-words whitespace-pre-wrap focus-visible:outline-2",
+                // The box keeps its size while lines come in.
+                done ? "max-h-48" : "h-48",
+              )}
             >
               {failed
                 ? lines.map((line, index) => (

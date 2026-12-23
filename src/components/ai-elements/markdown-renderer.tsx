@@ -92,6 +92,12 @@ export const markdownComponents: Components = {
   ),
 };
 
+/** Pictures as their description: loading one tells its server who reads. */
+const componentsWithoutImages: Components = {
+  ...markdownComponents,
+  img: ({ alt }) => <span>{alt ? `(Image: ${alt})` : "(Image)"}</span>,
+};
+
 /** Every element, from our tokens. */
 export const markdownStyles = cn(
   "text-foreground min-w-0 text-[13px] leading-relaxed break-words",
@@ -107,6 +113,8 @@ export const markdownStyles = cn(
 export interface MarkdownProps {
   children: string;
   streaming?: boolean;
+  /** False on public pages, where nothing may load from another site. */
+  images?: boolean;
   className?: string;
 }
 
@@ -116,11 +124,16 @@ export interface MarkdownProps {
  * Load it through `./markdown`, which keeps the parser out of the page bundle.
  */
 export const MarkdownRenderer = memo(
-  ({ children, streaming = false, className }: MarkdownProps) => {
+  ({
+    children,
+    streaming = false,
+    images = true,
+    className,
+  }: MarkdownProps) => {
     const source = useMemo(() => hoistFencePaths(children), [children]);
     return (
       <Streamdown
-        components={markdownComponents}
+        components={images ? markdownComponents : componentsWithoutImages}
         controls={false}
         linkSafety={LINK_SAFETY}
         isAnimating={streaming}

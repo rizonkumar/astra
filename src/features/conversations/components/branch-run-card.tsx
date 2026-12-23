@@ -94,6 +94,7 @@ export const BranchRunCard = ({
                 {file.path.slice(slash + 1)}
               </span>
               <span
+                role="img"
                 aria-label={KIND_LABEL[file.kind]}
                 className="text-faint-foreground shrink-0 font-mono text-[11px]"
               >

@@ -33,6 +33,51 @@ describe("known values", () => {
     }
   });
 
+  it("finds a value inside encoded text, and in other encodings", () => {
+    const value = "s3cr3t-Value/x+y";
+    const redact = knowing({ THING: value });
+    for (const around of ["", "u", "us", "user:"]) {
+      for (const end of ["", "\n", "\n\n"]) {
+        const whole = Buffer.from(around + value + end);
+        for (const encoding of ["base64", "base64url"] as const) {
+          const text = redact(whole.toString(encoding));
+          expect(text).toContain("[redacted]");
+          expect(text.replace("[redacted]", "").length).toBeLessThan(12);
+        }
+      }
+    }
+    for (const form of [
+      Buffer.from(value).toString("hex"),
+      Buffer.from(value).toString("hex").toUpperCase(),
+      encodeURIComponent(value).replace("%2F", "%2f").replace("%2B", "%2b"),
+      value.replace("/", "\\/"),
+    ]) {
+      expect(redact(`a ${form} b`)).toBe("a [redacted] b");
+    }
+    expect(knowing({ T: "a&b<c>d1" })("a&amp;b&lt;c&gt;d1")).toBe("[redacted]");
+  });
+
+  it("finds a value that code puts together", () => {
+    const redact = knowing({ THING: "s3cr3t-Value/x+y" });
+    expect(redact('f("s3cr3t-" + "Value/x+y", 1)')).toBe('f("[redacted]", 1)');
+    expect(redact("f('s3cr' +\n  'et' + '3t-Va' )")).toContain("s3cr");
+    expect(redact("'s3c' +\n  'r3t-V' + 'alue/x+y'")).toBe("'[redacted]'");
+    expect(redact("curl s3cr3t-\\\n  Value/x+y ok")).toBe("curl [redacted] ok");
+    expect(redact('["one" + "two"]')).toBe('["one" + "two"]');
+  });
+
+  it("stays fast with many values and a long text", () => {
+    const redact = knowing(
+      Object.fromEntries(
+        Array.from({ length: 1000 }, (_, i) => [`V${i}`, `value-${i}-of-many`]),
+      ),
+    );
+    const started = performance.now();
+    redact("const value = 'some text of a file';\n".repeat(30_000));
+    for (let i = 0; i < 5000; i += 1) redact("Edited src/value-list.ts");
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   it("takes out each line of a value with several", () => {
     const redact = knowing({ PEM: "line-one-of-it\nline-two-of-it" });
     expect(redact("+ line-two-of-it")).toBe("+ [redacted]");
@@ -149,6 +194,34 @@ describe("what is assigned to a secret's name", () => {
     expect(plain(text)).toBe(expected);
   });
 
+  it.each([
+    ["login --password hunter2", "login --password [redacted]"],
+    ["vercel --token abcDEF --yes", "vercel --token [redacted] --yes"],
+    ["mysql -u root -phunter2 app", "mysql -u root -p[redacted] app"],
+    ["sshpass -p hunter2 ssh me", "sshpass -p [redacted] ssh me"],
+    ["redis-cli -a hunter2 ping", "redis-cli -a [redacted] ping"],
+    [
+      "curl -u admin:hunter2 https://x.io",
+      "curl -u admin:[redacted] https://x.io",
+    ],
+    ["docker run -u 1000:1000 app", "docker run -u 1000:1000 app"],
+    ["DB_PASS=swordfish", "DB_PASS=[redacted]"],
+    ["{ user: 'a', pass: 'swordfish' }", "{ user: 'a', pass: '[redacted]' }"],
+    ["STRIPE_KEY=abc123def456", "STRIPE_KEY=[redacted]"],
+    ["ENV STRIPE_KEY abc123def456", "ENV STRIPE_KEY [redacted]"],
+    ["log in with password hunter2", "log in with password [redacted]"],
+    ["at /Users/jane/work/a.ts:3", "at /Users/[name]/work/a.ts:3"],
+    ["C:\\Users\\jane\\x", "C:\\Users\\[name]\\x"],
+    ["src/pages/Users/List.tsx", "src/pages/Users/List.tsx"],
+    ["compass: north, bypass: yes", "compass: north, bypass: yes"],
+    [
+      "a password field and a token bucket",
+      "a password field and a token bucket",
+    ],
+  ])("%s, in commands and settings", (text, expected) => {
+    expect(plain(text)).toBe(expected);
+  });
+
   it("leaves code that only names one", () => {
     for (const code of [
       "const token = await getToken();",
@@ -201,5 +274,8 @@ it("stays fast on long lines", () => {
   plain(line);
   plain("token".repeat(40_000));
   plain('"'.repeat(100_000));
+  for (const part of ["mysql ", "--token ", "A_KEY ", "/Users/", "-u a:"]) {
+    plain(part.repeat(20_000));
+  }
   expect(performance.now() - started).toBeLessThan(3000);
 });

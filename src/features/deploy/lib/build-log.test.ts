@@ -110,6 +110,29 @@ describe("toStoredLog", () => {
     }
   });
 
+  it("removes short, encoded and quoted values, but no public ones", () => {
+    const stored = toStoredLog(
+      [
+        "pin hunter2",
+        `basic ${btoa("me:p@ss/word 1\n")}`,
+        `url ${encodeURIComponent("p@ss/word 1")}`,
+        "at https://api.site.dev/v1",
+      ].join("\n"),
+      {
+        token: "tok_123456",
+        env: {
+          PIN: "hunter2",
+          DB: "p@ss/word 1",
+          VITE_API: "https://api.site.dev/v1",
+        },
+      },
+    );
+    expect(stored).not.toContain("hunter2");
+    expect(stored).not.toContain("cEBzcy93b3Jk");
+    expect(stored).not.toContain("p%40ss");
+    expect(stored).toContain("at https://api.site.dev/v1");
+  });
+
   it("never keeps half a secret where a huge log is cut", () => {
     const secret = "s".repeat(500_000);
     const stored = toStoredLog(
