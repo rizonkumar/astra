@@ -54,6 +54,7 @@ import {
   roleAllows,
   validateInternalKey,
 } from "./lib/guards";
+import { capReasoning, saveLive, settleLive } from "./lib/liveReplies";
 import { MAX_REMEMBERED_RULE_CHARS } from "./lib/rules";
 import { MAX_THREAD_HISTORY, MAX_THREAD_SUMMARY_CHARS } from "./lib/runs";
 import {
@@ -95,8 +96,6 @@ import { notifyThread } from "./lib/push";
 const internalKey = v.string();
 
 const MAX_PLAN_STEPS = 8;
-/** Reasoning is kept for the "Thought" preview, not as a transcript. */
-const MAX_REASONING_CHARS = 24_000;
 
 const touchProject = (ctx: MutationCtx, projectId: Id<"projects">) =>
   ctx.db.patch(projectId, { updatedAt: Date.now() });
@@ -481,6 +480,7 @@ export const resetMessageForRetry = mutation({
     await ensureThreadBranch(ctx, conversation, args.userId, "");
 
     const runId = crypto.randomUUID();
+    await settleLive(ctx, message._id);
     await ctx.db.patch(args.messageId, {
       userId: args.userId,
       content: "",
@@ -683,7 +683,8 @@ const getRunningMessage = async (
  * Updates a running reply. Returns `false` (and writes nothing) once the reply
  * is no longer processing for this run, e.g. after the user cancelled it.
  * Every call counts as a heartbeat, so a call with no fields keeps a run that
- * waits on a slow model from being marked interrupted.
+ * waits on a slow model from being marked interrupted. Text and heartbeats go
+ * to the reply's live row; the message itself changes only for the rest.
  */
 export const updateMessage = mutation({
   args: {
@@ -704,14 +705,17 @@ export const updateMessage = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
 
-    if (!(await getRunningMessage(ctx, args))) return false;
+    const message = await getRunningMessage(ctx, args);
+    if (!message) return false;
 
-    await ctx.db.patch(args.messageId, {
+    await saveLive(ctx, message, {
       ...(args.content !== undefined && { content: args.content }),
-      ...(args.modelId !== undefined && { modelId: args.modelId }),
       ...(args.reasoning !== undefined && {
-        reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS),
+        reasoning: capReasoning(args.reasoning),
       }),
+    });
+    const changes = {
+      ...(args.modelId !== undefined && { modelId: args.modelId }),
       ...(args.started && { startedAt: Date.now() }),
       ...(args.contextTokens !== undefined && {
         contextTokens: args.contextTokens,
@@ -720,8 +724,10 @@ export const updateMessage = mutation({
         contextLimit: args.contextLimit,
       }),
       ...(args.usage && { usage: args.usage }),
-      lastActivityAt: Date.now(),
-    });
+    };
+    if (Object.keys(changes).length > 0) {
+      await ctx.db.patch(message._id, changes);
+    }
     return true;
   },
 });
@@ -759,6 +765,8 @@ export const switchModel = mutation({
       { ...message, usage: args.usage, helpers: undefined },
       now,
     );
+    // `content` and `reasoning` stand in for what had streamed.
+    await settleLive(ctx, message._id);
     await ctx.db.patch(message._id, {
       modelId: args.to,
       modelSwitch: {
@@ -769,7 +777,7 @@ export const switchModel = mutation({
       },
       usage: undefined,
       content: args.content,
-      reasoning: args.reasoning.slice(0, MAX_REASONING_CHARS) || undefined,
+      reasoning: capReasoning(args.reasoning) || undefined,
       // The last call's count was the first model's.
       contextTokens: undefined,
       contextLimit: args.contextLimit,
@@ -799,6 +807,7 @@ export const finishMessage = mutation({
 
     const now = Date.now();
     await ctx.db.patch(args.messageId, {
+      ...(await settleLive(ctx, message._id)),
       status: args.status,
       error: args.error,
       errorCode: args.status === "failed" ? args.errorCode : undefined,
@@ -914,6 +923,16 @@ export const updateHelper = mutation({
     if (!message) return false;
 
     const { usage, status } = args;
+    // Only a heartbeat, every few seconds while its model writes.
+    if (
+      args.modelId === undefined &&
+      args.steps === undefined &&
+      !usage &&
+      !status
+    ) {
+      await saveLive(ctx, message);
+      return true;
+    }
     const now = Date.now();
     await ctx.db.patch(message._id, {
       helpers: message.helpers?.map((helper) => {

@@ -39,6 +39,7 @@ import type * as lib_fileTrash from "../lib/fileTrash.js";
 import type * as lib_files from "../lib/files.js";
 import type * as lib_git from "../lib/git.js";
 import type * as lib_guards from "../lib/guards.js";
+import type * as lib_liveReplies from "../lib/liveReplies.js";
 import type * as lib_mcp from "../lib/mcp.js";
 import type * as lib_memberLimits from "../lib/memberLimits.js";
 import type * as lib_milestones from "../lib/milestones.js";
@@ -133,6 +134,7 @@ declare const fullApi: ApiFromModules<{
   "lib/files": typeof lib_files;
   "lib/git": typeof lib_git;
   "lib/guards": typeof lib_guards;
+  "lib/liveReplies": typeof lib_liveReplies;
   "lib/mcp": typeof lib_mcp;
   "lib/memberLimits": typeof lib_memberLimits;
   "lib/milestones": typeof lib_milestones;
