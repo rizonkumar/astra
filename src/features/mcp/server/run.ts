@@ -1,5 +1,6 @@
 import "server-only";
 
+import { recordActivity } from "@/features/conversations/inngest/tool-kit";
 import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
@@ -80,28 +81,6 @@ const timeout = async <T>(
   }
 };
 
-const logActivity = (
-  ctx: McpRunContext,
-  activity: {
-    tool: string;
-    summary: string;
-    status: "ok" | "error";
-    mcp: {
-      server: string;
-      preset?: string;
-      tool: string;
-      args: string;
-      result: string;
-    };
-  },
-) =>
-  convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity,
-  });
-
 /**
  * Connects to each MCP server this run may use, lists its tools (saving the
  * list for Settings), and returns the tools the model gets: prefixed names,
@@ -149,7 +128,7 @@ export const loadMcpTools = async (
             fromRun: true,
           })
           .catch(() => ({ paused: false }));
-        await logActivity(ctx, {
+        await recordActivity(ctx, {
           tool: MCP_CONNECT_ACTIVITY,
           summary: `Skipped MCP server ${server.name}: not reachable`,
           status: "ok",
@@ -162,7 +141,7 @@ export const loadMcpTools = async (
               ? `${reason}\n\nPaused after ${MCP_PAUSE_AFTER_FAILED_RUNS} runs in a row that couldn't reach it. Retry it in Settings → MCP servers.`
               : reason,
           },
-        }).catch(() => undefined);
+        });
         return null;
       }
       await convex
@@ -236,7 +215,7 @@ export const recordMcpDenied = async (
   input: unknown,
   reason: "denied" | "timeout",
 ) => {
-  await logActivity(ctx, {
+  await recordActivity(ctx, {
     tool: tool.name,
     summary: `Skipped ${tool.tool}`,
     status: "ok",
@@ -315,7 +294,7 @@ export const callMcpTool = async (
     }
   }
 
-  await logActivity(ctx, {
+  await recordActivity(ctx, {
     tool: tool.name,
     summary: `Called ${tool.tool}`,
     status: failed ? "error" : "ok",
@@ -326,8 +305,6 @@ export const callMcpTool = async (
       args: summarizeArgs(input),
       result: clip(text, MAX_LOG_RESULT_CHARS),
     },
-  }).catch((error: unknown) =>
-    console.warn("[mcp] couldn't log a tool call", error),
-  );
+  });
   return clip(text, MAX_OUTPUT_CHARS);
 };

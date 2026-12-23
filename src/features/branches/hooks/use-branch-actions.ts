@@ -4,6 +4,7 @@ import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import { useState } from "react";
 import { toast } from "sonner";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -18,12 +19,11 @@ export interface MergeConflicts {
 export const branchErrorText = (error: unknown) => {
   if (error instanceof ConvexError) {
     const data: unknown = error.data;
-    if (typeof data === "string") return data;
     if (data && typeof data === "object" && "message" in data) {
       return String(data.message);
     }
   }
-  return error instanceof Error ? error.message : "Something went wrong.";
+  return errorText(error);
 };
 
 /** The conflicts a merge was refused for, or null for any other failure. */

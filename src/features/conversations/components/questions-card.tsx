@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 import { useAgentActions } from "../hooks/use-agent-actions";
 import type { Message } from "../types";
@@ -48,7 +49,7 @@ export const QuestionsCard = ({
     try {
       await answerQuestions({ messageId: message._id, answers: final });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't send.");
+      toast.error(errorText(error));
       setSending(false);
     }
   };

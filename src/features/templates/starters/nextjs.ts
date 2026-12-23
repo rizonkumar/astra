@@ -112,6 +112,8 @@ a {
       path: ".gitignore",
       content: `node_modules
 .next
+.env
+.env.local
 `,
     },
     {

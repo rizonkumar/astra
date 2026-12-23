@@ -1,11 +1,13 @@
 import "server-only";
 
+import { ConvexError } from "convex/values";
 import { NonRetriableError, type GetStepTools } from "inngest";
 import type { Octokit } from "octokit";
 
 import { MAX_FILE_BYTES } from "@/features/projects/lib/file-limits";
 import { inngest } from "@/inngest/client";
 import { convex, getInternalKey } from "@/lib/convex-server";
+import { isSecretFile } from "@/lib/secret-paths";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -119,6 +121,16 @@ const describeSkipped = (skipped: {
       "GitHub returned a partial file list for this repository, so some files may be missing.",
   ].filter(Boolean);
   return notes.length > 0 ? notes.join(" ") : undefined;
+};
+
+const MAX_NAMED_SECRETS = 3;
+
+/** A note about files a first push left out: they could hold passwords. */
+export const describeSecrets = (paths: string[]) => {
+  if (paths.length === 0) return undefined;
+  const named = paths.slice(0, MAX_NAMED_SECRETS).join(", ");
+  const others = paths.length - MAX_NAMED_SECRETS;
+  return `${named}${others > 0 ? ` and ${others} more` : ""} can hold secrets, so nothing of them went to GitHub. To push one anyway, stage it under Changes.`;
 };
 
 const finish = (
@@ -303,6 +315,20 @@ const pull = async (
   const batches = batchBlobs(plan.fetch);
 
   if (operation.replace) {
+    await step.run("check-room", async () => {
+      try {
+        await convex.query(api.github.assertRoomToReplace, {
+          internalKey,
+          projectId,
+          bytes: plan.fetch.reduce((bytes, { size }) => bytes + size, 0),
+        });
+      } catch (error) {
+        if (error instanceof ConvexError) {
+          throw new NonRetriableError(String(error.data));
+        }
+        throw error;
+      }
+    });
     // Clearing can't be undone and the file batches below run as separate
     // steps, so a blob that can't be read must fail the pull before anything
     // is cleared, not after the project is already empty. Each blob is
@@ -469,6 +495,7 @@ const publish = async (
   );
 
   const blobs: PushedBlob[] = [];
+  const leftOut: string[] = [];
   let cursor: string | null = null;
   for (let index = 1; ; index++) {
     const page = await step.run(`publish-blobs-${index}`, async () => {
@@ -480,17 +507,24 @@ const publish = async (
           paginationOpts: { ...PUBLISH_PAGE, cursor },
         },
       );
+      // The user picks files on later pushes; nobody was asked about these.
+      const secrets = files
+        .map((file) => file.path)
+        .filter((path) => isSecretFile(path));
       const created = await Promise.all(
-        files.map(async (file) => ({
-          path: file.path,
-          blobSha: await github(() => createBlob(octokit, target, file)),
-          fileUpdatedAt: file.updatedAt,
-          fileId: file.fileId,
-        })),
+        files
+          .filter((file) => !isSecretFile(file.path))
+          .map(async (file) => ({
+            path: file.path,
+            blobSha: await github(() => createBlob(octokit, target, file)),
+            fileUpdatedAt: file.updatedAt,
+            fileId: file.fileId,
+          })),
       );
-      return { created, isDone, continueCursor };
+      return { created, secrets, isDone, continueCursor };
     });
     blobs.push(...page.created);
+    leftOut.push(...page.secrets);
     if (page.isDone) break;
     cursor = page.continueCursor;
   }
@@ -506,7 +540,9 @@ const publish = async (
   });
   await clearAll(job, "baseline");
   await recordPushed(job, blobs);
-  await step.run("finish-publish", () => finish(job, commitSha));
+  await step.run("finish-publish", () =>
+    finish(job, commitSha, describeSecrets(leftOut)),
+  );
 };
 
 /** Every push and pull: one job per project at a time. */

@@ -37,6 +37,7 @@ import {
 } from "@/features/deploy/components/deploy-provider-settings";
 import type { DeployTargetId } from "@/features/deploy/lib/targets";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 import { useAiSettings, useAvailableModels } from "../hooks/use-ai-settings";
 import { formatContextTokens } from "../lib/format-context";
@@ -395,9 +396,7 @@ const KeyEditor = ({
       );
       close();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Couldn't save the key",
-      );
+      setError(errorText(cause, "Couldn't save the key"));
     } finally {
       setPending(null);
     }

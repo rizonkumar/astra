@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   appVariables,
   browserKeyError,
+  cleanConnectionString,
   ConnectionStringError,
 } from "@/features/database/lib/connection";
 import {
@@ -83,10 +84,11 @@ export const PUT = handleRoute(
         "Connecting a database is disabled: the server has no FLINT_ENCRYPTION_KEY configured.",
       );
     }
-    const { projectId, connectionString, browserKey } = await parseBody(
+    const { projectId, browserKey, ...body } = await parseBody(
       request,
       bodySchema,
     );
+    const connectionString = cleanConnectionString(body.connectionString);
     await requireOwnedProject(projectId, userId);
 
     let connection;

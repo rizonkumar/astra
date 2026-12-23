@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { errorText } from "@/lib/error-text";
 
 import { useAgentActions } from "../hooks/use-agent-actions";
 import { useComposerStore } from "../store/use-composer-store";
@@ -52,7 +53,7 @@ export const PlanProposalCard = ({
       });
       setMode("agent");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't build.");
+      toast.error(errorText(error));
     } finally {
       setBuilding(false);
     }

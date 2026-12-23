@@ -89,6 +89,12 @@ describe("the agent's database tools", () => {
     // More than the card shows isn't cut: it is refused.
     const long = await reviewChange({ name: "x", sql: "x".repeat(8_001) }, ctx);
     expect(long).toMatchObject({ output: expect.stringContaining("longer") });
+    // Nor may it end the transaction it runs in.
+    const early = await reviewChange(
+      { name: "x", sql: "create table a (id int); commit; drop table b" },
+      ctx,
+    );
+    expect(early).toMatchObject({ output: expect.stringContaining("COMMIT") });
     expect(calls("mcp:requestApproval")).toHaveLength(1);
   });
 

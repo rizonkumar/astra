@@ -1,7 +1,6 @@
 "use client";
 
 import { useConvex, useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { usePathname } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -25,16 +24,12 @@ import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Message } from "../types";
 import { useTimeline } from "./timeline-context";
-
-const errorText = (error: unknown) => {
-  if (error instanceof ConvexError) return String(error.data);
-  return error instanceof Error ? error.message : "Something went wrong.";
-};
 
 /**
  * A block much shorter than the file it names is likely a snippet of it;

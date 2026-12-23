@@ -16,7 +16,7 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { takeBatch } from "./lib/batches";
-import { forkBranch } from "./lib/branches";
+import { copyBranchUndo, forkBranch } from "./lib/branches";
 import { getLiveThread, verifyAuth, verifyProjectAccess } from "./lib/guards";
 import { getUpload } from "./lib/uploads";
 
@@ -146,6 +146,11 @@ export const copyMessages = internalMutation({
       COPY_BYTES,
     );
 
+    const branch = source.branchId ? await ctx.db.get(source.branchId) : null;
+    const branches =
+      branch && fork.branchId ? { from: branch, to: fork.branchId } : null;
+    let undoBytes = 0;
+
     for (const message of batch) {
       const { _id, _creationTime, ...fields } = message;
       const copyId = await ctx.db.insert("messages", {
@@ -178,6 +183,10 @@ export const copyMessages = internalMutation({
       }
       if (message.role === "assistant") {
         await ctx.db.patch(fork._id, { status: message.status });
+        if (branches) {
+          undoBytes += await copyBranchUndo(ctx, branches, _id, copyId);
+          if (undoBytes >= COPY_BYTES) return _creationTime;
+        }
       }
     }
     return done ? null : batch[batch.length - 1]._creationTime;

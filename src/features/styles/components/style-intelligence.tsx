@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 
+import { Optional } from "@/components/optional";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import {
   getTabState,
@@ -136,5 +137,10 @@ export const StyleIntelligence = ({
 }) => {
   const enabled = useEditorPreferences((store) => store.codeIntelligence);
   const wanted = useStylesStore((store) => store.wanted !== null);
-  return enabled && wanted ? <Service projectId={projectId} /> : null;
+  if (!enabled || !wanted) return null;
+  return (
+    <Optional>
+      <Service projectId={projectId} />
+    </Optional>
+  );
 };

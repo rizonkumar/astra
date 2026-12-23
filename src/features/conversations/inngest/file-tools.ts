@@ -176,20 +176,45 @@ const describeListedFile = (file: {
 };
 
 /** One file's block of the readFiles output. */
-const describeReadFile = (file: {
-  path: string;
-  content?: string;
-  binary?: Parameters<typeof describeBinaryFile>[1];
-  error?: string;
-}) => {
+const describeReadFile = (
+  file: {
+    path: string;
+    content?: string;
+    binary?: Parameters<typeof describeBinaryFile>[1];
+    error?: string;
+  },
+  maxChars: number,
+) => {
   const header = `=== ${file.path} ===\n`;
   if (file.content !== undefined) {
-    return header + truncate(file.content, MAX_FILE_CHARS);
+    return header + truncate(file.content, maxChars);
   }
   if (file.binary !== undefined) {
     return header + describeBinaryFile(file.path, file.binary);
   }
   return `${header}Error: ${file.error}`;
+};
+
+/**
+ * The files one after another. Those that no longer fit in `maxChars` are
+ * named, for the model to ask for them again on their own.
+ */
+const describeReadFiles = (
+  files: Parameters<typeof describeReadFile>[0][],
+  maxChars: number,
+) => {
+  let left = maxChars;
+  return files
+    .map((file, index) => {
+      const size = file.content?.length ?? 0;
+      if (index > 0 && Math.min(size, MAX_FILE_CHARS) > left) {
+        return `=== ${file.path} ===\nNot shown: this answer is full. Read this file in a call of its own.`;
+      }
+      const text = describeReadFile(file, Math.min(MAX_FILE_CHARS, left));
+      left -= text.length;
+      return text;
+    })
+    .join("\n\n");
 };
 
 export const readTools = {
@@ -246,17 +271,17 @@ export const readTools = {
               read.map((f) => f.path),
             )
           : summarize("Failed to read", paths),
-        output: (
+        output: describeReadFiles(
           await Promise.all(
             files.map(async (f) =>
               isMissingPathMessage(f.error)
                 ? { ...f, error: f.error + (await didYouMean(ctx, f.path)) }
                 : f,
             ),
-          )
-        )
-          .map(describeReadFile)
-          .join("\n\n"),
+          ),
+          // Room for the headers, so the whole answer isn't cut again.
+          (ctx.maxOutputChars ?? Infinity) - 200 * paths.length,
+        ),
         failed: read.length < files.length,
         paths: read.map((f) => f.path),
       };

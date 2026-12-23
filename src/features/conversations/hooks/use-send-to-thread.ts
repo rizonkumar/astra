@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -39,9 +40,7 @@ export const useSendToThread = (
       });
       return true;
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Something went wrong.",
-      );
+      toast.error(errorText(error));
       return false;
     } finally {
       setSending(false);

@@ -21,21 +21,3 @@ export const migrationPath = (
   const folder = provider === "supabase" ? "supabase" : "db";
   return `${folder}/migrations/${stamp}_${slug(name)}.sql`;
 };
-
-/** SQL without its comments and quoted text. */
-const bare = (sql: string) =>
-  sql
-    .replace(/--[^\n]*/g, " ")
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^']|'')*'/g, "''");
-
-/** What a change deletes, for a warning on its approval card. */
-export const deletions = (sql: string) => {
-  const found = new Set<string>();
-  for (const [, what] of bare(sql).matchAll(
-    /\b(drop\s+(?:table|column|schema|database|view|materialized\s+view|type)|truncate|delete\s+from)\b/gi,
-  )) {
-    found.add(what.toUpperCase().replace(/\s+/g, " "));
-  }
-  return [...found];
-};

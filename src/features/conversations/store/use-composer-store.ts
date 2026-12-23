@@ -7,6 +7,8 @@ import type { AgentMode } from "../types";
 export interface ComposerDraft {
   text: string;
   mode: AgentMode;
+  /** Goes after what is typed already, instead of taking its place. */
+  add?: boolean;
   /** Changes on every request so the same text can be restored twice. */
   nonce: number;
 }

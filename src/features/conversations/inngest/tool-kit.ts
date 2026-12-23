@@ -3,11 +3,15 @@ import "server-only";
 import { ConvexError } from "convex/values";
 import { z } from "zod";
 
-import type { Id } from "../../../../convex/_generated/dataModel";
+import { convex } from "@/lib/convex-server";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode } from "../types";
 import {
   coerceToSchema,
   correctiveToolError,
+  cuttableFields,
   fixToolInput,
 } from "./tool-repair";
 
@@ -26,6 +30,8 @@ export interface AgentToolContext {
   pull?: { owner: string; repo: string; number: number };
   /** The project has a database and this is its owner's run. */
   database?: boolean;
+  /** The most text one answer may take of the model's context window. */
+  maxOutputChars?: number;
 }
 
 export interface ToolOutcome {
@@ -74,7 +80,12 @@ export const parseToolInput = <S extends z.ZodType>(
     jsonSchemas.set(schema, json);
   }
   // The coerced input is the closer one, so its errors are the useful ones.
-  return schema.safeParse(fixToolInput(toolName, coerceToSchema(input, json)));
+  return schema.safeParse(
+    fixToolInput(
+      toolName,
+      coerceToSchema(input, json, cuttableFields(toolName)),
+    ),
+  );
 };
 
 /**
@@ -119,6 +130,26 @@ export const defineTool = <S extends z.ZodType>(definition: {
   run: (input, ctx) => definition.run(input as z.infer<S>, ctx),
   failureSummary: (input) => definition.failureSummary(input as z.infer<S>),
 });
+
+/**
+ * Adds a row to the reply's work log. Never throws: what it reports has
+ * happened by then, and a failed step would do it a second time.
+ */
+export const recordActivity = async (
+  ctx: Pick<AgentToolContext, "internalKey" | "messageId" | "runId">,
+  activity: NonNullable<Doc<"messages">["toolActivity"]>[number],
+) => {
+  try {
+    await convex.mutation(api.system.appendToolActivity, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      activity,
+    });
+  } catch (error) {
+    console.warn("[tools] couldn't log a tool call", error);
+  }
+};
 
 export const describeError = (error: unknown) => {
   if (error instanceof ConvexError) return String(error.data);

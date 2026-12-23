@@ -35,6 +35,7 @@ import {
 import {
   createBranchFolder,
   deleteBranchPath,
+  isBranchFull,
   layerForListing,
   listEntries,
   readNode,
@@ -839,7 +840,8 @@ export const answerQuestions = mutation({
 
 /**
  * Takes a running reply's questions away unanswered once the run stopped
- * waiting for them. They count as skipped.
+ * waiting for them. They count as skipped. Returns the answers when they
+ * came just in time.
  */
 export const closeQuestions = mutation({
   args: { internalKey, ...runArgs },
@@ -847,12 +849,14 @@ export const closeQuestions = mutation({
     validateInternalKey(args.internalKey);
     const message = await getRunningMessage(ctx, args);
     const questions = message?.questions;
-    if (!message || !questions || questions.answers) return;
+    if (!message || !questions) return null;
+    if (questions.answers) return questions.answers;
     await ctx.db.patch(message._id, {
       questions: { ...questions, answers: questions.items.map(() => null) },
       lastActivityAt: Date.now(),
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: undefined });
+    return null;
   },
 });
 
@@ -1229,6 +1233,7 @@ export const createFiles = mutation({
             );
         results.push({ path });
       } catch (error) {
+        if (isBranchFull(error)) throw error;
         results.push({ path: file.path, error: errorMessage(error) });
       }
     }
@@ -1423,6 +1428,7 @@ export const deleteFiles = mutation({
         }
         results.push({ path });
       } catch (error) {
+        if (isBranchFull(error)) throw error;
         results.push({ path: rawPath, error: errorMessage(error) });
       }
     }

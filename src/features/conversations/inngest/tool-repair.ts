@@ -105,8 +105,38 @@ const renameKeys = (value: object, schema: JSONSchema7) => {
   return record;
 };
 
-/** Coerces `value` towards `schema`; returns it unchanged when nothing fits. */
-export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
+/**
+ * Fields of a tool that are only shown to the user, or only search: text and
+ * lists over their limit are cut to fit, since a plan title of 140
+ * characters isn't worth a retry. In any other field the model gets the
+ * error: half a command must not run, and half a list of files isn't the work.
+ */
+const CUTTABLE_FIELDS: Record<string, ReadonlySet<string>> = {
+  updatePlan: new Set(["steps", "title"]),
+  proposePlan: new Set(["title", "summary", "detail", "note"]),
+  changeDatabase: new Set(["name"]),
+  askUser: new Set(["questions", "question", "options"]),
+  searchFiles: new Set(["query"]),
+  searchWeb: new Set(["query"]),
+};
+const NONE: ReadonlySet<string> = new Set();
+
+export const cuttableFields = (toolName: string) =>
+  CUTTABLE_FIELDS[toolName] ?? NONE;
+
+/**
+ * Coerces `value` towards `schema`; returns it unchanged when nothing fits.
+ * `cuttable` names the fields that may be cut to their limit; `field` is the
+ * one `value` is in.
+ */
+export const coerceToSchema = (
+  value: unknown,
+  rawSchema: Schema,
+  cuttable: ReadonlySet<string> = NONE,
+  field = "",
+): unknown => {
+  const coerce = (inner: unknown, schema: Schema, name = field) =>
+    coerceToSchema(inner, schema, cuttable, name);
   const schema = asObject(rawSchema);
   if (!schema) return value;
 
@@ -115,16 +145,16 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
     const nonNull = variants.filter(
       (variant) => asObject(variant)?.type !== "null",
     );
-    return nonNull.length === 1 ? coerceToSchema(value, nonNull[0]) : value;
+    return nonNull.length === 1 ? coerce(value, nonNull[0]) : value;
   }
 
   const types = typesOf(schema);
   const wants = (type: string) => types.includes(type as never);
 
-  // Over-long text and lists are cut to fit rather than failing the call:
-  // a plan title of 140 characters or a ninth step isn't worth a retry.
   if (typeof value === "string" && wants("string")) {
-    return schema.maxLength !== undefined && value.length > schema.maxLength
+    return cuttable.has(field) &&
+      schema.maxLength !== undefined &&
+      value.length > schema.maxLength
       ? value.slice(0, schema.maxLength)
       : value;
   }
@@ -135,10 +165,10 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
       const parsed = /^[[{]/.test(trimmed)
         ? parseLooseJson(trimmed)
         : undefined;
-      if (parsed !== undefined) return coerceToSchema(parsed, schema);
+      if (parsed !== undefined) return coerce(parsed, schema);
       // A lone item where a list is expected, e.g. "paths": "src/App.tsx".
       if (wants("array") && trimmed) {
-        return coerceToSchema([trimmed], schema);
+        return coerce([trimmed], schema);
       }
     }
     if ((wants("number") || wants("integer")) && trimmed !== "") {
@@ -149,8 +179,8 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
       return trimmed.toLowerCase() === "true";
     }
     // A bare string where an object is expected, e.g. a plan step "Add a
-    // button" for { title, status }: fill the first string field and give
-    // required enum fields their first value.
+    // button" for { title, status }: fill the first string field. A step
+    // without a status is pending; no other choice is made for the model.
     if (wants("object") && trimmed && schema.properties) {
       const entries = Object.entries(schema.properties).map(
         ([key, property]) => [key, asObject(property)] as const,
@@ -163,8 +193,10 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
         return Object.fromEntries([
           [textField, trimmed],
           ...entries.flatMap(([key, property]) =>
-            key !== textField && required.has(key) && property?.enum?.length
-              ? [[key, property.enum[0]]]
+            key === "status" &&
+            required.has(key) &&
+            property?.enum?.includes("pending")
+              ? [[key, "pending"]]
               : [],
           ),
         ]);
@@ -176,8 +208,10 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
   if (Array.isArray(value) && wants("array")) {
     const items = Array.isArray(schema.items) ? undefined : schema.items;
     const kept =
-      schema.maxItems !== undefined ? value.slice(0, schema.maxItems) : value;
-    return kept.map((item) => coerceToSchema(item, items));
+      cuttable.has(field) && schema.maxItems !== undefined
+        ? value.slice(0, schema.maxItems)
+        : value;
+    return kept.map((item) => coerce(item, items));
   }
 
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -188,7 +222,7 @@ export const coerceToSchema = (value: unknown, rawSchema: Schema): unknown => {
     for (const [key, item] of Object.entries(renameKeys(value, schema))) {
       // Optional fields sent as null mean "not given".
       if (item === null && !required.has(key)) continue;
-      result[key] = coerceToSchema(item, properties[key]);
+      result[key] = coerce(item, properties[key], key);
     }
     return result;
   }
@@ -238,7 +272,11 @@ export const repairToolCall: ToolCallRepairFunction<ToolSet> = async ({
   const input = JSON.stringify(
     fixToolInput(
       toolName,
-      coerceToSchema(raw, await inputSchema({ toolName })),
+      coerceToSchema(
+        raw,
+        await inputSchema({ toolName }),
+        cuttableFields(toolName),
+      ),
     ),
   );
   if (toolName === toolCall.toolName && input === toolCall.input) return null;

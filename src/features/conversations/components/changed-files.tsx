@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -42,9 +43,6 @@ const DiffView = dynamic(
 
 /** Rows shown before "Show N more files". */
 export const VISIBLE_FILES = 5;
-
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 

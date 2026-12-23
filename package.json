@@ -136,5 +136,10 @@
   },
   "allowScripts": {
     "inngest-cli": true
+  },
+  "overrides": {
+    "inngest": {
+      "zod": "$zod"
+    }
   }
 }

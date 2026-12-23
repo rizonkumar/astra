@@ -26,6 +26,7 @@ import {
   describeInputError,
   keyArgs,
   parseToolInput,
+  recordActivity,
   type AgentToolContext,
 } from "./tool-kit";
 
@@ -59,21 +60,16 @@ const recordCommandActivity = (
   ctx: AgentToolContext,
   activity: { summary: string; failed?: boolean; commandId?: Id<"commands"> },
 ) =>
-  convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity: {
-      tool: RUN_COMMAND_TOOL,
-      summary: activity.summary,
-      status: activity.failed ? "error" : "ok",
-      ...(activity.commandId && { commandId: activity.commandId }),
-    },
+  recordActivity(ctx, {
+    tool: RUN_COMMAND_TOOL,
+    summary: activity.summary,
+    status: activity.failed ? "error" : "ok",
+    ...(activity.commandId && { commandId: activity.commandId }),
   });
 
 /** The command in a runCommand call when it is one Flint would queue, else null. */
 const runnableCommand = (input: unknown) => {
-  const parsed = parseToolInput(runCommandInput, input);
+  const parsed = parseToolInput(runCommandInput, input, RUN_COMMAND_TOOL);
   if (!parsed.success) return null;
   const { command } = parsed.data;
   return keepsRunning(command) ? null : command;
@@ -83,20 +79,22 @@ const runnableCommand = (input: unknown) => {
  * Whether a command may run: "run" now, "wait" for the approval card this
  * just showed, or "stopped" when the run ended meanwhile. Calls that
  * `queueCommand` refuses anyway don't bother the user. Settings are read for
- * every command, so a change applies to a run already going.
+ * every command, so a change applies to a run already going. `careful` asks
+ * for commands off the allow list even where the settings let them all run.
  */
 export const reviewCommand = async (
   input: unknown,
   ctx: AgentToolContext,
   userId: string,
+  careful = false,
 ): Promise<"run" | "wait" | "stopped"> => {
   const command = runnableCommand(input);
   if (!command) return "run";
   const settings = await loadServerAiSettings(userId);
   const approval = settings?.commandApproval ?? "auto";
-  if (approval === "auto") return "run";
+  if (approval === "auto" && !careful) return "run";
   if (
-    approval === "allowlist" &&
+    approval !== "ask" &&
     isCommandAllowed(
       command,
       settings?.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS,
@@ -138,7 +136,7 @@ export const queueCommand = async (
   input: unknown,
   ctx: AgentToolContext,
 ): Promise<QueuedCommand> => {
-  const parsed = parseToolInput(runCommandInput, input);
+  const parsed = parseToolInput(runCommandInput, input, RUN_COMMAND_TOOL);
   if (!parsed.success) {
     return {
       output: describeInputError(RUN_COMMAND_TOOL, parsed.error),
@@ -219,16 +217,11 @@ export const queueCheck = async (
     // A check is a bonus: without it the run goes on as before.
     .catch(() => null);
   if (queued?.status !== "queued") return null;
-  await convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity: {
-      tool: CHECK_CODE_TOOL,
-      summary: "Checked the code",
-      status: "ok",
-      commandId: queued.commandId,
-    },
+  await recordActivity(ctx, {
+    tool: CHECK_CODE_TOOL,
+    summary: "Checked the code",
+    status: "ok",
+    commandId: queued.commandId,
   });
   return queued.commandId;
 };
@@ -318,7 +311,7 @@ export const queueView = async (
 ): Promise<
   { commandId: Id<"commands">; label: string } | { output: string }
 > => {
-  const parsed = parseToolInput(viewPreviewInput, input);
+  const parsed = parseToolInput(viewPreviewInput, input, VIEW_PREVIEW_TOOL);
   if (!parsed.success) {
     return { output: describeInputError(VIEW_PREVIEW_TOOL, parsed.error) };
   }
@@ -363,16 +356,11 @@ export const queueView = async (
       output: `Error: you already looked ${MAX_VIEWS_PER_RUN} times in this reply. Finish with what you know.`,
     };
   }
-  await convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity: {
-      tool: VIEW_PREVIEW_TOOL,
-      summary: steps.length > 0 ? `Tried out ${label}` : `Looked at ${label}`,
-      status: "ok",
-      commandId: queued.commandId,
-    },
+  await recordActivity(ctx, {
+    tool: VIEW_PREVIEW_TOOL,
+    summary: steps.length > 0 ? `Tried out ${label}` : `Looked at ${label}`,
+    status: "ok",
+    commandId: queued.commandId,
   });
   return { commandId: queued.commandId, label };
 };
@@ -442,7 +430,7 @@ export const showQuestions = async (
 ): Promise<
   { items: z.infer<typeof askUserInput>["questions"] } | { output: string }
 > => {
-  const parsed = parseToolInput(askUserInput, input);
+  const parsed = parseToolInput(askUserInput, input, ASK_USER_TOOL);
   if (!parsed.success) {
     return {
       output: describeInputError(ASK_USER_TOOL, parsed.error),
@@ -455,18 +443,13 @@ export const showQuestions = async (
     runId: ctx.runId,
     items,
   });
-  await convex.mutation(api.system.appendToolActivity, {
-    internalKey: ctx.internalKey,
-    messageId: ctx.messageId,
-    runId: ctx.runId,
-    activity: {
-      tool: ASK_USER_TOOL,
-      summary:
-        items.length === 1
-          ? `Asked ${items[0].question}`
-          : `Asked ${items.length} questions`,
-      status: "ok",
-    },
+  await recordActivity(ctx, {
+    tool: ASK_USER_TOOL,
+    summary:
+      items.length === 1
+        ? `Asked ${items[0].question}`
+        : `Asked ${items.length} questions`,
+    status: "ok",
   });
   return { items };
 };

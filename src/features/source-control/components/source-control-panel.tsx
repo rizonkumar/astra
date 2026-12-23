@@ -44,6 +44,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { isSecretFile } from "@/lib/secret-paths";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 
 import { api } from "../../../../convex/_generated/api";
@@ -178,7 +179,7 @@ const SyncBanner = ({
   );
 };
 
-/** Files the last pull left out, until the user has read it. */
+/** Files the last pull or first push left out, until the user has read it. */
 const PullNote = ({
   projectId,
   note,
@@ -197,7 +198,7 @@ const PullNote = ({
         className="text-warning mt-0.5 size-3.5 shrink-0 stroke-[1.5]"
       />
       <p className="min-w-0 flex-1">
-        <span className="font-medium">Some files weren&apos;t pulled</span>
+        <span className="font-medium">Some files were left out</span>
         <span className="text-muted-foreground"> · {note}</span>
       </p>
       <Button
@@ -217,6 +218,10 @@ const PullNote = ({
   );
 };
 
+/** Every change is staged at first, but a new file that can hold secrets. */
+const isStagedAtFirst = ({ kind, path }: GitChange) =>
+  kind !== "added" || !isSecretFile(path);
+
 const ConnectedPanel = ({
   projectId,
   status,
@@ -228,7 +233,8 @@ const ConnectedPanel = ({
   const repoUrl = `https://github.com/${owner}/${repo}`;
   const busy = sync?.state === "running";
 
-  const [unstaged, setUnstaged] = useState<ReadonlySet<string>>(new Set());
+  /** Paths the user staged (true) or unstaged (false) themselves. */
+  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [message, setMessage] = useState("");
   /** The message of the push under way, to give back if it fails. */
   const [sentMessage, setSentMessage] = useState<string | null>(null);
@@ -258,35 +264,32 @@ const ConnectedPanel = ({
     }
   }
 
-  // Forget unstaged paths that are no longer changes (after a commit,
-  // discard or pull), so a file that changes again later starts staged.
+  // Forget choices for paths that are no longer changes (after a commit,
+  // discard or pull), so a file that changes again later starts afresh.
   const [seenChanges, setSeenChanges] = useState(changes);
   if (seenChanges !== changes) {
     setSeenChanges(changes);
     const live = new Set(changes.map((change) => change.path));
-    const kept = [...unstaged].filter((path) => live.has(path));
-    if (kept.length !== unstaged.size) setUnstaged(new Set(kept));
+    const kept = [...picked].filter(([path]) => live.has(path));
+    if (kept.length !== picked.size) setPicked(new Map(kept));
   }
 
-  const { staged, pending } = useMemo(
-    () => ({
-      staged: changes.filter((change) => !unstaged.has(change.path)),
-      pending: changes.filter((change) => unstaged.has(change.path)),
-    }),
-    [changes, unstaged],
-  );
+  const { staged, pending } = useMemo(() => {
+    const isStaged = (change: GitChange) =>
+      picked.get(change.path) ?? isStagedAtFirst(change);
+    return {
+      staged: changes.filter(isStaged),
+      pending: changes.filter((change) => !isStaged(change)),
+    };
+  }, [changes, picked]);
   const viewed = changes.find((change) => change.path === viewing) ?? null;
   const behind = history.data?.behind;
 
   const toggleStaged = (paths: string[], stage: boolean) =>
-    setUnstaged((current) => {
-      const next = new Set(current);
-      for (const path of paths) {
-        if (stage) next.delete(path);
-        else next.add(path);
-      }
-      return next;
-    });
+    setPicked(
+      (current) =>
+        new Map([...current, ...paths.map((path) => [path, stage] as const)]),
+    );
 
   const generate = async () => {
     setGenerating(true);

@@ -8,7 +8,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { takeText } from "./lib/accountLimits";
 import { requireOpenBranch, writeBranchFile } from "./lib/branches";
-import { snapshotPath } from "./lib/checkpoints";
+import { fitsInRow, snapshotPath } from "./lib/checkpoints";
 import { assertValidName, touchProject } from "./lib/files";
 import { verifyProjectAccess } from "./lib/guards";
 import {
@@ -78,11 +78,17 @@ export const apply = mutation({
       )
       .first();
     const now = Date.now();
+    const before =
+      existing?.status === "pending" ? existing.before : node?.content;
+    // Too large to keep twice: then it is compared with the file as it is.
+    const finalContent = fitsInRow(before, args.content)
+      ? args.content
+      : undefined;
     if (existing?.status === "pending") {
       // The reply already has open changes here: review all of them against
       // the file before the reply, so none is taken as kept unseen.
       await ctx.db.patch(existing._id, {
-        finalContent: args.content,
+        finalContent,
         keptIds: [],
         updatedAt: now,
       });
@@ -91,7 +97,7 @@ export const apply = mutation({
       await ctx.db.patch(existing._id, {
         before: node ? (node.content ?? "") : undefined,
         existedBefore: node !== null,
-        finalContent: args.content,
+        finalContent,
         status: "pending",
         keptIds: [],
         keptHunks: undefined,
@@ -107,7 +113,7 @@ export const apply = mutation({
         before: node ? (node.content ?? "") : undefined,
         existedBefore: node !== null,
         status: "pending",
-        finalContent: args.content,
+        finalContent,
         updatedAt: now,
       });
     }

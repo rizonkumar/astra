@@ -366,6 +366,8 @@ describe("stopping at the budget", () => {
     await running(env, projectId, 4);
     vi.setSystemTime(START + 60 * 60_000);
     await env.t.mutation(internal.runs.recoverStaleRuns, {});
+    vi.advanceTimersByTime(0);
+    await env.t.finishInProgressScheduledFunctions();
     expect(await total()).toMatchObject({ runs: 3, costUsd: 7 });
   });
 

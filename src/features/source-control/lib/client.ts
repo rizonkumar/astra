@@ -62,5 +62,4 @@ export const postGit = async <T = { ok: true }>(
   }
 };
 
-export const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong.";
+export { errorText as errorMessage } from "@/lib/error-text";

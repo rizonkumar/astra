@@ -6,7 +6,7 @@ import {
   guessProvider,
   parseConnectionString,
 } from "./connection";
-import { deletions, migrationPath } from "./migrations";
+import { migrationPath } from "./migrations";
 
 // Put together here, so that secret scanners don't take them for real ones.
 const neon = (secret: string) =>
@@ -113,7 +113,7 @@ describe("the app's variables", () => {
     });
     expect(
       appVariables(parseConnectionString(NEON), {
-        connectionString: NEON,
+        connectionString: ` psql '${NEON}' `,
         packageJson: null,
       }),
     ).toEqual({ DATABASE_URL: NEON });
@@ -129,14 +129,5 @@ describe("changes", () => {
     expect(migrationPath("neon", "../../x", at)).toBe(
       "db/migrations/20261222102030_x.sql",
     );
-  });
-
-  it("points out what they delete", () => {
-    expect(
-      deletions(
-        "alter table a drop  column b; DELETE from c; -- drop table x\ninsert into d values ('truncate')",
-      ),
-    ).toEqual(["DROP COLUMN", "DELETE FROM"]);
-    expect(deletions("create table a (id int)")).toEqual([]);
   });
 });

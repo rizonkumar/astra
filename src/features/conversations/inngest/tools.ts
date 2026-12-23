@@ -39,6 +39,7 @@ import {
   parseToolInput,
   pathSchema,
   readArgs,
+  recordActivity,
   summarize,
   truncate,
   writeArgs,
@@ -313,6 +314,57 @@ const proposePlanTool = defineTool({
 
 export const PROPOSE_PLAN_TOOL = "proposePlan";
 
+/** Tools that send what the model wrote to a place outside the project. */
+export const WEB_TOOLS = new Set(["searchWeb", "scrapeUrls"]);
+
+const MAX_WEB_ARGS_CHARS = 4_000;
+
+/** Shows a web call for approval, as `{ shown }`, or answers a bad one. */
+export const reviewWebCall = async (
+  call: { toolName: string; input: unknown },
+  ctx: AgentToolContext,
+): Promise<{ shown: boolean } | { output: string }> => {
+  const search = call.toolName === "searchWeb";
+  const schema = search
+    ? searchWebTool.inputSchema
+    : scrapeUrlsTool.inputSchema;
+  const parsed = parseToolInput(schema, call.input, call.toolName);
+  if (!parsed.success) {
+    return { output: describeInputError(call.toolName, parsed.error) };
+  }
+  const { query, urls } = parsed.data as { query?: string; urls?: string[] };
+  const args = query ?? urls?.join("\n") ?? "";
+  // The user must see all of it.
+  if (args.length > MAX_WEB_ARGS_CHARS) {
+    return { output: "Error: these addresses are too long." };
+  }
+  const shown = await convex.mutation(api.mcp.requestApproval, {
+    internalKey: ctx.internalKey,
+    messageId: ctx.messageId,
+    runId: ctx.runId,
+    server: "Web",
+    tool: call.toolName,
+    args,
+  });
+  return { shown };
+};
+
+/** Logs a web call the user didn't approve and tells the model. */
+export const skipWebCall = async (
+  toolName: string,
+  ctx: AgentToolContext,
+  reason: "denied" | "timeout",
+) => {
+  await recordActivity(ctx, {
+    tool: toolName,
+    summary: "Skipped a web request",
+    status: "ok",
+  });
+  return reason === "denied"
+    ? "Error: the user denied this web request. Don't send it or a variation of it again; continue without it."
+    : "Error: the user didn't approve this web request in time. Continue without it.";
+};
+
 /**
  * Tools available in a mode. Ask and Plan modes only get read-only tools, so
  * the restriction is enforced by what the model can call, not by the prompt.
@@ -435,20 +487,17 @@ export const executeToolCall = async (
   }
 
   if (!definition.silent || outcome.failed) {
-    await convex.mutation(api.system.appendToolActivity, {
-      internalKey: ctx.internalKey,
-      messageId: ctx.messageId,
-      runId: ctx.runId,
-      activity: {
-        tool: call.toolName,
-        summary: outcome.summary,
-        status: outcome.failed ? "error" : "ok",
-        ...(outcome.paths?.length && {
-          paths: outcome.paths.slice(0, MAX_ACTIVITY_PATHS),
-        }),
-      },
+    await recordActivity(ctx, {
+      tool: call.toolName,
+      summary: outcome.summary,
+      status: outcome.failed ? "error" : "ok",
+      ...(outcome.paths?.length && {
+        paths: outcome.paths.slice(0, MAX_ACTIVITY_PATHS),
+      }),
     });
   }
 
-  return outcome.output;
+  return ctx.maxOutputChars
+    ? truncate(outcome.output, ctx.maxOutputChars)
+    : outcome.output;
 };
