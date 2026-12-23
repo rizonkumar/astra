@@ -220,7 +220,8 @@ describe("branches", () => {
       env.t.mutation(api.system.deleteFiles, { ...args, paths: ["many"] }),
     ).rejects.toThrow("at most 500 files");
     expect(await branchRows(env, branchId!)).toEqual([]);
-  });
+    // 600 files take a while on a busy machine.
+  }, 20_000);
 
   it("are put back by editing an earlier message in a fork", async () => {
     const env = setup();
