@@ -43,6 +43,7 @@ interface Helpers {
   keepMaps: () => void;
   isOutdated: () => boolean;
   hotUpdate: () => void;
+  isHotUpdate: (url: string, startedAt: number) => boolean;
   atRest: <T>(element: object, read: () => T) => T;
 }
 
@@ -57,7 +58,7 @@ const run = (
     "window",
     "document",
     "toArray",
-    `${EDIT_SCRIPT}\nreturn { originalPosition, hashText, callerIn, sourceOf, keepMaps, isOutdated, hotUpdate, atRest };`,
+    `${EDIT_SCRIPT}\nreturn { originalPosition, hashText, callerIn, sourceOf, keepMaps, isOutdated, hotUpdate, isHotUpdate, atRest };`,
   )(
     async (url: string) =>
       url in fetched
@@ -207,6 +208,21 @@ describe("the page's source lookup", () => {
     expect(page.isOutdated()).toBe(true);
     page.keepMaps();
     expect(page.isOutdated()).toBe(false);
+  });
+
+  it("tells a hot update from an updated file that loads with the page", () => {
+    const load = { loadEventStart: 0 };
+    vi.stubGlobal("performance", { getEntriesByType: () => [load] });
+    const { isHotUpdate } = run();
+    const url = "http://localhost:5173/src/App.tsx?t=1766500000000";
+    expect(isHotUpdate(url, 50)).toBe(false);
+    load.loadEventStart = 100;
+    expect(isHotUpdate(url, 50)).toBe(false);
+    expect(isHotUpdate(url, 150)).toBe(true);
+    expect(
+      isHotUpdate("http://localhost:5173/a.css?t=1766500000000", 150),
+    ).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it("reads a clicked element without its hover style, then puts it back", () => {

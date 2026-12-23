@@ -170,14 +170,17 @@ export const EDIT_SCRIPT = String.raw`
     hotUpdates++;
     unseenUpdate = true;
   };
-  var isHotUpdate = function (url) {
+  var isHotUpdate = function (url, startedAt) {
+    // Vite keeps "?t=" on a module it once updated, also when the page loads.
+    var load = performance.getEntriesByType("navigation")[0];
+    if (!load || !load.loadEventStart || startedAt < load.loadEventStart) return false;
     if (/\.hot-update\.m?js(?:\?|$)/.test(url)) return true;
     return /[?&]t=\d{12,}/.test(url) && !/\.(?:css|scss|sass|less|styl|pcss)\?/.test(url);
   };
   try {
     new PerformanceObserver(function (list) {
       list.getEntries().forEach(function (entry) {
-        if (entry.initiatorType !== "fetch" && isHotUpdate(entry.name)) hotUpdate();
+        if (entry.initiatorType !== "fetch" && isHotUpdate(entry.name, entry.startTime)) hotUpdate();
       });
     }).observe({ type: "resource", buffered: true });
   } catch (_) {}
