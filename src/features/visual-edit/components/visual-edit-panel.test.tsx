@@ -88,6 +88,8 @@ describe("the visual editing panel", () => {
         },
       }),
     );
+    // The IDE leaves ⌘S to it.
+    expect(html).toContain("data-own-save");
     expect(html).toContain("Card is used in 3 places");
     expect(html).toContain("Save in 3 places");
     expect(html).toContain("Tailwind classes in App.tsx");
