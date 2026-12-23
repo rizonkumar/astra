@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { measureSoon } from "./accountLimits";
+import { forgetIndexed } from "./codeIndex";
 import { deleteUnbackedBlob } from "./uploads";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -92,8 +93,10 @@ export const touchProject = (
  */
 export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
   const fileIds: Id<"files">[] = [];
-  await deleteRows(ctx, file, fileIds);
+  const deleted: Id<"files">[] = [];
+  await deleteRows(ctx, file, fileIds, deleted);
   await measureSoon(ctx, file.projectId);
+  await forgetIndexed(ctx, file.projectId, deleted);
   if (fileIds.length > 0) {
     await ctx.scheduler.runAfter(0, internal.history.purgeVersions, {
       fileIds,
@@ -106,11 +109,13 @@ const deleteRows = async (
   ctx: MutationCtx,
   file: Doc<"files">,
   versioned: Id<"files">[],
+  deleted: Id<"files">[],
 ) => {
+  if (file.type === "file") deleted.push(file._id);
   if (file.type === "folder") {
     const children = await getChildren(ctx, file.projectId, file._id);
     for (const child of children) {
-      await deleteRows(ctx, child, versioned);
+      await deleteRows(ctx, child, versioned, deleted);
     }
   }
   const version = await ctx.db

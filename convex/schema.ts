@@ -606,6 +606,7 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_project_parent", ["projectId", "parentId"])
     .index("by_project_parent_name", ["projectId", "parentId", "name"])
+    .index("by_project_updated", ["projectId", "updatedAt"])
     .index("by_storage", ["storageId"])
     .searchIndex("search_content", {
       searchField: "content",
@@ -1461,6 +1462,86 @@ export default defineSchema({
   })
     .index("by_owner_cost", ["ownerId", "costUsd"])
     .index("by_message", ["messageId"]),
+
+  /**
+   * Search by meaning, for projects whose owner turned it on (`codeIndex.ts`).
+   * A new row for every build: its id is what vectors are searched by, so
+   * those of an earlier model never match.
+   */
+  codeIndexes: defineTable({
+    projectId: v.id("projects"),
+    /** Whose key and budget pay for it. */
+    ownerId: v.string(),
+    /** "<provider>:<model>", see `src/lib/code-index/models.ts`. */
+    modelRef: v.string(),
+    dimensions: v.number(),
+    state: v.union(
+      v.literal("building"),
+      v.literal("updating"),
+      v.literal("ready"),
+      v.literal("failed"),
+    ),
+    error: v.optional(v.string()),
+    /** Why it waits for the model's provider; it goes on by itself. */
+    waiting: v.optional(v.string()),
+    /** Files expected, for the progress bar of the first build. */
+    total: v.optional(v.number()),
+    files: v.number(),
+    pieces: v.number(),
+    /** Files there was no room for (FLINT_MAX_INDEX_PIECES). */
+    leftOut: v.number(),
+    /** The project's `updatedAt` this covers. Unset until it can be searched. */
+    syncedAt: v.optional(v.number()),
+    /** When it was last brought up to date. */
+    indexedAt: v.optional(v.number()),
+    /** The last sign of life of the work on it. */
+    activeAt: v.number(),
+    /** When the regular check last looked at it. */
+    checkedAt: v.number(),
+    /** The work going on now is already counted as a run in the usage. */
+    counted: v.optional(v.boolean()),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_checked", ["checkedAt"]),
+
+  /** What an index has of one file. No code: that is read from the file. */
+  codeFiles: defineTable({
+    indexId: v.id("codeIndexes"),
+    projectId: v.id("projects"),
+    fileId: v.id("files"),
+    path: v.string(),
+    /** The file's `updatedAt` this covers. */
+    fileUpdatedAt: v.number(),
+    /** Empty for a file that doesn't belong in the index. */
+    pieces: v.array(
+      v.object({ hash: v.string(), vectorId: v.id("codeVectors") }),
+    ),
+    leftOut: v.optional(v.boolean()),
+  })
+    .index("by_index_file", ["indexId", "fileId"])
+    .index("by_file", ["fileId"])
+    .index("by_project", ["projectId"]),
+
+  /** One piece of code as a vector. Each size has an index of its own. */
+  codeVectors: defineTable({
+    indexId: v.id("codeIndexes"),
+    projectId: v.id("projects"),
+    fileId: v.id("files"),
+    hash: v.string(),
+    embedding: v.array(v.float64()),
+  })
+    .index("by_index", ["indexId"])
+    .index("by_project", ["projectId"])
+    .vectorIndex("by_embedding_768", {
+      vectorField: "embedding",
+      dimensions: 768,
+      filterFields: ["indexId"],
+    })
+    .vectorIndex("by_embedding_1024", {
+      vectorField: "embedding",
+      dimensions: 1024,
+      filterFields: ["indexId"],
+    }),
 
   /** Slash-command skills a user saved (Settings → Agent → Skills): /name runs the prompt. */
   userSkills: defineTable({

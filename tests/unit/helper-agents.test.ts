@@ -18,6 +18,7 @@ const fake = vi.hoisted(() => ({
   compared: false,
   database: null as unknown,
   budget: vi.fn(),
+  meaning: false,
   executeTool: vi.fn(),
   mutation: vi.fn(),
   loadMcpTools: vi.fn(),
@@ -72,6 +73,9 @@ vi.mock("@/lib/ai", async (original) => {
     },
   };
 });
+vi.mock("@/features/code-search/server/search", () => ({
+  canSearchByMeaning: async () => fake.meaning,
+}));
 vi.mock("@/features/usage/server/budget", () => ({ budgetStop: fake.budget }));
 vi.mock("@/features/env/server/project-env", () => ({
   loadProjectEnv: async () => ({}),
@@ -162,6 +166,7 @@ beforeEach(() => {
   fake.parameterCount = 30e9;
   fake.mode = "agent";
   fake.compared = false;
+  fake.meaning = false;
   fake.database = null;
 });
 
@@ -259,6 +264,16 @@ describe("helpers", () => {
     }
     expect(fake.executeTool).not.toHaveBeenCalled();
     expect(mutations("system:startHelper")).toHaveLength(2);
+  });
+
+  it("lets helpers search by meaning where the agent can", async () => {
+    fake.meaning = true;
+    fake.models[MAIN] = sharedModel({
+      main: [calls(start("Alpha")), text("Done.")],
+      Alpha: [text("Alpha report")],
+    });
+    await run();
+    expect(toolsOf(MAIN, "Alpha")).toContain("searchByMeaning");
   });
 
   it("stops at the limit for a run", async () => {

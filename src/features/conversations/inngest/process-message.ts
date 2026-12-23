@@ -31,6 +31,7 @@ import {
   skipChange,
   type AppliedChange,
 } from "@/features/database/server/agent-tools";
+import { canSearchByMeaning } from "@/features/code-search/server/search";
 import { requestChatDelivery } from "@/features/notifications/server/request-delivery";
 import { toMcpToolSet, type McpRunTool } from "@/features/mcp/lib/toolset";
 import {
@@ -461,6 +462,7 @@ export const processMessage = inngest.createFunction(
         env,
         database,
         texts,
+        meaning,
       ] = await Promise.all([
         convex.mutation(api.system.updateMessage, {
           internalKey,
@@ -505,6 +507,9 @@ export const processMessage = inngest.createFunction(
           contextLimit: getContextLimit(resolved.modelRef),
           env: () => loadProjectEnv(projectId),
         }),
+        supportsTools && route !== "chat"
+          ? canSearchByMeaning(projectId, userId)
+          : false,
       ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
@@ -538,6 +543,7 @@ export const processMessage = inngest.createFunction(
         database: review ? null : (database?.provider ?? null),
         images,
         texts,
+        meaning,
       };
     });
 
@@ -610,6 +616,7 @@ export const processMessage = inngest.createFunction(
       userId,
       pull: context.review,
       database: context.database !== null,
+      meaning: context.meaning,
       maxOutputChars: maxToolOutputChars(active.contextLimit),
     };
 
@@ -873,6 +880,7 @@ export const processMessage = inngest.createFunction(
           review: Boolean(context.review),
           database: context.database !== null,
           databaseChanges: canChangeDatabase,
+          meaning: context.meaning,
           // Small models never get this one (see `pickBuiltInTools`).
           helpers: context.helpers,
         })
@@ -1253,6 +1261,7 @@ export const processMessage = inngest.createFunction(
           review: Boolean(context.review),
           database: context.database !== null,
           databaseChanges: canChangeDatabase,
+          meaning: context.meaning,
         }),
         ...toMcpToolSet(mcpTools),
       };

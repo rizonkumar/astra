@@ -9,6 +9,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { measureSoon } from "./accountLimits";
+import { forgetIndexed } from "./codeIndex";
 import { findChild, getChildren } from "./files";
 import { createPathResolver, pathDepth, splitPath } from "./paths";
 
@@ -39,7 +40,9 @@ export const trashTree = async (
     messageId,
   });
 
+  const fileIds: Id<"files">[] = [];
   const move = async (file: Doc<"files">, path: string) => {
+    if (file.type === "file") fileIds.push(file._id);
     if (file.type === "folder") {
       const children = await getChildren(ctx, file.projectId, file._id);
       for (const child of children) await move(child, `${path}/${child.name}`);
@@ -59,6 +62,7 @@ export const trashTree = async (
     await ctx.db.delete(file._id);
   };
   await move(root, rootPath);
+  await forgetIndexed(ctx, root.projectId, fileIds);
   return trashId;
 };
 

@@ -101,6 +101,7 @@ const SMALL_CORE_TOOLS = [
   "listFiles",
   "readFiles",
   "searchFiles",
+  "searchByMeaning",
   "createFiles",
   "updateFile",
 ];

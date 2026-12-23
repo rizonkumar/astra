@@ -17,7 +17,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 const MB = 1024 * 1024;
 
-const fromEnv = (value: string | undefined, fallback: number) => {
+export const fromEnv = (value: string | undefined, fallback: number) => {
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? number : fallback;
 };
