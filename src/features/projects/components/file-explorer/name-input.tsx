@@ -53,7 +53,7 @@ export const NameInput = ({
   return (
     <div
       role="none"
-      className="bg-muted relative flex h-7 items-center gap-1 pr-2"
+      className="bg-muted relative flex h-(--tree-row) items-center gap-1 pr-2"
       style={{ paddingLeft: getRowPadding(level, type === "file") }}
     >
       <IndentGuides level={level} />

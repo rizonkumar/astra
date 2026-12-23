@@ -41,5 +41,5 @@ export const INSTALL_HINTS: Record<InstallState, string> = {
   ios: "Tap Share in your browser, then Add to Home Screen.",
   safari: "In Safari, choose File, then Add to Dock.",
   manual:
-    "Choose Install in your browser's menu. Some browsers can't, and it may already be installed.",
+    "Use Install in your browser's menu. If it isn't there, Flint is already installed or this browser can't install apps.",
 };

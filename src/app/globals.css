@@ -277,6 +277,15 @@
   }
 }
 
+/*
+ * `outline-none` also sets the outline style that `focus-visible:outline-2`
+ * reads, so the two together draw no focus ring. Outside every layer, so it
+ * wins over the utility; an element with only `outline-none` still has none.
+ */
+:focus-visible {
+  --tw-outline-style: solid;
+}
+
 @layer utilities {
   /* Engraved device label: uppercase mono micro text. */
   .label-micro {
@@ -582,7 +591,16 @@ body {
 
 /* Tree rows: opaque fills so sticky folder headers hide what scrolls under.
    Hover and selection are a rounded fill inset from the panel edges, the
-   same as the Agent sidebar rows (bg-muted, rounded-md, 8px inset). */
+   same as the Agent sidebar rows (bg-muted, rounded-md, 8px inset).
+   One height for all of them, so open folders stack right as they stick. */
+:root {
+  --tree-row: 28px;
+}
+@media (pointer: coarse) {
+  :root {
+    --tree-row: 40px;
+  }
+}
 .tree-row {
   /* The hover fill below is absolutely placed: it must stay inside the row. */
   position: relative;

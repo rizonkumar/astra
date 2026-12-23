@@ -221,7 +221,7 @@ const FilePage = ({
     <>
       {page === 1 && (
         <p className="text-muted-foreground flex flex-wrap gap-x-2 border-b px-3 py-1.5 text-[11px]">
-          <span className="tabular-nums">
+          <span className="font-mono tabular-nums">
             <span className="text-diff-add">+{data.additions}</span>{" "}
             <span className="text-diff-del">−{data.deletions}</span>
           </span>

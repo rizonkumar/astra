@@ -6,6 +6,7 @@ import {
   ArchiveRestoreIcon,
   CircleCheckIcon,
   CircleDashedIcon,
+  GlobeIcon,
   Link2Icon,
   PencilIcon,
   PinIcon,
@@ -34,6 +35,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { openShareThread } from "@/features/sharing/store/use-share-thread-dialog";
 import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
@@ -193,7 +196,7 @@ export const MENU_PARTS: Record<
 
 /**
  * The same items for the row's ⋯ menu and its right-click menu: Rename, Pin,
- * Settle, Copy link, Archive, then Delete apart at the bottom.
+ * Settle, Copy link, Share publicly, Archive, then Delete apart at the bottom.
  */
 export const ThreadMenuItems = ({
   kind,
@@ -219,6 +222,8 @@ export const ThreadMenuItems = ({
   onDelete: () => void;
 }) => {
   const { Item, Separator } = MENU_PARTS[kind];
+  // Like a project's link: only its owner can make things public.
+  const { isOwner } = useProjectAccess(thread.projectId);
   return (
     <>
       {canManage && onRename && (
@@ -247,6 +252,12 @@ export const ThreadMenuItems = ({
         <Item onSelect={onCopyLink}>
           <Link2Icon />
           Copy link
+        </Item>
+      )}
+      {isOwner && (
+        <Item onSelect={() => openShareThread(thread._id)}>
+          <GlobeIcon />
+          Share publicly…
         </Item>
       )}
       {canManage && (

@@ -54,7 +54,7 @@ export const ProjectsCommandDialog = ({
   onOpenLocal,
 }: ProjectsCommandDialogProps) => {
   const router = useRouter();
-  const projects = useProjects();
+  const projects = useProjects()?.toSorted((a, b) => b.updatedAt - a.updatedAt);
   const modifier = useModifierKey();
   const projectHref = useProjectHref();
   const aiFeatures = useAiFeatures();

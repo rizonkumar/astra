@@ -72,6 +72,12 @@ export const markdownComponents: Components = {
   inlineCode: ({ children }) => (
     <InlineCode text={textOf(children)}>{children}</InlineCode>
   ),
+  // Streamdown's own frames a table for its copy buttons, which are off here.
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto [&>table]:my-0">
+      <table>{children}</table>
+    </div>
+  ),
   a: ({ href, children }) => (
     <a
       href={href}

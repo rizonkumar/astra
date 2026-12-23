@@ -400,8 +400,8 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
       className="group/msg relative flex min-w-0 flex-col gap-1"
     >
       <header>
-        <GutterRow icon={<LogoMark className="text-foreground" />}>
-          <p className="flex h-7 items-center gap-2 pointer-coarse:h-7">
+        <GutterRow compact icon={<LogoMark className="text-foreground" />}>
+          <p className="flex h-7 items-center gap-2">
             <span className="text-[13px] font-medium">Flint</span>
             <time
               dateTime={new Date(startedAt).toISOString()}

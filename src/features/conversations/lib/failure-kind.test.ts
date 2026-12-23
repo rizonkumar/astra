@@ -17,7 +17,7 @@ describe("describeFailureKind", () => {
   it("sends an unreachable Ollama to Local models", () => {
     expect(
       describeFailureKind(
-        "Couldn't reach Ollama. Make sure `ollama serve` is running.",
+        "Couldn't reach Ollama. Start it by running ollama serve in a terminal.",
       ),
     ).toMatchObject({ kind: "ollama_down", settings: "local" });
   });

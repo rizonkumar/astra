@@ -46,11 +46,24 @@ function DialogOverlay({
   );
 }
 
+/** Something to act on in a dialog other than its Close button. */
+const FIRST_FOCUS = [
+  "a[href]",
+  "button:not(:disabled)",
+  "input:not(:disabled)",
+  "textarea:not(:disabled)",
+  "select:not(:disabled)",
+  '[tabindex]:not([tabindex="-1"])',
+]
+  .map((selector) => `${selector}:not([data-slot=dialog-close])`)
+  .join(",");
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
   onInteractOutside,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -64,6 +77,15 @@ function DialogContent({
           "bg-popover text-popover-foreground shadow-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-97 data-[state=open]:zoom-in-97 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-5 duration-(--duration-normal) ease-(--ease-out) outline-none sm:max-w-lg",
           className,
         )}
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented || !(event.target instanceof HTMLElement))
+            return;
+          // While the body loads there is only Close: don't start on it.
+          if (event.target.querySelector(FIRST_FOCUS)) return;
+          event.preventDefault();
+          event.target.focus();
+        }}
         onInteractOutside={(event) => {
           // A message's Undo button is above the dialog, not outside it.
           if (
@@ -80,7 +102,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-3.5 right-3.5 inline-flex size-7 items-center justify-center rounded-sm transition-colors disabled:pointer-events-none pointer-coarse:size-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-3.5 right-3.5 inline-flex size-7 items-center justify-center rounded-sm transition-colors disabled:pointer-events-none pointer-coarse:top-2 pointer-coarse:right-2 pointer-coarse:size-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>

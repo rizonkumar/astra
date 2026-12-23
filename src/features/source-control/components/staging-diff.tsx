@@ -122,7 +122,7 @@ const Side = ({
 }) => {
   const [all, setAll] = useState(false);
   return (
-    <section aria-label={title}>
+    <section aria-label={title} className="[&+section]:border-t">
       <h3 className="label-micro bg-popover sticky top-0 z-10 flex h-8 items-center gap-2 border-b px-3">
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <span className="text-muted-foreground font-mono tabular-nums">

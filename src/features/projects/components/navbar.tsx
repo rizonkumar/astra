@@ -245,7 +245,10 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         </TooltipTrigger>
         <TooltipContent>All projects</TooltipContent>
       </Tooltip>
-      <span aria-hidden className="text-muted-foreground/60 select-none">
+      <span
+        aria-hidden
+        className="text-muted-foreground/60 select-none max-sm:hidden"
+      >
         /
       </span>
 
@@ -271,7 +274,10 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <PresentPeople projectId={projectId} className="mr-1" />
         {project?.role === "owner" && (
           <>
-            <DeployButton projectId={projectId} />
+            {/* On a phone it is in the project menu, so the name has room. */}
+            <span className="max-sm:hidden">
+              <DeployButton projectId={projectId} />
+            </span>
             <SharePopover projectId={projectId} />
           </>
         )}

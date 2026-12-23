@@ -218,7 +218,7 @@ export const AgentWorkspace = ({
       {!isDesktop && project && (
         <Drawer open={mobileOverviewOpen} onOpenChange={setMobileOverviewOpen}>
           <DrawerContent
-            className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0! [&>div:first-child]:mt-2 [&>div:first-child]:h-1 [&>div:first-child]:w-9 [&>div:first-child]:bg-[color-mix(in_oklab,var(--foreground)_22%,transparent)]"
+            className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0!"
             onEscapeKeyDown={keepEscapeForComment}
           >
             <DrawerTitle className="sr-only">Overview</DrawerTitle>

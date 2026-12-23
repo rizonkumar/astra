@@ -68,10 +68,10 @@ export const SLOW_START_MS = 45_000;
 
 export const startHint = (status: PreviewStatus, slow: boolean) => {
   if (slow && status === "starting") {
-    return "No port has opened yet. Check the dev command in preview settings, or follow it in Output (⌘J).";
+    return "No port has opened yet. Check the dev command in preview settings, or follow it in Output.";
   }
   if (slow) {
-    return "Still installing. Large projects can take a few minutes; follow it in Output (⌘J).";
+    return "Still installing. Large projects can take a few minutes; follow it in Output.";
   }
-  return "The first run installs dependencies and can take a minute. Follow it in Output (⌘J).";
+  return "The first run installs dependencies and can take a minute. Follow it in Output.";
 };

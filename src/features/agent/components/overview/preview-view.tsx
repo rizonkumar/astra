@@ -101,10 +101,7 @@ export const PreviewView = ({
         {waiting ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
             <p className="text-muted-foreground max-w-xs text-[13px] leading-5 text-balance">
-              {startHint(status, false).replace(
-                "Output (⌘J)",
-                "the Terminal tab",
-              )}
+              {startHint(status, false).replace("Output", "the Terminal tab")}
             </p>
             <StartSteps status={status} />
           </div>

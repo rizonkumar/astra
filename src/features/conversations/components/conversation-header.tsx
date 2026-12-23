@@ -1,6 +1,12 @@
 "use client";
 
-import { EllipsisIcon, HistoryIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  EllipsisIcon,
+  GlobeIcon,
+  HistoryIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -18,6 +24,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -59,6 +66,8 @@ interface ConversationHeaderProps {
   onNew?: () => void;
   onShowHistory: () => void;
   onDelete: () => void;
+  /** Opens the public link; omitted for everyone but the project's owner. */
+  onShare?: () => void;
 }
 
 export const ConversationHeader = ({
@@ -67,6 +76,7 @@ export const ConversationHeader = ({
   onNew,
   onShowHistory,
   onDelete,
+  onShare,
 }: ConversationHeaderProps) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -86,7 +96,7 @@ export const ConversationHeader = ({
           <PlusIcon />
         </IconAction>
       )}
-      {canDelete && (
+      {(canDelete || onShare) && (
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -104,13 +114,22 @@ export const ConversationHeader = ({
             <TooltipContent>More actions</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => setConfirmOpen(true)}
-            >
-              <Trash2Icon />
-              Delete conversation
-            </DropdownMenuItem>
+            {onShare && (
+              <DropdownMenuItem onSelect={onShare}>
+                <GlobeIcon />
+                Share publicly…
+              </DropdownMenuItem>
+            )}
+            {onShare && canDelete && <DropdownMenuSeparator />}
+            {canDelete && (
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => setConfirmOpen(true)}
+              >
+                <Trash2Icon />
+                Delete conversation
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

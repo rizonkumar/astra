@@ -43,11 +43,13 @@ const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
 
 const normalizeTitle = (title: string) => {
-  const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
+  const trimmed = title.trim();
   if (!trimmed) {
     throw new ConvexError("Title cannot be empty");
   }
-  return trimmed;
+  return trimmed.length > MAX_TITLE_LENGTH
+    ? `${trimmed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+    : trimmed;
 };
 
 /**

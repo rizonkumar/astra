@@ -8,6 +8,7 @@ import {
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
 import { useFilePath } from "@/features/projects/hooks/use-files";
+import { openShareThread } from "@/features/sharing/store/use-share-thread-dialog";
 import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { ViewerNote } from "@/features/members/components/viewer-note";
 import { useCanManageThread } from "@/features/members/hooks/use-people";
@@ -80,7 +81,7 @@ export const ConversationSidebar = ({
     threadModel: active?.modelRef,
   });
 
-  const { canEdit } = useProjectAccess(projectId);
+  const { canEdit, isOwner } = useProjectAccess(projectId);
   const canManage = useCanManageThread(projectId, activeId);
 
   const running = thread.messages.some((m) => m.status === "processing");
@@ -106,6 +107,9 @@ export const ConversationSidebar = ({
         onNew={canEdit ? () => void actions.newThread() : undefined}
         onShowHistory={() => setHistoryOpen(true)}
         onDelete={() => void handleDelete()}
+        onShare={
+          isOwner && activeId ? () => openShareThread(activeId) : undefined
+        }
       />
 
       <ThreadTimeline

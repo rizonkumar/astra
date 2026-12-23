@@ -108,6 +108,20 @@ describe("searchSnippet", () => {
     ]);
   });
 
+  it("reads as text, without Markdown's marks", () => {
+    const { text, ranges } = searchSnippet(
+      "Done.\n\n### What changed\n\n- **Counter** in `src/counter.tsx`\n\n```tsx\nconst a = 1;\n```\n\n| A | B |\n| --- | --- |",
+      "counter",
+    );
+    expect(text).toBe(
+      "Done. What changed Counter in src/counter.tsx const a = 1; | A | B |",
+    );
+    expect(ranges.map(([from, to]) => text.slice(from, to))).toEqual([
+      "Counter",
+      "counter",
+    ]);
+  });
+
   it("shows the start when the words aren't found as written", () => {
     expect(searchSnippet("hello world", "absent")).toEqual({
       text: "hello world",

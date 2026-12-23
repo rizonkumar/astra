@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, Undo2Icon, XIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -53,7 +53,7 @@ const DiffView = dynamic(
 );
 
 const KIND = {
-  added: { letter: "A", label: "Added", className: "text-ai" },
+  added: { letter: "A", label: "Added", className: "text-diff-add" },
   modified: { letter: "M", label: "Modified", className: "text-warning" },
   deleted: { letter: "D", label: "Deleted", className: "text-destructive" },
 } as const;
@@ -172,7 +172,7 @@ export const ChangesPanel = ({
               <li
                 key={file._id}
                 className={cn(
-                  "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
+                  "group/file relative mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
                   active ? "bg-muted" : "hover:bg-muted/60",
                 )}
               >
@@ -209,7 +209,11 @@ export const ChangesPanel = ({
                   ) : (
                     file.hunks.pending !== null && (
                       <span
-                        className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
+                        className={cn(
+                          "text-faint-foreground shrink-0 text-[11px] tabular-nums",
+                          canEdit &&
+                            "lg:group-hover/file:opacity-0 lg:group-has-[:focus-visible]/file:opacity-0",
+                        )}
                         title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
                       >
                         {file.hunks.pending}
@@ -222,7 +226,7 @@ export const ChangesPanel = ({
                   )}
                 </button>
                 {canEdit && file.status === "pending" && (
-                  <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
+                  <span className="flex shrink-0 items-center lg:absolute lg:right-1 lg:opacity-0 lg:group-hover/file:opacity-100 lg:group-has-[:focus-visible]/file:opacity-100">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -310,20 +314,26 @@ export const ChangesPanel = ({
         {onClose ? (
           <h2 className="label-micro">Changes</h2>
         ) : (
-          <h2 className="text-muted-foreground min-w-0 truncate text-[12px]">
+          <h2
+            className={cn(
+              "text-muted-foreground min-w-0 truncate text-[12px]",
+              // The run picker beside it says the same.
+              (runs?.length ?? 0) > 1 && "max-sm:sr-only",
+            )}
+          >
             {files.length} {files.length === 1 ? "file" : "files"} changed
             <HunkCounts {...hunkTotals} className="ml-2 max-sm:hidden" />
           </h2>
         )}
         {runs && runs.length > 1 && selectedRun && (
-          <label className="min-w-0">
+          <label className="relative min-w-0 sm:shrink-0">
             <span className="sr-only">Agent run</span>
             <select
               value={selectedRun}
               onChange={(event) =>
                 onRunChange(event.target.value as Id<"messages">)
               }
-              className="border-input bg-muted/40 focus-visible:outline-ring h-7 max-w-40 rounded-sm border px-1.5 text-xs focus-visible:outline-2 pointer-coarse:h-10"
+              className="border-input bg-muted/40 hover:border-muted-foreground/40 focus-visible:outline-ring h-7 w-full max-w-44 appearance-none truncate rounded-sm border pr-6 pl-2 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-1 pointer-coarse:h-9"
             >
               {runs.map((item, index) => (
                 <option key={item.messageId} value={item.messageId}>
@@ -332,9 +342,13 @@ export const ChangesPanel = ({
                 </option>
               ))}
             </select>
+            <ChevronDownIcon
+              aria-hidden
+              className="text-muted-foreground pointer-events-none absolute top-1/2 right-1.5 size-3.5 -translate-y-1/2 stroke-[1.5]"
+            />
           </label>
         )}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {canEdit && pending > 0 && (
             <>
               <Button

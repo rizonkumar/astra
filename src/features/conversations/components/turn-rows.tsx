@@ -33,10 +33,13 @@ export const TURN_TEXT = "pl-6";
 export const GutterRow = ({
   icon,
   className,
+  compact = false,
   children,
 }: {
   icon?: ReactNode;
   className?: string;
+  /** Only text beside the icon, nothing to press: the row stays 28px on touch. */
+  compact?: boolean;
   children: ReactNode;
 }) => (
   <div
@@ -47,7 +50,10 @@ export const GutterRow = ({
   >
     <span
       aria-hidden
-      className="text-faint-foreground flex h-7 items-center justify-center pointer-coarse:h-10 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg.lucide]:stroke-[1.5]"
+      className={cn(
+        "text-faint-foreground flex h-7 items-center justify-center [&_svg]:size-4 [&_svg]:shrink-0 [&_svg.lucide]:stroke-[1.5]",
+        !compact && "pointer-coarse:h-10",
+      )}
     >
       {icon}
     </span>

@@ -284,7 +284,9 @@ const PeopleBody = ({ projectId }: { projectId: Id<"projects"> }) => {
           <PersonRow
             name={
               isOwner
-                ? nameOf({ ...people.owner, name: people.owner.name ?? "You" })
+                ? people.owner.name
+                  ? `${people.owner.name} (you)`
+                  : "You"
                 : (people.owner.name ?? "The owner")
             }
             where={whereIs(people.owner.userId)}

@@ -32,8 +32,8 @@ export const DiffStat = ({
       className={cn("shrink-0 font-mono text-[11px] tabular-nums", className)}
       aria-label={`${stat.added} lines added, ${stat.removed} removed`}
     >
-      <span className="text-ai">+{stat.added}</span>{" "}
-      <span className="text-destructive">−{stat.removed}</span>
+      <span className="text-diff-add">+{stat.added}</span>{" "}
+      <span className="text-diff-del">−{stat.removed}</span>
     </span>
   );
 };

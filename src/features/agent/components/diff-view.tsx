@@ -48,7 +48,7 @@ import { errorText } from "@/lib/error-text";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useDiffTokens } from "../hooks/use-diff-tokens";
-import { changeStarts, stepIndex } from "../lib/diff-nav";
+import { centerInScroller, changeStarts, stepIndex } from "../lib/diff-nav";
 import { useRevertToast } from "../hooks/use-revert-toast";
 import { placeKey, placeOf, type ReviewComment } from "../lib/review-comments";
 import {
@@ -384,9 +384,9 @@ const DiffContent = ({
     if (starts[next] >= ROW_LIMIT) setShowAll(true);
     // Once the row is rendered.
     requestAnimationFrame(() =>
-      sectionRef.current
-        ?.querySelector(`[data-row="${starts[next]}"]`)
-        ?.scrollIntoView({ block: "center", inline: "nearest" }),
+      centerInScroller(
+        sectionRef.current?.querySelector(`[data-row="${starts[next]}"]`),
+      ),
     );
   };
 

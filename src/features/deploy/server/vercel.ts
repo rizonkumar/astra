@@ -8,8 +8,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 
-import { redactSecrets } from "@/lib/redact-secrets";
-
+import { cleanLog } from "../lib/build-log";
 import type { BuildSettings, DeployStatus } from "../lib/targets";
 import { requestJson, type Fetch } from "./http";
 
@@ -156,32 +155,34 @@ export const getVercelDeployment = (
     token,
   );
 
-/** The newest build log lines, oldest first. */
+const LOG_EVENTS = new Set(["stdout", "stderr", "command", "fatal"]);
+
+/**
+ * The newest build log lines, oldest first, without colours. Builds print
+ * secrets: `redactBuildText` must go over it before it is stored or shown.
+ */
 export const getVercelLog = async (
   fetchFn: Fetch,
   token: string,
   id: string,
   limit = 60,
+  timeoutMs?: number,
 ) => {
   const events = await requestJson<VercelEvent[]>(
     fetchFn,
     LABEL,
     `${VERCEL_API}/v3/deployments/${encodeURIComponent(id)}/events?builds=1&direction=backward&limit=${limit}`,
     token,
+    timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : undefined,
   );
-  const log = events
-    .filter(
-      (event) =>
-        event.type === "stdout" ||
-        event.type === "stderr" ||
-        event.type === "command",
-    )
-    .map((event) => event.payload?.text ?? event.text ?? "")
-    .filter(Boolean)
-    .reverse()
-    .join("\n");
-  // Build output can echo environment values; never store them as-is.
-  return redactSecrets(log, [token]);
+  return cleanLog(
+    events
+      .filter((event) => LOG_EVENTS.has(event.type ?? ""))
+      .map((event) => event.payload?.text ?? event.text ?? "")
+      .filter(Boolean)
+      .reverse()
+      .join("\n"),
+  );
 };
 
 /** Vercel's readyState as a Flint deploy status. */

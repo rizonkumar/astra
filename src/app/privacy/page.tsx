@@ -181,6 +181,15 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
           usually hold secrets.
         </p>
         <p>
+          If a project&apos;s owner shares a conversation, anyone with its link
+          can see the prompts, replies, plans and file changes in it, as they
+          were when the link was made or last updated. That includes prompts
+          written by other people in the project, without their names. We take
+          out the secrets we recognise, and leave out attachments, command
+          output and database rows. The page goes away as soon as the owner
+          turns off the link or deletes the conversation.
+        </p>
+        <p>
           Some of these services are in other countries, such as the United
           States. We may also have to share data when the law requires it.
         </p>
@@ -279,7 +288,7 @@ const PrivacyPage = () => (
   <LegalPage
     href={PRIVACY_HREF}
     title="Privacy policy"
-    updated="22 December 2026"
+    updated="23 December 2026"
     summary="Flint keeps your projects so you can work on them, sends your prompts to the model you choose, and runs your code in your own browser. You can delete all of it whenever you want."
     sections={sectionsFor(getOperator())}
   />

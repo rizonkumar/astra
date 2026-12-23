@@ -32,7 +32,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
 import { useFolderContents, useRenameFile } from "../../hooks/use-files";
-import { getRowPadding, ROW_HEIGHT, TREE_DRAG_TYPE } from "./constants";
+import { getRowPadding, TREE_DRAG_TYPE } from "./constants";
 import { canDropOn, endDrag, getDragged, startDrag } from "./drag";
 import { getMutationErrorMessage } from "./errors";
 import { IndentGuides } from "./indent-guides";
@@ -249,7 +249,7 @@ const TreeRow = memo(function TreeRow({
           onDoubleClick={() => !isFolder && openFile(item._id, true)}
           onFocus={() => select(item)}
           className={cn(
-            "tree-row group/row relative flex h-7 cursor-pointer items-center gap-1 pr-4 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            "tree-row group/row relative flex h-(--tree-row) cursor-pointer items-center gap-1 pr-4 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
             isFolder && isOpen && "tree-row-sticky",
             isSelected && "tree-row-selected",
             isActive ? "text-foreground" : "text-foreground/85",
@@ -258,7 +258,7 @@ const TreeRow = memo(function TreeRow({
           style={{
             paddingLeft: getRowPadding(level, !isFolder),
             ...(isFolder && isOpen
-              ? { top: level * ROW_HEIGHT, zIndex: 30 - level }
+              ? { top: `calc(${level} * var(--tree-row))`, zIndex: 30 - level }
               : {}),
           }}
         >

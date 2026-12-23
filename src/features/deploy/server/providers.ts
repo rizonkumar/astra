@@ -21,6 +21,7 @@ import {
   netlifyUrl,
   type NetlifyDeploy,
 } from "./netlify";
+import { getNetlifyLog, type OpenSocket } from "./netlify-log";
 import {
   createVercelDeployment,
   getVercelDeployment,
@@ -174,4 +175,43 @@ export const pollDeploy = async (
         ? (deploy.error_message ?? "Netlify couldn't publish the files.")
         : undefined,
   };
+};
+
+/** Enough of a build log to reach back to its first error. */
+const FAILURE_LOG_LINES = 1_000;
+const LOG_TIMEOUT_MS = 20_000;
+
+/** A finished deploy's build log as the host has it; throws when unreadable. */
+export const readBuildLog = async (
+  fetchFn: Fetch,
+  {
+    target,
+    token,
+    providerDeployId,
+    siteId,
+  }: {
+    target: DeployTargetId;
+    token: string;
+    providerDeployId: string;
+    siteId?: string;
+  },
+  openSocket?: OpenSocket,
+): Promise<string> => {
+  if (target === "vercel") {
+    return await getVercelLog(
+      fetchFn,
+      token,
+      providerDeployId,
+      FAILURE_LOG_LINES,
+      LOG_TIMEOUT_MS,
+    );
+  }
+  const site =
+    siteId ??
+    (await getNetlifyDeploy(fetchFn, token, providerDeployId)).site_id;
+  if (!site) return "";
+  return await getNetlifyLog(
+    { token, siteId: site, deployId: providerDeployId },
+    { open: openSocket },
+  );
 };

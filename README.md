@@ -70,12 +70,13 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
 - **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. The agent's commands get a stand-in for a database address, so changes to your data always go through your approval. Their values are hidden from the model and never go to GitHub, shared links or exports.
 - **Databases**: connect your own Supabase or Neon database, and the agent can build apps that keep their data. It reads tables and rows by itself, and shows you the SQL of every change to approve before it runs. Changes run whole or not at all and are kept as migration files. The Database tab shows the rows. Only the owner can use it.
-- **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
+- **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on. When a deploy fails, you see why and the part of the build log around the error, with secrets removed. **Fix with agent** hands both to the agent, and you can deploy again with the same settings once it is done.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
 - **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
 - **Share links**: a read-only public link to a project, with "Clone to my projects". `.env` files, keys and other secrets are left out of both.
+- **Share a thread**: the project's owner can make a public, read-only page of one thread from its menu: prompts, replies, plans, a short work log and the changed files' diffs. It is a snapshot, so later messages stay private until you choose **Update link**, and turning the link off stops it at once. Secret files, attachments, command output, database rows and tool results are never on the page, and the keys, passwords and environment variable values Flint recognises are taken out of the text.
 
 ### Any model
 

@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { sharedDiff, sharedTurn } from "./lib/threadShares";
+
 export const importStatus = v.union(
   v.literal("importing"),
   v.literal("completed"),
@@ -281,6 +283,45 @@ export const deployStatus = v.union(
   v.literal("error"),
   v.literal("canceled"),
 );
+
+/** What stopped a failed deploy, for what the dialog suggests. */
+export const deployFailure = v.union(
+  /** The token is missing, wrong or lacks access. */
+  v.literal("auth"),
+  /** A plan, billing or rate limit on the host. */
+  v.literal("limit"),
+  v.literal("unreachable"),
+  /** The host refused the project's own config (e.g. `vercel.json`). */
+  v.literal("config"),
+  /** The host refused the deploy for another reason. */
+  v.literal("rejected"),
+  /** The project's files couldn't be read or uploaded. */
+  v.literal("files"),
+  v.literal("build"),
+  v.literal("timeout"),
+);
+
+/** Where the build log of a failed deploy is; unset before this was kept. */
+export const deployLogState = v.union(
+  v.literal("loading"),
+  v.literal("ready"),
+  /** The host has no log for it. */
+  v.literal("empty"),
+  v.literal("failed"),
+);
+
+/** The build settings a deploy was started with, to deploy again. */
+export const deploySettings = v.object({
+  framework: v.union(
+    v.literal("nextjs"),
+    v.literal("vite"),
+    v.literal("static"),
+    v.literal("other"),
+  ),
+  buildCommand: v.string(),
+  outputDirectory: v.string(),
+  installCommand: v.string(),
+});
 
 /** A line of the diff a drafted pull request comment is shown under. */
 export const pullSnippetLine = v.object({
@@ -810,6 +851,49 @@ export default defineSchema({
     }),
 
   /**
+   * A thread's public page (see `threadSharing.ts`): a snapshot, in the two
+   * tables below. Turning the link off deletes the row.
+   */
+  threadShares: defineTable({
+    projectId: v.id("projects"),
+    conversationId: v.id("conversations"),
+    /** Unset until the first snapshot is complete. */
+    token: v.optional(v.string()),
+    /** The thread's title in the snapshot. */
+    title: v.string(),
+    /** The snapshot being served; 0 before there is one. */
+    version: v.number(),
+    /** The last one started, so that two at once get their own number. */
+    lastVersion: v.number(),
+    /** Up to when messages are in the snapshot. */
+    publishedAt: v.number(),
+    /** The thread was too long to share whole. */
+    truncated: v.boolean(),
+  })
+    .index("by_token", ["token"])
+    .index("by_conversation", ["conversationId"])
+    .index("by_project", ["projectId"]),
+
+  sharedTurns: defineTable({
+    shareId: v.id("threadShares"),
+    projectId: v.id("projects"),
+    version: v.number(),
+    order: v.number(),
+    turn: sharedTurn,
+  })
+    .index("by_share", ["shareId", "version", "order"])
+    .index("by_project", ["projectId"]),
+
+  sharedDiffs: defineTable({
+    shareId: v.id("threadShares"),
+    projectId: v.id("projects"),
+    version: v.number(),
+    ...sharedDiff.fields,
+  })
+    .index("by_share", ["shareId", "version", "order", "path"])
+    .index("by_project", ["projectId"]),
+
+  /**
    * File snapshots taken before an agent run changed a file, so the run's
    * edits can be reviewed as diffs and reverted (per file or as a whole).
    */
@@ -1208,9 +1292,16 @@ export default defineSchema({
     providerDeployId: v.optional(v.string()),
     /** Netlify only: the site later deploys of this project go to. */
     siteId: v.optional(v.string()),
-    /** Tail of the build log, capped. */
+    /** Tail of the build log, capped; around the error once it failed. */
     log: v.optional(v.string()),
     error: v.optional(v.string()),
+    failure: v.optional(deployFailure),
+    logState: v.optional(deployLogState),
+    settings: v.optional(deploySettings),
+    includeEnv: v.optional(v.boolean()),
+    /** The thread the owner asked to fix the failure, and when. */
+    fixThreadId: v.optional(v.id("conversations")),
+    fixRequestedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

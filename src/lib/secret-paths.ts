@@ -55,3 +55,7 @@ export const isInNeverDeployedDir = (path: string) =>
 /** Whether a folder of this name holds credentials, whatever is in it. */
 export const isSecretDir = (name: string) =>
   CREDENTIAL_DIRS.has(name.toLowerCase());
+
+/** Whether a file, or a folder around it, may hold secrets. */
+export const isSecretPath = (path: string) =>
+  isSecretFile(path) || path.split("/").some(isSecretDir);

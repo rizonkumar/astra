@@ -135,7 +135,8 @@ export const describeAiError = (
   ) {
     return {
       status: 502,
-      message: "Couldn't reach Ollama. Make sure `ollama serve` is running.",
+      message:
+        "Couldn't reach Ollama. Start it by running ollama serve in a terminal.",
     };
   }
   return null;
