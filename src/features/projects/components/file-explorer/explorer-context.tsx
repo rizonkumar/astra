@@ -1,9 +1,11 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, type MouseEvent } from "react";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
+import type { TreeEntry } from "./selection";
+import type { Marks } from "./use-marks";
 
 export type EntryType = "file" | "folder";
 
@@ -12,7 +14,7 @@ export interface CreatingState {
   type: EntryType;
 }
 
-/** What a selection needs to know to target "new file" and "delete". */
+/** What a selection needs to know to target "new file". */
 export type SelectedEntry = Pick<
   FileEntry,
   "_id" | "type" | "parentId" | "name"
@@ -29,8 +31,29 @@ export interface ExplorerActions {
   setRenamingId: (id: Id<"files"> | null) => void;
   startCreating: (type: EntryType, parentId: Id<"files"> | undefined) => void;
   finishCreating: (name: string | null) => void;
-  requestDelete: (item: SelectedEntry) => void;
-  moveInto: (fileId: Id<"files">, parentId: Id<"files"> | undefined) => void;
+  /** Asks before deleting; what is inside another entry goes with it. */
+  requestDelete: (entries: readonly TreeEntry[]) => void;
+  /** Asks for the folder to move to. */
+  requestMove: (entries: readonly TreeEntry[]) => void;
+  addToAgent: (entries: readonly TreeEntry[]) => void;
+  moveInto: (
+    fileIds: readonly Id<"files">[],
+    parentId: Id<"files"> | undefined,
+  ) => void;
+  /**
+   * Lets a press pick rows (with a modifier, or while picking) instead of
+   * opening one. False when it is a plain press, which ends the selection.
+   */
+  pick: (event: MouseEvent, id: Id<"files">) => boolean;
+  /** The rows selected along with `id`, top to bottom; null when it's alone. */
+  groupOf: (id: Id<"files">) => TreeEntry[] | null;
+  /** The rows selected together right now. */
+  getMarks: () => Marks;
+  /** Starts picking rows by pressing them, from this one. */
+  startPicking: (id: Id<"files">) => void;
+  clearMarks: () => void;
+  /** Takes a row that went out of sight out of the selection. */
+  dropMark: (id: Id<"files">) => void;
   uploadInto: (
     source: DataTransfer | FileList,
     parentId: Id<"files"> | undefined,
@@ -41,6 +64,8 @@ export interface ExplorerActions {
 export interface ExplorerState {
   expanded: ReadonlySet<Id<"files">>;
   selectedId: Id<"files"> | null;
+  /** Rows selected together; while there are any, only those show as selected. */
+  marked: ReadonlySet<Id<"files">>;
   activeFileId: Id<"files"> | null;
   renamingId: Id<"files"> | null;
   creating: CreatingState | null;

@@ -113,6 +113,106 @@ const closeIn = (group: EditorGroup, fileId: FileId): EditorGroup => {
   };
 };
 
+/**
+ * `group` with `fileId`'s tab put before the one at `index` (the end by
+ * default). Pinned tabs stay first, so the place it gets can differ.
+ */
+const placeIn = (
+  group: EditorGroup,
+  fileId: FileId,
+  index = group.openTabs.length,
+): EditorGroup => {
+  const rest = group.openTabs.filter((id) => id !== fileId);
+  const before = group.openTabs.slice(0, index).filter((id) => id !== fileId);
+  const openTabs = [...before, fileId, ...rest.slice(before.length)];
+  return { ...group, openTabs: orderTabs(openTabs, group.pinnedTabs) };
+};
+
+/** `target` with a tab that comes from `source`, active, as it was there. */
+const receiveTab = (
+  target: EditorGroup,
+  source: EditorGroup,
+  fileId: FileId,
+  index?: number,
+): EditorGroup => {
+  const wasOpen = target.openTabs.includes(fileId);
+  const isPreview =
+    source.previewTabId === fileId &&
+    (!wasOpen || target.previewTabId === fileId);
+  let { previewTabId } = target;
+  // A group has one preview tab: beside another, this one becomes a regular
+  // tab, so the move closes nothing.
+  if (isPreview) previewTabId ??= fileId;
+  else if (previewTabId === fileId) previewTabId = null;
+  const pinnedTabs =
+    source.pinnedTabs.includes(fileId) && !target.pinnedTabs.includes(fileId)
+      ? [...target.pinnedTabs, fileId]
+      : target.pinnedTabs;
+  return placeIn(
+    { ...target, activeTabId: fileId, previewTabId, pinnedTabs },
+    fileId,
+    index,
+  );
+};
+
+/** Where a tab goes: a group and the place there (the end when unset). */
+export interface TabPlace {
+  group: GroupIndex;
+  /** Before the tab that is at this index now. */
+  index?: number;
+}
+
+/**
+ * Where dropping a tab at `index` of a strip really puts it, as an index into
+ * the strip as it is now: pinned tabs keep to the front. Null when the tab is
+ * from this strip and would stay where it is.
+ */
+export const dropPlace = (
+  group: EditorGroup,
+  fileId: FileId,
+  isPinned: boolean,
+  index: number,
+  fromHere: boolean,
+) => {
+  const pinnedCount = group.openTabs.filter((id) =>
+    group.pinnedTabs.includes(id),
+  ).length;
+  const place = isPinned
+    ? Math.min(index, pinnedCount)
+    : Math.max(index, pinnedCount);
+  const current = group.openTabs.indexOf(fileId);
+  return fromHere && (place === current || place === current + 1)
+    ? null
+    : place;
+};
+
+/**
+ * One step left (-1) or right (1) for a tab: past its neighbour, or from the
+ * edge into the other group. Null when it can't go further.
+ */
+export const stepTab = (
+  group: EditorGroup,
+  groupIndex: GroupIndex,
+  groupCount: number,
+  fileId: FileId,
+  step: -1 | 1,
+): TabPlace | null => {
+  const { openTabs, pinnedTabs } = group;
+  const current = openTabs.indexOf(fileId);
+  if (current === -1) return null;
+  const neighbour = openTabs[current + step];
+  if (
+    neighbour &&
+    pinnedTabs.includes(neighbour) === pinnedTabs.includes(fileId)
+  ) {
+    return { group: groupIndex, index: step === 1 ? current + 2 : current - 1 };
+  }
+  if (groupCount < 2) return null;
+  if (step === -1 && groupIndex === 1) return { group: 0 };
+  if (step === 1 && groupIndex === 0) return { group: 1, index: 0 };
+  return null;
+};
+
 /** Edits applied to a project's tab histories in the same update as its tabs. */
 interface HistoryEdit {
   recent?: (history: FileId[]) => FileId[];
@@ -174,6 +274,16 @@ interface EditorStore {
   reopenClosedTab: (projectId: ProjectId) => void;
   /** Closes a deleted file everywhere and drops it from tab history. */
   forgetFile: (projectId: ProjectId, fileId: FileId) => void;
+  /**
+   * Moves a tab within its group or to the other one, which it opens when
+   * there is none yet. The only tab of an unsplit editor shows on both sides.
+   */
+  moveTab: (
+    projectId: ProjectId,
+    fileId: FileId,
+    from: GroupIndex,
+    to: TabPlace,
+  ) => void;
   /** Opens the focused file in a second group on the right. */
   splitEditor: (projectId: ProjectId) => void;
   /** Folds the right group's tabs back into the left one. */
@@ -505,6 +615,29 @@ export const useEditorStore = create<EditorStore>()(
               ),
             },
           }));
+        },
+
+        moveTab: (projectId, fileId, from, to) => {
+          const { groups } = getTabState(get().tabs, projectId);
+          const source = groups[from];
+          if (!source?.openTabs.includes(fileId)) return;
+          if (from === to.group) {
+            const moved = placeIn(source, fileId, to.index);
+            commit(
+              projectId,
+              groups.map((group) => (group === source ? moved : group)),
+              from,
+            );
+            return;
+          }
+          if (to.group > groups.length) return;
+          const target = groups[to.group] ?? EMPTY_GROUP;
+          const received = receiveTab(target, source, fileId, to.index);
+          const stays = groups.length === 1 && source.openTabs.length === 1;
+          const next: EditorGroup[] = [];
+          next[from] = stays ? source : closeIn(source, fileId);
+          next[to.group] = received;
+          commit(projectId, next, to.group);
         },
 
         splitEditor: (projectId) => {

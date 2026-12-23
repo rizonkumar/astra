@@ -9,11 +9,75 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { measureSoon } from "./accountLimits";
+import { sizeOf } from "./batches";
 import { forgetIndexed } from "./codeIndex";
 import { findChild, getChildren } from "./files";
 import { createPathResolver, pathDepth, splitPath } from "./paths";
 
 type TrashedFile = Doc<"trashedFiles">;
+
+/**
+ * What a group action may still read and write in this transaction, well
+ * under Convex's limits. The first file or folder is let through whatever its
+ * size (`used` is false), as it would be on its own.
+ */
+export interface Budget {
+  rows: number;
+  bytes: number;
+  used: boolean;
+}
+
+export const createBudget = (rows = 1000, bytes = 4 * 1024 * 1024): Budget => ({
+  rows,
+  bytes,
+  used: false,
+});
+
+export const isSpent = ({ rows, bytes }: Budget) => rows <= 0 || bytes <= 0;
+
+export const spend = (budget: Budget, row: unknown) => {
+  budget.rows -= 1;
+  budget.bytes -= sizeOf(row);
+};
+
+interface TreeRow {
+  file: Doc<"files">;
+  path: string;
+}
+
+/** A file or folder with everything inside; null when it is over `budget`. */
+const collectWithin = async (
+  ctx: MutationCtx,
+  root: Doc<"files">,
+  rootPath: string,
+  budget?: Budget,
+) => {
+  const rows: TreeRow[] = [{ file: root, path: rootPath }];
+  const limited = budget?.used === true;
+  if (budget) spend(budget, root);
+  // Grows while it is walked: each folder adds what is inside it.
+  for (const { file, path } of rows) {
+    if (file.type !== "folder") continue;
+    if (!budget) {
+      for (const child of await getChildren(ctx, file.projectId, file._id)) {
+        rows.push({ file: child, path: `${path}/${child.name}` });
+      }
+      continue;
+    }
+    const children = ctx.db
+      .query("files")
+      .withIndex("by_project_parent", (q) =>
+        q.eq("projectId", file.projectId).eq("parentId", file._id),
+      );
+    for await (const child of children) {
+      spend(budget, child);
+      if (limited && isSpent(budget)) return null;
+      rows.push({ file: child, path: `${path}/${child.name}` });
+    }
+  }
+  if (budget) budget.used = true;
+  return rows;
+};
 
 /** Moves a file or folder, with everything inside, out of the project. */
 export const trashTree = async (
@@ -22,9 +86,34 @@ export const trashTree = async (
   deletedBy?: string,
   messageId?: Id<"messages">,
 ) => {
+  const rootPath = await createPathResolver(ctx)(root);
+  const rows = await collectWithin(ctx, root, rootPath);
+  return await trashRows(ctx, root, rows!, deletedBy, messageId);
+};
+
+/**
+ * `trashTree` for one of several, or null, with nothing changed, when it no
+ * longer fits in `budget` and needs a transaction of its own.
+ */
+export const trashWithin = async (
+  ctx: MutationCtx,
+  root: Doc<"files">,
+  budget: Budget,
+) => {
+  const rootPath = await createPathResolver(ctx)(root);
+  const rows = await collectWithin(ctx, root, rootPath, budget);
+  return rows && (await trashRows(ctx, root, rows));
+};
+
+const trashRows = async (
+  ctx: MutationCtx,
+  root: Doc<"files">,
+  rows: TreeRow[],
+  deletedBy?: string,
+  messageId?: Id<"messages">,
+) => {
   const project = await ctx.db.get(root.projectId);
   if (!project) throw new ConvexError("Project not found");
-  const rootPath = await createPathResolver(ctx)(root);
 
   const trashId = await ctx.db.insert("fileTrash", {
     projectId: root.projectId,
@@ -34,19 +123,13 @@ export const trashTree = async (
       (await ctx.auth.getUserIdentity())?.subject ??
       project.ownerId,
     deletedAt: Date.now(),
-    path: rootPath,
+    path: rows[0].path,
     name: root.name,
     type: root.type,
     messageId,
   });
 
-  const fileIds: Id<"files">[] = [];
-  const move = async (file: Doc<"files">, path: string) => {
-    if (file.type === "file") fileIds.push(file._id);
-    if (file.type === "folder") {
-      const children = await getChildren(ctx, file.projectId, file._id);
-      for (const child of children) await move(child, `${path}/${child.name}`);
-    }
+  for (const { file, path } of rows) {
     await ctx.db.insert("trashedFiles", {
       trashId,
       projectId: file.projectId,
@@ -60,9 +143,12 @@ export const trashTree = async (
       updatedAt: file.updatedAt,
     });
     await ctx.db.delete(file._id);
-  };
-  await move(root, rootPath);
-  await forgetIndexed(ctx, root.projectId, fileIds);
+  }
+  await forgetIndexed(
+    ctx,
+    root.projectId,
+    rows.flatMap(({ file }) => (file.type === "file" ? [file._id] : [])),
+  );
   return trashId;
 };
 
@@ -166,6 +252,34 @@ export const restoreEntry = async (
   { exact = false } = {},
 ) => {
   const rows = await entryRows(ctx, entry._id).collect();
+  return await restoreRows(ctx, entry, rows, exact);
+};
+
+/**
+ * `restoreEntry` for one of several, or null, with nothing changed, when it
+ * no longer fits in `budget`.
+ */
+export const restoreWithin = async (
+  ctx: MutationCtx,
+  entry: Doc<"fileTrash">,
+  budget: Budget,
+) => {
+  const rows: TrashedFile[] = [];
+  for await (const row of entryRows(ctx, entry._id)) {
+    spend(budget, row);
+    if (budget.used && isSpent(budget)) return null;
+    rows.push(row);
+  }
+  budget.used = true;
+  return await restoreRows(ctx, entry, rows, false);
+};
+
+const restoreRows = async (
+  ctx: MutationCtx,
+  entry: Doc<"fileTrash">,
+  rows: TrashedFile[],
+  exact: boolean,
+) => {
   rows.sort((a, b) => pathDepth(a.path) - pathDepth(b.path));
 
   const ids = new Map<Id<"files">, Id<"files">>();

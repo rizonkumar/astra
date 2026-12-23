@@ -15,7 +15,13 @@ import {
 } from "./_generated/server";
 import { getSize } from "./lib/accountLimits";
 import { takeBatch } from "./lib/batches";
-import { removeEntry, restoreEntry } from "./lib/fileTrash";
+import {
+  createBudget,
+  isSpent,
+  removeEntry,
+  restoreEntry,
+  restoreWithin,
+} from "./lib/fileTrash";
 import { touchProject } from "./lib/files";
 import {
   getLiveProject,
@@ -35,6 +41,8 @@ import { deleteUnbackedBlob } from "./lib/uploads";
 const KEPT_MS = TRASH_DAYS * 24 * 60 * 60_000;
 /** Rows listed, and removed per sweep, of each kind. */
 const MAX_LISTED = 100;
+/** Deleted files listed: as many as one group action can delete at once. */
+const MAX_FILES_LISTED = 500;
 
 const deletedProjects = (ctx: QueryCtx, ownerId: string) =>
   ctx.db
@@ -56,34 +64,40 @@ const deletedThreads = (ctx: QueryCtx, userId: string) =>
  * Deleted files someone may restore, newest first: what they deleted and what
  * others deleted from their projects, in projects they can still edit.
  */
-const deletedFiles = async (ctx: QueryCtx, userId: string) => {
+const deletedFiles = async (ctx: QueryCtx, userId: string, max: number) => {
   const [mine, inMine] = await Promise.all([
     ctx.db
       .query("fileTrash")
       .withIndex("by_deleted_by", (q) => q.eq("deletedBy", userId))
       .order("desc")
-      .take(MAX_LISTED),
+      .take(max),
     ctx.db
       .query("fileTrash")
       .withIndex("by_owner", (q) => q.eq("ownerId", userId))
       .order("desc")
-      .take(MAX_LISTED),
+      .take(max),
   ]);
   const entries = new Map(
     [...mine, ...inMine].map((entry) => [entry._id, entry]),
   );
+  /** Names of the projects the user can edit; null for the others. */
+  const names = new Map<Id<"projects">, string | null>();
   const files = [];
   for (const entry of entries.values()) {
-    // Files of a deleted project come back with it.
-    const project = await getLiveProject(ctx, entry.projectId);
-    const role = project && (await getProjectRole(ctx, project, userId));
-    if (!project || !role || role === "viewer") continue;
-    files.push({ entry, projectName: project.name });
+    let projectName = names.get(entry.projectId);
+    if (projectName === undefined) {
+      // Files of a deleted project come back with it.
+      const project = await getLiveProject(ctx, entry.projectId);
+      const role = project && (await getProjectRole(ctx, project, userId));
+      projectName = project && role && role !== "viewer" ? project.name : null;
+      names.set(entry.projectId, projectName);
+    }
+    if (projectName !== null) files.push({ entry, projectName });
   }
   return {
     files: files.sort((a, b) => b.entry.deletedAt - a.entry.deletedAt),
     /** More deletions than were looked at. */
-    more: mine.length === MAX_LISTED || inMine.length === MAX_LISTED,
+    more: mine.length === max || inMine.length === max,
   };
 };
 
@@ -112,7 +126,7 @@ export const list = query({
         deletedAt: project.deletedAt!,
       })),
       threads,
-      files: (await deletedFiles(ctx, subject)).files.map(
+      files: (await deletedFiles(ctx, subject, MAX_FILES_LISTED)).files.map(
         ({ entry, projectName }) => ({
           _id: entry._id,
           name: entry.name,
@@ -204,6 +218,33 @@ export const restoreFile = mutation({
     const restored = await restoreEntry(ctx, entry);
     await touchProject(ctx, entry.projectId);
     return restored;
+  },
+});
+
+/**
+ * Puts several deletions back, as the Undo of a group delete does. Like
+ * `files.deleteFiles` it stops before it gets too big and returns the `rest`.
+ */
+export const restoreFiles = mutation({
+  args: { ids: v.array(v.id("fileTrash")) },
+  handler: async (ctx, { ids }) => {
+    if (ids.length > MAX_FILES_LISTED) {
+      throw new ConvexError("That's too much to restore at once");
+    }
+    const budget = createBudget();
+    const projects = new Set<Id<"projects">>();
+    let restored = 0;
+    let next = 0;
+    for (; next < ids.length && !isSpent(budget); next++) {
+      // Restored or removed one by one since: nothing left to do.
+      if (!(await ctx.db.get(ids[next]))) continue;
+      const entry = await getDeletedFile(ctx, ids[next]);
+      if (!(await restoreWithin(ctx, entry, budget))) break;
+      projects.add(entry.projectId);
+      restored += 1;
+    }
+    for (const projectId of projects) await touchProject(ctx, projectId);
+    return { restored, rest: ids.slice(next) };
   },
 });
 
@@ -301,7 +342,7 @@ const emptyFilesFor = async (
   ctx: MutationCtx,
   userId: string,
 ): Promise<void> => {
-  const { files, more } = await deletedFiles(ctx, userId);
+  const { files, more } = await deletedFiles(ctx, userId, MAX_LISTED);
   for (const { entry } of files) await removeEntry(ctx, entry);
   // Only while this removes some, so the next step sees further.
   if (more && files.length > 0) {

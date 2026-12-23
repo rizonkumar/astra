@@ -41,6 +41,10 @@ export const useLatestRun = (projectId: Id<"projects">) => {
   );
 
   return {
+    loading:
+      threads === undefined ||
+      (conversationId !== undefined && reply === undefined) ||
+      (Boolean(reply) && changes === undefined),
     usage: reply && totalUsage(reply),
     running: reply?.status === "processing",
     changedPaths,

@@ -16,6 +16,8 @@ export interface AskAgentDetail {
 type PendingRequest = {
   focus: true;
   snippet?: AskAgentDetail;
+  /** Snippets after that one; the composer takes them one at a time. */
+  more?: AskAgentDetail[];
   /** Text to put in an empty composer, e.g. "Fix this error". */
   prefill?: string;
 };
@@ -27,6 +29,7 @@ export const requestAgentFocus = (snippet?: AskAgentDetail) => {
   pending = {
     focus: true,
     snippet: snippet ?? pending?.snippet,
+    more: pending?.more,
     prefill: pending?.prefill,
   };
 };
@@ -44,7 +47,14 @@ export const focusAgent = () => {
 
 export const takePendingAgentRequest = () => {
   const request = pending;
-  pending = null;
+  const [next, ...more] = request?.more ?? [];
+  pending = next ? { focus: true, snippet: next, more } : null;
+  // The composer listens by then, also when this was its mount.
+  if (next) {
+    setTimeout(() =>
+      window.dispatchEvent(new CustomEvent(ASK_AGENT_EVENT, { detail: null })),
+    );
+  }
   return request;
 };
 
@@ -54,6 +64,17 @@ export const askAgent = (detail: AskAgentDetail, prefill?: string) => {
   if (pending && prefill) pending.prefill = prefill;
   window.dispatchEvent(
     new CustomEvent<AskAgentDetail>(ASK_AGENT_EVENT, { detail }),
+  );
+};
+
+/** Attaches several snippets at once, e.g. the files picked in the explorer. */
+export const askAgentAbout = (details: AskAgentDetail[]) => {
+  const [first, ...more] = details;
+  if (!first) return;
+  requestAgentFocus(first);
+  if (pending) pending.more = more;
+  window.dispatchEvent(
+    new CustomEvent<AskAgentDetail>(ASK_AGENT_EVENT, { detail: first }),
   );
 };
 

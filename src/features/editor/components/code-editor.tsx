@@ -64,7 +64,11 @@ import {
   isBeingSaved,
   onFileSaved,
 } from "../lib/autosave";
-import { getPeerViews, registerEditorView } from "../lib/editor-bridge";
+import {
+  getPeerViews,
+  registerEditorView,
+  takeCarriedText,
+} from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
 import {
   useEditorPreferences,
@@ -276,7 +280,10 @@ export const CodeEditor = ({
       });
     };
 
-    const doc = getPendingContent(fileId) ?? value;
+    const carried = takeCarriedText(fileId);
+    const doc =
+      getPendingContent(fileId) ??
+      (carried === undefined ? value : restoreLineEndings(value, carried));
     baseRef.current = getQueuedSave(fileId)?.base ?? value;
     const { setEnding } = useLineEndings.getState();
     const setRaw = (raw: string) => {
