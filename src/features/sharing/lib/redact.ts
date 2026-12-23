@@ -153,7 +153,7 @@ const PATTERNS: [RegExp, string][] = [
   [/\bxox[a-z]-[\w-]{8,}|\bxapp-[\w-]{8,}/g, REDACTED],
   [/\b\d{8,10}:AA[\w-]{30,}/g, REDACTED],
   [
-    /https:\/\/(?:hooks\.slack\.com|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks)\/[^\s"'`<>)]+/g,
+    /https:\/\/(?:hooks\.slack\.com|(?:\w+\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks)\/[^\s"'`<>)]+/g,
     REDACTED,
   ],
   // Clouds, databases, hosts.

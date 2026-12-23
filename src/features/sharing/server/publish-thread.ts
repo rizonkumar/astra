@@ -6,6 +6,7 @@ import { loadDatabase } from "@/features/database/server/connection";
 import { getDeployToken } from "@/features/deploy/server/tokens";
 import { loadProjectEnv } from "@/features/env/server/project-env";
 import { decryptHeaders } from "@/features/mcp/server/client";
+import { getChatWebhookSecrets } from "@/features/notifications/server/chat-webhooks";
 import { loadServerAiSettings } from "@/lib/ai/resolve-model";
 import { HttpError } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
@@ -189,6 +190,7 @@ const loadPersonSecrets = async (userId: string) => {
     ),
     attempt(() => getDeployToken(userId, "vercel")),
     attempt(() => getDeployToken(userId, "netlify")),
+    attempt(() => getChatWebhookSecrets(userId)),
   ]);
   return lists.flat();
 };

@@ -30,6 +30,7 @@ import {
   skipChange,
   type AppliedChange,
 } from "@/features/database/server/agent-tools";
+import { requestChatDelivery } from "@/features/notifications/server/request-delivery";
 import { toMcpToolSet } from "@/features/mcp/lib/toolset";
 import {
   callMcpTool,
@@ -623,6 +624,9 @@ export const processMessage = inngest.createFunction(
      * one about an earlier card.
      */
     const waitForAnswers = async (stepId: string) => {
+      await step.run(`${stepId}-notify`, () =>
+        requestChatDelivery(conversationId),
+      );
       for (const [slice, timeout] of ANSWER_WAIT_SLICES_MS.entries()) {
         await step.waitForEvent(`${stepId}-wait-${slice}`, {
           event: questionsAnswered,

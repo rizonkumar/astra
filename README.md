@@ -37,6 +37,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Web search**: with a Firecrawl key the agent can search the web and read pages.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run. When you correct the agent, it can offer to keep that as a rule in `.flint/rules.md`; nothing is saved until you say yes.
 - **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a notification can tell you when one finishes or needs an answer, also while Flint is closed if Web Push is set up. A monthly budget can warn you or stop runs.
+- **Slack and Discord**: get a message in a channel when a run finishes, stops with an error, reaches the budget or needs an answer or approval. Paste an incoming webhook address in Settings → Agent, then choose the events and projects. Scheduled tasks are included by default, and a webhook can also be limited to them. A message has the thread's title, the project's name, what happened and a link, never code, prompts or replies. The address is stored encrypted, and you only get messages about your own runs.
 
 ### The editor
 
@@ -187,7 +188,7 @@ cp .env.example .env.local
    openssl rand -base64 32  # FLINT_ENCRYPTION_KEY
    ```
 4. **Models** — for development, set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`, or add keys in the app. Everything else in `.env.example` is optional.
-5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
+5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags and links in Slack and Discord messages), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
 6. Optional: notifications while Flint is closed. Without these keys they only come while a Flint tab is open. Generate a pair once and give it to Convex:
    ```bash
    npx web-push generate-vapid-keys
@@ -215,7 +216,7 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 - **Content Security Policy.** [`src/lib/security/csp.ts`](src/lib/security/csp.ts) lists every host a page may talk to. Add a host there before you use a new outside service in the browser. Scripts need the request's nonce, so every page is rendered per request.
 - **How far people get.** `npx convex run milestones:report '{"days":30}'` counts who joined, added a key, made a project and got a reply. It stores times only.
 - **Feedback.** "Send feedback" in the account menu saves messages in Convex. Read them with `npx convex run feedback:recent` or in the dashboard's `feedback` table.
-- **Site address.** Set `NEXT_PUBLIC_APP_URL` before you build: shared links, `robots.txt` and the sitemap use it.
+- **Site address.** Set `NEXT_PUBLIC_APP_URL` before you build: shared links, `robots.txt`, the sitemap and links in Slack and Discord messages use it. Without it those messages have no link.
 - **Deploy Convex and the app together** (`npx convex deploy`), because the app calls functions the old backend doesn't have.
 
 ## Scripts

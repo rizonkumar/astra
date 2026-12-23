@@ -1,15 +1,14 @@
 /** The browsers that asked to be told about runs while Flint is closed. */
 import { v } from "convex/values";
 
-import { redactSecrets } from "../src/lib/redact-secrets";
 import {
   internalMutation,
   internalQuery,
   mutation,
   query,
 } from "./_generated/server";
-import { getLiveProject, getLiveThread, getProjectRole } from "./lib/guards";
-import { RUN_NOTICES, threadTag } from "./lib/notices";
+import { noticeStatus, RUN_NOTICES, threadTag } from "./lib/notices";
+import { readNoticeThread } from "./lib/noticeThread";
 import { pushConfig } from "./lib/push";
 import { arePushKeys, isPushEndpoint } from "./lib/pushEndpoint";
 import { fail } from "./lib/paths";
@@ -17,13 +16,6 @@ import { fail } from "./lib/paths";
 /** Browsers per person; the oldest makes room for a new one. */
 export const MAX_SUBSCRIPTIONS = 10;
 const MAX_TITLE_CHARS = 80;
-
-export const noticeStatus = v.union(
-  v.literal("waiting"),
-  v.literal("completed"),
-  v.literal("failed"),
-  v.literal("budget"),
-);
 
 /** What a browser subscribes with; null when push isn't set up. */
 export const publicKey = query({
@@ -92,17 +84,12 @@ export const unsubscribe = mutation({
 export const forSend = internalQuery({
   args: { conversationId: v.id("conversations"), status: noticeStatus },
   handler: async (ctx, { conversationId, status }) => {
-    const thread = await getLiveThread(ctx, conversationId);
-    if (!thread?.ownerId || thread.archivedAt !== undefined) return null;
-    // Answered in the meantime.
-    if (status === "waiting" && !thread.awaitingAnswer) return null;
-    const project = await getLiveProject(ctx, thread.projectId);
-    const ownerId = thread.ownerId;
-    if (!project || !(await getProjectRole(ctx, project, ownerId))) return null;
+    const thread = await readNoticeThread(ctx, conversationId, status);
+    if (!thread) return null;
 
     const subscriptions = await ctx.db
       .query("pushSubscriptions")
-      .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
+      .withIndex("by_owner", (q) => q.eq("ownerId", thread.recipient))
       .collect();
     return {
       subscriptions: subscriptions.map(({ endpoint, p256dh, auth }) => ({
@@ -111,10 +98,10 @@ export const forSend = internalQuery({
       })),
       // Only the thread's name and what happened: nothing that was written.
       payload: {
-        title: redactSecrets(thread.title).slice(0, MAX_TITLE_CHARS),
+        title: thread.title.slice(0, MAX_TITLE_CHARS),
         body: RUN_NOTICES[status],
-        tag: threadTag(thread._id),
-        thread: { _id: thread._id, projectId: thread.projectId },
+        tag: threadTag(thread.threadId),
+        thread: { _id: thread.threadId, projectId: thread.projectId },
       },
     };
   },
