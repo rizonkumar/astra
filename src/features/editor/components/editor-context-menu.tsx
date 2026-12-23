@@ -4,7 +4,7 @@ import { toggleComment } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
 import { useConvex } from "convex/react";
-import { useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 
@@ -38,6 +38,7 @@ import { useModifierKey } from "@/hooks/use-modifier-key";
 import { formatDocument } from "../lib/format-document";
 import { MINIMAP_CHOICES } from "../lib/minimap-options";
 import {
+  useAiFeatures,
   useEditorPreferences,
   type EditorPreferences,
 } from "../store/use-editor-preferences";
@@ -126,11 +127,14 @@ const MinimapItems = () => {
 const EditorItems = ({
   view,
   hasSelection,
+  onWriteTests,
 }: {
   view: EditorView;
   hasSelection: boolean;
+  onWriteTests?: () => void;
 }) => {
   const { readOnly } = view.state;
+  const aiFeatures = useAiFeatures();
   const modifier = useModifierKey();
   const key = (letter: string) =>
     modifier === "⌘" ? `⌘${letter}` : `Ctrl+${letter}`;
@@ -233,6 +237,14 @@ const EditorItems = ({
           </ContextMenuItem>
         </>
       )}
+      {onWriteTests && aiFeatures && !readOnly && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={onWriteTests}>
+            Write tests for this file
+          </ContextMenuItem>
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem
         onSelect={() =>
@@ -262,6 +274,8 @@ const EditorItems = ({
 
 interface EditorContextMenuProps {
   viewRef: RefObject<EditorView | null>;
+  /** Absent for files that can't have tests written. */
+  onWriteTests?: () => void;
   children: ReactNode;
 }
 
@@ -272,6 +286,7 @@ interface EditorContextMenuProps {
  */
 export const EditorContextMenu = ({
   viewRef,
+  onWriteTests,
   children,
 }: EditorContextMenuProps) => {
   // Read when the menu opens: the view and its selection at that moment.
@@ -280,13 +295,27 @@ export const EditorContextMenu = ({
     view: EditorView | null;
     hasSelection: boolean;
   }>({ target: "editor", view: null, hasSelection: false });
+  /** The agent's composer takes the focus then, not the editor. */
+  const toAgent = useRef(false);
   const coarse = useMediaQuery("(pointer: coarse)");
 
   let items: ReactNode = null;
   if (menu.target === "minimap") {
     items = <MinimapItems />;
   } else if (menu.view) {
-    items = <EditorItems view={menu.view} hasSelection={menu.hasSelection} />;
+    items = (
+      <EditorItems
+        view={menu.view}
+        hasSelection={menu.hasSelection}
+        onWriteTests={
+          onWriteTests &&
+          (() => {
+            toAgent.current = true;
+            onWriteTests();
+          })
+        }
+      />
+    );
   }
   return (
     <ContextMenu>
@@ -313,7 +342,8 @@ export const EditorContextMenu = ({
         className="w-56"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          viewRef.current?.focus();
+          if (!toAgent.current) viewRef.current?.focus();
+          toAgent.current = false;
         }}
       >
         {items}

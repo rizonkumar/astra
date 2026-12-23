@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { FilePart, UserModelMessage } from "ai";
+import type { FilePart, ModelMessage, UserModelMessage } from "ai";
 
 import { redactEnv, type EnvVars } from "@/features/env/lib/env-vars";
 
@@ -245,6 +245,31 @@ export const toImageParts = async (
           ] as const,
       ),
     ),
+  );
+
+/** Downloads the files `messages` link to, for a model that can't fetch URLs. */
+export const inlineFiles = (messages: ModelMessage[]) =>
+  Promise.all(
+    messages.map(async (message): Promise<ModelMessage> => {
+      if (message.role !== "user" || typeof message.content === "string") {
+        return message;
+      }
+      const content = await Promise.all(
+        message.content.map((part) =>
+          part.type === "file" && part.data instanceof URL
+            ? toFilePart(
+                {
+                  url: part.data.href,
+                  mimeType: part.mediaType,
+                  name: part.filename ?? "file",
+                },
+                true,
+              )
+            : part,
+        ),
+      );
+      return { role: "user", content };
+    }),
   );
 
 /** A text file as the model reads it; a Figma frame says whose words it holds. */

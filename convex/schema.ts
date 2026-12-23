@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { chatRuns, chatService } from "./lib/chatWebhooks";
+import { noticeStatus } from "./lib/notices";
 import { sharedDiff, sharedTurn } from "./lib/threadShares";
 
 export const importStatus = v.union(
@@ -25,6 +27,14 @@ export const runErrorCode = v.union(
 
 /** A hint under a completed reply ("small_model": try a larger model). */
 export const replyNotice = v.literal("small_model");
+
+/** Why a run went on with the user's backup model. */
+export const switchReason = v.union(
+  v.literal("unavailable"),
+  v.literal("overloaded"),
+  v.literal("rate_limit"),
+  v.literal("no_credit"),
+);
 
 export const exportStatus = v.union(
   v.literal("exporting"),
@@ -230,6 +240,17 @@ export const tokenUsage = v.object({
   outputTokens: v.number(),
   /** Estimated USD cost; absent when the model's price is unknown (e.g. Ollama). */
   costUsd: v.optional(v.number()),
+});
+
+/**
+ * A run that went on with the backup model. The reply's `modelId` and `usage`
+ * are then the backup's; what the first model used is here.
+ */
+export const modelSwitch = v.object({
+  from: v.string(),
+  to: v.string(),
+  reason: switchReason,
+  usage: v.optional(tokenUsage),
 });
 
 /** Provider ids — keep in sync with `src/lib/ai/providers.ts`. */
@@ -811,8 +832,10 @@ export default defineSchema({
     context: v.optional(messageContext),
     /** User messages only: images pasted or dropped into the composer. */
     attachments: v.optional(v.array(messageAttachment)),
-    /** Assistant messages only: token usage summed over the run. */
+    /** Assistant messages only: token usage of `modelId`, summed over the run. */
     usage: v.optional(tokenUsage),
+    /** Set once the run went on with the backup model; at most one per run. */
+    modelSwitch: v.optional(modelSwitch),
     /**
      * Assistant messages only: how full the context window was at the end of
      * the run, the last model call's input plus output tokens (not the run's
@@ -1161,12 +1184,58 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_endpoint", ["endpoint"]),
 
+  /** Where someone gets messages about their runs (see `chatWebhooks.ts`). */
+  chatWebhooks: defineTable({
+    ownerId: v.string(),
+    service: chatService,
+    /** What the user calls it, e.g. the channel. */
+    name: v.optional(v.string()),
+    /** The address, encrypted by `encryptSecret`: whoever has it can post. */
+    encryptedUrl: v.string(),
+    /** Its last 4 characters, safe to show. */
+    hint: v.string(),
+    /** Keyed hash of the address, to notice one that is added twice. */
+    fingerprint: v.string(),
+    enabled: v.boolean(),
+    /** Turned off by Flint: the service says the webhook no longer exists. */
+    gone: v.optional(v.boolean()),
+    events: v.array(noticeStatus),
+    runs: chatRuns,
+    scope: v.union(v.literal("all"), v.literal("projects")),
+    projectIds: v.array(v.id("projects")),
+    lastSentAt: v.optional(v.number()),
+    /** Why the last message didn't arrive; gone once one does. */
+    lastError: v.optional(v.string()),
+    lastErrorAt: v.optional(v.number()),
+    /** The service asked for quiet until then. */
+    notBefore: v.optional(v.number()),
+  }).index("by_owner", ["ownerId"]),
+
+  /** Messages about runs still to be sent; a row goes once it is settled. */
+  chatNotices: defineTable({
+    ownerId: v.string(),
+    webhookId: v.id("chatWebhooks"),
+    conversationId: v.id("conversations"),
+    status: noticeStatus,
+    attempts: v.number(),
+    /** When to try next or, once claimed, when to give the sender up. */
+    nextAttemptAt: v.number(),
+    /** Set while a server sends it, so no other one does. */
+    claimed: v.optional(v.boolean()),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_webhook", ["webhookId"])
+    .index("by_conversation", ["conversationId"])
+    .index("by_next_attempt", ["nextAttemptAt"]),
+
   userSettings: defineTable({
     ownerId: v.string(),
     /** "<provider>:<model>" for the agent chat and quick edit. */
     chatModel: v.optional(v.string()),
     /** "<provider>:<model>" for inline autocomplete. */
     completionModel: v.optional(v.string()),
+    /** Takes over a run whose model is down; unset means off. */
+    backupModel: v.optional(v.string()),
     autocompleteEnabled: v.optional(v.boolean()),
     /** Layout projects open in from the dashboard. Defaults to "editor". */
     preferredLayout: v.optional(workspaceLayout),

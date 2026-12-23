@@ -38,6 +38,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Web search**: with a Firecrawl key the agent can search the web and read pages.
 - **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run. When you correct the agent, it can offer to keep that as a rule in `.flint/rules.md`; nothing is saved until you say yes.
 - **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a notification can tell you when one finishes or needs an answer, also while Flint is closed if Web Push is set up. A monthly budget can warn you or stop runs.
+- **Slack and Discord**: get a message in a channel when a run finishes, stops with an error, reaches the budget or needs an answer or approval. Paste an incoming webhook address in Settings → Agent, then choose the events and projects. Scheduled tasks are included by default, and a webhook can also be limited to them. A message has the thread's title, the project's name, what happened and a link, never code, prompts or replies. The address is stored encrypted, and you only get messages about your own runs.
 
 ### The editor
 
@@ -56,6 +57,8 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
   - go to line, editor preferences and a shortcuts sheet
 - **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
+- **Test coverage**: "Run with coverage" shows the total and each file, least covered first, and marks covered, partly covered and uncovered lines in the editor. Marks go stale when you edit the file. In the browser, Vitest needs `@vitest/coverage-istanbul` (its V8 provider can't measure there); Flint offers to add the matching version. Jest needs nothing more. `node --test` uses Node's own coverage, which the browser container doesn't support.
+- **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
@@ -81,7 +84,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### Any model
 
-Pick separate models for the agent and for autocomplete. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
+Pick separate models for the agent and for autocomplete. A backup model (**Settings → Models**, off by default) can take over when the agent's model is down. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
 
 ## Models
 
@@ -97,6 +100,10 @@ Pick separate models for the agent and for autocomplete. Keys you add are encryp
 | Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
 Everyone brings their own keys. Flint asks for one the first time it needs it, and **Settings → Providers** (<kbd>⌘,</kbd>) has them all. Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
+
+### Backup model
+
+When the agent's model is down, overloaded, still rate limited after the normal retries, or out of credit, the run goes on with the backup from where it was, at most once per run. The thread says what it switched to and why, usage is counted for each model, and the model picked for the next message stays the same. Flint doesn't switch for a rejected or missing key, a bad request, a stopped run or a used-up budget, nor while you compare two models. It says so when the backup can't take over: no tool calling, images or PDFs it can't read, or a thread too long for it.
 
 ### Ollama
 
@@ -188,7 +195,7 @@ cp .env.example .env.local
    openssl rand -base64 32  # FLINT_ENCRYPTION_KEY
    ```
 4. **Models** — for development, set `GOOGLE_GENERATIVE_AI_API_KEY` and/or `OLLAMA_BASE_URL`, or add keys in the app. Everything else in `.env.example` is optional.
-5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
+5. Optional: `NEXT_PUBLIC_APP_URL` (absolute site URL for Open Graph tags and links in Slack and Discord messages), `FIRECRAWL_API_KEY`, Sentry and Inngest production keys.
 6. Optional: notifications while Flint is closed. Without these keys they only come while a Flint tab is open. Generate a pair once and give it to Convex:
    ```bash
    npx web-push generate-vapid-keys
@@ -216,7 +223,7 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 - **Content Security Policy.** [`src/lib/security/csp.ts`](src/lib/security/csp.ts) lists every host a page may talk to. Add a host there before you use a new outside service in the browser. Scripts need the request's nonce, so every page is rendered per request.
 - **How far people get.** `npx convex run milestones:report '{"days":30}'` counts who joined, added a key, made a project and got a reply. It stores times only.
 - **Feedback.** "Send feedback" in the account menu saves messages in Convex. Read them with `npx convex run feedback:recent` or in the dashboard's `feedback` table.
-- **Site address.** Set `NEXT_PUBLIC_APP_URL` before you build: shared links, `robots.txt` and the sitemap use it.
+- **Site address.** Set `NEXT_PUBLIC_APP_URL` before you build: shared links, `robots.txt`, the sitemap and links in Slack and Discord messages use it. Without it those messages have no link.
 - **Deploy Convex and the app together** (`npx convex deploy`), because the app calls functions the old backend doesn't have.
 
 ## Scripts

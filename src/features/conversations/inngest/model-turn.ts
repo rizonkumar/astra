@@ -6,6 +6,7 @@ import { NonRetriableError } from "inngest";
 import {
   describeAiError,
   estimateCostUsd,
+  outageReasonOf,
   toFriendlyAiMessage,
   type resolveModel,
   type ProviderId,
@@ -81,11 +82,15 @@ export interface ModelTurnParams {
   /** Whether tool calls a model writes as JSON text are run as real calls. */
   allowTextCalls: boolean;
   turn: number;
+  /** The reply so far of the model this one took over from, already clean. */
+  settledText: string;
   /** Text and reasoning of earlier turns, shown together with this one's. */
   textParts: string[];
   reasoningParts: string[];
   /** What the run's earlier calls used, saved together with this one's. */
   spent: { inputTokens: number; outputTokens: number };
+  /** No retry follows: an outage is returned (`failed`) instead of thrown. */
+  lastAttempt: boolean;
 }
 
 /**
@@ -106,9 +111,11 @@ export const runModelTurn = async ({
   toolNames,
   allowTextCalls,
   turn,
+  settledText,
   textParts,
   reasoningParts,
   spent,
+  lastAttempt,
 }: ModelTurnParams) => {
   const { model, provider, providerOptions } = await resolve();
   const abort = new AbortController();
@@ -132,16 +139,21 @@ export const runModelTurn = async ({
   let reasoning = "";
   let lastFlush = 0;
   let cancelled = false;
+  // Until the stream has ended, what goes wrong is the provider's doing.
+  let streaming = true;
 
   // Streams partial text into the message; stops if it was cancelled.
   // Tool calls the model writes as text never reach the page.
-  const flush = async (streaming = true) => {
+  const flush = async (unfinished = true) => {
     lastFlush = Date.now();
     const running = await convex.mutation(api.system.updateMessage, {
       internalKey,
       messageId,
       runId,
-      content: replyTextOf(joinText([...textParts, text]), modelRef, streaming),
+      content: joinText([
+        settledText,
+        replyTextOf(joinText([...textParts, text]), modelRef, unfinished),
+      ]),
       ...(reasoning && {
         reasoning: joinText([...reasoningParts, reasoning]),
       }),
@@ -195,6 +207,7 @@ export const runModelTurn = async ({
       }
       if (Date.now() - lastFlush > CONTENT_FLUSH_MS) await flushQuietly();
     }
+    streaming = false;
     if (looped) {
       abort.abort();
       if (!cancelled) await flush(false);
@@ -311,7 +324,18 @@ export const runModelTurn = async ({
     if (cancelled) return { cancelled: true as const };
     // Keep what was streamed since the last flush, should this be the end.
     if (text) await flushQuietly();
-    throw toStepError(error, provider);
+    const stepError = toStepError(error, provider);
+    const outage = streaming ? outageReasonOf(error) : null;
+    // Handed back rather than thrown: an error loses its reason on the way
+    // out of a step, and the run may go on with the backup model.
+    if (outage && (lastAttempt || stepError instanceof NonRetriableError)) {
+      console.warn("[model-turn] provider outage", outage, stepError.message);
+      return {
+        cancelled: false as const,
+        failed: { reason: outage, message: stepError.message },
+      };
+    }
+    throw stepError;
   } finally {
     clearInterval(heartbeat);
   }

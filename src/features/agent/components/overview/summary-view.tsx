@@ -14,7 +14,7 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import type { ThreadMessages } from "@/features/conversations/hooks/use-conversations";
-import { formatUsage } from "@/features/conversations/lib/usage";
+import { formatUsage, usageParts } from "@/features/conversations/lib/usage";
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
@@ -296,18 +296,15 @@ export const SummaryView = ({
             .length ?? 0),
         0,
       ),
-      usage: replies.reduce(
-        (total, reply) =>
-          reply.usage
-            ? {
-                inputTokens: total.inputTokens + reply.usage.inputTokens,
-                outputTokens: total.outputTokens + reply.usage.outputTokens,
-                costUsd:
-                  reply.usage.costUsd === undefined
-                    ? total.costUsd
-                    : (total.costUsd ?? 0) + reply.usage.costUsd,
-              }
-            : total,
+      usage: replies.flatMap(usageParts).reduce(
+        (total, usage) => ({
+          inputTokens: total.inputTokens + usage.inputTokens,
+          outputTokens: total.outputTokens + usage.outputTokens,
+          costUsd:
+            usage.costUsd === undefined
+              ? total.costUsd
+              : (total.costUsd ?? 0) + usage.costUsd,
+        }),
         {
           inputTokens: 0,
           outputTokens: 0,

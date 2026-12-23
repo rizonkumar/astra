@@ -115,7 +115,7 @@ const checkSecrets = (
   }
 };
 
-const checkProjects = async (
+export const checkProjects = async (
   ctx: QueryCtx,
   ownerId: string,
   projectIds: Id<"projects">[],
@@ -542,7 +542,7 @@ export const requestApproval = mutation({
       lastActivityAt: Date.now(),
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
-    await notifyThread(ctx, message.conversationId, "waiting");
+    await notifyThread(ctx, message, "waiting");
     return true;
   },
 });

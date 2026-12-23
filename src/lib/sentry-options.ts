@@ -1,5 +1,7 @@
 import type * as Sentry from "@sentry/nextjs";
 
+import { redactSecrets } from "./redact-secrets";
+
 type SentryOptions = NonNullable<Parameters<typeof Sentry.init>[0]>;
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -20,5 +22,12 @@ export const baseSentryOptions = {
     cookies: false,
     httpBodies: [],
     genAI: { inputs: false, outputs: false },
+  },
+  // Requests are kept with their address, which can itself be a secret.
+  beforeBreadcrumb: (breadcrumb) => {
+    const url: unknown = breadcrumb.data?.url;
+    return typeof url === "string"
+      ? { ...breadcrumb, data: { ...breadcrumb.data, url: redactSecrets(url) } }
+      : breadcrumb;
   },
 } satisfies SentryOptions;

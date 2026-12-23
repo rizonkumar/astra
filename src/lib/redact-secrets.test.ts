@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import { redactSecrets } from "./redact-secrets";
@@ -7,6 +9,21 @@ describe("redactSecrets", () => {
     expect(redactSecrets("bad ghp_abcdefghijklmnopqrstuvwxyz0123 here")).toBe(
       "bad [redacted] here",
     );
+  });
+
+  it("removes Slack and Discord webhook addresses", () => {
+    const secret = randomBytes(12).toString("hex");
+    const paths = [
+      ["hooks.slack.com", "services", "T1", "B1", secret],
+      ["discord.com", "api", "webhooks", "1", secret],
+      ["ptb.discord.com", "api", "v10", "webhooks", "1", secret],
+    ].map((parts) => parts.join("/"));
+    for (const path of paths) {
+      expect(redactSecrets(`post to https://${path} now`)).toBe(
+        "post to [redacted] now",
+      );
+      expect(redactSecrets(path)).toBe("[redacted]");
+    }
   });
 
   it("removes bearer values", () => {

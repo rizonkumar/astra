@@ -3,6 +3,7 @@ import { useMemo } from "react";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { totalUsage } from "@/features/conversations/lib/usage";
 
 const LATEST = { numItems: 1, cursor: null };
 
@@ -40,7 +41,7 @@ export const useLatestRun = (projectId: Id<"projects">) => {
   );
 
   return {
-    usage: reply?.usage,
+    usage: reply && totalUsage(reply),
     running: reply?.status === "processing",
     changedPaths,
     changedCount: changes?.files.length ?? 0,

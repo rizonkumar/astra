@@ -5,7 +5,7 @@
  */
 import type { FunctionReturnType } from "convex/server";
 
-import { replyTextOf } from "@/features/conversations/lib/reply-text";
+import { savedReplyText } from "@/features/conversations/lib/reply-text";
 import { diffLines, diffStats, splitLines, toRows } from "@/lib/diff";
 import { isSecretPath } from "@/lib/secret-paths";
 
@@ -306,7 +306,7 @@ const toReply = (
   redact: Redact,
 ): SharedReply => {
   const outcome = outcomeOf(message);
-  const text = replyTextOf(message.content, message.modelId ?? undefined);
+  const text = savedReplyText(message);
   return {
     role: "assistant",
     text: clip(withoutImages(redact(text)), MAX_TEXT),
