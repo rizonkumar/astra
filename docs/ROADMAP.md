@@ -1,35 +1,72 @@
 # Flint roadmap
 
-What we're building next, in order. Tick an item when its PR is merged, and add the PR number.
+What we're building next, in order. Tick an item when its PR is merged, and move it under that PR.
 
 ## Now
 
-- [ ] **Bring your own key.** Keys on the server paid for everyone who signed in.
-  - Done when: a public deployment runs only on each person's own keys, unless its owner chooses to share.
-- [ ] **Limits per user.** One account could fill the storage, and rate limits were counted per server.
-  - Done when: projects and storage are capped, settings show what's used, and rate limits hold across servers.
-- [ ] **Delete my account and data.** There was no way to remove everything at once.
-  - Done when: one confirmed action deletes the projects, threads, files, keys and the account.
-- [ ] **Privacy policy and terms**, linked from the landing page, sign-in and settings.
-- [ ] **A full content security policy.**
-  - Done when: only Flint's own scripts run, and pages talk only to the services Flint uses.
-- [ ] **First-run setup.** Without a key, a prompt made a project and then failed.
-  - Done when: Flint asks for a key where one is needed, checks it, and goes on with what was typed.
-- [ ] **Send feedback** from the app, with the page and browser if the sender agrees.
-- [ ] **Launch basics.** A sitemap, `robots.txt`, and the picture on every shared link.
-- [ ] **How far new people get.** Times of the first key, project and reply, without cookies or content.
-- [ ] **Databases for apps.** An app built in Flint has nowhere to keep its data. People would connect their own Supabase or Neon project, so Flint pays for no servers.
-  - Done when: the agent writes the tables and migrations, the user approves each one before it runs, and a panel shows the rows.
-- [ ] **CSS and Tailwind help.** Code intelligence covers TypeScript and JavaScript only.
-  - Done when: class names are suggested, colours show a swatch, and mistakes in CSS are marked.
-- [ ] **The agent remembers your project.** The same correction has to be given in every thread.
-  - Done when: after a correction it offers to save it as a project rule, and nothing is saved without a yes.
+- [ ] **Start from Figma.** In progress on `feat/start-from-figma`.
+  - Done when: a Figma design can be the starting point of a project.
+
+## Built, waiting to be merged
+
+- [ ] **Helpers** (PR #46). On a big task the agent hands parts to helpers with a context of their own.
+  - Done when: several can research at once, ones that edit take turns, and the thread shows what each did and cost.
+- [ ] **Visual editing** (`feat/visual-editing`). Change an element's text and look in the preview, and save it to the source without a model call.
+- [ ] **Search by meaning** (`feat/semantic-search`). Find code by what it does, for people and for the agent, with an index the project's owner turns on.
+- [ ] **Quicker switch and lighter threads** (`feat/improvements`). The backup model took almost two minutes to take over, and every bit of a streaming reply sent the latest messages again.
+  - Done when: a backup takes over within seconds, the thread says when a model isn't answering, and only the text being written is sent.
 
 ## Later
 
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
-- [ ] **Install Flint as an app.** It only lives in a browser tab.
-  - Done when: it installs with its own window and icon, and says when a run finishes while Flint is closed.
+- [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
+
+## Done (PR #45)
+
+- [x] **Slack and Discord messages** when a run finishes, fails, reaches the budget or needs an answer.
+
+## Done (PR #44)
+
+- [x] **Test coverage.** Totals per file, marked lines in the editor, and "Write tests for this file".
+
+## Done (PR #43)
+
+- [x] **Backup model.** A run stopped when its model was down, rate limited or out of credit.
+  - Done when: the run goes on with a second model from where it was, and the thread says so.
+
+## Done (PR #42)
+
+- [x] **Share a thread** as a public, read-only page, without secrets, command output or tool results.
+- [x] **Fix a failed deploy.** The build log shows why, and one click hands it to the agent.
+
+## Done (PR #41)
+
+- [x] **Stop losing work.** Drafts per thread, follow-ups queued on the server, undo for reverts, and deleted files kept for 30 days.
+- [x] **Install Flint as an app.** It has its own window and icon, and says when a run finishes while Flint is closed, if Web Push is set up.
+- [x] **Attach text, code and PDF files**, and stage single changes.
+
+## Done (PR #39)
+
+- [x] **Databases for apps.** An app built in Flint had nowhere to keep its data. People connect their own Supabase or Neon project, so Flint pays for no servers.
+  - Done when: the agent writes the tables and migrations, the user approves each one before it runs, and a panel shows the rows.
+- [x] **CSS and Tailwind help.** Class suggestions, colour swatches, and mistakes in CSS marked.
+- [x] **The agent remembers your project.** After a correction it offers to save it as a project rule, and nothing is saved without a yes.
+
+## Done (PR #37)
+
+- [x] **First-run setup.** Without a key, a prompt made a project and then failed.
+  - Done when: Flint asks for a key where one is needed, checks it, and goes on with what was typed.
+- [x] **Send feedback** from the app, with the page and browser if the sender agrees.
+- [x] **Launch basics.** A sitemap, `robots.txt`, and the picture on every shared link.
+- [x] **How far new people get.** Times of the first key, project and reply, without cookies or content.
+
+## Done (PR #36)
+
+- [x] **Bring your own key.** A public deployment runs only on each person's own keys, unless its owner chooses to share.
+- [x] **Limits per user.** Projects and storage are capped, settings show what's used, and rate limits hold across servers.
+- [x] **Delete my account and data.** One confirmed action deletes the projects, threads, files, keys and the account.
+- [x] **Privacy policy and terms**, linked from the landing page, sign-in and settings. The text is a draft (see Later).
+- [x] **A full content security policy.** Only Flint's own scripts run, and pages talk only to the services Flint uses.
 
 ## Done (PR #35)
 
