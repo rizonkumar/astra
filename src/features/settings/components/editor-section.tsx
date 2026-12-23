@@ -23,6 +23,7 @@ type Toggle =
   | "wordWrap"
   | "lineNumbers"
   | "blame"
+  | "coverage"
   | "codeIntelligence"
   | "formatOnSave"
   | "vimMode";
@@ -50,6 +51,13 @@ const DISPLAY: ToggleRow[] = [
     label: "Who changed each line",
     description: "Show who last changed a line, and when, beside it.",
     keywords: "blame annotate author git history",
+  },
+  {
+    key: "coverage",
+    label: "Test coverage",
+    description:
+      "After a run with coverage, show which lines the tests ran beside them.",
+    keywords: "tests covered uncovered lines gutter",
   },
 ];
 
@@ -90,6 +98,7 @@ export const EditorSection = () => {
         minimapSize,
         lineNumbers,
         blame,
+        coverage,
         codeIntelligence,
         formatOnSave,
         vimMode,
@@ -104,6 +113,7 @@ export const EditorSection = () => {
         minimapSize,
         lineNumbers,
         blame,
+        coverage,
         codeIntelligence,
         formatOnSave,
         vimMode,

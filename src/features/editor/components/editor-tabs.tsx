@@ -404,7 +404,13 @@ export const EditorTabs = ({
       {(showSplit || showMore || trailing) && (
         <div className="flex shrink-0 items-center gap-0.5 px-1">
           {shownTabId && <MarkdownPreviewToggle fileId={shownTabId} />}
-          {showMore && <EditorMoreMenu onCloseAll={actions.closeAllTabs} />}
+          {showMore && (
+            <EditorMoreMenu
+              projectId={projectId}
+              fileId={shownTabId}
+              onCloseAll={actions.closeAllTabs}
+            />
+          )}
           {showSplit &&
             (groupCount > 1 ? (
               <IconButton label="Close split" onClick={actions.joinGroups}>
