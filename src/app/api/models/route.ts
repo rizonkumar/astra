@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isSmallModel } from "@/features/conversations/lib/run-profile";
 import {
   PROVIDER_IDS,
   formatModelRef,
@@ -8,7 +9,11 @@ import {
   type AvailableModelsResponse,
   type ProviderAvailability,
 } from "@/lib/ai/model-ref";
-import { discoverOllama, formatParameterSize } from "@/lib/ai/ollama";
+import {
+  discoverOllama,
+  formatParameterSize,
+  parseParameterCount,
+} from "@/lib/ai/ollama";
 import { OLLAMA_NUM_CTX, PROVIDERS, getEnvKey } from "@/lib/ai/providers";
 import {
   loadServerAiSettings,
@@ -67,6 +72,10 @@ const ollamaModels = (ollama: Ollama): AvailableModel[] =>
     ...(model.capabilities && {
       tools: model.capabilities.includes("tools"),
     }),
+    ...(isSmallModel(
+      formatModelRef("ollama", model.id),
+      parseParameterCount(model.parameterSize),
+    ) && { small: true }),
     free: true,
     // Every Ollama run asks for this window (num_ctx), whatever the model.
     context: OLLAMA_NUM_CTX,

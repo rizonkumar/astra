@@ -97,7 +97,12 @@ const HelperRow = ({
       >
         {/* The details go under the title where the timeline is narrow. */}
         <span className="flex min-w-0 flex-1 flex-col gap-x-3 @[36rem]/timeline:flex-row @[36rem]/timeline:items-baseline @[36rem]/timeline:justify-between">
-          <span className="text-foreground/90 group-hover/helper:text-foreground min-w-0 truncate transition-colors duration-(--duration-fast)">
+          <span
+            className={cn(
+              "text-foreground/90 group-hover/helper:text-foreground min-w-0 transition-colors duration-(--duration-fast)",
+              open ? "wrap-anywhere" : "truncate",
+            )}
+          >
             <span title={helper.title}>{helper.title}</span>
             <span className="sr-only">, </span>
           </span>
