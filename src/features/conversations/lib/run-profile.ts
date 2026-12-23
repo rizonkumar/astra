@@ -84,6 +84,12 @@ export const wantsPlan = (text: string) =>
 export const wantsWeb = (text: string) =>
   /\b(?:web|online|internet|google)\b/i.test(text);
 
+/** The user asked about the project's database. */
+export const wantsDatabase = (text: string) =>
+  /\b(?:database|db|sql|postgres|supabase|neon|tables?|rows?|schema|migrations?)\b/i.test(
+    text,
+  );
+
 /** The message asks for a change to files, not just an answer. */
 export const wantsChange = (text: string) =>
   /\b(?:add|create|make|build|implement|write|change|update|edit|fix|rename|move|delete|remove|refactor|replace|insert|convert|set up|setup|install|generate)\b/i.test(
@@ -109,6 +115,9 @@ export const pickSmallModelTools = (toolNames: string[], text: string) => {
   if (wantsRules(text)) extra.add("updateRules");
   if (wantsPlan(text)) extra.add("updatePlan");
   if (wantsWeb(text)) extra.add("searchWeb").add("scrapeUrls");
+  if (wantsDatabase(text)) {
+    extra.add("describeDatabase").add("queryDatabase").add("changeDatabase");
+  }
   if (/\b(?:dependenc(?:y|ies)|packages?|npm)\b/i.test(text)) {
     extra.add("npmVersions");
   }

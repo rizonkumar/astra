@@ -505,7 +505,7 @@ export const requestApproval = mutation({
     internalKey: v.string(),
     messageId: v.id("messages"),
     runId: v.string(),
-    kind: v.optional(v.literal("command")),
+    kind: v.optional(v.union(v.literal("command"), v.literal("database"))),
     server: v.string(),
     preset: v.optional(v.string()),
     tool: v.string(),
@@ -524,7 +524,9 @@ export const requestApproval = mutation({
             question:
               args.kind === "command"
                 ? "Run this command?"
-                : `Run ${args.tool} on ${args.server}?`,
+                : args.kind === "database"
+                  ? `Change the database: ${args.tool}?`
+                  : `Run ${args.tool} on ${args.server}?`,
             options: [MCP_APPROVE, MCP_DENY],
           },
         ],

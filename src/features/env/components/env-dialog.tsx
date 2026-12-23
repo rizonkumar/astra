@@ -32,6 +32,7 @@ import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { applyToPreview } from "../lib/apply-to-preview";
 import { fetchProjectEnv, putProjectEnv } from "../lib/client";
 import { envNameError, parseEnvText, type EnvVars } from "../lib/env-vars";
 import { useEnvDialog } from "../store/use-env-dialog";
@@ -167,13 +168,6 @@ const EnvRow = ({
       )}
     </li>
   );
-};
-
-/** Gives a running preview the new values; commands get them either way. */
-const applyToPreview = async (projectId: Id<"projects">, env: EnvVars) => {
-  const { getSharedRuntime } =
-    await import("@/features/preview/lib/shared-runtime");
-  return getSharedRuntime(projectId).applyEnv(env);
 };
 
 const EnvForm = ({

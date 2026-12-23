@@ -34,13 +34,14 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Slash commands and skills**: type <kbd>/</kbd> for the built-in commands (`/compact`, for example) and your own, saved in settings or kept with the project in `.flint/commands`, `.claude/commands` or `.cursor/commands`.
 - **MCP servers**: connect tools such as GitHub, Linear or your own server in settings, and decide per server whether a call needs your approval.
 - **Web search**: with a Firecrawl key the agent can search the web and read pages.
-- **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run.
+- **Project rules**: `.flint/rules.md`, `AGENTS.md` or `CLAUDE.md` are loaded into every run. When you correct the agent, it can offer to keep that as a rule in `.flint/rules.md`; nothing is saved until you say yes.
 - **Background runs**: runs go through Inngest, so they keep going when you close the tab. They can be stopped or retried, each one shows its token and cost usage, and a browser notification can tell you when one finishes or needs an answer. A monthly budget can warn you or stop runs.
 
 ### The editor
 
 - **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
 - **Code intelligence**: errors, completions, hover types, go to definition, find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript.
+- **CSS and Tailwind**: colour swatches, mistakes marked in CSS, and Tailwind class suggestions with the CSS behind each class, from your project's own theme. Unknown classes are marked on Tailwind v4; with a v3 config or plugins you get suggestions only.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
 - **Markdown preview**: a README or doc rendered next to its source, following what you type and scroll.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
@@ -66,9 +67,10 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
   - switch branches and view history
 - **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
 - **Environment variables**: stored encrypted, given to the preview, terminals and the agent's commands. Their values are hidden from the model and never go to GitHub, shared links or exports.
+- **Databases**: connect your own Supabase or Neon database, and the agent can build apps that keep their data. It reads tables and rows by itself, and shows you the SQL of every change to approve before it runs. Changes run whole or not at all and are kept as migration files. The Database tab shows the rows. Only the owner can use it.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
-- **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables and schedules stay with the owner.
+- **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
 - **Recently deleted**: deleted projects and threads can be restored for 30 days.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
 - **Share links**: a read-only public link to a project, with "Clone to my projects". `.env` files, keys and other secrets are left out of both.
@@ -197,6 +199,7 @@ Open http://localhost:3000. If a required public variable is missing, the app sh
 ### Before you open it to the public
 
 - **Limits.** Each person can have 100 projects and 500 MB of files. Change that with `FLINT_MAX_PROJECTS` and `FLINT_MAX_STORAGE_MB` in the **Convex** dashboard's environment variables. Rate limits are kept in Convex, so they hold however many servers run Flint. A deployment that already has projects should measure them once: `npx convex run storage:measureChanged '{"since":0}'`.
+- **Databases.** People can only connect hosts of Supabase and Neon. To allow others, list them in `FLINT_DATABASE_HOSTS`. Leave out addresses inside your own network.
 - **Legal pages.** `/privacy` and `/terms` are drafts that describe what Flint does with data. Have a lawyer check them, and set `FLINT_LEGAL_NAME`, `FLINT_LEGAL_EMAIL` and `FLINT_LEGAL_LAW` so they name you.
 - **Account deletion.** Turn off "Allow users to delete their accounts" in Clerk. Clerk's own button removes only the sign-in and leaves the data; the one in Flint's settings removes both.
 - **Content Security Policy.** [`src/lib/security/csp.ts`](src/lib/security/csp.ts) lists every host a page may talk to. Add a host there before you use a new outside service in the browser. Scripts need the request's nonce, so every page is rendered per request.
@@ -239,10 +242,11 @@ npm run test:e2e
 BASE_URL=http://localhost:3001 npm run test:e2e   # another app URL
 E2E_OLLAMA=1 npm run test:e2e     # also run the spec that asks llama3.2 a question
 E2E_PREVIEW=1 npm run test:e2e    # also run the specs that start a WebContainer (needs internet)
+FLINT_TEST_DATABASE_URL=postgres://user:pass@localhost:5432/test npm test   # also run the tests that need a throwaway Postgres
 E2E_START_SERVER=1 npm run test:e2e   # let Playwright start `npm run dev` itself
 ```
 
-E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0.0.1:3210`; set `E2E_CONVEX_URL` if yours is elsewhere. They create projects named `e2e-…` and delete them afterwards. CI runs typecheck, lint, Prettier, the unit and Convex tests, a production build, and these specs in local mode, without the ones behind `E2E_OLLAMA` and `E2E_PREVIEW`.
+E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0.0.1:3210`; set `E2E_CONVEX_URL` if yours is elsewhere. The database spec also needs `FLINT_TEST_DATABASE_URL`, and `FLINT_DATABASE_HOSTS=localhost` on the app. They create projects named `e2e-…` and delete them afterwards. CI runs typecheck, lint, Prettier, the unit and Convex tests, a production build, and these specs in local mode, without the ones behind `E2E_OLLAMA` and `E2E_PREVIEW`.
 
 ## Keyboard shortcuts
 

@@ -81,6 +81,18 @@ const GROUPS: Record<string, Group> = {
     label: (n) => `Drafted ${plural(n, "comment", "comments")}`,
     byPath: false,
   },
+  describeDatabase: {
+    label: (n) => `Read the database ${times(n)}`,
+    byPath: false,
+  },
+  queryDatabase: {
+    label: (n) => `Queried the database ${times(n)}`,
+    byPath: false,
+  },
+  changeDatabase: {
+    label: (n) => plural(n, "database change", "database changes"),
+    byPath: false,
+  },
   runCommand: {
     label: (n) => `Ran ${plural(n, "command", "commands")}`,
     byPath: false,

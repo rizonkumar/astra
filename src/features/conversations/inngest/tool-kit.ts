@@ -24,6 +24,8 @@ export interface AgentToolContext {
   userId: string;
   /** Set on threads that review a pull request. */
   pull?: { owner: string; repo: string; number: number };
+  /** The project has a database and this is its owner's run. */
+  database?: boolean;
 }
 
 export interface ToolOutcome {

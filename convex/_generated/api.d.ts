@@ -61,6 +61,7 @@ import type * as localImport from "../localImport.js";
 import type * as mcp from "../mcp.js";
 import type * as members from "../members.js";
 import type * as milestones from "../milestones.js";
+import type * as projectDatabases from "../projectDatabases.js";
 import type * as projectEnv from "../projectEnv.js";
 import type * as projects from "../projects.js";
 import type * as pullReviews from "../pullReviews.js";
@@ -137,6 +138,7 @@ declare const fullApi: ApiFromModules<{
   mcp: typeof mcp;
   members: typeof members;
   milestones: typeof milestones;
+  projectDatabases: typeof projectDatabases;
   projectEnv: typeof projectEnv;
   projects: typeof projects;
   pullReviews: typeof pullReviews;

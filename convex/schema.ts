@@ -129,6 +129,16 @@ export const planProposal = v.object({
   ),
 });
 
+/** A rule the agent suggests keeping for the project; only the user saves it. */
+export const ruleOffer = v.object({
+  rule: v.string(),
+  status: v.union(
+    v.literal("open"),
+    v.literal("saved"),
+    v.literal("dismissed"),
+  ),
+});
+
 export const workspaceLayout = v.union(v.literal("editor"), v.literal("agent"));
 
 /** When the agent's shell commands wait for the user's approval. */
@@ -189,11 +199,12 @@ export const agentQuestions = v.object({
   /**
    * Set when this is an approval rather than questions: one item with the
    * options "Approve" and "Deny", answered through the same route. An MCP
-   * tool call by default; for a shell command, `args` is the command.
+   * tool call by default; for a shell command, `args` is the command, and
+   * for a change to the project's database it is the SQL.
    */
   approval: v.optional(
     v.object({
-      kind: v.optional(v.literal("command")),
+      kind: v.optional(v.union(v.literal("command"), v.literal("database"))),
       server: v.string(),
       preset: v.optional(v.string()),
       tool: v.string(),
@@ -232,6 +243,13 @@ export const mcpToolInfo = v.object({
   /** The server marked it read-only (annotations.readOnlyHint). */
   readOnly: v.boolean(),
 });
+
+/** Where a project's own database is; "postgres" is one the server allows. */
+export const databaseProvider = v.union(
+  v.literal("supabase"),
+  v.literal("neon"),
+  v.literal("postgres"),
+);
 
 /** Hosts Flint can deploy to. */
 export const deployTarget = v.union(v.literal("vercel"), v.literal("netlify"));
@@ -633,6 +651,8 @@ export default defineSchema({
     questions: v.optional(agentQuestions),
     /** Plan-mode replies only: the plan the user can build. */
     proposal: v.optional(planProposal),
+    /** Assistant messages only: a correction worth keeping as a project rule. */
+    ruleOffer: v.optional(ruleOffer),
     /** Copies in a forked thread only: when the original was sent. */
     sentAt: v.optional(v.number()),
     /** User messages only: the Plan-mode reply whose plan this message builds. */
@@ -972,6 +992,23 @@ export default defineSchema({
     /** The `{ NAME: value }` JSON from `encryptSecret`. */
     encrypted: v.string(),
     updatedAt: v.number(),
+  }).index("by_project", ["projectId"]),
+
+  /**
+   * The owner's own database, connected to a project. The connection string
+   * is encrypted on the Next.js server. At most one row per project.
+   */
+  projectDatabases: defineTable({
+    projectId: v.id("projects"),
+    provider: databaseProvider,
+    /** Safe to show, to tell one connection from another. */
+    host: v.string(),
+    database: v.string(),
+    /** The connection string from `encryptSecret`. */
+    encrypted: v.string(),
+    connectedAt: v.number(),
+    /** When the agent last changed it; open panels load it again. */
+    changedAt: v.number(),
   }).index("by_project", ["projectId"]),
 
   /** One row per deploy, newest first in the deploy history. */

@@ -3,6 +3,11 @@ import "server-only";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
+import {
+  CHANGE_DATABASE_TOOL,
+  changeDatabaseTool,
+  databaseReadTools,
+} from "@/features/database/server/agent-tools";
 import { pullTools } from "@/features/pull-review/server/tools";
 import { convex } from "@/lib/convex-server";
 import { getFirecrawl, scrapeUrls, searchWeb } from "@/lib/firecrawl";
@@ -87,6 +92,35 @@ const updateRulesTool = defineTool({
       summary: `${exists ? "Edited" : "Created"} ${FLINT_RULES_PATH}`,
       output: `Saved to ${FLINT_RULES_PATH}: "${rule}". It applies from the next reply on.`,
       paths: [FLINT_RULES_PATH],
+    };
+  },
+});
+
+const offerRuleTool = defineTool({
+  description: `Ask the user whether to keep a rule for this project, as a card with a Save button. Call it at most once per reply, when the user corrected how you work and the same correction would apply to later requests in this project ("use our Button component", "we don't use default exports"). Nothing is saved until they click. Not for one-off changes, facts the code already shows, or a rule the project already has. When they ask you to remember something, call updateRules instead.`,
+  inputSchema: z.object({
+    rule: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_REMEMBERED_RULE_CHARS)
+      .describe(
+        'The rule as one short, self-contained sentence, e.g. "Use the Button component in src/ui, never a plain <button>."',
+      ),
+  }),
+  silent: true,
+  failureSummary: () => "Failed to suggest a rule",
+  run: async ({ rule }, ctx) => {
+    await convex.mutation(api.system.setRuleOffer, {
+      internalKey: ctx.internalKey,
+      messageId: ctx.messageId,
+      runId: ctx.runId,
+      rule,
+    });
+    return {
+      summary: "Suggested a rule",
+      output:
+        "The user sees the rule with a Save button. It is not saved yet: don't say it is, and don't mention the card.",
     };
   },
 });
@@ -297,6 +331,7 @@ const getModeTools = (mode: AgentMode): Record<string, AgentTool> => {
         ...readTools,
         ...writeTools,
         updateRules: updateRulesTool,
+        offerRule: offerRuleTool,
         updatePlan: updatePlanTool,
         npmVersions: npmVersionsTool,
         ...web,
@@ -304,10 +339,23 @@ const getModeTools = (mode: AgentMode): Record<string, AgentTool> => {
   }
 };
 
-/** A mode's tools, with those for the pull request on a review thread. */
-const getAgentTools = (mode: AgentMode, review: boolean) => ({
+interface ToolOptions {
+  /** On a review thread: the tools for its pull request. */
+  review?: boolean;
+  /** The project's database can be read. */
+  database?: boolean;
+  /** It can be changed too, with the user there to approve it. */
+  databaseChanges?: boolean;
+}
+
+/** A mode's tools, with those for what the thread and the project have. */
+const getAgentTools = (
+  mode: AgentMode,
+  { review, database }: ToolOptions,
+): Record<string, AgentTool> => ({
   ...getModeTools(mode),
   ...(review && pullTools),
+  ...(database && databaseReadTools),
 });
 
 /**
@@ -316,10 +364,10 @@ const getAgentTools = (mode: AgentMode, review: boolean) => ({
  */
 export const getToolDefinitions = (
   mode: AgentMode,
-  { review = false } = {},
+  options: ToolOptions = {},
 ): ToolSet => ({
   ...Object.fromEntries(
-    Object.entries(getAgentTools(mode, review)).map(([name, definition]) => [
+    Object.entries(getAgentTools(mode, options)).map(([name, definition]) => [
       name,
       tool({
         description: definition.description,
@@ -331,6 +379,9 @@ export const getToolDefinitions = (
     [RUN_COMMAND_TOOL]: runCommandTool,
     [CHECK_CODE_TOOL]: checkCodeTool,
     [VIEW_PREVIEW_TOOL]: viewPreviewTool,
+    ...(options.databaseChanges && {
+      [CHANGE_DATABASE_TOOL]: changeDatabaseTool,
+    }),
   }),
   [ASK_USER_TOOL]: askUserTool,
 });
@@ -344,8 +395,8 @@ export const executeToolCall = async (
   call: { toolName: string; input: unknown },
   ctx: AgentToolContext,
 ): Promise<string> => {
-  const review = ctx.pull !== undefined;
-  const tools: Record<string, AgentTool> = getAgentTools(ctx.mode, review);
+  const available = { review: ctx.pull !== undefined, database: ctx.database };
+  const tools = getAgentTools(ctx.mode, available);
   const definition = tools[call.toolName];
   if (!definition) {
     if (ctx.mode === "ask") {
@@ -354,7 +405,7 @@ export const executeToolCall = async (
     if (ctx.mode === "plan") {
       return `Error: "${call.toolName}" is not available in Plan mode, which is read-only. Put the change in your plan with ${PROPOSE_PLAN_TOOL}; the user builds it in Agent mode.`;
     }
-    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getToolDefinitions(ctx.mode, { review })).join(", ")}.\n${TOOL_ERROR_NOTE}`;
+    return `Error: unknown tool "${call.toolName}". Tools you can call: ${Object.keys(getToolDefinitions(ctx.mode, available)).join(", ")}.\n${TOOL_ERROR_NOTE}`;
   }
 
   const parsed = parseToolInput(

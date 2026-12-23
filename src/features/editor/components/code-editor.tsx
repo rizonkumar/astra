@@ -15,6 +15,9 @@ import { useShallow } from "zustand/react/shallow";
 import { intelligence } from "@/features/intellisense/extensions/intelligence";
 import { isCodeFile } from "@/features/intellisense/lib/code-files";
 import { requestIntel } from "@/features/intellisense/store/use-intel-store";
+import { styleCompletions, styles } from "@/features/styles/extensions/styles";
+import { hasClasses } from "@/features/styles/lib/style-files";
+import { requestStyles } from "@/features/styles/store/use-styles-store";
 import {
   convertLineEndings,
   detectLineEnding,
@@ -98,14 +101,22 @@ interface CodeEditorProps {
   reviewHandlers?: { current: ReviewHandlers | null };
 }
 
-/** The language service's features for a TypeScript or JavaScript file. */
+/** The language services' features for a file they know. */
 const intelExtensions = (
   fileId: Id<"files">,
   fileName: string,
   enabled: boolean,
 ) =>
-  enabled && isCodeFile(fileName)
-    ? intelligence(fileId, { typescript: /tsx?$/i.test(fileName) })
+  enabled
+    ? [
+        isCodeFile(fileName)
+          ? intelligence(fileId, {
+              typescript: /tsx?$/i.test(fileName),
+              sources: [styleCompletions(fileId)],
+            })
+          : [],
+        hasClasses(fileName) ? styles(fileId, fileName) : [],
+      ]
     : [];
 
 /** Quick edit, the selection actions and autocomplete; none when AI is off. */
@@ -388,6 +399,7 @@ export const CodeEditor = ({
 
   useEffect(() => {
     if (intelEnabled && isCodeFile(fileName)) requestIntel();
+    if (intelEnabled && hasClasses(fileName)) requestStyles(fileName);
     viewRef.current?.dispatch({
       effects: compartments.current.intel.reconfigure(
         intelExtensions(fileId, fileName, intelEnabled),

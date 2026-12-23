@@ -175,6 +175,7 @@ describe("roles", () => {
           settings: {},
         }),
       env: (as) => as.query(api.projectEnv.summary, p),
+      database: (as) => as.query(api.projectDatabases.summary, p),
       git: (as) => as.query(api.git.status, p),
       deploys: (as) => as.query(api.deployments.list, p),
       publicLink: (as) => as.query(api.sharing.getStatus, p),

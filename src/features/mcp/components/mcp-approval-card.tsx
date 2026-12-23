@@ -1,7 +1,11 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { SquareTerminalIcon } from "lucide-react";
+import {
+  DatabaseIcon,
+  SquareTerminalIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,6 +14,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { useAgentActions } from "@/features/conversations/hooks/use-agent-actions";
 import type { Message } from "@/features/conversations/types";
+import { deletions } from "@/features/database/lib/migrations";
 import { allowEntriesFor } from "@/lib/shell-command";
 
 import { api } from "../../../../convex/_generated/api";
@@ -48,6 +53,8 @@ export const McpApprovalCard = ({
   const { answerQuestions } = useAgentActions();
   const [sending, setSending] = useState<string | null>(null);
   const isCommand = approval.kind === "command";
+  const isDatabase = approval.kind === "database";
+  const deletes = isDatabase ? deletions(approval.args) : [];
   const settings = useQuery(api.settings.get, isCommand ? {} : "skip");
   const allowCommand = useMutation(api.settings.allowCommand);
   const canAlwaysAllow =
@@ -119,32 +126,53 @@ export const McpApprovalCard = ({
             aria-hidden
             className="size-3.5 shrink-0 stroke-[1.5]"
           />
+        ) : isDatabase ? (
+          <DatabaseIcon
+            aria-hidden
+            className="size-3.5 shrink-0 stroke-[1.5]"
+          />
         ) : (
           <McpServerIcon preset={approval.preset} className="size-3.5" />
         )}
         <span className="truncate font-medium">{approval.server}</span>
-        <span className="text-faint-foreground shrink-0">wants to run</span>
+        <span className="text-faint-foreground shrink-0">
+          {isDatabase ? "change to approve" : "wants to run"}
+        </span>
       </header>
       {!isCommand && (
-        <p className="min-w-0 truncate font-mono text-[13px] font-semibold">
+        <p
+          className={cn(
+            "min-w-0 text-[13px] font-semibold",
+            isDatabase ? "break-words" : "truncate font-mono",
+          )}
+        >
           {approval.tool}
         </p>
       )}
       {hasArgs ? (
         <pre
           tabIndex={0}
-          aria-label={isCommand ? "Command" : "Arguments"}
+          aria-label={isCommand ? "Command" : isDatabase ? "SQL" : "Arguments"}
           className={cn(
             "bg-background/60 focus-visible:outline-ring max-h-40 overflow-auto rounded-md px-2.5 py-2 font-mono leading-relaxed break-words whitespace-pre-wrap focus-visible:outline-2",
-            isCommand
-              ? "text-foreground text-[13px]"
-              : "text-muted-foreground text-[11px]",
+            isCommand && "text-foreground text-[13px]",
+            isDatabase && "text-foreground max-h-60 text-xs",
+            !isCommand && !isDatabase && "text-muted-foreground text-[11px]",
           )}
         >
           {args}
         </pre>
       ) : (
         <p className="text-faint-foreground text-xs">No arguments.</p>
+      )}
+      {deletes.length > 0 && (
+        <p className="text-warning flex items-start gap-1.5 text-xs">
+          <TriangleAlertIcon
+            aria-hidden
+            className="mt-0.5 size-3 shrink-0 stroke-[1.5]"
+          />
+          This deletes from your database: {deletes.join(", ")}.
+        </p>
       )}
       <footer className="flex flex-wrap items-center justify-end gap-1.5">
         {canAlwaysAllow && (

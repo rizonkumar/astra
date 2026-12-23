@@ -30,6 +30,7 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
+import { DatabaseView } from "@/features/database/components/database-view";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
@@ -56,6 +57,7 @@ import { useBackgroundRuntime } from "@/features/preview/hooks/use-background-ru
 import type { TerminalSource } from "@/features/preview/lib/output-log";
 import { getSharedRuntime } from "@/features/preview/lib/shared-runtime";
 import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { openFileAt } from "@/features/workbench/lib/workspace";
@@ -81,6 +83,7 @@ const TABS: { id: PanelTab; label: string }[] = [
   { id: "console", label: "Console" },
   { id: "problems", label: "Problems" },
   { id: "checks", label: "Checks" },
+  { id: "database", label: "Database" },
 ];
 
 /** The container for the panel's shells, booted once one is wanted. */
@@ -374,18 +377,27 @@ const Lazy = ({
   );
 };
 
-/** VS Code style bottom panel: Terminal · Output · Console · Problems · Checks (⌘J). */
+/** VS Code style bottom panel: Terminal · Output · Console · Problems · Checks · Database (⌘J). */
 export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { panelTab, panelMaximized, openPanel, setShowPanel, setMaximized } =
-    useWorkspaceStore(
-      useShallow((store) => ({
-        panelTab: store.panelTab,
-        panelMaximized: store.panelMaximized,
-        openPanel: store.openPanel,
-        setShowPanel: store.setShowPanel,
-        setMaximized: store.setPanelMaximized,
-      })),
-    );
+  const {
+    panelTab: chosenTab,
+    panelMaximized,
+    openPanel,
+    setShowPanel,
+    setMaximized,
+  } = useWorkspaceStore(
+    useShallow((store) => ({
+      panelTab: store.panelTab,
+      panelMaximized: store.panelMaximized,
+      openPanel: store.openPanel,
+      setShowPanel: store.setShowPanel,
+      setMaximized: store.setPanelMaximized,
+    })),
+  );
+  // The database is the owner's; the tab may still be chosen from their own.
+  const { isOwner } = useProjectAccess(projectId);
+  const panelTab =
+    chosenTab === "database" && !isOwner ? "terminal" : chosenTab;
   const { errors, warnings } = useProblemCounts();
   const consoleErrors = useConsoleErrorCount();
   const pageIssues = usePageCheckStore((store) => store.issues.length);
@@ -444,6 +456,13 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
   const outputSource = output.source ?? runtime.output;
 
+  // A narrow panel scrolls its tabs; keep the chosen one in sight.
+  useEffect(() => {
+    document
+      .getElementById(tabId(panelTab))
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [panelTab, isOwner]);
+
   return (
     <section
       aria-label="Panel"
@@ -454,43 +473,45 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           role="tablist"
           aria-label="Panel views"
           onKeyDown={handleTablistKeyDown}
-          className="flex gap-0.5"
+          className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]"
         >
-          {TABS.map(({ id, label }) => {
-            const selected = panelTab === id;
-            let count = 0;
-            if (id === "problems") count = errors + warnings;
-            if (id === "console") count = consoleErrors;
-            if (id === "checks") count = pageIssues;
-            return (
-              <button
-                key={id}
-                id={tabId(id)}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={panelId(id)}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => openPanel(id)}
-                className={cn(
-                  "focus-visible:outline-ring flex h-6 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-                  selected
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
-                )}
-              >
-                {label}
-                {count > 0 && (
-                  <span className="bg-background text-muted-foreground rounded-full px-1.5 text-[10.5px] tabular-nums">
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {TABS.filter(({ id }) => id !== "database" || isOwner).map(
+            ({ id, label }) => {
+              const selected = panelTab === id;
+              let count = 0;
+              if (id === "problems") count = errors + warnings;
+              if (id === "console") count = consoleErrors;
+              if (id === "checks") count = pageIssues;
+              return (
+                <button
+                  key={id}
+                  id={tabId(id)}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={panelId(id)}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => openPanel(id)}
+                  className={cn(
+                    "focus-visible:outline-ring flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    selected
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
+                  )}
+                >
+                  {label}
+                  {count > 0 && (
+                    <span className="bg-background text-muted-foreground rounded-full px-1.5 text-[10.5px] tabular-nums">
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            },
+          )}
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+        <div className="ml-auto flex max-w-1/2 shrink-0 items-center justify-end gap-0.5">
           {panelTab === "output" && (
             <>
               {runtimeState.branchOutputs.length > 0 ? (
@@ -655,6 +676,13 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
             <ProblemsView projectId={projectId} />
           </SectionErrorBoundary>
         </Lazy>
+        {isOwner && (
+          <Lazy tab="database" active={panelTab === "database"}>
+            <SectionErrorBoundary label="database" className="size-full py-4">
+              <DatabaseView projectId={projectId} />
+            </SectionErrorBoundary>
+          </Lazy>
+        )}
       </div>
     </section>
   );

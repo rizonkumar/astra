@@ -319,6 +319,10 @@ const INPUT_EXAMPLES: Record<string, string> = {
   renameFile: '{"path": "src/a.ts", "newName": "b.ts"}',
   createFolder: '{"path": "src/components"}',
   updateRules: '{"rule": "Use pnpm, never npm."}',
+  queryDatabase: '{"sql": "select id, title from todos limit 10"}',
+  changeDatabase:
+    '{"name": "Create todos table", "sql": "create table todos (id bigint generated always as identity primary key, title text not null);"}',
+  offerRule: '{"rule": "Use pnpm, never npm."}',
   updatePlan:
     '{"steps": [{"title": "Add the footer", "status": "in_progress"}]}',
   runCommand: '{"command": "npm run build"}',
