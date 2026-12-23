@@ -1,8 +1,8 @@
 import { compareValues, type Value } from "convex/values";
 
 /**
- * Convex sends a page of messages again, all as new objects, each time a
- * streaming reply grows. This keeps the previous object for every message
+ * Convex sends a page of messages again, all as new objects, each time one of
+ * them changes, e.g. as a running reply calls a tool. This keeps the previous object for every message
  * that reads the same, so only the turn that changed renders again. Returns
  * `previous` itself when nothing changed.
  */

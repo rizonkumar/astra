@@ -230,6 +230,31 @@ export const outageReasonOf = (error: unknown): OutageReason | null => {
     : null;
 };
 
+/** Whether the same model call can work a moment later. */
+export const isRetryableCall = (error: unknown) => {
+  const cause = unwrap(error);
+  return (
+    outageReasonOf(error) !== null ||
+    (APICallError.isInstance(cause) && cause.isRetryable)
+  );
+};
+
+/** The wait a provider asked for with a refused call, in milliseconds. */
+export const retryAfterMsOf = (error: unknown): number | undefined => {
+  const cause = unwrap(error);
+  if (!APICallError.isInstance(cause)) return undefined;
+  const headers = cause.responseHeaders ?? {};
+  const exact = Number.parseFloat(headers["retry-after-ms"] ?? "");
+  const after = headers["retry-after"] ?? "";
+  return [
+    exact,
+    // Either a number of seconds or a date.
+    /^\s*[\d.]+\s*$/.test(after)
+      ? Number.parseFloat(after) * 1000
+      : Date.parse(after) - Date.now(),
+  ].find((value) => Number.isFinite(value) && value >= 0);
+};
+
 /** User-facing message for any AI failure (used where an error must be stored, e.g. agent messages). */
 export const toFriendlyAiMessage = (error: unknown, provider?: ProviderId) =>
   describeAiError(error, provider)?.message ??

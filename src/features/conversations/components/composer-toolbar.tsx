@@ -187,7 +187,7 @@ export const ComposerToolbar = ({
                     {currentMode.label}
                   </span>
                 </span>
-                <ChevronDownIcon className="text-muted-foreground -mr-0.5" />
+                <ChevronDownIcon className="text-muted-foreground -mr-0.5 pointer-coarse:@max-[24rem]:hidden" />
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>

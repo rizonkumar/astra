@@ -5,6 +5,7 @@ import type { MutationCtx } from "../_generated/server";
 import { measureSoon } from "./accountLimits";
 import { takeBatch } from "./batches";
 import { getLiveProject, getProjectRole } from "./guards";
+import { settleLive } from "./liveReplies";
 import { removeThreadShare } from "./threadShares";
 import { deleteCommands, deleteAttachments } from "./uploads";
 
@@ -176,6 +177,7 @@ export const deleteThread = async (
   ).flat();
   await Promise.all([
     ...messages.map((message) => ctx.db.delete(message._id)),
+    ...messages.map((message) => settleLive(ctx, message._id)),
     deleteCommands(ctx, conversation.projectId, commands),
     deleteAttachments(
       ctx,

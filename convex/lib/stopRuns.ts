@@ -2,6 +2,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { sealRun } from "./checkpoints";
+import { settleLive } from "./liveReplies";
 import { recordMessageUsage } from "./usage";
 
 /** Marks the running ones among `messages` cancelled; returns the runs. */
@@ -12,8 +13,12 @@ export const cancelProcessing = async (
   const processing = messages.filter((m) => m.status === "processing");
   const now = Date.now();
   await Promise.all(
-    processing.map((m) =>
-      ctx.db.patch(m._id, { status: "cancelled", completedAt: now }),
+    processing.map(async (m) =>
+      ctx.db.patch(m._id, {
+        ...(await settleLive(ctx, m._id)),
+        status: "cancelled",
+        completedAt: now,
+      }),
     ),
   );
   for (const message of processing) {

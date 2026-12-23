@@ -69,7 +69,11 @@ import {
   useComposerStore,
   type ComposerDraft,
 } from "../store/use-composer-store";
-import { syncDrafts, useDraftStore } from "../store/use-draft-store";
+import {
+  flushDrafts,
+  syncDrafts,
+  useDraftStore,
+} from "../store/use-draft-store";
 import {
   AGENT_MODES,
   type AgentMode,
@@ -300,6 +304,7 @@ export const Composer = ({
     const previous = keyRef.current;
     keyRef.current = key;
     if (previous === key) return;
+    flushDrafts();
     recalled.current = null;
     cancelVoice();
     if (previous.startsWith("pending:")) {
@@ -1119,6 +1124,7 @@ export const Composer = ({
             )
           }
           onBlur={() => {
+            flushDrafts();
             setMention(null);
             setSlash(null);
           }}

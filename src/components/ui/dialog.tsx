@@ -4,6 +4,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
+import { useDialogOpener } from "@/hooks/use-dialog-opener";
 import { cn } from "@/lib/utils";
 
 function Dialog({
@@ -64,10 +65,12 @@ function DialogContent({
   showCloseButton = true,
   onInteractOutside,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
+  const opener = useDialogOpener();
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -78,6 +81,7 @@ function DialogContent({
           className,
         )}
         onOpenAutoFocus={(event) => {
+          opener.remember();
           onOpenAutoFocus?.(event);
           if (event.defaultPrevented || !(event.target instanceof HTMLElement))
             return;
@@ -85,6 +89,10 @@ function DialogContent({
           if (event.target.querySelector(FIRST_FOCUS)) return;
           event.preventDefault();
           event.target.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          opener.giveBack(event);
         }}
         onInteractOutside={(event) => {
           // A message's Undo button is above the dialog, not outside it.

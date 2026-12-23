@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 
+import { createDraftStorage } from "../lib/draft-storage";
 import {
   draftsFor,
   EMPTY_DRAFT,
@@ -12,6 +13,21 @@ import {
 } from "../lib/drafts";
 
 const STORAGE_KEY = "flint-drafts";
+
+const storage = createDraftStorage<DraftStore>(
+  quotaSafeStorage(() => localStorage),
+);
+
+/** Saves what was just typed now, rather than in a moment. */
+export const flushDrafts = () => storage.flush();
+
+// The last chance before the page is gone, or frozen in the background.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushDrafts);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushDrafts();
+  });
+}
 
 interface DraftStore extends OwnedDrafts {
   update: (key: string, change: (draft: ThreadDraft) => ThreadDraft) => void;
@@ -50,7 +66,7 @@ export const useDraftStore = create<DraftStore>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => quotaSafeStorage(() => localStorage)),
+      storage,
       // Rehydrated by the composer after mount to keep SSR markup stable.
       skipHydration: true,
     },
@@ -64,14 +80,21 @@ export const useDraftStore = create<DraftStore>()(
 export const claimDrafts = async (userId: string | null) => {
   await useDraftStore.persist.rehydrate();
   useDraftStore.setState((saved) => draftsFor(saved, userId));
+  flushDrafts();
 };
 
-/** Reads what is saved, and again whenever another tab writes it. */
+/**
+ * Reads what is saved, and again whenever another tab writes it. Cleaning up
+ * saves what is still waiting.
+ */
 export const syncDrafts = () => {
   void useDraftStore.persist.rehydrate();
   const onStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY) void useDraftStore.persist.rehydrate();
   };
   window.addEventListener("storage", onStorage);
-  return () => window.removeEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    flushDrafts();
+  };
 };

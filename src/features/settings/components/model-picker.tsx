@@ -175,7 +175,7 @@ export const ModelPicker = ({
         )}
       </span>
       {plain ? (
-        <ChevronDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-70" />
+        <ChevronDownIcon className="size-3.5 shrink-0 stroke-[1.5] opacity-70 pointer-coarse:@max-[24rem]:hidden" />
       ) : (
         <ChevronsUpDownIcon
           className={cn(

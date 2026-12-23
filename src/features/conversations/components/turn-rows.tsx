@@ -80,8 +80,13 @@ export const WorkingRow = ({
 }) => {
   const now = useNow(1000);
   return (
-    <p className={cn(TURN_TEXT, "flex h-7 items-center gap-1.5 text-[13px]")}>
-      <span className="text-shimmer">{label}</span>
+    <p
+      className={cn(
+        TURN_TEXT,
+        "flex min-h-7 flex-wrap items-center gap-x-1.5 text-[13px]",
+      )}
+    >
+      <span className="text-shimmer min-w-0 break-words">{label}</span>
       <span className="text-faint-foreground tabular-nums">
         for {formatDuration(now - startedAt)}
       </span>
