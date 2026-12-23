@@ -100,7 +100,7 @@ const formatDuration = (ms: number) =>
     : `${(ms / 1000).toFixed(1)} s`;
 
 const ROW_ACTION =
-  "size-6 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100";
+  "size-6 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:-outline-offset-2 pointer-coarse:size-10 pointer-coarse:opacity-100";
 
 const SHORT_LINES = 4;
 
@@ -598,10 +598,16 @@ export const TestsPanel = ({
       >
         <p
           role="status"
-          className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+          className="text-muted-foreground flex items-start gap-1.5 px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
         >
-          {summary()}
-          {viewingBranch && " · on main, not the branch you're viewing"}
+          {/* The rows of the results show it themselves. */}
+          {running && view === "coverage" && (
+            <Spinner aria-hidden className="mt-px size-3.5 shrink-0" />
+          )}
+          <span className="min-w-0">
+            {summary()}
+            {viewingBranch && " · on main, not the branch you're viewing"}
+          </span>
         </p>
         {view === "tests" ? (
           results

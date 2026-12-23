@@ -45,7 +45,7 @@ const NOT_STARTED =
   "The project couldn't be set up in this tab. The Output panel shows why.";
 
 const NO_NODE_COVERAGE =
-  "Node measured nothing. It reads coverage from its V8 engine, which containers in the browser may not offer. Coverage works here with Vitest and Jest.";
+  "Node measured nothing: its own coverage doesn't work in the browser. Coverage works here with Vitest and Jest.";
 const NO_COVERAGE =
   "The tests ran, but the runner measured none of the project's files. Check the coverage settings in its config, and that the tests import your code.";
 
