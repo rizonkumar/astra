@@ -2,20 +2,32 @@
 
 What we're building next, in order. Tick an item when its PR is merged, and move it under that PR.
 
-## Built, waiting to be merged
-
-- [ ] **Helpers** (PR #46). On a big task the agent hands parts to helpers with a context of their own.
-  - Done when: several can research at once, ones that edit take turns, and the thread shows what each did and cost.
-- [ ] **Visual editing** (`feat/visual-editing`). Change an element's text and look in the preview, and save it to the source without a model call.
-- [ ] **Search by meaning** (`feat/semantic-search`). Find code by what it does, for people and for the agent, with an index the project's owner turns on.
-- [ ] **Start from Figma** (`feat/start-from-figma`). Paste a link to a frame, and the agent builds it with its real sizes, colours, text and images.
-- [ ] **Quicker switch and lighter threads** (`feat/improvements`). The backup model took almost two minutes to take over, and every bit of a streaming reply sent the latest messages again.
-  - Done when: a backup takes over within seconds, the thread says when a model isn't answering, and only the text being written is sent.
-
 ## Later
 
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
+
+## Done (PR #50)
+
+- [x] **Quicker switch and lighter threads.** The backup model took almost two minutes to take over, and every bit of a streaming reply sent the latest messages again.
+  - Done when: a backup takes over within seconds, the thread says when a model isn't answering, and only the text being written is sent.
+
+## Done (PR #49)
+
+- [x] **Start from Figma.** Paste a link to a frame, and the agent builds it with its real sizes, colours, text and images.
+
+## Done (PR #48)
+
+- [x] **Search by meaning.** Find code by what it does, for people and for the agent, with an index the project's owner turns on.
+
+## Done (PR #47)
+
+- [x] **Visual editing.** Change an element's text and look in the preview, and save it to the source without a model call.
+
+## Done (PR #46)
+
+- [x] **Helpers.** On a big task the agent hands parts to helpers with a context of their own.
+  - Done when: several can research at once, ones that edit take turns, and the thread shows what each did and cost.
 
 ## Done (PR #45)
 
