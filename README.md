@@ -44,7 +44,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### The editor
 
-- **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
+- **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode. Drag tabs to reorder them, move them to the other side, or drop one on the right half of the editor to split it. With no file open, the editor lists your recent files and what the agent changed last.
 - **Code intelligence**: errors, completions, hover types, go to definition, find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript.
 - **CSS and Tailwind**: colour swatches, mistakes marked in CSS, and Tailwind class suggestions with the CSS behind each class, from your project's own theme. Unknown classes are marked on Tailwind v4; with a v3 config or plugins you get suggestions only.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
@@ -57,7 +57,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
   - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?"
   - go to line, editor preferences and a shortcuts sheet
-- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
+- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads, and selecting several files to move, delete or add to the message together), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
 - **Test coverage**: "Run with coverage" shows the total and each file, least covered first, and marks covered, partly covered and uncovered lines in the editor. Marks go stale when you edit the file. In the browser, Vitest needs `@vitest/coverage-istanbul` (its V8 provider can't measure there); Flint offers to add the matching version. Jest needs nothing more. `node --test` uses Node's own coverage, which the browser container doesn't support.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
@@ -300,33 +300,39 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 
 <kbd>⌘</kbd> is <kbd>Ctrl</kbd> on Windows and Linux. <kbd>⌘/</kbd> in the IDE lists every shortcut.
 
-| Where     | Shortcut                        | Action                                |
-| --------- | ------------------------------- | ------------------------------------- |
-| Dashboard | <kbd>⌘K</kbd>                   | Jump to a project                     |
-| Dashboard | <kbd>⌘J</kbd>                   | New project (blank or template)       |
-| Dashboard | <kbd>⌘⇧J</kbd>                  | Generate a project from a prompt      |
-| Dashboard | <kbd>⌘I</kbd>                   | Import from GitHub                    |
-| Anywhere  | <kbd>⌘,</kbd>                   | Models and API keys                   |
-| IDE       | <kbd>⌘⇧E</kbd>                  | Switch Editor / Agent layout          |
-| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>  | Quick open / command palette          |
-| IDE       | <kbd>⌘⇧F</kbd>                  | Search and replace in the project     |
-| IDE       | <kbd>⌃⇧G</kbd>                  | Source Control                        |
-| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>  | Toggle sidebar / agent panel          |
-| IDE       | <kbd>⌘L</kbd>                   | Focus the agent composer              |
-| IDE       | <kbd>⌘\\</kbd>                  | Split editor                          |
-| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>      | Zen mode                              |
-| Editor    | <kbd>Tab</kbd>                  | Accept suggestion / jump to next edit |
-| Editor    | <kbd>⌘K</kbd>                   | Quick edit the selection              |
-| Editor    | <kbd>⌃G</kbd>                   | Go to line                            |
-| Editor    | <kbd>⇧⌥F</kbd>                  | Format document                       |
-| Editor    | <kbd>F2</kbd>                   | Rename symbol                         |
-| Editor    | <kbd>⌘⌥.</kbd>                  | Quick fix                             |
-| Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
-| Agent     | <kbd>⌘⇧.</kbd>                  | Stop the run                          |
-| Agent     | <kbd>↑</kbd> / <kbd>↓</kbd>     | Recall earlier prompts                |
-| Agent     | <kbd>⌘K</kbd>                   | Search threads, projects and commands |
-| Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>   | Previous / next change                |
-| Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd> | Previous / next changed file          |
+| Where     | Shortcut                                  | Action                                |
+| --------- | ----------------------------------------- | ------------------------------------- |
+| Dashboard | <kbd>⌘K</kbd>                             | Jump to a project                     |
+| Dashboard | <kbd>⌘J</kbd>                             | New project (blank or template)       |
+| Dashboard | <kbd>⌘⇧J</kbd>                            | Generate a project from a prompt      |
+| Dashboard | <kbd>⌘I</kbd>                             | Import from GitHub                    |
+| Anywhere  | <kbd>⌘,</kbd>                             | Models and API keys                   |
+| IDE       | <kbd>⌘⇧E</kbd>                            | Switch Editor / Agent layout          |
+| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>            | Quick open / command palette          |
+| IDE       | <kbd>⌘⇧F</kbd>                            | Search and replace in the project     |
+| IDE       | <kbd>⌃⇧G</kbd>                            | Source Control                        |
+| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>            | Toggle sidebar / agent panel          |
+| IDE       | <kbd>⌘L</kbd>                             | Focus the agent composer              |
+| IDE       | <kbd>⌘\\</kbd>                            | Split editor                          |
+| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>                | Zen mode                              |
+| IDE       | <kbd>⌘K</kbd> <kbd>←</kbd> / <kbd>→</kbd> | Move the tab left / right             |
+| Files     | <kbd>⌘</kbd> / <kbd>⇧</kbd> click         | Add a row / a range to the selection  |
+| Files     | <kbd>⇧↑</kbd> / <kbd>⇧↓</kbd>             | Extend the selection                  |
+| Files     | <kbd>⌘A</kbd> / <kbd>Esc</kbd>            | Select all visible rows / clear       |
+| Files     | <kbd>⌥M</kbd>                             | Move to folder                        |
+| Files     | <kbd>⌥A</kbd>                             | Add to agent context                  |
+| Editor    | <kbd>Tab</kbd>                            | Accept suggestion / jump to next edit |
+| Editor    | <kbd>⌘K</kbd>                             | Quick edit the selection              |
+| Editor    | <kbd>⌃G</kbd>                             | Go to line                            |
+| Editor    | <kbd>⇧⌥F</kbd>                            | Format document                       |
+| Editor    | <kbd>F2</kbd>                             | Rename symbol                         |
+| Editor    | <kbd>⌘⌥.</kbd>                            | Quick fix                             |
+| Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd>           | Cycle Agent / Ask / Plan mode         |
+| Agent     | <kbd>⌘⇧.</kbd>                            | Stop the run                          |
+| Agent     | <kbd>↑</kbd> / <kbd>↓</kbd>               | Recall earlier prompts                |
+| Agent     | <kbd>⌘K</kbd>                             | Search threads, projects and commands |
+| Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>             | Previous / next change                |
+| Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd>           | Previous / next changed file          |
 
 ## Screenshots
 

@@ -1,6 +1,6 @@
 import type { Id } from "../../../../../convex/_generated/dataModel";
 
-/** The tree row being dragged; `dataTransfer` can't be read until the drop. */
+/** A tree row being dragged; `dataTransfer` can't be read until the drop. */
 export interface DraggedEntry {
   id: Id<"files">;
   /** Full path, e.g. "src/lib". */
@@ -9,10 +9,10 @@ export interface DraggedEntry {
   type: "file" | "folder";
 }
 
-let dragged: DraggedEntry | null = null;
+let dragged: readonly DraggedEntry[] | null = null;
 
-export const startDrag = (entry: DraggedEntry) => {
-  dragged = entry;
+export const startDrag = (entries: readonly DraggedEntry[]) => {
+  dragged = entries;
 };
 
 export const endDrag = () => {

@@ -61,6 +61,24 @@ export const getPeerViews = (fileId: FileId, view: EditorView) =>
     editor.fileId === fileId && editor.view !== view ? [editor.view] : [],
   );
 
+/** Texts kept for editors that are about to be made again elsewhere. */
+const carried = new Map<FileId, string>();
+
+/** Keeps the text of the mounted editors whose file `isOnlyCopy` picks. */
+export const carryEditorTexts = (isOnlyCopy: (fileId: FileId) => boolean) => {
+  for (const { fileId, view } of mounted.values()) {
+    if (isOnlyCopy(fileId)) carried.set(fileId, view.state.doc.toString());
+  }
+};
+
+/** The text carried over for a new editor of `fileId` (`\n` line breaks). */
+export const takeCarriedText = (fileId: FileId) => {
+  const text = carried.get(fileId);
+  // Not now, for the same reason as the reveals above.
+  if (text !== undefined) setTimeout(() => carried.delete(fileId), 0);
+  return text;
+};
+
 /** An editor that shows `fileId`, focused or not. */
 export const getViewOfFile = (fileId: FileId) =>
   [...mounted.values()].find((editor) => editor.fileId === fileId)?.view ??

@@ -41,6 +41,8 @@ const fromAction = (action: WorkbenchAction): ShortcutCommand => ({
   ...((action.id === "agent.focus" || action.id === "agent.stopRun") && {
     singleStroke: true,
   }),
+  // The file tree listens for single strokes.
+  ...(action.id.startsWith("explorer.") && { singleStroke: true }),
   ...(action.id === "editor.quickEdit" && {
     singleStroke: true,
     whenSelection: true,

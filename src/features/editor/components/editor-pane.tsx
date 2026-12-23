@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
-import { FileTypeIcon } from "@/components/file-type-icon";
 import { BranchPathFile } from "@/features/branches/components/branch-path-file";
 import {
   useEditorBranch,
@@ -21,9 +20,7 @@ import {
 } from "@/features/branches/store/use-editor-branch";
 import { isMarkdownFile } from "@/features/markdown-preview/lib/document";
 import { useMarkdownPreviewOpen } from "@/features/markdown-preview/store/use-markdown-preview";
-import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
-import { getAction, type ActionId } from "@/features/workbench/actions";
-import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
+import { useFile } from "@/features/projects/hooks/use-files";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { cn } from "@/lib/utils";
@@ -39,140 +36,23 @@ import {
 } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
 import { takeRevealFirstChange, useFileReview } from "../hooks/use-file-review";
-import { withoutAiWhenOff } from "../lib/ai-features";
-import { useAiFeatures } from "../store/use-editor-preferences";
 import { gotoHunk } from "../extensions/review";
 import { hasPendingSaves } from "../lib/autosave";
 import { getEditorView, setFocusedEditorGroup } from "../lib/editor-bridge";
 import {
-  getFileHistory,
+  getTabState,
   useEditorStore,
   type GroupIndex,
 } from "../store/use-editor-store";
 import { BinaryFileView } from "./binary-file-view";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
+import { NoFileOpen } from "./no-file-open";
 import { ReviewBar } from "./review-bar";
-
-const SHORTCUTS = (
-  [
-    "workbench.quickOpen",
-    "workbench.commandPalette",
-    "view.search",
-    "editor.quickEdit",
-    "agent.focus",
-    "workbench.shortcuts",
-  ] satisfies ActionId[]
-).map(getAction);
+import { TabDropZone } from "./tab-drop-zone";
+import { TabMoveStatus } from "./tab-move-status";
 
 const GROUPS: GroupIndex[] = [0, 1];
-
-const MAX_RECENT = 6;
-
-/** One recent file: icon, name and its folder. */
-const RecentFile = ({
-  projectId,
-  group,
-  fileId,
-}: {
-  projectId: Id<"projects">;
-  group: GroupIndex;
-  fileId: Id<"files">;
-}) => {
-  const path = useFilePath(fileId);
-  const { openFile } = useGroupActions(projectId, group);
-  if (path === undefined) return <Skeleton className="my-2 h-3 w-48" />;
-  if (path.length === 0) return null;
-  const name = path[path.length - 1].name;
-  const folder = path
-    .slice(0, -1)
-    .map((segment) => segment.name)
-    .join("/");
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => openFile(fileId, true)}
-        title={[folder, name].filter(Boolean).join("/")}
-        className="hover:bg-muted focus-visible:outline-ring flex h-7 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10"
-      >
-        <FileTypeIcon fileName={name} className="size-4 shrink-0" />
-        <span className="shrink-0">{name}</span>
-        {folder && (
-          <span className="text-faint-foreground truncate font-mono text-[11px]">
-            {folder}
-          </span>
-        )}
-      </button>
-    </li>
-  );
-};
-
-const RecentFiles = ({
-  projectId,
-  group,
-}: {
-  projectId: Id<"projects">;
-  group: GroupIndex;
-}) => {
-  const recent = useEditorStore((store) =>
-    getFileHistory(store.recentFiles, projectId),
-  );
-  if (recent.length === 0) return null;
-  return (
-    <section aria-label="Recent files" className="w-full max-w-sm text-left">
-      <h3 className="label-micro mb-1.5 px-2">Recent files</h3>
-      <ul className="flex flex-col">
-        {recent.slice(0, MAX_RECENT).map((fileId) => (
-          <RecentFile
-            key={fileId}
-            projectId={projectId}
-            group={group}
-            fileId={fileId}
-          />
-        ))}
-      </ul>
-    </section>
-  );
-};
-
-const NoFileOpen = ({
-  projectId,
-  group,
-}: {
-  projectId: Id<"projects">;
-  group: GroupIndex;
-}) => {
-  const aiFeatures = useAiFeatures();
-  return (
-    <div className="@container flex size-full flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center">
-      <div className="flex flex-col gap-1.5">
-        <h2 className="font-display text-xl font-semibold tracking-tight">
-          No file open
-        </h2>
-        <p className="text-muted-foreground text-[13px]">
-          {aiFeatures
-            ? "Pick a file from the tree, or ask the agent to write one."
-            : "Pick a file from the tree."}
-        </p>
-      </div>
-      {/* Labels stay on one line; under 20rem the key caps give way. */}
-      <dl className="grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-[13px] @max-[20rem]:grid-cols-1 pointer-coarse:hidden">
-        {withoutAiWhenOff(SHORTCUTS, aiFeatures).map(({ id, label }) => (
-          <div key={id} className="contents">
-            <dt className="text-muted-foreground text-left whitespace-nowrap">
-              {label}
-            </dt>
-            <dd className="justify-self-end @max-[20rem]:hidden">
-              <CommandKbd id={id} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <RecentFiles projectId={projectId} group={group} />
-    </div>
-  );
-};
 
 const EditorSkeleton = () => (
   <div
@@ -353,13 +233,16 @@ const EditorGroupView = ({
     showBranchPath && branchId ? { branchId } : "skip",
   )?.name;
 
-  // Opening or switching a tab puts the tabs' file back in view.
+  // Opening or switching a tab puts the tabs' file back in view; pressing
+  // somewhere in the other group only changes which one has focus.
   useEffect(() => {
     if (!showBranchPath) return;
     return useEditorStore.subscribe((state, previous) => {
+      const { groups } = getTabState(state.tabs, projectId);
+      const before = getTabState(previous.tabs, projectId).groups;
       if (
-        state.tabs !== previous.tabs ||
-        state.recentFiles !== previous.recentFiles
+        groups.length !== before.length ||
+        groups.some((item, index) => item !== before[index])
       ) {
         useEditorBranchStore.getState().openPath(projectId, null);
       }
@@ -411,7 +294,16 @@ const EditorGroupView = ({
           fileId={activeTabId}
         />
       )}
-      <div className="relative min-h-0 flex-1">{file}</div>
+      <div className="relative min-h-0 flex-1">
+        {file}
+        {canSplit && (
+          <TabDropZone
+            projectId={projectId}
+            group={group}
+            groupCount={groupCount}
+          />
+        )}
+      </div>
     </section>
   );
 };
@@ -451,29 +343,35 @@ export const EditorPane = ({
 
   if (!isDesktop || groups.length < 2) {
     return (
-      <EditorGroupView
-        projectId={projectId}
-        group={isDesktop ? 0 : activeGroup}
-        groupCount={1}
-        canSplit={isDesktop}
-        trailing={trailing}
-      />
+      <>
+        <EditorGroupView
+          projectId={projectId}
+          group={isDesktop ? 0 : activeGroup}
+          groupCount={1}
+          canSplit={isDesktop}
+          trailing={trailing}
+        />
+        <TabMoveStatus projectId={projectId} />
+      </>
     );
   }
 
   return (
-    <Allotment>
-      {GROUPS.map((group) => (
-        <Allotment.Pane key={group} minSize={240}>
-          <EditorGroupView
-            projectId={projectId}
-            group={group}
-            groupCount={groups.length}
-            canSplit
-            trailing={group === GROUPS.length - 1 ? trailing : undefined}
-          />
-        </Allotment.Pane>
-      ))}
-    </Allotment>
+    <>
+      <Allotment>
+        {GROUPS.map((group) => (
+          <Allotment.Pane key={group} minSize={240}>
+            <EditorGroupView
+              projectId={projectId}
+              group={group}
+              groupCount={groups.length}
+              canSplit
+              trailing={group === GROUPS.length - 1 ? trailing : undefined}
+            />
+          </Allotment.Pane>
+        ))}
+      </Allotment>
+      <TabMoveStatus projectId={projectId} />
+    </>
   );
 };

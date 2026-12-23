@@ -33,6 +33,7 @@ export const useCreateFile = () => useMutation(api.files.createFile);
 export const useCreateFolder = () => useMutation(api.files.createFolder);
 export const useRenameFile = () => useMutation(api.files.renameFile);
 export const useMoveFile = () => useMutation(api.files.moveFile);
+export const useMoveFiles = () => useMutation(api.files.moveFiles);
 export const useDeleteFile = () => useMutation(api.files.deleteFile);
 
 export const useUpdateFile = () =>

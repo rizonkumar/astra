@@ -17,11 +17,14 @@ interface Entry {
 }
 
 /**
- * Every file in `entries` with its path. Each folder's path is worked out
+ * Every file (or folder) in `entries` with its path. Each folder's path is worked out
  * once; a parent that has not loaded yet (pagination) is skipped rather than
  * leaving a leading slash, and a parent cycle in bad data ends the walk.
  */
-export const buildProjectPaths = (entries: Entry[]): ProjectFilePath[] => {
+export const buildProjectPaths = (
+  entries: Entry[],
+  type: Entry["type"] = "file",
+): ProjectFilePath[] => {
   const byId = new Map(entries.map((entry) => [entry._id, entry]));
   const paths = new Map<Id<"files">, string>();
 
@@ -53,7 +56,7 @@ export const buildProjectPaths = (entries: Entry[]): ProjectFilePath[] => {
   };
 
   return entries
-    .filter((entry) => entry.type === "file")
+    .filter((entry) => entry.type === type)
     .map((entry): ProjectFilePath => {
       const path = pathOf(entry._id);
       return {
