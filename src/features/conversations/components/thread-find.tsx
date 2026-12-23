@@ -92,10 +92,11 @@ const useFind = (query: string, thread: ThreadMessages) => {
     }
   };
 
+  /** Reads what changed, paints the matches, and says which one is shown. */
   const search = useStableCallback(() => {
     const content = contentRef.current;
     const scroller = scrollRef.current;
-    if (!content || !scroller) return;
+    if (!content || !scroller) return -1;
     if (known.current.query !== query) {
       known.current = { query, regions: new Map() };
       shown.current = null;
@@ -134,6 +135,7 @@ const useFind = (query: string, thread: ThreadMessages) => {
     }
     paintMatches(found, current);
     setResult({ query, oldestId, count: found.length, current });
+    return current;
   });
 
   useEffect(() => {
@@ -196,7 +198,12 @@ const useFind = (query: string, thread: ThreadMessages) => {
   });
 
   const step = (direction: 1 | -1) => {
-    const next = stepMatch(result.current, ranges.current.length, direction);
+    // Right after typing, the first match is the one to go to.
+    const isNew = known.current.query !== query;
+    // A streaming reply may have changed since: its matches are read again.
+    const current = search();
+    if (isNew) return;
+    const next = stepMatch(current, ranges.current.length, direction);
     if (next === -1) return;
     show(next);
     paintMatches(ranges.current, next);
