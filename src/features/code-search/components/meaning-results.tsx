@@ -1,9 +1,16 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { SearchXIcon, Settings2Icon, TextSearchIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  SearchXIcon,
+  Settings2Icon,
+  TextSearchIcon,
+} from "lucide-react";
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { detectLanguage } from "@/components/ai-elements/code/fence";
+import { useHighlight } from "@/components/ai-elements/code/use-highlight";
 import { EmptyState } from "@/components/empty-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { ListSkeleton } from "@/components/skeletons";
@@ -20,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { searchMeaning, type MeaningResult } from "../lib/client";
+import { groupByFile, splitByCloseness } from "../lib/results";
 import {
   count,
   isWorking,
@@ -39,36 +47,115 @@ const ResultRow = ({
   onOpen: () => void;
 }) => {
   const { path, startLine, lines } = result;
-  const name = nameOf(path);
+  const code = lines.join("\n");
+  const language = useMemo(() => detectLanguage({ path, code }), [path, code]);
+  const coloured = useHighlight(code, language);
   return (
     <li>
       <button
         type="button"
         data-search-row
         onClick={onOpen}
-        title={path}
+        title={`${path}:${startLine}`}
         aria-label={`${path}, line ${startLine}`}
-        className="hover:bg-muted flex w-full min-w-0 flex-col gap-1 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="hover:bg-muted flex w-full min-w-0 items-start gap-2 py-1.5 pr-3 pl-3 text-left font-mono leading-[1.5] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:min-h-10"
       >
-        <span className="flex w-full min-w-0 items-center gap-1.5 text-[13px]">
-          <FileTypeIcon fileName={name} className="size-4 shrink-0" />
-          <span className="max-w-[60%] shrink-0 truncate">{name}</span>
-          <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[11px]">
-            {path.slice(0, -name.length - 1)}
-          </span>
-          <span className="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
-            {startLine}
-          </span>
+        <span className="text-faint-foreground w-7 shrink-0 text-right text-[11px] leading-[17.25px] tabular-nums">
+          {startLine}
         </span>
-        <span className="text-muted-foreground block w-full overflow-hidden font-mono text-[11.5px] leading-[1.5]">
-          {lines.map((line, index) => (
+        <span className="text-foreground/85 block min-w-0 flex-1 overflow-hidden text-[11.5px]">
+          {coloured.map((tokens, index) => (
             <span key={index} className="block truncate whitespace-pre">
-              {line || " "}
+              {tokens.some(([text]) => text)
+                ? tokens.map(([text, className], at) => (
+                    <span key={at} className={className ?? undefined}>
+                      {text}
+                    </span>
+                  ))
+                : " "}
             </span>
           ))}
         </span>
       </button>
     </li>
+  );
+};
+
+/** Results under one row per file, the file with the closest one first. */
+const FileList = ({
+  label,
+  results,
+  onOpen,
+}: {
+  label: string;
+  results: MeaningResult[];
+  onOpen: (result: MeaningResult) => void;
+}) => (
+  <ul aria-label={label}>
+    {groupByFile(results).map(({ fileId, path, results: found }) => {
+      const name = nameOf(path);
+      return (
+        <li key={fileId} className="pb-1">
+          <div
+            title={path}
+            className="flex h-7 min-w-0 items-center gap-1.5 px-3 text-[13px]"
+          >
+            <FileTypeIcon fileName={name} className="size-4 shrink-0" />
+            <span className="max-w-[60%] shrink-0 truncate">{name}</span>
+            <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[11px]">
+              {path.slice(0, -name.length - 1)}
+            </span>
+          </div>
+          <ul>
+            {found.map((result) => (
+              <ResultRow
+                key={result.startLine}
+                result={result}
+                onOpen={() => onOpen(result)}
+              />
+            ))}
+          </ul>
+        </li>
+      );
+    })}
+  </ul>
+);
+
+/** The close results, and the weaker ones once someone asks for them. */
+export const FoundCode = ({
+  results,
+  onOpen,
+  onKeyDown,
+}: {
+  results: MeaningResult[];
+  onOpen: (result: MeaningResult) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}) => {
+  const [showWeak, setShowWeak] = useState(false);
+  const { close, weak } = useMemo(() => splitByCloseness(results), [results]);
+  return (
+    <div onKeyDown={onKeyDown}>
+      <FileList label="Search results" results={close} onOpen={onOpen} />
+      {weak.length > 0 && (
+        <button
+          type="button"
+          data-search-row
+          aria-expanded={showWeak}
+          onClick={() => setShowWeak(!showWeak)}
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-7 w-full items-center gap-1.5 px-3 text-left text-[12px] tabular-nums outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10"
+        >
+          <ChevronRightIcon
+            aria-hidden
+            className={cn("size-3.5 shrink-0", showWeak && "rotate-90")}
+          />
+          {showWeak ? "Hide" : "Show"} {weak.length} weaker{" "}
+          {weak.length === 1 ? "match" : "matches"}
+        </button>
+      )}
+      {showWeak && (
+        <FileList label="Weaker matches" results={weak} onOpen={onOpen} />
+      )}
+    </div>
   );
 };
 
@@ -321,15 +408,13 @@ export const MeaningResults = ({
             Text for that.
           </p>
         )}
-        <ul aria-label="Search results" onKeyDown={onKeyDown}>
-          {results.map((result) => (
-            <ResultRow
-              key={`${result.fileId}:${result.startLine}`}
-              result={result}
-              onOpen={() => onOpen(result)}
-            />
-          ))}
-        </ul>
+        <FoundCode
+          // Another question starts with its weaker matches folded.
+          key={question.nonce}
+          results={results}
+          onOpen={onOpen}
+          onKeyDown={onKeyDown}
+        />
       </>
     );
   }
