@@ -86,7 +86,15 @@ export const loadMessageImages = async (
 };
 
 /** Attached text files' contents, keyed by message id. A step result. */
-export type MessageTexts = Record<string, { name: string; text: string }[]>;
+export type MessageTexts = Record<
+  string,
+  {
+    name: string;
+    text: string;
+    /** The Figma frame it outlines, by name. */
+    figma?: string;
+  }[]
+>;
 
 /**
  * The text of the files attached in `history`, newest messages first, with the
@@ -140,7 +148,11 @@ export const loadMessageTexts = async (
         ? `${text.slice(0, room)}\n… [truncated ${text.length - room} characters]`
         : text;
     budget -= Math.min(text.length, room);
-    (texts[messageId] ??= []).push({ name: attachment.name, text: clipped });
+    (texts[messageId] ??= []).push({
+      name: attachment.name,
+      text: clipped,
+      ...(attachment.figma && { figma: attachment.figma.name }),
+    });
   }
   return texts;
 };
@@ -235,6 +247,12 @@ export const toImageParts = async (
     ),
   );
 
+/** A text file as the model reads it; a Figma frame says whose words it holds. */
+const quoteText = ({ name, text, figma }: MessageTexts[string][number]) =>
+  figma === undefined
+    ? `<attached_file name="${escapeXmlAttribute(name)}">\n${escapeXmlText(text, "attached_file")}\n</attached_file>`
+    : `<figma_frame name="${escapeXmlAttribute(figma)}">\n${escapeXmlText(text, "figma_frame")}\n</figma_frame>`;
+
 /**
  * A user turn with its files: text files quoted before the message, images and
  * PDFs as parts. Attachments the model doesn't get (it can't read them, or
@@ -256,10 +274,7 @@ export const toUserModelMessage = (
     delivered.splice(index, 1);
     return [];
   });
-  const files = texts.map(
-    (file) =>
-      `<attached_file name="${escapeXmlAttribute(file.name)}">\n${escapeXmlText(file.text, "attached_file")}\n</attached_file>`,
-  );
+  const files = texts.map(quoteText);
   const text = [
     ...files,
     message.content,

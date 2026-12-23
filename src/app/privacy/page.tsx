@@ -63,11 +63,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         </li>
         <li>
           <strong>Keys and tokens you add:</strong> for model providers, tool
-          servers and deploys, the environment variables of your projects, and
-          the connection to a database if you add one. They are encrypted before
-          they are stored. What is in your database stays there: Flint shows it
-          to you, and the agent sends the tables and rows it reads to the model
-          you picked.
+          servers, deploys and Figma, the environment variables of your
+          projects, and the connection to a database if you add one. They are
+          encrypted before they are stored. What is in your database stays
+          there: Flint shows it to you, and the agent sends the tables and rows
+          it reads to the model you picked.
         </li>
         <li>
           <strong>Usage:</strong> how many tokens each run used and what it cost
@@ -159,6 +159,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
           <li>
             <strong>GitHub, Vercel and Netlify</strong> get your project&apos;s
             files when you push or deploy there.
+          </li>
+          <li>
+            <strong>Figma</strong> is asked, with your own token, for the frames
+            you link to and the images in them. What it sends is kept with your
+            project.
           </li>
           <li>
             <strong>Tool servers</strong> you connect (MCP) get what the agent

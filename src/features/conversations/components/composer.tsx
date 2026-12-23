@@ -21,6 +21,13 @@ import {
   takePendingAgentRequest,
   type AskAgentDetail,
 } from "@/features/editor/lib/agent-bridge";
+import { FigmaFrames } from "@/features/figma/components/figma-frames";
+import { useFigmaFrames } from "@/features/figma/hooks/use-figma-frames";
+import {
+  isReading,
+  readsOf,
+  whenRead,
+} from "@/features/figma/store/use-frame-reads";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
 import {
   matchesCommand,
@@ -248,6 +255,11 @@ export const Composer = ({
   // re-renders can't send the same message twice.
   const inFlight = useRef(false);
   const attachments = useAttachments(projectId, key);
+  const figma = useFigmaFrames(projectId, key);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Send was pressed while a Figma frame was still being read. */
+  const [waiting, setWaiting] = useState(false);
+  const waitId = useRef(0);
   const voice = useVoiceInput(setValue);
   const cancelVoice = voice.cancel;
   /** The earlier prompt ↑ last put in the input. */
@@ -264,6 +276,7 @@ export const Composer = ({
     setBrowsing(null);
     setSlash(null);
     setExpanded(false);
+    setWaiting(false);
   }
 
   const mode = useComposerStore((store) => store.mode);
@@ -450,7 +463,8 @@ export const Composer = ({
     mode !== "ask" &&
     availableModels?.models.find((model) => model.ref === modelRef)?.tools ===
       false;
-  const hasContent = text.length > 0 || attachments.files.length > 0;
+  const fileCount = attachments.files.length + attachments.frames.length;
+  const hasContent = text.length > 0 || fileCount > 0;
   const ready =
     !sending &&
     !resolving &&
@@ -655,6 +669,29 @@ export const Composer = ({
     return false;
   };
 
+  /** Sends once the frames are read; a second press sends without them. */
+  const sendWhenRead = () => {
+    const id = ++waitId.current;
+    setWaiting(true);
+    const awaited = readsOf(key)
+      .filter(isReading)
+      .map((read) => read.key);
+    void whenRead(key).then(() => {
+      requestAnimationFrame(() => {
+        // Another thread is open, or it was sent meanwhile.
+        if (waitId.current !== id || keyRef.current !== key) return;
+        setWaiting(false);
+        const failed = readsOf(key).find((read) => awaited.includes(read.key));
+        if (failed) {
+          toast("Sending without a Figma frame", {
+            description: failed.message,
+          });
+        }
+        formRef.current?.requestSubmit();
+      });
+    });
+  };
+
   const submit = async (override?: string) => {
     // A typed "/skill args" sends the skill's prompt.
     const invoked = override
@@ -666,9 +703,17 @@ export const Composer = ({
       (invoked && skill?.kind === "skill"
         ? expandSkill(skill.prompt, invoked.args)
         : text);
-    const sendable =
-      (outgoing.length > 0 || attachments.files.length > 0) && ready;
+    const sendable = (outgoing.length > 0 || fileCount > 0) && ready;
     if (!sendable || inFlight.current) return;
+    if (figma.loading && !override) {
+      if (!waiting) {
+        sendWhenRead();
+        return;
+      }
+      figma.skipLoading();
+    }
+    waitId.current += 1;
+    setWaiting(false);
     inFlight.current = true;
     voice.cancel();
     recalled.current = null;
@@ -724,6 +769,7 @@ export const Composer = ({
           sent.files.map((file) => file.storageId),
           sentFrom,
         );
+        figma.clearFailed();
         setMention(null);
         setSlash(null);
       }
@@ -895,6 +941,7 @@ export const Composer = ({
         }
       />
       <form
+        ref={formRef}
         className={cn(
           "bg-card edge-paper @container relative flex flex-col rounded-2xl shadow-[0_10px_30px_-14px_oklch(0_0_0/0.45)] transition-shadow duration-(--duration-fast) focus-within:shadow-[0_0_0_1px_var(--ring),0_10px_30px_-14px_oklch(0_0_0/0.45)]",
           dragging && "shadow-[0_0_0_1px_var(--ring)]",
@@ -1007,6 +1054,14 @@ export const Composer = ({
             onRemove={attachments.remove}
           />
         )}
+        <FigmaFrames
+          frames={attachments.frames}
+          reads={figma.reads}
+          waiting={waiting && figma.loading}
+          onRemoveFrame={(frame) => attachments.release(frame.files)}
+          onRemoveRead={figma.remove}
+          onRetry={figma.retry}
+        />
         {visionBlocked && (
           <VisionWarning
             fallbackRef={pickVisionModel(availableModels)}
@@ -1059,7 +1114,10 @@ export const Composer = ({
           onKeyDown={handleKeyDown}
           onPaste={(event) => {
             const pasted = [...event.clipboardData.files];
-            if (pasted.length === 0) return;
+            if (pasted.length === 0) {
+              figma.addFrom(event.clipboardData.getData("text/plain"));
+              return;
+            }
             // Copied files often carry their names as text too.
             const typed = event.clipboardData.getData("text/plain");
             if (!typed || pasted.every((file) => typed.includes(file.name))) {
@@ -1087,7 +1145,7 @@ export const Composer = ({
           modelPickerOpen={modelPickerOpen}
           onModelPickerOpenChange={setModelPickerOpen}
           availableModels={availableModels}
-          fileCount={attachments.files.length}
+          fileCount={attachments.attachments.length}
           onAddFiles={attachments.add}
           voice={voice}
           onToggleVoice={() => {

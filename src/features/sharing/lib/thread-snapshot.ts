@@ -99,6 +99,7 @@ const FILE_TOOLS: Record<string, { kind: WorkKind; label: string }> = {
   renameFile: { kind: "edit", label: "Renamed" },
   createFolder: { kind: "create", label: "Created folder" },
   deleteFiles: { kind: "delete", label: "Deleted" },
+  saveFigmaImages: { kind: "create", label: "Saved from Figma" },
 };
 
 /**

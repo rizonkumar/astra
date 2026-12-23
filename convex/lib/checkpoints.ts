@@ -138,8 +138,8 @@ export const sealRun = async (
   for await (const checkpoint of checkpoints) {
     if (checkpoint.isFolder || checkpoint.finalContent !== undefined) continue;
     const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
-    const finalContent =
-      node?.type === "file" && !node.storageId ? (node.content ?? "") : null;
+    // An image the run saved has no text to compare, but it is there.
+    const finalContent = node?.type === "file" ? (node.content ?? "") : null;
     if (fitsInRow(checkpoint.before, finalContent)) {
       await ctx.db.patch(checkpoint._id, { finalContent });
     }

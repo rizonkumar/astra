@@ -5,6 +5,12 @@ import { useCallback, useEffect } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
+import { frameKey } from "@/features/figma/lib/figma-url";
+import {
+  moveReads,
+  reservedSlots,
+} from "@/features/figma/store/use-frame-reads";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
@@ -12,6 +18,7 @@ import {
   MAX_ATTACHMENTS,
   type AttachmentKind,
 } from "../../../../convex/lib/attachments";
+
 import {
   AttachmentError,
   attachableType,
@@ -37,6 +44,15 @@ export interface ComposerFile {
   /** Upload progress from 0 to 1. */
   progress: number;
   ready: boolean;
+}
+
+/** A Figma frame ready to send: its picture and outline as one. */
+export interface ComposerFrame {
+  key: string;
+  name: string;
+  /** Its picture, once there is a link to it; null when Figma drew none. */
+  url?: string | null;
+  files: Id<"_storage">[];
 }
 
 interface Upload extends Omit<ComposerFile, "ready" | "url"> {
@@ -67,10 +83,18 @@ const takeUpload = (key: string) => {
 };
 
 /** Sends files still uploading for draft `from` into `to` instead. */
-export const moveUploads = (from: string, to: string) =>
+export const moveUploads = (from: string, to: string) => {
   useUploads.setState(({ uploads }) => ({
     uploads: retargetUploads(uploads, from, to),
   }));
+  moveReads(from, to);
+};
+
+/** Files a draft has, with those still on their way. */
+export const usedSlots = (draft: string) =>
+  (useDraftStore.getState().drafts[draft]?.attachments.length ?? 0) +
+  useUploads.getState().uploads.filter((u) => u.draft === draft).length +
+  reservedSlots(draft);
 
 const errorText = (error: unknown) =>
   error instanceof AttachmentError
@@ -152,10 +176,7 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
   };
 
   const add = (files: File[]) => {
-    const count =
-      (useDraftStore.getState().drafts[draft]?.attachments.length ?? 0) +
-      useUploads.getState().uploads.filter((u) => u.draft === draft).length;
-    const room = MAX_ATTACHMENTS - count;
+    const room = MAX_ATTACHMENTS - usedSlots(draft);
     if (files.length > room) {
       toast.error(`Attach up to ${MAX_ATTACHMENTS} files per message.`);
     }
@@ -200,21 +221,39 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
   );
 
   const pending = uploads.filter((u) => u.draft === draft);
+  const urlOf = (storageId: Id<"_storage">) =>
+    previews.get(storageId) ?? urls?.[storageId] ?? undefined;
   const files: ComposerFile[] = [
-    ...attachments.map((file) => ({
-      key: file.storageId,
-      name: file.name,
-      kind: attachmentKind(file.mimeType),
-      size: file.size,
-      url: previews.get(file.storageId) ?? urls?.[file.storageId] ?? undefined,
-      progress: 1,
-      ready: true,
-    })),
+    ...attachments
+      .filter((file) => !file.figma)
+      .map((file) => ({
+        key: file.storageId,
+        name: file.name,
+        kind: attachmentKind(file.mimeType),
+        size: file.size,
+        url: urlOf(file.storageId),
+        progress: 1,
+        ready: true,
+      })),
     ...pending.map((u) => ({ ...u, ready: false })),
   ];
 
+  const frames: ComposerFrame[] = [];
+  for (const { figma, storageId, mimeType } of attachments) {
+    if (!figma) continue;
+    const key = frameKey(figma);
+    let frame = frames.find((other) => other.key === key);
+    if (!frame) {
+      frame = { key, name: figma.name, url: null, files: [] };
+      frames.push(frame);
+    }
+    frame.files.push(storageId);
+    if (attachmentKind(mimeType) === "image") frame.url = urlOf(storageId);
+  }
+
   return {
     files,
+    frames,
     attachments,
     uploading: pending.length > 0,
     add,

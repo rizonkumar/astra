@@ -118,7 +118,7 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
         description: "Keys, connection status and the models each enables.",
         icon: KeyRoundIcon,
         keywords:
-          "api key keys openai anthropic claude gemini grok xai groq openrouter mistral ollama byok personal check",
+          "api key keys openai anthropic claude gemini grok xai groq openrouter mistral ollama byok personal check figma design vercel netlify deploy token",
         Component: ProvidersSection,
       },
       {

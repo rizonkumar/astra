@@ -8,6 +8,7 @@ import {
   changeDatabaseTool,
   databaseReadTools,
 } from "@/features/database/server/agent-tools";
+import { figmaTools } from "@/features/figma/server/tools";
 import { pullTools } from "@/features/pull-review/server/tools";
 import { convex } from "@/lib/convex-server";
 import { getFirecrawl, scrapeUrls, searchWeb } from "@/lib/firecrawl";
@@ -394,6 +395,8 @@ const getModeTools = (mode: AgentMode): Record<string, AgentTool> => {
 interface ToolOptions {
   /** On a review thread: the tools for its pull request. */
   review?: boolean;
+  /** Images of an attached Figma frame can be saved. */
+  figma?: boolean;
   /** The project's database can be read. */
   database?: boolean;
   /** It can be changed too, with the user there to approve it. */
@@ -403,10 +406,11 @@ interface ToolOptions {
 /** A mode's tools, with those for what the thread and the project have. */
 const getAgentTools = (
   mode: AgentMode,
-  { review, database }: ToolOptions,
+  { review, figma, database }: ToolOptions,
 ): Record<string, AgentTool> => ({
   ...getModeTools(mode),
   ...(review && pullTools),
+  ...(figma && mode === "agent" && figmaTools),
   ...(database && databaseReadTools),
 });
 
@@ -447,7 +451,11 @@ export const executeToolCall = async (
   call: { toolName: string; input: unknown },
   ctx: AgentToolContext,
 ): Promise<string> => {
-  const available = { review: ctx.pull !== undefined, database: ctx.database };
+  const available = {
+    review: ctx.pull !== undefined,
+    figma: Boolean(ctx.figmaFiles?.length),
+    database: ctx.database,
+  };
   const tools = getAgentTools(ctx.mode, available);
   const definition = tools[call.toolName];
   if (!definition) {

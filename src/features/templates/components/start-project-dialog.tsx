@@ -3,7 +3,7 @@
 import { FileIcon, FolderOpenIcon, SparklesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { FaGithub } from "react-icons/fa";
+import { FaFigma, FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -76,6 +76,8 @@ interface StartProjectDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Omitted while AI features are off: no "From a prompt". */
   onGenerate?: () => void;
+  /** The same for "From Figma". */
+  onFigma?: () => void;
   onImport: () => void;
   onOpenLocal?: () => void;
   /** Preselected starter, e.g. from a gallery card. */
@@ -125,6 +127,7 @@ interface StartProjectFormProps extends Omit<StartProjectDialogProps, "open"> {
 const StartProjectForm = ({
   onOpenChange,
   onGenerate,
+  onFigma,
   onImport,
   onOpenLocal,
   initialChoice = "blank",
@@ -234,6 +237,18 @@ const StartProjectForm = ({
               >
                 <SparklesIcon />
                 From a prompt
+              </Button>
+            )}
+            {onFigma && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isCreating}
+                onClick={() => switchTo(onFigma)}
+              >
+                <FaFigma />
+                From Figma
               </Button>
             )}
             <Button

@@ -24,6 +24,7 @@ import {
   query,
   type QueryCtx,
 } from "./_generated/server";
+import { shownAttachments } from "./lib/attachments";
 import { takeBatch } from "./lib/batches";
 import {
   findProjectAccess,
@@ -242,7 +243,7 @@ const toSourceMessage = (message: Doc<"messages">) => ({
   errorCode: message.errorCode ?? null,
   error: message.error ?? null,
   modelId: message.modelId ?? null,
-  attachments: message.attachments?.length ?? 0,
+  attachments: shownAttachments(message.attachments ?? []).length,
   plan: message.plan ?? [],
   proposal: message.proposal ?? null,
   work: (message.toolActivity ?? []).map((item) => ({

@@ -15,7 +15,10 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { isImageMimeType } from "../../../../convex/lib/attachments";
+import {
+  isImageMimeType,
+  shownAttachments,
+} from "../../../../convex/lib/attachments";
 import { formatBytes } from "../lib/format-bytes";
 import type { MessageAttachment } from "../types";
 
@@ -23,6 +26,10 @@ interface MessageAttachmentsProps {
   messageId: Id<"messages">;
   attachments: MessageAttachment[];
 }
+
+/** A Figma frame goes by its own name, not its file's. */
+const nameOf = ({ name, figma }: MessageAttachment) =>
+  figma ? `Figma frame ${figma.name}` : name;
 
 /**
  * A sent message's files: images as a thumbnail grid that opens a lightbox,
@@ -35,8 +42,9 @@ export const MessageAttachments = ({
   const urls = useQuery(api.conversations.attachmentUrls, { messageId });
   const [open, setOpen] = useState<MessageAttachment | null>(null);
   const openUrl = open ? urls?.[open.storageId] : null;
-  const images = attachments.filter((a) => isImageMimeType(a.mimeType));
-  const files = attachments.filter((a) => !isImageMimeType(a.mimeType));
+  const shown = shownAttachments(attachments);
+  const images = shown.filter((a) => isImageMimeType(a.mimeType));
+  const files = shown.filter((a) => !isImageMimeType(a.mimeType));
 
   return (
     <>
@@ -53,7 +61,7 @@ export const MessageAttachments = ({
                   aria-hidden
                   className="text-muted-foreground size-4 shrink-0 stroke-[1.5]"
                 />
-                <span className="truncate">{file.name}</span>
+                <span className="truncate">{nameOf(file)}</span>
                 <span className="text-faint-foreground shrink-0 text-[11px] tabular-nums">
                   {urls !== undefined && !url
                     ? "Unavailable"
@@ -70,8 +78,8 @@ export const MessageAttachments = ({
                     href={url}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={`Open ${file.name} in a new tab`}
-                    title={file.name}
+                    aria-label={`Open ${nameOf(file)} in a new tab`}
+                    title={nameOf(file)}
                     className={cn(
                       chip,
                       "hover:border-ring focus-visible:outline-ring transition-colors duration-(--duration-fast) focus-visible:outline-2",
@@ -80,7 +88,7 @@ export const MessageAttachments = ({
                     {body}
                   </a>
                 ) : (
-                  <span title={file.name} className={chip}>
+                  <span title={nameOf(file)} className={chip}>
                     {body}
                   </span>
                 )}
@@ -99,14 +107,15 @@ export const MessageAttachments = ({
                   <button
                     type="button"
                     onClick={() => setOpen(attachment)}
-                    aria-label={`View ${attachment.name}`}
+                    aria-label={`View ${nameOf(attachment)}`}
+                    title={nameOf(attachment)}
                     className="border-border hover:border-ring focus-visible:outline-ring block size-20 overflow-hidden rounded-sm border transition-colors duration-(--duration-fast) focus-visible:outline-2"
                   >
                     {/* Signed Convex storage URL: next/image can't optimize it. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={url}
-                      alt={attachment.name}
+                      alt={nameOf(attachment)}
                       loading="lazy"
                       className="size-full object-cover"
                     />
@@ -130,7 +139,7 @@ export const MessageAttachments = ({
         <DialogContent className="gap-3 p-3 sm:max-w-[min(90vw,64rem)]">
           <div className="flex min-w-0 items-baseline gap-2 pr-10">
             <DialogTitle className="truncate font-mono text-[13px] font-normal tracking-normal">
-              {open?.name}
+              {open && nameOf(open)}
             </DialogTitle>
             <DialogDescription className="text-[11px] tabular-nums">
               {open && formatBytes(open.size)}
@@ -140,7 +149,7 @@ export const MessageAttachments = ({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={openUrl}
-              alt={open.name}
+              alt={nameOf(open)}
               className="bg-background max-h-[80dvh] w-full rounded-sm object-contain"
             />
           )}

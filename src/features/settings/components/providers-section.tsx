@@ -36,6 +36,10 @@ import {
   DeployTargetRows,
 } from "@/features/deploy/components/deploy-provider-settings";
 import type { DeployTargetId } from "@/features/deploy/lib/targets";
+import {
+  FigmaDetail,
+  FigmaRow,
+} from "@/features/figma/components/figma-settings";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 
@@ -45,6 +49,7 @@ import {
   rehydrateModelPreferences,
   useModelPreferences,
 } from "../store/use-model-preferences";
+import { useSettingsDialog } from "../store/use-settings-dialog";
 import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
 import {
@@ -719,13 +724,16 @@ export const ProvidersSection = () => {
   const [layoutRef, isNarrow] = useIsNarrow<HTMLDivElement>(640);
   const compact = isMobile || isNarrow;
   const [picked, setSelected] = useState<ProviderId | null>(null);
-  const [deployTarget, setDeployTarget] = useState<DeployTargetId | null>(null);
+  // A link to the Figma token opens on it.
+  const page = useSettingsDialog((state) => state.page);
+  /** What is open instead of a model provider. */
+  const [service, setService] = useState<DeployTargetId | "figma" | null>(page);
   // Until one is picked, open the first provider that works.
   const selected =
     picked ??
     PROVIDER_LIST.find((entry) => isUsable(entry.id, data))?.id ??
     "google";
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [mobileDetail, setMobileDetail] = useState(page !== null);
   const provider =
     PROVIDER_LIST.find((entry) => entry.id === selected) ?? PROVIDER_LIST[0];
   const ready = data?.providers.filter((entry) => entry.available).length ?? 0;
@@ -734,8 +742,10 @@ export const ProvidersSection = () => {
   const showDetail = !compact || mobileDetail;
 
   let detail: React.ReactNode = <DetailSkeleton />;
-  if (deployTarget) {
-    detail = <DeployTargetDetail key={deployTarget} target={deployTarget} />;
+  if (service === "figma") {
+    detail = <FigmaDetail />;
+  } else if (service) {
+    detail = <DeployTargetDetail key={service} target={service} />;
   } else if (data) {
     detail = (
       <ProviderDetail key={provider.id} provider={provider} data={data} />
@@ -804,21 +814,26 @@ export const ProvidersSection = () => {
                   key={entry.id}
                   provider={entry}
                   data={data}
-                  selected={
-                    !compact && !deployTarget && entry.id === provider.id
-                  }
+                  selected={!compact && !service && entry.id === provider.id}
                   opensPage={compact}
                   onSelect={() => {
                     setSelected(entry.id);
-                    setDeployTarget(null);
+                    setService(null);
                     setMobileDetail(true);
                   }}
                 />
               ))}
               <DeployTargetRows
-                selected={compact ? null : deployTarget}
+                selected={compact || service === "figma" ? null : service}
                 onSelect={(target) => {
-                  setDeployTarget(target);
+                  setService(target);
+                  setMobileDetail(true);
+                }}
+              />
+              <FigmaRow
+                selected={!compact && service === "figma"}
+                onSelect={() => {
+                  setService("figma");
                   setMobileDetail(true);
                 }}
               />

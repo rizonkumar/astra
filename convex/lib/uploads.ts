@@ -25,6 +25,48 @@ export const startUpload = async (
   return await ctx.storage.generateUploadUrl();
 };
 
+/**
+ * Binds a fresh blob to who uploaded it and to its project, so a message can
+ * attach it. `figma` is set by the server only, for what it read from Figma.
+ */
+export const registerUpload = async (
+  ctx: MutationCtx,
+  {
+    userId,
+    projectId,
+    storageId,
+    ...fields
+  }: {
+    userId: string;
+    projectId: Id<"projects">;
+    storageId: Id<"_storage">;
+  } & Pick<Doc<"uploads">, "figma" | "consumed">,
+) => {
+  const [stored, existing] = await Promise.all([
+    ctx.db.system.get(storageId),
+    getUpload(ctx, storageId),
+  ]);
+  if (
+    !stored ||
+    existing ||
+    Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
+    (await backsFile(ctx, storageId))
+  ) {
+    throw new ConvexError(
+      "The image didn't upload correctly. Attach it again.",
+    );
+  }
+  await takeStorage(ctx, projectId, stored.size);
+  await ctx.db.insert("uploads", {
+    ownerId: userId,
+    projectId,
+    storageId,
+    createdAt: Date.now(),
+    ...fields,
+  });
+  return stored;
+};
+
 export const getUpload = (
   ctx: QueryCtx | MutationCtx,
   storageId: Id<"_storage">,

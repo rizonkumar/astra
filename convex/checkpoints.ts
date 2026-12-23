@@ -409,7 +409,8 @@ export const getDiff = query({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
     const checkpoint = await getCheckpoint(ctx, args.checkpointId, "view");
-    const { text } = await currentText(ctx, checkpoint);
+    const node = await resolvePath(ctx, checkpoint.projectId, checkpoint.path);
+    const { text } = textOf(node);
     const before = capped(
       checkpoint.existedBefore ? checkpoint.before : undefined,
     );
@@ -418,6 +419,8 @@ export const getDiff = query({
     return {
       path: checkpoint.path,
       status: checkpoint.status,
+      /** An image or other file without text to compare. */
+      binary: Boolean(node?.storageId),
       existedBefore: checkpoint.existedBefore,
       before: before.text,
       /** The file as the run left it (undefined: the run deleted it). */
