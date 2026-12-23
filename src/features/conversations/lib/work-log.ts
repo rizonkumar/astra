@@ -11,14 +11,13 @@ export const WRITE_TOOLS = new Set([
   "updateRules",
 ]);
 
-/** Whether a write call can change what the code check says. */
-export const touchesCode = (toolName: string, input: unknown) => {
-  if (!WRITE_TOOLS.has(toolName) || toolName === "createFolder") return false;
+/** The paths a write call names; for a rename the new name too. */
+export const writePaths = (input: unknown): string[] => {
   const { path, paths, files, newName } = (input ?? {}) as Record<
     string,
     unknown
   >;
-  const listed = [
+  return [
     path,
     newName,
     ...(Array.isArray(paths) ? paths : []),
@@ -26,7 +25,12 @@ export const touchesCode = (toolName: string, input: unknown) => {
       ? files.map((file: { path?: unknown } | null) => file?.path)
       : []),
   ].filter((value) => typeof value === "string");
-  return listed.some(
+};
+
+/** Whether a write call can change what the code check says. */
+export const touchesCode = (toolName: string, input: unknown) => {
+  if (!WRITE_TOOLS.has(toolName) || toolName === "createFolder") return false;
+  return writePaths(input).some(
     (value) =>
       /\.(?:[cm]?[jt]s|[jt]sx)$|(?:^|\/)(?:package|[jt]sconfig[\w.-]*)\.json$/.test(
         value,

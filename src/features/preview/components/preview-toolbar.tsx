@@ -79,7 +79,7 @@ export const PreviewAddress = ({ state }: { state: PreviewFrameState }) => {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <form
-      className="min-w-20 flex-1"
+      className="min-w-20 flex-1 @max-md:min-w-10"
       onSubmit={(event) => {
         event.preventDefault();
         if (!state.open(draft ?? state.path ?? "/")) return;

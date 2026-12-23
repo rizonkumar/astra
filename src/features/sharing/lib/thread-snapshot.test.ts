@@ -32,6 +32,7 @@ const message = (fields: Partial<SourceMessage> = {}): SourceMessage => ({
   plan: [],
   proposal: null,
   work: [],
+  helpers: [],
   ...fields,
 });
 

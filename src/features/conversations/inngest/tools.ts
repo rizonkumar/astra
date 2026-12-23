@@ -20,8 +20,10 @@ import {
   MAX_REMEMBERED_RULE_CHARS,
   appendRememberedRule,
 } from "../../../../convex/lib/rules";
+import { HELPER_TOOL, type HelperKind } from "../lib/helpers";
 import type { AgentMode } from "../types";
 import { didYouMean, readTools, writeTools } from "./file-tools";
+import { helperTool } from "./helper-tool";
 import {
   ASK_USER_TOOL,
   askUserTool,
@@ -401,6 +403,8 @@ interface ToolOptions {
   databaseChanges?: boolean;
   /** The project can be searched by meaning. */
   meaning?: boolean;
+  /** Pieces of the task can go to helpers. */
+  helpers?: boolean;
 }
 
 /** A mode's tools, with those for what the thread and the project have. */
@@ -440,7 +444,34 @@ export const getToolDefinitions = (
     }),
   }),
   [ASK_USER_TOOL]: askUserTool,
+  ...(options.helpers && { [HELPER_TOOL]: helperTool(mode) }),
 });
+
+/** What only the agent itself does: talk to the user and keep the plan. */
+const NOT_FOR_HELPERS = [
+  ASK_USER_TOOL,
+  HELPER_TOOL,
+  "updatePlan",
+  "updateRules",
+  "offerRule",
+];
+
+/** The built-in tools of a helper; one for research can only read. */
+export const getHelperToolDefinitions = (
+  kind: HelperKind,
+  options: Omit<ToolOptions, "helpers">,
+): ToolSet => {
+  const research = kind === "research";
+  const left = new Set([
+    ...NOT_FOR_HELPERS,
+    ...(research ? ["commentOnPull"] : []),
+  ]);
+  return Object.fromEntries(
+    Object.entries(
+      getToolDefinitions(research ? "ask" : "agent", options),
+    ).filter(([name]) => !left.has(name)),
+  );
+};
 
 /**
  * Runs one tool call, records a summary in the message's activity log, and

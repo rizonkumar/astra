@@ -45,6 +45,7 @@ import { BranchRunCard } from "./branch-run-card";
 import { ChangedFilesCard, totalStats } from "./changed-files";
 import { baseName, clashDirs } from "../lib/context-files";
 import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
+import { HelperRows } from "./helper-rows";
 import { MessageAttachments } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
@@ -338,6 +339,9 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
 
   const running = message.status === "processing";
   const activity = message.toolActivity ?? [];
+  const helpers = message.helpers ?? [];
+  const helping =
+    running && helpers.some((helper) => helper.status === "running");
   const plan = message.plan ?? [];
   const reasoning = message.reasoning?.trim() ?? "";
   // Also cleans replies saved before the agent kept raw tool calls out.
@@ -381,7 +385,8 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
         onReview(message._id, fileId)
     : undefined;
 
-  const thinking = running && !content && activity.length === 0;
+  const thinking =
+    running && !content && activity.length === 0 && helpers.length === 0;
   const thoughtFor = useThinkingTime(Boolean(reasoning) && thinking);
   const reasoningRow = reasoning && (
     <ReasoningRow text={reasoning} live={thinking} duration={thoughtFor} />
@@ -390,14 +395,33 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
     <PlanChecklist plan={plan} running={running} />
   );
   const workLog = (
-    <WorkLog
-      activity={activity}
-      running={running}
-      files={files}
-      onOpenFile={openFile}
-    />
+    <>
+      <WorkLog
+        // What helpers did is under their own rows.
+        activity={
+          helpers.length > 0
+            ? activity.filter((item) => item.helperId === undefined)
+            : activity
+        }
+        running={running && !helping}
+        files={files}
+        onOpenFile={openFile}
+      />
+      <HelperRows
+        helpers={helpers}
+        activity={activity}
+        running={running}
+        endedAt={message.completedAt}
+        files={files}
+        onOpenFile={openFile}
+      />
+    </>
   );
-  const hasWork = Boolean(reasoning) || plan.length > 0 || activity.length > 0;
+  const hasWork =
+    Boolean(reasoning) ||
+    plan.length > 0 ||
+    activity.length > 0 ||
+    helpers.length > 0;
   const failure = message.status === "failed" ? describeFailure(message) : null;
   const verb = turnVerb(message);
   const stats = totalStats(liveFiles);

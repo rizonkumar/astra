@@ -113,6 +113,8 @@ export const toolActivity = v.object({
       result: v.string(),
     }),
   ),
+  /** The helper that made the call (see `helperRun`); unset for the agent's own. */
+  helperId: v.optional(v.string()),
 });
 
 export const agentMode = v.union(
@@ -242,6 +244,35 @@ export const modelSwitch = v.object({
   to: v.string(),
   reason: switchReason,
   usage: v.optional(tokenUsage),
+});
+
+/**
+ * A helper the agent handed a piece of the task to. What it did is in the
+ * reply's `toolActivity`, under its id. One that is still "running" once the
+ * reply has settled was stopped with it (see `helperState`).
+ */
+export const helperRun = v.object({
+  /** Unique in its reply. */
+  id: v.string(),
+  title: v.string(),
+  /** "research" only reads; "work" may change files. */
+  kind: v.union(v.literal("research"), v.literal("work")),
+  status: v.union(
+    v.literal("running"),
+    v.literal("completed"),
+    v.literal("failed"),
+  ),
+  /** The model it works with now. */
+  modelId: v.string(),
+  /** Model calls made so far. */
+  steps: v.number(),
+  /** What each model it used took, in the order it used them. */
+  usage: v.array(v.object({ modelId: v.string(), ...tokenUsage.fields })),
+  /** What it reported back, capped. */
+  result: v.optional(v.string()),
+  error: v.optional(v.string()),
+  startedAt: v.number(),
+  completedAt: v.optional(v.number()),
 });
 
 /** Provider ids — keep in sync with `src/lib/ai/providers.ts`. */
@@ -824,10 +855,15 @@ export default defineSchema({
     context: v.optional(messageContext),
     /** User messages only: images pasted or dropped into the composer. */
     attachments: v.optional(v.array(messageAttachment)),
-    /** Assistant messages only: token usage of `modelId`, summed over the run. */
+    /**
+     * Assistant messages only: token usage of `modelId`, summed over the run.
+     * What the run's helpers used is on their own rows in `helpers`.
+     */
     usage: v.optional(tokenUsage),
     /** Set once the run went on with the backup model; at most one per run. */
     modelSwitch: v.optional(modelSwitch),
+    /** Assistant messages only: the helpers of its run, oldest first. */
+    helpers: v.optional(v.array(helperRun)),
     /**
      * Assistant messages only: how full the context window was at the end of
      * the run, the last model call's input plus output tokens (not the run's
@@ -1226,6 +1262,10 @@ export default defineSchema({
     completionModel: v.optional(v.string()),
     /** Takes over a run whose model is down; unset means off. */
     backupModel: v.optional(v.string()),
+    /** Whether the agent may use helpers; unset means it may. */
+    helpersEnabled: v.optional(v.boolean()),
+    /** What helpers run on; unset means the run's own model. */
+    helperModel: v.optional(v.string()),
     autocompleteEnabled: v.optional(v.boolean()),
     /** Layout projects open in from the dashboard. Defaults to "editor". */
     preferredLayout: v.optional(workspaceLayout),
