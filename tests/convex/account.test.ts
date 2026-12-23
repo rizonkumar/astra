@@ -72,6 +72,34 @@ const seedPersonal = (env: Env, projectId: string) =>
       hint: "1234",
       updatedAt: now,
     });
+    const webhookId = await ctx.db.insert("chatWebhooks", {
+      ownerId: OWNER,
+      service: "slack",
+      encryptedUrl: "x",
+      hint: "1234",
+      fingerprint: "f",
+      enabled: true,
+      events: ["completed"],
+      runs: "all",
+      scope: "all",
+      projectIds: [],
+    });
+    const conversationId = await ctx.db.insert("conversations", {
+      projectId: id,
+      ownerId: OWNER,
+      title: "t",
+      updatedAt: now,
+    });
+    await ctx.db.insert("chatNotices", {
+      ownerId: OWNER,
+      webhookId,
+      conversationId,
+      status: "completed",
+      attempts: 0,
+      nextAttemptAt: now,
+    });
+    // Only the notice counts here: it outlives its thread until it is due.
+    await ctx.db.delete(conversationId);
     await ctx.db.insert("userSkills", {
       ownerId: OWNER,
       name: "s",

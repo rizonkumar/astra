@@ -1,7 +1,11 @@
-/** Telling someone's closed browsers about a run (sent by `pushSend.ts`). */
+/**
+ * Telling someone about a run while Flint is closed: in their browsers (sent
+ * by `pushSend.ts`), and in Slack and Discord (see `chatWebhooks.ts`).
+ */
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { queueChatNotices } from "./chatWebhooks";
 import type { NoticeStatus } from "./notices";
 
 /**
@@ -20,18 +24,13 @@ export const pushConfig = () => {
   };
 };
 
-/**
- * Schedules a push to the thread's owner, if push is set up and one of their
- * browsers asked for it. Call it where a run finishes, fails or asks.
- */
-export const notifyThread = async (
+const schedulePush = async (
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
+  ownerId: string,
   status: NoticeStatus,
 ) => {
   if (!pushConfig()) return;
-  const ownerId = (await ctx.db.get(conversationId))?.ownerId;
-  if (!ownerId) return;
   const subscribed = await ctx.db
     .query("pushSubscriptions")
     .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
@@ -41,4 +40,21 @@ export const notifyThread = async (
     conversationId,
     status,
   });
+};
+
+/**
+ * Tells people outside the page what happened to a run: a push to the
+ * thread's owner and messages to the Slack and Discord of whoever started
+ * the run, where they asked for it. Call it where a run finishes, fails or
+ * asks, once per event.
+ */
+export const notifyThread = async (
+  ctx: MutationCtx,
+  { conversationId, userId }: Doc<"messages">,
+  status: NoticeStatus,
+) => {
+  const thread = await ctx.db.get(conversationId);
+  if (!thread?.ownerId) return;
+  await schedulePush(ctx, conversationId, thread.ownerId, status);
+  await queueChatNotices(ctx, thread, userId ?? thread.ownerId, status);
 };

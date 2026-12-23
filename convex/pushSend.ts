@@ -5,9 +5,9 @@ import { sendNotification } from "web-push";
 
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { noticeStatus } from "./lib/notices";
 import { pushConfig } from "./lib/push";
 import { isPushEndpoint } from "./lib/pushEndpoint";
-import { noticeStatus } from "./push";
 
 /** Old news isn't worth waking a device for. */
 const TTL_SECONDS = 60 * 60;

@@ -68,7 +68,7 @@ const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
   const conversation = await ctx.db.get(message.conversationId);
   if (conversation?.status === "processing") {
     await ctx.db.patch(conversation._id, { status: "failed" });
-    await notifyThread(ctx, conversation._id, "failed");
+    await notifyThread(ctx, message, "failed");
   }
   const commands = await ctx.db
     .query("commands")

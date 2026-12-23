@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { chatRuns, chatService } from "./lib/chatWebhooks";
+import { noticeStatus } from "./lib/notices";
 import { sharedDiff, sharedTurn } from "./lib/threadShares";
 
 export const importStatus = v.union(
@@ -1170,6 +1172,50 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_endpoint", ["endpoint"]),
+
+  /** Where someone gets messages about their runs (see `chatWebhooks.ts`). */
+  chatWebhooks: defineTable({
+    ownerId: v.string(),
+    service: chatService,
+    /** What the user calls it, e.g. the channel. */
+    name: v.optional(v.string()),
+    /** The address, encrypted by `encryptSecret`: whoever has it can post. */
+    encryptedUrl: v.string(),
+    /** Its last 4 characters, safe to show. */
+    hint: v.string(),
+    /** Keyed hash of the address, to notice one that is added twice. */
+    fingerprint: v.string(),
+    enabled: v.boolean(),
+    /** Turned off by Flint: the service says the webhook no longer exists. */
+    gone: v.optional(v.boolean()),
+    events: v.array(noticeStatus),
+    runs: chatRuns,
+    scope: v.union(v.literal("all"), v.literal("projects")),
+    projectIds: v.array(v.id("projects")),
+    lastSentAt: v.optional(v.number()),
+    /** Why the last message didn't arrive; gone once one does. */
+    lastError: v.optional(v.string()),
+    lastErrorAt: v.optional(v.number()),
+    /** The service asked for quiet until then. */
+    notBefore: v.optional(v.number()),
+  }).index("by_owner", ["ownerId"]),
+
+  /** Messages about runs still to be sent; a row goes once it is settled. */
+  chatNotices: defineTable({
+    ownerId: v.string(),
+    webhookId: v.id("chatWebhooks"),
+    conversationId: v.id("conversations"),
+    status: noticeStatus,
+    attempts: v.number(),
+    /** When to try next or, once claimed, when to give the sender up. */
+    nextAttemptAt: v.number(),
+    /** Set while a server sends it, so no other one does. */
+    claimed: v.optional(v.boolean()),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_webhook", ["webhookId"])
+    .index("by_conversation", ["conversationId"])
+    .index("by_next_attempt", ["nextAttemptAt"]),
 
   userSettings: defineTable({
     ownerId: v.string(),

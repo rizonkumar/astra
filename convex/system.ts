@@ -812,11 +812,7 @@ export const finishMessage = mutation({
     if (budget) {
       await ctx.db.patch(message.conversationId, { budgetReached: true });
     }
-    await notifyThread(
-      ctx,
-      message.conversationId,
-      budget ? "budget" : args.status,
-    );
+    await notifyThread(ctx, message, budget ? "budget" : args.status);
     return true;
   },
 });
@@ -878,7 +874,7 @@ export const setQuestions = mutation({
       lastActivityAt: Date.now(),
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
-    await notifyThread(ctx, message.conversationId, "waiting");
+    await notifyThread(ctx, message, "waiting");
     return true;
   },
 });
