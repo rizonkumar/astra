@@ -174,7 +174,12 @@ const ContextUsed = ({
       message.context?.paths.forEach((path) => paths.add(path));
       message.context?.snippets.forEach((snippet) => paths.add(snippet.path));
       message.attachments?.forEach((file) => {
-        if (isImageMimeType(file.mimeType)) images.push(file);
+        if (!isImageMimeType(file.mimeType)) return;
+        images.push(
+          file.figma
+            ? { ...file, name: `Figma frame ${file.figma.name}` }
+            : file,
+        );
       });
     }
     return [

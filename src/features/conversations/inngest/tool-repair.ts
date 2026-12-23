@@ -366,6 +366,8 @@ const INPUT_EXAMPLES: Record<string, string> = {
   updatePlan:
     '{"steps": [{"title": "Add the footer", "status": "in_progress"}]}',
   runCommand: '{"command": "npm run build"}',
+  saveFigmaImages:
+    '{"files": [{"id": "node:12:34", "path": "public/images/logo.svg"}]}',
   checkCode: "{}",
   viewPreview:
     '{"path": "/", "steps": [{"action": "type", "target": "Email", "value": "a@b.co"}, {"action": "click", "target": "Save"}]}',

@@ -13,6 +13,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { shownAttachments } from "./lib/attachments";
 import {
   getLiveProject,
   getLiveThread,
@@ -52,7 +53,7 @@ export const list = query({
       .map((item) => ({
         _id: item._id,
         content: item.content,
-        attachments: item.attachments?.length ?? 0,
+        attachments: shownAttachments(item.attachments ?? []).length,
         failed: item.failed,
         error: item.error ?? null,
       }));

@@ -92,6 +92,7 @@ import {
   formatApprovedPlan,
   formatEnvNames,
   formatRules,
+  formatFigmaNote,
   ISSUE_NOTE,
   REVIEW_NOTE,
   SCHEDULE_NOTE,
@@ -115,6 +116,8 @@ import {
   wantsChange,
 } from "../lib/run-profile";
 import { runModelTurn, toStepError, joinText } from "./model-turn";
+import { figmaTools } from "@/features/figma/server/tools";
+import { figmaFilesOf } from "@/features/figma/lib/attached-files";
 import { pullTools } from "@/features/pull-review/server/tools";
 import { touchesCode, WRITE_TOOLS } from "../lib/work-log";
 import { describeProject } from "./file-tools";
@@ -309,7 +312,10 @@ const writtenFiles = (toolName: string, input: unknown) => {
   if (toolName === "updateFile" && typeof record.path === "string") {
     return [{ verb: "Edited" as const, path: record.path }];
   }
-  if (toolName === "createFiles" && Array.isArray(record.files)) {
+  if (
+    (toolName === "createFiles" || toolName === "saveFigmaImages") &&
+    Array.isArray(record.files)
+  ) {
     return record.files.flatMap((file: { path?: unknown }) =>
       typeof file?.path === "string"
         ? [{ verb: "Created" as const, path: file.path }]
@@ -606,6 +612,12 @@ export const processMessage = inngest.createFunction(
     }
 
     const { mode } = context;
+    // Read with the token of whoever runs this, so only the frames they
+    // attached themselves, and never while nobody is there.
+    const figmaFiles =
+      mode === "agent" && context.supportsTools && !context.unattended
+        ? figmaFilesOf(context.history, userId)
+        : [];
     const toolContext: AgentToolContext = {
       internalKey,
       projectId,
@@ -615,6 +627,7 @@ export const processMessage = inngest.createFunction(
       branchId: context.branchId,
       userId,
       pull: context.review,
+      figmaFiles,
       database: context.database !== null,
       meaning: context.meaning,
       maxOutputChars: maxToolOutputChars(active.contextLimit),
@@ -878,6 +891,7 @@ export const processMessage = inngest.createFunction(
     const allBuiltInTools = context.supportsTools
       ? getToolDefinitions(mode, {
           review: Boolean(context.review),
+          figma: figmaFiles.length > 0,
           database: context.database !== null,
           databaseChanges: canChangeDatabase,
           meaning: context.meaning,
@@ -896,6 +910,7 @@ export const processMessage = inngest.createFunction(
                 context.latestText,
               ),
               ...(context.review ? Object.keys(pullTools) : []),
+              ...(figmaFiles.length > 0 ? Object.keys(figmaTools) : []),
             ].map((name) => [name, allBuiltInTools[name]]),
           )
         : allBuiltInTools;
@@ -1027,11 +1042,17 @@ export const processMessage = inngest.createFunction(
       }
       return output;
     };
+    const hasFigma = context.history.some((message) =>
+      message.attachments?.some((file) => file.figma),
+    );
     const getInstructions = () =>
       getSystemPrompt(mode, { small: active.small }) +
       (context.supportsTools ? "" : NO_TOOLS_NOTE) +
       (context.branchId && !chatOnly ? BRANCH_NOTE : "") +
       (context.fromIssue ? ISSUE_NOTE : "") +
+      (hasFigma && !chatOnly
+        ? formatFigmaNote({ canSave: figmaFiles.length > 0 })
+        : "") +
       (context.review && !chatOnly ? REVIEW_NOTE : "") +
       (context.unattended && !chatOnly ? SCHEDULE_NOTE : "") +
       (chatOnly || active.small ? "" : formatEnvNames(context.envNames)) +

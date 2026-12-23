@@ -2,17 +2,18 @@ import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 
 import { parseModelRef } from "../src/lib/ai/model-ref";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
+  internalMutation,
   internalQuery,
   mutation,
   query,
   type QueryCtx,
 } from "./_generated/server";
-import { takeStorage, takeText } from "./lib/accountLimits";
-import { ATTACHMENT_UPLOAD_TTL_MS, MAX_ATTACHMENTS } from "./lib/attachments";
+import { takeText } from "./lib/accountLimits";
+import { MAX_ATTACHMENTS } from "./lib/attachments";
 import { sizeOf } from "./lib/batches";
 import { recount, undoBranchRun } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
@@ -31,10 +32,10 @@ import {
 import { starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
 import {
-  backsFile,
   deleteCommands,
   deleteAttachments,
   getUpload,
+  registerUpload,
   startUpload,
 } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
@@ -405,26 +406,26 @@ export const registerAttachment = mutation({
   args: { projectId: v.id("projects"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
-    const [stored, existing] = await Promise.all([
-      ctx.db.system.get(args.storageId),
-      getUpload(ctx, args.storageId),
-    ]);
-    if (
-      !stored ||
-      existing ||
-      Date.now() - stored._creationTime > ATTACHMENT_UPLOAD_TTL_MS ||
-      (await backsFile(ctx, args.storageId))
-    ) {
-      throw new ConvexError(
-        "The image didn't upload correctly. Attach it again.",
-      );
-    }
-    await takeStorage(ctx, args.projectId, stored.size);
-    await ctx.db.insert("uploads", {
-      ownerId: userId,
-      projectId: args.projectId,
-      storageId: args.storageId,
-      createdAt: Date.now(),
+    await registerUpload(ctx, { userId, ...args });
+  },
+});
+
+/** The same for a copy, which stays marked as the Figma frame it was. */
+export const registerCopy = internalMutation({
+  args: {
+    projectId: v.id("projects"),
+    storageId: v.id("_storage"),
+    from: v.id("_storage"),
+  },
+  handler: async (ctx, { from, ...args }) => {
+    const { userId } = await verifyProjectAccess(ctx, args.projectId, "edit");
+    const source = await getUpload(ctx, from);
+    const own =
+      source?.ownerId === userId && source.projectId === args.projectId;
+    await registerUpload(ctx, {
+      userId,
+      ...args,
+      ...(own && source.figma && { figma: source.figma }),
     });
   },
 });
@@ -454,9 +455,10 @@ export const copyAttachment = action({
     const image = owned ? await ctx.storage.get(args.storageId) : null;
     if (!image) throw new ConvexError("Attach the image again.");
     const storageId = await ctx.storage.store(image);
-    await ctx.runMutation(api.conversations.registerAttachment, {
+    await ctx.runMutation(internal.conversations.registerCopy, {
       projectId: args.projectId,
       storageId,
+      from: args.storageId,
     });
     return storageId;
   },

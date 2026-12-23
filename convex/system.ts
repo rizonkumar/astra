@@ -61,7 +61,7 @@ import {
   getProcessingInConversation,
   getProcessingInProject,
 } from "./lib/stopRuns";
-import { getUpload } from "./lib/uploads";
+import { claimFileUpload, getUpload, registerUpload } from "./lib/uploads";
 import {
   createPathResolver,
   ensureFolder,
@@ -77,6 +77,7 @@ import { recordVersion } from "./lib/versions";
 import {
   agentMode,
   agentQuestions,
+  figmaFrame,
   helperRun,
   messageAttachment,
   messageContext,
@@ -209,6 +210,10 @@ export const createProjectForServer = mutation({
     name: v.string(),
     conversationTitle: v.string(),
     prompt: v.string(),
+    /** A Figma frame the server just read and stored for this person. */
+    design: v.optional(
+      v.object({ figma: figmaFrame, files: v.array(messageAttachment) }),
+    ),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -228,6 +233,20 @@ export const createProjectForServer = mutation({
       updatedAt: now,
       status: "processing",
     });
+    const attachments: Infer<typeof messageAttachment>[] = [];
+    if (args.design) {
+      const { figma, files } = args.design;
+      for (const { storageId, mimeType, name } of files) {
+        const { size } = await registerUpload(ctx, {
+          userId: args.ownerId,
+          projectId,
+          storageId,
+          figma,
+          consumed: true,
+        });
+        attachments.push({ storageId, mimeType, name, size, figma });
+      }
+    }
     await ctx.db.insert("messages", {
       conversationId,
       projectId,
@@ -235,6 +254,7 @@ export const createProjectForServer = mutation({
       role: "user",
       content: args.prompt,
       mode: "agent",
+      ...(attachments.length > 0 && { attachments }),
     });
     const runId = crypto.randomUUID();
     const assistantMessageId = await ctx.db.insert("messages", {
@@ -322,7 +342,13 @@ export const verifyAttachments = async (
         );
       }
       await ctx.db.patch(upload._id, { consumed: true });
-      return { ...attachment, size: stored.size };
+      return {
+        storageId: attachment.storageId,
+        mimeType: attachment.mimeType,
+        name: attachment.name,
+        size: stored.size,
+        ...(upload.figma && { figma: upload.figma }),
+      };
     }),
   );
 };
@@ -1160,7 +1186,7 @@ const writeNewFile = async (
   ctx: MutationCtx,
   projectId: Id<"projects">,
   rawPath: string,
-  content: string,
+  data: string | { storageId: Id<"_storage">; userId: string },
   message: RunMessage,
 ) => {
   const path = normalizePath(rawPath);
@@ -1168,7 +1194,8 @@ const writeNewFile = async (
     fail(`"${path}" already exists. Use updateFile to change it.`);
   }
 
-  await takeText(ctx, projectId, content);
+  if (typeof data === "string") await takeText(ctx, projectId, data);
+  else await claimFileUpload(ctx, data.userId, projectId, data.storageId);
   const { parentPath, name } = splitPath(path);
   const parentId = await ensureFolder(
     ctx,
@@ -1184,12 +1211,14 @@ const writeNewFile = async (
     parentId,
     name,
     type: "file",
-    content,
+    ...(typeof data === "string"
+      ? { content: data }
+      : { storageId: data.storageId }),
     updatedAt: Date.now(),
   });
-  if (message) {
+  if (message && typeof data === "string") {
     const created = await ctx.db.get(fileId);
-    if (created) await recordVersion(ctx, created, content, "agent");
+    if (created) await recordVersion(ctx, created, data, "agent");
   }
   return path;
 };
@@ -1411,6 +1440,35 @@ export const createFile = mutation({
       args.projectId,
       args.path,
       args.content,
+      message,
+    );
+    await touchProject(ctx, args.projectId);
+    return path;
+  },
+});
+
+/**
+ * Saves a stored image as a new file of an agent run. Branches hold text
+ * only, so it is refused there.
+ */
+export const createImageFile = mutation({
+  args: { ...fileOpArgs, path: v.string(), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const message = await startWrite(ctx, args);
+    if (!message) return fail("Only a running agent can save images");
+    if (await writeBranch(ctx, args, message)) {
+      fail("Images can't be saved on a branch");
+    }
+    const project = await getLiveProject(ctx, args.projectId);
+    if (!project) return fail("Project not found");
+    const path = await writeNewFile(
+      ctx,
+      args.projectId,
+      args.path,
+      {
+        storageId: args.storageId,
+        userId: message.userId ?? project.ownerId,
+      },
       message,
     );
     await touchProject(ctx, args.projectId);

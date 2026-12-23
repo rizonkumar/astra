@@ -9,6 +9,7 @@ export const WRITE_TOOLS = new Set([
   "deleteFiles",
   "createFolder",
   "updateRules",
+  "saveFigmaImages",
 ]);
 
 /** The paths a write call names; for a rename the new name too. */
@@ -115,6 +116,10 @@ const GROUPS: Record<string, Group> = {
   },
   createFiles: {
     label: (n) => `Created ${plural(n, "file", "files")}`,
+    byPath: true,
+  },
+  saveFigmaImages: {
+    label: (n) => `Saved ${plural(n, "Figma image", "Figma images")}`,
     byPath: true,
   },
   updateFile: {

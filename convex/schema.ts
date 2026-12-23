@@ -193,11 +193,20 @@ export const planStep = v.object({
   ),
 });
 
+/** The Figma frame a file was made from. */
+export const figmaFrame = v.object({
+  fileKey: v.string(),
+  nodeId: v.string(),
+  name: v.string(),
+});
+
 export const messageAttachment = v.object({
   storageId: v.id("_storage"),
   mimeType: v.string(),
   name: v.string(),
   size: v.number(),
+  /** Copied from the upload when it is sent; what a client says is ignored. */
+  figma: v.optional(figmaFrame),
 });
 
 /** Questions the agent asked the user mid-run (askUser), with the answers. */
@@ -1175,6 +1184,8 @@ export default defineSchema({
     consumed: v.optional(v.boolean()),
     /** Copies of its message in forked threads, which show the same image. */
     copies: v.optional(v.number()),
+    /** Set when the server read it from Figma for its owner. */
+    figma: v.optional(figmaFrame),
   })
     .index("by_storage", ["storageId"])
     .index("by_project", ["projectId"]),
@@ -1294,6 +1305,14 @@ export default defineSchema({
         /** base64 iv:ciphertext:authTag produced by `src/lib/crypto.ts`. */
         encryptedKey: v.string(),
         /** Last 4 characters, safe to show in the UI. */
+        hint: v.string(),
+        updatedAt: v.number(),
+      }),
+    ),
+    /** Figma personal access token, encrypted like the provider keys. */
+    figmaToken: v.optional(
+      v.object({
+        encryptedToken: v.string(),
         hint: v.string(),
         updatedAt: v.number(),
       }),

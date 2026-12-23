@@ -181,7 +181,10 @@ const HunkActions = ({
 };
 
 /** A file's review data, from a run's checkpoint or a branch's diff. */
-type DiffData = FunctionReturnType<typeof api.checkpoints.getDiff>;
+type DiffData = Omit<
+  FunctionReturnType<typeof api.checkpoints.getDiff>,
+  "binary"
+> & { binary?: boolean };
 
 interface DiffViewProps {
   onOpenInEditor?: () => void;
@@ -557,9 +560,11 @@ const DiffContent = ({
 
       {rows.length === 0 ? (
         <p className="text-muted-foreground p-3 text-[13px]">
-          {diff.before === undefined && diff.final === undefined
-            ? "This file no longer exists."
-            : "The agent left this file as it found it."}
+          {diff.binary
+            ? "This is an image or another file without text. Open it in the editor to see it."
+            : diff.before === undefined && diff.final === undefined
+              ? "This file no longer exists."
+              : "The agent left this file as it found it."}
         </p>
       ) : (
         <>

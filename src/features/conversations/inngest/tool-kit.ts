@@ -28,6 +28,8 @@ export interface AgentToolContext {
   userId: string;
   /** Set on threads that review a pull request. */
   pull?: { owner: string; repo: string; number: number };
+  /** Figma files whose frames this person attached here; unset when unattended. */
+  figmaFiles?: string[];
   /** The project has a database and this is its owner's run. */
   database?: boolean;
   /** The project's index is ready and the user has a key for its model. */

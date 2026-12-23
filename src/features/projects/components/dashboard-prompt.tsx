@@ -11,7 +11,7 @@ import {
   FolderOpenIcon,
   PlusIcon,
 } from "lucide-react";
-import { FaGithub } from "react-icons/fa";
+import { FaFigma, FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
 import { isComposingKey } from "@/features/keybindings/use-shortcuts";
@@ -37,6 +37,7 @@ import {
   editorHref,
   type WorkspaceLayout,
 } from "@/features/agent/lib/routes";
+import { findFigmaLinks } from "@/features/figma/lib/figma-url";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import {
@@ -73,6 +74,8 @@ const LAYOUTS: {
 ];
 
 interface DashboardPromptProps {
+  /** Opens "Start from Figma", with a link from the prompt if it has one. */
+  onFigma: (link?: string) => void;
   onOpenLocal: () => void;
   onImport: () => void;
   onStarter: (template: TemplateId) => void;
@@ -83,6 +86,7 @@ interface DashboardPromptProps {
  * opens it where the first agent run is already going.
  */
 export const DashboardPrompt = ({
+  onFigma,
   onOpenLocal,
   onImport,
   onStarter,
@@ -96,6 +100,7 @@ export const DashboardPrompt = ({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const trimmed = prompt.trim();
+  const figmaLink = findFigmaLinks(prompt)[0];
   const openIn = layout ?? preferredLayout;
   const current = LAYOUTS.find((option) => option.value === openIn)!;
 
@@ -160,8 +165,8 @@ export const DashboardPrompt = ({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Start from a folder, repository or starter"
-                title="Start from a folder, repository or starter"
+                aria-label="Start from a folder, repository, design or starter"
+                title="Start from a folder, repository, design or starter"
                 className="text-muted-foreground hover:text-foreground rounded-full"
               >
                 <PlusIcon />
@@ -175,6 +180,10 @@ export const DashboardPrompt = ({
               <DropdownMenuItem onSelect={onImport}>
                 <FaGithub />
                 Import from GitHub
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onFigma()}>
+                <FaFigma />
+                Start from Figma
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="label-micro py-1">
@@ -277,6 +286,24 @@ export const DashboardPrompt = ({
         <p id={`${fieldId}-error`} className="text-destructive text-xs">
           {error}
         </p>
+      ) : null}
+      {figmaLink && !isSubmitting ? (
+        <div
+          role="status"
+          className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
+        >
+          <FaFigma aria-hidden className="size-3.5 shrink-0" />
+          <span>From here, the agent can&apos;t see this Figma frame.</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => onFigma(figmaLink)}
+            className="pointer-coarse:h-9"
+          >
+            Start from Figma
+          </Button>
+        </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] max-sm:px-4 max-sm:pr-10 max-sm:[scrollbar-width:none]">
         <span className="text-faint-foreground mr-1 shrink-0">Try</span>

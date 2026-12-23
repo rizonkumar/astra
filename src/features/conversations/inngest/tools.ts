@@ -8,6 +8,7 @@ import {
   changeDatabaseTool,
   databaseReadTools,
 } from "@/features/database/server/agent-tools";
+import { figmaTools } from "@/features/figma/server/tools";
 import { meaningTools } from "@/features/code-search/server/agent-tool";
 import { pullTools } from "@/features/pull-review/server/tools";
 import { convex } from "@/lib/convex-server";
@@ -397,6 +398,8 @@ const getModeTools = (mode: AgentMode): Record<string, AgentTool> => {
 interface ToolOptions {
   /** On a review thread: the tools for its pull request. */
   review?: boolean;
+  /** Images of an attached Figma frame can be saved. */
+  figma?: boolean;
   /** The project's database can be read. */
   database?: boolean;
   /** It can be changed too, with the user there to approve it. */
@@ -410,10 +413,11 @@ interface ToolOptions {
 /** A mode's tools, with those for what the thread and the project have. */
 const getAgentTools = (
   mode: AgentMode,
-  { review, database, meaning }: ToolOptions,
+  { review, figma, database, meaning }: ToolOptions,
 ): Record<string, AgentTool> => ({
   ...getModeTools(mode),
   ...(review && pullTools),
+  ...(figma && mode === "agent" && figmaTools),
   ...(database && databaseReadTools),
   ...(meaning && meaningTools),
 });
@@ -484,6 +488,7 @@ export const executeToolCall = async (
 ): Promise<string> => {
   const available = {
     review: ctx.pull !== undefined,
+    figma: Boolean(ctx.figmaFiles?.length),
     database: ctx.database,
     meaning: ctx.meaning,
   };

@@ -9,7 +9,7 @@ import {
   SparklesIcon,
   ToggleLeftIcon,
 } from "lucide-react";
-import { FaGithub } from "react-icons/fa";
+import { FaFigma, FaGithub } from "react-icons/fa";
 
 import {
   CommandDialog,
@@ -36,6 +36,7 @@ import { getProjectIcon } from "../utils/get-project-icon";
 export interface DashboardActions {
   onNewProject: () => void;
   onGenerate: () => void;
+  onFigma: () => void;
   onImport: () => void;
   onOpenLocal: () => void;
 }
@@ -50,6 +51,7 @@ export const ProjectsCommandDialog = ({
   onOpenChange,
   onNewProject,
   onGenerate,
+  onFigma,
   onImport,
   onOpenLocal,
 }: ProjectsCommandDialogProps) => {
@@ -78,6 +80,14 @@ export const ProjectsCommandDialog = ({
         keys: `${modifier} ⇧ J`,
         action: onGenerate,
         ai: true,
+      },
+      {
+        label: "Start from Figma",
+        icon: FaFigma,
+        keys: "",
+        action: onFigma,
+        ai: true,
+        keywords: ["design", "frame", "link"],
       },
       {
         label: "Import from GitHub",

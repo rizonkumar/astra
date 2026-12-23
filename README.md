@@ -21,6 +21,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Checks its own work**: when it finishes, Flint checks the types of what it changed, and your ESLint rules when the preview or a terminal is running, and hands it only the errors those changes brought in, before you see the reply. It can also open a page of the running app, where it gets a screenshot, the console errors and the visible text, and can click, type and submit forms.
 - **Thread branches**: start a thread on a branch of its own and several agents can work on one project at once. Each branch has its own files, packages, terminal tab and preview; review it, then merge it into main or open a pull request. Where main changed the same lines, you pick what to keep or edit the result.
 - **Start from a GitHub issue**: pick an open issue and the agent works on it on a new branch. The pull request closes the issue.
+- **Start from Figma**: paste a link to a frame, for a new project or in a message. The agent gets a picture of the frame and an outline of its layout, sizes, colours and text, and can save its images and icons as files. Each person uses their own Figma token, saved encrypted in Settings → Providers. It needs one scope, `file_content:read`. On a thread branch, which holds text files only, icons can be saved but photos can't.
 - **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
 - **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
@@ -67,7 +68,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### Projects
 
-- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, or a GitHub repo.
+- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, a Figma frame, or a GitHub repo.
 - **Source control**:
   - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
   - see changes with diffs, then commit and push, with AI-written commit messages

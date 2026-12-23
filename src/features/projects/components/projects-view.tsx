@@ -9,7 +9,7 @@ import {
   SearchIcon,
   SparklesIcon,
 } from "lucide-react";
-import { FaGithub } from "react-icons/fa";
+import { FaFigma, FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
 import { Wordmark } from "@/components/brand/logo";
@@ -30,6 +30,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { StartFromFigmaDialog } from "@/features/figma/components/start-from-figma-dialog";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import {
   GettingStarted,
@@ -61,7 +62,7 @@ import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
 import { HOME_HREF } from "@/lib/routes";
 
-type DialogName = "command" | "new" | "generate" | "import" | "local";
+type DialogName = "command" | "new" | "generate" | "figma" | "import" | "local";
 
 /** A button whose shortcut lives in its tooltip, not on its face. */
 const WithShortcut = ({
@@ -101,6 +102,14 @@ export const ProjectsView = () => {
   const projects = useProjects();
   // With AI off: no prompt, no "Generate", no model and layout onboarding.
   const aiFeatures = useAiFeatures();
+  /** A link from the prompt box, put in the Figma dialog. */
+  const [figmaLink, setFigmaLink] = useState("");
+  const openFigma = aiFeatures
+    ? (link = "") => {
+        setFigmaLink(link);
+        setOpenDialog("figma");
+      }
+    : undefined;
   const openGenerate = aiFeatures ? () => setOpenDialog("generate") : undefined;
   const gettingStarted = useGettingStarted(projects?.length);
 
@@ -312,6 +321,12 @@ export const ProjectsView = () => {
                         </DropdownMenuShortcut>
                       </DropdownMenuItem>
                     )}
+                    {openFigma && (
+                      <DropdownMenuItem onSelect={() => openFigma()}>
+                        <FaFigma />
+                        Start from Figma
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
                       <FolderOpenIcon />
@@ -346,8 +361,9 @@ export const ProjectsView = () => {
             </div>
           </div>
 
-          {aiFeatures && (
+          {openFigma && (
             <DashboardPrompt
+              onFigma={openFigma}
               onOpenLocal={() => setOpenDialog("local")}
               onImport={() => setOpenDialog("import")}
               onStarter={openStarter}
@@ -393,6 +409,7 @@ export const ProjectsView = () => {
         {...dialogProps("command")}
         onNewProject={() => setOpenDialog("new")}
         onGenerate={() => setOpenDialog("generate")}
+        onFigma={() => openFigma?.()}
         onImport={() => setOpenDialog("import")}
         onOpenLocal={() => setOpenDialog("local")}
       />
@@ -400,10 +417,17 @@ export const ProjectsView = () => {
         {...dialogProps("new")}
         initialChoice={starter}
         onGenerate={openGenerate}
+        onFigma={openFigma}
         onImport={() => setOpenDialog("import")}
         onOpenLocal={() => setOpenDialog("local")}
       />
       {aiFeatures && <NewProjectDialog {...dialogProps("generate")} />}
+      {aiFeatures && (
+        <StartFromFigmaDialog
+          {...dialogProps("figma")}
+          initialLink={figmaLink}
+        />
+      )}
       <ImportGithubDialog
         {...dialogProps("import")}
         onOpenLocal={() => setOpenDialog("local")}
