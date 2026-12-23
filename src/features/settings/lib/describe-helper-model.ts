@@ -8,10 +8,14 @@ export const describeHelperModel = (
   if (!helperModel || !available) return null;
   const model = available.models.find(({ ref }) => ref === helperModel);
   if (!model?.available) {
-    return `${model?.reason ?? "This model isn't available right now."} Until then, helpers use the agent's model.`;
+    const reason = model?.reason ?? "This model isn't available right now";
+    return `${reason}. Until then, helpers use the agent's model.`;
   }
   if (model.tools === false) {
     return "It can't use tools, so helpers use the agent's model instead.";
+  }
+  if (model.small) {
+    return "It is too small for this work, so helpers use the agent's model instead.";
   }
   return null;
 };
