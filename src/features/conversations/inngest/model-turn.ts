@@ -6,9 +6,12 @@ import { NonRetriableError } from "inngest";
 import {
   describeAiError,
   estimateCostUsd,
+  isRetryableCall,
   outageReasonOf,
+  retryAfterMsOf,
   toFriendlyAiMessage,
   type resolveModel,
+  type OutageReason,
   type ProviderId,
 } from "@/lib/ai";
 import { convex } from "@/lib/convex-server";
@@ -16,6 +19,7 @@ import { convex } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RUN_HEARTBEAT_MS } from "../../../../convex/lib/runs";
+import { retryWait } from "../lib/model-retry";
 import { isLocalModelRef } from "../lib/run-profile";
 import { replyTextOf } from "../lib/reply-text";
 import { findRepetitionLoop } from "../lib/run-profile";
@@ -25,6 +29,7 @@ import {
   rewriteToolErrors,
   stripTextToolCalls,
 } from "./tool-repair";
+import { wait } from "./wait";
 
 /**
  * Output cap per call for local models. Ollama has no limit of its own, and a
@@ -94,6 +99,11 @@ export interface ModelTurnParams {
   /** No retry follows: an outage is returned (`failed`) instead of thrown. */
   lastAttempt: boolean;
   /**
+   * Whether another model can take over from an outage right now. If so the
+   * outage is returned after a few quick tries, without the step's retries.
+   */
+  canSwitch: (reason: OutageReason) => Promise<boolean>;
+  /**
    * Where the turn's progress goes, for a helper; unset writes it to the
    * reply. False means the run was stopped.
    */
@@ -105,13 +115,17 @@ export interface TurnProgress {
   content?: string;
   reasoning?: string;
   contextTokens?: number;
+  /** The model that isn't answering, while its call is made again. */
+  retrying?: string;
   usage?: { inputTokens: number; outputTokens: number; costUsd?: number };
 }
 
 /**
  * One streamed model call: writes partial text into the message as it
  * arrives and returns what the model said and which tools it called. Runs
- * inside one durable step, so a retry never repeats earlier calls.
+ * inside one durable step, so a retry never repeats earlier calls. A call that
+ * fails is first made again within the step; only the one that worked counts
+ * towards the usage.
  */
 export const runModelTurn = async ({
   resolve,
@@ -132,6 +146,7 @@ export const runModelTurn = async ({
   reasoningParts,
   spent,
   lastAttempt,
+  canSwitch,
   report = (progress) =>
     convex.mutation(api.system.updateMessage, {
       internalKey,
@@ -141,24 +156,7 @@ export const runModelTurn = async ({
     }),
 }: ModelTurnParams) => {
   const { model, provider, providerOptions } = await resolve();
-  const abort = new AbortController();
-  const stream = streamText({
-    model,
-    instructions,
-    messages,
-    // A conversational message gets one tool-free answer.
-    tools,
-    ...(noCalls && tools && { toolChoice: "none" as const }),
-    ...(isLocalModelRef(modelRef) && {
-      maxOutputTokens: small
-        ? SMALL_MAX_OUTPUT_TOKENS
-        : LOCAL_MAX_OUTPUT_TOKENS,
-    }),
-    providerOptions,
-    repairToolCall,
-    abortSignal: abort.signal,
-  });
-
+  let abort = new AbortController();
   let text = "";
   let reasoning = "";
   let lastFlush = 0;
@@ -207,7 +205,27 @@ export const runModelTurn = async ({
       });
   }, RUN_HEARTBEAT_MS);
 
-  try {
+  /** One call from start to end; throws when the provider fails. */
+  const callOnce = async () => {
+    const stream = streamText({
+      model,
+      instructions,
+      messages,
+      // A conversational message gets one tool-free answer.
+      tools,
+      ...(noCalls && tools && { toolChoice: "none" as const }),
+      ...(isLocalModelRef(modelRef) && {
+        maxOutputTokens: small
+          ? SMALL_MAX_OUTPUT_TOKENS
+          : LOCAL_MAX_OUTPUT_TOKENS,
+      }),
+      providerOptions,
+      repairToolCall,
+      // Retried below, where the thread can say so.
+      maxRetries: 0,
+      abortSignal: abort.signal,
+    });
+
     let looped = false;
     for await (const part of stream.stream) {
       if (part.type === "error") throw part.error;
@@ -333,22 +351,78 @@ export const runModelTurn = async ({
           input: input as unknown,
         })),
     };
-  } catch (error) {
-    if (cancelled) return { cancelled: true as const };
-    // Keep what was streamed since the last flush, should this be the end.
-    if (text) await flushQuietly();
-    const stepError = toStepError(error, provider);
-    const outage = streaming ? outageReasonOf(error) : null;
-    // Handed back rather than thrown: an error loses its reason on the way
-    // out of a step, and the run may go on with the backup model.
-    if (outage && (lastAttempt || stepError instanceof NonRetriableError)) {
-      console.warn("[model-turn] provider outage", outage, stepError.message);
-      return {
-        cancelled: false as const,
-        failed: { reason: outage, message: stepError.message },
-      };
+  };
+
+  /** Tells the thread; false once the run was stopped. */
+  const reportRetry = async (progress: TurnProgress) => {
+    const running = await report(progress).catch((error) => {
+      console.warn("[model-turn] couldn't report a retry", error);
+      return true;
+    });
+    if (!running) cancelled = true;
+    return running;
+  };
+
+  let failures = 0;
+  let failingSince = 0;
+  try {
+    for (;;) {
+      try {
+        return await callOnce();
+      } catch (error) {
+        if (cancelled) return { cancelled: true as const };
+        // Keep what was streamed since the last flush, should this be the end.
+        if (text) await flushQuietly();
+        const stepError = toStepError(error, provider);
+        const final = stepError instanceof NonRetriableError;
+        const outage = streaming ? outageReasonOf(error) : null;
+
+        let switchNow = final;
+        if (streaming && !final) {
+          failures += 1;
+          failingSince ||= Date.now();
+          // Stays up until the model writes, also between the step's retries.
+          if (!(await reportRetry({ retrying: modelRef }))) {
+            return { cancelled: true as const };
+          }
+        }
+        if (streaming && !final && isRetryableCall(error)) {
+          const hasBackup = outage !== null && (await canSwitch(outage));
+          const waitMs = retryWait({
+            failures,
+            failingForMs: Date.now() - failingSince,
+            askedMs: retryAfterMsOf(error),
+            hasBackup,
+          });
+          // An answer that broke off was paid for: without a backup, making
+          // it again is left to the step's few retries.
+          if (waitMs !== null && (hasBackup || !(text || reasoning))) {
+            await wait(waitMs);
+            if (!(await reportRetry({}))) return { cancelled: true as const };
+            text = "";
+            reasoning = "";
+            abort = new AbortController();
+            continue;
+          }
+          switchNow = hasBackup;
+        }
+
+        // Handed back rather than thrown: an error loses its reason on the way
+        // out of a step, and the run may go on with the backup model.
+        if (outage && (lastAttempt || switchNow)) {
+          console.warn(
+            "[model-turn] provider outage",
+            outage,
+            stepError.message,
+          );
+          return {
+            cancelled: false as const,
+            failed: { reason: outage, message: stepError.message },
+          };
+        }
+        throw stepError;
+      }
     }
-    throw stepError;
   } finally {
     clearInterval(heartbeat);
   }

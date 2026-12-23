@@ -7,6 +7,8 @@ import { APICallError } from "ai";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 
 export const MAX_ATTEMPTS = 3;
+/** Times a model is asked within one attempt (see `model-retry.ts`). */
+export const TRIES = 3;
 
 export const apiError = (statusCode: number, message = "failed") =>
   new APICallError({
@@ -123,6 +125,8 @@ export const runAgent = async (agent: unknown, modelRef: string) => {
   const together: string[][] = [];
   const memory = new Map<string, { value?: unknown; error?: Error }>();
   let attempt = 0;
+  /** Failures that Inngest would wait after, a while longer each time. */
+  let retried = 0;
   for (let pass = 0; pass < 1000; pass++) {
     let resume!: () => void;
     const stepped = new Promise<"stepped">((resolve) => {
@@ -151,7 +155,7 @@ export const runAgent = async (agent: unknown, modelRef: string) => {
             // Only the message survives the trip through Inngest.
             memory.set(id, { error: new Error((error as Error).message) });
             attempt = 0;
-          }
+          } else retried += 1;
         }
         resume();
         return new Promise(() => {});
@@ -178,7 +182,7 @@ export const runAgent = async (agent: unknown, modelRef: string) => {
       }),
     ]);
     if (ended !== "stepped") {
-      return { ended, steps: [...memory.keys()], together };
+      return { ended, steps: [...memory.keys()], together, retried };
     }
   }
   throw new Error("The run never ended");

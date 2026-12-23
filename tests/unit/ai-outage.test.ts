@@ -5,6 +5,7 @@ import {
   AiConfigError,
   describeAiError,
   outageReasonOf,
+  retryAfterMsOf,
 } from "@/lib/ai/errors";
 
 const api = (statusCode: number | undefined, message = "x", cause?: unknown) =>
@@ -61,6 +62,33 @@ describe("outageReasonOf", () => {
     null,
   ])("doesn't for %s", (error) => {
     expect(outageReasonOf(error)).toBeNull();
+  });
+});
+
+describe("retryAfterMsOf", () => {
+  const limited = (responseHeaders: Record<string, string>) =>
+    new APICallError({
+      message: "x",
+      statusCode: 429,
+      responseHeaders,
+      url: "https://api.test",
+      requestBodyValues: {},
+    });
+
+  it.each([
+    [{ "retry-after": "20" }, 20_000],
+    [{ "retry-after-ms": "250", "retry-after": "20" }, 250],
+    [{}, undefined],
+    [{ "retry-after": "soon" }, undefined],
+  ])("reads %o", (headers, ms) => {
+    expect(retryAfterMsOf(limited(headers))).toBe(ms);
+  });
+
+  it("reads a date", () => {
+    const at = new Date(Date.now() + 30_000).toUTCString();
+    const ms = retryAfterMsOf(limited({ "retry-after": at }))!;
+    expect(ms).toBeGreaterThan(28_000);
+    expect(ms).toBeLessThanOrEqual(30_000);
   });
 });
 

@@ -113,7 +113,7 @@ The agent starts a helper by itself, and only when a task is big enough. A resea
 
 ### Backup model
 
-When the agent's model is down, overloaded, still rate limited after the normal retries, or out of credit, the run goes on with the backup from where it was, at most once per run. The thread says what it switched to and why, usage is counted for each model, and the model picked for the next message stays the same. Flint doesn't switch for a rejected or missing key, a bad request, a stopped run or a used-up budget, nor while you compare two models. It says so when the backup can't take over: no tool calling, images or PDFs it can't read, or a thread too long for it.
+When the agent's model is down, overloaded, rate limited or out of credit, the run goes on with the backup from where it was, at most once per run. A model that doesn't answer gets three tries within a few seconds first, so a short hiccup changes nothing. Without a backup Flint keeps trying for a minute or two. Either way the thread says that the model isn't answering and that it is trying again. The thread says what it switched to and why, usage is counted for each model, and the model picked for the next message stays the same. Flint doesn't switch for a rejected or missing key, a bad request, a stopped run or a used-up budget, nor while you compare two models. It says so when the backup can't take over: no tool calling, images or PDFs it can't read, or a thread too long for it.
 
 ### Ollama
 

@@ -3,7 +3,7 @@ import type { MockLanguageModelV4 } from "ai/test";
 import { getFunctionName } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiError, MAX_ATTEMPTS, model, runAgent } from "./agent-run";
+import { apiError, MAX_ATTEMPTS, TRIES, model, runAgent } from "./agent-run";
 
 /** The whole agent run against fake models (see `agent-run.ts`). */
 const fake = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
   executeTool: vi.fn(),
   mutation: vi.fn(),
   loadMcpTools: vi.fn(),
+  wait: vi.fn(),
   history: [] as unknown[],
 }));
 
@@ -69,6 +70,7 @@ vi.mock("@/features/conversations/server/project-rules", () => ({
   loadProjectRules: async () => [],
   loadUserRules: async () => "",
 }));
+vi.mock("@/features/conversations/inngest/wait", () => ({ wait: fake.wait }));
 vi.mock("@/features/mcp/server/run", async (original) => ({
   ...(await original<typeof import("@/features/mcp/server/run")>()),
   loadMcpTools: fake.loadMcpTools,
@@ -92,6 +94,13 @@ const calls = (name: string) =>
     .map(([, args]) => args);
 
 const run = () => runAgent(processMessage, MAIN);
+
+/** Time spent between tries of a model. */
+const waited = () =>
+  fake.wait.mock.calls.reduce((sum, [ms]) => sum + (ms as number), 0);
+/** The models the thread was told aren't answering. */
+const retrying = () =>
+  calls("updateMessage").flatMap(({ retrying }) => retrying ?? []);
 
 const promptOf = (used: LanguageModel) =>
   JSON.stringify((used as MockLanguageModelV4).doStreamCalls.at(-1)?.prompt);
@@ -160,12 +169,16 @@ describe("a run whose model goes down", () => {
     expect(prompt).not.toMatch(/SIGNATURE|hidden thought|toolu:/);
   });
 
-  it("retries an outage first, then switches", async () => {
+  it("tries a few times within seconds, then switches", async () => {
     const main = model(apiError(529, "Overloaded"));
     fake.models = { [MAIN]: main, [BACKUP]: model({ text: "Hello." }) };
-    const { ended } = await run();
+    const { ended, retried } = await run();
     expect(ended).toEqual({ status: "completed" });
-    expect(main.doStreamCalls).toHaveLength(MAX_ATTEMPTS);
+    expect(main.doStreamCalls).toHaveLength(TRIES);
+    // None of the step's own retries, which come up to a minute apart.
+    expect(retried).toBe(0);
+    expect(waited()).toBe(6_000);
+    expect(retrying()).toEqual([MAIN, MAIN, MAIN]);
     expect(calls("switchModel")).toEqual([
       expect.objectContaining({ reason: "overloaded", usage: undefined }),
     ]);
@@ -178,7 +191,47 @@ describe("a run whose model goes down", () => {
     };
     await run();
     expect(calls("switchModel")).toEqual([]);
-    expect(calls("finishMessage")[0]).toMatchObject({ status: "completed" });
+    expect(calls("finishMessage")[0]).toMatchObject({
+      status: "completed",
+      // Of the call that worked only.
+      usage: { inputTokens: 100, outputTokens: 10 },
+    });
+    expect(retrying()).toEqual([MAIN]);
+  });
+
+  it("doesn't wait at all without credit", async () => {
+    const main = model(apiError(429, "insufficient_quota"));
+    fake.models = { [MAIN]: main, [BACKUP]: model({ text: "Hello." }) };
+    await run();
+    expect(main.doStreamCalls).toHaveLength(1);
+    expect(waited()).toBe(0);
+    expect(calls("switchModel")).toHaveLength(1);
+  });
+
+  it.each([
+    ["without a backup", {}, false],
+    ["when the backup can't take over", { backupModel: BACKUP }, true],
+  ])("is as patient as before %s", async (_, settings, compared) => {
+    fake.settings = settings;
+    fake.compared = compared;
+    const main = model(apiError(503));
+    fake.models = { [MAIN]: main, [BACKUP]: model({ text: "No." }) };
+    const { ended, retried } = await run();
+    expect(ended).toEqual({ status: "failed" });
+    expect(retried).toBe(MAX_ATTEMPTS - 1);
+    expect(main.doStreamCalls).toHaveLength(MAX_ATTEMPTS * TRIES);
+    expect(new Set(retrying())).toEqual(new Set([MAIN]));
+  });
+
+  it("stops trying once the run is stopped", async () => {
+    fake.mutation.mockImplementation(
+      async (ref, args) =>
+        getFunctionName(ref) !== "system:updateMessage" || !args.retrying,
+    );
+    const main = model(apiError(503));
+    fake.models = { [MAIN]: main, [BACKUP]: model({ text: "No." }) };
+    expect((await run()).ended).toEqual({ cancelled: true });
+    expect(main.doStreamCalls).toHaveLength(1);
   });
 
   it("switches at most once", async () => {

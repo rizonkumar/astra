@@ -276,6 +276,7 @@ export const listMessages = query({
 /**
  * What a running reply has streamed, which isn't on its message yet. Null
  * once it settled, and before it said anything; the message has the text then.
+ * `retrying` is set while its model doesn't answer.
  */
 export const liveReply = query({
   args: { messageId: v.id("messages") },
@@ -285,7 +286,13 @@ export const liveReply = query({
       return null;
     }
     const live = await getLive(ctx, messageId);
-    return live && { content: live.content, reasoning: live.reasoning };
+    return (
+      live && {
+        content: live.content,
+        reasoning: live.reasoning,
+        retrying: live.retrying,
+      }
+    );
   },
 });
 

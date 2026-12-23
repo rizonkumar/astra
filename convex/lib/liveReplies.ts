@@ -23,10 +23,26 @@ export const getLive = (ctx: QueryCtx, messageId: Id<"messages">) =>
 export const saveLive = async (
   ctx: MutationCtx,
   message: Doc<"messages">,
-  fields: Partial<Pick<Doc<"liveReplies">, "content" | "reasoning">> = {},
+  fields: Partial<Pick<Doc<"liveReplies">, "content" | "reasoning">> & {
+    /** The model that isn't answering right now. */
+    retrying?: string;
+  } = {},
 ) => {
   const live = await getLive(ctx, message._id);
-  const next = { ...fields, lastActivityAt: Date.now() };
+  const { retrying, ...text } = fields;
+  const now = Date.now();
+  const next = {
+    ...text,
+    // Text is an answer. A second failure in a row keeps the first one's time.
+    ...(Object.keys(text).length > 0 && { retrying: undefined }),
+    ...(retrying && {
+      retrying: {
+        modelId: retrying,
+        since: live?.retrying?.modelId === retrying ? live.retrying.since : now,
+      },
+    }),
+    lastActivityAt: now,
+  };
   if (live) await ctx.db.patch(live._id, next);
   else {
     await ctx.db.insert("liveReplies", {
@@ -34,6 +50,18 @@ export const saveLive = async (
       projectId: message.projectId,
       ...next,
     });
+  }
+};
+
+/** A helper's `modelId` answers again; its text isn't shown anywhere. */
+export const clearRetrying = async (
+  ctx: MutationCtx,
+  messageId: Id<"messages">,
+  modelId: string,
+) => {
+  const live = await getLive(ctx, messageId);
+  if (live?.retrying?.modelId === modelId) {
+    await ctx.db.patch(live._id, { retrying: undefined });
   }
 };
 

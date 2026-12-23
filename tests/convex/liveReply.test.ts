@@ -219,4 +219,62 @@ describe("a streaming reply", () => {
     }
     expect(await liveRows(env)).toEqual([]);
   });
+
+  describe("while its model doesn't answer", () => {
+    const MODEL = "openai:gpt-5.4";
+    const failing = async () => {
+      const { env, messageId } = await streaming();
+      const update = (fields: { retrying?: string; content?: string }) =>
+        env.t.mutation(api.system.updateMessage, {
+          ...RUN,
+          messageId,
+          ...fields,
+        });
+      const live = () =>
+        env.asOwner.query(api.conversations.liveReply, { messageId });
+      await update({ retrying: MODEL });
+      return { env, messageId, update, live };
+    };
+
+    it("says so from the first failure until text comes", async () => {
+      const { update, live } = await failing();
+      const first = await live();
+      expect(first).toMatchObject({
+        content: "Half a sentence",
+        retrying: { modelId: MODEL, since: expect.any(Number) },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await update({});
+      await update({ retrying: MODEL });
+      expect((await live())?.retrying).toEqual(first?.retrying);
+      await update({ content: "A whole" });
+      expect((await live())?.retrying).toBeUndefined();
+    });
+
+    it("ends when the helper that waited hears back, or gives up", async () => {
+      const { env, messageId, update, live } = await failing();
+      const helper = { ...RUN, messageId, helperId: "h" };
+      await env.t.mutation(api.system.startHelper, {
+        ...helper,
+        title: "Look around",
+        kind: "research",
+        modelId: MODEL,
+      });
+      await env.t.mutation(api.system.updateHelper, helper);
+      expect((await live())?.retrying).toBeDefined();
+      await env.t.mutation(api.system.updateHelper, {
+        ...helper,
+        answered: true,
+      });
+      expect((await live())?.retrying).toBeUndefined();
+
+      await update({ retrying: MODEL });
+      await env.t.mutation(api.system.updateHelper, {
+        ...helper,
+        status: "failed",
+        error: "No.",
+      });
+      expect((await live())?.retrying).toBeUndefined();
+    });
+  });
 });

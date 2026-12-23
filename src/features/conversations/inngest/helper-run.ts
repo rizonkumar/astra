@@ -77,6 +77,8 @@ interface HelperOptions {
   takeScreenshots: () => MessageImage[];
   /** No retry of the current step follows (see `runModelTurn`). */
   lastAttempt: boolean;
+  /** Whether another model can take over from an outage right now. */
+  canSwitch: (reason: SwitchReason) => Promise<boolean>;
 }
 
 const errorText = (error: unknown) =>
@@ -126,7 +128,13 @@ export const createHelper = (options: HelperOptions) => {
     fields: Partial<
       Pick<
         (typeof api.system.updateHelper)["_args"],
-        "modelId" | "steps" | "usage" | "status" | "result" | "error"
+        | "modelId"
+        | "steps"
+        | "usage"
+        | "answered"
+        | "status"
+        | "result"
+        | "error"
       >
     >,
   ) =>
@@ -171,14 +179,20 @@ export const createHelper = (options: HelperOptions) => {
         }
         let reportedAt = Date.now();
         // Its text isn't shown while it is written; only what it used is kept.
-        const report = async ({ usage, content }: TurnProgress) => {
+        const report = async ({ usage, content, retrying }: TurnProgress) => {
+          // The reply says it, whichever of its helpers is held up.
+          if (retrying) {
+            return convex.mutation(api.system.updateMessage, {
+              ...run,
+              retrying,
+            });
+          }
           if (content !== undefined && Date.now() - reportedAt < REPORT_MS) {
             return true;
           }
           reportedAt = Date.now();
-          return update(
-            usage ? { usage: { modelId: modelRef, ...usage } } : {},
-          );
+          if (usage) return update({ usage: { modelId: modelRef, ...usage } });
+          return update(content === undefined ? {} : { answered: true });
         };
         return runModelTurn({
           ...run,
@@ -197,6 +211,7 @@ export const createHelper = (options: HelperOptions) => {
           reasoningParts: [],
           spent: used,
           lastAttempt: options.lastAttempt,
+          canSwitch: options.canSwitch,
           report,
         });
       },

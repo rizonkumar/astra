@@ -921,6 +921,8 @@ export default defineSchema({
     /** The whole reply so far; unset while the message's own text stands. */
     content: v.optional(v.string()),
     reasoning: v.optional(v.string()),
+    /** Set while a model doesn't answer and its call is made again. */
+    retrying: v.optional(v.object({ modelId: v.string(), since: v.number() })),
     /** The run's last sign of life, next to the message's own. */
     lastActivityAt: v.number(),
   })

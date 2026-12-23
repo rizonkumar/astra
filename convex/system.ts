@@ -54,7 +54,12 @@ import {
   roleAllows,
   validateInternalKey,
 } from "./lib/guards";
-import { capReasoning, saveLive, settleLive } from "./lib/liveReplies";
+import {
+  capReasoning,
+  clearRetrying,
+  saveLive,
+  settleLive,
+} from "./lib/liveReplies";
 import { MAX_REMEMBERED_RULE_CHARS } from "./lib/rules";
 import { MAX_THREAD_HISTORY, MAX_THREAD_SUMMARY_CHARS } from "./lib/runs";
 import {
@@ -693,6 +698,8 @@ export const updateMessage = mutation({
     content: v.optional(v.string()),
     modelId: v.optional(v.string()),
     reasoning: v.optional(v.string()),
+    /** This model isn't answering and is asked again; any text ends it. */
+    retrying: v.optional(v.string()),
     /** Stamps `startedAt` with the server time: the run began working. */
     started: v.optional(v.boolean()),
     /** The last model call's input + output tokens (see the schema). */
@@ -713,6 +720,7 @@ export const updateMessage = mutation({
       ...(args.reasoning !== undefined && {
         reasoning: capReasoning(args.reasoning),
       }),
+      retrying: args.retrying,
     });
     const changes = {
       ...(args.modelId !== undefined && { modelId: args.modelId }),
@@ -911,6 +919,8 @@ export const updateHelper = mutation({
     modelId: v.optional(helperRun.fields.modelId),
     steps: v.optional(v.number()),
     usage: v.optional(helperRun.fields.usage.element),
+    /** Its model is writing, after it may not have answered. */
+    answered: v.optional(v.boolean()),
     /** Set when it is done. */
     status: v.optional(v.union(v.literal("completed"), v.literal("failed"))),
     result: v.optional(v.string()),
@@ -923,6 +933,10 @@ export const updateHelper = mutation({
     if (!message) return false;
 
     const { usage, status } = args;
+    if (args.answered || usage || status) {
+      const helper = message.helpers?.find(({ id }) => id === args.helperId);
+      if (helper) await clearRetrying(ctx, message._id, helper.modelId);
+    }
     // Only a heartbeat, every few seconds while its model writes.
     if (
       args.modelId === undefined &&

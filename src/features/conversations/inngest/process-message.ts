@@ -156,7 +156,10 @@ import {
 
 /** Room for plan → edit → run tests → fix cycles (3 attempts) on a mid-size task. */
 const MAX_AGENT_STEPS = 40;
-/** Times a failed step runs again before the run gives up or switches model. */
+/**
+ * Times a failed step runs again before the run gives up. An outage with a
+ * backup model ready doesn't wait for them (see `runModelTurn`).
+ */
 const RETRIES = 2;
 /**
  * Small local models wander: given room they re-list files and edit ones
@@ -1141,8 +1144,34 @@ export const processMessage = inngest.createFunction(
           reasoningParts,
           spent: { ...tokens },
           lastAttempt: attempt >= maxAttempts - 1,
+          canSwitch,
         }),
       );
+    };
+
+    /** The backup model, if it can take the run over as it stands. */
+    const lookForBackup = (reason: SwitchReason) =>
+      findBackup(userId, conversationId, {
+        modelRef: active.modelRef,
+        reason,
+        small: active.small,
+        toolCount: chatOnly ? 0 : toolset.toolNames.length,
+        instructions: getInstructions(),
+        messages: toPortableMessages(messages),
+      });
+
+    /**
+     * Asked inside a model's step, so it must not start one itself; the
+     * switch looks again in its own.
+     */
+    const canSwitch = async (reason: SwitchReason) => {
+      if (switched) return false;
+      try {
+        return (await lookForBackup(reason)).kind === "ready";
+      } catch (error) {
+        console.warn("[process-message] couldn't look for a backup", error);
+        return false;
+      }
     };
 
     /**
@@ -1159,16 +1188,7 @@ export const processMessage = inngest.createFunction(
       if (switched) throw new Error(failed.message);
       const { reason } = failed;
       const backup = await step
-        .run(`${prefix}find-backup`, () =>
-          findBackup(userId, conversationId, {
-            modelRef: active.modelRef,
-            reason,
-            small: active.small,
-            toolCount: chatOnly ? 0 : toolset.toolNames.length,
-            instructions: getInstructions(),
-            messages: toPortableMessages(messages),
-          }),
-        )
+        .run(`${prefix}find-backup`, () => lookForBackup(reason))
         .catch((error: unknown) => {
           // The outage is what the user has to hear about.
           console.warn("[process-message] couldn't look for a backup", error);
@@ -1418,6 +1438,9 @@ export const processMessage = inngest.createFunction(
           callTool: (stepId, call) => runToolCall(stepId, call, caller),
           takeScreenshots: () => caller.screenshots.splice(0),
           lastAttempt: attempt >= maxAttempts - 1,
+          // Off a model of their own, helpers go on with the run's.
+          canSwitch: async (reason) =>
+            ownHelperModel !== null || canSwitch(reason),
         });
         batch.push({ helper, caller, kind });
         outputs.push(helper);
