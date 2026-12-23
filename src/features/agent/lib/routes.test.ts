@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { agentHref, editorHref, idFromUrl } from "./routes";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { agentHref, editorHref, idFromUrl, projectHref } from "./routes";
 
 describe("idFromUrl", () => {
   it("accepts a Convex-shaped id", () => {
@@ -24,5 +25,17 @@ describe("hrefs", () => {
     expect(agentHref()).toBe("/agent");
     expect(agentHref(project)).toBe(`/agent/${project}`);
     expect(editorHref(project)).toBe(`/projects/${project}`);
+  });
+});
+
+describe("projectHref", () => {
+  it("opens a thread in either layout", () => {
+    const project = "p" as Id<"projects">;
+    const thread = "t" as Id<"conversations">;
+    expect(projectHref(project, "agent", { thread })).toBe("/agent/p?thread=t");
+    expect(projectHref(project, "editor", { thread })).toBe(
+      "/projects/p?thread=t",
+    );
+    expect(projectHref(project, "agent")).toBe("/agent/p");
   });
 });

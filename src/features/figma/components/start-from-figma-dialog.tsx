@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FaFigma } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -27,6 +27,7 @@ import { errorText } from "@/lib/error-text";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FIGMA_SCOPE } from "../lib/constants";
+import { NEEDS_TOKEN } from "../lib/errors";
 import { parseFigmaLink } from "../lib/figma-url";
 import { useFigmaToken } from "./figma-settings";
 
@@ -93,9 +94,21 @@ const FigmaForm = ({
   const [link, setLink] = useState(initialLink);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** What is wrong with the saved token: the link may be fine. */
+  const [tokenError, setTokenError] = useState<{
+    message: string;
+    /** The token it was about; a newer one deserves a try. */
+    savedAt?: number;
+  } | null>(null);
+  const linkRef = useRef<HTMLInputElement>(null);
+  const badToken = tokenError?.savedAt === token?.updatedAt ? tokenError : null;
+  // The fields are off while it works, which drops focus: back to the link.
+  useEffect(() => {
+    if ((error || tokenError) && !isCreating) linkRef.current?.focus();
+  }, [error, tokenError, isCreating]);
 
   const submit = async () => {
-    if (isCreating || token === null) return;
+    if (isCreating || token === null || !link.trim()) return;
     const parsed = parseFigmaLink(link);
     if (!parsed.ok) {
       setError(parsed.reason);
@@ -103,20 +116,28 @@ const FigmaForm = ({
     }
     setIsCreating(true);
     setError(null);
+    setTokenError(null);
     try {
-      const { projectId } = await postJson<{ projectId: Id<"projects"> }>(
-        "/api/projects/create-from-figma",
-        {
-          url: link.trim(),
-          notes: notes.trim(),
-          modelRef: await ensureModel(chatModel),
-        },
-      );
+      const { projectId, conversationId } = await postJson<{
+        projectId: Id<"projects">;
+        conversationId: Id<"conversations">;
+      }>("/api/projects/create-from-figma", {
+        url: link.trim(),
+        notes: notes.trim(),
+        modelRef: await ensureModel(chatModel),
+      });
       toast.success("Project created. The agent is building the frame now.");
       close();
-      router.push(projectHref(projectId));
+      router.push(projectHref(projectId, { thread: conversationId }));
     } catch (cause) {
-      setError(errorText(cause, "Couldn't create the project. Try again."));
+      const message = errorText(
+        cause,
+        "Couldn't create the project. Try again.",
+      );
+      const code = (cause as { code?: string }).code;
+      if (code && NEEDS_TOKEN.has(code)) {
+        setTokenError({ message, savedAt: token?.updatedAt });
+      } else setError(message);
     } finally {
       setIsCreating(false);
     }
@@ -134,6 +155,7 @@ const FigmaForm = ({
       <div className="flex flex-col gap-2">
         <Label htmlFor={linkId}>Link to the frame</Label>
         <Input
+          ref={linkRef}
           id={linkId}
           type="url"
           inputMode="url"
@@ -187,12 +209,22 @@ const FigmaForm = ({
         />
       </div>
 
-      {token === null ? (
+      {token === null || badToken ? (
         <div className="bg-muted/50 flex flex-col gap-3 rounded-sm border p-3 sm:flex-row sm:items-center">
-          <p className="text-muted-foreground flex-1 text-xs leading-relaxed">
-            Flint reads the frame with your own Figma token. It needs one scope:{" "}
-            <code className="text-foreground font-mono">{FIGMA_SCOPE}</code>
-          </p>
+          {badToken ? (
+            <p
+              role="alert"
+              className="text-destructive flex-1 text-xs leading-relaxed"
+            >
+              {badToken.message}
+            </p>
+          ) : (
+            <p className="text-muted-foreground flex-1 text-xs leading-relaxed">
+              Flint reads the frame with your own Figma token. It needs one
+              scope:{" "}
+              <code className="text-foreground font-mono">{FIGMA_SCOPE}</code>
+            </p>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -200,7 +232,7 @@ const FigmaForm = ({
             onClick={() => openSettings("providers", "figma")}
           >
             <FaFigma />
-            Add your token
+            {token === null ? "Add your token" : "Open Settings"}
           </Button>
         </div>
       ) : null}

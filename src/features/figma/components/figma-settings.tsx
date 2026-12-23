@@ -31,7 +31,7 @@ export const FigmaRow = ({
   const token = useFigmaToken();
   let status = "Not connected";
   if (token === undefined) status = "Checking…";
-  else if (token) status = `Connected · token ends ••${token.hint}`;
+  else if (token) status = `Connected · ends ••${token.hint}`;
   return (
     <>
       <li className="label-micro px-3 pt-4 pb-1" aria-hidden>

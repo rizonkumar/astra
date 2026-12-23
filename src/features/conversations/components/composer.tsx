@@ -260,6 +260,11 @@ export const Composer = ({
   const inFlight = useRef(false);
   const attachments = useAttachments(projectId, key);
   const figma = useFigmaFrames(projectId, key);
+  /** What had focus is gone. On a phone this would only open the keyboard. */
+  const focusAfterRemoval = () => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    textareaRef.current?.focus();
+  };
   const formRef = useRef<HTMLFormElement>(null);
   /** Send was pressed while a Figma frame was still being read. */
   const [waiting, setWaiting] = useState(false);
@@ -1063,8 +1068,14 @@ export const Composer = ({
           frames={attachments.frames}
           reads={figma.reads}
           waiting={waiting && figma.loading}
-          onRemoveFrame={(frame) => attachments.release(frame.files)}
-          onRemoveRead={figma.remove}
+          onRemoveFrame={(frame) => {
+            attachments.release(frame.files);
+            focusAfterRemoval();
+          }}
+          onRemoveRead={(read) => {
+            figma.remove(read);
+            focusAfterRemoval();
+          }}
           onRetry={figma.retry}
         />
         {visionBlocked && (

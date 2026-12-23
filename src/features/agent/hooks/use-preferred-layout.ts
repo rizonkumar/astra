@@ -33,7 +33,8 @@ export const useProjectHref = () => {
   const { preferredLayout } = usePreferredLayout();
   const layout = useAiFeatures() ? preferredLayout : "editor";
   return useCallback(
-    (projectId: Id<"projects">) => projectHref(projectId, layout),
+    (projectId: Id<"projects">, options?: { thread?: Id<"conversations"> }) =>
+      projectHref(projectId, layout, options),
     [layout],
   );
 };
