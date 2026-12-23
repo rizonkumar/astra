@@ -23,6 +23,8 @@ export interface AiSettingsUpdate {
   chatModel?: string | null;
   completionModel?: string | null;
   backupModel?: string | null;
+  helpersEnabled?: boolean;
+  helperModel?: string | null;
   autocompleteEnabled?: boolean;
   preferredLayout?: "editor" | "agent";
   ollamaBaseUrl?: string | null;
@@ -114,6 +116,9 @@ export const useAiSettings = () => {
     completionModel: settings?.completionModel ?? defaults.completion,
     /** Null while it is off. */
     backupModel: settings?.backupModel ?? null,
+    helpersEnabled: settings?.helpersEnabled ?? true,
+    /** Null runs helpers on the agent's own model. */
+    helperModel: settings?.helperModel ?? null,
     autocompleteEnabled: settings?.autocompleteEnabled ?? true,
     ollamaBaseUrl: settings?.ollamaBaseUrl ?? null,
     keys: settings?.keys ?? [],
@@ -124,6 +129,10 @@ export const useAiSettings = () => {
     setCompletionModel: (modelRef: string) => setModel("completion", modelRef),
     setBackupModel: (modelRef: string | null) =>
       update({ backupModel: modelRef }),
+    setHelpersEnabled: (enabled: boolean) =>
+      update({ helpersEnabled: enabled }),
+    setHelperModel: (modelRef: string | null) =>
+      update({ helperModel: modelRef }),
     setAutocompleteEnabled,
     getReasoningEffort,
     setReasoningEffort,

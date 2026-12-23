@@ -246,12 +246,19 @@ const toSourceMessage = (message: Doc<"messages">) => ({
   attachments: message.attachments?.length ?? 0,
   plan: message.plan ?? [],
   proposal: message.proposal ?? null,
-  work: (message.toolActivity ?? []).map((item) => ({
-    tool: item.tool,
-    summary: item.summary,
-    failed: item.status === "error",
-    paths: item.paths ?? null,
-    mcpTool: item.mcp?.tool ?? null,
+  // What a helper did stays private: only its title and state are shared.
+  work: (message.toolActivity ?? [])
+    .filter((item) => item.helperId === undefined)
+    .map((item) => ({
+      tool: item.tool,
+      summary: item.summary,
+      failed: item.status === "error",
+      paths: item.paths ?? null,
+      mcpTool: item.mcp?.tool ?? null,
+    })),
+  helpers: (message.helpers ?? []).map(({ title, status }) => ({
+    title,
+    status,
   })),
 });
 

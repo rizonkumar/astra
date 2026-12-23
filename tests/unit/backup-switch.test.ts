@@ -1,13 +1,11 @@
-import { APICallError, type LanguageModel } from "ai";
-import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV4 } from "ai/test";
 import { getFunctionName } from "convex/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * The whole agent run against fake models: Inngest's step replay is imitated
- * (each pass runs one new step, finished ones come from memory), so a tool
- * that ran twice or a step that changed on replay shows.
- */
+import { apiError, MAX_ATTEMPTS, model, runAgent } from "./agent-run";
+
+/** The whole agent run against fake models (see `agent-run.ts`). */
 const fake = vi.hoisted(() => ({
   models: {} as Record<string, unknown>,
   settings: {} as Record<string, unknown>,
@@ -87,138 +85,13 @@ const { processMessage } =
 
 const MAIN = "anthropic:claude-opus-5-5";
 const BACKUP = "openai:gpt-5.4";
-const MAX_ATTEMPTS = 3;
-
-const apiError = (statusCode: number, message = "failed") =>
-  new APICallError({
-    message,
-    statusCode,
-    url: "https://api.test",
-    requestBodyValues: {},
-    isRetryable: false,
-  });
-
-type Turn = { text: string } | { edit: string } | Error;
-
-const usage = {
-  inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 10, text: 10, reasoning: 0 },
-};
-
-/** A model that takes `turns` in order; its last one repeats. */
-const model = (...turns: Turn[]) => {
-  let call = 0;
-  return new MockLanguageModelV4({
-    doStream: async () => {
-      const turn = turns[Math.min(call++, turns.length - 1)];
-      if (turn instanceof Error) throw turn;
-      const signed = { anthropic: { signature: "SIGNATURE" } };
-      const chunks =
-        "text" in turn
-          ? [
-              { type: "text-start", id: "t" },
-              { type: "text-delta", id: "t", delta: turn.text },
-              { type: "text-end", id: "t" },
-            ]
-          : [
-              { type: "reasoning-start", id: "r" },
-              { type: "reasoning-delta", id: "r", delta: "hidden thought" },
-              { type: "reasoning-end", id: "r", providerMetadata: signed },
-              {
-                type: "tool-call",
-                toolCallId: `toolu:${turn.edit}`,
-                toolName: "deleteFiles",
-                input: JSON.stringify({ paths: [turn.edit] }),
-                providerMetadata: signed,
-              },
-            ];
-      return {
-        stream: simulateReadableStream({
-          chunks: [
-            { type: "stream-start", warnings: [] },
-            ...chunks,
-            {
-              type: "finish",
-              usage,
-              finishReason: {
-                unified: "text" in turn ? "stop" : "tool-calls",
-                raw: undefined,
-              },
-            },
-          ] as never[],
-        }),
-      };
-    },
-  });
-};
 
 const calls = (name: string) =>
   fake.mutation.mock.calls
     .filter(([ref]) => getFunctionName(ref) === `system:${name}`)
     .map(([, args]) => args);
 
-type Handler = (ctx: unknown) => Promise<unknown>;
-
-/** Runs the function as Inngest does: one new step per pass, with retries. */
-const run = async () => {
-  const handler = (processMessage as unknown as { fn: Handler }).fn;
-  const memory = new Map<string, { value?: unknown; error?: Error }>();
-  let attempt = 0;
-  for (let pass = 0; pass < 200; pass++) {
-    let resume!: () => void;
-    const stepped = new Promise<"stepped">((resolve) => {
-      resume = () => resolve("stepped");
-    });
-    let ranOne = false;
-    const step = {
-      run: async (id: string, fn: () => unknown) => {
-        const known = memory.get(id);
-        if (known?.error) throw known.error;
-        if (known) return known.value;
-        if (ranOne) return new Promise(() => {});
-        ranOne = true;
-        try {
-          const value = await fn();
-          memory.set(id, { value: JSON.parse(JSON.stringify(value ?? null)) });
-          attempt = 0;
-        } catch (error) {
-          const final =
-            (error as Error).name === "NonRetriableError" ||
-            ++attempt >= MAX_ATTEMPTS;
-          if (final) {
-            // Only the message survives the trip through Inngest.
-            memory.set(id, { error: new Error((error as Error).message) });
-            attempt = 0;
-          }
-        }
-        resume();
-        return new Promise(() => {});
-      },
-      sendEvent: async () => undefined,
-      waitForEvent: async () => null,
-    };
-    const ended = await Promise.race([
-      stepped,
-      handler({
-        event: {
-          data: {
-            messageId: "m",
-            runId: "r",
-            conversationId: "c",
-            projectId: "p",
-            userId: "u",
-            modelRef: MAIN,
-          },
-        },
-        step,
-        attempt,
-        maxAttempts: MAX_ATTEMPTS,
-      }),
-    ]);
-    if (ended !== "stepped") return { ended, steps: [...memory.keys()] };
-  }
-  throw new Error("The run never ended");
-};
+const run = () => runAgent(processMessage, MAIN);
 
 const promptOf = (used: LanguageModel) =>
   JSON.stringify((used as MockLanguageModelV4).doStreamCalls.at(-1)?.prompt);

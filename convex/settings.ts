@@ -74,6 +74,8 @@ export const get = query({
       chatModel: settings?.chatModel ?? null,
       completionModel: settings?.completionModel ?? null,
       backupModel: settings?.backupModel ?? null,
+      helpersEnabled: settings?.helpersEnabled ?? true,
+      helperModel: settings?.helperModel ?? null,
       autocompleteEnabled: settings?.autocompleteEnabled ?? true,
       preferredLayout: settings?.preferredLayout ?? "editor",
       /** False until the user saves a layout (the default is assumed). */
@@ -101,6 +103,9 @@ export const update = mutation({
     completionModel: v.optional(v.union(v.string(), v.null())),
     /** Null turns it off. */
     backupModel: v.optional(v.union(v.string(), v.null())),
+    helpersEnabled: v.optional(v.boolean()),
+    /** Null runs helpers on the run's own model. */
+    helperModel: v.optional(v.union(v.string(), v.null())),
     autocompleteEnabled: v.optional(v.boolean()),
     preferredLayout: v.optional(workspaceLayout),
     ollamaBaseUrl: v.optional(v.union(v.string(), v.null())),
@@ -136,6 +141,15 @@ export const update = mutation({
         assertModelRef(args.backupModel, "Backup model");
       }
       patch.backupModel = args.backupModel ?? undefined;
+    }
+    if (args.helpersEnabled !== undefined) {
+      patch.helpersEnabled = args.helpersEnabled;
+    }
+    if (args.helperModel !== undefined) {
+      if (args.helperModel !== null) {
+        assertModelRef(args.helperModel, "Helper model");
+      }
+      patch.helperModel = args.helperModel ?? undefined;
     }
     if (args.autocompleteEnabled !== undefined) {
       patch.autocompleteEnabled = args.autocompleteEnabled;

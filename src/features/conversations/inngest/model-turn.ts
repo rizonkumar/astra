@@ -78,6 +78,8 @@ export interface ModelTurnParams {
   messages: ModelMessage[];
   /** Undefined for a tool-free turn (conversation, or the closing reply). */
   tools: ToolSet | undefined;
+  /** The tools stay listed, as earlier calls need, but none may be called. */
+  noCalls?: boolean;
   toolNames: string[];
   /** Whether tool calls a model writes as JSON text are run as real calls. */
   allowTextCalls: boolean;
@@ -91,6 +93,19 @@ export interface ModelTurnParams {
   spent: { inputTokens: number; outputTokens: number };
   /** No retry follows: an outage is returned (`failed`) instead of thrown. */
   lastAttempt: boolean;
+  /**
+   * Where the turn's progress goes, for a helper; unset writes it to the
+   * reply. False means the run was stopped.
+   */
+  report?: (progress: TurnProgress) => Promise<boolean>;
+}
+
+/** What a turn has so far; nothing at all is a heartbeat. */
+export interface TurnProgress {
+  content?: string;
+  reasoning?: string;
+  contextTokens?: number;
+  usage?: { inputTokens: number; outputTokens: number; costUsd?: number };
 }
 
 /**
@@ -108,6 +123,7 @@ export const runModelTurn = async ({
   instructions,
   messages,
   tools,
+  noCalls = false,
   toolNames,
   allowTextCalls,
   turn,
@@ -116,6 +132,13 @@ export const runModelTurn = async ({
   reasoningParts,
   spent,
   lastAttempt,
+  report = (progress) =>
+    convex.mutation(api.system.updateMessage, {
+      internalKey,
+      messageId,
+      runId,
+      ...progress,
+    }),
 }: ModelTurnParams) => {
   const { model, provider, providerOptions } = await resolve();
   const abort = new AbortController();
@@ -125,6 +148,7 @@ export const runModelTurn = async ({
     messages,
     // A conversational message gets one tool-free answer.
     tools,
+    ...(noCalls && tools && { toolChoice: "none" as const }),
     ...(isLocalModelRef(modelRef) && {
       maxOutputTokens: small
         ? SMALL_MAX_OUTPUT_TOKENS
@@ -146,10 +170,7 @@ export const runModelTurn = async ({
   // Tool calls the model writes as text never reach the page.
   const flush = async (unfinished = true) => {
     lastFlush = Date.now();
-    const running = await convex.mutation(api.system.updateMessage, {
-      internalKey,
-      messageId,
-      runId,
+    const running = await report({
       content: joinText([
         settledText,
         replyTextOf(joinText([...textParts, text]), modelRef, unfinished),
@@ -174,12 +195,7 @@ export const runModelTurn = async ({
   // A slow model can think for minutes before its first token; the
   // heartbeat tells the stale-run sweep (convex/runs.ts) we're alive.
   const heartbeat = setInterval(() => {
-    convex
-      .mutation(api.system.updateMessage, {
-        internalKey,
-        messageId,
-        runId,
-      })
+    report({})
       .then((running) => {
         if (!running) {
           cancelled = true;
@@ -252,10 +268,7 @@ export const runModelTurn = async ({
         inputTokens: spent.inputTokens + usageTotals.inputTokens,
         outputTokens: spent.outputTokens + usageTotals.outputTokens,
       };
-      await convex.mutation(api.system.updateMessage, {
-        internalKey,
-        messageId,
-        runId,
+      await report({
         contextTokens,
         usage: { ...total, costUsd: estimateCostUsd(modelRef, total) },
       });
