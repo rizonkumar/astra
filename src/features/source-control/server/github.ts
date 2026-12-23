@@ -1,6 +1,7 @@
 import "server-only";
 
 import { clerkClient } from "@clerk/nextjs/server";
+import { ConvexError } from "convex/values";
 import { Octokit, RequestError } from "octokit";
 
 import { isClerkServerConfigured } from "@/features/auth/lib/dev-auth-server";
@@ -153,12 +154,17 @@ export const describeGithubError = (error: unknown) => {
 
 const MAX_ERROR_CHARS = 300;
 
+/** A Convex function's own words, without the request id around them. */
+const messageOf = (error: unknown) => {
+  if (error instanceof ConvexError && typeof error.data === "string") {
+    return error.data;
+  }
+  return error instanceof Error ? error.message : String(error);
+};
+
 /** An unexpected error's message, clipped and with secrets removed. */
 export const safeErrorMessage = (error: unknown) =>
-  redactSecrets(error instanceof Error ? error.message : String(error)).slice(
-    0,
-    MAX_ERROR_CHARS,
-  );
+  redactSecrets(messageOf(error)).slice(0, MAX_ERROR_CHARS);
 
 /** Runs GitHub calls for a route, turning GitHub failures into readable 4xx errors. */
 export const withGithub = async <T>(run: () => Promise<T>): Promise<T> => {

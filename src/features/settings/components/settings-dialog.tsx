@@ -163,9 +163,10 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
       {
         id: "account",
         label: "Account",
-        description: "Profile and your data.",
+        description: "Profile, limits and your data.",
         icon: CircleUserIcon,
-        keywords: "profile export delete projects data zip",
+        keywords:
+          "profile export delete account projects data zip storage limit quota space erase",
         Component: AccountSection,
       },
       {

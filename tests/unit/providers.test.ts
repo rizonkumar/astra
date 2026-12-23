@@ -110,6 +110,14 @@ describe("getEnvKey", () => {
     expect(getEnvKey("ollama")).toBeUndefined();
   });
 
+  it("shares keys in production only when the operator says so", () => {
+    vi.stubEnv("OPENAI_API_KEY", "sk-test");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(getEnvKey("openai")).toBeUndefined();
+    vi.stubEnv("FLINT_SHARED_KEYS", "1");
+    expect(getEnvKey("openai")).toBe("sk-test");
+  });
+
   it("gives every cloud provider an env key name and a key check", () => {
     for (const id of PROVIDER_IDS) {
       if (id === "ollama") continue;

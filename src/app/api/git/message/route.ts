@@ -11,7 +11,7 @@ import {
   projectIdSchema,
 } from "@/features/source-control/server/request";
 import { requireReadOctokit } from "@/lib/api/github";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -24,12 +24,12 @@ import { api } from "../../../../../convex/_generated/api";
 
 const bodySchema = z.object({ projectId: projectIdSchema, paths: pathsSchema });
 
-const limit = createRateLimiter({ limit: 10, windowMs: 60_000 });
+const limit = sharedRateLimiter("run");
 
 /** An AI-written commit message for the staged changes. */
 export const POST = handleRoute("git/message", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const { projectId, paths } = await parseBody(request, bodySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   const target = { owner: git.owner, repo: git.repo };

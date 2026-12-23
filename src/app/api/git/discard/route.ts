@@ -11,7 +11,7 @@ import {
   projectIdSchema,
 } from "@/features/source-control/server/request";
 import { requireReadOctokit } from "@/lib/api/github";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -22,7 +22,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
 
-const limit = createRateLimiter(RATE_LIMITS.write);
+const limit = sharedRateLimiter("write");
 
 const bodySchema = z.object({
   projectId: projectIdSchema,
@@ -37,7 +37,7 @@ const RESTORES_PER_CALL = 20;
  */
 export const POST = handleRoute("git/discard", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const { projectId, paths } = await parseBody(request, bodySchema);
   const { git } = await requireConnectedProject(projectId, userId);
   if (git.sync?.state === "running") {

@@ -18,6 +18,7 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
+import { takeStorage } from "./lib/accountLimits";
 import { deleteTree, hasChildren, touchProject } from "./lib/files";
 import {
   baselinePage,
@@ -673,6 +674,7 @@ export const applyRemote = mutation({
     const project = await getProjectOrThrow(ctx, args.projectId);
     const conflicts = new Set(requireGit(project).conflicts);
 
+    let grown = 0;
     for (const entry of args.entries) {
       const path = normalizePath(entry.path);
       const [found, base] = await Promise.all([
@@ -721,6 +723,11 @@ export const applyRemote = mutation({
         }
         await removeBaseline(ctx, args.projectId, path);
       } else {
+        const stored =
+          entry.storageId && (await ctx.db.system.get(entry.storageId));
+        grown +=
+          (stored ? stored.size : (entry.content?.length ?? 0)) -
+          (local?.content?.length ?? 0);
         const written = await writeFile(
           ctx,
           args.projectId,
@@ -736,6 +743,7 @@ export const applyRemote = mutation({
       conflicts.delete(path);
     }
 
+    await takeStorage(ctx, args.projectId, grown);
     await patchGit(ctx, project, { conflicts: [...conflicts] });
     await touchProject(ctx, args.projectId);
   },

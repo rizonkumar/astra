@@ -6,7 +6,7 @@ import { requireConversation } from "@/features/conversations/server/agent-runs"
 import { summarizeThread } from "@/features/conversations/server/summarize-thread";
 import { requireBudget } from "@/features/usage/server/budget";
 import { describeAiError, estimateCostUsd, resolveModel } from "@/lib/ai";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -22,7 +22,7 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 export const maxDuration = 120;
 const SUMMARY_TIMEOUT_MS = 110_000;
 
-const limit = createRateLimiter(RATE_LIMITS.expensive);
+const limit = sharedRateLimiter("run");
 
 const bodySchema = z.object({
   conversationId: z.string().min(1).max(64),
@@ -34,7 +34,7 @@ export const POST = handleRoute(
   "messages/compact",
   async (request: Request) => {
     const userId = await requireUserId();
-    limit(userId);
+    await limit(userId);
     const body = await parseBody(request, bodySchema);
     const conversation = await requireConversation(
       userId,

@@ -5,7 +5,7 @@ import { PROVIDER_IDS } from "@/lib/ai/model-ref";
 import { PROVIDERS, getEnvKey } from "@/lib/ai/providers";
 import { loadServerAiSettings } from "@/lib/ai/resolve-model";
 import { verifyProviderKey } from "@/lib/ai/verify-key";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { decryptSecret } from "@/lib/crypto";
 
@@ -15,7 +15,7 @@ const bodySchema = z.object({
   provider: z.enum(PROVIDER_IDS).exclude(["ollama"]),
 });
 
-const limit = createRateLimiter(RATE_LIMITS.expensive);
+const limit = sharedRateLimiter("run");
 
 export type KeyTestStatus = "valid" | "invalid" | "unverified" | "missing";
 
@@ -27,7 +27,7 @@ export const POST = handleRoute(
   "settings/keys/test",
   async (request: Request) => {
     const userId = await requireUserId();
-    limit(userId);
+    await limit(userId);
     const { provider } = await parseBody(request, bodySchema);
 
     const settings = await loadServerAiSettings(userId);

@@ -58,7 +58,32 @@ export const projectIdFromUrl = (url: string) => {
   return match[1];
 };
 
-export const test = base.extend<{ backend: Backend }>({
+/** How the page says that its security policy blocked something. */
+const CSP_MARK = "[csp blocked]";
+
+export const test = base.extend<{ backend: Backend; policy: string[] }>({
+  // In every spec: nothing the app does itself may break its security policy.
+  // The value is what was blocked so far.
+  policy: [
+    async ({ page }, provide) => {
+      const blocked: string[] = [];
+      page.on("console", (message) => {
+        if (message.text().startsWith(CSP_MARK)) blocked.push(message.text());
+      });
+      await page.addInitScript((mark) => {
+        // The app in the preview has its own rules, or none.
+        if (window.top !== window) return;
+        document.addEventListener("securitypolicyviolation", (event) => {
+          console.log(
+            `${mark} ${event.effectiveDirective} ${event.blockedURI} from ${event.sourceFile}:${event.lineNumber} on ${location.pathname}`,
+          );
+        });
+      }, CSP_MARK);
+      await provide(blocked);
+      expect(blocked).toEqual([]);
+    },
+    { auto: true },
+  ],
   backend: async ({ baseURL, request }, provide) => {
     const response = await request.get(`${baseURL}/api/dev-auth/token`);
     if (!response.ok()) {

@@ -10,6 +10,7 @@ import {
 } from "./_generated/server";
 import { isTemplateId } from "../src/features/templates/catalog";
 import { STARTERS } from "../src/features/templates/registry";
+import { assertProjectRoom } from "./lib/accountLimits";
 import { takeBatch } from "./lib/batches";
 import { deleteProjectFilesBatch } from "./lib/files";
 import {
@@ -83,6 +84,7 @@ export const create = mutation({
   args: { name: v.string() },
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
+    await assertProjectRoom(ctx, identity.subject);
     return await ctx.db.insert("projects", {
       name: projectName(args.name),
       ownerId: identity.subject,
@@ -102,6 +104,7 @@ export const createFromTemplate = mutation({
     if (!isTemplateId(args.templateId)) {
       throw new ConvexError("Unknown template");
     }
+    await assertProjectRoom(ctx, identity.subject);
     const starter = STARTERS[args.templateId];
 
     const now = Date.now();

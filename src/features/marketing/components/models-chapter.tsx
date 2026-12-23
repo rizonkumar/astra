@@ -36,7 +36,7 @@ export const ModelsChapter = () => {
       id="models"
       label="Models"
       title="Any model, including the one on your laptop."
-      lede="Start free on Gemini, bring a key for the big labs, or point Flint at Ollama and keep the whole loop on your machine."
+      lede="Start with a free Gemini key, bring one for the big labs, or point Flint at Ollama and keep the whole loop on your machine."
     >
       <div className={cn(WRAP, "grid gap-10 lg:grid-cols-12 lg:gap-6")}>
         <ul

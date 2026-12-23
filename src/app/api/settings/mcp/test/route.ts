@@ -6,7 +6,7 @@ import {
   listAllTools,
   withMcpClient,
 } from "@/features/mcp/server/client";
-import { createRateLimiter } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
@@ -20,7 +20,7 @@ import type { Id } from "../../../../../../convex/_generated/dataModel";
 
 const bodySchema = z.object({ serverId: z.string().min(1) });
 
-const limit = createRateLimiter({ limit: 20, windowMs: 60_000 });
+const limit = sharedRateLimiter("secret");
 
 export type McpTestResult =
   | {
@@ -38,7 +38,7 @@ export const POST = handleRoute(
   "settings/mcp/test",
   async (request: Request) => {
     const userId = await requireUserId();
-    limit(userId);
+    await limit(userId);
     const { serverId } = await parseBody(request, bodySchema);
     const internalKey = getInternalKey();
     const server = await convex.query(api.mcp.getForServer, {

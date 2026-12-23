@@ -7,6 +7,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { takeText } from "./lib/accountLimits";
 import {
   assertParentFolder,
   assertUniqueName,
@@ -23,7 +24,7 @@ import {
   type ProjectNeed,
 } from "./lib/guards";
 import { normalizePath, resolvePath } from "./lib/paths";
-import { claimFileUpload } from "./lib/uploads";
+import { claimFileUpload, startUpload } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
 import { restoreLineEndings } from "../src/lib/line-endings";
 import { mergeTexts } from "../src/lib/merge";
@@ -224,6 +225,7 @@ export const createFile = mutation({
     await assertParentFolder(ctx, args.projectId, args.parentId);
     await assertUniqueName(ctx, args.projectId, args.parentId, name);
 
+    await takeText(ctx, args.projectId, args.content);
     const now = Date.now();
     const id = await ctx.db.insert("files", {
       projectId: args.projectId,
@@ -263,8 +265,10 @@ export const createFolder = mutation({
 export const generateUploadUrl = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
-    await verifyProjectAccess(ctx, args.projectId, "edit");
-    return await ctx.storage.generateUploadUrl();
+    return await startUpload(
+      ctx,
+      await verifyProjectAccess(ctx, args.projectId, "edit"),
+    );
   },
 });
 
@@ -359,6 +363,7 @@ export const updateFile = mutation({
         : mergeTexts(args.base, args.content, current);
     if (content === file.content) return;
 
+    await takeText(ctx, file.projectId, content, current);
     await recordVersion(ctx, file, content, "user");
     const now = Date.now();
     await ctx.db.patch(args.id, { content, updatedAt: now });

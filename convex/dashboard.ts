@@ -11,6 +11,12 @@ import {
   mutation,
   query,
 } from "./_generated/server";
+import {
+  assertProjectRoom,
+  assertStorageRoom,
+  getSize,
+  takeStorage,
+} from "./lib/accountLimits";
 import { takeBatch } from "./lib/batches";
 import { verifyProjectAccess } from "./lib/guards";
 import { listProjects } from "./projects";
@@ -79,6 +85,10 @@ export const duplicate = mutation({
   args: { id: v.id("projects") },
   handler: async (ctx, args) => {
     const { project, userId } = await verifyProjectAccess(ctx, args.id, "view");
+    await assertProjectRoom(ctx, userId);
+    // Asked for the whole copy now: it can't stop halfway for lack of room.
+    const size = await getSize(ctx, args.id);
+    await assertStorageRoom(ctx, userId, size?.bytes);
     const copyId = await ctx.db.insert("projects", {
       name: `${project.name} copy`.slice(0, 100),
       ownerId: userId,
@@ -87,6 +97,7 @@ export const duplicate = mutation({
       importStatus: "importing",
       updatedAt: Date.now(),
     });
+    await takeStorage(ctx, copyId, size?.bytes ?? 0);
     await ctx.scheduler.runAfter(0, internal.dashboard.copyFiles, {
       sourceId: args.id,
       targetId: copyId,

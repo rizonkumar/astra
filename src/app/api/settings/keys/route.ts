@@ -4,7 +4,7 @@ import { z } from "zod";
 import { PROVIDER_IDS, keyHint } from "@/lib/ai/model-ref";
 import { PROVIDERS } from "@/lib/ai/providers";
 import { verifyProviderKey } from "@/lib/ai/verify-key";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
@@ -24,11 +24,11 @@ const bodySchema = z.object({
   apiKey: secretSchema("key"),
 });
 
-const limit = createRateLimiter(RATE_LIMITS.secret);
+const limit = sharedRateLimiter("secret");
 
 export const POST = handleRoute("settings/keys", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
 
   if (!isEncryptionConfigured()) {
     throw new HttpError(

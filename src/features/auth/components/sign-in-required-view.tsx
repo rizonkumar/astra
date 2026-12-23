@@ -6,7 +6,12 @@ import { usePathname } from "next/navigation";
 import { Wordmark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 
+import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
+
 import { SignInCta } from "./sign-in-cta";
+
+const LEGAL_LINK =
+  "hover:text-foreground underline underline-offset-4 transition-colors duration-(--duration-fast)";
 
 /** This page's address, so an invite or a thread link survives signing in. */
 const usePageUrl = () => {
@@ -38,6 +43,17 @@ export const SignInRequiredView = () => (
           <Link href="/">See what Flint does</Link>
         </Button>
       </div>
+      <p className="text-muted-foreground mt-8 text-xs leading-relaxed">
+        By signing in you agree to the{" "}
+        <Link href={TERMS_HREF} className={LEGAL_LINK}>
+          terms
+        </Link>{" "}
+        and the{" "}
+        <Link href={PRIVACY_HREF} className={LEGAL_LINK}>
+          privacy policy
+        </Link>
+        .
+      </p>
     </div>
   </main>
 );

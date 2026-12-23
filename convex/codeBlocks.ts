@@ -6,6 +6,7 @@
 import { ConvexError, v } from "convex/values";
 
 import { mutation } from "./_generated/server";
+import { takeText } from "./lib/accountLimits";
 import { requireOpenBranch, writeBranchFile } from "./lib/branches";
 import { snapshotPath } from "./lib/checkpoints";
 import { assertValidName, touchProject } from "./lib/files";
@@ -111,6 +112,7 @@ export const apply = mutation({
       });
     }
 
+    await takeText(ctx, projectId, args.content, node?.content);
     if (node) {
       await recordVersion(ctx, node, args.content, "agent");
       await ctx.db.patch(node._id, { content: args.content, updatedAt: now });

@@ -6,7 +6,7 @@ import { withGithub } from "@/features/source-control/server/github";
 import { getBranchHead } from "@/features/source-control/server/repo";
 import { startSync } from "@/features/source-control/server/start-sync";
 import { requireReadOctokit } from "@/lib/api/github";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -17,7 +17,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
 
-const limit = createRateLimiter(RATE_LIMITS.write);
+const limit = sharedRateLimiter("write");
 
 const bodySchema = z.object({ url: z.string().trim().min(1).max(500) });
 
@@ -27,7 +27,7 @@ const bodySchema = z.object({ url: z.string().trim().min(1).max(500) });
  */
 export const POST = handleRoute("github/import", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const { url } = await parseBody(request, bodySchema);
 
   const ref = parseGithubUrl(url);

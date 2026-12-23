@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { measureSoon } from "./accountLimits";
 import { deleteStoredBlob } from "./uploads";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -92,6 +93,7 @@ export const touchProject = (
 export const deleteTree = async (ctx: MutationCtx, file: Doc<"files">) => {
   const fileIds: Id<"files">[] = [];
   await deleteRows(ctx, file, fileIds);
+  await measureSoon(ctx, file.projectId);
   if (fileIds.length > 0) {
     await ctx.scheduler.runAfter(0, internal.history.purgeVersions, {
       fileIds,

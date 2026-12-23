@@ -16,7 +16,11 @@ import {
   parseSearchParams,
   projectIdSchema,
 } from "@/features/source-control/server/request";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import {
+  createRateLimiter,
+  RATE_LIMITS,
+  sharedRateLimiter,
+} from "@/lib/api/rate-limit";
 import {
   HttpError,
   handleRoute,
@@ -26,7 +30,7 @@ import {
 import { isEncryptionConfigured } from "@/lib/crypto";
 
 const limitReads = createRateLimiter(RATE_LIMITS.read);
-const limitWrites = createRateLimiter(RATE_LIMITS.write);
+const limitWrites = sharedRateLimiter("write");
 
 const querySchema = z.object({ projectId: projectIdSchema });
 
@@ -76,7 +80,7 @@ export const GET = handleRoute("projects/env", async (request: Request) => {
 /** Replaces the project's variables. */
 export const PUT = handleRoute("projects/env", async (request: Request) => {
   const userId = await requireUserId();
-  limitWrites(userId);
+  await limitWrites(userId);
   if (!isEncryptionConfigured()) {
     throw new HttpError(
       503,

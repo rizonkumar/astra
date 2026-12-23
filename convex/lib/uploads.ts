@@ -7,7 +7,23 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { assertStorageRoom, takeStorage } from "./accountLimits";
 import { ATTACHMENT_UPLOAD_TTL_MS } from "./attachments";
+import type { ProjectAccess } from "./guards";
+import { takeRate } from "./rateLimits";
+
+/** Where to upload a file to, for someone with room left who isn't flooding us. */
+export const startUpload = async (
+  ctx: MutationCtx,
+  { userId, project }: ProjectAccess,
+) => {
+  await assertStorageRoom(ctx, project.ownerId);
+  const wait = await takeRate(ctx, "upload", userId);
+  if (wait > 0) {
+    throw new ConvexError(`Too many uploads at once. Try again in ${wait}s.`);
+  }
+  return await ctx.storage.generateUploadUrl();
+};
 
 export const getUpload = (
   ctx: QueryCtx | MutationCtx,
@@ -68,6 +84,7 @@ export const claimFileUpload = async (
     stored &&
     Date.now() - stored._creationTime <= ATTACHMENT_UPLOAD_TTL_MS
   ) {
+    await takeStorage(ctx, projectId, stored.size);
     await ctx.db.insert("uploads", {
       ownerId: userId,
       projectId,

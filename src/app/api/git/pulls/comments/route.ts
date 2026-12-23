@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { postComments } from "@/features/pull-review/server/pull";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -15,7 +15,7 @@ import { api } from "../../../../../../convex/_generated/api";
 import type { Id } from "../../../../../../convex/_generated/dataModel";
 import { MAX_PULL_COMMENTS } from "../../../../../../convex/lib/pullReviews";
 
-const limit = createRateLimiter(RATE_LIMITS.write);
+const limit = sharedRateLimiter("write");
 
 const idSchema = z.string().min(1).max(64);
 const bodySchema = z.object({
@@ -28,7 +28,7 @@ export const POST = handleRoute(
   "git/pulls/comments",
   async (request: Request) => {
     const userId = await requireUserId();
-    limit(userId);
+    await limit(userId);
     const { conversationId, ids } = await parseBody(request, bodySchema);
     const internalKey = getInternalKey();
     const claimed = await convex.mutation(api.pullReviews.claim, {

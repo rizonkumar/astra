@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { SignInCta } from "@/features/auth/components/sign-in-cta";
+import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { Spinner } from "@/components/ui/spinner";
 
 import { api } from "../../../../convex/_generated/api";
@@ -55,8 +56,13 @@ export const CloneButton = ({ token }: { token: string }) => {
         { description: note ?? undefined },
       );
       router.push(`/projects/${projectId}`);
-    } catch {
-      toast.error("Couldn't clone this project. Try again.");
+    } catch (error) {
+      toast.error(
+        getMutationErrorMessage(
+          error,
+          "Couldn't clone this project. Try again.",
+        ),
+      );
       setIsCloning(false);
     }
   };

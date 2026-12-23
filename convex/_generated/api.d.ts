@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as auth from "../auth.js";
 import type * as branches from "../branches.js";
 import type * as checkpoints from "../checkpoints.js";
@@ -22,6 +23,7 @@ import type * as forks from "../forks.js";
 import type * as git from "../git.js";
 import type * as github from "../github.js";
 import type * as history from "../history.js";
+import type * as lib_accountLimits from "../lib/accountLimits.js";
 import type * as lib_attachments from "../lib/attachments.js";
 import type * as lib_batches from "../lib/batches.js";
 import type * as lib_blame from "../lib/blame.js";
@@ -35,6 +37,7 @@ import type * as lib_mcp from "../lib/mcp.js";
 import type * as lib_memberLimits from "../lib/memberLimits.js";
 import type * as lib_paths from "../lib/paths.js";
 import type * as lib_pullReviews from "../lib/pullReviews.js";
+import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_regex from "../lib/regex.js";
 import type * as lib_reviewLimits from "../lib/reviewLimits.js";
 import type * as lib_rules from "../lib/rules.js";
@@ -57,12 +60,14 @@ import type * as members from "../members.js";
 import type * as projectEnv from "../projectEnv.js";
 import type * as projects from "../projects.js";
 import type * as pullReviews from "../pullReviews.js";
+import type * as rateLimits from "../rateLimits.js";
 import type * as runs from "../runs.js";
 import type * as schedules from "../schedules.js";
 import type * as search from "../search.js";
 import type * as settings from "../settings.js";
 import type * as sharing from "../sharing.js";
 import type * as skills from "../skills.js";
+import type * as storage from "../storage.js";
 import type * as system from "../system.js";
 import type * as threadBoard from "../threadBoard.js";
 import type * as trash from "../trash.js";
@@ -75,6 +80,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
   auth: typeof auth;
   branches: typeof branches;
   checkpoints: typeof checkpoints;
@@ -89,6 +95,7 @@ declare const fullApi: ApiFromModules<{
   git: typeof git;
   github: typeof github;
   history: typeof history;
+  "lib/accountLimits": typeof lib_accountLimits;
   "lib/attachments": typeof lib_attachments;
   "lib/batches": typeof lib_batches;
   "lib/blame": typeof lib_blame;
@@ -102,6 +109,7 @@ declare const fullApi: ApiFromModules<{
   "lib/memberLimits": typeof lib_memberLimits;
   "lib/paths": typeof lib_paths;
   "lib/pullReviews": typeof lib_pullReviews;
+  "lib/rateLimits": typeof lib_rateLimits;
   "lib/regex": typeof lib_regex;
   "lib/reviewLimits": typeof lib_reviewLimits;
   "lib/rules": typeof lib_rules;
@@ -124,12 +132,14 @@ declare const fullApi: ApiFromModules<{
   projectEnv: typeof projectEnv;
   projects: typeof projects;
   pullReviews: typeof pullReviews;
+  rateLimits: typeof rateLimits;
   runs: typeof runs;
   schedules: typeof schedules;
   search: typeof search;
   settings: typeof settings;
   sharing: typeof sharing;
   skills: typeof skills;
+  storage: typeof storage;
   system: typeof system;
   threadBoard: typeof threadBoard;
   trash: typeof trash;
@@ -162,4 +172,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};

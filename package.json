@@ -45,6 +45,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
+    "@convex-dev/rate-limiter": "^0.5.0",
     "@inngest/middleware-sentry": "^1.0.0",
     "@lezer/highlight": "^1.2.5",
     "@mendable/firecrawl-js": "^4.61.0",

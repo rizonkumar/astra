@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { requireMessage } from "@/features/conversations/server/agent-runs";
 import { requireBudget } from "@/features/usage/server/budget";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import { dispatchAgentRunOrFail } from "@/lib/api/dispatch";
 import { handleRoute, parseBody, requireUserId } from "@/lib/api/route";
 import { convex, getInternalKey } from "@/lib/convex-server";
@@ -11,7 +11,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 
-const limit = createRateLimiter(RATE_LIMITS.expensive);
+const limit = sharedRateLimiter("run");
 
 const bodySchema = z.object({
   messageId: z.string().min(1),
@@ -23,7 +23,7 @@ const bodySchema = z.object({
 /** Regenerates a failed or cancelled assistant reply in place. */
 export const POST = handleRoute("messages/retry", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const body = await parseBody(request, bodySchema);
   const message = await requireMessage(
     userId,

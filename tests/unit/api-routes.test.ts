@@ -1,18 +1,27 @@
 import { randomBytes } from "node:crypto";
 
+import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   headers: vi.fn(),
   mutation: vi.fn(),
+  take: vi.fn(),
 }));
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: mocks.auth }));
 vi.mock("next/headers", () => ({ headers: mocks.headers }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 vi.mock("@/lib/convex-server", () => ({
-  convex: { mutation: mocks.mutation, query: vi.fn() },
+  convex: {
+    // The rate limit has a mock of its own, so `mutation` sees what is saved.
+    mutation: (fn: never, args: unknown) =>
+      getFunctionName(fn) === "rateLimits:take"
+        ? mocks.take(args)
+        : mocks.mutation(fn, args),
+    query: vi.fn(),
+  },
   getInternalKey: () => "internal",
 }));
 
@@ -28,6 +37,8 @@ beforeEach(() => {
   mocks.auth.mockReset();
   mocks.mutation.mockReset();
   mocks.mutation.mockResolvedValue(null);
+  mocks.take.mockReset();
+  mocks.take.mockResolvedValue(0);
   vi.stubEnv("FLINT_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
   vi.stubGlobal(
     "fetch",
@@ -148,14 +159,15 @@ describe("POST /api/settings/keys", () => {
     expect((await POST(json("/api/settings/keys", key))).status).toBe(503);
 
     vi.stubEnv("FLINT_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
-    let last = 0;
-    let retryAfter: string | null = null;
-    for (let i = 0; i < 12; i++) {
-      const response = await POST(json("/api/settings/keys", key));
-      last = response.status;
-      retryAfter = response.headers.get("Retry-After");
-    }
-    expect(last).toBe(429);
-    expect(Number(retryAfter)).toBeGreaterThan(0);
+    mocks.take.mockResolvedValue(7);
+    const response = await POST(json("/api/settings/keys", key));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("7");
+    expect(mocks.take).toHaveBeenLastCalledWith({
+      internalKey: "internal",
+      userId: "u1",
+      name: "secret",
+    });
+    expect(mocks.mutation).not.toHaveBeenCalled();
   });
 });

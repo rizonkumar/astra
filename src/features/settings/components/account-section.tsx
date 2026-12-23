@@ -29,7 +29,9 @@ import { api } from "../../../../convex/_generated/api";
 import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { exportAllProjects } from "../lib/export-projects";
 import { useSettingsDialog } from "../store/use-settings-dialog";
+import { DeleteAccountRow } from "./delete-account-row";
 import { SettingsGroup, SettingsRow } from "./settings-row";
+import { StorageGroup } from "./storage-group";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
 interface Person {
@@ -246,7 +248,7 @@ const DeleteDataRow = () => {
           className="text-destructive hover:text-destructive"
         >
           <Trash2Icon className="size-4 stroke-[1.5]" />
-          Delete…
+          Delete projects…
         </Button>
         <AlertDialogContent className="sm:max-w-md">
           <AlertDialogHeader>
@@ -285,10 +287,12 @@ const DeleteDataRow = () => {
 export const AccountSection = () => (
   <div className="flex flex-col gap-6">
     {isDevAuthEnabled ? <LocalProfile /> : <ClerkProfile />}
+    <StorageGroup />
     <SettingsGroup title="Your data">
       <ExportRow />
       <RecentlyDeletedRow />
       <DeleteDataRow />
+      <DeleteAccountRow />
     </SettingsGroup>
   </div>
 );

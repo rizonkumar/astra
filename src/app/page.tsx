@@ -10,7 +10,7 @@ import { MarketingPage } from "@/features/marketing/components/marketing-page";
 
 const title = "Flint — an AI code editor that runs in your browser";
 const description =
-  "Edit with inline suggestions, run the app in a live preview, and hand tasks to an agent that changes your files. Free on Gemini, or bring your own model.";
+  "Edit with inline suggestions, run the app in a live preview, and hand tasks to an agent that changes your files. Bring your own key (Gemini has a free one) or a local model.";
 
 export const metadata: Metadata = {
   title: { absolute: title },

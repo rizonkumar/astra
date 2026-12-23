@@ -12,6 +12,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { assertProjectRoom, assertStorageRoom } from "./lib/accountLimits";
 import { deleteProjectFilesBatch } from "./lib/files";
 import { validateInternalKey } from "./lib/guards";
 import { importStatus } from "./schema";
@@ -40,6 +41,8 @@ export const createImportProject = mutation({
   args: { internalKey: v.string(), ownerId: v.string(), name: v.string() },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
+    await assertProjectRoom(ctx, args.ownerId);
+    await assertStorageRoom(ctx, args.ownerId);
     return await ctx.db.insert("projects", {
       name: args.name,
       ownerId: args.ownerId,

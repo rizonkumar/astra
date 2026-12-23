@@ -43,7 +43,7 @@ export const Hero = (auth: AuthState) => (
         )}
       >
         Describe the change. Flint plans it, edits your files and runs the app,
-        on free Gemini, your own key, or a model on your laptop.
+        with your own API key (Gemini has a free one) or a model on your laptop.
       </p>
       <div
         style={delay(200)}

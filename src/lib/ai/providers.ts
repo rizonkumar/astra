@@ -69,7 +69,7 @@ interface ModelFactoryOptions {
 }
 
 interface ServerProvider extends ProviderInfo {
-  /** Server-wide fallback key env var (none for Ollama). */
+  /** Env var of the server's own key, see `getEnvKey` (none for Ollama). */
   envKey?: string;
   /** Cheap authenticated request used to check a key before storing it. */
   verifyKey?: (apiKey: string) => {
@@ -157,8 +157,18 @@ export const PROVIDERS: Record<ProviderId, ServerProvider> = {
   },
 };
 
-/** Server-wide key for a provider, if the deployment configured one. */
+/**
+ * Whether people without a key of their own use the server's keys. In
+ * production only when the operator says so: whoever runs the server pays for
+ * what everyone who can sign in does with them.
+ */
+const sharesKeys = () =>
+  process.env.NODE_ENV !== "production" ||
+  process.env.FLINT_SHARED_KEYS === "1";
+
+/** The server's key for a provider, if it has one and shares it. */
 export const getEnvKey = (provider: ProviderId) => {
+  if (!sharesKeys()) return undefined;
   const envKey = PROVIDERS[provider].envKey;
   const value = envKey ? process.env[envKey]?.trim() : undefined;
   return value || undefined;

@@ -18,7 +18,7 @@ import {
 } from "@/features/source-control/server/request";
 import { startSync } from "@/features/source-control/server/start-sync";
 import { createBranchRef, ownerSchema } from "@/lib/api/github";
-import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
+import { sharedRateLimiter } from "@/lib/api/rate-limit";
 import {
   handleRoute,
   HttpError,
@@ -54,7 +54,7 @@ const bodySchema = z.discriminatedUnion("mode", [
 
 const INITIAL_MESSAGE = "Initial commit from Flint";
 
-const limit = createRateLimiter(RATE_LIMITS.write);
+const limit = sharedRateLimiter("write");
 
 type Body = z.infer<typeof bodySchema>;
 type Octokit = Awaited<ReturnType<typeof requireUserOctokit>>;
@@ -194,7 +194,7 @@ const pushToNewBranch = async (
  */
 export const POST = handleRoute("git/connect", async (request: Request) => {
   const userId = await requireUserId();
-  limit(userId);
+  await limit(userId);
   const body = await parseBody(request, bodySchema);
   const { projectId } = body;
   const internalKey = getInternalKey();
