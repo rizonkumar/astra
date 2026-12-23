@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { createRedactor, secretsInFile } from "./redact";
 
+/** Made up, and put together here so secret scanners don't take it for real. */
+const FAKE = ["hun", "ter2"].join("");
+
 const NOTHING = { variables: [], values: [] };
 const plain = createRedactor(NOTHING);
 
@@ -153,11 +156,11 @@ describe("shapes of credentials", () => {
   });
 
   it("takes out addresses of databases and passwords in URLs", () => {
-    expect(plain("DB at postgresql://me:pa/ss@db.host.co:5432/app?x=1")).toBe(
-      "DB at postgresql://[redacted]",
-    );
-    expect(plain("redis://:hunter2@cache:6379")).toBe("redis://[redacted]");
-    expect(plain("https://user:hunter2@host.dev/x")).toBe(
+    expect(
+      plain(`DB at postgresql://me:${FAKE}/x@db.host.co:5432/app?x=1`),
+    ).toBe("DB at postgresql://[redacted]");
+    expect(plain(`redis://:${FAKE}@cache:6379`)).toBe("redis://[redacted]");
+    expect(plain(`https://user:${FAKE}@host.dev/x`)).toBe(
       "https://[redacted]@host.dev/x",
     );
   });
@@ -195,13 +198,13 @@ describe("what is assigned to a secret's name", () => {
   });
 
   it.each([
-    ["login --password hunter2", "login --password [redacted]"],
-    ["vercel --token abcDEF --yes", "vercel --token [redacted] --yes"],
-    ["mysql -u root -phunter2 app", "mysql -u root -p[redacted] app"],
-    ["sshpass -p hunter2 ssh me", "sshpass -p [redacted] ssh me"],
-    ["redis-cli -a hunter2 ping", "redis-cli -a [redacted] ping"],
+    [`login --password ${FAKE}`, "login --password [redacted]"],
+    [`vercel --token ${FAKE} --yes`, "vercel --token [redacted] --yes"],
+    [`mysql -u root -p${FAKE} app`, "mysql -u root -p[redacted] app"],
+    [`sshpass -p ${FAKE} ssh me`, "sshpass -p [redacted] ssh me"],
+    [`redis-cli -a ${FAKE} ping`, "redis-cli -a [redacted] ping"],
     [
-      "curl -u admin:hunter2 https://x.io",
+      `curl -u admin:${FAKE} https://x.io`,
       "curl -u admin:[redacted] https://x.io",
     ],
     ["docker run -u 1000:1000 app", "docker run -u 1000:1000 app"],

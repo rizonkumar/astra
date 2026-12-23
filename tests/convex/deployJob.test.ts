@@ -8,7 +8,7 @@ import { seedProject } from "./seed";
 import { OWNER, setup } from "./setup";
 
 const KEY = "internal-key";
-const TOKEN = "vercel_token_123";
+const TOKEN = `vercel_${randomBytes(12).toString("hex")}`;
 const ENV = { DB_PASS: "hunter2", PHRASE: "correct horse" };
 
 const server = vi.hoisted(() => ({
