@@ -231,7 +231,7 @@ const DeployForm = ({
         aria-label={`Connect ${info.label}`}
         className="bg-card edge-paper flex flex-col gap-3 rounded-lg p-4"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-start gap-1 sm:flex-row sm:justify-between sm:gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <h3 className="text-[13px] font-medium">
               Connect {info.label} to deploy
@@ -241,7 +241,10 @@ const DeployForm = ({
               it back to the browser.
             </p>
           </div>
-          <TokenLink target={target} className="-mt-1 -mr-2" />
+          <TokenLink
+            target={target}
+            className="-ml-2 sm:-mt-1 sm:-mr-2 sm:ml-0"
+          />
         </div>
         <DeployTokenForm key={target} target={target} autoFocus />
       </section>
@@ -481,12 +484,17 @@ const DeployHistory = ({
               <span className="text-muted-foreground w-12 shrink-0">
                 {DEPLOY_TARGETS[row.target].label}
               </span>
-              <span
-                className="min-w-0 flex-1 truncate font-mono"
-                title={row.url ?? row.name}
-              >
-                {row.url?.replace(/^https:\/\//, "") ??
-                  `${row.name} · ${STATUS_LABEL[row.status].toLowerCase()}`}
+              {/* The name gives way first, so how it ended can be read. */}
+              <span className="flex min-w-0 flex-1 font-mono">
+                <span className="truncate" title={row.url ?? row.name}>
+                  {row.url?.replace(/^https:\/\//, "") ?? row.name}
+                </span>
+                {!row.url && (
+                  <span className="shrink-0 whitespace-pre">
+                    {" · "}
+                    {STATUS_LABEL[row.status].toLowerCase()}
+                  </span>
+                )}
               </span>
               <span className="text-faint-foreground shrink-0 tabular-nums">
                 <Ago time={row.createdAt} />

@@ -38,3 +38,26 @@ export const tablistKeyDown =
 export const handleTablistKeyDown = tablistKeyDown("horizontal", {
   activate: true,
 });
+
+const RADIO_STEP: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
+
+/**
+ * Arrow keys for a `role="radiogroup"` made of buttons, with wrap-around.
+ * Pair it with a roving `tabIndex`. Only focus moves; Space or Enter chooses,
+ * so passing over an option never changes anything.
+ */
+export const handleRadiogroupKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  const step = RADIO_STEP[event.key];
+  const radios = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'),
+  ];
+  const index = radios.indexOf(document.activeElement as HTMLElement);
+  if (step === undefined || index === -1) return;
+  event.preventDefault();
+  radios[(index + step + radios.length) % radios.length].focus();
+};

@@ -56,6 +56,8 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
   - go to line, editor preferences and a shortcuts sheet
 - **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
+- **Test coverage**: "Run with coverage" shows the total and each file, least covered first, and marks covered, partly covered and uncovered lines in the editor. Marks go stale when you edit the file. In the browser, Vitest needs `@vitest/coverage-istanbul` (its V8 provider can't measure there); Flint offers to add the matching version. Jest needs nothing more. `node --test` uses Node's own coverage, which the browser container may not support.
+- **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
@@ -81,7 +83,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### Any model
 
-Pick separate models for the agent and for autocomplete. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
+Pick separate models for the agent and for autocomplete. A backup model (**Settings → Models**, off by default) can take over when the agent's model is down. Keys you add are encrypted (AES-256-GCM) on the server before they're stored. Local Ollama models are found automatically.
 
 ## Models
 
@@ -97,6 +99,10 @@ Pick separate models for the agent and for autocomplete. Keys you add are encryp
 | Ollama     | `OLLAMA_BASE_URL` (no key)     | Local models, discovered at runtime.             |
 
 Everyone brings their own keys. Flint asks for one the first time it needs it, and **Settings → Providers** (<kbd>⌘,</kbd>) has them all. Keys in `.env.local` are used in development only: a production deployment ignores them, so visitors can't spend yours. If you want to pay for everyone who signs in, for example on a private deployment, set `FLINT_SHARED_KEYS=1` on the server. A user's own key always takes priority.
+
+### Backup model
+
+When the agent's model is down, overloaded, still rate limited after the normal retries, or out of credit, the run goes on with the backup from where it was, at most once per run. The thread says what it switched to and why, usage is counted for each model, and the model picked for the next message stays the same. Flint doesn't switch for a rejected or missing key, a bad request, a stopped run or a used-up budget, nor while you compare two models. It says so when the backup can't take over: no tool calling, images or PDFs it can't read, or a thread too long for it.
 
 ### Ollama
 

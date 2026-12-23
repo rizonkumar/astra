@@ -653,7 +653,7 @@ export const ShortcutsSection = () => {
         />
         <div className="flex min-h-8 items-center justify-between gap-2 px-1">
           <p className="text-faint-foreground text-xs">
-            Click a shortcut to change it. Saved in this browser.
+            Saved in this browser.
           </p>
           <div className="flex items-center gap-2">
             {modifiedCount > 0 && (

@@ -64,12 +64,12 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
 
   if (project.role !== "owner") {
     return (
-      <span
+      <h1
         title={project.name}
         className="flex h-7 max-w-[min(16rem,45vw)] items-center px-1.5 text-[13px] font-medium"
       >
         <span className="truncate">{project.name}</span>
-      </span>
+      </h1>
     );
   }
   if (draft !== null) {
@@ -93,18 +93,20 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          onClick={() => setDraft(project.name)}
-          className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast)"
-        >
-          {project.name}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>Rename</TooltipContent>
-    </Tooltip>
+    <h1 className="flex min-w-0">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={() => setDraft(project.name)}
+            className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast)"
+          >
+            {project.name}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>Rename</TooltipContent>
+      </Tooltip>
+    </h1>
   );
 };
 

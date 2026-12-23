@@ -20,7 +20,9 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { describeSwitchReason, modelName } from "../lib/backup-model";
 import { formatDuration } from "../lib/timeline";
+import type { Message } from "../types";
 import { DiffStat } from "./changed-files";
 
 /**
@@ -65,7 +67,10 @@ export const GutterRow = ({
 export const rowButton =
   "group/sum text-muted-foreground enabled:hover:text-foreground focus-visible:outline-ring flex h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-sm text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10";
 
-/** "Working for 12s" under a running reply; the timer ticks every second. */
+/**
+ * "Working for 12s" under a running reply. Not a live region: the timer ticks
+ * every second, and the timeline announces the reply's state itself.
+ */
 export const WorkingRow = ({
   startedAt,
   label = "Working",
@@ -75,10 +80,7 @@ export const WorkingRow = ({
 }) => {
   const now = useNow(1000);
   return (
-    <p
-      className={cn(TURN_TEXT, "flex h-7 items-center gap-1.5 text-[13px]")}
-      role="status"
-    >
+    <p className={cn(TURN_TEXT, "flex h-7 items-center gap-1.5 text-[13px]")}>
       <span className="text-shimmer">{label}</span>
       <span className="text-faint-foreground tabular-nums">
         for {formatDuration(now - startedAt)}
@@ -307,7 +309,8 @@ export interface ErrorActions {
 /**
  * Why a reply failed, with its actions inline: a bold title when there is
  * one, the detail, then the buttons. Interrupted runs use a neutral tone,
- * since nothing went wrong with the request itself.
+ * since nothing went wrong with the request itself. Not an alert: old failures
+ * would all be read out on opening a thread; the timeline announces a new one.
  */
 export const ErrorRow = ({
   title,
@@ -326,7 +329,6 @@ export const ErrorRow = ({
   tone?: "error" | "neutral";
 } & ErrorActions) => (
   <div
-    role="alert"
     className={cn(
       "ml-6 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[13px]",
       tone === "neutral" ? "bg-muted/60" : "bg-destructive/8",
@@ -406,6 +408,25 @@ export const ErrorRow = ({
       )}
     </div>
   </div>
+);
+
+/** Says that the run went on with the backup model, and why. */
+export const ModelSwitchRow = ({
+  modelSwitch,
+}: {
+  modelSwitch: NonNullable<Message["modelSwitch"]>;
+}) => (
+  <GutterRow compact icon={<ArrowLeftRightIcon />}>
+    <p
+      role="status"
+      className="text-muted-foreground py-1 text-[13px] leading-5 break-words"
+    >
+      Switched from{" "}
+      <span className="text-foreground">{modelName(modelSwitch.from)}</span> to{" "}
+      <span className="text-foreground">{modelName(modelSwitch.to)}</span>.{" "}
+      {describeSwitchReason(modelSwitch)}.
+    </p>
+  </GutterRow>
 );
 
 /**

@@ -9,6 +9,7 @@ import { formatDocument } from "@/features/editor/lib/format-document";
 import { registerWorkbenchSave } from "@/features/editor/lib/save-bridge";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { askForTests } from "@/features/test-runner/lib/write-tests";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { saveNow, type ActionContext } from "../actions";
@@ -36,6 +37,7 @@ export const useActionContext = (
         await flushAll();
       },
       format: () => formatDocument(convex),
+      writeTests: (fileId) => askForTests(convex, projectId, fileId),
       createRulesFile,
     }),
     [projectId, isDesktop, role, router, convex, flushAll, createRulesFile],

@@ -25,6 +25,10 @@ import {
 import { useSaveState } from "@/features/editor/hooks/use-editor";
 import { askAgent } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import {
+  askForTests,
+  canWriteTestsFor,
+} from "@/features/test-runner/lib/write-tests";
 import { cn } from "@/lib/utils";
 import { PersonAvatar } from "@/features/members/components/person-avatar";
 
@@ -180,7 +184,9 @@ const TreeRow = memo(function TreeRow({
   hasChangesInside,
   people,
 }: TreeRowProps) {
+  const convex = useConvex();
   const {
+    projectId,
     select,
     openFile,
     setExpanded,
@@ -357,6 +363,15 @@ const TreeRow = memo(function TreeRow({
             onSelect={() => act(() => void addToAgent(item._id, path))}
           >
             Add to agent context
+          </ContextMenuItem>
+        )}
+        {!isFolder && aiFeatures && canEdit && canWriteTestsFor(path) && (
+          <ContextMenuItem
+            onSelect={() =>
+              act(() => void askForTests(convex, projectId, item._id))
+            }
+          >
+            Write tests for this file
           </ContextMenuItem>
         )}
         {!isFolder && <ContextMenuSeparator />}

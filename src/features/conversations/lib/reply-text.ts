@@ -246,6 +246,18 @@ export const cleanReplyText = (text: string, streaming = false) => {
 };
 
 /**
+ * A saved reply as the user should see it. One that went on with the backup
+ * model was cleaned as it was written, each part for the model that wrote it.
+ */
+export const savedReplyText = (
+  reply: { content: string; modelId?: string | null; switched: boolean },
+  streaming = false,
+) =>
+  reply.switched
+    ? reply.content.trim()
+    : replyTextOf(reply.content, reply.modelId ?? undefined, streaming);
+
+/**
  * A model's reply as the user should see it. Only local models write their
  * tool calls and talk to themselves in the text; from others, JSON that looks
  * like a call is part of the answer. A reply without a model is an old one.

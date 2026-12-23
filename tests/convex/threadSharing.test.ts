@@ -458,6 +458,66 @@ describe("what is saved for visitors", () => {
     ]);
   });
 
+  it("leaves out a secret file that was renamed, also when it changes later", async () => {
+    const { projectId, threadId, replyId } = await seedThread(env);
+    const old = "MODE=verbose-mode\nPORT=81";
+    const later = "MODE=verbose-mode\nPORT=82";
+    const first = await env.t.run(async (ctx) => (await ctx.db.get(replyId))!);
+    await seedCheckpoint(env, first, "app/.env", {
+      before: old,
+      finalContent: null,
+    });
+    await seedCheckpoint(env, first, "app/settings.txt", {
+      existedBefore: false,
+      before: undefined,
+      finalContent: old,
+    });
+    const nextId = await seedMessage(env, threadId, projectId, {
+      content: "Changed the port",
+    });
+    const next = await env.t.run(async (ctx) => (await ctx.db.get(nextId))!);
+    await seedCheckpoint(env, next, "app/settings.txt", {
+      before: old,
+      finalContent: later,
+    });
+    vi.advanceTimersByTime(100);
+    const page = (await readPublic(env, await publish(threadId)))!;
+    expect(page.diffs).toEqual([]);
+    expect(page.text).not.toContain("settings.txt");
+    expect(page.text).not.toContain("PORT");
+  });
+
+  it("knows keys that are part of a tool server's address", async () => {
+    const { threadId, replyId } = await seedThread(env);
+    const { urlSecrets } =
+      await import("@/features/sharing/server/publish-thread");
+    expect(urlSecrets("https://x.io/100%/k3y-in-the-path/mcp")).toContain(
+      "k3y-in-the-path",
+    );
+    await env.t.run(async (ctx) => {
+      await ctx.db.insert("mcpServers", {
+        ownerId: OWNER,
+        name: "Zap",
+        url: "https://mcp.zap.dev/s/k3y-in-the-path/mcp",
+        transport: "http",
+        headerHints: [],
+        enabled: true,
+        scope: "all",
+        projectIds: [],
+        askBeforeRunning: true,
+        disabledTools: [],
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.patch(replyId, {
+        content: "I called https://mcp.zap.dev/s/k3y-in-the-path/mcp",
+      });
+    });
+    const page = await readPublic(env, await publish(threadId));
+    expect(page?.text).toContain("I called [redacted]");
+    expect(page?.text).not.toContain("k3y-in");
+  });
+
   it("isn't made when the environment variables can't be read", async () => {
     const { projectId, threadId } = await seedThread(env);
     await env.t.run((ctx) =>

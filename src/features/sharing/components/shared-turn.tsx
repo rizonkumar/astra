@@ -67,6 +67,7 @@ const WorkRow = ({ item }: { item: SharedWork }) => {
   return (
     <li>
       <GutterRow
+        compact
         icon={<Icon className={cn(item.failed && "text-destructive")} />}
       >
         <p className="flex min-h-7 min-w-0 items-center gap-1.5 text-[13px]">
@@ -270,7 +271,9 @@ export const SharedTurn = ({ turn, ...page }: { turn: Turn } & PageRef) => {
       <PlanChecklist plan={turn.plan} running={false} />
       {turn.text && (
         <div className={cn(TURN_TEXT, "min-w-0")}>
-          <Markdown className="text-[13.5px]">{turn.text}</Markdown>
+          <Markdown images={false} className="text-[13.5px]">
+            {turn.text}
+          </Markdown>
         </div>
       )}
       {turn.proposal && <Proposal proposal={turn.proposal} />}

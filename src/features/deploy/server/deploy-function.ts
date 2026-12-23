@@ -93,6 +93,26 @@ const noteFailure = async (
   if (failure) await update(id, { failure }).catch(() => undefined);
 };
 
+/**
+ * Takes the token and the project's variables out of a host's text. When the
+ * variables can't be read, none of the text is kept.
+ */
+const redactHostText = async (
+  projectId: Id<"projects">,
+  token: string,
+  text: string | undefined,
+) => {
+  if (!text) return undefined;
+  try {
+    return redactBuildText(text, {
+      token,
+      env: await loadProjectEnv(projectId),
+    });
+  } catch {
+    return undefined;
+  }
+};
+
 /** Host errors that a retry won't fix stop the job at once. */
 const rethrow = (error: unknown, label: string): never => {
   if (error instanceof DeployApiError && !error.isTransient) {
@@ -190,15 +210,6 @@ export const deployProject = inngest.createFunction(
         // Saved at once, so a retry of this step reuses the site.
         onSite: (id) => update(deploymentId, { siteId: id }),
       });
-      await update(deploymentId, {
-        // A deploy that failed at once is polled too, for its reason.
-        status: result.status === "ready" ? "ready" : "building",
-        providerDeployId: result.providerDeployId,
-        url: result.url,
-        inspectUrl: result.inspectUrl,
-        siteId: result.siteId,
-        appendLog: `${label} accepted the deploy. Waiting for it to go live…`,
-      });
       return result;
     };
     const started = await step.run("upload", async () => {
@@ -206,9 +217,38 @@ export const deployProject = inngest.createFunction(
         return await upload();
       } catch (error) {
         await noteFailure(deploymentId, error, "files");
+        if (error instanceof DeployApiError && !error.isAuth) {
+          // The host may quote the variables it was sent.
+          const token = await getDeployToken(userId, target).catch(() => null);
+          const message = await redactHostText(
+            projectId,
+            token ?? "",
+            error.message,
+          );
+          return rethrow(
+            new DeployApiError(
+              error.status,
+              message ?? `${label} refused the deploy.`,
+            ),
+            label,
+          );
+        }
         return rethrow(error, label);
       }
     });
+
+    // A step of its own: trying it again must not deploy again.
+    await step.run("accepted", () =>
+      update(deploymentId, {
+        // A deploy that failed at once is polled too, for its reason.
+        status: started.status === "ready" ? "ready" : "building",
+        providerDeployId: started.providerDeployId,
+        url: started.url,
+        inspectUrl: started.inspectUrl,
+        siteId: started.siteId,
+        appendLog: `${label} accepted the deploy. Waiting for it to go live…`,
+      }),
+    );
 
     let last: DeployStatus =
       started.status === "error" ? "building" : started.status;
@@ -231,16 +271,15 @@ export const deployProject = inngest.createFunction(
             providerDeployId: started.providerDeployId,
           });
           let logUpdate: { log: string } | { appendLog: string } | object = {};
-          // A build can print the variables it was given, and the host's
-          // message can quote the build.
-          const env =
-            includeEnv && (progress.log || progress.error)
-              ? await loadProjectEnv(projectId)
-              : {};
-          const redact = (text: string) =>
-            redactBuildText(text, { token, env });
-          if (progress.log) {
-            logUpdate = { log: redact(progress.log) };
+          // A build can print the project's variables, also ones that were
+          // set at the host, and the host's message can quote the build.
+          const [log, reason] = await Promise.all(
+            [progress.log, progress.error].map((text) =>
+              redactHostText(projectId, token, text),
+            ),
+          );
+          if (log) {
+            logUpdate = { log };
           } else if (progress.status !== last) {
             logUpdate = { appendLog: `State: ${progress.status}` };
           }
@@ -248,7 +287,7 @@ export const deployProject = inngest.createFunction(
             status: progress.status === "queued" ? "building" : progress.status,
             url: progress.url,
             ...(progress.status === "error" && {
-              error: progress.error && redact(progress.error),
+              error: reason ?? `The deploy failed on ${label}.`,
               failure: "build" as const,
               // The part around the error is read next.
               logState: "loading" as const,

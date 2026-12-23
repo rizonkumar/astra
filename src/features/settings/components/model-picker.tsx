@@ -51,6 +51,10 @@ interface ModelPickerProps {
    * right of a row, so the panel opens inward instead of past the container.
    */
   align?: "start" | "end";
+  /** Names the picker when it isn't for the purpose's own model. */
+  name?: string;
+  /** Lets the user pick no model, under this name; `value` is then "". */
+  noneLabel?: string;
 }
 
 /**
@@ -83,6 +87,8 @@ export const ModelPicker = ({
   open: openProp,
   onOpenChange,
   align = "start",
+  name = PURPOSE_LABEL[purpose],
+  noneLabel,
 }: ModelPickerProps) => {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -99,7 +105,9 @@ export const ModelPicker = ({
 
   const provider = parseModelRef(value)?.provider;
   // Ollama's ":latest" tag says nothing; every trigger drops it.
-  const label = getModelLabel(value).replace(/:latest$/, "");
+  const label = value
+    ? getModelLabel(value).replace(/:latest$/, "")
+    : (noneLabel ?? "");
   const effort =
     purpose === "chat" && supportsReasoning(value)
       ? REASONING_EFFORT_LABEL[getReasoningEffort(value)]
@@ -128,7 +136,7 @@ export const ModelPicker = ({
       size={compact || plain ? "sm" : "default"}
       role="combobox"
       aria-expanded={open}
-      aria-label={`${PURPOSE_LABEL[purpose]}: ${label}${effort ? `, ${effort} reasoning` : ""}`}
+      aria-label={`${name}: ${label}${effort ? `, ${effort} reasoning` : ""}`}
       disabled={disabled}
       className={cn(
         "justify-between gap-2 font-normal",
@@ -183,6 +191,7 @@ export const ModelPicker = ({
     <ModelPickerPanel
       purpose={purpose}
       value={value}
+      noneLabel={noneLabel}
       onSelect={select}
       getEffort={getReasoningEffort}
       onEffort={changeEffort}
@@ -198,9 +207,7 @@ export const ModelPicker = ({
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent className="bg-popover">
-          <DrawerTitle className="sr-only">
-            {PURPOSE_LABEL[purpose]}
-          </DrawerTitle>
+          <DrawerTitle className="sr-only">{name}</DrawerTitle>
           <DrawerDescription className="sr-only">
             Pick a model. Star one to keep it in favourites.
           </DrawerDescription>

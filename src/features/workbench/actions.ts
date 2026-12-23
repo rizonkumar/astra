@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 
+import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
 import { focusAgent, requestStopRun } from "@/features/editor/lib/agent-bridge";
 import {
   withoutAiWhenOff,
@@ -72,6 +73,8 @@ export interface ActionContext {
   saveAll: () => Promise<unknown>;
   /** Runs Prettier on the focused editor. */
   format: () => Promise<void>;
+  /** Asks the agent for tests of a file. */
+  writeTests: (fileId: Id<"files">) => Promise<void>;
   /** Creates (or opens) the project's agent rules file. */
   createRulesFile: () => Promise<void>;
 }
@@ -394,6 +397,18 @@ const VIEW_ACTIONS = [
     run: (context) => {
       showView(context, "tests");
       useTestStore.getState().requestRun(context.projectId, { kind: "all" });
+    },
+  },
+  {
+    id: "tests.runWithCoverage",
+    label: "Run all tests with coverage",
+    category: "View",
+    keywords: ["testing", "vitest", "jest", "covered", "uncovered", "lines"],
+    run: (context) => {
+      showView(context, "tests");
+      useTestStore
+        .getState()
+        .requestRun(context.projectId, { kind: "all" }, { coverage: true });
     },
   },
   {
@@ -768,6 +783,13 @@ const EDITOR_ACTIONS = [
     run: () => preferences().togglePreference("blame"),
   },
   {
+    id: "editor.toggleCoverage",
+    label: "Toggle test coverage marks",
+    category: "Editor",
+    keywords: ["covered", "uncovered", "lines", "gutter", "tests"],
+    run: () => preferences().togglePreference("coverage"),
+  },
+  {
     id: "editor.fontSizeUp",
     label: "Increase font size",
     category: "Editor",
@@ -818,6 +840,22 @@ const AGENT_ACTIONS = [
     run: ({ isDesktop }) => {
       revealAgent(isDesktop);
       focusAgent();
+    },
+  },
+  {
+    id: "agent.writeTests",
+    needs: "edit",
+    label: "Write tests for this file",
+    category: "Agent",
+    ai: true,
+    keywords: ["testing", "coverage", "vitest", "jest", "generate"],
+    // The tests are for main's file, not the text of a branch.
+    isEnabled: (context) =>
+      hasActiveFile(context) &&
+      !useEditorBranchStore.getState().byProject[context.projectId],
+    run: (context) => {
+      const { activeTabId } = tabsOf(context);
+      if (activeTabId) void context.writeTests(activeTabId);
     },
   },
   {

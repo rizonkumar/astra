@@ -19,7 +19,7 @@ export const editorPreferences = ({
   minimapSize,
   minimapSlider,
   lineNumbers: showLineNumbers,
-}: Omit<EditorPreferences, "blame">): Extension => [
+}: Omit<EditorPreferences, "blame" | "coverage">): Extension => [
   showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
   EditorState.tabSize.of(tabSize),
   indentUnit.of(" ".repeat(tabSize)),

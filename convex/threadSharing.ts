@@ -242,6 +242,7 @@ const toSourceMessage = (message: Doc<"messages">) => ({
   errorCode: message.errorCode ?? null,
   error: message.error ?? null,
   modelId: message.modelId ?? null,
+  switched: message.modelSwitch !== undefined,
   attachments: message.attachments?.length ?? 0,
   plan: message.plan ?? [],
   proposal: message.proposal ?? null,

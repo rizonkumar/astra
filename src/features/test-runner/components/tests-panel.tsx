@@ -2,12 +2,12 @@
 
 import {
   ChevronRightIcon,
-  CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleMinusIcon,
   CircleXIcon,
   FlaskConicalIcon,
+  PercentIcon,
   PlayIcon,
   SquareIcon,
   SquareTerminalIcon,
@@ -32,13 +32,15 @@ import { IsolationNotice } from "@/features/preview/components/isolation-notice"
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openFileAt } from "@/features/workbench/lib/workspace";
+import { handleTablistKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useTestRuns } from "../hooks/use-test-runs";
+import { COVERAGE_PACKAGE } from "../lib/coverage-setup";
+import { countTests } from "../lib/counts";
 import {
-  countTests,
   describeFailures,
   findTestLine,
   type TestCase,
@@ -46,6 +48,9 @@ import {
   type TestStatus,
 } from "../lib/report";
 import { buildCommand, RUNNER_LABEL, type TestTarget } from "../lib/runners";
+import { useTestStore, type TestRunState } from "../store/use-test-store";
+import { CoverageView } from "./coverage-view";
+import { RunProblemNotice } from "./run-problem-notice";
 
 const ICON_CLASS = "size-3.5 shrink-0 stroke-[1.5]";
 
@@ -313,6 +318,13 @@ const SETUP_PROMPT =
 const WRITE_PROMPT =
   "Write tests for the most important code in this project, using the test runner it already has. Run them to check they pass.";
 
+const VIEWS: { id: TestRunState["view"]; label: string }[] = [
+  { id: "tests", label: "Results" },
+  { id: "coverage", label: "Coverage" },
+];
+const tabId = (id: string) => `tests-tab-${id}`;
+const VIEW_PANEL_ID = "tests-view";
+
 const showOutput = () => useWorkspaceStore.getState().openPanel("output");
 
 /** The project's tests: run all, a file or one, and see what failed. */
@@ -332,11 +344,18 @@ export const TestsPanel = ({
     running,
     waiting,
     problem,
+    view,
+    activity,
+    coverage,
+    coverageProblem,
+    setup,
     loaded,
     runner,
     testFiles,
     isolated,
     run,
+    runCoverage,
+    addSetup,
     stop,
   } = useTestRuns(projectId);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -393,6 +412,16 @@ export const TestsPanel = ({
               <SquareIcon />
             </IconButton>
           ) : (
+            <IconButton
+              label="Run with coverage"
+              disabled={rows.length === 0}
+              disabledReason="There are no tests yet"
+              onClick={runCoverage}
+            >
+              <PercentIcon />
+            </IconButton>
+          )}
+          {!running && (
             <IconButton
               label="Run all tests"
               disabled={rows.length === 0}
@@ -484,7 +513,11 @@ export const TestsPanel = ({
 
   const summary = () => {
     if (running) {
-      return waiting ? "Getting the project ready…" : "Running tests…";
+      if (waiting) return "Getting the project ready…";
+      if (activity === "install") return `Adding ${COVERAGE_PACKAGE}…`;
+      return activity === "coverage"
+        ? "Running tests with coverage…"
+        : "Running tests…";
     }
     const parts = [
       counts.failed > 0 && `${counts.failed} failed`,
@@ -496,39 +529,14 @@ export const TestsPanel = ({
       : `${rows.length} ${rows.length === 1 ? "file" : "files"} · ${RUNNER_LABEL[runner.id]}`;
   };
 
-  return shell(
-    <div className="min-h-0 flex-1 overflow-y-auto pb-2">
-      <p
-        role="status"
-        className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
-      >
-        {summary()}
-        {viewingBranch && " · on main, not the branch you're viewing"}
-      </p>
+  const results = (
+    <>
       {problem && !running && (
-        <div
-          role="alert"
-          className="bg-muted/50 mx-2 mb-2 flex flex-col items-start gap-2 rounded-sm p-2"
-        >
-          <p className="flex items-center gap-1.5 text-[13px]">
-            <CircleAlertIcon className={cn(ICON_CLASS, "text-destructive")} />
-            The tests couldn&apos;t run
-          </p>
-          <pre className="text-muted-foreground max-h-48 w-full overflow-y-auto font-mono text-[11px] leading-4 break-words whitespace-pre-wrap">
-            {problem.output}
-          </pre>
-          {canAsk && (
-            <Button
-              variant="outline"
-              size="xs"
-              className="pointer-coarse:h-10"
-              onClick={() => askAgentToFix(problem)}
-            >
-              <WrenchIcon />
-              Fix with agent
-            </Button>
-          )}
-        </div>
+        <RunProblemNotice
+          title="The tests couldn't run"
+          output={problem.output}
+          onFix={canAsk ? () => askAgentToFix(problem) : undefined}
+        />
       )}
       <ul aria-label="Test files">
         {rows.map(([path, result]) => (
@@ -548,6 +556,71 @@ export const TestsPanel = ({
           />
         ))}
       </ul>
-    </div>,
+    </>
+  );
+
+  return shell(
+    <>
+      <div
+        role="tablist"
+        aria-label="Tests views"
+        onKeyDown={handleTablistKeyDown}
+        className="flex shrink-0 gap-0.5 px-2 pt-2"
+      >
+        {VIEWS.map(({ id, label }) => (
+          <button
+            key={id}
+            id={tabId(id)}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            aria-controls={VIEW_PANEL_ID}
+            tabIndex={view === id ? 0 : -1}
+            onClick={() =>
+              useTestStore.getState().update(projectId, { view: id })
+            }
+            className={cn(
+              "flex h-7 items-center rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10 pointer-coarse:px-3",
+              view === id
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        id={VIEW_PANEL_ID}
+        role="tabpanel"
+        aria-labelledby={tabId(view)}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2"
+      >
+        <p
+          role="status"
+          className="text-muted-foreground px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+        >
+          {summary()}
+          {viewingBranch && " · on main, not the branch you're viewing"}
+        </p>
+        {view === "tests" ? (
+          results
+        ) : (
+          <CoverageView
+            projectId={projectId}
+            isDesktop={isDesktop}
+            running={running !== null}
+            coverage={coverage}
+            problem={coverageProblem}
+            setup={setup}
+            canEdit={canEdit}
+            canAsk={canAsk}
+            canRun={rows.length > 0}
+            onRun={runCoverage}
+            onAddSetup={addSetup}
+          />
+        )}
+      </div>
+    </>,
   );
 };

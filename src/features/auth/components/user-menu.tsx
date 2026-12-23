@@ -29,6 +29,7 @@ import { useColorScheme } from "@/lib/appearance/runtime";
 
 import { DEV_USER } from "../lib/dev-auth-shared";
 import { isDevAuthEnabled } from "../lib/public-env";
+import { REDUCED_MOTION } from "@/hooks/use-media-query";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
 /** Reopens the dashboard's Getting started steps and goes there. */
@@ -40,7 +41,13 @@ const useOpenGettingStarted = () => {
     reopen()
       .then(() => {
         if (pathname !== DASHBOARD_HREF) router.push(DASHBOARD_HREF);
-        else window.scrollTo({ top: 0, behavior: "smooth" });
+        else
+          window.scrollTo({
+            top: 0,
+            behavior: window.matchMedia(REDUCED_MOTION).matches
+              ? "auto"
+              : "smooth",
+          });
       })
       .catch(() => toast.error("Couldn't open Getting started"));
   };

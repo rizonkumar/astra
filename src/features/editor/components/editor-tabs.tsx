@@ -49,6 +49,8 @@ import { EditorMoreMenu } from "./editor-more-menu";
 interface TabProps {
   fileId: Id<"files">;
   isActive: boolean;
+  /** The strip's one Tab stop: the active tab, or the first when none is. */
+  isTabStop: boolean;
   /** Active tab of the focused group: full-strength text; elsewhere it dims. */
   isFocusedActive: boolean;
   isPreview: boolean;
@@ -64,6 +66,11 @@ const copyPath = (path: string) =>
     () => toast.error("Couldn't copy the path"),
   );
 
+const focusSelectedTab = (list: HTMLElement | null) =>
+  list
+    ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    ?.focus();
+
 /** "⌘\" style label for a registry action. */
 const useShortcut = (id: Parameters<typeof getAction>[0]) =>
   useShortcutText(id);
@@ -71,6 +78,7 @@ const useShortcut = (id: Parameters<typeof getAction>[0]) =>
 const Tab = memo(function Tab({
   fileId,
   isActive,
+  isTabStop,
   isFocusedActive,
   isPreview,
   isPinned,
@@ -106,7 +114,10 @@ const Tab = memo(function Tab({
     }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
+      // The focused tab goes away: stay in the strip, on the tab now shown.
+      const list = event.currentTarget.parentElement;
       closeTab(fileId);
+      requestAnimationFrame(() => focusSelectedTab(list));
     }
   };
 
@@ -126,7 +137,7 @@ const Tab = memo(function Tab({
         <div
           ref={tabRef}
           role="tab"
-          tabIndex={isActive ? 0 : -1}
+          tabIndex={isTabStop ? 0 : -1}
           aria-selected={isActive}
           title={name}
           data-pinned={isPinned || undefined}
@@ -155,6 +166,11 @@ const Tab = memo(function Tab({
               <span className={cn("truncate", isPreview && "italic")}>
                 {name}
               </span>
+              {(isDirty || hasError) && (
+                <span className="sr-only">
+                  {hasError ? ", couldn't save" : ", unsaved changes"}
+                </span>
+              )}
             </>
           )}
           {isPinned ? (
@@ -342,11 +358,7 @@ export const EditorTabs = ({
     event.preventDefault();
     const list = event.currentTarget;
     actions.setActiveTab(next);
-    requestAnimationFrame(() =>
-      list
-        .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-        ?.focus(),
-    );
+    requestAnimationFrame(() => focusSelectedTab(list));
   };
 
   // A vertical wheel scrolls the overflowing tab strip sideways.
@@ -382,6 +394,7 @@ export const EditorTabs = ({
               key={fileId}
               fileId={fileId}
               isActive={shownTabId === fileId}
+              isTabStop={shownTabId ? shownTabId === fileId : index === 0}
               isFocusedActive={isFocused && shownTabId === fileId}
               isPreview={previewTabId === fileId}
               isPinned={pinnedTabs.includes(fileId)}
@@ -404,7 +417,13 @@ export const EditorTabs = ({
       {(showSplit || showMore || trailing) && (
         <div className="flex shrink-0 items-center gap-0.5 px-1">
           {shownTabId && <MarkdownPreviewToggle fileId={shownTabId} />}
-          {showMore && <EditorMoreMenu onCloseAll={actions.closeAllTabs} />}
+          {showMore && (
+            <EditorMoreMenu
+              projectId={projectId}
+              fileId={shownTabId}
+              onCloseAll={actions.closeAllTabs}
+            />
+          )}
           {showSplit &&
             (groupCount > 1 ? (
               <IconButton label="Close split" onClick={actions.joinGroups}>

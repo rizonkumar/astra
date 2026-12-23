@@ -88,18 +88,43 @@ interface FoundSecrets {
   values: string[];
 }
 
+/**
+ * The paths of files that hold secrets: by their name, or because they are a
+ * copy of such a file under another one, like a renamed `.env`. With each
+ * path comes the name that tells how to read it.
+ */
+export const secretPathsOf = (changes: SourceChange[]) => {
+  const paths = new Map<string, string>();
+  const texts = new Map<string, string>();
+  const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  const textsOf = ({ before, after }: SourceChange) =>
+    [before, after].filter((text): text is string => Boolean(text?.trim()));
+  for (let known = -1; known < paths.size;) {
+    known = paths.size;
+    for (const change of changes) {
+      const { path } = change;
+      const name =
+        paths.get(path) ??
+        (isSecretPath(path)
+          ? nameOf(path)
+          : textsOf(change).flatMap((text) => texts.get(text) ?? [])[0]);
+      if (name === undefined) continue;
+      paths.set(path, name);
+      for (const text of textsOf(change)) texts.set(text, name);
+    }
+  }
+  return paths;
+};
+
 /** The files the thread changed, and the secrets in the ones left out. */
 const readChanges = async (
   args: SourceArgs,
   branchId: Id<"branches"> | null,
   found: FoundSecrets,
 ) => {
-  const addSecrets = (path: string, text: string | null | undefined) => {
+  const addSecrets = (name: string, text: string | null | undefined) => {
     if (!text) return;
-    const { variables, values } = secretsInFile(
-      path.slice(path.lastIndexOf("/") + 1),
-      text,
-    );
+    const { variables, values } = secretsInFile(name, text);
     found.variables.push(...variables);
     found.values.push(...values);
   };
@@ -108,12 +133,12 @@ const readChanges = async (
   let chars = 0;
   const add = (change: SourceChange) => {
     const { messageId, path, before, after } = change;
+    const size = (before?.length ?? 0) + (after?.length ?? 0);
+    // Never without the texts of a file that holds secrets.
     if (isSecretPath(path)) {
-      addSecrets(path, before);
-      addSecrets(path, after);
+      changes.push(change);
       return;
     }
-    const size = (before?.length ?? 0) + (after?.length ?? 0);
     if (size > MAX_DIFF_SOURCE || chars + size > MAX_CHANGE_CHARS) {
       changes.push({
         messageId,
@@ -136,7 +161,18 @@ const readChanges = async (
       }),
     (page) => page.changes.forEach(add),
   );
-  if (!branchId) return changes;
+  /** Without the files that hold secrets, whose values are kept apart. */
+  const open = () => {
+    const secret = secretPathsOf(changes);
+    return changes.filter(({ path, before, after }) => {
+      const name = secret.get(path);
+      if (name === undefined) return true;
+      addSecrets(name, before);
+      addSecrets(name, after);
+      return false;
+    });
+  };
+  if (!branchId) return open();
 
   const undo: SourceUndo[] = [];
   const files: SourceBranchFile[] = [];
@@ -161,11 +197,12 @@ const readChanges = async (
   // Also what a person typed on the branch, which no change shows.
   for (const { path, content, baseContent } of files) {
     if (!isSecretPath(path)) continue;
-    addSecrets(path, content);
-    addSecrets(path, baseContent);
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    addSecrets(name, content);
+    addSecrets(name, baseContent);
   }
   branchChanges(undo, files).forEach(add);
-  return changes;
+  return open();
 };
 
 /** A secret that may be missing or unreadable without stopping the rest. */
@@ -195,9 +232,25 @@ const loadPersonSecrets = async (userId: string) => {
   return lists.flat();
 };
 
-const urlSecrets = (url: string) => {
-  const { search, searchParams } = new URL(url);
-  return search ? [url, ...searchParams.values()] : [];
+const decoded = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    // A bare "%": it is in the address as it is.
+    return text;
+  }
+};
+
+/** Some servers take their key as a part of the address itself. */
+export const urlSecrets = (url: string) => {
+  const { pathname, searchParams, username, password } = new URL(url);
+  return [
+    url,
+    ...searchParams.values(),
+    ...[username, password, ...pathname.split("/")]
+      .map(decoded)
+      .filter((part, index) => index < 2 || /^(?=.*\d).{12,}$/.test(part)),
+  ];
 };
 
 /**
@@ -254,10 +307,15 @@ const loadSecrets = async (
   ])) {
     values.push(...list);
   }
-  for (const of of ["files", "trash"] as const) {
+  // Not named `of`: Turbopack can't read `for (const of of …)`.
+  for (const place of ["files", "trash"] as const) {
     await readAll<FunctionReturnType<typeof api.threadSharing.sourceSecrets>>(
       (cursor) =>
-        convex.query(api.threadSharing.sourceSecrets, { ...args, of, cursor }),
+        convex.query(api.threadSharing.sourceSecrets, {
+          ...args,
+          of: place,
+          cursor,
+        }),
       (page) => {
         for (const { name, texts } of page.secrets) {
           for (const text of texts) {

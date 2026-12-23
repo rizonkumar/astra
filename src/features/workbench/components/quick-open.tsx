@@ -159,6 +159,7 @@ const QuickOpenContent = ({
         {isLoading ? (
           <div
             className="flex flex-col gap-3 p-3"
+            role="status"
             aria-busy="true"
             aria-label="Loading files"
           >

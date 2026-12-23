@@ -61,6 +61,7 @@ import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { openFileAt } from "@/features/workbench/lib/workspace";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -403,6 +404,8 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const pageIssues = usePageCheckStore((store) => store.issues.length);
   const toggleShortcut = useShortcutText("view.togglePanel");
 
+  const panelRef = useReturnFocus<HTMLElement>(".cm-content");
+
   const nextId = useRef(2);
   // One state object, so closing a tab picks its successor from the same
   // snapshot the list changes in (no setState inside another updater).
@@ -465,6 +468,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   return (
     <section
+      ref={panelRef}
       aria-label="Panel"
       className="bg-background @container/panel flex size-full flex-col border-t"
     >
@@ -563,7 +567,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                         aria-selected={id === activeSession}
                         tabIndex={id === activeSession ? 0 : -1}
                         onClick={() => setActiveSession(id)}
-                        className="flex items-center gap-1 outline-none"
+                        className="focus-visible:outline-ring flex items-center gap-1 rounded-xs outline-none focus-visible:outline-2"
                       >
                         <SquareTerminalIcon className="size-3 stroke-[1.5]" />
                         jsh {index + 1}

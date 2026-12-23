@@ -173,15 +173,6 @@ export const mergeResults = (
   return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
 };
 
-export const countTests = (files: TestFile[]) => {
-  const counts = { passed: 0, failed: 0, skipped: 0 };
-  for (const file of files) {
-    for (const test of file.tests) counts[test.status]++;
-    if (file.message) counts.failed++;
-  }
-  return counts;
-};
-
 /** The 1-based line a test is written on, from the file's text. */
 export const findTestLine = (text: string, title: string) => {
   const lines = text.split("\n");

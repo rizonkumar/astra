@@ -106,7 +106,7 @@ export const DeployFailureActions = ({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-sm:*:flex-1">
         {canRedeploy && (
           <DisabledReason
             reason={deploying && "Another deploy is still running"}

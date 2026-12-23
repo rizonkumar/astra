@@ -33,6 +33,7 @@ import {
   type ProviderId,
   type ReasoningEffort,
 } from "@/lib/ai/model-ref";
+import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
 import { useAvailableModels } from "../../hooks/use-available-models";
@@ -54,6 +55,9 @@ const FavoriteKbd = ({ index }: { index: number }) => {
   const text = useShortcutText(FAVORITE_COMMANDS[index]);
   return text ? <Kbd className="hidden sm:inline-flex">{text}</Kbd> : null;
 };
+
+/** The row for no model; cmdk needs a value of its own for it. */
+const NONE = "none";
 
 type RailId = "favorites" | ProviderId;
 
@@ -100,6 +104,8 @@ const RailButton = ({
 interface ModelPickerPanelProps {
   purpose: ModelPurpose;
   value: string;
+  /** Adds a row that picks no model (""), e.g. "Off". */
+  noneLabel?: string;
   onSelect: (ref: string) => void;
   /** Effort for a ref; only used for chat. */
   getEffort: (ref: string) => ReasoningEffort;
@@ -115,6 +121,7 @@ interface ModelPickerPanelProps {
 export const ModelPickerPanel = ({
   purpose,
   value,
+  noneLabel,
   onSelect,
   getEffort,
   onEffort,
@@ -172,7 +179,7 @@ export const ModelPickerPanel = ({
   }
   const rail: RailId = pickedRail ?? followedRail;
   const [query, setQuery] = useState("");
-  const [highlighted, setHighlighted] = useState(value);
+  const [highlighted, setHighlighted] = useState(value || NONE);
 
   const search = query.trim().toLowerCase();
   const railModels =
@@ -294,6 +301,21 @@ export const ModelPickerPanel = ({
                 {emptyText}
               </CommandEmpty>
             )}
+            {noneLabel && !search && (value || listed.length > 0) && (
+              <CommandItem
+                value={NONE}
+                onSelect={() => onSelect("")}
+                className="h-8 gap-2 rounded-md px-2 text-[13px] pointer-coarse:h-11"
+              >
+                {noneLabel}
+                {!value && (
+                  <CheckIcon
+                    aria-label="Current choice"
+                    className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
+                  />
+                )}
+              </CommandItem>
+            )}
             {listed.map((model) => {
               const selected = model.ref === value;
               const favoriteIndex = favoriteModels.findIndex(
@@ -400,6 +422,7 @@ export const ModelPickerPanel = ({
             <div
               role="radiogroup"
               aria-label="Reasoning effort"
+              onKeyDown={handleRadiogroupKeyDown}
               className="flex gap-1 px-2 pb-2 sm:flex-col sm:p-1"
             >
               {REASONING_EFFORTS.map((effort) => {
@@ -410,6 +433,7 @@ export const ModelPickerPanel = ({
                     type="button"
                     role="radio"
                     aria-checked={checked}
+                    tabIndex={checked ? 0 : -1}
                     onClick={() => pickEffort(effort)}
                     className={cn(
                       "focus-visible:outline-ring flex h-8 flex-1 items-center justify-center gap-2 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 sm:flex-none sm:justify-between pointer-coarse:h-10",
