@@ -55,7 +55,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
-  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?"
+  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?" and get the closest code by file, with weaker matches folded away
   - go to line, editor preferences and a shortcuts sheet
 - **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
@@ -63,8 +63,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
-- **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent.
+- **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent. The panel can be resized and its sections fold.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
+- **Project pictures**: each project's card on the dashboard shows its page, as the last preview of the main files had it. Only people in the project see it, and the card's menu removes it or turns pictures off.
 
 ### Projects
 

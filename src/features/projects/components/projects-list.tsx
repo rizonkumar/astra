@@ -40,6 +40,8 @@ import type { ProjectView } from "../../../../convex/projects";
 import { useProjects } from "../hooks/use-projects";
 import { getProjectIcon } from "../utils/get-project-icon";
 import { DeleteProjectDialog } from "./delete-project-dialog";
+import { PICTURE_BOX, ProjectPicture } from "./project-picture";
+import { usePictureActions } from "../hooks/use-picture-actions";
 import { ProjectRowActions } from "./project-row-actions";
 import { ProjectStatusChip } from "./project-status-chip";
 import { RenameProjectDialog } from "./rename-project-dialog";
@@ -116,128 +118,144 @@ const ProjectCard = ({
   const aiFeatures = useAiFeatures();
   const line = activityLine(activity);
   const updatedAt = Math.max(project.updatedAt, activity?.threadUpdatedAt ?? 0);
+  const picture = useQuery(api.projectPictures.get, { id: project._id });
+  const pictures = usePictureActions(project);
 
   return (
-    <li className="group/card bg-card edge-paper hover:bg-muted/40 focus-within:bg-muted/40 active:bg-muted/60 relative flex min-h-28 flex-col gap-4 rounded-lg p-3.5 transition-colors duration-(--duration-fast)">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="bg-muted/70 flex size-8 shrink-0 items-center justify-center rounded-sm">
-          {getProjectIcon(project, "text-foreground size-4")}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-px">
-          <Link
-            href={projectHref(project._id)}
-            title={project.name}
-            className="focus-visible:after:outline-ring/70 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
-          >
-            {project.name}
-          </Link>
-          <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
-            <span className="shrink-0">{stackLine(project)}</span>
-            {project.role !== "owner" && (
-              <span className="truncate" title="Shared with you">
-                · Shared by {project.ownerName ?? "someone"}
-              </span>
-            )}
-            {project.git ? (
-              <>
-                <span aria-hidden>·</span>
-                <GitBranchIcon
-                  aria-hidden
-                  className="size-3 shrink-0 stroke-[1.5]"
-                />
-                <span
-                  className="truncate"
-                  title={`${project.git.owner}/${project.git.repo}`}
-                >
-                  {project.git.branch}
+    <li className="group/card bg-card edge-paper hover:bg-muted/40 focus-within:bg-muted/40 active:bg-muted/60 relative flex min-w-0 overflow-hidden rounded-lg transition-colors duration-(--duration-fast) sm:flex-col">
+      <ProjectPicture url={picture?.url} loading={picture === undefined} />
+      <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5 sm:min-h-28">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="bg-muted/70 hidden size-8 shrink-0 items-center justify-center rounded-sm sm:flex">
+            {getProjectIcon(project, "text-foreground size-4")}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-px">
+            <Link
+              href={projectHref(project._id)}
+              title={project.name}
+              className="focus-visible:after:outline-ring/70 truncate text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
+            >
+              {project.name}
+            </Link>
+            <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
+              <span className="shrink-0">{stackLine(project)}</span>
+              {project.role !== "owner" && (
+                <span className="truncate" title="Shared with you">
+                  · Shared by {project.ownerName ?? "someone"}
                 </span>
-              </>
-            ) : null}
-          </span>
-        </div>
-        {/* With a mouse the actions float over the name's end on hover, so the
-            name gets the card's full width at rest. */}
-        <div className="relative z-10 -mt-1 -mr-1 flex shrink-0 items-center rounded-md opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:absolute pointer-fine:top-3.5 pointer-fine:right-3.5 pointer-fine:m-0 pointer-fine:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:-left-6 pointer-fine:before:w-6 pointer-fine:before:bg-linear-to-r pointer-fine:before:from-transparent pointer-fine:before:to-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:has-[[data-state=open]]:opacity-100">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-foreground max-sm:hidden"
-              >
-                <Link
-                  href={editorHref(project._id)}
-                  aria-label={`Open ${project.name} in Editor`}
-                >
-                  <CodeXmlIcon />
-                </Link>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Open in Editor</TooltipContent>
-          </Tooltip>
-          {aiFeatures && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-muted-foreground hover:text-foreground max-sm:hidden"
-                >
-                  <Link
-                    href={agentHref(project._id)}
-                    aria-label={`Open ${project.name} in Agent`}
+              )}
+              {project.git ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <GitBranchIcon
+                    aria-hidden
+                    className="size-3 shrink-0 stroke-[1.5]"
+                  />
+                  <span
+                    className="truncate"
+                    title={`${project.git.owner}/${project.git.repo}`}
                   >
-                    <BotIcon />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Open in Agent</TooltipContent>
-            </Tooltip>
-          )}
-          <ProjectRowActions
-            projectName={project.name}
-            onOpenEditor={() => router.push(editorHref(project._id))}
-            onOpenAgent={
-              aiFeatures ? () => router.push(agentHref(project._id)) : undefined
-            }
-            isOwner={project.role === "owner"}
-            onRename={onRename}
-            onDuplicate={onDuplicate}
-            onPeople={() => openPeopleDialog(project._id)}
-            onDownload={() =>
-              void downloadZipWithToast(convex, project._id, project.name)
-            }
-            onDelete={onDelete}
-          />
+                    {project.git.branch}
+                  </span>
+                </>
+              ) : null}
+            </span>
+          </div>
+          {/* With a mouse the actions float over the name's end on hover, so the
+            name gets the card's full width at rest. */}
+          <div className="relative z-10 shrink-0 pointer-fine:-ml-3 pointer-fine:w-0">
+            <div className="-mt-1 -mr-1 flex items-center rounded-md opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-fine:m-0 pointer-fine:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:-left-6 pointer-fine:before:w-6 pointer-fine:before:bg-linear-to-r pointer-fine:before:from-transparent pointer-fine:before:to-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:has-[[data-state=open]]:opacity-100">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-foreground max-sm:hidden"
+                  >
+                    <Link
+                      href={editorHref(project._id)}
+                      aria-label={`Open ${project.name} in Editor`}
+                    >
+                      <CodeXmlIcon />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Open in Editor</TooltipContent>
+              </Tooltip>
+              {aiFeatures && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground hover:text-foreground max-sm:hidden"
+                    >
+                      <Link
+                        href={agentHref(project._id)}
+                        aria-label={`Open ${project.name} in Agent`}
+                      >
+                        <BotIcon />
+                      </Link>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Open in Agent</TooltipContent>
+                </Tooltip>
+              )}
+              <ProjectRowActions
+                projectName={project.name}
+                onOpenEditor={() => router.push(editorHref(project._id))}
+                onOpenAgent={
+                  aiFeatures
+                    ? () => router.push(agentHref(project._id))
+                    : undefined
+                }
+                isOwner={project.role === "owner"}
+                onRename={onRename}
+                onDuplicate={onDuplicate}
+                onPeople={() => openPeopleDialog(project._id)}
+                onDownload={() =>
+                  void downloadZipWithToast(convex, project._id, project.name)
+                }
+                onDelete={onDelete}
+                onRemovePicture={
+                  picture?.url && project.role !== "viewer"
+                    ? pictures.remove
+                    : undefined
+                }
+                picturesOff={picture?.off}
+                onPicturesOff={pictures.setOff}
+              />
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div className="mt-auto flex min-w-0 items-center gap-3 text-xs">
-        {project.importStatus === "importing" ||
-        project.importStatus === "failed" ||
-        (project.importStatus === "completed" && project.importError) ||
-        project.exportStatus ? (
-          <ProjectStatusChip project={project} />
-        ) : (
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate",
-              line ? "text-muted-foreground" : "text-faint-foreground",
-            )}
-            title={line ?? undefined}
+        <div className="mt-auto flex min-w-0 items-center gap-3 text-xs">
+          {project.importStatus === "importing" ||
+          project.importStatus === "failed" ||
+          (project.importStatus === "completed" && project.importError) ||
+          project.exportStatus ? (
+            <ProjectStatusChip project={project} />
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                line ? "text-muted-foreground" : "text-faint-foreground",
+              )}
+              title={line ?? undefined}
+            >
+              {line ?? "No threads yet"}
+            </span>
+          )}
+          <time
+            dateTime={new Date(updatedAt).toISOString()}
+            title={new Date(updatedAt).toLocaleString()}
+            className="text-faint-foreground ml-auto shrink-0 tabular-nums"
           >
-            {line ?? "No threads yet"}
-          </span>
-        )}
-        <time
-          dateTime={new Date(updatedAt).toISOString()}
-          title={new Date(updatedAt).toLocaleString()}
-          className="text-faint-foreground ml-auto shrink-0 tabular-nums"
-        >
-          {formatUpdated(updatedAt, now)}
-        </time>
+            {formatUpdated(updatedAt, now)}
+          </time>
+        </div>
       </div>
     </li>
   );
@@ -250,16 +268,19 @@ const GridSkeleton = () => (
     {[0, 1, 2].map((key) => (
       <li
         key={key}
-        className="bg-card edge-paper flex h-28 flex-col gap-3 rounded-lg p-3.5"
+        className="bg-card edge-paper flex min-w-0 overflow-hidden rounded-lg sm:flex-col"
       >
-        <div className="flex items-center gap-3">
-          <Skeleton className="size-8" />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-1/2" />
-            <Skeleton className="h-2.5 w-1/4" />
+        <div className={PICTURE_BOX} />
+        <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5 sm:min-h-28">
+          <div className="flex items-center gap-3">
+            <Skeleton className="hidden size-8 sm:block" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-1/2" />
+              <Skeleton className="h-2.5 w-1/4" />
+            </div>
           </div>
+          <Skeleton className="mt-auto h-3 w-2/3" />
         </div>
-        <Skeleton className="mt-auto h-3 w-2/3" />
       </li>
     ))}
   </ul>

@@ -5,6 +5,8 @@ import {
   CodeXmlIcon,
   CopyIcon,
   DownloadIcon,
+  ImageIcon,
+  ImageOffIcon,
   MoreHorizontalIcon,
   PencilIcon,
   Trash2Icon,
@@ -33,6 +35,12 @@ interface ProjectRowActionsProps {
   onPeople: () => void;
   onDownload: () => void;
   onDelete: () => void;
+  /** Omitted when there is no picture, or for people who can't change things. */
+  onRemovePicture?: () => void;
+  /** Whether previews take a picture for the card. Unset until it is known. */
+  picturesOff?: boolean;
+  /** For the owner. */
+  onPicturesOff: (off: boolean) => void;
   className?: string;
 }
 
@@ -46,6 +54,9 @@ export const ProjectRowActions = ({
   onPeople,
   onDownload,
   onDelete,
+  onRemovePicture,
+  picturesOff,
+  onPicturesOff,
   className,
 }: ProjectRowActionsProps) => (
   <DropdownMenu>
@@ -90,6 +101,21 @@ export const ProjectRowActions = ({
         <DownloadIcon />
         Download as zip
       </DropdownMenuItem>
+      {(onRemovePicture || (isOwner && picturesOff !== undefined)) && (
+        <DropdownMenuSeparator />
+      )}
+      {onRemovePicture && (
+        <DropdownMenuItem onSelect={onRemovePicture}>
+          <ImageOffIcon />
+          Remove picture
+        </DropdownMenuItem>
+      )}
+      {isOwner && picturesOff !== undefined && (
+        <DropdownMenuItem onSelect={() => onPicturesOff(!picturesOff)}>
+          <ImageIcon />
+          {picturesOff ? "Turn pictures on" : "Turn pictures off"}
+        </DropdownMenuItem>
+      )}
       {isOwner && (
         <>
           <DropdownMenuSeparator />

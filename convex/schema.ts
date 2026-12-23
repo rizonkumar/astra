@@ -531,6 +531,18 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_owner", ["ownerId"]),
 
+  /** The picture on a project's card (see `projectPictures.ts`). */
+  projectPictures: defineTable({
+    projectId: v.id("projects"),
+    /** Unset once it was removed, or while pictures are off. */
+    storageId: v.optional(v.id("_storage")),
+    /** Of the last picture; stays when that is removed. */
+    hash: v.optional(v.string()),
+    takenAt: v.optional(v.number()),
+    /** The owner turned pictures off. */
+    off: v.optional(v.boolean()),
+  }).index("by_project", ["projectId"]),
+
   /** When each person first got to a step (see `milestones.ts`). */
   milestones: defineTable({
     userId: v.string(),

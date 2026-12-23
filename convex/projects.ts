@@ -290,6 +290,8 @@ export const removeContents = internalMutation({
           "threadShares",
           "sharedTurns",
           "sharedDiffs",
+          // Its file goes with the uploads below.
+          "projectPictures",
         ] as const
       ).map(
         (table) => () =>

@@ -103,6 +103,8 @@ const message = z.discriminatedUnion("type", [
       .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/)
       .nullable()
       .catch(null),
+    /** An error page, or a framework's error on top of the app. */
+    broken: z.boolean().catch(false),
     title: clipped(200),
     text: clipped(4_000),
     /** Buttons, links and fields on the page, by name. */

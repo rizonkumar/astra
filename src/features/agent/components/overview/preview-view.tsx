@@ -30,6 +30,7 @@ import {
 } from "@/features/preview/components/preview-toolbar";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
 import { usePreviewFrame } from "@/features/preview/hooks/use-preview-frame";
+import { useProjectPicture } from "@/features/preview/hooks/use-project-picture";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
 import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
@@ -64,7 +65,7 @@ export const PreviewView = ({
   const [showMain, setShowMain] = useState(false);
   const shown = showMain ? null : branch;
   const [wanted, setWanted] = useState(false);
-  const { status, previewUrl, error, hasPackageJson, started, restart } =
+  const { status, previewUrl, error, issue, hasPackageJson, started, restart } =
     useWebContainer({
       projectId,
       files,
@@ -78,6 +79,12 @@ export const PreviewView = ({
     frame,
     running: previewUrl !== null,
     canOpenFiles: false,
+  });
+  useProjectPicture({
+    projectId,
+    url: shown ? null : previewUrl,
+    files,
+    calm: frame.ready && !frame.picking && !edit.state.on && !issue,
   });
   const [device, setDevice] = useState<PreviewDevice>("responsive");
   const [showConsole, setShowConsole] = useState(false);

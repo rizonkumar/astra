@@ -183,6 +183,8 @@ export class PreviewRuntime {
   /** Ports open in the container, whoever opened them. */
   private openPorts = new Set<number>();
   private lastCommand: string | null = null;
+  /** How many pieces of `quietly` are going on. */
+  private quiet = 0;
   /** Whether a boot goes on to the dev server (the Preview pane is open). */
   private wantsDevServer = false;
   /** Who shows each branch's preview now, by branch id. */
@@ -476,6 +478,19 @@ export class PreviewRuntime {
       );
   };
 
+  /**
+   * Does `work`, which opens main's first page out of sight, without telling
+   * the user about errors that page throws: they didn't open it.
+   */
+  quietly = async <T>(work: () => Promise<T>) => {
+    this.quiet += 1;
+    try {
+      return await work();
+    } finally {
+      this.quiet -= 1;
+    }
+  };
+
   /** Resolves once the files given so far are in the container. */
   whenSynced = () => this.syncQueue;
 
@@ -598,7 +613,9 @@ export class PreviewRuntime {
             ([, server]) => server.previewUrl?.includes(`--${message.port}--`),
           );
           if (branch) this.setBranchServer(branch[0], { ...branch[1], issue });
-          else this.setState({ issue });
+          else if (!this.quiet || message.pathname !== "/") {
+            this.setState({ issue });
+          }
         }),
       );
 

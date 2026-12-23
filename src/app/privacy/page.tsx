@@ -54,8 +54,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         </li>
         <li>
           <strong>Your work:</strong> projects, files and their earlier
-          versions, conversations with the agent, images you attach, and the
-          commands the agent ran with their output.
+          versions, conversations with the agent, images you attach, the
+          commands the agent ran with their output, and a small picture of each
+          project&apos;s first page for its card, taken when its preview runs.
+          You can remove the picture or turn pictures off in the card&apos;s
+          menu.
         </li>
         <li>
           <strong>Your settings:</strong> chosen models, rules, skills and
@@ -190,10 +193,10 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
           </li>
         </ul>
         <p>
-          People you invite to a project see its files and conversations, your
-          name and picture, and which file you have open. Anyone with a public
-          share link can see that project&apos;s files, except those that
-          usually hold secrets.
+          People you invite to a project see its files, conversations and the
+          picture on its card, your name and picture, and which file you have
+          open. Anyone with a public share link can see that project&apos;s
+          files, except those that usually hold secrets.
         </p>
         <p>
           If a project&apos;s owner shares a conversation, anyone with its link
@@ -303,7 +306,7 @@ const PrivacyPage = () => (
   <LegalPage
     href={PRIVACY_HREF}
     title="Privacy policy"
-    updated="23 December 2026"
+    updated="24 December 2026"
     summary="Flint keeps your projects so you can work on them, sends your prompts to the model you choose, and runs your code in your own browser. You can delete all of it whenever you want."
     sections={sectionsFor(getOperator())}
   />
