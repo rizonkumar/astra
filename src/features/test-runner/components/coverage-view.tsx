@@ -119,7 +119,7 @@ const CoverageRow = ({
         className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         <FileTypeIcon fileName={name} className="size-4 shrink-0" />
-        <span className="max-w-[70%] shrink-0 truncate">{name}</span>
+        <span className="max-w-[70%] min-w-0 truncate">{name}</span>
         <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[11px]">
           {folder}
         </span>
@@ -135,7 +135,7 @@ const CoverageRow = ({
       {onWriteTests ? (
         <IconButton
           label={`Write tests for ${name}`}
-          className="size-6 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100"
+          className="size-6 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:-outline-offset-2 pointer-coarse:size-10 pointer-coarse:opacity-100"
           onClick={onWriteTests}
         >
           <PenLineIcon className="size-3.5" />
@@ -245,17 +245,16 @@ const Report = ({
         />
         <p className="text-muted-foreground text-[11.5px] tabular-nums">
           Branches {formatPercent(totalOf(files, "branches"))} · Functions{" "}
-          {formatPercent(totalOf(files, "functions"))} · Measured at{" "}
+          {formatPercent(totalOf(files, "functions"))}
+        </p>
+        <p className="text-muted-foreground text-[11.5px] tabular-nums">
+          Measured at{" "}
           {new Date(measuredAt).toLocaleTimeString([], {
             hour: "numeric",
             minute: "2-digit",
           })}
+          {changed.length > 0 && `. Out of date: ${changed.join(", ")}.`}
         </p>
-        {changed.length > 0 && (
-          <p className="text-muted-foreground text-[11.5px]">
-            Out of date: {changed.join(", ")} since.
-          </p>
-        )}
       </div>
       <div className="flex items-center gap-1 pr-1 pl-1.5">
         <DropdownMenu>
@@ -359,14 +358,17 @@ export const CoverageView = ({
             canAsk && problem.fixable ? () => askAgentToFix(problem) : undefined
           }
         >
-          <Button
-            variant="ghost"
-            size="xs"
-            className="pointer-coarse:h-10"
-            onClick={onRun}
-          >
-            Try again
-          </Button>
+          {/* Without a fix, the same run gives the same answer. */}
+          {problem.fixable && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="pointer-coarse:h-10"
+              onClick={onRun}
+            >
+              Try again
+            </Button>
+          )}
         </RunProblemNotice>
       )}
       {idle && setup && (

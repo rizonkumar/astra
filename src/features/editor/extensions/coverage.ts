@@ -53,7 +53,6 @@ export class CoverageMarker extends GutterMarker {
     // A dot, a half-filled dot and a cross: told apart without colour.
     cell.className = `cm-coverage cm-coverage-${this.mark}${this.stale ? " cm-coverage-stale" : ""}`;
     cell.title = TITLES[this.mark] + (this.stale ? STALE : "");
-    if (this.mark === "missed") cell.textContent = "×";
     return cell;
   }
 }
@@ -202,8 +201,10 @@ const theme = EditorView.baseTheme({
     height: "8px",
     backgroundImage: "linear-gradient(90deg, currentColor 50%, transparent 0)",
   },
-  ".cm-coverage-missed": {
-    color: "var(--destructive)",
+  ".cm-coverage-missed": { color: "var(--destructive)" },
+  // Sized here and not on the cell, whose 1lh has to stay the line's height.
+  ".cm-coverage-missed::before": {
+    content: "'×'",
     fontFamily: "var(--font-sans)",
     fontSize: "14px",
     lineHeight: "1",
@@ -211,7 +212,9 @@ const theme = EditorView.baseTheme({
   // Smaller as well as fainter: out of date without relying on colour.
   ".cm-coverage-stale": { color: "var(--faint-foreground)" },
   ".cm-coverage-stale::before": { transform: "scale(0.65)" },
-  ".cm-coverage-missed.cm-coverage-stale": { fontSize: "10px" },
+  ".cm-coverage-missed.cm-coverage-stale::before": {
+    transform: "scale(0.8)",
+  },
 });
 
 /** Holds the column while there is something to show in it. */
