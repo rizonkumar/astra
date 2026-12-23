@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyEdits, editsBetween, rebaseEdits } from "./edits";
+import { applyEdits, editsBetween, hashText, rebaseEdits } from "./edits";
 import type { FileChange } from "./plan";
 import { EditSession, type EditCommand } from "./session";
 import { pageElementAt } from "./test-page";
@@ -293,5 +293,39 @@ describe("a visual editing session", () => {
     click("h1");
     session.setStyles({ color: { css: "red;}" } }, "color");
     expect(state().changes).toEqual({ styles: {} });
+  });
+
+  it("finds an element that code from before a hot update made", async () => {
+    const { session, click, message, state, text } = setUp();
+    session.start();
+    click("h1");
+    session.setText("First");
+    await session.save();
+    session.filesChanged();
+    session.setStyles({ color: { css: "#ff0000" } }, "color");
+    await session.save();
+    expect(text()).not.toBe(CODE);
+
+    const element = (hash: string | null) => ({
+      type: "edit-selected",
+      why: "click",
+      element: pageElementAt(PATH, CODE, CODE.indexOf("<p>"), {
+        text: "Two",
+        source: {
+          kind: "module",
+          file: PATH,
+          line: 4,
+          column: 5,
+          hash,
+          now: hashText(text()),
+        },
+      }),
+    });
+    message(element(hashText(CODE)));
+    expect(state()).toMatchObject({ blocked: null, text: { text: "Two" } });
+    expect(state().target?.at).toBe(text().indexOf("<p>"));
+
+    message(element("abc"));
+    expect(state().blocked).toMatch(/older code/);
   });
 });

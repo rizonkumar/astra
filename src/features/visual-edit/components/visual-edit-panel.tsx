@@ -67,15 +67,15 @@ const Section = ({
   title: string;
   children: ReactNode;
 }) => (
-  <section aria-label={title} className="flex flex-col gap-1.5 px-2 py-3">
+  <section aria-label={title} className="flex flex-col gap-1.5 px-1 py-3">
     <h3 className="label-micro text-faint-foreground px-2">{title}</h3>
     {children}
   </section>
 );
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex items-center gap-2 pl-2">
-    <span className="text-muted-foreground w-16 shrink-0 text-[13px]">
+  <div className="flex items-center gap-2 px-2">
+    <span className="text-muted-foreground w-18 shrink-0 text-[13px]">
       {label}
     </span>
     <div className="min-w-0 flex-1">{children}</div>
@@ -88,7 +88,7 @@ const Header = ({ edit }: { edit: VisualEdit }) => {
   const place = target && `${target.path}:${target.line}`;
   return (
     <header className="shrink-0 border-b px-1 pb-1.5">
-      <div className="flex h-9 items-center gap-0.5 pl-3 pointer-coarse:h-11">
+      <div className="flex h-9 items-center gap-0.5 pl-2 pointer-coarse:h-11">
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium">
           {element ? (
             <>
@@ -148,14 +148,14 @@ const Header = ({ edit }: { edit: VisualEdit }) => {
             type="button"
             onClick={openSource}
             title={`Open ${place}`}
-            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring block max-w-full truncate rounded-sm px-3 text-left font-mono text-[11px] underline-offset-2 outline-none hover:underline focus-visible:outline-2 pointer-coarse:min-h-8"
+            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring block max-w-full truncate rounded-sm px-2 text-left font-mono text-[11px] underline-offset-2 outline-none hover:underline focus-visible:outline-2 pointer-coarse:min-h-8"
           >
             {place}
           </button>
         ) : (
           <p
             title={place}
-            className="text-faint-foreground truncate px-3 font-mono text-[11px]"
+            className="text-faint-foreground truncate px-2 font-mono text-[11px]"
           >
             {place}
           </p>
@@ -233,7 +233,7 @@ const Fields = ({
                   endStep();
                 }
               }}
-              className="max-h-40 min-h-8 px-2 py-1.5"
+              className="max-h-40 min-h-8 px-2 py-1.5 pointer-coarse:min-h-10"
             />
           </div>
         ) : (
@@ -420,7 +420,7 @@ const Footer = ({
   const places = placesChanged(element, target, plan);
   const nothingToSave = plan !== null && plan.changes.length === 0;
   return (
-    <footer className="flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto border-t p-3 empty:hidden">
+    <footer className="flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto has-[p,li,button]:border-t has-[p,li,button]:p-3">
       <div aria-live="polite" className="contents">
         <Outcome edit={edit} element={element} target={target} />
         {waiting && (
@@ -520,12 +520,13 @@ export const VisualEditPanel = ({
       ref={ref}
       tabIndex={-1}
       aria-label="Edit the page"
+      data-own-save=""
       onKeyDown={onKeyDown}
       className={cn(
         "bg-sidebar flex min-h-0 shrink-0 flex-col outline-none",
         below
           ? "h-[55%] rounded-t-lg border-t pb-[env(safe-area-inset-bottom)]"
-          : "w-68 border-l",
+          : "w-72 border-l",
       )}
     >
       <Header edit={edit} />

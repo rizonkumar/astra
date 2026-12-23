@@ -21,7 +21,7 @@ import {
   type StyleProperty,
   type StyleValue,
 } from "./types";
-import type { ProjectFiles } from "./usages";
+import { isCodeFile, type ProjectFiles } from "./usages";
 
 /** What Flint tells the page's script while editing. */
 export type EditCommand =
@@ -119,6 +119,8 @@ export const hasChanges = ({ text, styles }: Changes) =>
 const RETRY_MS = 500;
 const MAX_RETRIES = 12;
 const MAX_STEPS = 100;
+/** Of one file, for elements on the page that older code made. */
+const MAX_VERSIONS = 100;
 
 type EditMessage = Extract<PreviewMessage, { type: `edit-${string}` }>;
 
@@ -163,6 +165,22 @@ export class EditSession {
     return current;
   }
 
+  /** Texts each file has had, since the page can still run older ones. */
+  private readonly versions = new Map<string, string[]>();
+  private keepVersion(path: string, text: string) {
+    const kept = this.versions.get(path);
+    if (!kept) this.versions.set(path, [text]);
+    else if (kept.at(-1) !== text) {
+      this.versions.set(path, [...kept, text].slice(-MAX_VERSIONS));
+    }
+  }
+  private keepVersions(files: ProjectFiles | null) {
+    if (!files) return;
+    for (const [path, text] of files) {
+      if (isCodeFile(path)) this.keepVersion(path, text);
+    }
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -185,6 +203,7 @@ export class EditSession {
     this.past = [];
     this.future = [];
     this.written.clear();
+    this.keepVersions(this.files());
     this.state = INITIAL;
     this.set({ on: true });
     this.services.send({ type: "edit", on: true });
@@ -320,7 +339,11 @@ export class EditSession {
     let blocked: string | null = null;
     try {
       if (!files) throw new OutOfStep("The project is still loading.");
-      target = findTarget(files, element);
+      target = findTarget(
+        files,
+        element,
+        (path) => this.versions.get(path) ?? [],
+      );
       text = editableText(target, element);
       if ("reason" in text && this.pageIsBehind(element)) {
         throw new OutOfStep(text.reason);
@@ -394,6 +417,7 @@ export class EditSession {
   filesChanged = () => {
     const { target, element, saving } = this.state;
     const files = this.files();
+    if (this.state.on) this.keepVersions(files);
     if (!files || !target || !element || saving) return;
     const text = files.get(target.path);
     if (text === target.text) {

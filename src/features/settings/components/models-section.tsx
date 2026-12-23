@@ -112,7 +112,10 @@ export const ModelsSection = () => {
             <>
               A cheaper model can save money on research. Uses your own key for
               it.
-              <span role="status" className="text-foreground block">
+              <span
+                role="status"
+                className="text-foreground block not-empty:mt-1"
+              >
                 {helpersEnabled && helperNote}
               </span>
             </>
