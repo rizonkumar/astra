@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+  keepEscapeForComment,
   placeOf,
   fittingComments,
   reviewPrompt,
@@ -55,5 +56,22 @@ describe("reviewPrompt", () => {
     expect(prompt).toContain("- Line 2:\n  `const a = 1;`\n  Use the helper");
     expect(prompt).toContain("  And\n  this");
     expect(prompt).toContain("src/b.ts\n- Line 3 before the change:\n");
+  });
+});
+
+describe("keepEscapeForComment", () => {
+  const press = (inComment: boolean) => {
+    const preventDefault = vi.fn();
+    const target = { closest: () => (inComment ? {} : null) };
+    keepEscapeForComment({
+      target: target as unknown as EventTarget,
+      preventDefault,
+    });
+    return preventDefault.mock.calls.length;
+  };
+
+  it("holds the dialog open only for Escape inside a comment box", () => {
+    expect(press(true)).toBe(1);
+    expect(press(false)).toBe(0);
   });
 });

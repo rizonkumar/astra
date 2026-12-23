@@ -1,9 +1,8 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { agentHref } from "@/features/agent/lib/routes";
 import {
   getTabState,
   useEditorStore,
@@ -26,6 +25,7 @@ import { useThreadRequest } from "../store/use-thread-request";
 import { Composer } from "./composer";
 import { ConversationEmptyState } from "./conversation-empty-state";
 import { ConversationHeader } from "./conversation-header";
+import { useEditorReview } from "./editor-review";
 import { PastConversationsDialog } from "./past-conversations-dialog";
 import { ThreadTimeline } from "./thread-timeline";
 
@@ -49,7 +49,6 @@ export const ConversationSidebar = ({
 }: {
   projectId: Id<"projects">;
 }) => {
-  const router = useRouter();
   const threadParam = useSearchParams().get("thread");
   const [selectedId, setSelectedId] = useState<Id<"conversations"> | null>(
     threadParam as Id<"conversations"> | null,
@@ -85,6 +84,7 @@ export const ConversationSidebar = ({
   const canManage = useCanManageThread(projectId, activeId);
 
   const running = thread.messages.some((m) => m.status === "processing");
+  const editorReview = useEditorReview(projectId, activeId);
 
   const handleDelete = async () => {
     if (!activeId) return;
@@ -113,14 +113,8 @@ export const ConversationSidebar = ({
         density="compact"
         retryingId={actions.retryingId}
         onRetry={(messageId, mode) => void actions.retry(messageId, mode)}
-        onReview={(messageId) =>
-          router.push(
-            agentHref(projectId, {
-              thread: activeId ?? undefined,
-              run: messageId,
-            }),
-          )
-        }
+        onReview={editorReview.review}
+        reviewingId={editorReview.reviewingId}
         emptyState={
           canEdit ? (
             <ConversationEmptyState
@@ -146,7 +140,7 @@ export const ConversationSidebar = ({
             density="compact"
             running={running}
             threadId={activeId}
-            loading={thread.isLoading}
+            resolving={!selectedId && loading}
             messages={thread.messages}
             modelRef={actions.chatModel}
             onModelChange={actions.setChatModel}
@@ -160,6 +154,8 @@ export const ConversationSidebar = ({
           <ViewerNote projectId={projectId} />
         )}
       </div>
+
+      {editorReview.sheet}
 
       <PastConversationsDialog
         threads={threads.results}

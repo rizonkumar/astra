@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
+import { useRevertToast } from "@/features/agent/hooks/use-revert-toast";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,6 +41,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ReviewCommentsBar } from "@/features/agent/components/review-comments";
+import { stepIndex } from "@/features/agent/lib/diff-nav";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
@@ -90,6 +92,7 @@ export const BranchPanel = ({
   const resolve = useMutation(api.branches.resolve);
   const resolveMerged = useMutation(api.branches.resolveMerged);
   const undoFile = useMutation(api.branches.undoFile);
+  const showReverted = useRevertToast();
   const keepFile = useMutation(api.branches.keepFile);
   const [selected, setSelected] = useState<string | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
@@ -315,7 +318,10 @@ export const BranchPanel = ({
                           disabled={running || fileBusy}
                           onClick={() =>
                             void fileAction(() =>
-                              undoFile({ branchId, path: file.path }),
+                              undoFile({ branchId, path: file.path }).then(
+                                (result) =>
+                                  showReverted(result, `Undid ${file.path}`),
+                              ),
                             )
                           }
                         >
@@ -359,6 +365,19 @@ export const BranchPanel = ({
               path={active.path}
               readOnly={!canEdit}
               commentsFor={canEdit ? branch.conversationId : null}
+              keyboard
+              fileNav={{
+                index: files.indexOf(active),
+                count: files.length,
+                onStep: (direction) => {
+                  const next = stepIndex(
+                    files.indexOf(active),
+                    files.length,
+                    direction,
+                  );
+                  if (next !== null) setSelected(files[next].path);
+                },
+              }}
               onOpenInEditor={
                 onOpenInEditor && active.kind === "modified"
                   ? () => onOpenInEditor(active.path)

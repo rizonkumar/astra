@@ -134,7 +134,11 @@ const switchBranch = async ({
     internalKey,
     projectId,
   });
-  if (context?.changes.length) {
+  const parts = await convex.query(api.git.readStaged, {
+    internalKey,
+    projectId,
+  });
+  if (context?.changes.length || parts.some((part) => part.changed)) {
     throw new HttpError(
       409,
       "Commit or discard your changes before switching branches.",

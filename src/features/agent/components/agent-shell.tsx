@@ -1,7 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   Sheet,
@@ -19,6 +20,10 @@ import { useSeenThreads, useThreadBoard } from "../lib/thread-state";
 import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentSidebar } from "./agent-sidebar";
 import { AgentSidebarRail } from "./agent-sidebar-rail";
+
+const AgentPalette = dynamic(() =>
+  import("./agent-palette").then((module) => module.AgentPalette),
+);
 
 /** The sidebar width a key asks for: ←/→ step, Home/End go to the bounds. */
 const resizedWidth = (key: string, width: number) => {
@@ -106,8 +111,8 @@ const useMarkActiveThreadSeen = (threadId: string | null) => {
 
 /**
  * Agent layout frame: sidebar (a drawer on small screens) beside the routed
- * page. ⌘B toggles the sidebar, ⌘⌥B the Overview panel, ⌘⇧O starts a new
- * thread.
+ * page. ⌘K opens the palette, ⌘B toggles the sidebar, ⌘⌥B the Overview panel,
+ * ⌘⇧O starts a new thread.
  */
 export const AgentShell = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
@@ -125,7 +130,13 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   }, []);
   useMarkActiveThreadSeen(threadId);
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
   useShortcuts([
+    {
+      id: "agentLayout.commandPalette",
+      run: () => setPaletteOpen((open) => !open),
+    },
     {
       id: "agentLayout.toggleOverview",
       run: () => {
@@ -202,6 +213,13 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
       )}
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       <SettingsDialogHost />
+      <AgentPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        projectId={projectId}
+        threadId={threadId}
+        isDesktop={isDesktop}
+      />
     </div>
   );
 };

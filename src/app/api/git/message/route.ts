@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { withStagedParts } from "@/features/source-control/lib/staging";
 import { generateCommitMessage } from "@/features/source-control/server/commit-message";
 import {
   requireConnectedProject,
@@ -44,8 +45,18 @@ export const POST = handleRoute("git/message", async (request: Request) => {
     projectId,
   });
   const staged = new Set(paths);
-  const changes = (context?.changes ?? []).filter((change) =>
-    staged.has(change.path),
+  const inParts = await convex.query(api.git.readStaged, {
+    internalKey: getInternalKey(),
+    projectId,
+    paths,
+  });
+  const parts = inParts.filter((part) => part.changed);
+  const skipped = new Set(inParts.map((part) => part.path));
+  const changes = withStagedParts(
+    (context?.changes ?? []).filter(
+      (change) => staged.has(change.path) && !skipped.has(change.path),
+    ),
+    parts,
   );
   if (changes.length === 0) {
     throw new HttpError(400, "Stage some changes first.");
@@ -58,6 +69,7 @@ export const POST = handleRoute("git/message", async (request: Request) => {
       octokit,
       target,
       changes,
+      stagedText: new Map(parts.map((part) => [part.path, part.content])),
       signal: request.signal,
     }),
   );

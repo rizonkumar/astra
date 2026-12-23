@@ -40,3 +40,8 @@ export const commandCompleted = eventType("command/completed", {
     imageId?: Id<"_storage">;
   }>(),
 });
+
+/** A thread may have a queued message to send: its reply ended, or one was added. */
+export const queueReady = eventType("queue/ready", {
+  schema: staticSchema<{ conversationId: Id<"conversations"> }>(),
+});

@@ -23,6 +23,7 @@ import { useCommandRunner } from "@/features/preview/hooks/use-command-runner";
 import { ViewerNote } from "@/features/members/components/viewer-note";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
+import { keepEscapeForComment } from "../lib/review-comments";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useAgentRoute } from "../hooks/use-agent-route";
@@ -44,7 +45,7 @@ export const AgentWorkspace = ({
   projectId: Id<"projects">;
 }) => {
   const router = useRouter();
-  const { threadId, runId } = useAgentRoute();
+  const { threadId, runId, messageId } = useAgentRoute();
   const isDesktop = useIsDesktop();
   const overviewOpen = useAgentUiStore((s) => s.overviewOpen);
   const mobileOverviewOpen = useAgentUiStore((s) => s.mobileOverviewOpen);
@@ -126,7 +127,6 @@ export const AgentWorkspace = ({
       density="roomy"
       running={running}
       threadId={threadId}
-      loading={thread.isLoading}
       messages={thread.messages}
       modelRef={actions.chatModel}
       onModelChange={actions.setChatModel}
@@ -169,6 +169,13 @@ export const AgentWorkspace = ({
                   void actions.retry(messageId, mode)
                 }
                 onReview={review}
+                focusMessageId={messageId}
+                onFocused={() =>
+                  router.replace(
+                    agentHref(projectId, { thread: threadId ?? undefined }),
+                    { scroll: false },
+                  )
+                }
                 reviewingId={
                   panelOpen && overviewView === "changes"
                     ? (selectedRun ?? runs?.[0]?.messageId)
@@ -210,7 +217,10 @@ export const AgentWorkspace = ({
 
       {!isDesktop && project && (
         <Drawer open={mobileOverviewOpen} onOpenChange={setMobileOverviewOpen}>
-          <DrawerContent className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0! [&>div:first-child]:mt-2 [&>div:first-child]:h-1 [&>div:first-child]:w-9 [&>div:first-child]:bg-[color-mix(in_oklab,var(--foreground)_22%,transparent)]">
+          <DrawerContent
+            className="bg-sidebar h-[85dvh] max-h-[85dvh]! gap-0 overflow-hidden rounded-t-xl! border-0! [&>div:first-child]:mt-2 [&>div:first-child]:h-1 [&>div:first-child]:w-9 [&>div:first-child]:bg-[color-mix(in_oklab,var(--foreground)_22%,transparent)]"
+            onEscapeKeyDown={keepEscapeForComment}
+          >
             <DrawerTitle className="sr-only">Overview</DrawerTitle>
             <DrawerDescription className="sr-only">
               Summary, changes, files, terminal and preview for this thread

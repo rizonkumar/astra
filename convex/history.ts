@@ -66,6 +66,10 @@ export const getVersion = query({
   args: { versionId: v.id("fileVersions") },
   handler: async (ctx, args) => {
     const version = await requireVersion(ctx, args.versionId, "view");
+    // A deleted file's text isn't shown, though its history is still kept.
+    if (!(await ctx.db.get(version.fileId))) {
+      throw new ConvexError("This file was deleted");
+    }
     return {
       _id: version._id,
       fileId: version.fileId,
@@ -143,6 +147,32 @@ export const blame = query({
     // Older versions were pruned, so the first one kept isn't the beginning.
     if (steps.length > MAX_VERSIONS_PER_FILE) complete = false;
     return blameOf(steps.reverse(), complete);
+  },
+});
+
+/** Hands a restored file's saved versions to its new id, in batches. */
+export const moveVersions = internalMutation({
+  args: {
+    moves: v.array(v.object({ from: v.id("files"), to: v.id("files") })),
+  },
+  handler: async (ctx, { moves }): Promise<void> => {
+    const [move, ...rest] = moves;
+    if (!move) return;
+    const { batch, done } = await takeBatch(
+      ctx.db
+        .query("fileVersions")
+        .withIndex("by_file_created", (q) => q.eq("fileId", move.from)),
+      200,
+    );
+    await Promise.all(
+      batch.map((version) => ctx.db.patch(version._id, { fileId: move.to })),
+    );
+    const left = done ? rest : moves;
+    if (left.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.history.moveVersions, {
+        moves: left,
+      });
+    }
   },
 });
 

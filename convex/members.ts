@@ -28,7 +28,7 @@ import {
   PRESENCE_STALE_MS,
 } from "./lib/memberLimits";
 import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
-import { syncThreadLists } from "./lib/threads";
+import { discardQueuedOf, syncThreadLists } from "./lib/threads";
 import { generateToken, isToken } from "./lib/tokens";
 import { cursorPosition, memberRole } from "./schema";
 
@@ -221,6 +221,7 @@ export const removeMember = async (
 ) => {
   const { projectId, userId } = member;
   await stopRunsOf(ctx, projectId, userId);
+  await discardQueuedOf(ctx, projectId, userId);
   await ctx.db.delete(member._id);
   await forget(ctx, projectId, userId);
   const runner = await ctx.db
@@ -250,7 +251,10 @@ export const setRole = mutation({
     const member = await requireMember(ctx, projectId, userId);
     if (member.role === role) return;
     await ctx.db.patch(member._id, { role });
-    if (role === "viewer") await stopRunsOf(ctx, projectId, userId);
+    if (role === "viewer") {
+      await stopRunsOf(ctx, projectId, userId);
+      await discardQueuedOf(ctx, projectId, userId);
+    }
   },
 });
 

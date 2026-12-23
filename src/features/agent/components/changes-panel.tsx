@@ -34,6 +34,9 @@ import { errorText } from "@/lib/error-text";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useOpenInEditor } from "../hooks/use-open-in-editor";
+import { useRevertToast } from "../hooks/use-revert-toast";
+import { TooLargeToUndo } from "./too-large-to-undo";
+import { stepIndex } from "../lib/diff-nav";
 import type { ReviewRun } from "../lib/review-run";
 import { ReviewCommentsBar } from "./review-comments";
 
@@ -65,6 +68,10 @@ interface ChangesPanelProps {
   onRunChange: (runId: Id<"messages">) => void;
   /** Shows a close button and the "Changes" label (standalone use). */
   onClose?: () => void;
+  /** The file shown first, when the reader asked for one. */
+  initialFileId?: Id<"checkpoints">;
+  /** After a file was opened in the Editor. */
+  onOpenedInEditor?: () => void;
 }
 
 /**
@@ -78,6 +85,8 @@ export const ChangesPanel = ({
   runId,
   onRunChange,
   onClose,
+  initialFileId,
+  onOpenedInEditor,
 }: ChangesPanelProps) => {
   const selectedRun = runId ?? runs?.[0]?.messageId ?? null;
   const changes = useQuery(
@@ -85,15 +94,20 @@ export const ChangesPanel = ({
     selectedRun ? { messageId: selectedRun } : "skip",
   );
   const [selectedFile, setSelectedFile] = useState<Id<"checkpoints"> | null>(
-    null,
+    initialFileId ?? null,
   );
   const [confirmRevertAll, setConfirmRevertAll] = useState(false);
+  const canUndoRevert = useQuery(
+    api.checkpoints.canUndoRevertRun,
+    confirmRevertAll && selectedRun ? { messageId: selectedRun } : "skip",
+  );
 
   const revertFile = useMutation(api.checkpoints.revertFile);
   const acceptFile = useMutation(api.checkpoints.acceptFile);
   const revertRun = useMutation(api.checkpoints.revertRun);
   const acceptRun = useMutation(api.checkpoints.acceptRun);
   const openInEditor = useOpenInEditor();
+  const showReverted = useRevertToast();
   const { canEdit } = useProjectAccess(projectId);
 
   const files = useMemo(() => changes?.files ?? [], [changes]);
@@ -110,19 +124,14 @@ export const ChangesPanel = ({
     };
   }, [files]);
   const running = changes?.running ?? false;
+  const activeIndex = activeFile ? files.indexOf(activeFile) : -1;
+  const stepFile = (direction: 1 | -1) => {
+    const next = stepIndex(activeIndex, files.length, direction);
+    if (next !== null) setSelectedFile(files[next]._id);
+  };
 
-  /** Runs an action; an undo that left edited lines alone says so instead. */
-  const run = (action: Promise<unknown>, success?: string) =>
-    action
-      .then((result) => {
-        const note =
-          result && typeof result === "object" && "message" in result
-            ? result.message
-            : null;
-        if (typeof note === "string") toast.info(note);
-        else if (success) toast.success(success);
-      })
-      .catch((error: unknown) => toast.error(errorText(error)));
+  const run = (action: Promise<unknown>) =>
+    action.catch((error: unknown) => toast.error(errorText(error)));
 
   let content: ReactNode = null;
   if (runs === undefined || (selectedRun && changes === undefined)) {
@@ -223,7 +232,12 @@ export const ChangesPanel = ({
                           aria-label={`Revert ${file.path}`}
                           disabled={running}
                           onClick={() =>
-                            void run(revertFile({ checkpointId: file._id }))
+                            void run(
+                              revertFile({ checkpointId: file._id }).then(
+                                (result) =>
+                                  showReverted(result, `Reverted ${file.path}`),
+                              ),
+                            )
                           }
                         >
                           <Undo2Icon />
@@ -261,8 +275,18 @@ export const ChangesPanel = ({
               readOnly={!canEdit}
               commentsFor={canEdit ? conversationId : null}
               onOpenInEditor={() =>
-                void openInEditor(projectId, activeFile.path, conversationId)
+                void openInEditor(
+                  projectId,
+                  activeFile.path,
+                  conversationId,
+                ).then(onOpenedInEditor)
               }
+              keyboard
+              fileNav={{
+                index: activeIndex,
+                count: files.length,
+                onStep: stepFile,
+              }}
             />
           )}
         </div>
@@ -330,8 +354,9 @@ export const ChangesPanel = ({
                 onClick={() =>
                   selectedRun &&
                   void run(
-                    acceptRun({ messageId: selectedRun }),
-                    "Kept all changes",
+                    acceptRun({ messageId: selectedRun }).then(() =>
+                      toast.success("Kept all changes"),
+                    ),
                   )
                 }
               >
@@ -373,19 +398,22 @@ export const ChangesPanel = ({
             <AlertDialogDescription>
               Changes still waiting for review in {pending}{" "}
               {pending === 1 ? "file" : "files"} are undone. Changes you already
-              kept, and your own edits, stay. Files the agent created are
-              deleted.
+              kept, and your own edits, stay. Files the agent created move to
+              Recently deleted.
+              {canUndoRevert === false && <TooLargeToUndo />}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              disabled={canUndoRevert === undefined}
               onClick={() =>
                 selectedRun &&
                 void run(
-                  revertRun({ messageId: selectedRun }),
-                  "Reverted the run",
+                  revertRun({ messageId: selectedRun }).then((result) =>
+                    showReverted(result, "Reverted the run"),
+                  ),
                 )
               }
             >

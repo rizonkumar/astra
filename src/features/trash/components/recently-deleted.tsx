@@ -2,7 +2,12 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { MessageSquareIcon, Trash2Icon } from "lucide-react";
+import {
+  FileIcon,
+  FolderIcon,
+  MessageSquareIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -70,12 +75,21 @@ const Row = ({
       <p className="truncate text-[13px] font-medium" title={name}>
         {name}
       </p>
-      <p className="text-faint-foreground truncate text-xs tabular-nums">
+      <p
+        className="text-faint-foreground truncate text-xs tabular-nums"
+        title={detail}
+      >
         {detail ? `${detail} · ` : ""}
         {left}
       </p>
     </div>
-    <Button variant="outline" size="sm" onClick={onRestore}>
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`Restore ${name}`}
+      onClick={onRestore}
+      className="pointer-coarse:h-10"
+    >
       Restore
     </Button>
     <Button
@@ -83,7 +97,7 @@ const Row = ({
       size="icon-sm"
       aria-label={`Delete ${name} for good`}
       onClick={onDelete}
-      className="text-muted-foreground hover:text-destructive -ml-1.5"
+      className="text-muted-foreground hover:text-destructive -ml-1.5 pointer-coarse:size-10"
     >
       <Trash2Icon />
     </Button>
@@ -108,11 +122,22 @@ const Items = ({
   const restoreThread = useMutation(api.trash.restoreThread);
   const deleteProject = useMutation(api.trash.deleteProject);
   const deleteThread = useMutation(api.trash.deleteThreadForever);
+  const restoreFile = useMutation(api.trash.restoreFile);
+  const deleteFile = useMutation(api.trash.deleteFileForever);
   const [now] = useState(() => Date.now());
 
   const restore = (name: string, restoring: Promise<unknown>) =>
     restoring
-      .then(() => toast.success(`Restored ${name}`))
+      .then((result) => {
+        // A file whose name was taken comes back under another one.
+        const as =
+          result && typeof result === "object" && "name" in result
+            ? result.name
+            : name;
+        toast.success(
+          as === name ? `Restored ${name}` : `Restored ${name} as ${as}`,
+        );
+      })
       .catch((error: unknown) =>
         toast.error(getMutationErrorMessage(error, `Couldn't restore ${name}`)),
       );
@@ -134,6 +159,30 @@ const Items = ({
                 confirm({
                   name: project.name,
                   run: () => deleteProject({ id: project._id }),
+                })
+              }
+            />
+          ))}
+        </Group>
+      )}
+      {trash.files.length > 0 && (
+        <Group title="Files">
+          {trash.files.map((file) => (
+            <Row
+              key={file._id}
+              icon={file.type === "folder" ? <FolderIcon /> : <FileIcon />}
+              name={file.name}
+              detail={[file.projectName, ...file.path.split("/").slice(0, -1)]
+                .filter(Boolean)
+                .join("/")}
+              left={daysLeft(file.deletedAt, now)}
+              onRestore={() =>
+                void restore(file.name, restoreFile({ id: file._id }))
+              }
+              onDelete={() =>
+                confirm({
+                  name: file.name,
+                  run: () => deleteFile({ id: file._id }),
                 })
               }
             />
@@ -166,7 +215,10 @@ const Items = ({
   );
 };
 
-/** Deleted projects and threads, to restore or remove for good. */
+const countOf = (trash: Trash | undefined) =>
+  trash ? trash.projects.length + trash.files.length + trash.threads.length : 0;
+
+/** Deleted projects, files and threads, to restore or remove for good. */
 export const RecentlyDeletedDialog = ({
   open,
   onOpenChange,
@@ -183,7 +235,7 @@ export const RecentlyDeletedDialog = ({
     setConfirming(next);
     setConfirmOpen(true);
   };
-  const count = trash ? trash.projects.length + trash.threads.length : 0;
+  const count = countOf(trash);
 
   return (
     <>
@@ -197,7 +249,8 @@ export const RecentlyDeletedDialog = ({
           </DialogHeader>
           {trash && count === 0 && (
             <EmptyState icon={Trash2Icon} className="py-8">
-              Nothing here. Deleted projects and threads show up in this list.
+              Nothing here. Deleted projects, files and threads show up in this
+              list.
             </EmptyState>
           )}
           {trash && count > 0 && (
@@ -270,7 +323,7 @@ const ConfirmDialog = ({
 export const RecentlyDeletedButton = () => {
   const trash = useQuery(api.trash.list);
   const [open, setOpen] = useState(false);
-  const count = trash ? trash.projects.length + trash.threads.length : 0;
+  const count = countOf(trash);
   if (count === 0 && !open) return null;
   return (
     <>

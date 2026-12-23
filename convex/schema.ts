@@ -306,6 +306,71 @@ export const cursorPosition = v.object({
 
 export const feedbackKind = v.union(v.literal("problem"), v.literal("idea"));
 
+/** One thing a revert did, kept so it can be taken back. */
+export const revertStep = v.union(
+  v.object({
+    kind: v.literal("checkpoint"),
+    id: v.id("checkpoints"),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("accepted"),
+      v.literal("reverted"),
+    ),
+    keptIds: v.optional(v.array(v.number())),
+    keptHunks: v.optional(v.number()),
+    undoneHunks: v.optional(v.number()),
+    /** Its status after the revert; another one means it changed since. */
+    left: v.union(
+      v.literal("pending"),
+      v.literal("accepted"),
+      v.literal("reverted"),
+    ),
+  }),
+  /** A file's text was written over; `content` is what it was. */
+  v.object({
+    kind: v.literal("text"),
+    fileId: v.id("files"),
+    content: v.string(),
+    /** Fingerprint of the text the revert left. */
+    left: v.string(),
+  }),
+  /** A file the agent created went to the trash. */
+  v.object({ kind: v.literal("removed"), trashId: v.id("fileTrash") }),
+  /** A file the run deleted was brought back. */
+  v.object({
+    kind: v.literal("restored"),
+    fileId: v.id("files"),
+    left: v.string(),
+    /** The run that had deleted it, so an undo trashes it as that run's. */
+    messageId: v.optional(v.id("messages")),
+  }),
+  v.object({ kind: v.literal("folderAdded"), fileId: v.id("files") }),
+  v.object({ kind: v.literal("folderRemoved"), path: v.string() }),
+  /** A branch's row for a path, as it was (`row` null: there was none). */
+  v.object({
+    kind: v.literal("branchRow"),
+    branchId: v.id("branches"),
+    path: v.string(),
+    row: v.union(
+      v.null(),
+      v.object({
+        kind: v.union(
+          v.literal("file"),
+          v.literal("folder"),
+          v.literal("deleted"),
+        ),
+        content: v.optional(v.string()),
+        agentContent: v.optional(v.string()),
+        baseExisted: v.boolean(),
+        baseContent: v.optional(v.string()),
+        keptIds: v.optional(v.array(v.number())),
+      }),
+    ),
+    /** Fingerprint of the row the revert left. */
+    left: v.string(),
+  }),
+);
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
@@ -458,6 +523,59 @@ export default defineSchema({
       filterFields: ["projectId", "type"],
     }),
 
+  /** One deletion of a file or folder, restorable for 30 days (`lib/fileTrash.ts`). */
+  fileTrash: defineTable({
+    projectId: v.id("projects"),
+    /** The project's owner, who can restore it along with whoever deleted it. */
+    ownerId: v.string(),
+    deletedBy: v.string(),
+    deletedAt: v.number(),
+    /** Where it was, and goes back to. */
+    path: v.string(),
+    name: v.string(),
+    type: v.union(v.literal("file"), v.literal("folder")),
+    /** The reply whose run deleted it; only reverting that run takes it back. */
+    messageId: v.optional(v.id("messages")),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_deleted_by", ["deletedBy", "deletedAt"])
+    .index("by_owner", ["ownerId", "deletedAt"])
+    .index("by_deleted", ["deletedAt"]),
+
+  /** The rows of a deleted file or folder, moved out of `files`. */
+  trashedFiles: defineTable({
+    trashId: v.id("fileTrash"),
+    projectId: v.id("projects"),
+    /** Its id in `files`, which its saved versions are still under. */
+    originalId: v.id("files"),
+    originalParentId: v.optional(v.id("files")),
+    path: v.string(),
+    name: v.string(),
+    type: v.union(v.literal("file"), v.literal("folder")),
+    content: v.optional(v.string()),
+    storageId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
+  })
+    .index("by_trash", ["trashId"])
+    .index("by_project", ["projectId"])
+    .index("by_project_path", ["projectId", "path"])
+    .index("by_original", ["originalId"])
+    .index("by_storage", ["storageId"]),
+
+  /** A revert that can still be taken back (see `lib/revertUndo.ts`). */
+  reverts: defineTable({
+    projectId: v.id("projects"),
+    userId: v.string(),
+  }).index("by_project", ["projectId"]),
+
+  revertSteps: defineTable({
+    revertId: v.id("reverts"),
+    projectId: v.id("projects"),
+    step: revertStep,
+  })
+    .index("by_revert", ["revertId"])
+    .index("by_project", ["projectId"]),
+
   conversations: defineTable({
     projectId: v.id("projects"),
     /**
@@ -588,6 +706,28 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_next_run", ["nextRunAt"]),
 
+  /** Follow-ups typed while a reply ran, sent one at a time once it ends. */
+  queuedMessages: defineTable({
+    conversationId: v.id("conversations"),
+    projectId: v.id("projects"),
+    /** Who queued it: it is sent as them, with their keys. */
+    userId: v.string(),
+    content: v.string(),
+    mode: agentMode,
+    modelRef: v.optional(v.string()),
+    context: v.optional(messageContext),
+    /** Already verified and marked used when it was queued. */
+    attachments: v.optional(v.array(messageAttachment)),
+    /** Why sending it was refused; it waits until retried or removed. */
+    error: v.optional(v.string()),
+    failed: v.boolean(),
+    /** Being edited: not sent before this time. */
+    heldUntil: v.optional(v.number()),
+  })
+    .index("by_conversation", ["conversationId"])
+    .index("by_project", ["projectId"])
+    .index("by_failed", ["failed"]),
+
   messages: defineTable({
     conversationId: v.id("conversations"),
     projectId: v.id("projects"),
@@ -662,7 +802,12 @@ export default defineSchema({
     .index("by_project_status", ["projectId", "status"])
     .index("by_conversation_status", ["conversationId", "status"])
     .index("by_status", ["status"])
-    .index("by_user_status", ["userId", "status"]),
+    .index("by_user_status", ["userId", "status"])
+    // Thread search over what was said (see `threadSearch.ts`).
+    .searchIndex("search_content", {
+      searchField: "content",
+      filterFields: ["projectId"],
+    }),
 
   /**
    * File snapshots taken before an agent run changed a file, so the run's
@@ -849,6 +994,30 @@ export default defineSchema({
     .index("by_project_path", ["projectId", "path"]),
 
   /**
+   * Source control's "index" for files staged in part: the text a commit will
+   * push for the path, whatever the file holds now. Files staged whole have no
+   * row (`convex/git.ts`).
+   */
+  gitStaged: defineTable({
+    projectId: v.id("projects"),
+    path: v.string(),
+    content: v.string(),
+    /** The synced blob the text was staged on; none for a new file. */
+    baseSha: v.optional(v.string()),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_project_path", ["projectId", "path"]),
+
+  /**
+   * Changed paths the user left out of the next commit, so no tab or reload
+   * stages them by default again (`convex/git.ts`).
+   */
+  gitHeld: defineTable({
+    projectId: v.id("projects"),
+    path: v.string(),
+  }).index("by_project", ["projectId"]),
+
+  /**
    * Image attachments uploaded from the composer, bound to the uploader and
    * project so a message can only attach (and deletion only removes) blobs
    * its owner uploaded there.
@@ -886,6 +1055,17 @@ export default defineSchema({
     .index("by_project", ["projectId"]),
 
   /** Per-user AI preferences. API keys are AES-GCM encrypted on the Next.js server before they get here. */
+  /** Browsers to tell about runs while Flint is closed (see `push.ts`). */
+  pushSubscriptions: defineTable({
+    ownerId: v.string(),
+    /** The browser's address at its push service; a secret. */
+    endpoint: v.string(),
+    p256dh: v.string(),
+    auth: v.string(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_endpoint", ["endpoint"]),
+
   userSettings: defineTable({
     ownerId: v.string(),
     /** "<provider>:<model>" for the agent chat and quick edit. */

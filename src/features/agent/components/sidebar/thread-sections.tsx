@@ -2,15 +2,21 @@
 
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { PinIcon, SearchIcon } from "lucide-react";
+import Link from "next/link";
 import { useMemo } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePeople } from "@/features/members/hooks/use-people";
+import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import { useThreadSearch } from "../../hooks/use-thread-search";
+import { noMatchText, PARTIAL_MATCHES_TEXT } from "../../lib/search-text";
+import { agentHref } from "../../lib/routes";
 import { type BoardThread } from "../../lib/thread-state";
 import { useAgentUiStore } from "../../store/use-agent-ui-store";
-import { GroupLabel } from "./primitives";
+import { SearchSnippetText } from "../search-snippet";
+import { GroupLabel, rowBase, rowIdle, THREAD_LINK } from "./primitives";
 import { ProjectThreadRow } from "./project-thread-list";
 
 const SEARCH_PAGE = 100;
@@ -45,7 +51,71 @@ const LoadOlder = ({
     </button>
   ) : null;
 
-/** Flat list of the user's threads matching the search, across projects. */
+/** Threads where the words were said, each opening at that message. */
+const MessageResults = ({
+  search: { results, loading, partial },
+  showArchived,
+  onNavigate,
+}: {
+  search: ReturnType<typeof useThreadSearch>;
+  showArchived: boolean;
+  onNavigate: () => void;
+}) => {
+  const shown = results.filter((match) => showArchived || !match.archived);
+  if (shown.length === 0) {
+    return loading ? (
+      <div role="status" aria-label="Searching messages" className="px-2 pt-3">
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+    ) : null;
+  }
+  return (
+    <section aria-label="In messages" aria-busy={loading} className="pt-2">
+      <GroupLabel>In messages</GroupLabel>
+      <ul className="flex flex-col gap-px">
+        {shown.map((match) => (
+          <li key={match.messageId}>
+            <Link
+              href={agentHref(match.projectId, {
+                thread: match.conversationId,
+                message: match.messageId,
+              })}
+              onClick={onNavigate}
+              title={`${match.title} · ${match.projectName}`}
+              {...{ [THREAD_LINK]: "" }}
+              className={cn(
+                rowBase,
+                rowIdle,
+                "flex-col items-stretch px-2 py-1",
+              )}
+            >
+              <span className="text-foreground/85 truncate text-[13px] leading-[18px] font-medium">
+                {match.title}
+                <span className="text-faint-foreground font-normal">
+                  {" "}
+                  · {match.projectName}
+                </span>
+              </span>
+              <span className="text-faint-foreground line-clamp-2 text-[11.5px] leading-4 break-words">
+                <SearchSnippetText {...match.snippet} />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {partial && (
+        <p className="text-faint-foreground px-2 pt-1 text-[11.5px]">
+          {PARTIAL_MATCHES_TEXT}
+        </p>
+      )}
+    </section>
+  );
+};
+
+/**
+ * The search's results across projects: threads whose title or project
+ * matches, then threads where the words were said.
+ */
 export const SearchResults = ({
   search,
   projects,
@@ -76,6 +146,10 @@ export const SearchResults = ({
           names.get(thread.projectId)?.toLowerCase().includes(needle)),
     );
   }, [results, search, showArchived, names]);
+  const said = useThreadSearch(search);
+  const saidShown = said.results.some(
+    (match) => showArchived || !match.archived,
+  );
 
   if (status === "LoadingFirstPage") {
     return <Skeleton className="mx-2 h-3 w-3/4" />;
@@ -83,10 +157,19 @@ export const SearchResults = ({
   if (matches.length === 0) {
     return (
       <>
-        <EmptyState size="inline" icon={SearchIcon}>
-          No threads match “{search}”.
-        </EmptyState>
+        {!said.loading && !saidShown && (
+          <EmptyState size="inline" icon={SearchIcon}>
+            {said.partial
+              ? noMatchText(search, true)
+              : `No threads match “${search}”.`}
+          </EmptyState>
+        )}
         <LoadOlder status={status} onLoad={() => loadMore(SEARCH_PAGE)} />
+        <MessageResults
+          search={said}
+          showArchived={showArchived}
+          onNavigate={onNavigate}
+        />
       </>
     );
   }
@@ -108,6 +191,11 @@ export const SearchResults = ({
         ))}
       </ul>
       <LoadOlder status={status} onLoad={() => loadMore(SEARCH_PAGE)} />
+      <MessageResults
+        search={said}
+        showArchived={showArchived}
+        onNavigate={onNavigate}
+      />
     </>
   );
 };

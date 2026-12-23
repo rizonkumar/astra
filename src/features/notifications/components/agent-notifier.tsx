@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 import { useOpenThread } from "@/features/conversations/hooks/use-open-thread";
 
 import { api } from "../../../../convex/_generated/api";
+import { threadTag } from "../../../../convex/lib/notices";
+import { usePushSubscription } from "../hooks/use-push-subscription";
 import {
   newlyNeedingAttention,
   NOTICE,
@@ -14,18 +16,21 @@ import {
   type ThreadStatus,
 } from "../lib/attention";
 import {
+  closeThreadNotifications,
   isFlintFocused,
   notificationPermission,
   showNotification,
   trackFocus,
 } from "../lib/browser-notification";
+import { clickedThread } from "../lib/clicked-thread";
 import { useNotificationPreference } from "../store/use-notification-preference";
 
 /**
  * Tells the user when a run finishes, fails or asks something while they are
  * elsewhere: a count in the tab's title while the tab is hidden and, once
- * turned on in Settings → Agent, a browser notification that opens the
- * thread while no Flint tab has focus. Renders nothing.
+ * turned on in Settings → Agent, a notification that opens the thread while
+ * no Flint tab has focus. While Flint is closed, push does it (see
+ * `convex/push.ts`). Renders nothing.
  */
 export const AgentNotifier = () => {
   const threads = useQuery(api.threadBoard.attention);
@@ -40,10 +45,25 @@ export const AgentNotifier = () => {
   });
 
   useEffect(trackFocus, []);
+  usePushSubscription();
+
+  // A notification shown by the service worker was clicked.
+  useEffect(() => {
+    const worker = navigator.serviceWorker;
+    if (!worker) return;
+    const onMessage = (event: MessageEvent) => {
+      const thread = clickedThread(event.data);
+      if (thread) openRef.current(thread);
+    };
+    worker.addEventListener("message", onMessage);
+    worker.startMessages();
+    return () => worker.removeEventListener("message", onMessage);
+  }, []);
 
   useEffect(() => {
     const reset = () => {
       if (document.visibilityState === "hidden") return;
+      void closeThreadNotifications().catch(() => undefined);
       counted.current.clear();
       document.title = titleWithCount(document.title, 0);
     };
@@ -71,9 +91,10 @@ export const AgentNotifier = () => {
       if (!useNotificationPreference.getState().enabled) return;
       if (await isFlintFocused()) return;
       for (const thread of changed) {
-        showNotification(thread.title, {
+        void showNotification(thread.title, {
           body: NOTICE[thread.status] ?? "",
-          tag: `flint-${thread._id}`,
+          tag: threadTag(thread._id),
+          thread: { _id: thread._id, projectId: thread.projectId },
           onClick: () => openRef.current(thread),
         });
       }

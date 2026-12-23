@@ -14,7 +14,8 @@ import {
   resolveModel,
   supportsVision,
 } from "@/lib/ai";
-import { getModelLabel } from "@/lib/ai/model-ref";
+import { loadProjectEnv } from "@/features/env/server/project-env";
+import { getModelLabel, supportsPdf } from "@/lib/ai/model-ref";
 import { getContextLimit } from "@/lib/ai/providers";
 import { convex, getInternalKey } from "@/lib/convex-server";
 import { budgetStop } from "@/features/usage/server/budget";
@@ -50,11 +51,13 @@ import {
   commandCompleted,
   messageCancelled,
   messageSent,
+  queueReady,
   questionsAnswered,
 } from "./events";
 import { CONTEXT_MESSAGES } from "../constants";
 import {
   loadMessageImages,
+  loadMessageTexts,
   prependUserText,
   toImageParts,
   type MessageImage,
@@ -337,6 +340,10 @@ export const processMessage = inngest.createFunction(
           errorCode: errorCodeOf(error),
         }),
       );
+      await step.sendEvent(
+        "drain-queue",
+        queueReady.create(event.data.event.data),
+      );
     },
   },
   async ({ event, step }) => {
@@ -410,45 +417,61 @@ export const processMessage = inngest.createFunction(
                 history.findLast((m) => m.role === "assistant"),
               ),
             });
-      const [, attached, rules, userRules, images, overview, env, database] =
-        await Promise.all([
-          convex.mutation(api.system.updateMessage, {
-            internalKey,
-            messageId,
-            runId,
-            modelId: resolved.modelRef,
-            started: true,
-            contextLimit: getContextLimit(resolved.modelRef),
-          }),
-          buildContextBlock(internalKey, projectId, latestUser?.context, {
-            branchId,
-            vision,
-          }),
-          loadProjectRules(internalKey, projectId, branchId),
-          loadUserRules(internalKey, userId),
-          vision ? loadMessageImages(internalKey, history) : {},
-          supportsTools
-            ? ""
-            : describeProject({
-                internalKey,
-                projectId,
-                messageId,
-                runId,
-                mode,
-                branchId,
-                userId,
-              }),
-          convex.query(api.projectEnv.getForServer, {
-            internalKey,
-            projectId,
-          }),
-          // Null for a member's run: the database is the owner's.
-          convex.query(api.projectDatabases.getForServer, {
-            internalKey,
-            ownerId: userId,
-            projectId,
-          }),
-        ]);
+      const [
+        ,
+        attached,
+        rules,
+        userRules,
+        images,
+        overview,
+        env,
+        database,
+        texts,
+      ] = await Promise.all([
+        convex.mutation(api.system.updateMessage, {
+          internalKey,
+          messageId,
+          runId,
+          modelId: resolved.modelRef,
+          started: true,
+          contextLimit: getContextLimit(resolved.modelRef),
+        }),
+        buildContextBlock(internalKey, projectId, latestUser?.context, {
+          branchId,
+          vision,
+        }),
+        loadProjectRules(internalKey, projectId, branchId),
+        loadUserRules(internalKey, userId),
+        loadMessageImages(internalKey, history, {
+          vision,
+          pdf: supportsPdf(resolved.modelRef),
+        }),
+        supportsTools
+          ? ""
+          : describeProject({
+              internalKey,
+              projectId,
+              messageId,
+              runId,
+              mode,
+              branchId,
+              userId,
+            }),
+        convex.query(api.projectEnv.getForServer, {
+          internalKey,
+          projectId,
+        }),
+        // Null for a member's run: the database is the owner's.
+        convex.query(api.projectDatabases.getForServer, {
+          internalKey,
+          ownerId: userId,
+          projectId,
+        }),
+        loadMessageTexts(internalKey, history, {
+          contextLimit: getContextLimit(resolved.modelRef),
+          env: () => loadProjectEnv(projectId),
+        }),
+      ]);
       const approvedPlan = plan?.message.proposal
         ? formatApprovedPlan(plan.message.proposal)
         : "";
@@ -479,6 +502,7 @@ export const processMessage = inngest.createFunction(
         // and what the run finds is posted for them to read.
         database: review ? null : (database?.provider ?? null),
         images,
+        texts,
       };
     });
 
@@ -501,6 +525,10 @@ export const processMessage = inngest.createFunction(
           error: refused,
           errorCode: "budget",
         }),
+      );
+      await step.sendEvent(
+        "drain-queue",
+        queueReady.create({ conversationId }),
       );
       return { status: "failed" };
     }
@@ -564,6 +592,7 @@ export const processMessage = inngest.createFunction(
         inline: isLocalModelRef(context.modelRef),
       }),
       recalled.summary ?? undefined,
+      context.texts,
     );
     const latest = messages.findLast(
       (m): m is UserModelMessage => m.role === "user",
@@ -1090,6 +1119,10 @@ export const processMessage = inngest.createFunction(
           usage: runUsage(),
         }),
       );
+      await step.sendEvent(
+        "drain-queue",
+        queueReady.create({ conversationId }),
+      );
       return { status: "failed" };
     }
 
@@ -1111,6 +1144,7 @@ export const processMessage = inngest.createFunction(
           !wroteFiles && { notice: "small_model" as const }),
       }),
     );
+    await step.sendEvent("drain-queue", queueReady.create({ conversationId }));
     return { status: "completed" };
   },
 );

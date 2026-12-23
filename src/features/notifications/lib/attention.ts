@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 
 import type { api } from "../../../../convex/_generated/api";
+import { RUN_NOTICES } from "../../../../convex/lib/notices";
 
 /** A thread as `threadBoard.attention` reports it. */
 export type WatchedThread = FunctionReturnType<
@@ -10,12 +11,7 @@ export type WatchedThread = FunctionReturnType<
 export type ThreadStatus = WatchedThread["status"];
 
 /** What a notification says about a thread; a stopped run says nothing. */
-export const NOTICE: Partial<Record<ThreadStatus, string>> = {
-  waiting: "Waiting for your answer",
-  completed: "Finished",
-  failed: "Stopped with an error",
-  budget: "Stopped: monthly budget reached",
-};
+export const NOTICE: Partial<Record<ThreadStatus, string>> = RUN_NOTICES;
 
 export const statusesOf = (threads: WatchedThread[]) =>
   new Map(threads.map((thread) => [thread._id, thread.status]));

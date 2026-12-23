@@ -15,6 +15,7 @@ import {
   getProjectRole,
   verifyProjectAccess,
 } from "./lib/guards";
+import { notifyThread } from "./lib/push";
 import {
   MAX_APPROVAL_ARGS,
   MAX_MCP_HEADERS,
@@ -541,6 +542,7 @@ export const requestApproval = mutation({
       lastActivityAt: Date.now(),
     });
     await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
+    await notifyThread(ctx, message.conversationId, "waiting");
     return true;
   },
 });

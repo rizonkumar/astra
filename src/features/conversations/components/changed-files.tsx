@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { ChevronDownIcon, ChevronRightIcon, Undo2Icon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
+import { TooLargeToUndo } from "@/features/agent/components/too-large-to-undo";
+import { useRevertToast } from "@/features/agent/hooks/use-revert-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -235,7 +237,12 @@ export const ChangedFilesCard = ({
   const [collapsed, setCollapsed] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const canUndoRevert = useQuery(
+    api.checkpoints.canUndoRevertRun,
+    confirmUndo ? { messageId } : "skip",
+  );
   const revertRun = useMutation(api.checkpoints.revertRun);
+  const showReverted = useRevertToast();
 
   const live = files.filter((file) => file.status !== "reverted");
   const pending = files.filter((file) => file.status === "pending").length;
@@ -249,9 +256,7 @@ export const ChangedFilesCard = ({
   const undo = () =>
     revertRun({ messageId })
       .then((result) =>
-        result.message
-          ? toast.info(result.message)
-          : toast.success("Restored the files from before this run"),
+        showReverted(result, "Restored the files from before this run"),
       )
       .catch((error: unknown) => toast.error(errorText(error)));
 
@@ -351,13 +356,15 @@ export const ChangedFilesCard = ({
               Changes still waiting for review in {pending}{" "}
               {pending === 1 ? "file are" : "files are"} undone. Changes you
               already kept, and your own edits, stay. Files the agent created
-              are deleted.
+              move to Recently deleted.
+              {canUndoRevert === false && <TooLargeToUndo />}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              disabled={canUndoRevert === undefined}
               onClick={() => void undo()}
             >
               Undo changes

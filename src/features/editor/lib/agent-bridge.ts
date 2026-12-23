@@ -112,3 +112,14 @@ export const formatSnippet = ({
   const range = fromLine === toLine ? `L${fromLine}` : `L${fromLine}-${toLine}`;
   return `${fileName} (${range}):\n\`\`\`\n${code}\n\`\`\`\n\n`;
 };
+
+const STOP_RUN_EVENT = "flint:stop-run";
+
+/** "Stop run" picked in the command palette; the composer on screen stops. */
+export const requestStopRun = () =>
+  window.dispatchEvent(new Event(STOP_RUN_EVENT));
+
+export const onStopRun = (listener: () => void) => {
+  window.addEventListener(STOP_RUN_EVENT, listener);
+  return () => window.removeEventListener(STOP_RUN_EVENT, listener);
+};

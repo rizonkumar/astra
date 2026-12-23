@@ -27,6 +27,7 @@ export const metadata: Metadata = {
   },
   description,
   applicationName: "Flint",
+  appleWebApp: { capable: true, title: "Flint" },
   ...socialMetadata(
     "Flint — the AI code editor that runs on any model",
     description,

@@ -1,49 +1,80 @@
 "use client";
 
-import { EyeOffIcon, WrenchIcon, XIcon } from "lucide-react";
+import { EyeOffIcon, FileTextIcon, WrenchIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
-import type { PendingImage } from "../hooks/use-image-attachments";
+import type { ComposerFile } from "../hooks/use-attachments";
+import { formatBytes } from "../lib/format-bytes";
 
-interface ComposerImagesProps {
-  images: PendingImage[];
+interface ComposerFilesProps {
+  files: ComposerFile[];
   onRemove: (key: string) => void;
 }
 
 /**
- * Thumbnails of the images about to be sent, with upload progress. Each is
- * removable with its button, or with Backspace / Delete while focused.
+ * The files about to be sent, with upload progress: thumbnails for images,
+ * named chips for the rest. Each is removable with its button, or with
+ * Backspace / Delete while focused.
  */
-export const ComposerImages = ({ images, onRemove }: ComposerImagesProps) => (
-  <ul aria-label="Attached images" className="flex flex-wrap gap-1.5 px-2 pt-2">
-    {images.map((image) => {
-      const uploading = !image.attachment;
+export const ComposerFiles = ({ files, onRemove }: ComposerFilesProps) => (
+  <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 px-2 pt-2">
+    {files.map((file) => {
+      const uploading = !file.ready;
+      const image = file.kind === "image";
       return (
         <li
-          key={image.key}
+          key={file.key}
           tabIndex={0}
-          aria-label={`${image.name}${uploading ? `, uploading ${Math.round(image.progress * 100)}%` : ""}. Press Delete to remove.`}
+          title={file.name}
+          aria-label={`${file.name}${uploading ? `, uploading ${Math.round(file.progress * 100)}%` : ""}. Press Delete to remove.`}
           onKeyDown={(event) => {
             if (event.key === "Backspace" || event.key === "Delete") {
               event.preventDefault();
-              onRemove(image.key);
+              onRemove(file.key);
             }
           }}
-          className="group border-border focus-visible:outline-ring relative size-14 overflow-hidden rounded-sm border focus-visible:outline-2"
+          className={cn(
+            "group border-border focus-visible:outline-ring relative h-14 overflow-hidden rounded-sm border focus-visible:outline-2",
+            image
+              ? "w-14"
+              : "hover:bg-muted/40 flex w-44 max-w-full items-center gap-2 pr-6 pl-2.5 pointer-coarse:pr-9",
+          )}
         >
-          {/* Local object URL: next/image can't optimize it. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={image.previewUrl}
-            alt={image.name}
-            className={cn(
-              "size-full object-cover transition-opacity duration-(--duration-fast)",
-              uploading && "opacity-50",
-            )}
-          />
+          {image ? (
+            <>
+              {file.url ? (
+                // Local or signed URL: next/image can't optimize it.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={file.url}
+                  alt={file.name}
+                  className={cn(
+                    "size-full object-cover transition-opacity duration-(--duration-fast)",
+                    uploading && "opacity-50",
+                  )}
+                />
+              ) : (
+                <Skeleton className="size-full rounded-none" />
+              )}
+            </>
+          ) : (
+            <>
+              <FileTextIcon
+                aria-hidden
+                className="text-muted-foreground size-4 shrink-0 stroke-[1.5]"
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-[12px]">{file.name}</span>
+                <span className="text-faint-foreground text-[11px] tabular-nums">
+                  {uploading ? "Uploading…" : formatBytes(file.size)}
+                </span>
+              </span>
+            </>
+          )}
           {uploading && (
             <div
               aria-hidden
@@ -52,7 +83,7 @@ export const ComposerImages = ({ images, onRemove }: ComposerImagesProps) => (
               <div
                 className="bg-foreground h-full origin-left transition-transform duration-(--duration-fast)"
                 style={{
-                  transform: `scaleX(${Math.max(image.progress, 0.05)})`,
+                  transform: `scaleX(${Math.max(file.progress, 0.05)})`,
                 }}
               />
             </div>
@@ -60,8 +91,8 @@ export const ComposerImages = ({ images, onRemove }: ComposerImagesProps) => (
           <button
             type="button"
             tabIndex={-1}
-            onClick={() => onRemove(image.key)}
-            aria-label={`Remove ${image.name}`}
+            onClick={() => onRemove(file.key)}
+            aria-label={`Remove ${file.name}`}
             className="bg-background/80 text-foreground hover:bg-background absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-xs opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:size-7 pointer-coarse:opacity-100"
           >
             <XIcon aria-hidden className="size-3" />
@@ -82,13 +113,14 @@ interface VisionWarningProps {
 export const VisionWarning = ({
   fallbackRef,
   onSwitch,
-}: VisionWarningProps) => (
+  message = "This model can't see images.",
+}: VisionWarningProps & { message?: string }) => (
   <div
     role="status"
     className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2 text-[12px]"
   >
     <EyeOffIcon aria-hidden className="text-warning size-3.5 shrink-0" />
-    <span>This model can&apos;t see images.</span>
+    <span>{message}</span>
     {fallbackRef && (
       <Button
         type="button"

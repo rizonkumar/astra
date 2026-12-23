@@ -47,6 +47,7 @@ export const generateCommitMessage = async ({
   octokit,
   target,
   changes,
+  stagedText,
   signal,
 }: {
   userId: string;
@@ -54,6 +55,8 @@ export const generateCommitMessage = async ({
   octokit: Octokit;
   target: RepoTarget;
   changes: GitChange[];
+  /** Files staged in part, as they will be committed. */
+  stagedText: ReadonlyMap<string, string>;
   signal: AbortSignal;
 }) => {
   const listed = changes.slice(0, MAX_FILES);
@@ -82,7 +85,10 @@ export const generateCommitMessage = async ({
             : buffer.toString("utf-8");
         }
         const after =
-          change.kind === "deleted" ? "" : (currentText.get(change.path) ?? "");
+          stagedText.get(change.path) ??
+          (change.kind === "deleted"
+            ? ""
+            : (currentText.get(change.path) ?? ""));
         return describeChange(change, before, before === null ? null : after);
       } catch {
         // One unreadable base file shouldn't lose the whole message.

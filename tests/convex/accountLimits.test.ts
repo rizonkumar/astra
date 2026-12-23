@@ -172,12 +172,15 @@ describe("the storage an account can use", () => {
     expect((await limits(env)).bytes).toBe(135);
   });
 
-  it("gives room back after a delete", async () => {
+  it("gives room back once a delete is for good", async () => {
     const env = setup();
     const projectId = await seedProject(env, { "a.txt": "x".repeat(50_000) });
     const [file] = await env.asOwner.query(api.files.getFiles, { projectId });
     vi.useFakeTimers();
-    await env.asOwner.mutation(api.files.deleteFile, { id: file._id });
+    const id = await env.asOwner.mutation(api.files.deleteFile, {
+      id: file._id,
+    });
+    await env.asOwner.mutation(api.trash.deleteFileForever, { id });
     await env.t.finishAllScheduledFunctions(vi.runAllTimers);
     vi.useRealTimers();
     expect((await limits(env)).bytes).toBe(0);

@@ -73,6 +73,29 @@ const readOnBranch = async (
 };
 
 describe("branch layer", () => {
+  it("takes back an undo of one file's changes", async () => {
+    const env = setup();
+    const { projectId, branchId, run, args } = await branchThread(env);
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      path: "src/app.ts",
+      edits: [{ find: "const b = 2;", replace: "const b = 20;" }],
+    });
+    await finishRun(env, run);
+    const read = () => readOnBranch(env, projectId, branchId, "src/app.ts");
+    const changed = await read();
+
+    const { undoId } = await env.asOwner.mutation(api.branches.undoFile, {
+      branchId,
+      path: "src/app.ts",
+    });
+    expect(await read()).toBe(FILES["src/app.ts"]);
+    await env.asOwner.mutation(api.checkpoints.undoRevert, {
+      revertId: undoId!,
+    });
+    expect(await read()).toBe(changed);
+  });
+
   it("names the branch after the first message and links the thread", async () => {
     const env = setup();
     const { branchId, conversationId } = await branchThread(env);

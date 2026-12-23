@@ -165,7 +165,7 @@ const RecentlyDeletedRow = () => {
   return (
     <SettingsRow
       label="Recently deleted"
-      description={`Projects and threads you deleted in the last ${TRASH_DAYS} days.`}
+      description={`Projects, files and threads deleted in the last ${TRASH_DAYS} days.`}
     >
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <ArchiveRestoreIcon className="size-4 stroke-[1.5]" />

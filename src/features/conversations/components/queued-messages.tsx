@@ -1,58 +1,305 @@
 "use client";
 
-import { ClockIcon, XIcon } from "lucide-react";
+import { ClockIcon, PencilIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 
-import type { QueuedMessage } from "../hooks/use-message-queue";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { QUEUE_HOLD_MS } from "../../../../convex/lib/queue";
+import type { EditResult, QueuedMessage } from "../hooks/use-message-queue";
+import {
+  heldBack,
+  leftQueue,
+  unsavedText,
+  type QueueEdit,
+} from "../lib/queue-state";
+
+type Change = (id: Id<"queuedMessages">) => void;
+
+interface QueueActions {
+  onEdit: (id: Id<"queuedMessages">, content: string) => Promise<EditResult>;
+  onHold: (id: Id<"queuedMessages">, held: boolean) => void;
+  onRemove: Change;
+  onRetry: Change;
+}
+
+const filesLabel = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
+
+const WAITING = {
+  failed: "Waits for the failed message above",
+  edit: "Waits while you edit the one above",
+};
+
+/** Editing one message in place; it isn't sent meanwhile. */
+const QueuedEditor = ({
+  item,
+  value,
+  saving,
+  onChange,
+  onSave,
+  onClose,
+  onHold,
+}: {
+  item: QueuedMessage;
+  value: string;
+  saving: boolean;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onClose: () => void;
+  onHold: QueueActions["onHold"];
+}) => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const holdRef = useRef(onHold);
+  const savingRef = useRef(saving);
+  useEffect(() => {
+    holdRef.current = onHold;
+    savingRef.current = saving;
+  });
+
+  const id = item._id;
+  useEffect(() => {
+    // The server lets a hold lapse, in case the tab closes: keep renewing it.
+    // Not while saving, which ends the hold.
+    const renew = () => {
+      if (!savingRef.current) holdRef.current(id, true);
+    };
+    renew();
+    const timer = window.setInterval(renew, QUEUE_HOLD_MS / 5);
+    // Timers don't run while the computer sleeps.
+    document.addEventListener("visibilitychange", renew);
+    ref.current?.focus();
+    ref.current?.setSelectionRange(
+      ref.current.value.length,
+      ref.current.value.length,
+    );
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", renew);
+      // Saving releases it by itself.
+      if (!savingRef.current) holdRef.current(id, false);
+    };
+  }, [id]);
+
+  const canSave = !saving && (value.trim().length > 0 || item.attachments > 0);
+
+  return (
+    <form
+      className="flex min-w-0 flex-1 flex-col gap-1.5 py-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSave) onSave();
+      }}
+    >
+      <Textarea
+        ref={ref}
+        value={value}
+        rows={1}
+        maxLength={20_000}
+        aria-label="Edit queued message"
+        readOnly={saving}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!saving) onClose();
+          } else if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            if (canSave) onSave();
+          }
+        }}
+        className="max-h-32 min-h-9 resize-none text-[13px]"
+      />
+      <div className="flex justify-end gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          disabled={saving}
+          onClick={onClose}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" variant="secondary" size="xs" disabled={!canSave}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </form>
+  );
+};
 
 /** Messages waiting for the running reply to finish, above the composer. */
 export const QueuedMessages = ({
   queue,
+  running,
+  onEdit,
+  onHold,
   onRemove,
   onRetry,
-}: {
+  onRescue,
+}: QueueActions & {
   queue: QueuedMessage[];
-  onRemove: (id: number) => void;
-  onRetry: (id: number) => void;
+  running: boolean;
+  /** Takes back an edit whose message was sent or removed meanwhile. */
+  onRescue: (text: string) => void;
 }) => {
+  const [editing, setEditing] = useState<QueueEdit | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const rescue = (edit: QueueEdit) => {
+    const text = unsavedText(edit);
+    if (text === null) return;
+    onRescue(text);
+    toast("That message left the queue before your edit was saved", {
+      description: "Your edit is in the message box.",
+    });
+  };
+
+  const gone = editing !== null && leftQueue(editing, queue);
+  const settleRef = useRef(() => {});
+  useEffect(() => {
+    settleRef.current = () => {
+      if (!editing) return;
+      rescue(editing);
+      setEditing(null);
+    };
+  });
+  useEffect(() => {
+    if (gone) settleRef.current();
+  }, [gone]);
+
   if (queue.length === 0) return null;
+  const waiting = heldBack(queue, editing?.id ?? null);
+
+  const close = (id: string) => {
+    setEditing((current) => (current?.id === id ? null : current));
+    // Back to where editing started, once the button is there again.
+    requestAnimationFrame(() =>
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-edit="${id}"]`)
+        ?.focus(),
+    );
+  };
+
+  const save = async (edit: QueueEdit, id: Id<"queuedMessages">) => {
+    setEditing({ ...edit, saving: true });
+    const result = await onEdit(id, edit.value.trim());
+    if (result === "failed") {
+      setEditing((current) =>
+        current?.id === id ? { ...current, saving: false } : current,
+      );
+      return;
+    }
+    if (result === "gone") rescue(edit);
+    close(id);
+  };
+
   return (
-    <ul aria-label="Queued messages" className="flex flex-col gap-1 px-1">
+    <ul
+      ref={listRef}
+      aria-label="Queued messages"
+      className="flex max-h-48 flex-col gap-1 overflow-y-auto px-1"
+    >
       {queue.map((item) => (
         <li
-          key={item.id}
-          className="bg-muted/50 flex h-8 min-w-0 items-center gap-2 rounded-lg pr-1 pl-2.5 text-[13px]"
+          key={item._id}
+          className="bg-muted/50 flex min-h-8 min-w-0 shrink-0 items-center gap-2 rounded-lg pr-1 pl-2.5 text-[13px]"
         >
-          <ClockIcon
-            aria-hidden
-            className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
-          />
-          <span className="text-muted-foreground min-w-0 flex-1 truncate">
-            {item.submission.text || "Images"}
-          </span>
-          <span className="text-faint-foreground shrink-0 text-[11px] max-sm:hidden">
-            {item.failed ? "Couldn't send" : "Sends when Flint finishes"}
-          </span>
-          {item.failed && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => onRetry(item.id)}
-            >
-              Retry
-            </Button>
+          {editing?.id === item._id ? (
+            <QueuedEditor
+              item={item}
+              value={editing.value}
+              saving={editing.saving}
+              onChange={(value) => setEditing({ ...editing, value })}
+              onSave={() => void save(editing, item._id)}
+              onHold={onHold}
+              onClose={() => close(item._id)}
+            />
+          ) : (
+            <>
+              <ClockIcon
+                aria-hidden
+                className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
+              />
+              <span className="flex min-w-0 flex-1 flex-col py-1">
+                <span
+                  className="text-muted-foreground truncate"
+                  title={item.content || undefined}
+                >
+                  {item.content || filesLabel(item.attachments)}
+                </span>
+                {item.failed && (
+                  <span
+                    role="status"
+                    className="text-destructive line-clamp-2 text-[11px]"
+                  >
+                    Couldn&apos;t send. {item.error}
+                  </span>
+                )}
+                {waiting.has(item._id) && (
+                  <span className="text-faint-foreground text-[11px]">
+                    {item.content && item.attachments > 0
+                      ? `${filesLabel(item.attachments)} · `
+                      : ""}
+                    {WAITING[waiting.get(item._id)!]}
+                  </span>
+                )}
+              </span>
+              {!item.failed && !waiting.has(item._id) && (
+                <span className="text-faint-foreground shrink-0 text-[11px] max-sm:hidden">
+                  {item.content && item.attachments > 0
+                    ? `${filesLabel(item.attachments)} · `
+                    : ""}
+                  {running ? "Sends when Flint finishes" : "Sending soon"}
+                </span>
+              )}
+              {item.failed && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => onRetry(item._id)}
+                >
+                  Retry
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-edit={item._id}
+                aria-label="Edit queued message"
+                title="Edit"
+                className="pointer-coarse:size-8"
+                disabled={editing?.saving}
+                onClick={() =>
+                  setEditing({
+                    id: item._id,
+                    original: item.content,
+                    value: item.content,
+                    saving: false,
+                  })
+                }
+              >
+                <PencilIcon />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Remove queued message"
+                title="Remove"
+                className="pointer-coarse:size-8"
+                onClick={() => onRemove(item._id)}
+              >
+                <XIcon />
+              </Button>
+            </>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Remove queued message"
-            onClick={() => onRemove(item.id)}
-          >
-            <XIcon />
-          </Button>
         </li>
       ))}
     </ul>

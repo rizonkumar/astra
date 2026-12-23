@@ -13,11 +13,11 @@ import {
   assertUniqueName,
   assertValidName,
   compareEntries,
-  deleteTree,
   getChildren,
   toFileEntry,
   touchProject,
 } from "./lib/files";
+import { trashTree } from "./lib/fileTrash";
 import {
   verifyAuth,
   verifyProjectAccess,
@@ -335,12 +335,14 @@ export const moveFile = mutation({
   },
 });
 
+/** Moves a file or folder to Recently deleted; resolves to what restores it. */
 export const deleteFile = mutation({
   args: { id: v.id("files") },
   handler: async (ctx, args) => {
     const file = await verifyFileAccess(ctx, args.id);
-    await deleteTree(ctx, file);
+    const trashId = await trashTree(ctx, file);
     await touchProject(ctx, file.projectId);
+    return trashId;
   },
 });
 

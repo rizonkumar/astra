@@ -2,6 +2,7 @@
  * What a run remembers of its thread: recent messages word for word, older
  * ones as a summary. Pure, so the agent loop, /compact and the tests share it.
  */
+import { attachmentKind } from "../../../../convex/lib/attachments";
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { CONTEXT_MESSAGES } from "../constants";
 import { escapeXmlText } from "./xml";
@@ -16,7 +17,7 @@ const COMPACT_SHARE = 0.4;
 /** The word-for-word part aims to stay under this share of the window. */
 const KEEP_SHARE = 0.2;
 /** Assumed when a model's window is unknown. */
-const DEFAULT_CONTEXT_LIMIT = 32_000;
+export const DEFAULT_CONTEXT_LIMIT = 32_000;
 const CHARS_PER_TOKEN = 4;
 
 /** Limits on the transcript a summary is written from. */
@@ -69,9 +70,16 @@ export const isUsable = (message: Message) =>
     : message.status !== "processing" &&
       Boolean(message.content.trim() || describeReplyOutcome(message));
 
+/** A message's text and its attached text files, which are sent with it. */
+const sizeOf = (message: Message) =>
+  (message.attachments ?? []).reduce(
+    (sum, file) =>
+      sum + (attachmentKind(file.mimeType) === "text" ? file.size : 0),
+    message.content.length,
+  );
+
 const estimateTokens = (messages: Message[]) =>
-  messages.reduce((sum, message) => sum + message.content.length, 0) /
-  CHARS_PER_TOKEN;
+  messages.reduce((sum, message) => sum + sizeOf(message), 0) / CHARS_PER_TOKEN;
 
 /**
  * Splits a thread into the older part to summarise now and the recent part
@@ -129,11 +137,18 @@ export const toTranscript = (
   return usable
     .map((message) => {
       const outcome = describeReplyOutcome(message);
-      const images = message.attachments?.length ?? 0;
+      const files = message.attachments ?? [];
+      const images = files.filter(
+        (file) => attachmentKind(file.mimeType) === "image",
+      ).length;
+      const others = files
+        .filter((file) => attachmentKind(file.mimeType) !== "image")
+        .map((file) => file.name);
       return [
         message.role === "user" ? "USER:" : "FLINT:",
         clipMiddle(message.content.trim(), perMessage),
         images > 0 && `[attached ${images} image${images === 1 ? "" : "s"}]`,
+        others.length > 0 && `[attached ${others.join(", ")}]`,
         outcome && `[${outcome}]`,
       ]
         .filter(Boolean)

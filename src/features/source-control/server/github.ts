@@ -138,6 +138,9 @@ export const describeGithubError = (error: unknown) => {
   if (error.status === 401) {
     return "GitHub rejected your sign-in. Reconnect GitHub in your account settings.";
   }
+  if (error.status === 429) {
+    return "GitHub's rate limit was reached. Try again in a few minutes.";
+  }
   if (error.status === 403) {
     return /rate limit/i.test(error.message)
       ? "GitHub's rate limit was reached. Try again in a few minutes."

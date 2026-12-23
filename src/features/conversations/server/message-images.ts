@@ -2,13 +2,27 @@ import "server-only";
 
 import type { FilePart, UserModelMessage } from "ai";
 
+import { redactEnv, type EnvVars } from "@/features/env/lib/env-vars";
+
 import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
-import { MAX_ATTACHMENT_BYTES } from "../../../../convex/lib/attachments";
+import {
+  attachmentKind,
+  MAX_ATTACHMENT_BYTES,
+} from "../../../../convex/lib/attachments";
+import { DEFAULT_CONTEXT_LIMIT } from "../lib/thread-memory";
+import { escapeXmlAttribute, escapeXmlText } from "../lib/xml";
 
-/** Images sent to the model per run: the latest message's first, then earlier ones. */
+/** Attached text sent to the model: per file, and per run at most. */
+const MAX_TEXT_FILE_CHARS = 30_000;
+const MAX_RUN_TEXT_CHARS = 100_000;
+/** Roughly, to keep the files within a share of a small model's context. */
+const CHARS_PER_TOKEN = 4;
+const TEXT_CONTEXT_SHARE = 0.4;
+
+/** Images and PDFs sent to the model per run: the latest message's first, then earlier ones. */
 const MAX_RUN_IMAGES = 8;
 
 /** Downloading an image for inline use must finish in this long... */
@@ -25,15 +39,9 @@ export interface MessageImage {
 /** Images to show the model, keyed by message id. Serializable, so it can be a step result. */
 export type MessageImages = Record<string, MessageImage[]>;
 
-/**
- * Signed URLs for the images in `history`, newest messages first, capped at
- * `MAX_RUN_IMAGES`. Images left out are described in text instead.
- */
-export const loadMessageImages = async (
-  internalKey: string,
-  history: Doc<"messages">[],
-): Promise<MessageImages> => {
-  const picked = history
+/** The attachments of the user's messages, newest message first. */
+const attachmentsOf = (history: Doc<"messages">[]) =>
+  history
     .filter((m) => m.role === "user")
     .reverse()
     .flatMap((m) =>
@@ -41,7 +49,21 @@ export const loadMessageImages = async (
         messageId: m._id,
         attachment,
       })),
-    )
+    );
+
+/**
+ * Signed URLs for the images and PDFs in `history` that the model can read,
+ * newest messages first, capped at `MAX_RUN_IMAGES`. Those left out are named
+ * in text instead.
+ */
+export const loadMessageImages = async (
+  internalKey: string,
+  history: Doc<"messages">[],
+  { vision = true, pdf = false }: { vision?: boolean; pdf?: boolean } = {},
+): Promise<MessageImages> => {
+  const reads = { image: vision, pdf, text: false };
+  const picked = attachmentsOf(history)
+    .filter(({ attachment }) => reads[attachmentKind(attachment.mimeType)])
     .slice(0, MAX_RUN_IMAGES);
   if (picked.length === 0) return {};
 
@@ -63,6 +85,66 @@ export const loadMessageImages = async (
   return images;
 };
 
+/** Attached text files' contents, keyed by message id. A step result. */
+export type MessageTexts = Record<string, { name: string; text: string }[]>;
+
+/**
+ * The text of the files attached in `history`, newest messages first, with the
+ * project's secret values redacted. Capped per file and in total; a file there
+ * is no room for is only named to the model.
+ */
+export const loadMessageTexts = async (
+  internalKey: string,
+  history: Doc<"messages">[],
+  {
+    contextLimit = DEFAULT_CONTEXT_LIMIT,
+    env,
+  }: { contextLimit?: number; env: () => Promise<EnvVars> },
+): Promise<MessageTexts> => {
+  const picked = attachmentsOf(history).filter(
+    ({ attachment }) => attachmentKind(attachment.mimeType) === "text",
+  );
+  if (picked.length === 0) return {};
+
+  const [urls, secrets] = await Promise.all([
+    convex.query(api.system.getAttachmentUrls, {
+      internalKey,
+      storageIds: picked.map(({ attachment }) => attachment.storageId),
+    }),
+    env(),
+  ]);
+  let budget = Math.min(
+    MAX_RUN_TEXT_CHARS,
+    contextLimit * CHARS_PER_TOKEN * TEXT_CONTEXT_SHARE,
+  );
+  const texts: MessageTexts = {};
+  for (const [index, { messageId, attachment }] of picked.entries()) {
+    const url = urls[index];
+    if (!url || budget <= 0) continue;
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error(`Couldn't load the attached file "${attachment.name}".`);
+    }
+    const bytes = await readCapped(
+      response,
+      MAX_INLINE_IMAGE_BYTES,
+      attachment.name,
+    );
+    // Redacted before clipping, so no secret is left half cut.
+    const text = redactEnv(new TextDecoder().decode(bytes), secrets);
+    const room = Math.floor(Math.min(MAX_TEXT_FILE_CHARS, budget));
+    const clipped =
+      text.length > room
+        ? `${text.slice(0, room)}\n… [truncated ${text.length - room} characters]`
+        : text;
+    budget -= Math.min(text.length, room);
+    (texts[messageId] ??= []).push({ name: attachment.name, text: clipped });
+  }
+  return texts;
+};
+
 /**
  * The response body, refusing one over `maxBytes` (by its Content-Length, or
  * while streaming when that is missing or wrong).
@@ -73,7 +155,7 @@ export const readCapped = async (
   name: string,
 ): Promise<Uint8Array> => {
   const tooLarge = () =>
-    new Error(`The attached image "${name}" is too large to send.`);
+    new Error(`The attached file "${name}" is too large to send.`);
   const declared = Number(response.headers.get("content-length"));
   if (declared > maxBytes) throw tooLarge();
   if (!response.body) {
@@ -154,19 +236,32 @@ export const toImageParts = async (
   );
 
 /**
- * A user turn with its images. Attachments the model doesn't get (no vision,
- * or over the per-run cap) are named in text so it knows they exist.
+ * A user turn with its files: text files quoted before the message, images and
+ * PDFs as parts. Attachments the model doesn't get (it can't read them, or
+ * they are over a cap) are named in text so it knows they exist.
  */
 export const toUserModelMessage = (
   message: Doc<"messages">,
   imageParts: FilePart[] | undefined,
+  texts: MessageTexts[string] = [],
 ): UserModelMessage => {
-  const attachments = message.attachments ?? [];
   const parts = imageParts ?? [];
-  const unseen = attachments
-    .slice(parts.length)
-    .map((attachment) => `"${attachment.name}"`);
+  const delivered = [
+    ...parts.map((part) => part.filename),
+    ...texts.map((file) => file.name),
+  ];
+  const unseen = (message.attachments ?? []).flatMap((attachment) => {
+    const index = delivered.indexOf(attachment.name);
+    if (index === -1) return [`"${attachment.name}"`];
+    delivered.splice(index, 1);
+    return [];
+  });
+  const files = texts.map(
+    (file) =>
+      `<attached_file name="${escapeXmlAttribute(file.name)}">\n${escapeXmlText(file.text, "attached_file")}\n</attached_file>`,
+  );
   const text = [
+    ...files,
     message.content,
     unseen.length > 0 &&
       `[The user attached ${unseen.join(", ")}, which you can't see.]`,

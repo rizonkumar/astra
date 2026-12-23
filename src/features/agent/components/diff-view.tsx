@@ -4,14 +4,20 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
   MessageSquarePlusIcon,
   PlusIcon,
   SquareArrowOutUpRightIcon,
   Undo2Icon,
+  WrapTextIcon,
 } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import type { HighlightedLine } from "@/components/ai-elements/code/highlight";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -29,16 +35,27 @@ import {
   type AgentHunk,
 } from "@/lib/review";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useShortcuts } from "@/features/keybindings/use-shortcuts";
+import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useDiffTokens } from "../hooks/use-diff-tokens";
+import { changeStarts, stepIndex } from "../lib/diff-nav";
+import { useRevertToast } from "../hooks/use-revert-toast";
 import { placeKey, placeOf, type ReviewComment } from "../lib/review-comments";
 import {
   useReviewComments,
   useThreadComments,
 } from "../store/use-review-comments";
+import { useDiffPreferences } from "../store/use-diff-preferences";
 import { CommentEditor, CommentNote } from "./review-comments";
 
 const LINE_STYLES = {
@@ -64,6 +81,65 @@ const ROW_LIMIT = 1500;
 
 const STATE_LABEL = { kept: "Kept", undone: "Undone" } as const;
 
+/** A row across the whole panel, however far the lines scroll sideways. */
+const FULL_ROW = "sticky left-0 w-[100cqw]";
+
+const LineText = ({
+  text,
+  tokens,
+}: {
+  text: string;
+  tokens: HighlightedLine | undefined;
+}) =>
+  tokens?.length
+    ? tokens.map(([part, className], index) => (
+        <span key={index} className={className ?? undefined}>
+          {part}
+        </span>
+      ))
+    : text || " ";
+
+const HeaderButton = ({
+  label,
+  command,
+  onClick,
+  disabled,
+  pressed,
+  children,
+}: {
+  label: string;
+  /** A keybinding command whose current keys show in the tooltip. */
+  command?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+  children: ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        aria-pressed={pressed}
+        disabled={disabled}
+        onClick={onClick}
+        className={cn(
+          "text-muted-foreground size-6 pointer-coarse:size-10 [&_svg]:size-3.5",
+          pressed && "bg-muted text-foreground",
+        )}
+      >
+        {children}
+      </Button>
+    </TooltipTrigger>
+    <TooltipContent className="flex items-center gap-2">
+      {label}
+      {command && <CommandKbd id={command} />}
+    </TooltipContent>
+  </Tooltip>
+);
+
 /** Undo / Keep for one hunk under its last line, or what was decided. */
 const HunkActions = ({
   hunk,
@@ -85,7 +161,10 @@ const HunkActions = ({
   return (
     <div
       role="row"
-      className="bg-background/60 flex items-center gap-1 border-y px-2 py-1 font-sans"
+      className={cn(
+        "bg-background flex items-center gap-1 border-y px-2 py-1 font-sans",
+        FULL_ROW,
+      )}
     >
       <span
         role="cell"
@@ -175,6 +254,14 @@ interface DiffViewProps {
   readOnly?: boolean;
   /** Lets the user comment on lines, for the agent of this thread. */
   commentsFor?: Id<"conversations"> | null;
+  /** The one diff on screen that the change shortcuts step through. */
+  keyboard?: boolean;
+  /** Previous / next changed file in the list around this diff. */
+  fileNav?: {
+    index: number;
+    count: number;
+    onStep: (direction: 1 | -1) => void;
+  };
 }
 
 /**
@@ -189,12 +276,17 @@ export const DiffView = ({
   const diff = useQuery(api.checkpoints.getDiff, { checkpointId });
   const keepHunk = useMutation(api.checkpoints.keepHunk);
   const undoHunk = useMutation(api.checkpoints.undoHunk);
+  const showReverted = useRevertToast();
   return (
     <DiffContent
       {...props}
       diff={diff}
       onHunk={(hunkId, action) =>
-        (action === "keep" ? keepHunk : undoHunk)({ checkpointId, hunkId })
+        action === "keep"
+          ? keepHunk({ checkpointId, hunkId })
+          : undoHunk({ checkpointId, hunkId }).then((result) =>
+              showReverted(result, "Change undone"),
+            )
       }
     />
   );
@@ -212,6 +304,7 @@ export const BranchDiffView = ({
   const diff = useQuery(api.branches.fileDiff, { branchId, path });
   const keepHunk = useMutation(api.branches.keepHunk);
   const undoHunk = useMutation(api.branches.undoHunk);
+  const showReverted = useRevertToast();
   if (diff === null) {
     return (
       <p className="text-muted-foreground p-3 text-[13px]">
@@ -224,7 +317,11 @@ export const BranchDiffView = ({
       {...props}
       diff={diff}
       onHunk={(hunkId, action) =>
-        (action === "keep" ? keepHunk : undoHunk)({ branchId, path, hunkId })
+        action === "keep"
+          ? keepHunk({ branchId, path, hunkId })
+          : undoHunk({ branchId, path, hunkId }).then((result) =>
+              showReverted(result, "Change undone"),
+            )
       }
     />
   );
@@ -237,6 +334,8 @@ const DiffContent = ({
   bare = false,
   readOnly = false,
   commentsFor = null,
+  keyboard = false,
+  fileNav,
 }: DiffViewProps & {
   diff: DiffData | undefined;
   onHunk: (hunkId: number, action: "keep" | "undo") => Promise<unknown>;
@@ -269,6 +368,37 @@ const DiffContent = ({
   );
   const rows = useMemo(() => toRows(lines), [lines]);
   const stats = useMemo(() => diffStats(lines), [lines]);
+  const tokens = useDiffTokens(diff?.path, diff?.before, diff?.final);
+  const wrap = useDiffPreferences((store) => store.wrap);
+  const setWrap = useDiffPreferences((store) => store.setWrap);
+  const starts = useMemo(() => changeStarts(rows), [rows]);
+  /** Which change was last stepped to; -1 before the first step. */
+  const [at, setAt] = useState(-1);
+  const sectionRef = useRef<HTMLElement>(null);
+  const change = at < starts.length ? at : -1;
+
+  const stepChange = (direction: 1 | -1) => {
+    const next = stepIndex(change, starts.length, direction);
+    if (next === null) return;
+    setAt(next);
+    if (starts[next] >= ROW_LIMIT) setShowAll(true);
+    // Once the row is rendered.
+    requestAnimationFrame(() =>
+      sectionRef.current
+        ?.querySelector(`[data-row="${starts[next]}"]`)
+        ?.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+  };
+
+  useShortcuts(
+    [
+      { id: "diff.nextChange", run: () => stepChange(1) },
+      { id: "diff.previousChange", run: () => stepChange(-1) },
+      { id: "diff.nextFile", run: () => fileNav?.onStep(1) },
+      { id: "diff.previousFile", run: () => fileNav?.onStep(-1) },
+    ],
+    { enabled: keyboard },
+  );
   // The run's hunks placed in the file now, while it is being reviewed.
   const reviewing =
     diff?.status === "pending" &&
@@ -344,7 +474,10 @@ const DiffContent = ({
       found?.code === line.text ? found : undefined;
     if (writing !== key && !comment) return null;
     return (
-      <div role="row" className="bg-background border-y font-sans">
+      <div
+        role="row"
+        className={cn("bg-background border-y font-sans", FULL_ROW)}
+      >
         <div role="cell" aria-colspan={DIFF_COLUMNS}>
           {writing === key ? (
             <CommentEditor
@@ -388,15 +521,19 @@ const DiffContent = ({
 
   return (
     <section
+      ref={sectionRef}
       aria-label={`Diff of ${diff.path}`}
-      className="flex min-h-0 flex-col"
+      className="flex min-h-0 min-w-0 flex-col"
     >
       <header
         hidden={bare}
-        className="bg-sidebar sticky top-0 z-10 flex h-9 shrink-0 items-center gap-2 border-b px-3"
+        className={cn(
+          "bg-sidebar sticky top-0 z-10 flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 border-b px-3 py-0.5",
+          bare && "hidden",
+        )}
       >
         <span
-          className="min-w-0 flex-1 truncate font-mono text-xs"
+          className="min-w-32 flex-1 truncate font-mono text-xs"
           title={diff.path}
         >
           {diff.path}
@@ -415,17 +552,71 @@ const DiffContent = ({
           <span className="text-diff-add">+{stats.added}</span>{" "}
           <span className="text-diff-del">−{stats.removed}</span>
         </span>
-        {onOpenInEditor && diff.after !== undefined && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={onOpenInEditor}
+        <div className="ml-auto flex items-center gap-0.5">
+          {starts.length > 0 && (
+            <>
+              <HeaderButton
+                label="Previous change"
+                command={keyboard ? "diff.previousChange" : undefined}
+                onClick={() => stepChange(-1)}
+              >
+                <ChevronUpIcon />
+              </HeaderButton>
+              <span
+                aria-live="polite"
+                className="text-faint-foreground min-w-7 text-center font-mono text-[11px] tabular-nums"
+              >
+                <span aria-hidden>
+                  {change + 1 || "–"}/{starts.length}
+                </span>
+                <span className="sr-only">
+                  {change < 0
+                    ? `${starts.length} changes`
+                    : `Change ${change + 1} of ${starts.length}`}
+                </span>
+              </span>
+              <HeaderButton
+                label="Next change"
+                command={keyboard ? "diff.nextChange" : undefined}
+                onClick={() => stepChange(1)}
+              >
+                <ChevronDownIcon />
+              </HeaderButton>
+            </>
+          )}
+          {fileNav && fileNav.count > 1 && (
+            <>
+              <span aria-hidden className="bg-border mx-0.5 h-4 w-px" />
+              <HeaderButton
+                label={`Previous file (${fileNav.index + 1} of ${fileNav.count})`}
+                command="diff.previousFile"
+                onClick={() => fileNav.onStep(-1)}
+              >
+                <ChevronLeftIcon />
+              </HeaderButton>
+              <HeaderButton
+                label={`Next file (${fileNav.index + 1} of ${fileNav.count})`}
+                command="diff.nextFile"
+                onClick={() => fileNav.onStep(1)}
+              >
+                <ChevronRightIcon />
+              </HeaderButton>
+            </>
+          )}
+          <span aria-hidden className="bg-border mx-0.5 h-4 w-px" />
+          <HeaderButton
+            label="Wrap long lines"
+            pressed={wrap}
+            onClick={() => setWrap(!wrap)}
           >
-            <SquareArrowOutUpRightIcon className="size-3.5" />
-            Open in Editor
-          </Button>
-        )}
+            <WrapTextIcon />
+          </HeaderButton>
+          {onOpenInEditor && diff.after !== undefined && (
+            <HeaderButton label="Open in Editor" onClick={onOpenInEditor}>
+              <SquareArrowOutUpRightIcon />
+            </HeaderButton>
+          )}
+        </div>
       </header>
 
       {diff.truncated && (
@@ -445,16 +636,19 @@ const DiffContent = ({
           <div
             role="table"
             aria-label="Changed lines"
-            className="overflow-x-auto font-mono text-[12px] leading-5"
+            className="[container-type:inline-size] overflow-x-auto font-mono text-[12px] leading-5"
           >
-            <div role="rowgroup">
+            <div role="rowgroup" className={cn(!wrap && "w-max min-w-full")}>
               {(showAll ? rows : rows.slice(0, ROW_LIMIT)).map((row, index) => {
                 if (row.kind === "gap") {
                   return (
                     <div
                       key={`gap-${index}`}
                       role="row"
-                      className="text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]"
+                      className={cn(
+                        "text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]",
+                        FULL_ROW,
+                      )}
                     >
                       <span role="cell" aria-colspan={DIFF_COLUMNS}>
                         ⋯ {row.hidden} unchanged{" "}
@@ -468,8 +662,11 @@ const DiffContent = ({
                   <Fragment key={index}>
                     <div
                       role="row"
+                      data-row={index}
                       className={cn(
-                        "group/line relative flex min-w-max",
+                        "group/line relative flex",
+                        index === starts[change] &&
+                          "outline-foreground/50 outline-1 -outline-offset-1 outline-solid",
                         undoneRows.has(row.line)
                           ? "text-muted-foreground bg-muted/40"
                           : LINE_STYLES[row.line.type],
@@ -519,8 +716,24 @@ const DiffContent = ({
                       >
                         {SIGN[row.line.type]}
                       </span>
-                      <span role="cell" className="pr-4 whitespace-pre">
-                        {row.line.text || " "}
+                      <span
+                        role="cell"
+                        className={
+                          wrap
+                            ? "min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
+                            : "pr-4 whitespace-pre"
+                        }
+                      >
+                        <LineText
+                          text={row.line.text}
+                          tokens={
+                            undoneRows.has(row.line)
+                              ? undefined
+                              : row.line.type === "del"
+                                ? tokens.before?.[(row.line.oldNo ?? 0) - 1]
+                                : tokens.after?.[(row.line.newNo ?? 0) - 1]
+                          }
+                        />
                       </span>
                     </div>
                     {renderComment(row.line)}

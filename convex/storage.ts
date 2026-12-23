@@ -46,7 +46,10 @@ const blobSize = async (
 ) => (await ctx.db.system.get(storageId))?.size ?? 0;
 
 /** Text, or a stored file that has no `uploads` row to count it by. */
-const fileSize = async (ctx: QueryCtx, file: Doc<"files">) => {
+const fileSize = async (
+  ctx: QueryCtx,
+  file: Pick<Doc<"files">, "content" | "storageId">,
+) => {
   if (!file.storageId) return file.content?.length ?? 0;
   return (await getUpload(ctx, file.storageId))
     ? 0
@@ -64,11 +67,14 @@ const saveSize = async (
   else await ctx.db.insert("projectSizes", { projectId, ...fields });
 };
 
-/** Adds up a project's files, then its uploads, a batch at a time. */
+/**
+ * Adds up a project's files, then its deleted ones, then its uploads, a batch
+ * at a time.
+ */
 export const measure = internalMutation({
   args: {
     projectId: v.id("projects"),
-    of: v.union(v.literal("files"), v.literal("uploads")),
+    of: v.union(v.literal("files"), v.literal("trash"), v.literal("uploads")),
     cursor: v.union(v.string(), v.null()),
     bytes: v.number(),
   },
@@ -96,8 +102,22 @@ export const measure = internalMutation({
       for (const file of files.page) bytes += await fileSize(ctx, file);
       await next(
         files.isDone
-          ? { of: "uploads", cursor: null }
+          ? { of: "trash", cursor: null }
           : { of, cursor: files.continueCursor },
+      );
+      return;
+    }
+    // What can still be restored takes its room until it is gone for good.
+    if (of === "trash") {
+      const trashed = await ctx.db
+        .query("trashedFiles")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate(page);
+      for (const file of trashed.page) bytes += await fileSize(ctx, file);
+      await next(
+        trashed.isDone
+          ? { of: "uploads", cursor: null }
+          : { of, cursor: trashed.continueCursor },
       );
       return;
     }

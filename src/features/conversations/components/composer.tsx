@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageIcon, SearchIcon } from "lucide-react";
+import { PaperclipIcon, SearchIcon } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -10,27 +10,35 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type SetStateAction,
 } from "react";
+import { toast } from "sonner";
 
 import { Textarea } from "@/components/ui/textarea";
 import {
   onAskAgent,
+  onStopRun,
   takePendingAgentRequest,
   type AskAgentDetail,
 } from "@/features/editor/lib/agent-bridge";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
-import { matchesCommand } from "@/features/keybindings/use-shortcuts";
+import {
+  matchesCommand,
+  useShortcuts,
+} from "@/features/keybindings/use-shortcuts";
 import { BudgetBanner } from "@/features/usage/components/budget-banner";
-import { supportsVision } from "@/lib/ai/model-ref";
+import { ensureModel } from "@/features/onboarding/store/use-connect-model";
+import { supportsPdf, supportsVision } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { AttachmentKind } from "../../../../convex/lib/attachments";
 import {
   MAX_CONTEXT_PATHS,
   MAX_CONTEXT_SNIPPETS,
   MAX_SNIPPET_CHARS,
 } from "../constants";
-import { useImageAttachments } from "../hooks/use-image-attachments";
+import { moveUploads, useAttachments } from "../hooks/use-attachments";
 import { baseName, clashDirs } from "../lib/context-files";
 import {
   expandSkill,
@@ -43,11 +51,18 @@ import { useMessageQueue } from "../hooks/use-message-queue";
 import { useVoiceInput } from "../hooks/use-voice-input";
 import { isPickKey, listboxStep, stepIndex } from "../lib/listbox-keys";
 import { findMention } from "../lib/mention";
-import { pickToolModel, pickVisionModel } from "../lib/model-fallback";
+import {
+  pickPdfModel,
+  pickToolModel,
+  pickVisionModel,
+} from "../lib/model-fallback";
+import { draftKey, EMPTY_DRAFT, type ThreadDraft } from "../lib/drafts";
+import { isRecalled, promptsOf, recallPrompt } from "../lib/prompt-history";
 import {
   useComposerStore,
   type ComposerDraft,
 } from "../store/use-composer-store";
+import { syncDrafts, useDraftStore } from "../store/use-draft-store";
 import {
   AGENT_MODES,
   type AgentMode,
@@ -58,7 +73,7 @@ import {
 import { ComposerToolbar } from "./composer-toolbar";
 import { QueuedMessages } from "./queued-messages";
 import {
-  ComposerImages,
+  ComposerFiles,
   ToolsWarning,
   VisionWarning,
 } from "./composer-attachments";
@@ -91,8 +106,8 @@ interface ComposerProps {
   running: boolean;
   /** The open thread; each has its own queue. */
   threadId?: Id<"conversations"> | null;
-  /** The thread's messages aren't here yet, so `running` can't be known. */
-  loading?: boolean;
+  /** Which thread opens isn't known yet; what is typed follows into it. */
+  resolving?: boolean;
   /** The open thread's messages: drive the placeholder and agent questions. */
   messages?: Message[];
   modelRef: string;
@@ -132,24 +147,37 @@ const composerPlaceholder = ({
   return "Plan, build, @ for context, / for commands";
 };
 
+/** "/new do this": the rest goes on in the thread it opens. */
+let carried: { from: string; text: string; at: number } | null = null;
+const CARRY_MS = 10_000;
+const carryText = (from: string, text: string) => {
+  carried = { from, text, at: Date.now() };
+};
+const takeCarried = () => {
+  const carry = carried;
+  carried = null;
+  return carry && Date.now() - carry.at <= CARRY_MS ? carry : null;
+};
+
 const hasFiles = (event: DragEvent) =>
   event.dataTransfer.types.includes("Files");
 
 /**
  * The prompt input shared by both layouts: a raised box with the context
- * chips, the auto-growing input, and a bottom row of + (files, images), the
+ * chips, the auto-growing input, and a bottom row of + (context, files), the
  * Agent/Ask pill, the model name and a round send button that becomes Stop
  * while a reply runs. Messages sent during a run are queued above it and go
  * out when the run settles; the agent's open questions show above it too.
- * Enter or ⌘Enter sends, Shift+Enter is a newline, ⌘L focuses from anywhere
- * and ⌘. flips the mode.
+ * Enter or ⌘Enter sends, Shift+Enter is a newline, ↑ recalls earlier prompts,
+ * ⌘L focuses from anywhere, ⌘. flips the mode and ⌘⇧. stops the run. What is
+ * typed or attached is kept per thread, across reloads.
  */
 export const Composer = ({
   projectId,
   density,
   running,
   threadId = null,
-  loading = false,
+  resolving = false,
   messages = [],
   modelRef,
   onModelChange,
@@ -159,12 +187,44 @@ export const Composer = ({
   onNewThread,
   onCompact,
 }: ComposerProps) => {
-  const [value, setValue] = useState(
-    () => useComposerStore.getState().draft?.text ?? "",
+  // What is typed and attached belongs to the thread (or to the project's
+  // next thread), so it stays there and survives a reload.
+  const key = resolving
+    ? `pending:${projectId}`
+    : draftKey(projectId, threadId);
+  const draft = useDraftStore((store) => store.drafts[key] ?? EMPTY_DRAFT);
+  const updateDraft = useDraftStore((store) => store.update);
+  const moveDraft = useDraftStore((store) => store.move);
+  const { text: value, paths, snippets } = draft;
+  const keyRef = useRef(key);
+  const setField = useCallback(
+    <F extends "text" | "paths" | "snippets">(
+      field: F,
+      next: SetStateAction<ThreadDraft[F]>,
+    ) =>
+      useDraftStore.getState().update(keyRef.current, (current) => {
+        const resolved =
+          typeof next === "function"
+            ? (next as (value: ThreadDraft[F]) => ThreadDraft[F])(
+                current[field],
+              )
+            : next;
+        return resolved === current[field]
+          ? current
+          : { ...current, [field]: resolved };
+      }),
+    [],
+  );
+  const setValue = useCallback(
+    (next: SetStateAction<string>) => setField("text", next),
+    [setField],
+  );
+  const setPaths = (next: SetStateAction<string[]>) => setField("paths", next);
+  const setSnippets = useCallback(
+    (next: SetStateAction<ContextSnippet[]>) => setField("snippets", next),
+    [setField],
   );
   const [sending, setSending] = useState(false);
-  const [paths, setPaths] = useState<string[]>([]);
-  const [snippets, setSnippets] = useState<ContextSnippet[]>([]);
   const [dismissedActive, setDismissedActive] = useState<string | null>(null);
   const [mention, setMention] = useState<{
     start: number;
@@ -187,11 +247,24 @@ export const Composer = ({
   // Set synchronously, so a second Enter (or Enter + click) before React
   // re-renders can't send the same message twice.
   const inFlight = useRef(false);
-  const images = useImageAttachments(projectId);
+  const attachments = useAttachments(projectId, key);
   const voice = useVoiceInput(setValue);
+  const cancelVoice = voice.cancel;
+  /** The earlier prompt ↑ last put in the input. */
+  const recalled = useRef<number | null>(null);
+  const prompts = useMemo(() => promptsOf(messages), [messages]);
   const { data: availableModels } = useAvailableModels();
   const listId = useId();
   const inputId = useId();
+
+  const [shownKey, setShownKey] = useState(key);
+  if (shownKey !== key) {
+    setShownKey(key);
+    setMention(null);
+    setBrowsing(null);
+    setSlash(null);
+    setExpanded(false);
+  }
 
   const mode = useComposerStore((store) => store.mode);
   const setMode = useComposerStore((store) => store.setMode);
@@ -199,42 +272,72 @@ export const Composer = ({
   const setModelPickerOpen = useComposerStore(
     (store) => store.setModelPickerOpen,
   );
-  const setDraft = useComposerStore((store) => store.setDraft);
+  const request = useComposerStore((store) => store.draft);
+  const setRequest = useComposerStore((store) => store.setDraft);
 
-  // "Edit from here" puts a message back to be changed and resent. A draft
-  // requested while this composer is open arrives through the subscription;
-  // one requested before it mounted is the initial text (see `useState`).
-  const takeDraft = useCallback(
-    (draft: ComposerDraft) => {
-      setMode(draft.mode);
-      setDraft(null);
+  // Read before anything below writes to the drafts.
+  useEffect(() => syncDrafts(), []);
+
+  useEffect(() => {
+    const previous = keyRef.current;
+    keyRef.current = key;
+    if (previous === key) return;
+    recalled.current = null;
+    cancelVoice();
+    if (previous.startsWith("pending:")) {
+      moveDraft(previous, key);
+      moveUploads(previous, key);
+    }
+    const carry = takeCarried();
+    if (!carry || carry.from === key) return;
+    updateDraft(carry.from, (current) =>
+      current.text === carry.text ? { ...current, text: "" } : current,
+    );
+    updateDraft(key, (current) => ({
+      ...current,
+      text: [current.text, carry.text].filter(Boolean).join("\n\n"),
+    }));
+  }, [key, cancelVoice, moveDraft, updateDraft]);
+
+  // "Edit from here" puts a message back to be changed and resent, in the
+  // thread it names; one asked for before this composer mounted waits for it.
+  const takeRequest = useCallback(
+    (pending: ComposerDraft) => {
+      let length = 0;
+      updateDraft(key, (current) => {
+        const typed = pending.add ? current.text.trimEnd() : "";
+        const next =
+          typed && typed !== pending.text
+            ? `${typed}\n\n${pending.text}`
+            : pending.text;
+        length = next.length;
+        return { ...current, text: next };
+      });
+      setMode(pending.mode);
+      setRequest(null);
       requestAnimationFrame(() => {
-        const textarea = textareaRef.current;
-        textarea?.focus();
-        textarea?.setSelectionRange(draft.text.length, draft.text.length);
+        textareaRef.current?.focus();
+        textareaRef.current?.setSelectionRange(length, length);
       });
     },
-    [setDraft, setMode],
+    [key, setMode, setRequest, updateDraft],
   );
   useEffect(() => {
     const pending = useComposerStore.getState().draft;
-    if (pending) takeDraft(pending);
-    return useComposerStore.subscribe((state) => {
-      if (!state.draft) return;
-      const { text, add } = state.draft;
-      const typed = add ? (textareaRef.current?.value.trimEnd() ?? "") : "";
-      const next = typed && typed !== text ? `${typed}\n\n${text}` : text;
-      setValue(next);
-      takeDraft({ ...state.draft, text: next });
-    });
-  }, [takeDraft]);
+    if (!pending || (pending.threadId && pending.threadId !== threadId)) return;
+    takeRequest(pending);
+  }, [request, threadId, takeRequest]);
 
   const {
     queue,
     enqueue,
+    edit: editQueued,
+    hold: holdQueued,
     remove: removeQueued,
     retry: retryQueued,
-  } = useMessageQueue({ threadId, running, loading, onSubmit });
+  } = useMessageQueue(threadId);
+  /** A reply runs, or messages still wait their turn. */
+  const queues = running || queue.some((item) => !item.failed);
 
   const pendingQuestions = messages.findLast(
     (message) =>
@@ -280,7 +383,17 @@ export const Composer = ({
       window.removeEventListener("keydown", focusOnShortcut);
       stopAskAgent();
     };
-  }, []);
+  }, [setSnippets, setValue]);
+
+  useShortcuts([{ id: "agent.stopRun", run: onStop, enabled: running }]);
+  // The same, picked in the command palette.
+  useEffect(
+    () =>
+      onStopRun(() => {
+        if (running) onStop();
+      }),
+    [running, onStop],
+  );
 
   const activeFile =
     activeFilePath &&
@@ -328,20 +441,32 @@ export const Composer = ({
   );
 
   const text = value.trim();
-  const visionBlocked = images.images.length > 0 && !supportsVision(modelRef);
+  const hasKind = (kind: AttachmentKind) =>
+    attachments.files.some((file) => file.kind === kind);
+  const visionBlocked = hasKind("image") && !supportsVision(modelRef);
+  const pdfBlocked = hasKind("pdf") && !supportsPdf(modelRef);
   // Agent and Plan mode work through tools; some local models have none.
   const toolsBlocked =
     mode !== "ask" &&
     availableModels?.models.find((model) => model.ref === modelRef)?.tools ===
       false;
-  const canSend =
-    (text.length > 0 || images.images.length > 0) &&
+  const hasContent = text.length > 0 || attachments.files.length > 0;
+  const ready =
     !sending &&
-    !images.uploading &&
+    !resolving &&
+    !attachments.uploading &&
     !visionBlocked &&
+    !pdfBlocked &&
     !toolsBlocked;
+  const canSend = hasContent && ready;
 
   const updateMention = (next: string, caret: number) => {
+    // A recalled "/command" is only shown: the arrows stay with the history.
+    if (isRecalled(prompts, recalled.current, next)) {
+      setMention(null);
+      setSlash(null);
+      return;
+    }
     const found = findMention(next, caret);
     setMention(found);
     if (found?.query !== mention?.query) setHighlight(0);
@@ -464,7 +589,12 @@ export const Composer = ({
         return;
       }
       setValue(command.name === "clear" ? "" : rest);
-      if (command.name === "new") onNewThread?.();
+      if (command.name === "new" && onNewThread) {
+        if (rest.trim()) {
+          carryText(key, rest);
+        }
+        onNewThread();
+      }
       if (command.name === "compact") onCompact?.();
       if (command.name === "model") setModelPickerOpen(true);
       if (command.name === "rules" && !requestRulesPopover()) {
@@ -537,14 +667,11 @@ export const Composer = ({
         ? expandSkill(skill.prompt, invoked.args)
         : text);
     const sendable =
-      (outgoing.length > 0 || images.images.length > 0) &&
-      !sending &&
-      !images.uploading &&
-      !visionBlocked &&
-      !toolsBlocked;
+      (outgoing.length > 0 || attachments.files.length > 0) && ready;
     if (!sendable || inFlight.current) return;
     inFlight.current = true;
     voice.cancel();
+    recalled.current = null;
     const contextPaths = activeFile ? [activeFile, ...paths] : paths;
     const context =
       contextPaths.length || snippets.length
@@ -554,34 +681,51 @@ export const Composer = ({
           }
         : undefined;
 
-    const sent = { value, paths, snippets, images: images.images };
-    const attachments = images.attachments;
+    const sentFrom = key;
+    const sent = { value, paths, snippets, files: attachments.attachments };
     const submission: ComposerSubmission = {
       text: outgoing,
       mode,
       context,
-      attachments: attachments.length > 0 ? attachments : undefined,
+      attachments:
+        sent.files.length > 0
+          ? sent.files.map(({ storageId, mimeType, name, size }) => ({
+              storageId,
+              mimeType,
+              name,
+              size,
+            }))
+          : undefined,
     };
     setSending(true);
     try {
-      let accepted = true;
-      if (running) {
-        enqueue(submission);
+      let accepted: boolean;
+      if (queues) {
+        accepted = await enqueue(submission, () => ensureModel(modelRef));
+        if (accepted && queue.some((item) => item.failed)) {
+          toast("Queued behind a message that couldn't send", {
+            description: "Retry or remove it to send this one.",
+          });
+        }
       } else {
         accepted = await onSubmit(submission);
       }
       if (accepted) {
         // Keep anything added while the message was sending.
-        setValue((current) => (current === sent.value ? "" : current));
-        setPaths((current) =>
-          current.filter((path) => !sent.paths.includes(path)),
-        );
-        setSnippets((current) =>
-          current.filter((snippet) => !sent.snippets.includes(snippet)),
+        updateDraft(sentFrom, (current) => ({
+          ...current,
+          text: current.text === sent.value ? "" : current.text,
+          paths: current.paths.filter((path) => !sent.paths.includes(path)),
+          snippets: current.snippets.filter(
+            (snippet) => !sent.snippets.includes(snippet),
+          ),
+        }));
+        attachments.release(
+          sent.files.map((file) => file.storageId),
+          sentFrom,
         );
         setMention(null);
         setSlash(null);
-        images.release(sent.images.map((image) => image.key));
       }
     } finally {
       inFlight.current = false;
@@ -596,6 +740,30 @@ export const Composer = ({
 
     if (mention && handlePickerKey(event)) return;
     if (slash && handleSlashKey(event)) return;
+
+    if (
+      (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+      !mod &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      const { selectionStart, selectionEnd } = event.currentTarget;
+      const found = recallPrompt({
+        prompts,
+        index: recalled.current,
+        value,
+        selectionStart,
+        selectionEnd,
+        key: event.key,
+      });
+      if (found) {
+        event.preventDefault();
+        recalled.current = found.index;
+        setValue(found.value);
+        focusAt(found.value.length);
+        return;
+      }
+    }
 
     // ⌘. (customisable) or ⇧Tab cycles Agent → Ask → Plan.
     if (
@@ -617,7 +785,7 @@ export const Composer = ({
     if (!hasFiles(event)) return;
     event.preventDefault();
     setDragging(false);
-    images.add([...event.dataTransfer.files]);
+    attachments.add([...event.dataTransfer.files]);
   };
 
   const roomy = density === "roomy";
@@ -715,9 +883,16 @@ export const Composer = ({
         )
       )}
       <QueuedMessages
+        key={key}
         queue={queue}
+        running={running}
+        onEdit={editQueued}
+        onHold={holdQueued}
         onRemove={removeQueued}
         onRetry={retryQueued}
+        onRescue={(text) =>
+          setValue((current) => [current, text].filter(Boolean).join("\n\n"))
+        }
       />
       <form
         className={cn(
@@ -748,8 +923,8 @@ export const Composer = ({
             aria-hidden
             className="bg-card/90 text-muted-foreground pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5 rounded-[inherit] text-[13px]"
           >
-            <ImageIcon className="size-4 stroke-[1.5]" />
-            Drop images to attach
+            <PaperclipIcon className="size-4 stroke-[1.5]" />
+            Drop files to attach
           </div>
         )}
         {slash && (
@@ -826,12 +1001,22 @@ export const Composer = ({
           }
         />
 
-        {images.images.length > 0 && (
-          <ComposerImages images={images.images} onRemove={images.remove} />
+        {attachments.files.length > 0 && (
+          <ComposerFiles
+            files={attachments.files}
+            onRemove={attachments.remove}
+          />
         )}
         {visionBlocked && (
           <VisionWarning
             fallbackRef={pickVisionModel(availableModels)}
+            onSwitch={onModelChange}
+          />
+        )}
+        {pdfBlocked && (
+          <VisionWarning
+            message="This model can't read PDFs."
+            fallbackRef={pickPdfModel(availableModels)}
             onSwitch={onModelChange}
           />
         )}
@@ -873,13 +1058,14 @@ export const Composer = ({
           }}
           onKeyDown={handleKeyDown}
           onPaste={(event) => {
-            const pasted = [...event.clipboardData.files].filter((file) =>
-              file.type.startsWith("image/"),
-            );
+            const pasted = [...event.clipboardData.files];
             if (pasted.length === 0) return;
-            if (!event.clipboardData.getData("text/plain"))
+            // Copied files often carry their names as text too.
+            const typed = event.clipboardData.getData("text/plain");
+            if (!typed || pasted.every((file) => typed.includes(file.name))) {
               event.preventDefault();
-            images.add(pasted);
+            }
+            attachments.add(pasted);
           }}
           placeholder={placeholder}
           rows={1}
@@ -901,8 +1087,8 @@ export const Composer = ({
           modelPickerOpen={modelPickerOpen}
           onModelPickerOpenChange={setModelPickerOpen}
           availableModels={availableModels}
-          imageCount={images.images.length}
-          onAddImages={images.add}
+          fileCount={attachments.files.length}
+          onAddFiles={attachments.add}
           voice={voice}
           onToggleVoice={() => {
             if (voice.listening) voice.stop();
@@ -913,7 +1099,7 @@ export const Composer = ({
           onNewThread={onNewThread}
           onCompact={onCompact}
           running={running}
-          hasContent={text.length > 0 || images.images.length > 0}
+          hasContent={hasContent}
           canSend={canSend}
           onStop={onStop}
         />

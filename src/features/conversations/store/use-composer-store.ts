@@ -9,6 +9,8 @@ export interface ComposerDraft {
   mode: AgentMode;
   /** Goes after what is typed already, instead of taking its place. */
   add?: boolean;
+  /** The thread it belongs to; unset for whichever is open. */
+  threadId?: string;
   /** Changes on every request so the same text can be restored twice. */
   nonce: number;
 }

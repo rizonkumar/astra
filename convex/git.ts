@@ -23,10 +23,20 @@ import { deleteTree, hasChildren, touchProject } from "./lib/files";
 import {
   baselinePage,
   deleteBaselineBatch,
+  deleteStagedRow,
   getBaselineRow,
+  getStagedRow,
   gitBlobSha,
+  hasStagedChange,
+  heldByPath,
+  heldRows,
   isLocallyChanged,
+  isStagedStale,
   localChangesPage,
+  MAX_STAGED_BYTES,
+  MAX_STAGED_FILE_BYTES,
+  MAX_STAGED_FILES,
+  stagedRows,
   type GitChange,
 } from "./lib/git";
 import { validateInternalKey, verifyProjectAccess } from "./lib/guards";
@@ -278,12 +288,16 @@ export const fileDiff = query({
   handler: async (ctx, args) => {
     const { project } = await verifyProjectAccess(ctx, args.projectId);
     const path = normalizePath(args.path);
-    const [entry, base] = await Promise.all([
+    const [entry, base, row] = await Promise.all([
       resolvePath(ctx, args.projectId, path),
       getBaselineRow(ctx, args.projectId, path),
+      getStagedRow(ctx, args.projectId, path),
     ]);
     const file = asFile(entry);
     return {
+      staged: row
+        ? { content: row.content, stale: isStagedStale(row, base) }
+        : null,
       path,
       current: file && !file.storageId ? (file.content ?? "") : null,
       exists: Boolean(file),
@@ -292,6 +306,231 @@ export const fileDiff = query({
       mergeBaseSha: base?.mergeBaseSha ?? null,
       conflict: Boolean(project.git?.conflicts?.includes(path)),
     };
+  },
+});
+
+/** The files staged in part, and which sides of each still differ. */
+export const staged = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const rows = await stagedRows(ctx, args.projectId);
+    return await Promise.all(
+      rows.map(async (row) => {
+        const [entry, base] = await Promise.all([
+          resolvePath(ctx, args.projectId, row.path),
+          getBaselineRow(ctx, args.projectId, row.path),
+        ]);
+        const file = asFile(entry);
+        const stale = isStagedStale(row, base);
+        const inIndex = Boolean(row.baseSha) || row.content !== "";
+        return {
+          path: row.path,
+          baseSha: row.baseSha ?? null,
+          stale,
+          hasStaged: !stale && (await hasStagedChange(row)),
+          hasUnstaged: file
+            ? !inIndex ||
+              Boolean(file.storageId) ||
+              (file.content ?? "") !== row.content
+            : inIndex,
+        };
+      }),
+    );
+  },
+});
+
+const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
+
+const assertNotSyncing = (git: GitLink) => {
+  if (
+    git.sync?.state === "running" &&
+    Date.now() - git.sync.startedAt < STALE_SYNC_MS
+  ) {
+    throw new ConvexError("Wait for the current sync to finish.");
+  }
+};
+
+/**
+ * Sets what a commit will push for one file, after a single change was staged
+ * or unstaged. Refused when the staged text moved on since the diff was shown
+ * (another tab), or the file was synced again (a pull).
+ */
+export const stageContent = mutation({
+  args: {
+    projectId: v.id("projects"),
+    path: v.string(),
+    content: v.string(),
+    /** The synced blob the diff was made from; null for a new file. */
+    baseSha: v.union(v.string(), v.null()),
+    /** What was staged in part when the diff was made; null when nothing was. */
+    previous: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    const git = requireGit(project);
+    assertNotSyncing(git);
+    const path = normalizePath(args.path);
+    const [base, row, rows] = await Promise.all([
+      getBaselineRow(ctx, args.projectId, path),
+      getStagedRow(ctx, args.projectId, path),
+      stagedRows(ctx, args.projectId),
+    ]);
+    if (git.conflicts?.includes(path)) {
+      throw new ConvexError("Settle the conflict in this file first.");
+    }
+    const previous = row && !isStagedStale(row, base) ? row.content : null;
+    if (
+      previous !== args.previous ||
+      (base?.blobSha ?? null) !== args.baseSha
+    ) {
+      throw new ConvexError(
+        "What was staged changed in the meantime. Check the diff and try again.",
+      );
+    }
+    const size = byteLength(args.content);
+    const total = rows.reduce(
+      (sum, other) =>
+        other._id === row?._id ? sum : sum + byteLength(other.content),
+      size,
+    );
+    if (
+      size > MAX_STAGED_FILE_BYTES ||
+      total > MAX_STAGED_BYTES ||
+      (!row && rows.length >= MAX_STAGED_FILES)
+    ) {
+      throw new ConvexError(
+        "Too much is staged in parts. Commit it first, or stage whole files.",
+      );
+    }
+    const values = { content: args.content, baseSha: base?.blobSha };
+    if (row) await ctx.db.patch(row._id, values);
+    else {
+      await ctx.db.insert("gitStaged", {
+        projectId: args.projectId,
+        path,
+        ...values,
+      });
+    }
+  },
+});
+
+/** Forgets what was staged in part; the files themselves aren't touched. */
+export const clearStaged = mutation({
+  args: { projectId: v.id("projects"), paths: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    for (const path of args.paths) {
+      await deleteStagedRow(ctx, args.projectId, normalizePath(path));
+    }
+  },
+});
+
+/** The changed paths the user left out of the next commit. */
+export const held = query({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    return (await heldRows(ctx, args.projectId)).map((row) => row.path);
+  },
+});
+
+/**
+ * Stages or unstages whole files, dropping what was staged of them in part.
+ * An unstaged path stays out of commits until it is staged again.
+ */
+export const setStaged = mutation({
+  args: {
+    projectId: v.id("projects"),
+    paths: v.array(v.string()),
+    staged: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId);
+    const paths = new Set(args.paths.map(normalizePath));
+    const held = await heldByPath(ctx, args.projectId);
+    for (const row of await stagedRows(ctx, args.projectId)) {
+      if (paths.has(row.path)) await ctx.db.delete(row._id);
+    }
+    for (const path of paths) {
+      const row = held.get(path);
+      if (args.staged && row) await ctx.db.delete(row._id);
+      if (!args.staged && !row) {
+        await ctx.db.insert("gitHeld", { projectId: args.projectId, path });
+      }
+    }
+  },
+});
+
+/** Puts a file staged in part back to its staged text, keeping what's staged. */
+export const discardUnstaged = mutation({
+  args: {
+    projectId: v.id("projects"),
+    path: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { project } = await verifyProjectAccess(ctx, args.projectId);
+    assertNotSyncing(requireGit(project));
+    const path = normalizePath(args.path);
+    const [entry, base, row] = await Promise.all([
+      resolvePath(ctx, args.projectId, path),
+      getBaselineRow(ctx, args.projectId, path),
+      getStagedRow(ctx, args.projectId, path),
+    ]);
+    if (
+      !row ||
+      isStagedStale(row, base) ||
+      (!row.baseSha && row.content === "")
+    ) {
+      throw new ConvexError("Nothing is staged for this file any more.");
+    }
+    const file = asFile(entry);
+    await writeFile(ctx, args.projectId, path, { content: row.content }, true);
+    await takeStorage(
+      ctx,
+      args.projectId,
+      row.content.length - (file?.content?.length ?? 0),
+    );
+    // With nothing staged, the file is back to the last sync: forget the part.
+    if (!(await hasStagedChange(row))) await ctx.db.delete(row._id);
+    await touchProject(ctx, args.projectId);
+  },
+});
+
+/**
+ * What is staged in part, for a commit. Every such file is listed, also one
+ * with nothing staged, so none of them is committed whole.
+ */
+export const readStaged = query({
+  args: {
+    internalKey: v.string(),
+    projectId: v.id("projects"),
+    paths: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const wanted = args.paths && new Set(args.paths);
+    const rows = (await stagedRows(ctx, args.projectId)).filter(
+      (row) => !wanted || wanted.has(row.path),
+    );
+    const read = await Promise.all(
+      rows.map(async (row) => {
+        const [entry, base] = await Promise.all([
+          resolvePath(ctx, args.projectId, row.path),
+          getBaselineRow(ctx, args.projectId, row.path),
+        ]);
+        const stale = isStagedStale(row, base);
+        return {
+          path: row.path,
+          content: row.content,
+          baseSha: row.baseSha ?? null,
+          fileId: asFile(entry)?._id,
+          stale,
+          changed: !stale && (await hasStagedChange(row)),
+        };
+      }),
+    );
+    return read;
   },
 });
 
@@ -673,6 +912,7 @@ export const applyRemote = mutation({
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
     const conflicts = new Set(requireGit(project).conflicts);
+    const held = await heldByPath(ctx, args.projectId);
 
     let grown = 0;
     for (const entry of args.entries) {
@@ -683,8 +923,15 @@ export const applyRemote = mutation({
       ]);
       const local = asFile(found);
       const deleted = "deleted" in entry;
+      // A discard takes the staged part with it. A pull leaves it, marked out
+      // of date by its `baseSha`, so the panel can say so.
+      if (args.force) await deleteStagedRow(ctx, args.projectId, path);
+      const changedHere = !args.force && (await isLocallyChanged(local, base));
+      // Nothing here is being left out of a commit any more.
+      const hold = held.get(path);
+      if (hold && !changedHere) await ctx.db.delete(hold._id);
 
-      if (!args.force && (await isLocallyChanged(local, base))) {
+      if (changedHere) {
         const sameOnBothSides = deleted
           ? !local
           : Boolean(
@@ -749,6 +996,20 @@ export const applyRemote = mutation({
   },
 });
 
+const isSameText = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  path: string,
+  blobSha: string,
+) => {
+  const file = asFile(await resolvePath(ctx, projectId, path));
+  return Boolean(
+    file &&
+    !file.storageId &&
+    (await gitBlobSha(file.content ?? "")) === blobSha,
+  );
+};
+
 /** Records pushed paths as synced (`fileUpdatedAt` = the version that was read). */
 export const recordPush = mutation({
   args: {
@@ -770,6 +1031,10 @@ export const recordPush = mutation({
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
     const conflicts = new Set(requireGit(project).conflicts);
+    const held = await heldByPath(ctx, args.projectId);
+    const parts = new Map(
+      (await stagedRows(ctx, args.projectId)).map((row) => [row.path, row]),
+    );
     for (const entry of args.entries) {
       if ("deleted" in entry) {
         await removeBaseline(ctx, args.projectId, entry.path);
@@ -778,6 +1043,23 @@ export const recordPush = mutation({
         await setBaseline(ctx, args.projectId, path, synced);
       }
       conflicts.delete(entry.path);
+
+      const part = parts.get(entry.path);
+      const hold = held.get(entry.path);
+      if (!part && !hold) continue;
+      // What was staged is in the commit now. Whatever the file has beyond
+      // it was left out, and must not be staged by default from here on.
+      const leftOut =
+        !("deleted" in entry) &&
+        !(await isSameText(ctx, args.projectId, entry.path, entry.blobSha));
+      if (part) await ctx.db.delete(part._id);
+      if (leftOut && !hold) {
+        await ctx.db.insert("gitHeld", {
+          projectId: args.projectId,
+          path: entry.path,
+        });
+      }
+      if (!leftOut && hold) await ctx.db.delete(hold._id);
     }
     await patchGit(ctx, project, { conflicts: [...conflicts] });
   },

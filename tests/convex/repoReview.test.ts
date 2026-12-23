@@ -196,6 +196,7 @@ describe("deleting", () => {
       return file.parentId!;
     });
     await env.asOwner.mutation(api.files.deleteFile, { id: folderId });
+    await env.asOwner.mutation(api.trash.empty, {});
     await runScheduled(env);
     const versions = await env.t.run((ctx) =>
       ctx.db.query("fileVersions").collect(),

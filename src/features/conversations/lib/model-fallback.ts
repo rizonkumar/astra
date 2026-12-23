@@ -1,4 +1,4 @@
-import type { AvailableModelsResponse } from "@/lib/ai/model-ref";
+import { supportsPdf, type AvailableModelsResponse } from "@/lib/ai/model-ref";
 
 type AvailableModel = AvailableModelsResponse["models"][number];
 
@@ -27,3 +27,8 @@ export const pickVisionModel = (
 export const pickToolModel = (
   models: AvailableModelsResponse | null | undefined,
 ) => pickFallbackModel(models, (model) => model.tools !== false);
+
+/** A model that reads PDFs, to switch to when the current one can't. */
+export const pickPdfModel = (
+  models: AvailableModelsResponse | null | undefined,
+) => pickFallbackModel(models, (model) => supportsPdf(model.ref));

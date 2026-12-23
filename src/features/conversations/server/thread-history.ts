@@ -9,7 +9,11 @@ import {
   formatThreadSummary,
   isUsable,
 } from "../lib/thread-memory";
-import { prependUserText, toUserModelMessage } from "./message-images";
+import {
+  prependUserText,
+  toUserModelMessage,
+  type MessageTexts,
+} from "./message-images";
 
 /**
  * A thread as model input, starting with a user turn. How a reply ended (it
@@ -20,6 +24,7 @@ export const toModelHistory = (
   messages: Doc<"messages">[],
   imageParts: Record<string, FilePart[]>,
   summary?: string,
+  texts: MessageTexts = {},
 ): ModelMessage[] => {
   const usable = messages.filter(isUsable);
   const firstUser = usable.findIndex((m) => m.role === "user");
@@ -35,7 +40,11 @@ export const toModelHistory = (
       }
       continue;
     }
-    const turn = toUserModelMessage(message, imageParts[message._id]);
+    const turn = toUserModelMessage(
+      message,
+      imageParts[message._id],
+      texts[message._id],
+    );
     if (outcome) prependUserText(turn, formatReplyOutcome(outcome));
     outcome = null;
     if (summary && history.length === 0) {

@@ -10,7 +10,9 @@ import type { ShortcutCommand, ShortcutScope } from "./conflicts";
 
 const workbenchScope = (action: WorkbenchAction): ShortcutScope => {
   if (action.id === "workbench.settings") return "global";
-  if (action.id === "agent.focus") return "workspace";
+  if (action.id === "agent.focus" || action.id === "agent.stopRun") {
+    return "workspace";
+  }
   if (action.keyHandledElsewhere && action.category === "Editor") {
     return "codeEditor";
   }
@@ -36,7 +38,9 @@ const fromAction = (action: WorkbenchAction): ShortcutCommand => ({
     fixed: true,
     note: "in the editor",
   }),
-  ...(action.id === "agent.focus" && { singleStroke: true }),
+  ...((action.id === "agent.focus" || action.id === "agent.stopRun") && {
+    singleStroke: true,
+  }),
   ...(action.id === "editor.quickEdit" && {
     singleStroke: true,
     whenSelection: true,
@@ -117,6 +121,45 @@ export const EXTRA_COMMANDS: readonly ShortcutCommand[] = [
     category: "Agent layout",
     scope: "agent",
     keybinding: { key: "E", mod: true, shift: true },
+  },
+  {
+    id: "agentLayout.commandPalette",
+    label: "Search threads, projects and commands",
+    category: "Agent layout",
+    scope: "agent",
+    keybinding: { key: "K", mod: true },
+  },
+  {
+    id: "diff.nextChange",
+    label: "Next change in a diff",
+    category: "Agent layout",
+    scope: "agent",
+    singleStroke: true,
+    keybinding: { key: "↓", alt: true },
+  },
+  {
+    id: "diff.previousChange",
+    label: "Previous change in a diff",
+    category: "Agent layout",
+    scope: "agent",
+    singleStroke: true,
+    keybinding: { key: "↑", alt: true },
+  },
+  {
+    id: "diff.nextFile",
+    label: "Next changed file",
+    category: "Agent layout",
+    scope: "agent",
+    singleStroke: true,
+    keybinding: { key: "↓", alt: true, shift: true },
+  },
+  {
+    id: "diff.previousFile",
+    label: "Previous changed file",
+    category: "Agent layout",
+    scope: "agent",
+    singleStroke: true,
+    keybinding: { key: "↑", alt: true, shift: true },
   },
   {
     id: "composer.cycleMode",
