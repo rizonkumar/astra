@@ -28,6 +28,19 @@ describe("the usage of a run", () => {
     );
   });
 
+  it("counts what helpers used", () => {
+    const helper = { usage: [{ modelId: "a:b", ...usage }] };
+    const helpers = [helper, helper] as never;
+    expect(totalUsage({ usage, helpers })).toEqual({
+      inputTokens: 30,
+      outputTokens: 3,
+      costUsd: 0.75,
+    });
+    expect(describeRunUsage({ usage, helpers })).toMatch(
+      /^Agent: 10 input .*\nHelpers: 20 input/,
+    );
+  });
+
   it("says which model used what", () => {
     expect(describeRunUsage({ modelSwitch, usage })).toMatch(
       /^GPT-5\.4: 1,000 input .*\nDeepSeek V4 Pro: 10 input/,

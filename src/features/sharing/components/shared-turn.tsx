@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BotIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   CircleHelpIcon,
@@ -55,6 +56,7 @@ const WORK_ICONS: Record<SharedWork["kind"], LucideIcon> = {
   delete: FileXIcon,
   question: CircleHelpIcon,
   tool: WrenchIcon,
+  helper: BotIcon,
 };
 
 const CHANGE = { create: "New", edit: "Edit", delete: "Delete" } as const;

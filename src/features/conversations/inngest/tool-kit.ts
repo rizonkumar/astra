@@ -32,6 +32,8 @@ export interface AgentToolContext {
   database?: boolean;
   /** The most text one answer may take of the model's context window. */
   maxOutputChars?: number;
+  /** Set when a helper makes the call; its work-log rows go under it. */
+  helperId?: string;
 }
 
 export interface ToolOutcome {
@@ -136,7 +138,10 @@ export const defineTool = <S extends z.ZodType>(definition: {
  * happened by then, and a failed step would do it a second time.
  */
 export const recordActivity = async (
-  ctx: Pick<AgentToolContext, "internalKey" | "messageId" | "runId">,
+  ctx: Pick<
+    AgentToolContext,
+    "internalKey" | "messageId" | "runId" | "helperId"
+  >,
   activity: NonNullable<Doc<"messages">["toolActivity"]>[number],
 ) => {
   try {
@@ -144,7 +149,9 @@ export const recordActivity = async (
       internalKey: ctx.internalKey,
       messageId: ctx.messageId,
       runId: ctx.runId,
-      activity,
+      activity: ctx.helperId
+        ? { ...activity, helperId: ctx.helperId }
+        : activity,
     });
   } catch (error) {
     console.warn("[tools] couldn't log a tool call", error);

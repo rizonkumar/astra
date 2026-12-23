@@ -30,6 +30,7 @@ export const sharedWorkKind = v.union(
   v.literal("delete"),
   v.literal("question"),
   v.literal("tool"),
+  v.literal("helper"),
 );
 
 /** One thing the agent did: what, and to what. Never what came back. */

@@ -89,31 +89,64 @@ export const recordRunUsage = async (ctx: MutationCtx, run: RunUsage) => {
   }
 };
 
+type ModelUsage = NonNullable<Doc<"messages">["helpers"]>[number]["usage"][0];
+
+/** What a reply and its helpers used, added up for each model. */
+const usageByModel = (message: Doc<"messages">) => {
+  const parts: ModelUsage[] = [
+    ...(message.usage
+      ? [{ modelId: message.modelId || UNKNOWN_MODEL, ...message.usage }]
+      : []),
+    ...(message.helpers ?? []).flatMap((helper) => helper.usage),
+  ];
+  const byModel = new Map<string, ModelUsage>();
+  for (const part of parts) {
+    const sum = byModel.get(part.modelId);
+    byModel.set(
+      part.modelId,
+      sum
+        ? {
+            modelId: part.modelId,
+            inputTokens: sum.inputTokens + part.inputTokens,
+            outputTokens: sum.outputTokens + part.outputTokens,
+            costUsd:
+              sum.costUsd === undefined || part.costUsd === undefined
+                ? undefined
+                : sum.costUsd + part.costUsd,
+          }
+        : part,
+    );
+  }
+  return [...byModel.values()];
+};
+
 /**
- * Adds a settled reply's saved usage to the rollups. Stopped and interrupted
- * runs count too: the model calls they made were paid for. Call it once, as
- * the reply leaves "processing".
+ * Adds a settled reply's saved usage, its helpers' included, to the rollups.
+ * Stopped and interrupted runs count too: the model calls they made were paid
+ * for. Call it once, as the reply leaves "processing".
  */
 export const recordMessageUsage = async (
   ctx: MutationCtx,
   message: Doc<"messages">,
   at: number,
 ) => {
-  if (!message.usage) return;
+  const used = usageByModel(message);
+  if (used.length === 0) return;
   const ownerId =
     message.userId ??
     (await ctx.db.get("projects", message.projectId))?.ownerId;
   if (!ownerId) return;
-  await recordRunUsage(ctx, {
-    // Whoever started the run: it used their keys.
-    ownerId,
-    at,
-    projectId: message.projectId,
-    conversationId: message.conversationId,
-    messageId: message._id,
-    modelId: message.modelId,
-    ...message.usage,
-  });
+  for (const usage of used) {
+    await recordRunUsage(ctx, {
+      // Whoever started the run: it used their keys.
+      ownerId,
+      at,
+      projectId: message.projectId,
+      conversationId: message.conversationId,
+      messageId: message._id,
+      ...usage,
+    });
+  }
 };
 
 /** First UTC day of a timestamp's month, "YYYY-MM-01". */
@@ -143,7 +176,12 @@ const spentInProgress = async (ctx: QueryCtx, userId: string) => {
       q.eq("userId", userId).eq("status", "processing"),
     )
     .collect();
-  return running.reduce((sum, reply) => sum + (reply.usage?.costUsd ?? 0), 0);
+  return running
+    .flatMap((reply) => [
+      reply.usage,
+      ...(reply.helpers ?? []).flatMap((helper) => helper.usage),
+    ])
+    .reduce((sum, usage) => sum + (usage?.costUsd ?? 0), 0);
 };
 
 /**
