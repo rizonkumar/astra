@@ -33,6 +33,8 @@ import { PullCommentsCard } from "@/features/pull-review/components/pull-comment
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
+import { useLiveReply } from "../hooks/use-live-reply";
+import { modelName } from "../lib/backup-model";
 import { describeFailureKind } from "../lib/failure-kind";
 import { savedReplyText } from "../lib/reply-text";
 import { smallModelNotice } from "../lib/run-profile";
@@ -315,7 +317,8 @@ const UserMessageView = ({ message }: { message: Message }) => {
  * folds into one "Worked for 1m 05s · 5/5 steps · +13 −1" line, the reply
  * stays, the changed files get a card, and a quiet footer holds the actions.
  */
-const AssistantMessageView = ({ message }: { message: Message }) => {
+const AssistantMessageView = ({ message: saved }: { message: Message }) => {
+  const { message, retrying } = useLiveReply(saved);
   const {
     density,
     filesByMessage,
@@ -374,6 +377,11 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
       ? `Waiting for ${what} from ${whose}`
       : `Waiting for your ${what}`;
   }
+
+  const notAnswering =
+    retrying && !waiting
+      ? `${modelName(retrying.modelId)} isn't answering, trying again`
+      : null;
 
   const canRetry =
     canEdit &&
@@ -516,7 +524,18 @@ const AssistantMessageView = ({ message }: { message: Message }) => {
           </div>
         )}
 
-        {running && <WorkingRow startedAt={startedAt} label={workingLabel} />}
+        {running && (
+          <WorkingRow
+            startedAt={notAnswering && retrying ? retrying.since : startedAt}
+            label={notAnswering ?? workingLabel}
+          />
+        )}
+        {running && (
+          // The row's timer ticks, so it isn't read out itself.
+          <p role="status" className="sr-only">
+            {notAnswering}
+          </p>
+        )}
 
         {failure && (
           <ErrorRow

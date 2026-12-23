@@ -28,7 +28,12 @@ export type PullReview = NonNullable<
 interface TimelineContextValue {
   density: TimelineDensity;
   /** The project's files, loaded once for every reply's code links. */
-  projectFiles: { files: ProjectFilePath[]; isLoading: boolean };
+  projectFiles: {
+    files: ProjectFilePath[];
+    isLoading: boolean;
+    /** Asks for them: a reply that is still streaming shows code. */
+    load: () => void;
+  };
   /** Changed files per reply id; undefined while loading. */
   filesByMessage: Record<string, ChangedFile[]> | undefined;
   /** On a branch thread: files each reply changed on the branch. */

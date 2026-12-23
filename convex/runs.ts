@@ -11,6 +11,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { sealRun } from "./lib/checkpoints";
 import { COMMAND_TIMEOUT_MS } from "./lib/commands";
+import { getLive, settleLive } from "./lib/liveReplies";
 import { notifyThread } from "./lib/push";
 import {
   ASK_USER_TIMEOUT_MS,
@@ -23,8 +24,9 @@ import { recordMessageUsage } from "./lib/usage";
 const SWEEP_LIMIT = 200;
 
 /** The run's last sign of life. */
-const lastActivity = (message: Doc<"messages">) =>
+const lastActivity = async (ctx: MutationCtx, message: Doc<"messages">) =>
   Math.max(
+    (await getLive(ctx, message._id))?.lastActivityAt ?? 0,
     message.lastActivityAt ?? 0,
     message.startedAt ?? 0,
     message._creationTime,
@@ -58,6 +60,7 @@ const allowedQuiet = async (ctx: MutationCtx, message: Doc<"messages">) => {
 const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
   const now = Date.now();
   await ctx.db.patch(message._id, {
+    ...(await settleLive(ctx, message._id)),
     status: "failed",
     errorCode: "interrupted",
     error: INTERRUPTED_MESSAGE,
@@ -117,7 +120,7 @@ export const sealRest = internalMutation({
 });
 
 const isStale = async (ctx: MutationCtx, message: Doc<"messages">) => {
-  const quiet = Date.now() - lastActivity(message);
+  const quiet = Date.now() - (await lastActivity(ctx, message));
   return quiet >= STALE_RUN_MS && quiet >= (await allowedQuiet(ctx, message));
 };
 

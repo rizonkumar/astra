@@ -7,7 +7,7 @@ import {
   MAX_HELPERS_PER_RUN,
 } from "@/features/conversations/lib/helpers";
 
-import { apiError, MAX_ATTEMPTS, runAgent, sharedModel } from "./agent-run";
+import { apiError, TRIES, runAgent, sharedModel } from "./agent-run";
 
 /** The agent and its helpers against fake models (see `agent-run.ts`). */
 const fake = vi.hoisted(() => ({
@@ -91,6 +91,9 @@ vi.mock("@/lib/firecrawl", () => ({
   getFirecrawl: () => ({}),
   searchWeb: async () => [],
   scrapeUrls: async () => [],
+}));
+vi.mock("@/features/conversations/inngest/wait", () => ({
+  wait: async () => {},
 }));
 vi.mock("@/features/mcp/server/run", async (original) => ({
   ...(await original<typeof import("@/features/mcp/server/run")>()),
@@ -532,16 +535,21 @@ describe("the models of helpers", () => {
       [MAIN]: sharedModel(failing(apiError(529, "Overloaded"))),
       [BACKUP]: sharedModel(script),
     };
-    const { ended } = await run();
+    const { ended, retried } = await run();
     expect(ended).toEqual({ status: "completed" });
+    expect(retried).toBe(0);
     expect(mutations("system:switchModel")).toHaveLength(1);
     expect(fake.executeTool).toHaveBeenCalledTimes(2);
     expect(ends().map(({ result }) => result)).toEqual([
       "Alpha report",
       "Beta report",
     ]);
-    // Each was retried as usual first: the agent's call, two reads, 2 × 3.
-    expect(promptsOf(MAIN)).toHaveLength(3 + 2 * MAX_ATTEMPTS);
+    // Each got its quick tries first: the agent's call, two reads, 2 × 3.
+    expect(promptsOf(MAIN)).toHaveLength(3 + 2 * TRIES);
+    // The reply says so.
+    expect(mutations("system:updateMessage")).toContainEqual(
+      expect.objectContaining({ retrying: MAIN }),
+    );
 
     // The agent goes on with the backup, its open calls answered.
     const prompt = promptsOf(BACKUP).at(-1)!.prompt;

@@ -2,7 +2,13 @@
 
 import { useConvex, useMutation } from "convex/react";
 import { usePathname } from "next/navigation";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 import {
@@ -72,9 +78,14 @@ export const ReplyCodeProvider = ({
   const {
     canEdit,
     onReview,
-    projectFiles: { files, isLoading },
+    projectFiles: { files, isLoading, load },
   } = useTimeline();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+
+  const hasCode = message.content.includes("`");
+  useEffect(() => {
+    if (hasCode) load();
+  }, [hasCode, load]);
 
   const index = useMemo(() => {
     const byPath = new Map<string, Id<"files">>();

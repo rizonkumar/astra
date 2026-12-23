@@ -3,7 +3,9 @@ import "server-only";
 export {
   AiConfigError,
   describeAiError,
+  isRetryableCall,
   outageReasonOf,
+  retryAfterMsOf,
   toAiHttpError,
   toFriendlyAiMessage,
   type OutageReason,

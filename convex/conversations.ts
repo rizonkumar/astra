@@ -19,6 +19,7 @@ import { recount, undoBranchRun } from "./lib/branches";
 import { revertCheckpoints } from "./lib/checkpoints";
 import { touchProject } from "./lib/files";
 import { getLiveThread, verifyProjectAccess } from "./lib/guards";
+import { getLive } from "./lib/liveReplies";
 import { ensureFolder, resolvePath, splitPath } from "./lib/paths";
 import {
   FLINT_RULES_PATH,
@@ -274,8 +275,31 @@ export const listMessages = query({
 });
 
 /**
+ * What a running reply has streamed, which isn't on its message yet. Null
+ * once it settled, and before it said anything; the message has the text then.
+ * `retrying` is set while its model doesn't answer.
+ */
+export const liveReply = query({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, { messageId }) => {
+    const message = await ctx.db.get(messageId);
+    if (!message || !(await findThread(ctx, message.conversationId))) {
+      return null;
+    }
+    const live = await getLive(ctx, messageId);
+    return (
+      live && {
+        content: live.content,
+        reasoning: live.reasoning,
+        retrying: live.retrying,
+      }
+    );
+  },
+});
+
+/**
  * The latest reply's state and token use, without its text: the client is
- * only sent a new result when one of these changes, not as the reply streams.
+ * only sent a new result when one of these changes, not as the run goes on.
  */
 export const latestReply = query({
   args: { conversationId: v.id("conversations") },

@@ -891,8 +891,9 @@ export default defineSchema({
     /** Assistant messages only: when the run completed, failed or was stopped. */
     completedAt: v.optional(v.number()),
     /**
-     * Assistant messages only: the run's last sign of life (a write or a
-     * heartbeat). A processing reply that goes quiet is marked interrupted.
+     * Assistant messages only: the run's last write to this message; its
+     * heartbeats are in `liveReplies`. A processing reply with neither for a
+     * while is marked interrupted.
      */
     lastActivityAt: v.optional(v.number()),
     /** Assistant messages only: the model's streamed reasoning, capped. */
@@ -918,6 +919,24 @@ export default defineSchema({
       searchField: "content",
       filterFields: ["projectId"],
     }),
+
+  /**
+   * What a running reply streams, apart from its message (see
+   * `lib/liveReplies.ts`). At most one row per reply, gone once it settles.
+   */
+  liveReplies: defineTable({
+    messageId: v.id("messages"),
+    projectId: v.id("projects"),
+    /** The whole reply so far; unset while the message's own text stands. */
+    content: v.optional(v.string()),
+    reasoning: v.optional(v.string()),
+    /** Set while a model doesn't answer and its call is made again. */
+    retrying: v.optional(v.object({ modelId: v.string(), since: v.number() })),
+    /** The run's last sign of life, next to the message's own. */
+    lastActivityAt: v.number(),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_project", ["projectId"]),
 
   /**
    * A thread's public page (see `threadSharing.ts`): a snapshot, in the two

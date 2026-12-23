@@ -394,6 +394,13 @@ export const removeContents = internalMutation({
               q.eq("projectId", projectId),
             ),
         ),
+      // After the messages, so a run that still writes makes no new one.
+      () =>
+        deleteAll(
+          ctx.db
+            .query("liveReplies")
+            .withIndex("by_project", (q) => q.eq("projectId", projectId)),
+        ),
       () =>
         deleteAll(
           ctx.db
