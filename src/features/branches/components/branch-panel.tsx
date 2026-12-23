@@ -69,7 +69,7 @@ const BranchDiffView = dynamic(
 );
 
 const KIND = {
-  added: { letter: "A", label: "Added", className: "text-ai" },
+  added: { letter: "A", label: "Added", className: "text-diff-add" },
   modified: { letter: "M", label: "Modified", className: "text-warning" },
   deleted: { letter: "D", label: "Deleted", className: "text-destructive" },
 } as const;
@@ -268,7 +268,7 @@ export const BranchPanel = ({
               <li
                 key={file.path}
                 className={cn(
-                  "group/file mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
+                  "group/file relative mx-1 flex min-h-7 items-center gap-1 rounded-md pr-1 pl-2 pointer-coarse:min-h-10",
                   isActive ? "bg-muted" : "hover:bg-muted/60",
                 )}
               >
@@ -300,14 +300,20 @@ export const BranchPanel = ({
                     </span>
                   )}
                   {file.added !== null && (
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums">
+                    <span
+                      className={cn(
+                        "shrink-0 font-mono text-[11px] tabular-nums",
+                        canEdit &&
+                          "lg:group-hover/file:opacity-0 lg:group-has-[:focus-visible]/file:opacity-0",
+                      )}
+                    >
                       <span className="text-diff-add">+{file.added}</span>{" "}
                       <span className="text-diff-del">−{file.removed}</span>
                     </span>
                   )}
                 </button>
                 {canEdit && (
-                  <span className="flex shrink-0 items-center opacity-100 lg:opacity-0 lg:group-focus-within/file:opacity-100 lg:group-hover/file:opacity-100">
+                  <span className="flex shrink-0 items-center lg:absolute lg:right-1 lg:opacity-0 lg:group-hover/file:opacity-100 lg:group-has-[:focus-visible]/file:opacity-100">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button

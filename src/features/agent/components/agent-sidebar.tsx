@@ -67,6 +67,9 @@ import {
 const moveThreadFocus = (event: KeyboardEvent<HTMLElement>) => {
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
   if (event.target instanceof HTMLInputElement) return;
+  // A row's menu or dialog is drawn elsewhere on the page but its keys still
+  // bubble here through React; they are its own.
+  if (!event.currentTarget.contains(event.target as Node)) return;
   const links = [
     ...event.currentTarget.querySelectorAll<HTMLElement>(`[${THREAD_LINK}]`),
   ];
@@ -324,6 +327,7 @@ export const AgentSidebar = ({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Hide sidebar"
+                data-sidebar-toggle
                 className="text-muted-foreground"
                 onClick={onCollapse}
               >

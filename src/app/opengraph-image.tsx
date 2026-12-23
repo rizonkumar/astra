@@ -1,45 +1,18 @@
 import { ImageResponse } from "next/og";
 
-import { MARK_PATHS } from "@/components/brand/logo";
 import { PROVIDER_LIST } from "@/lib/ai/model-ref";
+import {
+  loadGoogleFont,
+  SOCIAL_COLORS as COLORS,
+  SOCIAL_IMAGE_SIZE,
+  SocialImageLogo,
+} from "@/lib/social-image";
 
 export const alt = "Flint — the AI code editor that runs on any model";
-export const size = { width: 1200, height: 630 };
+export const size = SOCIAL_IMAGE_SIZE;
 export const contentType = "image/png";
 
-const FONT_TIMEOUT_MS = 3000;
-
 const HEADLINE = "Ship code with any model at the helm.";
-
-const COLORS = {
-  background: "#0d0e11",
-  foreground: "#e6e8ea",
-  muted: "#8e9398",
-  border: "#292c2f",
-  spark: "#f2f2f2",
-};
-
-/** Fetches a subset of a Google font as TTF; returns null offline so the image still renders. */
-const loadGoogleFont = async (family: string, weight: number, text: string) => {
-  try {
-    const query = `family=${encodeURIComponent(family)}:wght@${weight}&text=${encodeURIComponent(text)}`;
-    const css = await (
-      await fetch(`https://fonts.googleapis.com/css2?${query}`, {
-        signal: AbortSignal.timeout(FONT_TIMEOUT_MS),
-      })
-    ).text();
-    const url = css.match(
-      /src: url\((.+?)\) format\('(?:opentype|truetype)'\)/,
-    )?.[1];
-    return url
-      ? await (
-          await fetch(url, { signal: AbortSignal.timeout(FONT_TIMEOUT_MS) })
-        ).arrayBuffer()
-      : null;
-  } catch {
-    return null;
-  }
-};
 
 const OpengraphImage = async () => {
   const providers = PROVIDER_LIST.map((provider) => provider.label).join(
@@ -69,18 +42,7 @@ const OpengraphImage = async () => {
         fontFamily: "Bricolage",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <svg viewBox="0 0 32 32" width="56" height="56" fill={COLORS.spark}>
-          {MARK_PATHS.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </svg>
-        <span
-          style={{ fontSize: 52, fontWeight: 700, letterSpacing: "-0.03em" }}
-        >
-          flint
-        </span>
-      </div>
+      <SocialImageLogo />
 
       <div
         style={{

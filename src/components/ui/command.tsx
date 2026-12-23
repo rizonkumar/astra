@@ -53,6 +53,8 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         className={cn(
+          // Anchored at the top, so the list growing or shrinking never moves the field.
+          "top-[12vh] translate-y-0",
           // Centre the close button on the 44px search row and keep the input clear of it.
           "overflow-hidden p-0 [&>[data-slot=dialog-close]]:top-2 [&>[data-slot=dialog-close]]:right-2 pointer-coarse:[&>[data-slot=dialog-close]]:top-0.5 pointer-coarse:[&>[data-slot=dialog-close]]:right-1",
           showCloseButton &&

@@ -75,12 +75,17 @@ const Row = ({
       <p className="truncate text-[13px] font-medium" title={name}>
         {name}
       </p>
-      <p
-        className="text-faint-foreground truncate text-xs tabular-nums"
-        title={detail}
-      >
-        {detail ? `${detail} · ` : ""}
-        {left}
+      <p className="text-faint-foreground flex text-xs tabular-nums">
+        {detail && (
+          <span className="truncate" title={detail}>
+            {detail}
+          </span>
+        )}
+        {/* The path gives way first, so the time left can always be read. */}
+        <span className="shrink-0 whitespace-pre">
+          {detail && " · "}
+          {left}
+        </span>
       </p>
     </div>
     <Button

@@ -72,6 +72,8 @@ export const POST = handleRoute("deploy", async (request: Request) => {
     target: body.target,
     name: normalizeDeployName(body.target, body.name),
     framework: body.settings.framework,
+    settings: body.settings,
+    includeEnv: body.includeEnv,
   });
   try {
     await inngest.send(
@@ -89,6 +91,7 @@ export const POST = handleRoute("deploy", async (request: Request) => {
       id: deploymentId,
       status: "error",
       error: "Couldn't start the deploy. Try again.",
+      failure: "unreachable",
     });
     throw error;
   }

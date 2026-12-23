@@ -6,7 +6,7 @@ import {
   SendIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { useSendToThread } from "@/features/conversations/hooks/use-send-to-thre
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { revealInScroller } from "../lib/diff-nav";
 import {
   COMMENT_EDITOR_ATTRIBUTE,
   fittingComments,
@@ -41,6 +42,9 @@ export const CommentEditor = ({
   onCancel: () => void;
 }) => {
   const [text, setText] = useState(initial);
+  const root = useRef<HTMLDivElement>(null);
+  // Focus only brings the text field into view, not the buttons under it.
+  useEffect(() => revealInScroller(root.current), []);
   const save = () => {
     if (text.trim()) onSave(text);
   };
@@ -56,6 +60,7 @@ export const CommentEditor = ({
   };
   return (
     <div
+      ref={root}
       className="flex flex-col gap-1.5 p-2"
       {...{ [COMMENT_EDITOR_ATTRIBUTE]: "" }}
     >

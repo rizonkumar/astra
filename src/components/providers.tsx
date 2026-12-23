@@ -27,6 +27,7 @@ import { AgentNotifier } from "@/features/notifications/components/agent-notifie
 import { ForgetPushSignedOut } from "@/features/notifications/components/forget-push-signed-out";
 import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
 import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
+import { ShareThreadDialog } from "@/features/sharing/components/share-thread-dialog";
 import { useColorScheme } from "@/lib/appearance/runtime";
 import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 
@@ -138,6 +139,7 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
           <Arrival />
           <ConnectModelDialog />
           <FeedbackDialog />
+          <ShareThreadDialog />
           {children}
         </AuthGate>
       )}

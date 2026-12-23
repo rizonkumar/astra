@@ -81,7 +81,7 @@ describe("threadBoard.board", () => {
       env,
       projectId,
       "needs you",
-      { status: "processing" },
+      { status: "processing", awaitingAnswer: true },
       {
         status: "processing",
         questions: { items: [{ question: "Which?", options: ["A"] }] },
@@ -163,7 +163,6 @@ describe("threadBoard.board", () => {
 
     expect(rows.review).toMatchObject({
       pending: 1,
-      activity: null,
       summary: "Done",
     });
     expect(rows.done).toMatchObject({ pending: 0, summary: "All good." });
@@ -176,7 +175,6 @@ describe("threadBoard.board", () => {
     expect(rows.working).toMatchObject({
       pending: 0,
       summary: "",
-      activity: "Editing a.ts",
     });
   });
 
@@ -203,7 +201,7 @@ describe("threadBoard.board", () => {
     ) => {
       const env = setup();
       const projectId = await seedProject(env);
-      const { replyId } = await thread(
+      const { conversationId, replyId } = await thread(
         env,
         projectId,
         "t",
@@ -213,7 +211,10 @@ describe("threadBoard.board", () => {
       if (command && replyId) {
         await seedCommand(env, { _id: replyId, projectId }, command);
       }
-      return (await board(env)).t.activity;
+      const live = await env.asOwner.query(api.threadBoard.live, {
+        conversationId,
+      });
+      return live?.activity;
     };
 
     it("is Starting before the reply exists", async () => {
@@ -262,6 +263,40 @@ describe("threadBoard.board", () => {
           ],
         }),
       ).toBe("Write tests");
+    });
+
+    it("counts the plan's finished steps, and is null once the run ended", async () => {
+      const env = setup();
+      const projectId = await seedProject(env);
+      const plan = [
+        { title: "Read code", status: "done" as const },
+        { title: "Write tests", status: "in_progress" as const },
+      ];
+      const { conversationId } = await thread(
+        env,
+        projectId,
+        "t",
+        { status: "processing" },
+        { status: "processing", plan },
+      );
+      const live = () =>
+        env.asOwner.query(api.threadBoard.live, { conversationId });
+      expect((await live())?.steps).toEqual({ done: 1, total: 2 });
+      await env.t.run((ctx) =>
+        ctx.db.patch(conversationId, { status: "completed" }),
+      );
+      expect(await live()).toBeNull();
+    });
+
+    it("refuses people outside the project", async () => {
+      const env = setup();
+      const projectId = await seedProject(env);
+      const { conversationId } = await thread(env, projectId, "t", {
+        status: "processing",
+      });
+      await expect(
+        env.asStranger.query(api.threadBoard.live, { conversationId }),
+      ).rejects.toThrow("Unauthorized");
     });
 
     it("is Thinking with nothing else to show", async () => {
@@ -370,6 +405,32 @@ describe("threadBoard.backgroundTasks", () => {
     const projectId = await seedProject(env);
     await expect(
       env.asStranger.query(api.threadBoard.backgroundTasks, { projectId }),
+    ).rejects.toThrow("Unauthorized");
+  });
+});
+
+describe("conversations.latestReply", () => {
+  it("gives the newest reply's state and usage, never its text", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    const { conversationId, replyId } = await thread(
+      env,
+      projectId,
+      "t",
+      { status: "processing" },
+      { status: "processing", content: "Streaming so far" },
+    );
+    const latest = () =>
+      env.asOwner.query(api.conversations.latestReply, { conversationId });
+    expect(await latest()).toEqual({ _id: replyId, status: "processing" });
+    // Just sent: the reply before the new message still counts.
+    await seedMessage(env, conversationId, projectId, {
+      role: "user",
+      content: "And then?",
+    });
+    expect((await latest())?._id).toBe(replyId);
+    await expect(
+      env.asStranger.query(api.conversations.latestReply, { conversationId }),
     ).rejects.toThrow("Unauthorized");
   });
 });

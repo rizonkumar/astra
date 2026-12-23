@@ -97,7 +97,7 @@ describe("describeAiError connection failures", () => {
         expect(describeAiError(withCause(code, nested), "ollama")).toEqual({
           status: 502,
           message:
-            "Couldn't reach Ollama. Make sure `ollama serve` is running.",
+            "Couldn't reach Ollama. Start it by running ollama serve in a terminal.",
         });
       }
     },

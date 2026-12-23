@@ -4,11 +4,8 @@ import { Allotment, LayoutPriority } from "allotment";
 import {
   BotIcon,
   CodeIcon,
-  CommandIcon,
   ExpandIcon,
-  FileSearchIcon,
   FolderTreeIcon,
-  GitBranchIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   PlayIcon,
@@ -30,7 +27,6 @@ import { getAction } from "@/features/workbench/actions";
 import { ActivityBar } from "@/features/workbench/components/activity-bar";
 import { Workbench } from "@/features/workbench/components/workbench";
 import { WorkbenchSidebar } from "@/features/workbench/components/workbench-sidebar";
-import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
@@ -151,6 +147,7 @@ const Layer = ({
 const WorkspaceSkeleton = () => (
   <div
     className="flex size-full"
+    role="status"
     aria-busy="true"
     aria-label="Loading workspace"
   >
@@ -398,7 +395,6 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
   const showPanel = useWorkspaceStore((store) => store.showPanel);
   const panelMaximized = useWorkspaceStore((store) => store.panelMaximized);
   const setMobilePane = useWorkspaceStore((store) => store.setMobilePane);
-  const openOverlay = useWorkbenchStore((store) => store.openOverlay);
   const { activeTabId } = useEditor(projectId);
 
   useEffect(() => {
@@ -413,36 +409,7 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
           labelledBy="mobile-tab-files"
           active={mobilePane === "files"}
         >
-          <div className="flex size-full flex-col">
-            <div className="min-h-0 flex-1">
-              <WorkbenchSidebar projectId={projectId} isDesktop={false} />
-            </div>
-            <div className="bg-sidebar flex h-10 shrink-0 items-center gap-1 border-t px-2">
-              <IconButton
-                label="Go to file"
-                className="size-10"
-                onClick={() => openOverlay("quickOpen")}
-              >
-                <FileSearchIcon />
-              </IconButton>
-              <IconButton
-                label="All commands"
-                className="size-10"
-                onClick={() => openOverlay("commandPalette")}
-              >
-                <CommandIcon />
-              </IconButton>
-              <IconButton
-                label="Source control"
-                className="ml-auto size-10"
-                onClick={() =>
-                  useWorkbenchStore.getState().setSidebarView("sourceControl")
-                }
-              >
-                <GitBranchIcon />
-              </IconButton>
-            </div>
-          </div>
+          <WorkbenchSidebar projectId={projectId} isDesktop={false} />
         </Layer>
         <Layer
           id="mobile-code"

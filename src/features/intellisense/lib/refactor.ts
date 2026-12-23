@@ -7,7 +7,6 @@ import {
   getPendingContent,
   type SaveFile,
 } from "@/features/editor/lib/autosave";
-import { getLinter } from "@/features/lint/lib/project-linter";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 
@@ -112,6 +111,15 @@ export const renameEverywhere = async (
 /** Loading ESLint takes seconds; the other fixes don't wait for that. */
 const LINT_WAIT_MS = 1_000;
 
+/**
+ * Loaded when asked: the linter brings the preview container's runtime, and
+ * the command list, which is on every page, imports this file.
+ */
+const lintFile = async (projectId: string, path: string, text: string) => {
+  const { getLinter } = await import("@/features/lint/lib/project-linter");
+  return getLinter(projectId).lint(path, text);
+};
+
 /** Opens the list of fixes for the problems on the cursor's line. */
 export const showQuickFixes = async () => {
   const at = target();
@@ -131,7 +139,7 @@ export const showQuickFixes = async () => {
       ),
     );
     const linted = await Promise.race([
-      getLinter(session.projectId).lint(path, doc.toString()),
+      lintFile(session.projectId, path, doc.toString()),
       new Promise<null>((resolve) => setTimeout(resolve, LINT_WAIT_MS, null)),
     ]);
     const lintFixes = (linted ?? [])

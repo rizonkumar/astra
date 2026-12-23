@@ -190,13 +190,13 @@ const ThreadTitle = ({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
+        <h1
           className="hover:bg-muted/70 cursor-text truncate rounded-md px-1.5 py-1 font-medium transition-colors duration-(--duration-fast)"
           aria-current="page"
           onDoubleClick={() => canManage && onEditingChange(true)}
         >
           {title}
-        </span>
+        </h1>
       </TooltipTrigger>
       <TooltipContent>
         {title}
@@ -266,7 +266,7 @@ export const AgentHeader = ({
         {project === undefined ? (
           <Skeleton className="ml-1.5 h-3.5 w-40" />
         ) : project === null ? (
-          <span className="truncate px-1.5 font-medium">{title}</span>
+          <h1 className="truncate px-1.5 font-medium">{title}</h1>
         ) : (
           <>
             <Link
@@ -328,6 +328,7 @@ export const AgentHeader = ({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Toggle overview panel"
+                data-overview-toggle
                 aria-pressed={overview.open}
                 onClick={overview.onToggle}
                 className={cn(

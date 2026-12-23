@@ -64,12 +64,12 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
 
   if (project.role !== "owner") {
     return (
-      <span
+      <h1
         title={project.name}
         className="flex h-7 max-w-[min(16rem,45vw)] items-center px-1.5 text-[13px] font-medium"
       >
         <span className="truncate">{project.name}</span>
-      </span>
+      </h1>
     );
   }
   if (draft !== null) {
@@ -93,18 +93,20 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          onClick={() => setDraft(project.name)}
-          className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast)"
-        >
-          {project.name}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>Rename</TooltipContent>
-    </Tooltip>
+    <h1 className="flex min-w-0">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={() => setDraft(project.name)}
+            className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast)"
+          >
+            {project.name}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>Rename</TooltipContent>
+      </Tooltip>
+    </h1>
   );
 };
 
@@ -245,7 +247,10 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         </TooltipTrigger>
         <TooltipContent>All projects</TooltipContent>
       </Tooltip>
-      <span aria-hidden className="text-muted-foreground/60 select-none">
+      <span
+        aria-hidden
+        className="text-muted-foreground/60 select-none max-sm:hidden"
+      >
         /
       </span>
 
@@ -271,7 +276,10 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <PresentPeople projectId={projectId} className="mr-1" />
         {project?.role === "owner" && (
           <>
-            <DeployButton projectId={projectId} />
+            {/* On a phone it is in the project menu, so the name has room. */}
+            <span className="max-sm:hidden">
+              <DeployButton projectId={projectId} />
+            </span>
             <SharePopover projectId={projectId} />
           </>
         )}

@@ -50,8 +50,8 @@ export const PlanChecklist = ({
 
   return (
     <section aria-label="Plan" className="flex min-w-0 flex-col">
-      <GutterRow icon={<ListTodoIcon />}>
-        <p className="text-muted-foreground flex h-7 items-center gap-1.5 text-[13px] pointer-coarse:h-10">
+      <GutterRow compact icon={<ListTodoIcon />}>
+        <p className="text-muted-foreground flex h-7 items-center gap-1.5 text-[13px]">
           Plan
           <span className="text-faint-foreground tabular-nums">
             {done}/{plan.length}
@@ -64,6 +64,7 @@ export const PlanChecklist = ({
           return (
             <li key={index}>
               <GutterRow
+                compact
                 icon={<StepGlyph status={step.status} running={running} />}
               >
                 <p

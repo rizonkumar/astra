@@ -49,13 +49,14 @@ const findSharedProject = (ctx: QueryCtx, token: string) =>
 const isSecretEntry = ({ name, type }: Pick<Doc<"files">, "name" | "type">) =>
   type === "folder" ? isSecretDir(name) : isSecretFile(name);
 
-type Folders = Map<Id<"files">, Doc<"files"> | null>;
+/** Folders already looked up, by id. */
+export type Folders = Map<Id<"files">, Doc<"files"> | null>;
 
 /**
  * An entry's folders, outermost first, or null when it isn't shared: it or a
  * folder around it may hold secrets, or its folder is gone.
  */
-const sharedFolders = async (
+export const sharedFolders = async (
   ctx: QueryCtx,
   entry: Doc<"files">,
   known: Folders = new Map(),

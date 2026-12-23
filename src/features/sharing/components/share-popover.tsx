@@ -2,19 +2,11 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { PopoverClose } from "@radix-ui/react-popover";
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  Link2Icon,
-  UsersIcon,
-} from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { ChevronRightIcon, Link2Icon, UsersIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
@@ -28,68 +20,7 @@ import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { shareUrl } from "../lib/share-url";
-
-const COPIED_MS = 1600;
-
-const CopyLinkField = ({ token }: { token: string }) => {
-  const fieldId = useId();
-  const [copied, setCopied] = useState(false);
-  const url = shareUrl(token);
-
-  useEffect(() => {
-    if (!copied) return;
-    const id = window.setTimeout(() => setCopied(false), COPIED_MS);
-    return () => window.clearTimeout(id);
-  }, [copied]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      toast.error("Couldn't copy. Select the link and copy it.");
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={fieldId} className="sr-only">
-        Share link
-      </Label>
-      <div className="flex gap-1.5">
-        <Input
-          id={fieldId}
-          readOnly
-          value={url}
-          onFocus={(event) => event.currentTarget.select()}
-          className="font-mono text-xs md:text-xs"
-        />
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="outline"
-          className="size-8"
-          aria-label={copied ? "Link copied" : "Copy link"}
-          onClick={() => void copy()}
-        >
-          {copied ? <CheckIcon /> : <CopyIcon />}
-        </Button>
-      </div>
-      <span aria-live="polite" className="sr-only">
-        {copied ? "Link copied" : ""}
-      </span>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-xs underline-offset-2 hover:underline"
-      >
-        <ExternalLinkIcon className="size-3.5" aria-hidden />
-        Open shared view
-      </a>
-    </div>
-  );
-};
+import { CopyLinkField } from "./copy-link-field";
 
 /**
  * Toggles a project's read-only public link, with copy and open actions.
@@ -188,7 +119,7 @@ export const SharePopover = ({ projectId }: { projectId: Id<"projects"> }) => {
 
         {token ? (
           <>
-            <CopyLinkField token={token} />
+            <CopyLinkField url={shareUrl(token)} openLabel="Open shared view" />
             <p className="text-muted-foreground border-t pt-3 text-xs">
               Turning the link off revokes it. Turning it on again makes a new
               link.

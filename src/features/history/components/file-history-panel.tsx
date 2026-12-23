@@ -3,7 +3,7 @@
 import { usePaginatedQuery, useMutation, useQuery } from "convex/react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { FileXIcon, HistoryIcon, ImageIcon, RotateCcwIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import {
@@ -160,6 +160,27 @@ interface FileHistoryPanelProps {
   fileId: Id<"files"> | null;
 }
 
+/** The panel's title bar, the same in every state. */
+const WithHeader = ({
+  fileName,
+  children,
+}: {
+  fileName?: string;
+  children: ReactNode;
+}) => (
+  <div className="flex h-full min-h-0 flex-col">
+    <header className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+      <h2 className="label-micro shrink-0">File history</h2>
+      {fileName && (
+        <span className="min-w-0 truncate font-mono text-xs" title={fileName}>
+          {fileName}
+        </span>
+      )}
+    </header>
+    {children}
+  </div>
+);
+
 /**
  * Saved versions of one file, newest first. Selecting a version shows what
  * changed since then and offers a restore.
@@ -183,26 +204,36 @@ export const FileHistoryPanel = ({
 
   if (!fileId) {
     return (
-      <EmptyState icon={HistoryIcon} title="No file open">
-        Open a file to see its saved versions.
-      </EmptyState>
+      <WithHeader>
+        <EmptyState icon={HistoryIcon} title="No file open">
+          Open a file to see its saved versions.
+        </EmptyState>
+      </WithHeader>
     );
   }
   if (file === undefined || status === "LoadingFirstPage") {
-    return <RowsSkeleton />;
+    return (
+      <WithHeader>
+        <RowsSkeleton />
+      </WithHeader>
+    );
   }
   if (file === null || file.projectId !== projectId) {
     return (
-      <EmptyState icon={FileXIcon} title="File not found">
-        It was deleted or moved out of this project.
-      </EmptyState>
+      <WithHeader>
+        <EmptyState icon={FileXIcon} title="File not found">
+          It was deleted or moved out of this project.
+        </EmptyState>
+      </WithHeader>
     );
   }
   if (file.storageId) {
     return (
-      <EmptyState icon={ImageIcon} title="No history">
-        Binary files aren&apos;t versioned.
-      </EmptyState>
+      <WithHeader fileName={file.name}>
+        <EmptyState icon={ImageIcon} title="No history">
+          Binary files aren&apos;t versioned.
+        </EmptyState>
+      </WithHeader>
     );
   }
 
@@ -210,14 +241,7 @@ export const FileHistoryPanel = ({
     selected?.fileId === fileId ? selected.versionId : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3">
-        <span className="label-micro">History</span>
-        <span className="min-w-0 truncate font-mono text-xs" title={file.name}>
-          {file.name}
-        </span>
-      </div>
-
+    <WithHeader fileName={file.name}>
       {results.length === 0 ? (
         <EmptyState icon={HistoryIcon} title="No versions yet">
           A version is saved as you and the agent edit this file.
@@ -226,7 +250,7 @@ export const FileHistoryPanel = ({
         <ul
           aria-label="Versions"
           className={cn(
-            "flex shrink-0 flex-col gap-px overflow-y-auto border-t px-2 py-1",
+            "flex shrink-0 flex-col gap-px overflow-y-auto px-2 py-1",
             selectedId ? "max-h-[40%]" : "min-h-0 flex-1",
           )}
         >
@@ -295,6 +319,6 @@ export const FileHistoryPanel = ({
           fileName={file.name}
         />
       ) : null}
-    </div>
+    </WithHeader>
   );
 };

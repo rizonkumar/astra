@@ -65,7 +65,21 @@ export const prefillAgent = (text: string) => {
 };
 
 /** Lines of failure output sent along; the end usually holds the error. */
-const MAX_FIX_LINES = 120;
+export const MAX_FIX_LINES = 120;
+
+/** The end of a failure's output as a snippet labelled with `title`. */
+export const failureSnippet = (
+  title: string,
+  output: string,
+): AskAgentDetail => {
+  const lines = output.trimEnd().split("\n").slice(-MAX_FIX_LINES);
+  return {
+    fileName: title,
+    code: lines.join("\n"),
+    fromLine: 1,
+    toLine: Math.max(lines.length, 1),
+  };
+};
 
 /**
  * "Fix with agent": opens the agent with the failure attached as a snippet
@@ -81,18 +95,12 @@ export const askAgentToFix = ({
   /** What to ask, when it isn't a command that failed. */
   request?: string;
 }) => {
-  const lines = output.trimEnd().split("\n").slice(-MAX_FIX_LINES);
   // Set before `askAgent`: a mounted composer consumes the request synchronously.
   pending = {
     focus: true,
     prefill: request,
   };
-  askAgent({
-    fileName: title,
-    code: lines.join("\n"),
-    fromLine: 1,
-    toLine: Math.max(lines.length, 1),
-  });
+  askAgent(failureSnippet(title, output));
 };
 
 export const onAskAgent = (listener: (detail: AskAgentDetail) => void) => {

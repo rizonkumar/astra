@@ -43,11 +43,13 @@ const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
 
 const normalizeTitle = (title: string) => {
-  const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
+  const trimmed = title.trim();
   if (!trimmed) {
     throw new ConvexError("Title cannot be empty");
   }
-  return trimmed;
+  return trimmed.length > MAX_TITLE_LENGTH
+    ? `${trimmed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+    : trimmed;
 };
 
 /**
@@ -267,6 +269,29 @@ export const listMessages = query({
       )
       .order("desc")
       .paginate(args.paginationOpts);
+  },
+});
+
+/**
+ * The latest reply's state and token use, without its text: the client is
+ * only sent a new result when one of these changes, not as the reply streams.
+ */
+export const latestReply = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    if (!(await findThread(ctx, args.conversationId))) return null;
+    // The newest reply is at most one user message away from the end.
+    const recent = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", args.conversationId),
+      )
+      .order("desc")
+      .take(2);
+    const reply = recent.find((message) => message.role === "assistant");
+    return reply
+      ? { _id: reply._id, status: reply.status, usage: reply.usage }
+      : null;
   },
 });
 

@@ -545,7 +545,12 @@ export const McpSection = () => {
   let list: ReactNode = null;
   if (servers === undefined) {
     list = (
-      <div className="flex flex-col gap-2" aria-busy aria-label="Loading">
+      <div
+        className="flex flex-col gap-2"
+        role="status"
+        aria-busy
+        aria-label="Loading"
+      >
         <Skeleton className="h-14 w-full rounded-lg" />
         <Skeleton className="h-14 w-full rounded-lg" />
       </div>
@@ -606,21 +611,16 @@ export const McpSection = () => {
   return (
     <div className="flex flex-col gap-4">
       <AiOffNotice />
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <p className="text-muted-foreground text-[13px] leading-relaxed">
-          Flint connects to them from its server, never from your browser.
-        </p>
-        {servers && servers.length > 0 && !editing && (
-          <Button
-            size="sm"
-            className="shrink-0"
-            onClick={() => setEditing({ kind: "new" })}
-          >
-            <PlusIcon />
-            Add server
-          </Button>
-        )}
-      </div>
+      {servers && servers.length > 0 && !editing && (
+        <Button
+          size="sm"
+          className="self-end"
+          onClick={() => setEditing({ kind: "new" })}
+        >
+          <PlusIcon />
+          Add server
+        </Button>
+      )}
 
       {overCap && (
         <p

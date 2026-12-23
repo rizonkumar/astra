@@ -5,7 +5,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { LogoMark, Wordmark } from "@/components/brand/logo";
+import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -18,28 +18,9 @@ import {
   type SharedEntryId,
 } from "../lib/file-tree";
 import { CloneButton } from "./clone-button";
+import { InactiveLink } from "./inactive-link";
 import { SharedFileTree } from "./shared-file-tree";
 import { SharedFileView } from "./shared-file-view";
-
-const InactiveLink = () => (
-  <main className="bg-background flex min-h-dvh items-center px-6 py-16">
-    <div className="mx-auto w-full max-w-md">
-      <Link href="/" aria-label="Flint home" className="inline-flex rounded-sm">
-        <Wordmark className="text-2xl" />
-      </Link>
-      <p className="label-micro mt-10">Shared project</p>
-      <h1 className="font-display mt-3 text-3xl font-semibold tracking-[-0.02em]">
-        This link is no longer active
-      </h1>
-      <p className="text-muted-foreground mt-3 text-[15px] leading-relaxed">
-        The owner turned off sharing for this project. Ask them for a new link.
-      </p>
-      <Button size="lg" className="mt-8" asChild>
-        <Link href="/">Open Flint</Link>
-      </Button>
-    </div>
-  </main>
-);
 
 const TreeSkeleton = () => (
   <div className="flex flex-col gap-2.5 p-3" aria-hidden>
@@ -71,7 +52,14 @@ export const SharedProjectView = ({
     return { childrenOf, byId, initialId: pickInitialFile(childrenOf) };
   }, [shared]);
 
-  if (shared === null) return <InactiveLink />;
+  if (shared === null) {
+    return (
+      <InactiveLink
+        label="Shared project"
+        text="The owner turned off sharing for this project. Ask them for a new link."
+      />
+    );
+  }
 
   const activeId =
     selectedId && tree?.byId.has(selectedId) ? selectedId : tree?.initialId;

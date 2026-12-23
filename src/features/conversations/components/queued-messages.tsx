@@ -202,7 +202,7 @@ export const QueuedMessages = ({
     <ul
       ref={listRef}
       aria-label="Queued messages"
-      className="flex max-h-48 flex-col gap-1 overflow-y-auto px-1"
+      className="@container flex max-h-48 flex-col gap-1 overflow-y-auto p-1"
     >
       {queue.map((item) => (
         <li
@@ -250,7 +250,7 @@ export const QueuedMessages = ({
                 )}
               </span>
               {!item.failed && !waiting.has(item._id) && (
-                <span className="text-faint-foreground shrink-0 text-[11px] max-sm:hidden">
+                <span className="text-faint-foreground shrink-0 text-[11px] @max-md:hidden">
                   {item.content && item.attachments > 0
                     ? `${filesLabel(item.attachments)} · `
                     : ""}

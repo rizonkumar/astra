@@ -19,8 +19,18 @@ export interface Snippet {
   ranges: [number, number][];
 }
 
+/** Markdown as it reads: without the marks for code, headings and bold. */
+const plainText = (markdown: string) =>
+  markdown
+    .replace(/^\s*(?:```|~~~).*$/gm, " ")
+    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+])\s+/gm, "")
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+.*$/gm, " ")
+    .replace(/\*\*|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
 export const searchSnippet = (content: string, query: string): Snippet => {
-  const flat = content.replace(/\s+/g, " ").trim();
+  const flat = plainText(content);
   const lower = flat.toLowerCase();
   const terms = searchTerms(query);
   const first = terms

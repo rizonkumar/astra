@@ -48,6 +48,7 @@ import { agentHref } from "../../lib/routes";
 import {
   settleOption,
   useIsUnread,
+  useLiveThread,
   type BoardThread,
 } from "../../lib/thread-state";
 import {
@@ -74,6 +75,8 @@ export const Card = ({
   const unread = useIsUnread(thread, null);
   const actions = useThreadMenuActions();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const live = useLiveThread(thread._id, thread.state);
+  const steps = thread.state === "working" ? live?.steps : null;
   const branch = thread.branch;
   const branchOpen = branch?.status === "open";
   const ref: CardRef = {
@@ -147,18 +150,17 @@ export const Card = ({
             <span className="text-muted-foreground mt-auto flex min-w-0 items-center gap-1.5 pt-1.5 text-[12px]">
               <StatusGlyph state={thread.state} />
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                {thread.state === "working" && thread.steps && (
+                {steps && (
                   <span
                     className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
-                    title={`Step ${thread.steps.done} of ${thread.steps.total} done`}
+                    title={`Step ${steps.done} of ${steps.total} done`}
                   >
-                    {thread.steps.done}/{thread.steps.total}
+                    {steps.done}/{steps.total}
                   </span>
                 )}
                 <StateLine
                   threadId={thread._id}
                   state={thread.state}
-                  activity={thread.state === "working" ? thread.activity : null}
                   summary={thread.state === "done" ? "Done" : thread.summary}
                 />
               </span>
@@ -427,7 +429,6 @@ export const ListRow = ({
             <StateLine
               threadId={thread._id}
               state={thread.state}
-              activity={thread.activity}
               summary={thread.summary}
             />
           </span>

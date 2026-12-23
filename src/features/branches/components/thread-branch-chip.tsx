@@ -34,12 +34,15 @@ export const ThreadBranchChip = ({
           type="button"
           onClick={onOpen}
           className={cn(
-            "hover:bg-muted/70 focus-visible:outline-ring flex h-7 max-w-[14rem] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] transition-colors duration-(--duration-fast) focus-visible:outline-2 max-sm:max-w-[7.5rem] pointer-coarse:h-10",
+            "hover:bg-muted/70 focus-visible:outline-ring flex h-7 max-w-[14rem] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10",
             open ? "text-muted-foreground" : "text-faint-foreground",
           )}
         >
           <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
-          <span className="min-w-0 truncate font-mono">{branch.name}</span>
+          {/* On a phone the thread's title needs the room. */}
+          <span className="min-w-0 truncate font-mono max-sm:sr-only">
+            {branch.name}
+          </span>
           {open && branch.changes > 0 && (
             <span className="text-faint-foreground shrink-0 font-mono tabular-nums">
               {branch.changes}

@@ -21,7 +21,7 @@ export const LoadingRow = ({
     {Array.from({ length: rows }, (_, index) => (
       <div
         key={index}
-        className="flex h-7 items-center gap-1.5"
+        className="flex h-(--tree-row) items-center gap-1.5"
         style={{ paddingLeft: getRowPadding(level, true) }}
       >
         <Skeleton className="size-3.5 shrink-0" />

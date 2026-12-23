@@ -223,7 +223,7 @@ export const PreviewView = ({
         <IconButton
           label={branch ? "Restart this branch's server" : "Restart container"}
           // Preview settings can restart it too, so it gives way first.
-          className={cn(running && "@max-2xl:hidden")}
+          className={cn("@max-md:hidden", running && "@max-2xl:hidden")}
           onClick={() => restart()}
           disabled={!isIsolated || !hasPackageJson}
           disabledReason={
@@ -247,14 +247,21 @@ export const PreviewView = ({
             <span className="truncate">{STATUS_LABEL[status]}</span>
           </div>
         )}
-        <PickElementButton state={frame} running={running} />
+        {/* Off until the page runs; on a phone the status needs the room. */}
+        <div className={cn("contents", !running && "@max-md:hidden")}>
+          <PickElementButton state={frame} running={running} />
+        </div>
         <CheckPageButton
           state={frame}
           running={running}
           onOpen={() => useWorkspaceStore.getState().openPanel("checks")}
+          // The Checks tab has its own button.
+          className="@max-md:hidden"
         />
         <DeviceMenu device={device} onChange={setDevice} />
-        <OpenInNewTab state={frame} running={running} />
+        <div className={cn("contents", !running && "@max-md:hidden")}>
+          <OpenInNewTab state={frame} running={running} />
+        </div>
         {issue && status !== "error" && (
           <div className="flex shrink-0 items-center">
             <FixWithAgentButton issue={issue} size="xs" />

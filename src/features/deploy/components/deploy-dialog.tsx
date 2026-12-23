@@ -48,12 +48,16 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useNow } from "@/features/agent/hooks/use-now";
+import { focusAgent } from "@/features/editor/lib/agent-bridge";
+import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { startDeploy } from "../lib/requests";
 import { safeHttpUrl } from "../lib/safe-url";
 import {
   DEPLOY_TARGETS,
@@ -69,6 +73,9 @@ import {
   type FrameworkId,
 } from "../lib/targets";
 import { useDeployDialog } from "../store/use-deploy-dialog";
+import { DeployFailureActions } from "./deploy-failure-actions";
+import { DeployFixWatcher } from "./deploy-fix-watcher";
+import { DeployLog } from "./deploy-log";
 import { DeployTokenForm, TokenLink } from "./deploy-token-form";
 
 type Deployment = Doc<"deployments">;
@@ -189,31 +196,17 @@ const DeployForm = ({
     setPending(true);
     setError(null);
     try {
-      const response = await fetch("/api/deploy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      onStarted(
+        await startDeploy({
           projectId,
           target,
           name,
           settings: current,
           includeEnv: includeEnv && Boolean(env),
         }),
-      });
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        deploymentId?: Id<"deployments">;
-      };
-      if (!response.ok || !body.deploymentId) {
-        throw new Error(body.error ?? "Couldn't start the deploy. Try again.");
-      }
-      onStarted(body.deploymentId);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Couldn't start the deploy. Try again.",
       );
+    } catch (cause) {
+      setError(errorText(cause, "Couldn't start the deploy. Try again."));
     } finally {
       setPending(false);
     }
@@ -238,7 +231,7 @@ const DeployForm = ({
         aria-label={`Connect ${info.label}`}
         className="bg-card edge-paper flex flex-col gap-3 rounded-lg p-4"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-start gap-1 sm:flex-row sm:justify-between sm:gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <h3 className="text-[13px] font-medium">
               Connect {info.label} to deploy
@@ -248,7 +241,10 @@ const DeployForm = ({
               it back to the browser.
             </p>
           </div>
-          <TokenLink target={target} className="-mt-1 -mr-2" />
+          <TokenLink
+            target={target}
+            className="-ml-2 sm:-mt-1 sm:-mr-2 sm:ml-0"
+          />
         </div>
         <DeployTokenForm key={target} target={target} autoFocus />
       </section>
@@ -488,12 +484,17 @@ const DeployHistory = ({
               <span className="text-muted-foreground w-12 shrink-0">
                 {DEPLOY_TARGETS[row.target].label}
               </span>
-              <span
-                className="min-w-0 flex-1 truncate font-mono"
-                title={row.url ?? row.name}
-              >
-                {row.url?.replace(/^https:\/\//, "") ??
-                  `${row.name} · ${STATUS_LABEL[row.status].toLowerCase()}`}
+              {/* The name gives way first, so how it ended can be read. */}
+              <span className="flex min-w-0 flex-1 font-mono">
+                <span className="truncate" title={row.url ?? row.name}>
+                  {row.url?.replace(/^https:\/\//, "") ?? row.name}
+                </span>
+                {!row.url && (
+                  <span className="shrink-0 whitespace-pre">
+                    {" · "}
+                    {STATUS_LABEL[row.status].toLowerCase()}
+                  </span>
+                )}
               </span>
               <span className="text-faint-foreground shrink-0 tabular-nums">
                 <Ago time={row.createdAt} />
@@ -571,14 +572,8 @@ const UrlField = ({ url }: { url: string }) => {
 };
 
 const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
-  const logRef = useRef<HTMLPreElement>(null);
   const label = DEPLOY_TARGETS[deployment.target].label;
   const done = isFinished(deployment.status);
-
-  useEffect(() => {
-    const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [deployment.log]);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -614,15 +609,7 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
         </p>
       )}
 
-      <pre
-        ref={logRef}
-        aria-label="Deploy log"
-        tabIndex={0}
-        className="bg-background text-muted-foreground focus-visible:outline-ring h-48 overflow-auto rounded-md border px-3 py-2 font-mono text-[11.5px] leading-5 whitespace-pre-wrap focus-visible:outline-2"
-      >
-        {deployment.log ||
-          (done ? "No log." : "Waiting for the first log lines…")}
-      </pre>
+      <DeployLog key={deployment._id} deployment={deployment} />
 
       {safeHttpUrl(deployment.inspectUrl) && (
         <a
@@ -641,15 +628,29 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
 
 /* ───────────────────────────── dialog ───────────────────────────── */
 
-const DeployDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
+const DeployDialogBody = ({
+  projectId,
+  initial,
+  onToThread,
+}: {
+  projectId: Id<"projects">;
+  /** The deploy to open on; null for the form. */
+  initial: Id<"deployments"> | null;
+  onToThread: () => void;
+}) => {
   const close = useDeployDialog((state) => state.close);
   const project = useProject(projectId);
   const history = useQuery(api.deployments.list, { projectId });
   const [target, setTarget] = useState<DeployTargetId>("vercel");
-  const [shown, setShown] = useState<Id<"deployments"> | null>(null);
+  const [shown, setShown] = useState<Id<"deployments"> | null>(initial);
   const deployment = shown
     ? history?.find((row) => row._id === shown)
     : undefined;
+  const showStarted = (id: Id<"deployments">) => {
+    useDeployDialog.getState().settleFix(projectId);
+    setShown(id);
+  };
+  const deploying = history?.some((row) => !isFinished(row.status)) ?? false;
 
   return (
     <>
@@ -664,7 +665,23 @@ const DeployDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
 
       {shown &&
         (deployment ? (
-          <DeployStatusView deployment={deployment} />
+          <>
+            <DeployStatusView deployment={deployment} />
+            {(deployment.status === "error" ||
+              deployment.status === "canceled") && (
+              <DeployFailureActions
+                key={deployment._id}
+                deployment={deployment}
+                deploying={deploying}
+                onStarted={showStarted}
+                onSettings={() => {
+                  setTarget(deployment.target);
+                  setShown(null);
+                }}
+                onToThread={onToThread}
+              />
+            )}
+          </>
         ) : (
           <div className="flex items-center gap-2 py-6 text-sm" role="status">
             <Spinner /> Starting the deploy…
@@ -679,7 +696,7 @@ const DeployDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
             projectName={project.name}
             target={target}
             onTarget={setTarget}
-            onStarted={setShown}
+            onStarted={showStarted}
             history={history}
             onShow={setShown}
           />
@@ -701,7 +718,12 @@ const DeployDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
             <ArrowLeftIcon />
             {deployment?.status === "error" ? "Change settings" : "Back"}
           </Button>
-          <Button onClick={close} className="pointer-coarse:h-10">
+          <Button
+            // A failed deploy has its own main action above.
+            variant={deployment?.status === "ready" ? "default" : "outline"}
+            onClick={close}
+            className="pointer-coarse:h-10"
+          >
             {deployment && !isFinished(deployment.status) ? "Close" : "Done"}
           </Button>
         </DialogFooter>
@@ -710,17 +732,74 @@ const DeployDialogBody = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
 };
 
+/** Deploys are the owner's alone; the server refuses everyone else too. */
+const OwnerOnly = ({
+  projectId,
+  children,
+}: {
+  projectId: Id<"projects">;
+  children: ReactNode;
+}) => {
+  const { isLoading, isOwner } = useProjectAccess(projectId);
+  if (isOwner) return children;
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Deploy</DialogTitle>
+        <DialogDescription>
+          {isLoading
+            ? "Loading the project…"
+            : "Only the project's owner can deploy it."}
+        </DialogDescription>
+      </DialogHeader>
+      {isLoading && (
+        <div className="flex flex-col gap-3" aria-busy="true">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      )}
+    </>
+  );
+};
+
 /** The deploy dialog for whichever project `useDeployDialog` opened. Mount once per page. */
 export const DeployDialog = () => {
   const projectId = useDeployDialog((state) => state.projectId);
+  const deploymentId = useDeployDialog((state) => state.deploymentId);
   const close = useDeployDialog((state) => state.close);
+  const toThread = useRef(false);
   return (
-    <Dialog open={projectId !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[min(90dvh,44rem)] overflow-y-auto sm:max-w-lg">
-        {projectId && (
-          <DeployDialogBody key={projectId} projectId={projectId} />
-        )}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog
+        open={projectId !== null}
+        onOpenChange={(open) => !open && close()}
+      >
+        <DialogContent
+          className="max-h-[min(90dvh,44rem)] overflow-y-auto sm:max-w-lg"
+          onCloseAutoFocus={(event) => {
+            if (!toThread.current) return;
+            toThread.current = false;
+            // The request waits in the composer, not behind the Deploy button.
+            event.preventDefault();
+            focusAgent();
+          }}
+        >
+          {projectId && (
+            <OwnerOnly projectId={projectId}>
+              <DeployDialogBody
+                key={`${projectId}:${deploymentId}`}
+                projectId={projectId}
+                initial={deploymentId}
+                onToThread={() => {
+                  toThread.current = true;
+                  close();
+                }}
+              />
+            </OwnerOnly>
+          )}
+        </DialogContent>
+      </Dialog>
+      <DeployFixWatcher />
+    </>
   );
 };

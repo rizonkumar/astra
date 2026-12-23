@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useFile } from "../../hooks/use-files";
-import { ROW_HEIGHT } from "./constants";
 import { IconButton } from "../workspace/icon-button";
 
 /** Rows shown before the list scrolls. */
@@ -54,7 +53,7 @@ const OpenEditorRow = memo(function OpenEditorRow({
   return (
     <li
       className={cn(
-        "tree-row group/row flex h-7 items-center gap-1.5 pr-2 pl-[34px] text-[13px]",
+        "tree-row group/row flex h-(--tree-row) items-center gap-1.5 pr-2 pl-[34px] text-[13px]",
         isActive ? "text-foreground" : "text-foreground/85",
       )}
     >
@@ -143,7 +142,7 @@ export const OpenEditors = ({ projectId }: { projectId: Id<"projects"> }) => {
           id="open-editors"
           aria-label="Open editors"
           className="overflow-y-auto pb-1"
-          style={{ maxHeight: VISIBLE_ROWS * ROW_HEIGHT }}
+          style={{ maxHeight: `calc(${VISIBLE_ROWS} * var(--tree-row))` }}
         >
           {count === 0 && (
             <li className="text-muted-foreground py-1 pr-4 pl-[34px] text-xs">

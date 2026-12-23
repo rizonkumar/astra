@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,7 @@ export const CommitBox = ({
   else if (stagedCount === 0) blockedBy = "Stage at least one change";
   else if (message.trim().length === 0) blockedBy = "Write a commit message";
   const modifier = useModifierKey();
+  const touch = useMediaQuery("(pointer: coarse)");
   const shortcut = modifier === "⌘" ? "⌘↵" : "Ctrl↵";
 
   return (
@@ -74,7 +76,11 @@ export const CommitBox = ({
           value={message}
           rows={3}
           disabled={generating}
-          placeholder={`Message (${shortcut} to commit on "${branch}")`}
+          placeholder={
+            touch
+              ? `Message to commit on "${branch}"`
+              : `Message (${shortcut} to commit on "${branch}")`
+          }
           aria-describedby={aiWritten ? `${fieldId}-ai` : undefined}
           onChange={(event) => onMessageChange(event.target.value)}
           onKeyDown={(event) => {

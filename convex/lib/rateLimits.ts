@@ -19,6 +19,8 @@ export const rateLimitName = v.union(
   /** Asks for a place to upload a file to. */
   v.literal("upload"),
   v.literal("feedback"),
+  /** Makes or updates a thread's public page, which reads the whole thread. */
+  v.literal("share"),
 );
 export type RateLimitName = Infer<typeof rateLimitName>;
 
@@ -30,6 +32,7 @@ export const RATE_LIMITS = {
   // A folder with many images is uploaded in one go.
   upload: { kind: "token bucket", rate: 300, period: MINUTE, capacity: 2000 },
   feedback: { kind: "token bucket", rate: 10, period: HOUR },
+  share: { kind: "token bucket", rate: 10, period: MINUTE },
 } as const satisfies Record<RateLimitName, object>;
 
 const limiter = new RateLimiter(components.rateLimiter, RATE_LIMITS);

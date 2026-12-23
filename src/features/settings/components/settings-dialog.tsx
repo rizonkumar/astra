@@ -149,7 +149,8 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
       {
         id: "mcp",
         label: "MCP servers",
-        description: "Outside tools for the agent: GitHub, Linear, docs.",
+        description:
+          "Outside tools for the agent: GitHub, Linear, docs. Flint connects to them from its server, never from your browser.",
         icon: PlugIcon,
         keywords:
           "mcp model context protocol tools servers github linear context7 integrations connectors",

@@ -201,6 +201,7 @@ export const ContextChip = ({
             <span
               // Focusable so keyboard users get the tooltip too.
               tabIndex={0}
+              role="group"
               aria-label={`${kind === "snippet" ? "Selection" : "File"} ${path}${meta ? `, ${meta}` : ""}`}
               className={bodyClass}
             >

@@ -177,6 +177,7 @@ const NoFileOpen = ({
 const EditorSkeleton = () => (
   <div
     className="flex flex-col gap-2.5 p-4 pl-14"
+    role="status"
     aria-busy="true"
     aria-label="Loading file"
   >

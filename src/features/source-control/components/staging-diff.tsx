@@ -7,6 +7,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { LineText, WrapButton } from "@/features/agent/components/diff-parts";
+import { useDiffTokens } from "@/features/agent/hooks/use-diff-tokens";
+import { useDiffPreferences } from "@/features/agent/store/use-diff-preferences";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import type { DiffLine } from "@/lib/diff";
 import { isSecretFile } from "@/lib/secret-paths";
@@ -45,7 +48,10 @@ const SIGN_LABEL = {
 
 const ENDING = { crlf: "CRLF", lf: "LF", none: "no newline" } as const;
 
-const HunkLines = ({ rows }: { rows: DiffLine[] }) => {
+type Tokens = ReturnType<typeof useDiffTokens>;
+
+const HunkLines = ({ rows, tokens }: { rows: DiffLine[]; tokens: Tokens }) => {
+  const wrap = useDiffPreferences((store) => store.wrap);
   const [all, setAll] = useState(false);
   // Line breaks are named only when they are part of what changed.
   const endings = new Set(
@@ -56,7 +62,7 @@ const HunkLines = ({ rows }: { rows: DiffLine[] }) => {
   return (
     <>
       <div className="overflow-x-auto">
-        <div className="w-max min-w-full">
+        <div className={cn(!wrap && "w-max min-w-full")}>
           {(all ? rows : rows.slice(0, LINE_LIMIT)).map((line, index) => {
             const { text, ending } = showLine(line.text);
             return (
@@ -65,6 +71,7 @@ const HunkLines = ({ rows }: { rows: DiffLine[] }) => {
                   {line.newNo ?? line.oldNo}
                 </span>
                 <span
+                  role={SIGN_LABEL[line.type] ? "img" : undefined}
                   aria-label={SIGN_LABEL[line.type]}
                   className={cn(
                     "w-4 shrink-0 text-center select-none",
@@ -74,10 +81,25 @@ const HunkLines = ({ rows }: { rows: DiffLine[] }) => {
                 >
                   {SIGN[line.type]}
                 </span>
-                <span className="pr-4 whitespace-pre">{text || " "}</span>
+                <span
+                  className={
+                    wrap
+                      ? "min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
+                      : "pr-4 whitespace-pre"
+                  }
+                >
+                  <LineText
+                    text={text}
+                    tokens={
+                      line.type === "del"
+                        ? tokens.before?.[(line.oldNo ?? 0) - 1]
+                        : tokens.after?.[(line.newNo ?? 0) - 1]
+                    }
+                  />
+                </span>
                 {line.type !== "context" &&
                   (endings.size > 1 || ending === "none") && (
-                    <span className="text-muted-foreground pr-3 text-[10px] select-none">
+                    <span className="text-muted-foreground shrink-0 pr-3 text-[10px] select-none">
                       {ENDING[ending]}
                     </span>
                   )}
@@ -103,6 +125,10 @@ const HunkLines = ({ rows }: { rows: DiffLine[] }) => {
 
 const Side = ({
   title,
+  path,
+  before,
+  after,
+  tools,
   hunks,
   action,
   pendingKey,
@@ -111,6 +137,11 @@ const Side = ({
   children,
 }: {
   title: string;
+  path: string;
+  before: string;
+  after: string;
+  /** Beside the title. */
+  tools?: ReactNode;
   hunks: FileHunk[];
   action: "Stage" | "Unstage";
   /** The change being saved, as `action:index`. */
@@ -121,14 +152,18 @@ const Side = ({
   children?: ReactNode;
 }) => {
   const [all, setAll] = useState(false);
+  const tokens = useDiffTokens(path, before, after);
   return (
-    <section aria-label={title}>
-      <h3 className="label-micro bg-popover sticky top-0 z-10 flex h-8 items-center gap-2 border-b px-3">
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        <span className="text-muted-foreground font-mono tabular-nums">
-          {hunks.length}
-        </span>
-      </h3>
+    <section aria-label={title} className="[&+section]:border-t">
+      <div className="bg-popover sticky top-0 z-10 flex min-h-8 items-center gap-2 border-b pr-2 pl-3">
+        <h3 className="label-micro flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate">{title}</span>
+          <span className="text-muted-foreground font-mono tabular-nums">
+            {hunks.length}
+          </span>
+        </h3>
+        {tools}
+      </div>
       {hunks.length === 0 ? (
         <p className="text-muted-foreground px-3 py-2 text-xs">{children}</p>
       ) : (
@@ -155,7 +190,7 @@ const Side = ({
                   {action}
                 </Button>
               </div>
-              <HunkLines rows={hunk.rows} />
+              <HunkLines rows={hunk.rows} tokens={tokens} />
             </li>
           ))}
         </ul>
@@ -283,6 +318,10 @@ export const StagingDiff = ({
       )}
       <Side
         title="Staged"
+        path={change.path}
+        before={base ?? ""}
+        after={index}
+        tools={<WrapButton />}
         hunks={sides.staged}
         action="Unstage"
         pendingKey={pendingKey}
@@ -293,6 +332,9 @@ export const StagingDiff = ({
       </Side>
       <Side
         title="Not staged"
+        path={change.path}
+        before={index}
+        after={working ?? index}
         hunks={sides.unstaged}
         action="Stage"
         pendingKey={pendingKey}

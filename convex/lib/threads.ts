@@ -5,6 +5,7 @@ import type { MutationCtx } from "../_generated/server";
 import { measureSoon } from "./accountLimits";
 import { takeBatch } from "./batches";
 import { getLiveProject, getProjectRole } from "./guards";
+import { removeThreadShare } from "./threadShares";
 import { deleteCommands, deleteAttachments } from "./uploads";
 
 /** Removes what someone who may no longer change a project had waiting. */
@@ -115,6 +116,7 @@ export const deleteThread = async (
     });
   // Off everyone's "Recently deleted" at once, however long the rest takes.
   await ctx.db.patch(conversation._id, { deletedBy: undefined });
+  await removeThreadShare(ctx, conversation._id);
 
   const checkpoints = await takeBatch(
     ctx.db

@@ -72,6 +72,12 @@ export const markdownComponents: Components = {
   inlineCode: ({ children }) => (
     <InlineCode text={textOf(children)}>{children}</InlineCode>
   ),
+  // Streamdown's own frames a table for its copy buttons, which are off here.
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto [&>table]:my-0">
+      <table>{children}</table>
+    </div>
+  ),
   a: ({ href, children }) => (
     <a
       href={href}
@@ -84,6 +90,12 @@ export const markdownComponents: Components = {
       <span className="sr-only"> (opens in a new tab)</span>
     </a>
   ),
+};
+
+/** Pictures as their description: loading one tells its server who reads. */
+const componentsWithoutImages: Components = {
+  ...markdownComponents,
+  img: ({ alt }) => <span>{alt ? `(Image: ${alt})` : "(Image)"}</span>,
 };
 
 /** Every element, from our tokens. */
@@ -101,6 +113,8 @@ export const markdownStyles = cn(
 export interface MarkdownProps {
   children: string;
   streaming?: boolean;
+  /** False on public pages, where nothing may load from another site. */
+  images?: boolean;
   className?: string;
 }
 
@@ -110,11 +124,16 @@ export interface MarkdownProps {
  * Load it through `./markdown`, which keeps the parser out of the page bundle.
  */
 export const MarkdownRenderer = memo(
-  ({ children, streaming = false, className }: MarkdownProps) => {
+  ({
+    children,
+    streaming = false,
+    images = true,
+    className,
+  }: MarkdownProps) => {
     const source = useMemo(() => hoistFencePaths(children), [children]);
     return (
       <Streamdown
-        components={markdownComponents}
+        components={images ? markdownComponents : componentsWithoutImages}
         controls={false}
         linkSafety={LINK_SAFETY}
         isAnimating={streaming}

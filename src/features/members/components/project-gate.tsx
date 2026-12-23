@@ -44,7 +44,7 @@ export const ProjectGate = ({
       <StatusScreen
         code="404"
         title="You can't open this project"
-        description="It was deleted, or you are not in it (anymore). Ask its owner for an invite link."
+        description="It was deleted, or you no longer have access. Ask its owner for an invite link."
       >
         <Button asChild>
           <Link href={DASHBOARD_HREF}>Back to projects</Link>

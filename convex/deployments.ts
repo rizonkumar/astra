@@ -6,13 +6,22 @@
  */
 import { ConvexError, v } from "convex/values";
 
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import {
+  findProjectAccess,
+  getLiveThread,
   validateInternalKey,
   verifyAuth,
   verifyProjectAccess,
 } from "./lib/guards";
-import { deployStatus, deployTarget } from "./schema";
+import {
+  deployFailure,
+  deployLogState,
+  deploySettings,
+  deployStatus,
+  deployTarget,
+} from "./schema";
 
 const HISTORY_SIZE = 20;
 const MAX_TOKEN_PAYLOAD = 4096;
@@ -20,6 +29,7 @@ const MAX_HINT = 8;
 /** The log is a tail for the deploy dialog, not an archive. */
 export const MAX_LOG_CHARS = 8000;
 const MAX_NAME = 100;
+const HOST_LABEL = { vercel: "Vercel", netlify: "Netlify" } as const;
 
 const findToken = (
   ctx: QueryCtx,
@@ -70,6 +80,90 @@ export const list = query({
       .withIndex("by_project_created", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .take(HISTORY_SIZE);
+  },
+});
+
+/**
+ * A thread a fix can go to: deploys publish the project's main files, so one
+ * that works on a branch would fix something else.
+ */
+const canFix = (thread: Doc<"conversations"> | null, projectId: string) =>
+  thread !== null &&
+  thread.projectId === projectId &&
+  thread.archivedAt === undefined &&
+  !thread.onBranch &&
+  !thread.branchId &&
+  !thread.review;
+
+/**
+ * Picks the thread that fixes a failed deploy: the one already on it, else
+ * the one that fixed an earlier deploy of this project, else a new one.
+ */
+export const startFix = mutation({
+  args: { id: v.id("deployments") },
+  returns: v.id("conversations"),
+  handler: async (ctx, args): Promise<Id<"conversations">> => {
+    const row = await ctx.db.get("deployments", args.id);
+    if (!row) throw new ConvexError("This deploy was removed");
+    const { userId } = await verifyProjectAccess(ctx, row.projectId);
+    if (row.status !== "error") {
+      throw new ConvexError("This deploy didn't fail");
+    }
+
+    const recent = await ctx.db
+      .query("deployments")
+      .withIndex("by_project_created", (q) => q.eq("projectId", row.projectId))
+      .order("desc")
+      .take(HISTORY_SIZE);
+    const candidates = new Set(
+      [row, ...recent].flatMap(({ fixThreadId }) => fixThreadId ?? []),
+    );
+    let threadId: Id<"conversations"> | null = null;
+    for (const candidate of candidates) {
+      if (canFix(await getLiveThread(ctx, candidate), row.projectId)) {
+        threadId = candidate;
+        break;
+      }
+    }
+    const now = Date.now();
+    threadId ??= await ctx.db.insert("conversations", {
+      projectId: row.projectId,
+      ownerId: userId,
+      title: `Fix the ${HOST_LABEL[row.target]} deploy`,
+      updatedAt: now,
+    });
+    await ctx.db.patch("deployments", row._id, {
+      fixThreadId: threadId,
+      fixRequestedAt: now,
+    });
+    return threadId;
+  },
+});
+
+/** How far the fix for a failed deploy is; null when none was asked for. */
+export const fixState = query({
+  args: { id: v.id("deployments") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get("deployments", args.id);
+    if (!row?.fixThreadId || row.fixRequestedAt === undefined) return null;
+    const { fixThreadId: threadId, fixRequestedAt } = row;
+    if (!(await findProjectAccess(ctx, row.projectId, "own"))) return null;
+    const thread = await getLiveThread(ctx, threadId);
+    if (!thread) return null;
+
+    // The first message, not the reply: a streaming reply changes all the time.
+    const sent = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", threadId).gt("_creationTime", fixRequestedAt),
+      )
+      .first();
+    let state: "waiting" | "working" | "done" | "stopped";
+    if (!sent) state = "waiting";
+    else if (thread.status === "processing") state = "working";
+    else if (thread.status === "completed") state = "done";
+    else state = "stopped";
+    return { threadId, state };
   },
 });
 
@@ -126,6 +220,8 @@ export const createForServer = mutation({
     target: deployTarget,
     name: v.string(),
     framework: v.string(),
+    settings: v.optional(deploySettings),
+    includeEnv: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -138,6 +234,8 @@ export const createForServer = mutation({
       target: args.target,
       name,
       framework: args.framework.slice(0, 40),
+      settings: args.settings,
+      includeEnv: args.includeEnv,
       status: "queued",
       createdAt: now,
       updatedAt: now,
@@ -183,6 +281,8 @@ export const updateForServer = mutation({
     /** Appended to the log tail (one or more lines). */
     appendLog: v.optional(v.string()),
     error: v.optional(v.string()),
+    failure: v.optional(deployFailure),
+    logState: v.optional(deployLogState),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -193,6 +293,14 @@ export const updateForServer = mutation({
       if (args.status && args.status !== row.status) return;
     }
     const { appendLog, log, ...rest } = args;
+    // What failed first is the reason; what went wrong after it isn't.
+    if (row.status === "error" && rest.status === "error" && row.error) {
+      delete rest.error;
+    }
+    // A log that was read stays, though another read of it failed.
+    if (row.logState === "ready" && rest.logState !== "ready") {
+      delete rest.logState;
+    }
     const fields = {
       status: rest.status,
       url: rest.url,
@@ -200,6 +308,8 @@ export const updateForServer = mutation({
       providerDeployId: rest.providerDeployId,
       siteId: rest.siteId,
       error: rest.error,
+      failure: rest.failure,
+      logState: rest.logState,
     };
     let nextLog = log ?? row.log;
     if (appendLog) {
