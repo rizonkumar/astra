@@ -1,7 +1,7 @@
 import { getModelLabel } from "@/lib/ai/model-ref";
 
 import type { Message } from "../types";
-import { sumUsage } from "./helpers";
+import { sumUsage, type HelperRun } from "./helpers";
 
 export type TokenUsage = NonNullable<Message["usage"]>;
 
@@ -24,7 +24,9 @@ export const formatUsage = (usage: TokenUsage) => {
     : `${tokens} · ${formatCost(usage.costUsd)}`;
 };
 
-type RunUsage = Pick<Message, "usage" | "modelSwitch" | "helpers">;
+type RunUsage = Pick<Message, "usage" | "modelSwitch"> & {
+  helpers?: Pick<HelperRun, "usage">[];
+};
 
 /**
  * What a run used, in parts: its own model, the one before a switch to the

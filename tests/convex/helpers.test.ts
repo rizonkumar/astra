@@ -91,7 +91,7 @@ describe("a run's helpers", () => {
   });
 
   it("count in the run's usage, by model", async () => {
-    const { env, run, start, update } = await running();
+    const { env, run, start, update, threadId } = await running();
     await start("a");
     await start("b");
     await update("a", { usage: used(CHEAP, 10, 0.25) });
@@ -105,6 +105,14 @@ describe("a run's helpers", () => {
       [MAIN]: [120, 1.5],
       [CHEAP]: [10, 0.25],
     });
+    // The status bar gets what they used, not what they reported.
+    const latest = await env.asOwner.query(api.conversations.latestReply, {
+      conversationId: threadId,
+    });
+    expect(latest?.helpers).toEqual([
+      { usage: [used(CHEAP, 10, 0.25)] },
+      { usage: [used(MAIN, 20, 0.5)] },
+    ]);
   });
 
   it("count once when the run switched to the backup", async () => {
