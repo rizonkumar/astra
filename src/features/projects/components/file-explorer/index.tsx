@@ -443,12 +443,13 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     }
   }, [hasNoMatches]);
 
-  const openFilter = () => {
+  const { open: showFilter } = filter;
+  const openFilter = useCallback(() => {
     setTreeCollapsed(false);
-    filter.open();
+    showFilter();
     // Focuses itself when it wasn't there yet.
     filterRef.current?.select();
-  };
+  }, [showFilter]);
 
   /** Focus goes back to the tree once it shows as it was. */
   const endFilter = () => {
@@ -486,12 +487,21 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     entriesRef.current = filter.entries;
   });
 
-  // "New file" / "New folder" and "Reveal" requests from the workbench.
+  // "New file" / "New folder", "Filter" and "Reveal" requests from the workbench.
   useEffect(() => {
     let cancelReveal: (() => void) | null = null;
     const handle = () => {
-      const { createRequest, revealRequest, clearCreateRequest } =
-        useWorkbenchStore.getState();
+      const {
+        createRequest,
+        revealRequest,
+        filterRequest,
+        clearCreateRequest,
+        clearFilterRequest,
+      } = useWorkbenchStore.getState();
+      if (filterRequest) {
+        clearFilterRequest();
+        openFilter();
+      }
       if (createRequest) {
         clearCreateRequest();
         startCreating(createRequest.value, targetFolder(selectedRef.current));
@@ -516,7 +526,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       unsubscribe();
       cancelReveal?.();
     };
-  }, [startCreating, targetFolder, closeFilter]);
+  }, [startCreating, targetFolder, closeFilter, openFilter]);
 
   const finishCreating = useCallback(
     (name: string | null) => {

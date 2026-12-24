@@ -30,6 +30,8 @@ interface WorkbenchStore {
   searchRequest: Request<string | undefined> | null;
   /** Ask the file explorer to start creating a file or folder. */
   createRequest: Request<"file" | "folder"> | null;
+  /** Ask the file explorer to open its filter. */
+  filterRequest: Request<undefined> | null;
   /** Ask the file explorer to expand to and select a file or folder. */
   revealRequest: Request<Id<"files">> | null;
   openOverlay: (overlay: WorkbenchOverlay, query?: string) => void;
@@ -38,6 +40,8 @@ interface WorkbenchStore {
   requestSearch: (seed?: string) => void;
   requestCreate: (type: "file" | "folder") => void;
   clearCreateRequest: () => void;
+  requestFilter: () => void;
+  clearFilterRequest: () => void;
   requestReveal: (fileId: Id<"files">) => void;
 }
 
@@ -62,6 +66,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
   sidebarView: "explorer",
   searchRequest: null,
   createRequest: null,
+  filterRequest: null,
   revealRequest: null,
   openOverlay: (overlay, query = "") => {
     // Switching from one overlay to another keeps the original target.
@@ -87,6 +92,12 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
       createRequest: { nonce: ++nonce, value: type },
     }),
   clearCreateRequest: () => set({ createRequest: null }),
+  requestFilter: () =>
+    set({
+      sidebarView: "explorer",
+      filterRequest: { nonce: ++nonce, value: undefined },
+    }),
+  clearFilterRequest: () => set({ filterRequest: null }),
   requestReveal: (fileId) =>
     set({
       sidebarView: "explorer",
