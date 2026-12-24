@@ -87,7 +87,7 @@ const STATUS_LABEL: Record<DeployStatus, string> = {
   building: "Building",
   ready: "Ready",
   error: "Failed",
-  canceled: "Canceled",
+  canceled: "Cancelled",
 };
 
 const StatusDot = ({ status }: { status: DeployStatus }) => (
@@ -262,7 +262,7 @@ const DeployForm = ({
           <button
             type="button"
             onClick={() => openSettings("providers")}
-            className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2"
+            className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 pointer-coarse:h-10 pointer-coarse:px-1"
           >
             Manage
           </button>
@@ -278,15 +278,7 @@ const DeployForm = ({
           />
         </Field>
 
-        <Field
-          label="Framework"
-          htmlFor={ids.framework}
-          hint={
-            detected
-              ? `Detected ${FRAMEWORKS[detected].label} from the project files.`
-              : undefined
-          }
-        >
+        <Field label="Framework" htmlFor={ids.framework}>
           {current ? (
             <Select
               value={current.framework}
@@ -491,7 +483,7 @@ const DeployHistory = ({
                 <span className="truncate" title={row.url ?? row.name}>
                   {row.url?.replace(/^https:\/\//, "") ?? row.name}
                 </span>
-                {!row.url && (
+                {(!row.url || row.status !== "ready") && (
                   <span className="shrink-0 whitespace-pre">
                     {" · "}
                     {STATUS_LABEL[row.status].toLowerCase()}
@@ -618,7 +610,7 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
           href={safeHttpUrl(deployment.inspectUrl)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-xs underline-offset-2 hover:underline"
+          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-xs underline-offset-2 hover:underline pointer-coarse:min-h-10"
         >
           <ExternalLinkIcon aria-hidden className="size-3.5" />
           Open on {label}

@@ -257,11 +257,12 @@ export const ChecksView = ({ projectId }: { projectId: Id<"projects"> }) => {
     );
   }
   if (issues.length === 0) {
+    const where = path === "/" ? "the home page" : path;
     return (
       <EmptyState icon={CircleCheckIcon} className="size-full py-4">
         {skipped.length > 0
-          ? `No problems found on ${path}, but the ${skipped[0]} check couldn't run there.`
-          : `No problems found on ${path}. Automatic checks can't see everything, so try it with a keyboard too.`}
+          ? `No problems found on ${where}, but the ${skipped[0]} check couldn't run there.`
+          : `No problems found on ${where}. Automatic checks can't see everything, so try it with a keyboard too.`}
       </EmptyState>
     );
   }

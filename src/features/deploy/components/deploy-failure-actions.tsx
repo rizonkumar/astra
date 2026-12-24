@@ -64,8 +64,10 @@ export const DeployFailureActions = ({
   const logLoading = currentLogState(deployment, now) === "loading";
   const canRedeploy =
     !fixable || current?.state === "done" || current?.state === "stopped";
+  // The same token would be refused again.
+  const needsToken = deployment.failure === "auth";
   // One main action: what most likely gets the site live.
-  const redeployFirst = !fixable || current?.state === "done";
+  const redeployFirst = !needsToken && (!fixable || current?.state === "done");
 
   const redeploy = async () => {
     if (!settings) {
@@ -107,6 +109,16 @@ export const DeployFailureActions = ({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2 max-sm:*:flex-1">
+        {needsToken && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => openSettings("providers")}
+            className="pointer-coarse:h-10"
+          >
+            Open Settings
+          </Button>
+        )}
         {canRedeploy && (
           <DisabledReason
             reason={deploying && "Another deploy is still running"}
@@ -151,17 +163,6 @@ export const DeployFailureActions = ({
           >
             {starting ? <Spinner className="size-3.5" /> : <WrenchIcon />}
             Fix with agent
-          </Button>
-        )}
-        {deployment.failure === "auth" && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => openSettings("providers")}
-            className="pointer-coarse:h-10"
-          >
-            Open Settings
           </Button>
         )}
       </div>
