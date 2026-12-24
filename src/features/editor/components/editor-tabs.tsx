@@ -136,14 +136,16 @@ const Tab = memo(function Tab({
     if (file === null) forgetFile(fileId);
   }, [file, fileId, forgetFile]);
 
-  useEffect(() => {
-    if (isActive)
-      tabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [isActive]);
-
   const isDirty = saveState === "dirty" || saveState === "saving";
   const hasError = saveState === "error";
   const name = file?.name;
+
+  // Again once the name is in: the tab is wider than while it loaded.
+  useEffect(() => {
+    if (isActive)
+      tabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [isActive, name]);
+
   const path = segments?.map((segment) => segment.name).join("/");
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -419,7 +421,13 @@ const useOverflowEdges = () => {
     (element: HTMLDivElement | null) => {
       observerRef.current?.disconnect();
       if (!element) return;
-      const observer = new ResizeObserver(() => measure(element));
+      const observer = new ResizeObserver(() => {
+        // A strip that got narrower keeps the open file's tab in view.
+        element
+          .querySelector("[aria-selected=true]")
+          ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        measure(element);
+      });
       observer.observe(element);
       observerRef.current = observer;
     },
