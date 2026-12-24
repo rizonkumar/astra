@@ -282,6 +282,23 @@ const focusRowWhenRendered = (
   return () => cancelAnimationFrame(frame);
 };
 
+/**
+ * Selects the field's text once it can have focus: on a phone its pane may
+ * only be coming into view. Returns a function that stops waiting.
+ */
+const selectWhenShown = (getField: () => HTMLInputElement | null) => {
+  let frames = 0;
+  let frame = 0;
+  const attempt = () => {
+    const field = getField();
+    field?.focus();
+    if (field && document.activeElement === field) field.select();
+    else if (++frames < REVEAL_FRAMES) frame = requestAnimationFrame(attempt);
+  };
+  frame = requestAnimationFrame(attempt);
+  return () => cancelAnimationFrame(frame);
+};
+
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const project = useProject(projectId);
   const canEdit = project?.role !== "viewer";
@@ -490,6 +507,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   // "New file" / "New folder", "Filter" and "Reveal" requests from the workbench.
   useEffect(() => {
     let cancelReveal: (() => void) | null = null;
+    let cancelFilterFocus: (() => void) | null = null;
     const handle = () => {
       const {
         createRequest,
@@ -501,6 +519,8 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       if (filterRequest) {
         clearFilterRequest();
         openFilter();
+        cancelFilterFocus?.();
+        cancelFilterFocus = selectWhenShown(() => filterRef.current);
       }
       if (createRequest) {
         clearCreateRequest();
@@ -525,6 +545,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     return () => {
       unsubscribe();
       cancelReveal?.();
+      cancelFilterFocus?.();
     };
   }, [startCreating, targetFolder, closeFilter, openFilter]);
 
