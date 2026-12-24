@@ -430,6 +430,19 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     beforeFilter.current = null;
   }, [isFiltering]);
 
+  // Renaming or deleting the last match takes its row, and focus, away. A
+  // finger didn't ask for the on-screen keyboard.
+  const hasNoMatches = matching?.total === 0;
+  useEffect(() => {
+    if (
+      hasNoMatches &&
+      document.activeElement === document.body &&
+      window.matchMedia("(pointer: fine)").matches
+    ) {
+      filterRef.current?.focus();
+    }
+  }, [hasNoMatches]);
+
   const openFilter = () => {
     setTreeCollapsed(false);
     filter.open();
