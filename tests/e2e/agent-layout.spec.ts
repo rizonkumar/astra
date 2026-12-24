@@ -40,7 +40,9 @@ test("Agent layout: open a thread, composer and mode switch", async ({
   ] as const;
   for (const [item, label] of modes) {
     await page.getByRole("button", { name: /^Mode:/ }).click();
-    await page.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click();
+    await page
+      .getByRole("menuitemradio", { name: new RegExp(`^${item}`) })
+      .click();
     await expect(page.getByRole("button", { name: label })).toBeVisible();
   }
 
