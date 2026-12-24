@@ -7,8 +7,11 @@ import { cn } from "@/lib/utils";
 
 import { OVERVIEW_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
 
-/** What the thread beside it keeps, in pixels. */
-const THREAD_ROOM = 360;
+/**
+ * What the thread beside it keeps, in pixels. In a 1280px window that leaves
+ * just enough for a diff side by side.
+ */
+const THREAD_ROOM = 350;
 
 /**
  * The Overview beside the thread, resized from its left edge. Until someone
