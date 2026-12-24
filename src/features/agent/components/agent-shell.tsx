@@ -26,7 +26,7 @@ import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
 import {
   syncSeenThreads,
-  useSeenThreads,
+  useMarkSeen,
   useThreadBoard,
 } from "../lib/thread-state";
 import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
@@ -138,11 +138,7 @@ const DesktopSidebar = ({
 /** Marks the open thread as seen up to its latest activity. */
 const useMarkActiveThreadSeen = (threadId: string | null) => {
   const board = useThreadBoard();
-  const markSeen = useSeenThreads((s) => s.markSeen);
-  const updatedAt = board?.find((t) => t._id === threadId)?.updatedAt;
-  useEffect(() => {
-    if (threadId && updatedAt) markSeen(threadId, updatedAt);
-  }, [markSeen, threadId, updatedAt]);
+  useMarkSeen(threadId, board?.find((t) => t._id === threadId)?.updatedAt);
 };
 
 /**

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { idFromUrl } from "@/features/agent/lib/routes";
-import { useSeenThreads } from "@/features/agent/lib/thread-state";
+import { useMarkSeen } from "@/features/agent/lib/thread-state";
 import {
   getTabState,
   useEditorStore,
@@ -101,10 +101,7 @@ export const ConversationSidebar = ({
     isDesktop ? store.showAgent && !store.zen : store.mobilePane === "agent",
   );
   const updatedAt = useConversation(activeId)?.updatedAt;
-  const markSeen = useSeenThreads((store) => store.markSeen);
-  useEffect(() => {
-    if (shown && activeId && updatedAt) markSeen(activeId, updatedAt);
-  }, [shown, activeId, updatedAt, markSeen]);
+  useMarkSeen(shown ? activeId : null, updatedAt);
 
   const { canEdit, isOwner } = useProjectAccess(projectId);
   const canManage = useCanManageThread(projectId, activeId);

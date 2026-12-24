@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -187,6 +188,26 @@ export const syncSeenThreads = () => {
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);
+};
+
+/**
+ * Marks the open thread as seen while its tab is in view. What happens in a
+ * hidden tab stays unread until the user is back.
+ */
+export const useMarkSeen = (
+  threadId: string | null | undefined,
+  updatedAt: number | undefined,
+) => {
+  const markSeen = useSeenThreads((store) => store.markSeen);
+  useEffect(() => {
+    if (!threadId || !updatedAt) return;
+    const mark = () => {
+      if (document.visibilityState === "visible") markSeen(threadId, updatedAt);
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [markSeen, threadId, updatedAt]);
 };
 
 /** Finished since the user last opened it (and not open right now). */
