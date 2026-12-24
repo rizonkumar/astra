@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useModifierKey } from "@/hooks/use-modifier-key";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import {
   createProjectFromPrompt,
@@ -117,6 +118,7 @@ export const NewProjectDialog = ({
                 {error}
               </p>
             ) : null}
+            <SettingsLink message={error} />
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="label-micro">Try</span>

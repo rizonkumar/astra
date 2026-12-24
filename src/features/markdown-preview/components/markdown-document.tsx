@@ -1,9 +1,16 @@
 "use client";
 
 import { ImageOffIcon } from "lucide-react";
-import { memo, useContext, createContext, type ComponentProps } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 import {
   defaultRehypePlugins,
+  defaultRemarkPlugins,
   Streamdown,
   type Components,
   type ExtraProps,
@@ -19,6 +26,7 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
+  htmlAsText,
   markBlocks,
   resolveLink,
   withoutFrontMatter,
@@ -30,7 +38,18 @@ export interface DocumentContext {
   path: string;
   fileAt: (path: string) => Id<"files"> | null;
   follow: (target: Exclude<LinkTarget, { kind: "external" }>) => void;
+  /**
+   * How a picture of the project shows on a public page. With it nothing
+   * loads from other sites, and HTML shows as its text.
+   */
+  PublicImage?: ComponentType<ProjectImageProps>;
 }
+
+export type ImageProps = Pick<
+  ComponentProps<"img">,
+  "alt" | "width" | "height"
+>;
+export type ProjectImageProps = ImageProps & { id: Id<"files"> };
 
 const Context = createContext<DocumentContext | null>(null);
 
@@ -83,16 +102,17 @@ const DocumentLink = ({ href, children }: ComponentProps<"a">) => {
   );
 };
 
-type ImageProps = Pick<ComponentProps<"img">, "alt" | "width" | "height">;
-
-const MissingImage = ({ alt }: { alt?: string }) => (
+export const MissingImage = ({ alt }: { alt?: string }) => (
   <span className="border-border text-muted-foreground inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-0.5 text-xs">
     <ImageOffIcon aria-hidden className="size-3.5 shrink-0" />
     {alt || "Image not found"}
   </span>
 );
 
-const Picture = ({ src, ...props }: ImageProps & { src: string }) => (
+export const Picture = ({
+  src,
+  ...props
+}: ImageProps & { src: string; onError?: () => void }) => (
   // A document's images come from anywhere and in any size.
   // eslint-disable-next-line @next/next/no-img-element
   <img
@@ -105,16 +125,20 @@ const Picture = ({ src, ...props }: ImageProps & { src: string }) => (
   />
 );
 
+/** An SVG's text as an image's source: there it can't run or load anything. */
+export const svgSource = (text: string) =>
+  `data:image/svg+xml,${encodeURIComponent(text)}`;
+
 /** An image stored in the project. */
-const ProjectImage = ({ id, ...props }: ImageProps & { id: Id<"files"> }) => {
+const ProjectImage = ({ id, ...props }: ProjectImageProps) => {
   const file = useFile(id);
   const url = useFileUrl(file?.storageId ? id : null);
   if (file === undefined || (file?.storageId && url === undefined)) return null;
-  // An SVG is a text file here. As an image it can't run scripts.
+  // An SVG is a text file here.
   const src = file?.storageId
     ? url
     : file && /\.svg$/i.test(file.name)
-      ? `data:image/svg+xml,${encodeURIComponent(file.content ?? "")}`
+      ? svgSource(file.content ?? "")
       : null;
   return src ? <Picture src={src} {...props} /> : <MissingImage {...props} />;
 };
@@ -124,11 +148,19 @@ const DocumentImage = ({ src, alt, width, height }: ComponentProps<"img">) => {
   const target =
     typeof src === "string" && context ? resolveLink(src, context.path) : null;
   const props = { alt, width, height };
+  const PublicImage = context?.PublicImage;
   if (target?.kind === "external") {
+    // Loading it would tell its server who reads.
+    if (PublicImage) return <span>{alt ? `(Image: ${alt})` : "(Image)"}</span>;
     return <Picture src={target.href} {...props} />;
   }
   const id = target?.kind === "file" ? context?.fileAt(target.path) : null;
-  return id ? <ProjectImage id={id} {...props} /> : <MissingImage alt={alt} />;
+  if (!id) return <MissingImage alt={alt} />;
+  return PublicImage ? (
+    <PublicImage id={id} {...props} />
+  ) : (
+    <ProjectImage id={id} {...props} />
+  );
 };
 
 const lineOf = (node: ExtraProps["node"]) => {
@@ -165,6 +197,9 @@ const rehypePlugins = [
   defaultRehypePlugins.sanitize,
   markBlocks,
 ];
+const publicRehypePlugins = [defaultRehypePlugins.sanitize, markBlocks];
+const remarkPlugins = Object.values(defaultRemarkPlugins);
+const publicRemarkPlugins = [...remarkPlugins, htmlAsText];
 
 /** A Markdown file as GitHub would show it. */
 export const MarkdownDocument = memo(
@@ -176,7 +211,12 @@ export const MarkdownDocument = memo(
         controls={false}
         linkSafety={LINK_SAFETY}
         components={components}
-        rehypePlugins={rehypePlugins}
+        remarkPlugins={
+          context.PublicImage ? publicRemarkPlugins : remarkPlugins
+        }
+        rehypePlugins={
+          context.PublicImage ? publicRehypePlugins : rehypePlugins
+        }
         className={cn(
           markdownStyles,
           "text-sm [&_h1]:text-2xl [&_h1]:tracking-tight [&_h2]:mt-7 [&_h2]:text-lg [&_h2]:tracking-tight [&_h3]:mt-5 [&_h3]:text-[15px] [&_table]:text-[13px]",

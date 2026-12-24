@@ -1,0 +1,24 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+
+import { editorHref } from "@/features/agent/lib/routes";
+import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
+
+/** Shows a project's Source control panel, from any page. */
+export const useOpenSourceControl = () => {
+  const router = useRouter();
+  const pathname = usePathname();
+  return (projectId: Id<"projects">) => {
+    const workspace = useWorkspaceStore.getState();
+    workspace.setZen(false);
+    workspace.setShowFiles(true);
+    workspace.setMobilePane("files");
+    useWorkbenchStore.getState().setSidebarView("sourceControl");
+    const href = editorHref(projectId);
+    if (pathname !== href) router.push(href);
+  };
+};

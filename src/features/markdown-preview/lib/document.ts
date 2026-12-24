@@ -1,4 +1,4 @@
-/** The parts of an HTML tree node that are used. */
+/** The parts of an HTML or Markdown tree node that are used. */
 interface HtmlNode {
   type: string;
   tagName?: string;
@@ -27,6 +27,53 @@ export const slugOf = (heading: string) =>
 
 const textOf = (node: HtmlNode): string =>
   node.value ?? (node.children ?? []).map(textOf).join("");
+
+const ENTITIES: Record<string, string> = {
+  "&nbsp;": " ",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&amp;": "&",
+};
+
+/** The words in a piece of HTML, with its pictures as their description. */
+const textOfHtml = (html: string) =>
+  html
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+    .replace(/<img\b[^<>]*>/gi, (tag) => {
+      const alt = /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+      const text = alt?.[1] ?? alt?.[2];
+      return text ? `(Image: ${text})` : "(Image)";
+    })
+    .replace(/<\/?(?:br|p|div|h[1-6]|li|t[dhr]|summary)\b[^<>]*>/gi, " ")
+    .replace(/<[^<>]*>/g, "")
+    .replace(/&(?:nbsp|lt|gt|quot|amp);/g, (entity) => ENTITIES[entity]);
+
+/** Where HTML stands as a block of its own. */
+const HOLDS_BLOCKS = new Set(["root", "blockquote", "listItem"]);
+
+/**
+ * Replaces the HTML written in a document by its text. Runs on the Markdown
+ * tree: Streamdown shows what HTML is left there as source.
+ */
+export const htmlAsText = () => (tree: HtmlNode) => {
+  const visit = (node: HtmlNode) => {
+    node.children = node.children?.flatMap((child): HtmlNode[] => {
+      if (child.type !== "html") {
+        visit(child);
+        return [child];
+      }
+      const value = textOfHtml(child.value ?? "");
+      const text = { type: "text", value };
+      if (!HOLDS_BLOCKS.has(node.type)) return [text];
+      if (!value.trim()) return [];
+      const { position } = child;
+      return [{ type: "paragraph", position, children: [text] }];
+    });
+  };
+  visit(tree);
+};
 
 const ALIGN = /^(?:left|center|right)$/;
 const HEADING = /^h[1-6]$/;
@@ -106,6 +153,20 @@ export const resolveLink = (
     path: parts.join("/"),
     anchor: anchor ? decode(anchor) : null,
   };
+};
+
+/** The heading, or element named in HTML, that a `#name` link leads to. */
+export const findAnchor = (root: HTMLElement, name: string) => {
+  const wanted = name.toLowerCase();
+  return (
+    [...root.querySelectorAll<HTMLElement>("[data-anchor], [id], [name]")].find(
+      (element) =>
+        element.dataset.anchor === wanted ||
+        // The sanitizer prefixes ids written in HTML.
+        element.id === `user-content-${name}` ||
+        element.getAttribute("name") === `user-content-${name}`,
+    ) ?? null
+  );
 };
 
 export interface BlockPosition {

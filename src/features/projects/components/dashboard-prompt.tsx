@@ -45,6 +45,7 @@ import {
   type TemplateId,
 } from "@/features/templates/catalog";
 import { StackMark } from "@/features/templates/components/stack-mark";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import {
   createProjectFromPrompt,
@@ -287,6 +288,7 @@ export const DashboardPrompt = ({
           {error}
         </p>
       ) : null}
+      <SettingsLink message={error} />
       {figmaLink && !isSubmitting ? (
         <div
           role="status"

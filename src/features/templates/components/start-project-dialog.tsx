@@ -4,7 +4,6 @@ import { FileIcon, FolderOpenIcon, SparklesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { FaFigma, FaGithub } from "react-icons/fa";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +23,7 @@ import {
   useCreateProjectFromTemplate,
 } from "@/features/projects/hooks/use-projects";
 import { randomProjectName } from "@/features/projects/utils/random-project-name";
+import { toastError } from "@/features/settings/lib/toast-error";
 import { cn } from "@/lib/utils";
 
 import { TEMPLATE_CATALOG, type TemplateId } from "../catalog";
@@ -160,7 +160,7 @@ const StartProjectForm = ({
       onOpenChange(false);
       router.push(`/projects/${projectId}`);
     } catch (error) {
-      toast.error(
+      toastError(
         getMutationErrorMessage(
           error,
           "Couldn't create the project. Try again.",

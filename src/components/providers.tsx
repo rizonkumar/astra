@@ -4,6 +4,7 @@ import { ClerkProvider, useAuth } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
 import { ConvexProviderWithAuth, ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { ConnectionBanner } from "@/components/connection-banner";
@@ -31,6 +32,15 @@ import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick"
 import { ShareThreadDialog } from "@/features/sharing/components/share-thread-dialog";
 import { useColorScheme } from "@/lib/appearance/runtime";
 import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
+
+/** Its own chunk, so public pages, which can't push, don't load it. */
+const SyncNotifier = dynamic(
+  () =>
+    import("@/features/source-control/components/sync-notifier").then(
+      (module) => module.SyncNotifier,
+    ),
+  { ssr: false },
+);
 
 const convexUrl = PUBLIC_AUTH_ENV.NEXT_PUBLIC_CONVEX_URL;
 
@@ -116,7 +126,8 @@ interface ProvidersProps {
 }
 
 const AppContent = ({ nonce, children }: ProvidersProps) => {
-  const isSelfGated = isSelfGatedPath(usePathname());
+  const pathname = usePathname();
+  const isSelfGated = isSelfGatedPath(pathname);
 
   if (!convex) {
     return isSelfGated ? (
@@ -130,6 +141,7 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
     <AuthProviders client={convex} nonce={nonce}>
       <ConnectionBanner />
       <ForgetPushSignedOut />
+      {!pathname.startsWith("/share/") && <SyncNotifier />}
       {/* Local mode has no sign-out, and no Clerk to ask. */}
       {!isDevAuthEnabled && <ForgetDraftsSignedOut />}
       {isSelfGated ? (

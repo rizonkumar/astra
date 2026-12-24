@@ -2,7 +2,6 @@
 
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { MAX_CONTEXT_SNIPPETS } from "@/features/conversations/constants";
 import { useOpenThread } from "@/features/conversations/hooks/use-open-thread";
@@ -11,6 +10,7 @@ import { useDraftStore } from "@/features/conversations/store/use-draft-store";
 import type { ContextSnippet } from "@/features/conversations/types";
 import { failureSnippet } from "@/features/editor/lib/agent-bridge";
 import { errorText } from "@/lib/error-text";
+import { toastError } from "@/features/settings/lib/toast-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
@@ -71,7 +71,7 @@ export const useFixDeploy = () => {
       openThread({ _id: threadId, projectId });
       return true;
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
       return false;
     } finally {
       setStarting(false);

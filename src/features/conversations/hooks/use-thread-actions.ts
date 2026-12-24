@@ -15,6 +15,10 @@ import {
   issuePrompt,
   type IssueSummary,
 } from "@/features/source-control/lib/issues";
+import {
+  settingsAction,
+  toastError,
+} from "@/features/settings/lib/toast-error";
 import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
@@ -136,7 +140,7 @@ export const useThreadActions = ({
       onConversationCreated(id);
       return id;
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
       return null;
     }
   };
@@ -167,7 +171,7 @@ export const useThreadActions = ({
       }
       return true;
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
       return false;
     }
   };
@@ -228,13 +232,13 @@ export const useThreadActions = ({
       try {
         await start(secondModel, copies);
       } catch (error) {
-        toast.error(`The second model didn't start: ${errorText(error)}`);
+        toastError(`The second model didn't start: ${errorText(error)}`);
       }
       moveExtras(draftKey(projectId, null), first);
       onConversationCreated(first);
       return true;
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
       return false;
     } finally {
       startingBoth.current = false;
@@ -258,7 +262,7 @@ export const useThreadActions = ({
       onConversationCreated(id);
       await sendMessage({ conversationId: id, message, modelRef, mode });
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
       // The thread is open, so its message waits there to be sent.
       if (created) {
         useComposerStore
@@ -282,7 +286,7 @@ export const useThreadActions = ({
     try {
       await retryMessage({ messageId, modelRef: chatModel, mode });
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
     } finally {
       setRetryingId(null);
     }
@@ -295,7 +299,7 @@ export const useThreadActions = ({
         ? cancelConversation(conversationId)
         : cancelProject(projectId));
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
     }
   };
 
@@ -317,7 +321,10 @@ export const useThreadActions = ({
     toast.promise(request, {
       loading: "Summarising the thread…",
       success: "Thread summarised",
-      error: errorText,
+      error: (error: unknown) => {
+        const message = errorText(error);
+        return { message, action: settingsAction(message) };
+      },
     });
   };
 

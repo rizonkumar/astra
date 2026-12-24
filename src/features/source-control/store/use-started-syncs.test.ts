@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  beginSync,
+  endSync,
+  resumeSyncs,
+  useStartedSyncs,
+} from "./use-started-syncs";
+
+const begin = () =>
+  beginSync({
+    projectId: "p" as never,
+    operation: "push",
+    owner: "acme",
+    repo: "app",
+    branch: "main",
+    files: 1,
+    headSha: null,
+  });
+/** What a reload, or a duplicated tab, starts with. */
+const reload = () => useStartedSyncs.setState({ mine: {} });
+
+describe("started syncs", () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    useStartedSyncs.setState({ started: {}, mine: {} });
+  });
+
+  it("ends each one once", () => {
+    vi.stubGlobal("navigator", {});
+    const id = begin();
+    expect(endSync(id)).toBe(true);
+    expect(endSync(id)).toBe(false);
+    expect(useStartedSyncs.getState()).toMatchObject({ started: {}, mine: {} });
+  });
+
+  it("goes on after a reload", async () => {
+    vi.stubGlobal("navigator", {});
+    const id = begin();
+    reload();
+    await resumeSyncs();
+    expect(useStartedSyncs.getState().mine).toEqual({ [id]: true });
+  });
+
+  it("leaves it to the first tab when this one is its duplicate", async () => {
+    vi.stubGlobal("navigator", {
+      locks: { request: () => Promise.reject(new Error("held")) },
+    });
+    begin();
+    reload();
+    await resumeSyncs();
+    expect(useStartedSyncs.getState().started).toEqual({});
+  });
+
+  it("holds its lock until the end was told", async () => {
+    let held = false;
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (
+          _name: string,
+          _options: object,
+          run: () => Promise<void>,
+        ) => {
+          held = true;
+          await run();
+          held = false;
+        },
+      },
+    });
+    const id = begin();
+    expect(held).toBe(true);
+    endSync(id);
+    await vi.waitFor(() => expect(held).toBe(false));
+  });
+});

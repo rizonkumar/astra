@@ -54,6 +54,7 @@ import { useProject } from "@/features/projects/hooks/use-projects";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -412,6 +413,7 @@ const DeployForm = ({
             {error}
           </p>
         )}
+        <SettingsLink message={error} />
 
         <div className="flex justify-end">
           <Button

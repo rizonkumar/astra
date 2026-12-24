@@ -37,7 +37,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
-- **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser.
+- **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser. When one fails, it says why, with a button to what fixes it.
 - **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed. The editor's Output tab (Terminal in the Agent layout) shows the output live, with a tab per branch. In Settings → Agent you choose whether commands run at once, only from an allow list, or after you approve each one.
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
 - **Context**: @-mention files, attach your editor selection, pick an element in the preview, or paste screenshots and mockups. Vision models see them.
@@ -88,7 +88,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Pinned projects**: keep projects at the top of your dashboard and project switcher, from a card's menu. Only you see your pins, also in projects shared with you.
 - **Source control**:
   - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
-  - see changes with diffs, then commit and push, with AI-written commit messages
+  - see changes with diffs, then commit and push, with AI-written commit messages; the tab you pushed from says when it is done, with a link to the commit, wherever you are in Flint
   - pull, and merge conflicts side by side, part by part
   - switch branches and view history
 - **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
@@ -99,7 +99,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
 - **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
-- **Share links**: a read-only public link to a project, with "Clone to my projects". `.env` files, keys and other secrets are left out of both.
+- **Share links**: a read-only public link to a project, with "Clone to my projects". Its README and other Markdown files show rendered, with a switch to the source, and load nothing from other sites. `.env` files, keys and other secrets are left out of both.
 - **Share a thread**: the project's owner can make a public, read-only page of one thread from its menu: prompts, replies, plans, a short work log and the changed files' diffs. It is a snapshot, so later messages stay private until you choose **Update link**, and turning the link off stops it at once. Secret files, attachments, command output, database rows and tool results are never on the page, and the keys, passwords and environment variable values Flint recognises are taken out of the text.
 
 ### Any model

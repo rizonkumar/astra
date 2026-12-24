@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import { toast } from "sonner";
 
+import { toastError } from "@/features/settings/lib/toast-error";
 import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
@@ -37,7 +38,7 @@ const attempt = async (change: () => Promise<{ found?: boolean }>) => {
     if (found === false) toast("That message has already been sent");
     return true;
   } catch (error) {
-    toast.error(errorText(error));
+    toastError(errorText(error));
     return false;
   }
 };
@@ -78,7 +79,7 @@ export const useMessageQueue = (threadId: Id<"conversations"> | null) => {
         const { found } = await patch(id, "edit", content);
         return found ? "saved" : "gone";
       } catch (error) {
-        toast.error(errorText(error));
+        toastError(errorText(error));
         return "failed";
       }
     },
