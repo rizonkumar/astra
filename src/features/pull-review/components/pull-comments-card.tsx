@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { LineText } from "@/features/agent/components/line-text";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
 import { lineChanges } from "@/lib/diff-words";
 import { plural } from "@/lib/format";
@@ -185,23 +186,21 @@ const CommentRow = ({
         )}
         {open && !editing && (
           <span className="flex shrink-0 items-center">
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="pointer-coarse:size-10"
-              aria-label={`Edit the comment on ${place}`}
+              label={`Edit the comment on ${place}`}
               disabled={posting}
               onClick={() => setEditing(true)}
             >
               <PencilLineIcon />
-            </Button>
-            <Button
+            </IconButton>
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="pointer-coarse:size-10"
-              aria-label={`Remove the comment on ${place}`}
+              label={`Remove the comment on ${place}`}
               disabled={posting}
               onClick={() =>
                 void remove({ id: comment._id }).catch((error: unknown) =>
@@ -215,7 +214,7 @@ const CommentRow = ({
               }
             >
               <XIcon />
-            </Button>
+            </IconButton>
           </span>
         )}
       </div>

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { FigmaFrames } from "@/features/figma/components/figma-frames";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
 import { supportsPdf, supportsVision } from "@/lib/ai/model-ref";
@@ -420,18 +421,16 @@ export const PromptEditor = ({ message }: { message: Message }) => {
             focusText();
           }}
         />
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Attach files"
-          title="Attach files"
+          label="Attach files"
           disabled={sending}
           onClick={() => fileRef.current?.click()}
           className="pointer-coarse:size-10"
         >
           <PaperclipIcon />
-        </Button>
+        </IconButton>
         {mode !== "agent" && (
           <span className="text-muted-foreground text-xs">
             {mode === "ask" ? "Ask mode" : "Plan mode"}

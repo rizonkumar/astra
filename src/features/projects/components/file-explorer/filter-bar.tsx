@@ -86,6 +86,7 @@ export const FilterBar = ({
       )}
       <button
         type="button"
+        title={text ? "Clear filter" : "Close filter"}
         aria-label={text ? "Clear filter" : "Close filter"}
         onClick={() => {
           if (!text) return onClose();

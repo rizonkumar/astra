@@ -239,6 +239,7 @@ const CardMenu = ({
               type="button"
               variant="ghost"
               size="icon-xs"
+              title="More actions"
               aria-label={`Actions for ${thread.title}`}
               className={cn(
                 "text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground absolute inset-0 size-full transition-[opacity,background-color,color] duration-(--duration-fast)",

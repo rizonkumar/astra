@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { getProjectIcon } from "@/features/projects/utils/get-project-icon";
 
 import { api } from "../../../../convex/_generated/api";
@@ -88,15 +89,13 @@ const Row = ({
     >
       Restore
     </Button>
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={`Delete ${name} for good`}
+    <IconButton
+      label={`Delete ${name} for good`}
       onClick={onDelete}
       className="text-muted-foreground hover:text-destructive -ml-1.5 pointer-coarse:size-10"
     >
       <Trash2Icon />
-    </Button>
+    </IconButton>
   </li>
 );
 

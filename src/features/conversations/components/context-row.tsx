@@ -52,6 +52,7 @@ export const ContextRow = ({
     <button
       type="button"
       data-context-add
+      title="Add context"
       aria-label="Add context"
       aria-haspopup="listbox"
       aria-expanded={pickerOpen}

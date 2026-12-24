@@ -223,6 +223,7 @@ const Offer = ({
                   <button
                     type="button"
                     onClick={() => remove(id)}
+                    title="Leave out"
                     aria-label={`Leave out ${name}`}
                     className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-1 pointer-coarse:size-10"
                   >

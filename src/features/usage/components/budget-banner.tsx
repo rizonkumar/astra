@@ -5,6 +5,7 @@ import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -88,11 +89,10 @@ export const BudgetBanner = () => {
         View usage
       </Button>
       {!stopped && (
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Dismiss budget warning"
+          label="Dismiss budget warning"
           onClick={() => {
             try {
               localStorage.setItem(DISMISS_KEY, token);
@@ -104,7 +104,7 @@ export const BudgetBanner = () => {
           className="shrink-0 pointer-coarse:size-10"
         >
           <XIcon />
-        </Button>
+        </IconButton>
       )}
     </div>
   );

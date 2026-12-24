@@ -49,6 +49,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useNow } from "@/features/agent/hooks/use-now";
 import { focusAgent } from "@/features/editor/lib/agent-bridge";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { errorText } from "@/lib/error-text";
@@ -541,16 +542,15 @@ const UrlField = ({ url }: { url: string }) => {
         onFocus={(event) => event.currentTarget.select()}
         className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
       />
-      <Button
+      <IconButton
         type="button"
-        size="icon-sm"
         variant="outline"
         className="size-8 pointer-coarse:size-10"
-        aria-label={copied ? "URL copied" : "Copy URL"}
+        label={copied ? "URL copied" : "Copy URL"}
         onClick={() => void copy()}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-      </Button>
+      </IconButton>
       <Button
         asChild
         size="icon-sm"

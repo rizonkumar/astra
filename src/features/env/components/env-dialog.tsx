@@ -19,6 +19,7 @@ import { fieldBase, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
@@ -129,29 +130,25 @@ const EnvRow = ({
             )}
           />
         </div>
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
           aria-label={shown ? `Hide ${label}` : `Show ${label}`}
           aria-pressed={shown}
-          title={shown ? "Hide value" : "Show value"}
+          label={shown ? "Hide value" : "Show value"}
           className="text-muted-foreground size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:-mr-2 pointer-coarse:size-10 max-sm:pointer-coarse:-mr-1.5"
           onClick={() => setShown(!shown)}
         >
           {shown ? <EyeOffIcon /> : <EyeIcon />}
-        </Button>
-        <Button
+        </IconButton>
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
           aria-label={`Remove ${label}`}
-          title="Remove"
+          label="Remove"
           className="text-muted-foreground -mr-2 size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:row-start-1 pointer-coarse:-mr-1.5 pointer-coarse:size-10"
           onClick={onRemove}
         >
           <Trash2Icon />
-        </Button>
+        </IconButton>
       </div>
       {error && (
         <p id={`${id}-error`} className="text-destructive text-xs">

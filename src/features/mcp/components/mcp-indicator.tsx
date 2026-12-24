@@ -12,6 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -106,12 +107,9 @@ export const McpIndicator = ({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          title={label}
+          label={label}
           className={cn(
             "relative size-7 shrink-0 rounded-full pointer-coarse:size-10 [&_svg]:size-3.5!",
             onCount > 0
@@ -130,7 +128,7 @@ export const McpIndicator = ({
               )}
             />
           )}
-        </Button>
+        </IconButton>
       </PopoverTrigger>
       <PopoverContent
         side="top"

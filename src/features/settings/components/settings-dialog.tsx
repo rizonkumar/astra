@@ -42,6 +42,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { hasUnsavedChanges, leaveUnsaved } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { UsageSection } from "@/features/usage/components/usage-section";
 import { McpSection } from "@/features/mcp/components/mcp-section";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -262,6 +263,7 @@ const NavSearch = ({
       {value ? (
         <button
           type="button"
+          title="Clear search"
           aria-label="Clear search"
           onClick={() => {
             onChange("");
@@ -529,15 +531,14 @@ const MobileSettings = ({
       <div className="flex min-h-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center justify-between border-b pr-2 pl-4">
           <h2 className="font-display text-base font-semibold">Settings</h2>
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon"
-            aria-label="Close settings"
+            label="Close settings"
             onClick={onClose}
             className="size-10"
           >
             <XIcon className="size-4 stroke-[1.5]" />
-          </Button>
+          </IconButton>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-8">
           <div className="mb-4 px-1">
@@ -565,15 +566,14 @@ const MobileSettings = ({
           <h2 className="min-w-0 flex-1 truncate text-center text-[13px] font-medium">
             {current.label}
           </h2>
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon"
-            aria-label="Close settings"
+            label="Close settings"
             onClick={onClose}
             className="size-10"
           >
             <XIcon className="size-4 stroke-[1.5]" />
-          </Button>
+          </IconButton>
         </header>
       }
     />

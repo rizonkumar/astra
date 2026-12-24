@@ -43,6 +43,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { toastError } from "@/features/settings/lib/toast-error";
 import { plural } from "@/lib/format";
 
@@ -164,12 +165,11 @@ const SyncBanner = ({
           Retry
         </Button>
       )}
-      <Button
+      <IconButton
         type="button"
-        variant="ghost"
         size="icon-xs"
         className="pointer-coarse:-my-2.5 pointer-coarse:size-10"
-        aria-label="Dismiss"
+        label="Dismiss"
         onClick={() =>
           void dismiss({ projectId }).catch((error: unknown) =>
             toast.error(errorMessage(error)),
@@ -177,7 +177,7 @@ const SyncBanner = ({
         }
       >
         <XIcon />
-      </Button>
+      </IconButton>
     </div>
   );
 };
@@ -204,12 +204,11 @@ const PullNote = ({
         <span className="font-medium">Some files were left out</span>
         <span className="text-muted-foreground"> · {note}</span>
       </p>
-      <Button
+      <IconButton
         type="button"
-        variant="ghost"
         size="icon-xs"
         className="pointer-coarse:-my-2.5 pointer-coarse:size-10"
-        aria-label="Dismiss"
+        label="Dismiss"
         onClick={() =>
           void dismiss({ projectId }).catch((error: unknown) =>
             toast.error(errorMessage(error)),
@@ -217,7 +216,7 @@ const PullNote = ({
         }
       >
         <XIcon />
-      </Button>
+      </IconButton>
     </div>
   );
 };
@@ -249,16 +248,15 @@ const OutdatedNote = ({
         {paths.length === 1 ? "it" : "them"}. Your files are as they were.
       </span>
     </p>
-    <Button
+    <IconButton
       type="button"
-      variant="ghost"
       size="icon-xs"
       className="pointer-coarse:-my-2.5 pointer-coarse:size-10"
-      aria-label="Dismiss"
+      label="Dismiss"
       onClick={onDismiss}
     >
       <XIcon />
-    </Button>
+    </IconButton>
   </div>
 );
 
@@ -543,14 +541,13 @@ const ConnectedPanel = ({
         </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
-              size="icon-sm"
+              label="More actions"
               aria-label="More source control actions"
             >
               <MoreHorizontalIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>

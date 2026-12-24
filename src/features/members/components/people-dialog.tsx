@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
 import { api } from "../../../../convex/_generated/api";
@@ -126,16 +127,14 @@ const InviteRow = ({
         {copied ? <CheckIcon /> : <CopyIcon />}
         {copied ? "Copied" : "Copy"}
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
+      <IconButton
         aria-label={`Turn off the link to ${kind}`}
-        title="Turn off"
+        label="Turn off"
         className="text-muted-foreground"
         onClick={() => void removeInvite({ id: invite._id }).catch(failed)}
       >
         <Trash2Icon />
-      </Button>
+      </IconButton>
     </li>
   );
 };

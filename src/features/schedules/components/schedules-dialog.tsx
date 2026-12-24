@@ -33,6 +33,7 @@ import { Switch } from "@/components/ui/switch";
 import { leaveUnsaved } from "@/components/unsaved-changes";
 import { agentHref } from "@/features/agent/lib/routes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { toastError } from "@/features/settings/lib/toast-error";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
@@ -184,27 +185,24 @@ const ScheduleRow = ({
           }
           className="mr-1.5"
         />
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <IconButton
           aria-label={`Run ${name} now`}
-          title="Run now"
+          label="Run now"
           disabled={busy}
           onClick={run}
           className="text-muted-foreground pointer-coarse:size-10"
         >
           <PlayIcon />
-        </Button>
+        </IconButton>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
+              label="More actions"
               aria-label={`Options for ${name}`}
               className="text-muted-foreground -mr-2 pointer-coarse:size-10"
             >
               <EllipsisIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-36">
             <DropdownMenuItem onSelect={onEdit}>

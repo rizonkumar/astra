@@ -20,6 +20,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 import { errorText } from "@/lib/error-text";
 
@@ -193,28 +194,24 @@ export const ReviewBar = ({
 
       <div className="flex shrink-0 items-center gap-0.5">
         <Hint label="Previous change" keys={["⌥", "↑"]}>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Previous change"
+            label="Previous change"
             disabled={!hasChanges}
             onClick={() => step(-1)}
           >
             <ChevronUpIcon />
-          </Button>
+          </IconButton>
         </Hint>
         <Hint label="Next change" keys={["⌥", "↓"]}>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Next change"
+            label="Next change"
             disabled={!hasChanges}
             onClick={() => step(1)}
           >
             <ChevronDownIcon />
-          </Button>
+          </IconButton>
         </Hint>
 
         <span aria-hidden className="bg-border mx-1 h-4 w-px" />

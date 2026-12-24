@@ -37,12 +37,13 @@ import { DraftMark } from "@/features/conversations/components/draft-mark";
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
+import { usePeople } from "@/features/members/hooks/use-people";
 import { DeleteProjectDialog } from "@/features/projects/components/delete-project-dialog";
 import { RenameProjectDialog } from "@/features/projects/components/rename-project-dialog";
-import type { ProjectView } from "../../../../../convex/projects";
-import { usePeople } from "@/features/members/hooks/use-people";
 import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { cn } from "@/lib/utils";
+
+import type { ProjectView } from "../../../../../convex/projects";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useThreadDetails } from "../../hooks/use-thread-details";
 import { focusNewThread } from "../../lib/focus-new-thread";
@@ -387,6 +388,7 @@ export const ProjectGroup = ({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                title="More actions"
                 aria-label={`Options for ${project.name}`}
                 className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground [&_svg]:size-3.5"
               >

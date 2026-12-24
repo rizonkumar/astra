@@ -27,6 +27,7 @@ import { useNow } from "@/features/agent/hooks/use-now";
 import { shortRelativeTime } from "@/features/agent/lib/relative-time";
 import { useRemote } from "@/features/database/hooks/use-remote";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { settingsPlace } from "@/features/settings/lib/settings-place";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
@@ -229,16 +230,13 @@ const IndexLine = ({
         {text}
       </p>
       {onManage && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Manage the index"
-          title="Manage the index"
+        <IconButton
+          label="Manage the index"
           className="text-muted-foreground size-6 shrink-0 pointer-coarse:size-10"
           onClick={onManage}
         >
           <Settings2Icon className="size-3.5 stroke-[1.5]" />
-        </Button>
+        </IconButton>
       )}
     </div>
   );

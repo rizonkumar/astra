@@ -18,6 +18,7 @@ import {
   HunkCounts,
   totalHunks,
 } from "@/features/conversations/components/changed-files";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -391,15 +392,9 @@ export const ChangesPanel = ({
             </>
           )}
           {onClose && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close changes"
-              onClick={onClose}
-            >
+            <IconButton type="button" label="Close changes" onClick={onClose}>
               <XIcon />
-            </Button>
+            </IconButton>
           )}
         </div>
       </header>

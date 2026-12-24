@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useSendToThread } from "@/features/conversations/hooks/use-send-to-thread";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -205,16 +206,15 @@ export const PullFeedbackSection = ({
             !error && <Skeleton className="h-3 w-24" />
           )}
         </button>
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Check GitHub again"
+          label="Check GitHub again"
           disabled={loading}
           onClick={() => void refresh()}
         >
           {loading ? <Spinner /> : <RefreshCwIcon />}
-        </Button>
+        </IconButton>
       </div>
 
       {open && (

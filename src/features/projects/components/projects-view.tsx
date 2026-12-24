@@ -37,6 +37,7 @@ import {
   GettingStartedSlot,
   useGettingStarted,
 } from "@/features/onboarding/components/getting-started";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import {
   TEMPLATE_CATALOG,
@@ -52,6 +53,8 @@ import {
   useShortcutText,
 } from "@/features/workbench/components/keybinding-kbd";
 
+import { HOME_HREF } from "@/lib/routes";
+
 import { useLocalImport } from "../hooks/use-local-import";
 import { useProjects } from "../hooks/use-projects";
 import { scanEntry } from "../lib/local-folder/scan";
@@ -61,7 +64,6 @@ import { ImportLocalDialog } from "./import-local-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
-import { HOME_HREF } from "@/lib/routes";
 
 type DialogName = "command" | "new" | "generate" | "figma" | "import" | "local";
 
@@ -197,15 +199,13 @@ export const ProjectsView = () => {
               Search projects
               <CommandKbd id="dashboard.commandPalette" className="ml-auto" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search projects"
+            <IconButton
+              label="Search projects"
               onClick={() => setOpenDialog("command")}
               className="sm:hidden"
             >
               <SearchIcon />
-            </Button>
+            </IconButton>
             {aiFeatures && <ActivityButton />}
             <ThemeToggle />
             <SettingsButton />
@@ -297,13 +297,14 @@ export const ProjectsView = () => {
                 </WithShortcut>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
+                    <IconButton
+                      variant="default"
                       size="icon"
-                      aria-label="More ways to start"
+                      label="More ways to start"
                       className="border-primary-foreground/15 rounded-l-none border-l"
                     >
                       <ChevronDownIcon />
-                    </Button>
+                    </IconButton>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64">
                     <DropdownMenuItem onSelect={() => setOpenDialog("new")}>

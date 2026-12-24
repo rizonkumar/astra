@@ -29,6 +29,7 @@ import {
   Segmented,
 } from "@/features/mcp/components/mcp-server-form";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -214,14 +215,13 @@ export const ChatWebhookRow = ({
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
+            <IconButton
               ref={menuButton}
-              variant="ghost"
-              size="icon-sm"
+              label="More actions"
               aria-label={`More for ${title}`}
             >
               <MoreHorizontalIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onEdit}>

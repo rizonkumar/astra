@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { applyToPreview } from "@/features/env/lib/apply-to-preview";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 import { api } from "../../../../convex/_generated/api";
@@ -111,19 +112,15 @@ const ConnectForm = ({
             }}
             className="font-mono text-xs md:text-xs pointer-coarse:h-10"
           />
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={
-              shown ? "Hide connection string" : "Show connection string"
-            }
+            label={shown ? "Hide connection string" : "Show connection string"}
             aria-pressed={shown}
             className="text-muted-foreground -mr-2 size-8 shrink-0 pointer-coarse:size-10"
             onClick={() => setShown(!shown)}
           >
             {shown ? <EyeOffIcon /> : <EyeIcon />}
-          </Button>
+          </IconButton>
         </div>
         <p
           id="database-url-help"

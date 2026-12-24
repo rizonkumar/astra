@@ -545,6 +545,7 @@ const JsonTree = ({
           {typed && (
             <button
               type="button"
+              title="Clear filter"
               aria-label="Clear filter"
               onClick={() => {
                 setTyped("");
@@ -577,16 +578,14 @@ const JsonTree = ({
         </IconButton>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
+            <IconButton
               size="icon"
-              aria-label="Unfold to a level"
-              title="Unfold to a level"
+              label="Unfold to a level"
               disabled={!hasFolds}
               className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground size-6 rounded-sm pointer-coarse:size-10 [&_svg:not([class*='size-'])]:size-4"
             >
               <ListTreeIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
             {Array.from({ length: levels }, (_, index) => index + 1).map(

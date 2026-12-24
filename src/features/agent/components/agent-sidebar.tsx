@@ -398,6 +398,7 @@ export const AgentSidebar = ({
             />
             <button
               type="button"
+              title="Close search"
               aria-label="Close search"
               onClick={closeSearch}
               className="text-muted-foreground hover:text-foreground focus-visible:outline-ring rounded-sm focus-visible:outline-2"

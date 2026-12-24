@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useRevertRun } from "@/features/agent/hooks/use-revert-run";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -287,11 +288,9 @@ export const ChangedFilesCard = ({
             Review
           </Button>
         )}
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={collapsed ? "Show files" : "Hide files"}
+          label={collapsed ? "Show files" : "Hide files"}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
           className="text-muted-foreground aria-expanded:bg-transparent"
@@ -302,7 +301,7 @@ export const ChangedFilesCard = ({
               collapsed && "-rotate-90",
             )}
           />
-        </Button>
+        </IconButton>
       </header>
       {!collapsed && (
         <>

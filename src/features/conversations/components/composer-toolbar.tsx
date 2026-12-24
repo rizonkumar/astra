@@ -30,6 +30,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { McpIndicator } from "@/features/mcp/components/mcp-indicator";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import type { AvailableModelsResponse } from "@/lib/ai/model-ref";
@@ -119,15 +120,13 @@ export const ComposerToolbar = ({
     <div className="flex items-center gap-1 px-2 pb-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Add context or attach files"
+            label="Add context or attach files"
             className="text-muted-foreground hover:text-foreground rounded-full"
           >
             <PlusIcon />
-          </Button>
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"

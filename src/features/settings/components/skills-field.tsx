@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
 import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -242,13 +243,12 @@ export const SkillsField = () => {
                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                   {skill.description || skill.prompt}
                 </span>
-                <Button
+                <IconButton
                   type="button"
-                  variant="ghost"
                   size="icon-xs"
-                  aria-label={`Edit /${skill.name}`}
+                  label={`Edit /${skill.name}`}
                   disabled={unsaved}
-                  title={busy}
+                  disabledReason={busy}
                   onClick={() =>
                     setEditing({
                       id: skill._id,
@@ -259,18 +259,17 @@ export const SkillsField = () => {
                   }
                 >
                   <PencilIcon />
-                </Button>
-                <Button
+                </IconButton>
+                <IconButton
                   type="button"
-                  variant="ghost"
                   size="icon-xs"
-                  aria-label={`Delete /${skill.name}`}
+                  label={`Delete /${skill.name}`}
                   onClick={() =>
                     setDeleting({ id: skill._id, name: skill.name })
                   }
                 >
                   <Trash2Icon />
-                </Button>
+                </IconButton>
               </li>
             ),
           )}

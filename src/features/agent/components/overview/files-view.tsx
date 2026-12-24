@@ -12,6 +12,7 @@ import { type ReactNode, useState } from "react";
 import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -167,15 +168,14 @@ export const FileViewer = ({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Back to files"
+          label="Back to files"
           onClick={onBack}
         >
           <ArrowLeftIcon />
-        </Button>
+        </IconButton>
         <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
           {fullPath ?? file?.name}
         </span>

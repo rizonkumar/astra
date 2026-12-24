@@ -147,6 +147,7 @@ export const ThreadRowFrame = ({
               type="button"
               variant="ghost"
               size="icon-xs"
+              title="More actions"
               aria-label={`Options for ${thread.title}`}
               className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground absolute top-1 right-1 size-6 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-10 pointer-coarse:opacity-100 [&_svg]:size-3.5"
             >

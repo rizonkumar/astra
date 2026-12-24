@@ -4,9 +4,9 @@ import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 const COPIED_MS = 1600;
 
@@ -49,16 +49,15 @@ export const CopyLinkField = ({
           onFocus={(event) => event.currentTarget.select()}
           className="font-mono text-xs md:text-xs"
         />
-        <Button
+        <IconButton
           type="button"
-          size="icon-sm"
           variant="outline"
           className="size-8 pointer-coarse:size-10"
-          aria-label={copied ? "Link copied" : "Copy link"}
+          label={copied ? "Link copied" : "Copy link"}
           onClick={() => void copy()}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
-        </Button>
+        </IconButton>
       </div>
       <span aria-live="polite" className="sr-only">
         {copied ? "Link copied" : ""}

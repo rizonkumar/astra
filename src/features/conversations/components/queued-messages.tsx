@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SettingsLink } from "@/features/settings/components/settings-link";
@@ -291,13 +292,12 @@ export const QueuedMessages = ({
                   Retry
                 </Button>
               )}
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
                 size="icon-xs"
                 data-edit={item._id}
                 aria-label={`Edit queued message: ${nameOf(item)}`}
-                title="Edit"
+                label="Edit"
                 className="pointer-coarse:size-8"
                 disabled={editing?.saving}
                 onClick={() =>
@@ -310,18 +310,17 @@ export const QueuedMessages = ({
                 }
               >
                 <PencilIcon />
-              </Button>
-              <Button
+              </IconButton>
+              <IconButton
                 type="button"
-                variant="ghost"
                 size="icon-xs"
                 aria-label={`Remove queued message: ${nameOf(item)}`}
-                title="Remove"
+                label="Remove"
                 className="pointer-coarse:size-8"
                 onClick={() => onRemove(item._id)}
               >
                 <XIcon />
-              </Button>
+              </IconButton>
             </>
           )}
         </li>

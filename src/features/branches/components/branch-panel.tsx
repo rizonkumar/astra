@@ -41,6 +41,7 @@ import {
   useViewedFiles,
   type ReviewedFile,
 } from "@/features/agent/store/use-viewed-files";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -476,14 +477,13 @@ export const BranchPanel = ({
             </Tooltip>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
+                <IconButton
                   type="button"
-                  variant="ghost"
-                  size="icon-sm"
+                  label="More actions"
                   aria-label="Branch actions"
                 >
                   <EllipsisIcon />
-                </Button>
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 {!isOwner ? null : onGithub ? (

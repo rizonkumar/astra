@@ -41,6 +41,7 @@ import {
   useKeybindingStore,
   type KeybindingOverrides,
 } from "@/features/keybindings/store";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { KeybindingKbd } from "@/features/workbench/components/keybinding-kbd";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
@@ -414,11 +415,10 @@ const ShortcutRow = ({
         </button>
         <span className="flex w-10 shrink-0 justify-center pr-2">
           {modified && !recording && (
-            <Button
-              variant="ghost"
+            <IconButton
               size="icon-xs"
               aria-label={`Reset ${command.label} to default`}
-              title="Reset to default"
+              label="Reset to default"
               onClick={() => {
                 reset(command.id);
                 toast.success(`${command.label} is back to its default.`, {
@@ -428,7 +428,7 @@ const ShortcutRow = ({
               className="text-muted-foreground pointer-coarse:size-10"
             >
               <RotateCcwIcon className="stroke-[1.5]" />
-            </Button>
+            </IconButton>
           )}
         </span>
       </div>
@@ -531,14 +531,13 @@ const SearchBar = ({
           />
         )}
       </div>
-      <Button
+      <IconButton
         variant={byKeys ? "secondary" : "ghost"}
-        size="icon-sm"
         aria-pressed={byKeys}
         aria-label={
           byKeys ? "Stop searching by keys" : "Search by pressing keys"
         }
-        title={byKeys ? "Stop searching by keys" : "Search by pressing keys"}
+        label={byKeys ? "Stop searching by keys" : "Search by pressing keys"}
         onClick={() => {
           setByKeys((value) => !value);
           setKeyFilter(null);
@@ -551,7 +550,7 @@ const SearchBar = ({
         ) : (
           <KeyboardIcon className="stroke-[1.5]" />
         )}
-      </Button>
+      </IconButton>
     </div>
   );
 };

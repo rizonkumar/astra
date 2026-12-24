@@ -14,12 +14,12 @@ import dynamic from "next/dynamic";
 import { useId, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { BranchPanel } from "@/features/branches/components/branch-panel";
 import type { ThreadMessages } from "@/features/conversations/hooks/use-conversations";
 import type { PreviewRuntime } from "@/features/preview/lib/preview-runtime";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
@@ -206,16 +206,14 @@ export const OverviewPanel = ({
           >
             {threadTitle ?? "New thread"}
           </h2>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close overview"
+            label="Close overview"
             className="text-muted-foreground bg-muted/60 size-9 rounded-full"
             onClick={onClose}
           >
             <XIcon />
-          </Button>
+          </IconButton>
         </div>
       )}
       <header
@@ -281,16 +279,14 @@ export const OverviewPanel = ({
           })}
         </div>
         {!sheet && (
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close overview"
+            label="Close overview"
             className="text-muted-foreground pointer-coarse:size-10"
             onClick={onClose}
           >
             <XIcon />
-          </Button>
+          </IconButton>
         )}
       </header>
 

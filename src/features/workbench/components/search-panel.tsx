@@ -519,6 +519,7 @@ export const SearchPanel = ({
         {canEdit && !byMeaning && (
           <button
             type="button"
+            title={showReplace ? "Hide replace" : "Show replace"}
             aria-label={showReplace ? "Hide replace" : "Show replace"}
             aria-expanded={showReplace}
             onClick={() => setShowReplace(!showReplace)}

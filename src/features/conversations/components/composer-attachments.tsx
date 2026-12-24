@@ -92,6 +92,7 @@ export const ComposerFiles = ({ files, onRemove }: ComposerFilesProps) => (
             type="button"
             tabIndex={-1}
             onClick={() => onRemove(file.key)}
+            title="Remove"
             aria-label={`Remove ${file.name}`}
             // On touch it takes taps further out than it is drawn.
             className="group/remove absolute top-0 right-0 flex items-start justify-end p-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100"

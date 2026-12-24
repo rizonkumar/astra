@@ -24,6 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { AiOffNotice } from "@/features/settings/components/ai-off-notice";
 import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -215,13 +216,12 @@ const ServerCard = ({
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
+              label="More actions"
               aria-label={`More for ${server.name}`}
             >
               <MoreHorizontalIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onEdit}>

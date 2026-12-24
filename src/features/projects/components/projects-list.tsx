@@ -429,6 +429,7 @@ export const ProjectsList = ({
             {query ? (
               <button
                 type="button"
+                title="Clear filter"
                 aria-label="Clear filter"
                 onClick={clearFilter}
                 className="text-faint-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs pointer-coarse:right-0 pointer-coarse:size-10"

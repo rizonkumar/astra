@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
@@ -333,16 +334,14 @@ export const McpServerForm = ({
         <h3 className="text-[13px] font-medium">
           {editing ? `Edit ${server?.name}` : "Add an MCP server"}
         </h3>
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Cancel"
+          label="Cancel"
           onClick={cancel}
           className="-mr-1.5"
         >
           <XIcon />
-        </Button>
+        </IconButton>
       </div>
 
       {!editing && (
@@ -533,11 +532,10 @@ export const McpServerForm = ({
                   autoComplete="off"
                   className="min-w-0 flex-1 font-mono text-xs"
                 />
-                <Button
+                <IconButton
                   type="button"
-                  variant="ghost"
                   size="icon"
-                  aria-label={
+                  label={
                     header.name
                       ? `Remove header ${header.name}`
                       : "Remove header"
@@ -549,7 +547,7 @@ export const McpServerForm = ({
                   }
                 >
                   <XIcon />
-                </Button>
+                </IconButton>
               </div>
             ))}
             <div className="flex items-center gap-1">

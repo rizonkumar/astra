@@ -53,6 +53,7 @@ const Card = ({
       type="button"
       tabIndex={-1}
       onClick={onRemove}
+      title="Remove"
       aria-label={`Remove ${label}`}
       className="bg-background/80 text-foreground hover:bg-background absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-xs opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:size-7 pointer-coarse:opacity-100"
     >
@@ -124,6 +125,7 @@ const Failed = ({
       <button
         type="button"
         onClick={onRemove}
+        title="Dismiss the Figma message"
         aria-label="Dismiss the Figma message"
         className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:size-9"
       >
