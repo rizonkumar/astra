@@ -113,9 +113,9 @@ describe("fixRequest", () => {
       message: "Wrong",
       source: "ts",
     }));
-    const { title, output, request } = fixRequest("a.ts", problems, true);
+    const { title, output, request } = fixRequest("src/a.ts", problems, true);
     expect(title).toBe("Problems in a.ts");
-    expect(output.split("\n")[0]).toBe("a.ts:1:2 error: Wrong [ts]");
+    expect(output.split("\n")[0]).toBe("src/a.ts:1:2 error: Wrong [ts]");
     expect(output.split("\n").at(-1)).toBe("… and 10 more in this file");
     expect(request).toContain("on the branch open in the editor");
     expect(fixRequest("a.ts", problems.slice(0, 1), false).request).toMatch(

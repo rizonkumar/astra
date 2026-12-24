@@ -15,6 +15,7 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import type { ThreadMessages } from "@/features/conversations/hooks/use-conversations";
+import { snippetRange } from "@/features/conversations/lib/context-files";
 import { formatUsage, usageParts } from "@/features/conversations/lib/usage";
 import { getModelLabel } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
@@ -173,7 +174,10 @@ const ContextUsed = ({
     for (const message of messages) {
       if (message.role !== "user") continue;
       message.context?.paths.forEach((path) => paths.add(path));
-      message.context?.snippets.forEach((snippet) => paths.add(snippet.path));
+      message.context?.snippets.forEach((snippet) => {
+        // A command's output or a picked element has no file to open.
+        if (snippetRange(snippet)) paths.add(snippet.path);
+      });
       message.attachments?.forEach((file) => {
         if (!isImageMimeType(file.mimeType)) return;
         images.push(

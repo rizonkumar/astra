@@ -295,7 +295,7 @@ export const fixRequest = (
   if (left > 0) lines.push(`… and ${left} more in this file`);
   const what = problems.length === 1 ? "this problem" : "these problems";
   return {
-    title: `Problems in ${path}`,
+    title: `Problems in ${path.split("/").pop()}`,
     output: lines.join("\n"),
     request: `Fix ${what} in ${path}${onBranch ? ", as it is on the branch open in the editor" : ""}. Find the cause, which may be in another file, and change the code without hiding the errors.`,
   };

@@ -99,8 +99,9 @@ export const failureSnippet = (
   return {
     fileName: title,
     code: lines.join("\n"),
-    fromLine: 1,
-    toLine: Math.max(lines.length, 1),
+    // Not lines of a file.
+    fromLine: 0,
+    toLine: 0,
   };
 };
 

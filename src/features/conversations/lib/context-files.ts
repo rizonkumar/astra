@@ -4,6 +4,8 @@
  */
 import { fuzzyMatch } from "@/features/workbench/lib/fuzzy";
 
+import type { ContextSnippet } from "../types";
+
 /** Metadata the context chips show; see `api.files.contextFileInfo`. */
 export interface ContextFileInfo {
   path: string;
@@ -17,6 +19,33 @@ export interface ContextFileInfo {
 
 /** An element picked in the preview ("<button>"), rather than lines of a file. */
 export const isPickedElement = (path: string) => path.startsWith("<");
+
+/**
+ * The lines of a file a snippet is, e.g. "3-7". Null for what isn't part of a
+ * file: a picked element, or output with a title of its own (from line 0).
+ */
+export const snippetRange = ({
+  path,
+  fromLine,
+  toLine,
+}: Pick<ContextSnippet, "path" | "fromLine" | "toLine">) => {
+  if (fromLine < 1 || isPickedElement(path)) return null;
+  return fromLine === toLine ? `${fromLine}` : `${fromLine}-${toLine}`;
+};
+
+/** `snippets` with this one last; the very same one isn't attached twice. */
+export const addSnippet = (
+  snippets: ContextSnippet[],
+  snippet: ContextSnippet,
+) => [
+  ...snippets.filter(
+    ({ path, code, fromLine }) =>
+      path !== snippet.path ||
+      code !== snippet.code ||
+      fromLine !== snippet.fromLine,
+  ),
+  snippet,
+];
 
 export const baseName = (path: string | undefined | null) =>
   (path ?? "").split("/").pop() ?? "";

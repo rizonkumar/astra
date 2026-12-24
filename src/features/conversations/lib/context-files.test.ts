@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addSnippet,
   binaryMeta,
   clashDirs,
   fileTypeLabel,
@@ -8,6 +9,7 @@ import {
   isImageFile,
   matchesAction,
   rankContextFiles,
+  snippetRange,
   visibleCount,
 } from "./context-files";
 
@@ -15,6 +17,23 @@ const file = (path: string) => {
   const name = path.split("/").pop()!;
   return { name, path, nameStart: path.length - name.length };
 };
+
+describe("snippets", () => {
+  const lines = { path: "src/a.ts", code: "a", fromLine: 3, toLine: 7 };
+
+  it("has a range for lines of a file only", () => {
+    expect(snippetRange(lines)).toBe("3-7");
+    expect(snippetRange({ ...lines, toLine: 3 })).toBe("3");
+    expect(snippetRange({ ...lines, path: "<button>" })).toBeNull();
+    const output = { path: "$ npm run build", fromLine: 0, toLine: 0 };
+    expect(snippetRange(output)).toBeNull();
+  });
+
+  it("doesn't attach the same one twice", () => {
+    const other = { ...lines, code: "b" };
+    expect(addSnippet([lines, other], lines)).toEqual([other, lines]);
+  });
+});
 
 describe("clashDirs", () => {
   it("leaves unique names alone", () => {
