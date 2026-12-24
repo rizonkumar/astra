@@ -83,10 +83,7 @@ export const getVersion = query({
 /**
  * Writes a version back into its file. The current text is first saved as a
  * "restore" version (unless it already is the newest), so a restore can be undone.
- */
-/**
- * Puts a version's text back. Returns the version that holds the text it
- * replaced, to undo this with, or null when there is none to go back to.
+ * Returns the version that holds that text, or null when none does.
  */
 export const restoreVersion = mutation({
   args: { versionId: v.id("fileVersions") },
