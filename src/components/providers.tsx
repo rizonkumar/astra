@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { ConnectionBanner } from "@/components/connection-banner";
+import { FocusKeeper } from "@/components/focus-keeper";
 import { SetupRequired } from "@/components/setup-required";
 import { AppearanceController } from "@/components/appearance-controller";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -165,6 +166,7 @@ export const Providers = ({ nonce, children }: ProvidersProps) => (
   <TooltipProvider delayDuration={300}>
     <AppearanceController />
     <KeybindingsController />
+    <FocusKeeper />
     <AppContent nonce={nonce}>{children}</AppContent>
     <ThemeQuickPick />
   </TooltipProvider>
