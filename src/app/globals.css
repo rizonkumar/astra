@@ -483,7 +483,10 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Zero, not "almost": with any duration every property of every element
+       takes a frame to change, and code that sets a size and measures it (the
+       editor's scrolling, for one) reads the old one. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 
@@ -664,6 +667,12 @@ body {
 }
 
 /* ── IDE ─────────────────────────────────────────────────────────────── */
+
+/* The panel's drag handle sticks out 4px at the bottom. `clip` keeps bringing
+   something into view from scrolling the whole pane by that much. */
+.split-view.split-view {
+  overflow: clip;
+}
 
 /* Tree rows: opaque fills so sticky folder headers hide what scrolls under.
    Hover and selection are a rounded fill inset from the panel edges, the
