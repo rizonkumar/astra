@@ -155,6 +155,8 @@ class PeekPanel {
   }
 
   focus() {
+    // The first place was chosen before the list had a size.
+    this.revealOption();
     (this.list ?? this.code.contentDOM).focus({ preventScroll: true });
   }
 
@@ -284,18 +286,22 @@ class PeekPanel {
     const option = this.options.get(index);
     if (list && option) {
       list.setAttribute("aria-activedescendant", option.id);
-      // Only the list scrolls, never the editor around it.
-      const top = option.offsetTop - list.offsetTop;
-      if (top < list.scrollTop + option.offsetHeight) {
-        list.scrollTop = top - option.offsetHeight;
-      } else if (
-        top + option.offsetHeight >
-        list.scrollTop + list.clientHeight
-      ) {
-        list.scrollTop = top + option.offsetHeight - list.clientHeight;
-      }
+      this.revealOption();
     }
     void this.show(place);
+  }
+
+  /** Only the list scrolls, never the editor around it. */
+  private revealOption() {
+    const { list } = this;
+    const option = this.options.get(this.content.selected);
+    if (!list || !option) return;
+    const { offsetTop: top, offsetHeight: height } = option;
+    if (top < list.scrollTop + height) {
+      list.scrollTop = top - height;
+    } else if (top + height > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top + height - list.clientHeight;
+    }
   }
 
   private async show(place: PeekPlace) {

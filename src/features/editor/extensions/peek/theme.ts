@@ -67,7 +67,12 @@ export const peekTheme = EditorView.theme({
   ".cm-peek-close": { width: "22px", padding: "0" },
   ".cm-peek-icon": { width: "14px", height: "14px" },
   ".cm-peek-body": { display: "flex", flex: "1", minHeight: "0" },
-  ".cm-peek-code": { position: "relative", flex: "1", minWidth: "0" },
+  ".cm-peek-code": {
+    position: "relative",
+    flex: "1",
+    minWidth: "0",
+    minHeight: "0",
+  },
   ".cm-peek-note": {
     display: "none",
     margin: "0",
@@ -91,8 +96,8 @@ export const peekTheme = EditorView.theme({
     backgroundColor: "color-mix(in oklab, var(--primary) 28%, transparent)",
   },
   ".cm-peek .cm-peek-code:has(.cm-content:focus-visible)": {
-    outline: "2px solid var(--ring)",
-    outlineOffset: "-2px",
+    outline: "1px solid var(--ring)",
+    outlineOffset: "-1px",
   },
   ".cm-peek-line": {
     backgroundColor: "color-mix(in oklab, var(--muted) 80%, transparent)",
@@ -110,10 +115,6 @@ export const peekTheme = EditorView.theme({
     overscrollBehavior: "contain",
     borderLeft: "1px solid var(--border)",
     outline: "none",
-  },
-  ".cm-peek-list:focus-visible": {
-    outline: "2px solid var(--ring)",
-    outlineOffset: "-2px",
   },
   ".cm-peek-file": {
     display: "flex",
@@ -151,6 +152,11 @@ export const peekTheme = EditorView.theme({
   ".cm-peek-place[aria-selected=true]": {
     backgroundColor: "var(--muted)",
     color: "var(--foreground)",
+  },
+  // The keyboard is in the list: the ring goes on the chosen row, not the box.
+  ".cm-peek-list:focus-visible .cm-peek-place[aria-selected=true]": {
+    outline: "1px solid var(--ring)",
+    outlineOffset: "-1px",
   },
   ".cm-peek-number": {
     flexShrink: "0",
