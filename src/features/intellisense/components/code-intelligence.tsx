@@ -78,16 +78,30 @@ const usePackageTypes = (
     let stopped = false;
     // Null until looked: a project without packages needs none.
     let looked: string | null = null;
+    let needsNone = false;
+
+    /**
+     * Without a container: a project that needs no packages has all their
+     * types, until it imports one.
+     */
+    const lookWithout = async () => {
+      if (looked !== null || !session.hasProject) return;
+      const none = (await session.call("neededPackages")).length === 0;
+      if (stopped || none === needsNone) return;
+      needsNone = none;
+      await session.setPackages([], none);
+      if (!stopped) useIntelStore.setState({ packagesLoaded: none });
+    };
 
     const load = async () => {
       if (running) {
         again = true;
         return;
       }
-      const fs = runtime.installedFiles();
-      if (!fs) return;
       running = true;
       try {
+        const fs = runtime.installedFiles();
+        if (!fs) return await lookWithout();
         types ??= new PackageTypes(fs);
         const needed = await session.call("neededPackages");
         types.retryMissing();
