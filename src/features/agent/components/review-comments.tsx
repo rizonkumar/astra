@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useSendToThread } from "@/features/conversations/hooks/use-send-to-thread";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -109,15 +111,14 @@ export const CommentNote = ({
     >
       {comment.text}
     </button>
-    <Button
+    <IconButton
       type="button"
-      variant="ghost"
       size="icon-xs"
-      aria-label={`Remove comment on line ${comment.line}`}
+      label={`Remove comment on line ${comment.line}`}
       onClick={onRemove}
     >
       <XIcon />
-    </Button>
+    </IconButton>
   </div>
 );
 
@@ -184,15 +185,14 @@ export const ReviewCommentsBar = ({
               >
                 {comment.text}
               </span>
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
                 size="icon-xs"
-                aria-label={`Remove comment on ${comment.path} line ${comment.line}`}
+                label={`Remove comment on ${comment.path} line ${comment.line}`}
                 onClick={() => remove(threadId, comment.id)}
               >
                 <XIcon />
-              </Button>
+              </IconButton>
             </li>
           ))}
         </ul>
@@ -212,7 +212,7 @@ export const ReviewCommentsBar = ({
             )}
           />
           <span className="truncate tabular-nums">
-            {comments.length} {comments.length === 1 ? "comment" : "comments"}
+            {plural(comments.length, "comment")}
           </span>
           {running && (
             <span className="text-faint-foreground truncate max-sm:hidden">

@@ -18,16 +18,6 @@ export const contextPercent = (used: number, limit: number) => {
 export const contextLevel = (percent: number) =>
   percent >= CONTEXT_FULL ? "full" : percent >= CONTEXT_HIGH ? "high" : "ok";
 
-/** "950", "12.4k", "32k", "128k", "1M", "1.05M". */
-export const formatTokens = (tokens: number) => {
-  const trim = (value: number, digits: number) =>
-    Number(value.toFixed(digits)).toString();
-  if (tokens < 1000) return String(Math.round(tokens));
-  if (tokens < 1_000_000)
-    return `${trim(tokens / 1000, tokens < 100_000 ? 1 : 0)}k`;
-  return `${trim(tokens / 1_000_000, 2)}M`;
-};
-
 export interface ThreadContextUsage {
   used: number;
   limit: number;

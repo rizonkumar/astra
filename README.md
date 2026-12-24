@@ -85,10 +85,10 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### Projects
 
-- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, a Figma frame, or a GitHub repo.
+- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, a Figma frame, or a GitHub repository.
 - **Pinned projects**: keep projects at the top of your dashboard and project switcher, from a card's menu. Only you see your pins, also in projects shared with you.
 - **Source control**:
-  - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
+  - connect a GitHub repository or create one; files that can hold secrets, such as `.env`, stay out until you stage them
   - see changes with diffs, then commit and push, with AI-written commit messages; the tab you pushed or pulled from says when it is done, with a link to the commit or the files left to merge, wherever you are in Flint
   - pull, and merge conflicts side by side, part by part
   - switch branches and view history
@@ -97,8 +97,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Databases**: connect your own Supabase or Neon database, and the agent can build apps that keep their data. It reads tables and rows by itself, and shows you the SQL of every change to approve before it runs. Changes run whole or not at all and are kept as migration files. The Database tab shows the rows. Only the owner can use it.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on. When a deploy fails, you see why and the part of the build log around the error, with secrets removed. **Fix with agent** hands both to the agent, and you can deploy again with the same settings once it is done.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
+- **Keyboard and screen readers**: lists are one Tab stop with arrow keys inside, focus keeps its place when a row, dialog or message goes away, <kbd>⌥T</kbd> goes to the messages in the corner, also from an open dialog, and runs are announced when they start, end or need you. In the composer <kbd>⇧Tab</kbd> changes the mode; press <kbd>Esc</kbd> first to move back with it.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
-- **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone.
+- **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone. What can be undone happens at once, with an Undo for ten seconds; Flint only asks first when there is no way back.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
 - **Share links**: a read-only public link to a project, with "Clone to my projects". Its README and other Markdown files show rendered, with a switch to the source. The usual HTML in them shows too, and nothing loads from other sites. `.env` files, keys and other secrets are left out of both.
 - **Share a thread**: the project's owner can make a public, read-only page of one thread from its menu: prompts, replies, plans, a short work log and the changed files' diffs. It is a snapshot, so later messages stay private until you choose **Update link**, and turning the link off stops it at once. Secret files, attachments, command output, database rows and tool results are never on the page, and the keys, passwords and environment variable values Flint recognises are taken out of the text.
@@ -206,6 +207,7 @@ flowchart LR
 - **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
 - **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles, indexing code) outside the request, with retries and cancellation. When the agent runs a shell command, checks types or looks at the preview, the run waits for an event that an open tab sends once it has done the work.
 - **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
+- **Pages** load only what they show. Dialogs (`src/components/lazy-dialog.tsx`), the code editor and the preview load once the page has settled or when they are first opened, and query results keep their objects where nothing changed (`src/hooks/use-shared.ts`), so a long thread or a large project renders only what is new.
 
 ## Setup
 
@@ -329,7 +331,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | IDE       | <kbd>⌘⇧E</kbd>                            | Switch Editor / Agent layout          |
 | IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>            | Quick open / command palette          |
 | IDE       | <kbd>⌘⇧F</kbd>                            | Search and replace in the project     |
-| IDE       | <kbd>⌃⇧G</kbd>                            | Source Control                        |
+| IDE       | <kbd>⌃⇧G</kbd>                            | Source control                        |
 | IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>            | Toggle sidebar / agent panel          |
 | IDE       | <kbd>⌘L</kbd>                             | Focus the agent composer              |
 | IDE       | <kbd>⌘\\</kbd>                            | Split editor                          |
@@ -365,7 +367,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 
 ## Screenshots
 
-**Agent layout**: threads, the conversation and the changes to review.
+**Agent layout**: threads, the messages and the changes to review.
 
 ![Agent layout with a thread's changes open for review](docs/screenshots/agent.png)
 

@@ -2,13 +2,13 @@
 
 import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
@@ -283,7 +283,6 @@ export const McpServerForm = ({
       if (!response.ok || !body.serverId) {
         throw new Error(body.error ?? "Couldn't save the server.");
       }
-      toast.success(editing ? `${name.trim()} saved` : `${name.trim()} added`);
       onSaved(body.serverId);
       onDone();
     } catch (caught) {
@@ -335,16 +334,14 @@ export const McpServerForm = ({
         <h3 className="text-[13px] font-medium">
           {editing ? `Edit ${server?.name}` : "Add an MCP server"}
         </h3>
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Cancel"
+          label="Cancel"
           onClick={cancel}
           className="-mr-1.5"
         >
           <XIcon />
-        </Button>
+        </IconButton>
       </div>
 
       {!editing && (
@@ -393,7 +390,7 @@ export const McpServerForm = ({
             onChange={(event) => setName(event.target.value)}
             placeholder="Docs"
             maxLength={MAX_MCP_NAME}
-            autoFocus={editing || preset !== null}
+            autoFocus
             autoComplete="off"
           />
         </label>
@@ -535,11 +532,14 @@ export const McpServerForm = ({
                   autoComplete="off"
                   className="min-w-0 flex-1 font-mono text-xs"
                 />
-                <Button
+                <IconButton
                   type="button"
-                  variant="ghost"
                   size="icon"
-                  aria-label="Remove header"
+                  label={
+                    header.name
+                      ? `Remove header ${header.name}`
+                      : "Remove header"
+                  }
                   onClick={() =>
                     setHeaders((list) =>
                       list.filter((entry) => entry.id !== header.id),
@@ -547,7 +547,7 @@ export const McpServerForm = ({
                   }
                 >
                   <XIcon />
-                </Button>
+                </IconButton>
               </div>
             ))}
             <div className="flex items-center gap-1">

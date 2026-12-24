@@ -11,15 +11,16 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { FigmaFrames } from "@/features/figma/components/figma-frames";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
 import { supportsPdf, supportsVision } from "@/lib/ai/model-ref";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -230,14 +231,9 @@ export const PromptEditor = ({ message }: { message: Message }) => {
     updateDraft(key, () => EMPTY_DRAFT);
     focusEditButton(messageId);
     if (!isEdited(message, saved, kept)) return;
-    toast("Edit discarded", {
-      action: {
-        label: "Undo",
-        onClick: () => {
-          updateDraft(key, () => saved);
-          open(conversationId, { messageId, kept });
-        },
-      },
+    toastUndo("Edit discarded", () => {
+      updateDraft(key, () => saved);
+      open(conversationId, { messageId, kept });
     });
   };
 
@@ -425,18 +421,16 @@ export const PromptEditor = ({ message }: { message: Message }) => {
             focusText();
           }}
         />
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Attach files"
-          title="Attach files"
+          label="Attach files"
           disabled={sending}
           onClick={() => fileRef.current?.click()}
           className="pointer-coarse:size-10"
         >
           <PaperclipIcon />
-        </Button>
+        </IconButton>
         {mode !== "agent" && (
           <span className="text-muted-foreground text-xs">
             {mode === "ask" ? "Ask mode" : "Plan mode"}

@@ -1,9 +1,9 @@
 "use client";
 
-import { DownloadIcon, FileWarningIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -32,14 +32,13 @@ export const StoredTable = ({ url, name }: { url: string; name: string }) => {
   );
   if (start === "error") {
     return (
-      <EmptyState
-        icon={FileWarningIcon}
+      <ErrorState
         title="Couldn't load this file"
         className="size-full"
         action={download}
       >
         Check your connection, then open the file again.
-      </EmptyState>
+      </ErrorState>
     );
   }
   if (!start) {

@@ -18,6 +18,7 @@ import {
 import { detectLanguage } from "@/components/ai-elements/code/fence";
 import { useHighlight } from "@/components/ai-elements/code/use-highlight";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { ListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -26,8 +27,11 @@ import { useNow } from "@/features/agent/hooks/use-now";
 import { shortRelativeTime } from "@/features/agent/lib/relative-time";
 import { useRemote } from "@/features/database/hooks/use-remote";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFiles } from "@/features/projects/hooks/use-files";
+import { settingsPlace } from "@/features/settings/lib/settings-place";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { formatCount, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -35,7 +39,6 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { searchMeaning, type MeaningResult } from "../lib/client";
 import { groupByFile, splitByCloseness } from "../lib/results";
 import {
-  count,
   isWorking,
   placeToFix,
   progressOf,
@@ -161,7 +164,7 @@ export const FoundCode = ({
           role="status"
           className="text-muted-foreground shrink-0 truncate px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
         >
-          {count(close.length, "result")}, closest first
+          {plural(close.length, "result")}, closest first
           {branchName && ` · on ${branchName}`}
         </p>
       )}
@@ -212,7 +215,7 @@ const IndexLine = ({
 }) => {
   const now = useNow();
   const age = shortRelativeTime(status.indexedAt ?? now, now);
-  let text = `${count(status.files, "file")} · updated ${age === "now" ? "just now" : `${age} ago`}`;
+  let text = `${plural(status.files, "file")} · updated ${age === "now" ? "just now" : `${age} ago`}`;
   if (status.state === "failed") text = "The last update failed";
   else if (isWorking(status)) text = "Updating the index…";
   return (
@@ -227,16 +230,13 @@ const IndexLine = ({
         {text}
       </p>
       {onManage && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Manage the index"
-          title="Manage the index"
+        <IconButton
+          label="Manage the index"
           className="text-muted-foreground size-6 shrink-0 pointer-coarse:size-10"
           onClick={onManage}
         >
           <Settings2Icon className="size-3.5 stroke-[1.5]" />
-        </Button>
+        </IconButton>
       )}
     </div>
   );
@@ -315,8 +315,8 @@ const NotReady = ({
     >
       <span className="tabular-nums">
         {status.total
-          ? `${status.files.toLocaleString("en")} of ${count(status.total, "file")}`
-          : count(status.files, "file")}
+          ? `${formatCount(status.files)} of ${plural(status.total, "file")}`
+          : plural(status.files, "file")}
         . {status.waiting ?? "You can keep working."}
       </span>
     </EmptyState>
@@ -392,34 +392,27 @@ export const MeaningResults = ({
     // The index's settings are its owner's.
     const fix = place === "index" && !isOwner ? null : place;
     body = (
-      <EmptyState
+      <ErrorState
+        onRetry={search.reload}
         action={
-          <div className="flex flex-wrap justify-center gap-2">
-            {fix && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="pointer-coarse:h-10"
-                onClick={() =>
-                  fix === "index" ? setManaging(true) : openSettings(fix)
-                }
-              >
-                {fix === "index" ? "Index settings" : "Open Settings"}
-              </Button>
-            )}
+          fix && (
             <Button
               size="sm"
-              variant={fix ? "ghost" : "outline"}
+              variant="ghost"
               className="pointer-coarse:h-10"
-              onClick={search.reload}
+              onClick={() =>
+                fix === "index"
+                  ? setManaging(true)
+                  : openSettings(fix, settingsPlace(error)?.page)
+              }
             >
-              Try again
+              {fix === "index" ? "Index settings" : "Open settings"}
             </Button>
-          </div>
+          )
         }
       >
-        <span role="alert">{error}</span>
-      </EmptyState>
+        {error}
+      </ErrorState>
     );
   } else if (!results) {
     body = (

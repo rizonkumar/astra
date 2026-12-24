@@ -207,7 +207,7 @@ export const ChangeDiffDialog = ({
               disabled={busy}
               onClick={() => onDiscard(change)}
             >
-              Use GitHub’s file
+              Use GitHub&apos;s file
             </Button>
             <Button
               type="button"

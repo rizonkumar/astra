@@ -12,7 +12,10 @@ import {
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { plural } from "@/lib/format";
+import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -23,9 +26,6 @@ import {
   useOpenProjectFile,
   useProjectRules,
 } from "../hooks/use-project-rules";
-
-const formatCount = (chars: number) =>
-  `${chars.toLocaleString("en-US")} ${chars === 1 ? "char" : "chars"}`;
 
 /** One rules source: its name, an edit action and a scrollable preview. */
 const RuleSource = ({
@@ -125,12 +125,9 @@ export const RulesIndicator = ({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={label}
-          title={label}
+          label={label}
           className={cn(
             "relative size-7 shrink-0 rounded-full pointer-coarse:size-10 [&_svg]:size-3.5!",
             activeCount > 0
@@ -146,7 +143,7 @@ export const RulesIndicator = ({
               className="bg-foreground/80 ring-card absolute top-1 right-1 size-1.5 rounded-full ring-2 pointer-coarse:top-2 pointer-coarse:right-2"
             />
           )}
-        </Button>
+        </IconButton>
       </PopoverTrigger>
       <PopoverContent
         side="top"
@@ -160,7 +157,7 @@ export const RulesIndicator = ({
           event.preventDefault();
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={keepMovedFocus}
       >
         <div className="flex flex-col gap-0.5">
           <h3 className="text-[13px] font-medium">Rules</h3>
@@ -179,7 +176,7 @@ export const RulesIndicator = ({
             {myRules && (
               <RuleSource
                 title="My rules"
-                meta={formatCount(myRules.length)}
+                meta={plural(myRules.length, "character")}
                 action={
                   <Button
                     type="button"

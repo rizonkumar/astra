@@ -76,14 +76,18 @@ export const TerminalView = ({
   });
   if (!runtime || !source) {
     return (
-      <EmptyState icon={TerminalIcon} title="No commands yet">
+      <EmptyState
+        icon={TerminalIcon}
+        title="No commands yet"
+        className="h-full"
+      >
         Commands the agent runs in your browser stream here live.
       </EmptyState>
     );
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[12px]">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[12px] pointer-coarse:h-12 pointer-coarse:pr-1">
         {state?.agentCommand ? (
           <Spinner className="text-muted-foreground size-3.5" />
         ) : (

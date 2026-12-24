@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
@@ -64,7 +65,7 @@ export const PreviewSettingsPopover = ({
       setOpen(false);
       onSave(next);
     } catch {
-      toast.error("Couldn't save preview settings");
+      toast.error("Couldn't save preview settings. Try again.");
     } finally {
       setIsSaving(false);
     }
@@ -73,14 +74,9 @@ export const PreviewSettingsPopover = ({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Preview settings"
-          title="Preview settings"
-        >
+        <IconButton label="Preview settings">
           <SlidersHorizontalIcon strokeWidth={1.5} />
-        </Button>
+        </IconButton>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

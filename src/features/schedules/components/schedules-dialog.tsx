@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { formatDistanceToNowStrict } from "date-fns";
 import ky from "ky";
 import {
   EllipsisIcon,
@@ -34,9 +33,12 @@ import { Switch } from "@/components/ui/switch";
 import { leaveUnsaved } from "@/components/unsaved-changes";
 import { agentHref } from "@/features/agent/lib/routes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { toastError } from "@/features/settings/lib/toast-error";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
+import { formatAgo } from "@/lib/format";
+import { toastUndo } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -59,6 +61,12 @@ const runNow = async (schedule: Schedule) => {
   }
 };
 
+const nextText = (nextRunAt: number | null) => {
+  if (nextRunAt === null) return "Paused";
+  const when = formatAgo(nextRunAt);
+  return when === "just now" ? "Starts any moment" : `Next ${when}`;
+};
+
 /** What happened last, or what comes next. */
 const RunState = ({
   schedule,
@@ -74,13 +82,11 @@ const RunState = ({
   const last = running
     ? "Running now"
     : lastRunAt !== null
-      ? `Last run ${formatDistanceToNowStrict(lastRunAt, { addSuffix: true })}`
+      ? `Last run ${formatAgo(lastRunAt)}`
       : null;
   return (
     <p className="text-faint-foreground truncate text-xs tabular-nums">
-      {nextRunAt === null
-        ? "Paused"
-        : `Next ${formatDistanceToNowStrict(nextRunAt, { addSuffix: true })}`}
+      {nextText(nextRunAt)}
       {last && (
         <>
           {" · "}
@@ -128,28 +134,19 @@ const ScheduleRow = ({
 
   const deleteIt = async () => {
     await remove({ id: schedule._id });
-    toast(`Deleted ${name}`, {
-      action: {
-        label: "Undo",
-        onClick: () =>
-          void save({
-            projectId,
-            name,
-            prompt: schedule.prompt,
-            modelRef: schedule.modelRef ?? undefined,
-            every: schedule.every,
-            weekday: schedule.weekday,
-            minute: schedule.minute,
-            timeZone: schedule.timeZone,
-            openPr: schedule.openPr,
-          })
-            .then((id) =>
-              schedule.nextRunAt === null
-                ? setPaused({ id, paused: true })
-                : null,
-            )
-            .catch(failed),
-      },
+    toastUndo(`Deleted ${name}`, async () => {
+      const id = await save({
+        projectId,
+        name,
+        prompt: schedule.prompt,
+        modelRef: schedule.modelRef ?? undefined,
+        every: schedule.every,
+        weekday: schedule.weekday,
+        minute: schedule.minute,
+        timeZone: schedule.timeZone,
+        openPr: schedule.openPr,
+      });
+      if (schedule.nextRunAt === null) await setPaused({ id, paused: true });
     });
   };
 
@@ -188,39 +185,36 @@ const ScheduleRow = ({
           }
           className="mr-1.5"
         />
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <IconButton
           aria-label={`Run ${name} now`}
-          title="Run now"
+          label="Run now"
           disabled={busy}
           onClick={run}
           className="text-muted-foreground pointer-coarse:size-10"
         >
           <PlayIcon />
-        </Button>
+        </IconButton>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
+              label="More actions"
               aria-label={`Options for ${name}`}
               className="text-muted-foreground -mr-2 pointer-coarse:size-10"
             >
               <EllipsisIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-36">
             <DropdownMenuItem onSelect={onEdit}>
               <PencilIcon />
-              Edit
+              Edit…
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => void deleteIt().catch(failed)}
             >
               <Trash2Icon />
-              Delete
+              Delete task
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

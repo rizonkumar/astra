@@ -52,7 +52,7 @@ export const PullPicker = (props: {
         noun="pull request"
         icon={<GitPullRequestIcon aria-hidden />}
         label="Review a pull request"
-        note="The agent reads it and drafts comments. You pick which ones go to GitHub."
+        note="The agent drafts comments. You pick which ones go to GitHub."
         detailOf={(pull) => pull.author}
       />
     </span>

@@ -7,6 +7,15 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #57)
+
+- [x] **The keyboard keeps its place.** When a row, dialog or message goes away, focus moves to what is next to it, and messages in the corner can be reached from an open dialog.
+- [x] **Undo instead of a question** for everything that has a way back. What hasn't asks once, in one kind of dialog that names the action.
+- [x] **One way of saying and showing things**: the same words, numbers, dates, empty lists, failures and icon buttons everywhere. The rules are in DESIGN.md §7.1.
+- [x] **Faster to open and to stream.** Dialogs load when they are needed, and a change to one file no longer redraws a long thread.
+- [x] **Every main screen checked in the browser**, on a phone, a tablet and a desktop, light and dark.
+- [x] **An empty project offers things to build.**
+
 ## Done (PR #56)
 
 - [x] **Problems in files nobody opened.** Check every file in the project from the Problems panel, on main or a branch, and hand one file's problems to the agent.

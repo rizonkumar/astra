@@ -71,7 +71,7 @@ export const createProject = mutation({
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
     const name = args.name.trim().slice(0, 100);
-    if (!name) throw new ConvexError("Project name cannot be empty");
+    if (!name) throw new ConvexError("Project name can't be empty");
     await assertProjectRoom(ctx, identity.subject);
     await reachMilestone(ctx, identity.subject, "projectAt");
     return await ctx.db.insert("projects", {

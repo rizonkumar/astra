@@ -185,6 +185,7 @@ const Tab = memo(function Tab({
           role="tab"
           tabIndex={isTabStop ? 0 : -1}
           aria-selected={isActive}
+          aria-keyshortcuts="Delete"
           title={name}
           data-pinned={isPinned || undefined}
           data-file-id={fileId}
@@ -251,6 +252,7 @@ const Tab = memo(function Tab({
             <button
               type="button"
               tabIndex={-1}
+              title="Unpin"
               aria-label={`Unpin ${name ?? "tab"}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -270,17 +272,18 @@ const Tab = memo(function Tab({
             <button
               type="button"
               tabIndex={-1}
+              title="Close"
               aria-label={`Close ${name ?? "tab"}`}
               onClick={(event) => {
                 event.stopPropagation();
                 closeTab(fileId);
               }}
               className={cn(
-                "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs",
+                "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs after:absolute after:-inset-2 not-pointer-coarse:after:hidden",
                 !isActive &&
                   !isDirty &&
                   !hasError &&
-                  "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+                  "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100",
               )}
             >
               {marker}

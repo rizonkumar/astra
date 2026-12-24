@@ -15,6 +15,7 @@ import {
   TAB_SIZES,
   useEditorPreferences,
 } from "@/features/editor/store/use-editor-preferences";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 import { WorkbenchDialog } from "./workbench-dialog";
 
@@ -89,30 +90,26 @@ export const EditorPreferencesForm = () => {
     <div className="flex flex-col gap-2">
       <Row label="Font size">
         <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Decrease font size"
+          <IconButton
+            label="Decrease font size"
             disabled={prefs.fontSize <= FONT_SIZE_RANGE.min}
             onClick={() => stepFontSize(-1)}
           >
             <MinusIcon />
-          </Button>
+          </IconButton>
           <output
             aria-live="polite"
             className="w-10 text-center font-mono text-xs tabular-nums"
           >
             {prefs.fontSize}px
           </output>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Increase font size"
+          <IconButton
+            label="Increase font size"
             disabled={prefs.fontSize >= FONT_SIZE_RANGE.max}
             onClick={() => stepFontSize(1)}
           >
             <PlusIcon />
-          </Button>
+          </IconButton>
         </div>
       </Row>
       <Row label="Tab size">

@@ -60,7 +60,10 @@ const firstLine = (text: string) => {
       .replace(/[`*_~]/g, "")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .trim();
-    if (line) return line.slice(0, MAX_SUBTITLE);
+    if (line.length > MAX_SUBTITLE) {
+      return `${line.slice(0, MAX_SUBTITLE - 1).trimEnd()}…`;
+    }
+    if (line) return line;
   }
   return "";
 };
@@ -246,6 +249,8 @@ export const board = query({
             _id: thread._id,
             projectId: thread.projectId,
             title: thread.title,
+            /** Set on tries at one task with different models. */
+            modelRef: thread.modelRef ?? null,
             createdAt: thread._creationTime,
             updatedAt: thread.updatedAt,
             /** The start of it, to tell threads with the same title apart. */

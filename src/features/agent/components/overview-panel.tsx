@@ -14,12 +14,12 @@ import dynamic from "next/dynamic";
 import { useId, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { BranchPanel } from "@/features/branches/components/branch-panel";
 import type { ThreadMessages } from "@/features/conversations/hooks/use-conversations";
 import type { PreviewRuntime } from "@/features/preview/lib/preview-runtime";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +45,14 @@ import {
 const PreviewView = dynamic(
   () =>
     import("./overview/preview-view").then(({ PreviewView }) => PreviewView),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => (
+      <EmptyState media={<Spinner />} className="size-full">
+        Loading the preview…
+      </EmptyState>
+    ),
+  },
 );
 
 const TABS: { id: OverviewView; label: string; icon: ReactNode }[] = [
@@ -206,16 +213,14 @@ export const OverviewPanel = ({
           >
             {threadTitle ?? "New thread"}
           </h2>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close overview"
+            label="Close overview"
             className="text-muted-foreground bg-muted/60 size-9 rounded-full"
             onClick={onClose}
           >
             <XIcon />
-          </Button>
+          </IconButton>
         </div>
       )}
       <header
@@ -254,7 +259,7 @@ export const OverviewPanel = ({
                   document.getElementById(`${tabsId}-tab-${next.id}`)?.focus();
                 }}
                 className={cn(
-                  "focus-visible:outline-ring flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-9 [&_svg]:size-3.5",
+                  "focus-visible:outline-ring flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10 [&_svg]:size-3.5",
                   selected
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
@@ -281,16 +286,14 @@ export const OverviewPanel = ({
           })}
         </div>
         {!sheet && (
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close overview"
+            label="Close overview"
             className="text-muted-foreground pointer-coarse:size-10"
             onClick={onClose}
           >
             <XIcon />
-          </Button>
+          </IconButton>
         )}
       </header>
 

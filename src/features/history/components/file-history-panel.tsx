@@ -1,40 +1,28 @@
 "use client";
 
 import { usePaginatedQuery, useMutation, useQuery } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import { FileXIcon, HistoryIcon, ImageIcon, RotateCcwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { DisabledReason } from "@/components/disabled-reason";
 import { EmptyState } from "@/components/empty-state";
 import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { errorText } from "@/lib/error-text";
+import { formatAgo, formatBytes, formatDateTime } from "@/lib/format";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { formatSize, SOURCE_LABEL, type VersionSource } from "../lib/format";
+import { SOURCE_LABEL, type VersionSource } from "../lib/format";
 import { VersionDiff } from "./version-diff";
 
 const PAGE_SIZE = 20;
-
-const relativeTime = (timestamp: number) =>
-  formatDistanceToNowStrict(timestamp, { addSuffix: true });
 
 const RowsSkeleton = () => (
   <ListSkeleton rows={6} className="px-4 py-1" label="Loading history" />
@@ -85,13 +73,16 @@ const VersionDetail = ({
   const restore = async () => {
     setIsRestoring(true);
     try {
-      await restoreVersion({ versionId });
-      toast.success(
-        `Restored ${fileName} to ${relativeTime(version.createdAt)}`,
-      );
-    } catch {
-      toast.error("Couldn't restore this version", {
-        description: "The file is unchanged. Check your connection and retry.",
+      const previousId = await restoreVersion({ versionId });
+      if (previousId) {
+        toastUndo(
+          `Restored ${fileName} from ${formatAgo(version.createdAt)}`,
+          () => restoreVersion({ versionId: previousId }),
+        );
+      }
+    } catch (error) {
+      toast.error(errorText(error, "Couldn't restore this version"), {
+        description: "The file is unchanged.",
         action: { label: "Retry", onClick: () => void restore() },
       });
     } finally {
@@ -104,52 +95,39 @@ const VersionDetail = ({
       aria-label="Selected version"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3 pointer-coarse:h-12 pointer-coarse:pr-1">
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-          {new Date(version.createdAt).toLocaleString()}
+          {formatDateTime(version.createdAt)}
         </span>
         {canEdit && (
-          <AlertDialog>
-            <DisabledReason
-              reason={isCurrent && "This version matches the current text"}
+          <DisabledReason
+            reason={isCurrent && "This version matches the current text"}
+          >
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={isCurrent || isRestoring}
+              onClick={() => void restore()}
             >
-              <AlertDialogTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={isCurrent || isRestoring}
-                >
-                  {isRestoring ? (
-                    <Spinner className="size-3.5" />
-                  ) : (
-                    <RotateCcwIcon className="size-3.5" />
-                  )}
-                  {isRestoring ? "Restoring…" : "Restore"}
-                </Button>
-              </AlertDialogTrigger>
-            </DisabledReason>
-            <AlertDialogContent className="sm:max-w-md">
-              <AlertDialogHeader>
-                <AlertDialogTitle>Restore this version?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {fileName} goes back to how it was{" "}
-                  {relativeTime(version.createdAt)}. The current text is saved
-                  to history first, so you can undo this.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => void restore()}>
-                  Restore
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+              {isRestoring ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <RotateCcwIcon className="size-3.5" />
+              )}
+              {isRestoring ? "Restoring…" : "Restore"}
+            </Button>
+          </DisabledReason>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <VersionDiff before={version.content} after={current} />
+        {isCurrent ? (
+          <p className="text-muted-foreground p-3 text-[13px]">
+            This is the file as it is now.
+          </p>
+        ) : (
+          <VersionDiff before={version.content} after={current} />
+        )}
       </div>
     </section>
   );
@@ -281,13 +259,13 @@ export const FileHistoryPanel = ({
                   />
                   <time
                     dateTime={new Date(version.createdAt).toISOString()}
-                    title={new Date(version.createdAt).toLocaleString()}
+                    title={formatDateTime(version.createdAt)}
                     className="min-w-0 flex-1 truncate tabular-nums"
                   >
-                    {relativeTime(version.createdAt)}
+                    {formatAgo(version.createdAt)}
                   </time>
                   <span className="text-muted-foreground shrink-0 tabular-nums">
-                    {formatSize(version.size)}
+                    {formatBytes(version.size)}
                   </span>
                 </button>
               </li>

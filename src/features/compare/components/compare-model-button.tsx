@@ -74,6 +74,7 @@ export const CompareModelButton = ({
       />
       <button
         type="button"
+        title="Use one model"
         aria-label="Use one model"
         onClick={() => onChange(null)}
         className={cn(

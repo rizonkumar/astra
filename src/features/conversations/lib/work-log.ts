@@ -1,3 +1,5 @@
+import { plural } from "@/lib/format";
+
 import { MCP_CONNECT_ACTIVITY } from "../../../../convex/lib/mcp";
 import type { ToolActivityItem } from "../types";
 
@@ -43,9 +45,6 @@ export const touchesCode = (toolName: string, input: unknown) => {
 
 /** Every MCP tool call shares one tally, whatever the server or tool. */
 const MCP_CALL_GROUP = "mcpCall";
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 

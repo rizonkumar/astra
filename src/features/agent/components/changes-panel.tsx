@@ -2,22 +2,14 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { CheckIcon, ChevronDownIcon, Undo2Icon, XIcon } from "lucide-react";
+import type { FunctionReturnType } from "convex/server";
 import dynamic from "next/dynamic";
-import { type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Tooltip,
   TooltipContent,
@@ -27,6 +19,10 @@ import {
   HunkCounts,
   totalHunks,
 } from "@/features/conversations/components/changed-files";
+import { useShared } from "@/hooks/use-shared";
+import { useStableCallback } from "@/hooks/use-stable-callback";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { errorText } from "@/lib/error-text";
@@ -35,12 +31,12 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useOpenInEditor } from "../hooks/use-open-in-editor";
 import { useRevertToast } from "../hooks/use-revert-toast";
-import { TooLargeToUndo } from "./too-large-to-undo";
 import { stepIndex } from "../lib/diff-nav";
 import type { ReviewRun } from "../lib/review-run";
 import { useViewedFiles } from "../store/use-viewed-files";
 import { ReviewCommentsBar } from "./review-comments";
 import { ViewedMark, ViewedProgress } from "./viewed-files";
+import { useRevertRun } from "../hooks/use-revert-run";
 
 const DiffView = dynamic(
   () => import("./diff-view").then((module) => module.DiffView),
@@ -54,6 +50,10 @@ const DiffView = dynamic(
   },
 );
 
+type ChangedRunFile = NonNullable<
+  FunctionReturnType<typeof api.checkpoints.listByMessage>
+>["files"][number];
+
 const KIND = {
   added: { letter: "A", label: "Added", className: "text-diff-add" },
   modified: { letter: "M", label: "Modified", className: "text-warning" },
@@ -61,6 +61,55 @@ const KIND = {
 } as const;
 
 const STATUS_LABEL = { accepted: "Kept", reverted: "Reverted" } as const;
+
+interface FileActionsProps {
+  file: ChangedRunFile;
+  running: boolean;
+  onRevert: (file: ChangedRunFile) => void;
+  onKeep: (file: ChangedRunFile) => void;
+}
+
+/** Memoized: two tooltips a row add up when a run changed 100 files. */
+const FileActions = memo(function FileActions({
+  file,
+  running,
+  onRevert,
+  onKeep,
+}: FileActionsProps) {
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Revert ${file.path}`}
+            disabled={running}
+            onClick={() => onRevert(file)}
+          >
+            <Undo2Icon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Revert</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Keep ${file.path}`}
+            onClick={() => onKeep(file)}
+          >
+            <CheckIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Keep</TooltipContent>
+      </Tooltip>
+    </>
+  );
+});
 
 interface ChangesPanelProps {
   projectId: Id<"projects">;
@@ -91,22 +140,20 @@ export const ChangesPanel = ({
   onOpenedInEditor,
 }: ChangesPanelProps) => {
   const selectedRun = runId ?? runs?.[0]?.messageId ?? null;
-  const changes = useQuery(
-    api.checkpoints.listByMessage,
-    selectedRun ? { messageId: selectedRun } : "skip",
+  const changes = useShared(
+    useQuery(
+      api.checkpoints.listByMessage,
+      selectedRun ? { messageId: selectedRun } : "skip",
+    ),
   );
   const [selectedFile, setSelectedFile] = useState<Id<"checkpoints"> | null>(
     initialFileId ?? null,
   );
-  const [confirmRevertAll, setConfirmRevertAll] = useState(false);
-  const canUndoRevert = useQuery(
-    api.checkpoints.canUndoRevertRun,
-    confirmRevertAll && selectedRun ? { messageId: selectedRun } : "skip",
-  );
+  const [keeping, setKeeping] = useState(false);
+  const { revert, reverting, dialog: revertDialog } = useRevertRun();
 
   const revertFile = useMutation(api.checkpoints.revertFile);
   const acceptFile = useMutation(api.checkpoints.acceptFile);
-  const revertRun = useMutation(api.checkpoints.revertRun);
   const acceptRun = useMutation(api.checkpoints.acceptRun);
   const openInEditor = useOpenInEditor();
   const showReverted = useRevertToast();
@@ -139,6 +186,18 @@ export const ChangesPanel = ({
 
   const run = (action: Promise<unknown>) =>
     action.catch((error: unknown) => toast.error(errorText(error)));
+
+  const revertOne = useStableCallback(
+    ({ _id, path }: ChangedRunFile) =>
+      void run(
+        revertFile({ checkpointId: _id }).then((result) =>
+          showReverted(result, `Reverted ${path}`),
+        ),
+      ),
+  );
+  const keepOne = useStableCallback(
+    ({ _id }: ChangedRunFile) => void run(acceptFile({ checkpointId: _id })),
+  );
 
   let content: ReactNode = null;
   if (runs === undefined || (selectedRun && changes === undefined)) {
@@ -223,7 +282,7 @@ export const ChangesPanel = ({
                         className={cn(
                           "text-faint-foreground shrink-0 text-[11px] tabular-nums",
                           canEdit &&
-                            "lg:group-hover/file:opacity-0 lg:group-has-[:focus-visible]/file:opacity-0",
+                            "pointer-fine:lg:group-hover/file:opacity-0 pointer-fine:lg:group-has-[:focus-visible]/file:opacity-0",
                         )}
                         title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
                       >
@@ -237,45 +296,13 @@ export const ChangesPanel = ({
                   )}
                 </button>
                 {canEdit && file.status === "pending" && (
-                  <span className="flex shrink-0 items-center lg:absolute lg:right-1 lg:opacity-0 lg:group-hover/file:opacity-100 lg:group-has-[:focus-visible]/file:opacity-100">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Revert ${file.path}`}
-                          disabled={running}
-                          onClick={() =>
-                            void run(
-                              revertFile({ checkpointId: file._id }).then(
-                                (result) =>
-                                  showReverted(result, `Reverted ${file.path}`),
-                              ),
-                            )
-                          }
-                        >
-                          <Undo2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Revert</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Keep ${file.path}`}
-                          onClick={() =>
-                            void run(acceptFile({ checkpointId: file._id }))
-                          }
-                        >
-                          <CheckIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Keep</TooltipContent>
-                    </Tooltip>
+                  <span className="flex shrink-0 items-center pointer-fine:lg:absolute pointer-fine:lg:right-1 pointer-fine:lg:opacity-0 pointer-fine:lg:group-hover/file:opacity-100 pointer-fine:lg:group-has-[:focus-visible]/file:opacity-100">
+                    <FileActions
+                      file={file}
+                      running={running}
+                      onRevert={revertOne}
+                      onKeep={keepOne}
+                    />
                   </span>
                 )}
               </li>
@@ -336,7 +363,7 @@ export const ChangesPanel = ({
               (runs?.length ?? 0) > 1 && "max-sm:sr-only",
             )}
           >
-            {files.length} {files.length === 1 ? "file" : "files"} changed
+            {plural(files.length, "file")} changed
             <HunkCounts {...hunkTotals} className="ml-2 max-sm:hidden" />
           </h2>
         )}
@@ -353,7 +380,7 @@ export const ChangesPanel = ({
               {runs.map((item, index) => (
                 <option key={item.messageId} value={item.messageId}>
                   {index === 0 ? "Latest run" : `Run ${runs.length - index}`} ·{" "}
-                  {item.files} {item.files === 1 ? "file" : "files"}
+                  {plural(item.files, "file")}
                 </option>
               ))}
             </select>
@@ -370,40 +397,42 @@ export const ChangesPanel = ({
                 type="button"
                 variant="ghost"
                 size="xs"
-                disabled={running}
-                onClick={() => setConfirmRevertAll(true)}
+                disabled={running || reverting || keeping}
+                onClick={() => selectedRun && void revert(selectedRun)}
               >
-                <Undo2Icon className="size-3.5" />
+                {reverting ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <Undo2Icon className="size-3.5" />
+                )}
                 Revert all
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 size="xs"
-                onClick={() =>
-                  selectedRun &&
-                  void run(
-                    acceptRun({ messageId: selectedRun }).then(() =>
-                      toast.success("Kept all changes"),
-                    ),
-                  )
-                }
+                disabled={keeping || reverting}
+                onClick={() => {
+                  if (!selectedRun) return;
+                  setKeeping(true);
+                  void run(acceptRun({ messageId: selectedRun })).finally(() =>
+                    setKeeping(false),
+                  );
+                }}
               >
-                <CheckIcon className="size-3.5" />
+                {keeping ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <CheckIcon className="size-3.5" />
+                )}
                 Keep all
               </Button>
             </>
           )}
           {onClose && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close changes"
-              onClick={onClose}
-            >
+            <IconButton type="button" label="Close changes" onClick={onClose}>
               <XIcon />
-            </Button>
+            </IconButton>
           )}
         </div>
       </header>
@@ -418,39 +447,7 @@ export const ChangesPanel = ({
         />
       )}
 
-      <AlertDialog open={confirmRevertAll} onOpenChange={setConfirmRevertAll}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Revert all changes from this run?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Changes still waiting for review in {pending}{" "}
-              {pending === 1 ? "file" : "files"} are undone. Changes you already
-              kept, and your own edits, stay. Files the agent created move to
-              Recently deleted.
-              {canUndoRevert === false && <TooLargeToUndo />}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={canUndoRevert === undefined}
-              onClick={() =>
-                selectedRun &&
-                void run(
-                  revertRun({ messageId: selectedRun }).then((result) =>
-                    showReverted(result, "Reverted the run"),
-                  ),
-                )
-              }
-            >
-              Revert all
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {revertDialog}
     </section>
   );
 };

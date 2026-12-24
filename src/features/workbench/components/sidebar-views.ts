@@ -28,7 +28,7 @@ export const SIDEBAR_VIEWS: SidebarViewInfo[] = [
   { value: "search", label: "Search", icon: SearchIcon, action: "view.search" },
   {
     value: "sourceControl",
-    label: "Source Control",
+    label: "Source control",
     icon: GitBranchIcon,
     action: "view.sourceControl",
   },

@@ -5,7 +5,6 @@ import {
   binaryMeta,
   clashDirs,
   fileTypeLabel,
-  formatSize,
   isImageFile,
   matchesAction,
   rankContextFiles,
@@ -64,13 +63,7 @@ describe("clashDirs", () => {
   });
 });
 
-describe("sizes and types", () => {
-  it("formats sizes", () => {
-    expect(formatSize(830)).toBe("830 B");
-    expect(formatSize(120 * 1024)).toBe("120 KB");
-    expect(formatSize(1.44 * 1024 * 1024)).toBe("1.4 MB");
-  });
-
+describe("types", () => {
   it("labels the type from the extension, then the stored type", () => {
     expect(fileTypeLabel("fonts/inter.woff2")).toBe("WOFF2");
     expect(fileTypeLabel("LICENSE", "application/pdf")).toBe("PDF");

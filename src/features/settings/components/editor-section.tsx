@@ -16,6 +16,7 @@ import {
   useAiFeatures,
   useEditorPreferences,
 } from "@/features/editor/store/use-editor-preferences";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
@@ -159,30 +160,26 @@ export const EditorSection = () => {
           description="⌘= and ⌘− also change it."
           inline
         >
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Decrease font size"
+          <IconButton
+            label="Decrease font size"
             disabled={prefs.fontSize <= FONT_SIZE_RANGE.min}
             onClick={() => stepFontSize(-1)}
           >
             <MinusIcon className="size-4 stroke-[1.5]" />
-          </Button>
+          </IconButton>
           <output
             aria-live="polite"
             className="w-11 text-center font-mono text-xs tabular-nums"
           >
             {prefs.fontSize}px
           </output>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Increase font size"
+          <IconButton
+            label="Increase font size"
             disabled={prefs.fontSize >= FONT_SIZE_RANGE.max}
             onClick={() => stepFontSize(1)}
           >
             <PlusIcon className="size-4 stroke-[1.5]" />
-          </Button>
+          </IconButton>
         </SettingsRow>
         <SettingsRow
           label="Tab size"

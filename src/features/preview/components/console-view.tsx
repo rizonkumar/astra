@@ -139,13 +139,15 @@ const ConsoleRow = ({
       <Button
         variant="outline"
         size="xs"
+        title="Fix with agent"
         className="-my-0.5 shrink-0 font-sans opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
         onClick={() =>
           askAgentToFix({ title: "Preview console", output: entry.text })
         }
       >
         <WrenchIcon strokeWidth={1.5} />
-        Fix with agent
+        {/* In a narrow panel the message needs the room. */}
+        <span className="@max-3xl/panel:sr-only">Fix with agent</span>
       </Button>
     )}
   </li>

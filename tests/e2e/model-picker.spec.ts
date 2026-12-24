@@ -6,7 +6,7 @@ test("model picker opens and filters by search", async ({ page }) => {
   // The "Getting started" card has a picker too, until it is dismissed.
   const trigger = page
     .getByRole("region", { name: "What are we building?" })
-    .getByRole("combobox", { name: /^Chat model:/ });
+    .getByRole("combobox", { name: /^Agent model:/ });
   const before = await trigger.getAttribute("aria-label");
   await trigger.click();
 
@@ -16,11 +16,11 @@ test("model picker opens and filters by search", async ({ page }) => {
     .getByRole("listbox", { name: "Suggestions" })
     .getByRole("option");
 
-  // The picker can open on Favorites (empty for a fresh user), and providers
+  // The picker can open on Favourites (empty for a fresh user), and providers
   // show once /api/models answers (Ollama discovery can lag under load).
   const provider = page
     .getByRole("navigation", { name: "Providers" })
-    .getByRole("button", { name: /^(?!Favorites$|Connect providers$)/ })
+    .getByRole("button", { name: /^(?!Favourites$|Connect providers$)/ })
     .first();
   await expect(async () => {
     if (!(await search.isVisible())) await trigger.click();

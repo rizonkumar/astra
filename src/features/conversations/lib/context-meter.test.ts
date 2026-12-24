@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  contextLevel,
-  contextPercent,
-  formatTokens,
-  meterFor,
-} from "./context-meter";
+import { contextLevel, contextPercent, meterFor } from "./context-meter";
 
 describe("contextPercent", () => {
   it("rounds and clamps", () => {
@@ -20,17 +15,6 @@ describe("contextPercent", () => {
     expect(contextLevel(79)).toBe("ok");
     expect(contextLevel(80)).toBe("high");
     expect(contextLevel(95)).toBe("full");
-  });
-});
-
-describe("formatTokens", () => {
-  it("formats like 12.4k of 32k", () => {
-    expect(formatTokens(950)).toBe("950");
-    expect(formatTokens(12_400)).toBe("12.4k");
-    expect(formatTokens(32_000)).toBe("32k");
-    expect(formatTokens(131_072)).toBe("131k");
-    expect(formatTokens(1_000_000)).toBe("1M");
-    expect(formatTokens(1_048_576)).toBe("1.05M");
   });
 });
 

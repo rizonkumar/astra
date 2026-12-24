@@ -73,8 +73,8 @@ const PickerContent = ({ onDone }: { onDone: () => void }) => {
     >
       <CommandInput
         autoFocus
-        placeholder="Select a color theme (↑↓ to preview)"
-        aria-label="Color theme"
+        placeholder="Select a colour theme (↑↓ to preview)"
+        aria-label="Colour theme"
       />
       <CommandList>
         <CommandEmpty>No matching themes.</CommandEmpty>
@@ -108,7 +108,7 @@ const PickerContent = ({ onDone }: { onDone: () => void }) => {
 };
 
 /**
- * "Preferences: Color Theme" (⌘K ⌘T in the IDE, or from a command palette):
+ * "Preferences: Colour theme" (⌘K ⌘T in the IDE, or from a command palette):
  * a quick pick like VS Code's. Arrowing previews live, Enter applies, Esc or
  * clicking away reverts.
  */
@@ -131,7 +131,7 @@ export const ThemeQuickPick = () => {
         className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:max-w-full max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0 sm:max-w-xl"
       >
         <DialogHeader className="sr-only">
-          <DialogTitle>Color theme</DialogTitle>
+          <DialogTitle>Colour theme</DialogTitle>
           <DialogDescription>
             Arrow through the themes to preview them; Enter applies.
           </DialogDescription>

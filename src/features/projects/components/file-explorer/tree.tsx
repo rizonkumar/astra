@@ -40,9 +40,13 @@ import { endDrag, getDragged, startDrag } from "./drag";
 import { getMutationErrorMessage } from "./errors";
 import type { TreeItem } from "./filter";
 import { IndentGuides } from "./indent-guides";
-import { useExplorerActions, useExplorerState } from "./explorer-context";
+import {
+  useExplorerActions,
+  useExplorerState,
+  type ExplorerState,
+} from "./explorer-context";
 import { LoadingRow } from "./loading-row";
-import { NameInput } from "./name-input";
+import { canTakeFocus, NameInput, type FailedName } from "./name-input";
 import { canDropAll, toDragged, topmost, type TreeEntry } from "./selection";
 
 /** Hovering a collapsed folder this long while dragging opens it. */
@@ -223,7 +227,7 @@ const TreeRow = memo(function TreeRow({
     setExpanded,
     setRenamingId,
     startCreating,
-    requestDelete,
+    removeEntries,
     requestMove,
     addToAgent,
     pick,
@@ -463,9 +467,9 @@ const TreeRow = memo(function TreeRow({
                 </ContextMenuItem>
                 <ContextMenuItem
                   variant="destructive"
-                  onSelect={() => act(() => requestDelete(group))}
+                  onSelect={() => act(() => removeEntries(group))}
                 >
-                  Delete…
+                  Delete
                   <ContextMenuShortcut>Del</ContextMenuShortcut>
                 </ContextMenuItem>
               </>
@@ -545,9 +549,9 @@ const TreeRow = memo(function TreeRow({
                 </ContextMenuItem>
                 <ContextMenuItem
                   variant="destructive"
-                  onSelect={() => act(() => requestDelete([entry]))}
+                  onSelect={() => act(() => removeEntries([entry]))}
                 >
-                  Delete…
+                  Delete
                   <ContextMenuShortcut>Del</ContextMenuShortcut>
                 </ContextMenuItem>
               </>
@@ -557,6 +561,31 @@ const TreeRow = memo(function TreeRow({
       </ContextMenuContent>
     </ContextMenu>
   );
+});
+
+/** What of the tree's state a row shows. */
+const rowState = (
+  {
+    marked,
+    selectedId,
+    activeFileId,
+    changedPaths,
+    changedFolders,
+    peopleByFile,
+    filter,
+  }: ExplorerState,
+  { _id }: TreeItem,
+  path: string,
+  isFirst: boolean,
+) => ({
+  isSelected: marked.size > 0 ? marked.has(_id) : selectedId === _id,
+  isActive: activeFileId === _id,
+  isTabbable: selectedId === _id || (selectedId === null && isFirst),
+  isChanged: changedPaths.has(path),
+  hasChangesInside: changedFolders.has(path),
+  people: peopleByFile.get(_id),
+  isFiltering: filter !== null,
+  match: filter?.ranges.get(_id),
 });
 
 interface TreeNodeProps {
@@ -582,19 +611,10 @@ export const TreeNode = memo(function TreeNode({
   prefix = NO_PREFIX,
 }: TreeNodeProps) {
   const { projectId, setExpanded, setRenamingId } = useExplorerActions();
-  const {
-    expanded,
-    selectedId,
-    marked,
-    activeFileId,
-    renamingId,
-    creating,
-    changedPaths,
-    changedFolders,
-    peopleByFile,
-    filter,
-  } = useExplorerState();
+  const state = useExplorerState();
+  const { expanded, renamingId, creating, filter } = state;
   const renameFile = useRenameFile();
+  const [failedName, setFailedName] = useState<FailedName | null>(null);
   const isFolder = item.type === "folder";
   const isOpen = isFolder && (prefix.length > 0 || expanded.has(item._id));
   const path = parentPath ? `${parentPath}/${item.name}` : item.name;
@@ -638,10 +658,18 @@ export const TreeNode = memo(function TreeNode({
 
   const handleRename = (name: string | null) => {
     setRenamingId(null);
+    setFailedName(null);
     if (!name) return;
-    renameFile({ id: item._id, newName: name }).catch((error: unknown) =>
-      toast.error(getMutationErrorMessage(error, "Couldn't rename")),
-    );
+    renameFile({ id: item._id, newName: name }).catch((error: unknown) => {
+      const problem = getMutationErrorMessage(
+        error,
+        "Couldn't rename. Try again.",
+      );
+      if (canTakeFocus()) {
+        setFailedName({ name, problem });
+        setRenamingId(item._id);
+      } else toast.error(problem);
+    });
   };
 
   const row = isRenaming ? (
@@ -650,6 +678,7 @@ export const TreeNode = memo(function TreeNode({
       level={level}
       defaultValue={item.name}
       isOpen={isOpen}
+      failed={failedName}
       takenNames={(filter?.namesIn(item.parentId) ?? siblingNames).filter(
         (name) => name !== item.name,
       )}
@@ -662,16 +691,7 @@ export const TreeNode = memo(function TreeNode({
       level={level}
       path={path}
       isOpen={isOpen}
-      isSelected={
-        marked.size > 0 ? marked.has(item._id) : selectedId === item._id
-      }
-      isActive={activeFileId === item._id}
-      isTabbable={selectedId === item._id || (selectedId === null && isFirst)}
-      isChanged={changedPaths.has(path)}
-      hasChangesInside={changedFolders.has(path)}
-      people={peopleByFile.get(item._id)}
-      isFiltering={filter !== null}
-      match={filter?.ranges.get(item._id)}
+      {...rowState(state, item, path, isFirst)}
     />
   );
 
@@ -703,7 +723,8 @@ export const TreeChildren = ({
   parentPath,
 }: TreeChildrenProps) => {
   const { projectId, finishCreating } = useExplorerActions();
-  const { creating, filter } = useExplorerState();
+  const state = useExplorerState();
+  const { creating, filter, renamingId } = state;
   // A folder with no match inside shows all it has once it is opened.
   const matching = filter?.children.get(parentId);
   // Same query as the parent node's (Convex shares the subscription).
@@ -725,6 +746,7 @@ export const TreeChildren = ({
         <NameInput
           type={creating.type}
           level={level}
+          failed={creating.failed}
           takenNames={names}
           onDone={finishCreating}
         />
@@ -732,16 +754,35 @@ export const TreeChildren = ({
       {children === undefined && (
         <LoadingRow level={level} rows={level === 0 ? 6 : 1} />
       )}
-      {children?.map((child, index) => (
-        <TreeNode
-          key={child._id}
-          item={child}
-          level={level}
-          parentPath={parentPath}
-          isFirst={level === 0 && index === 0}
-          siblingNames={names}
-        />
-      ))}
+      {children?.map((child, index) => {
+        const isFirst = level === 0 && index === 0;
+        // A file is only its row. Without a node of its own, a tree of 1,000
+        // files compares their props as the selection moves, and runs none.
+        if (child.type === "file" && renamingId !== child._id) {
+          const path = parentPath ? `${parentPath}/${child.name}` : child.name;
+          return (
+            <TreeRow
+              key={child._id}
+              item={child}
+              prefix={NO_PREFIX}
+              level={level}
+              path={path}
+              isOpen={false}
+              {...rowState(state, child, path, isFirst)}
+            />
+          );
+        }
+        return (
+          <TreeNode
+            key={child._id}
+            item={child}
+            level={level}
+            parentPath={parentPath}
+            isFirst={isFirst}
+            siblingNames={names}
+          />
+        );
+      })}
     </div>
   );
 };

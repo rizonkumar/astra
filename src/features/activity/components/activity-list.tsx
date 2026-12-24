@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/features/agent/hooks/use-now";
 import { shortRelativeTime } from "@/features/agent/lib/relative-time";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useActivity } from "../hooks/use-activity";
@@ -44,7 +45,7 @@ const Row = ({
     >
       <span
         aria-hidden
-        className="flex h-5 shrink-0 items-center [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+        className="flex h-5 shrink-0 items-center [&_svg]:size-4 [&_svg]:stroke-[1.5]"
       >
         {GLYPHS[item.kind]}
       </span>
@@ -61,7 +62,7 @@ const Row = ({
           </span>
           <time
             dateTime={new Date(item.happenedAt).toISOString()}
-            title={new Date(item.happenedAt).toLocaleString()}
+            title={formatDateTime(item.happenedAt)}
             className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
           >
             {shortRelativeTime(item.happenedAt, now)}

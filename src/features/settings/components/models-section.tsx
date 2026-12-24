@@ -33,7 +33,7 @@ export const ModelsSection = () => {
 
   const change = (purpose: ModelPurpose) => (modelRef: string) =>
     setModel(purpose, modelRef).catch(() =>
-      toast.error("Couldn't save the model"),
+      toast.error("Couldn't save the model. Try again."),
     );
 
   return (
@@ -41,7 +41,7 @@ export const ModelsSection = () => {
       <AiOffNotice />
       <SettingsGroup title="Agent">
         <SettingsRow
-          label="Chat model"
+          label="Agent model"
           description="Used by the agent and quick edit (⌘K in the editor)."
         >
           <div className="w-full sm:w-64">
@@ -57,7 +57,7 @@ export const ModelsSection = () => {
           label="Backup model"
           description={
             <>
-              Takes over when the chat model is down, rate limited or out of
+              Takes over when the agent model is down, rate limited or out of
               credit, and keeps the work done so far. Uses your own key for it.
               <span
                 role="status"
@@ -78,7 +78,7 @@ export const ModelsSection = () => {
               value={backupModel ?? ""}
               onChange={(modelRef) =>
                 void setBackupModel(modelRef || null).catch(() =>
-                  toast.error("Couldn't save the backup model"),
+                  toast.error("Couldn't save the backup model. Try again."),
                 )
               }
               disabled={isLoading}
@@ -101,7 +101,7 @@ export const ModelsSection = () => {
             disabled={isLoading}
             onCheckedChange={(enabled) =>
               void setHelpersEnabled(enabled).catch(() =>
-                toast.error("Couldn't update helpers"),
+                toast.error("Couldn't update helpers. Try again."),
               )
             }
           />
@@ -131,7 +131,7 @@ export const ModelsSection = () => {
               value={helperModel ?? ""}
               onChange={(modelRef) =>
                 void setHelperModel(modelRef || null).catch(() =>
-                  toast.error("Couldn't save the helper model"),
+                  toast.error("Couldn't save the helper model. Try again."),
                 )
               }
               disabled={isLoading || !helpersEnabled}
@@ -152,7 +152,7 @@ export const ModelsSection = () => {
             checked={autocompleteEnabled}
             onCheckedChange={(enabled) =>
               setAutocompleteEnabled(enabled).catch(() =>
-                toast.error("Couldn't update autocomplete"),
+                toast.error("Couldn't update autocomplete. Try again."),
               )
             }
           />

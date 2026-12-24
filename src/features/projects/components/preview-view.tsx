@@ -81,9 +81,14 @@ const FixWithAgentButton = ({
   size: "xs" | "sm";
 }) =>
   useAiFeatures() ? (
-    <Button variant="outline" size={size} onClick={() => askAgentToFix(issue)}>
+    <Button
+      variant="outline"
+      size={size}
+      title={size === "xs" ? "Fix with agent" : undefined}
+      onClick={() => askAgentToFix(issue)}
+    >
       <WrenchIcon strokeWidth={1.5} />
-      <span className={cn(size === "xs" && "@max-2xl:sr-only")}>
+      <span className={cn(size === "xs" && "@max-4xl:sr-only")}>
         Fix with agent
       </span>
     </Button>
@@ -183,7 +188,7 @@ export const PreviewView = ({
           description={
             branch
               ? "This branch has no package.json at the project root."
-              : "Add a package.json with a dev script at the project root."
+              : "Ask the agent for an app, or add a package.json with a dev script."
           }
         />
       );
@@ -233,103 +238,123 @@ export const PreviewView = ({
     );
   };
 
+  // In a narrow pane these show once the tools have their own row, unless they
+  // are of a finger's size.
+  const narrowTool = running
+    ? "pointer-coarse:@max-md:hidden"
+    : "@max-2xl:hidden";
+
   return (
     <div className="bg-background flex h-full flex-col">
-      {/* On a phone the buttons need the room of the gaps. */}
-      <div
-        className={cn(
-          "bg-sidebar @container flex h-9 shrink-0 items-center gap-1 border-b px-1 max-md:gap-0 pointer-coarse:h-11",
-          // Buttons of a finger's size leave no room for the address on a
-          // phone, so the ones after it get a row of their own.
-          running &&
-            "pointer-coarse:max-md:h-auto pointer-coarse:max-md:flex-wrap pointer-coarse:max-md:py-0.5",
-        )}
-      >
-        <IconButton
-          label={branch ? "Restart this branch's server" : "Restart container"}
-          // Preview settings can restart it too, so it gives way first.
-          className={cn("@max-md:hidden", running && "@max-2xl:hidden")}
-          onClick={() => restart()}
-          disabled={!isIsolated || !hasPackageJson}
-          disabledReason={
-            !isIsolated
-              ? "The preview can't run in this tab"
-              : "Add a package.json first"
-          }
+      <div className="bg-sidebar @container shrink-0 border-b">
+        {/* On a phone the buttons need the room of the gaps. */}
+        <div
+          className={cn(
+            "flex h-9 items-center gap-1 px-1 max-md:gap-0 pointer-coarse:h-11",
+            // A narrow pane, and a phone with buttons of a finger's size, leave
+            // no room for the address: the tools get a row of their own.
+            running &&
+              "@max-2xl:h-auto @max-2xl:flex-wrap @max-2xl:py-1 pointer-coarse:max-md:h-auto pointer-coarse:max-md:flex-wrap pointer-coarse:max-md:py-0.5",
+          )}
         >
-          <RotateCcwIcon strokeWidth={1.5} />
-        </IconButton>
-        <PreviewSourceMenu branch={branch} branches={branches} onShow={show} />
-        <PreviewNavigation state={frame} running={running} />
-        {running ? (
-          <>
-            <PreviewAddress state={frame} />
-            <span
-              aria-hidden
-              className="hidden basis-full pointer-coarse:max-md:block"
-            />
-          </>
-        ) : (
-          <div
-            className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"
-            aria-live="polite"
+          <IconButton
+            label={
+              branch ? "Restart this branch's server" : "Restart container"
+            }
+            // Preview settings can restart it too, so it gives way first.
+            className={cn("@max-md:hidden", running && "@max-4xl:hidden")}
+            onClick={() => restart()}
+            disabled={!isIsolated || !hasPackageJson}
+            disabledReason={
+              !isIsolated
+                ? "The preview can't run in this tab"
+                : "Add a package.json first"
+            }
           >
-            {isBusy && <Spinner className="size-3" />}
-            <span className="truncate">{STATUS_LABEL[status]}</span>
-          </div>
-        )}
-        {/* Off until the page runs; on a phone the status needs the room. */}
-        <div className={cn("contents", !running && "@max-md:hidden")}>
-          <PickElementButton state={frame} running={running} />
-          <VisualEditButton edit={edit} frame={frame} running={running} />
-        </div>
-        <CheckPageButton
-          state={frame}
-          running={running}
-          onOpen={() => useWorkspaceStore.getState().openPanel("checks")}
-          // The Checks tab has its own button.
-          className="@max-md:hidden"
-        />
-        <DeviceMenu className="@max-md:hidden" />
-        <div className={cn("contents", !running && "@max-md:hidden")}>
-          <OpenInNewTab state={frame} running={running} />
-        </div>
-        {issue && status !== "error" && (
-          <div className="flex shrink-0 items-center">
-            <FixWithAgentButton issue={issue} size="xs" />
-            <IconButton
-              label="Dismiss error"
-              className="size-6"
-              onClick={dismissIssue}
-            >
-              <XIcon className="size-3.5" strokeWidth={1.5} />
-            </IconButton>
-          </div>
-        )}
-        <IconButton
-          label={outputOpen ? "Hide output" : "Show output"}
-          aria-pressed={outputOpen}
-          onClick={() => {
-            const store = useWorkspaceStore.getState();
-            if (outputOpen) store.setShowPanel(false);
-            else store.openPanel("output");
-          }}
-        >
-          <PanelBottomIcon strokeWidth={1.5} />
-        </IconButton>
-        {project?.role === "owner" && (
-          <PreviewSettingsPopover
-            projectId={projectId}
-            settings={project.settings}
-            onSave={restartAll}
+            <RotateCcwIcon strokeWidth={1.5} />
+          </IconButton>
+          <PreviewSourceMenu
+            branch={branch}
+            branches={branches}
+            onShow={show}
           />
-        )}
-        {trailing && (
-          <>
-            <span aria-hidden className="bg-border mx-1 h-4 w-px shrink-0" />
-            {trailing}
-          </>
-        )}
+          <PreviewNavigation
+            state={frame}
+            running={running}
+            // "Fix with agent" takes its place while there is an error.
+            forwardClassName={issue ? "@max-4xl:hidden" : "@max-2xl:hidden"}
+          />
+          {running ? (
+            <PreviewAddress state={frame} />
+          ) : (
+            <div
+              className="bg-background text-muted-foreground flex h-6 min-w-0 flex-1 items-center gap-2 rounded-sm border px-2 font-mono text-xs"
+              aria-live="polite"
+            >
+              {isBusy && <Spinner className="size-3" />}
+              <span className="truncate">{STATUS_LABEL[status]}</span>
+            </div>
+          )}
+          <div
+            className={cn(
+              "contents",
+              running &&
+                "@max-2xl:order-1 @max-2xl:flex @max-2xl:basis-full @max-2xl:items-center @max-2xl:gap-1 pointer-coarse:max-md:order-1 pointer-coarse:max-md:flex pointer-coarse:max-md:basis-full pointer-coarse:max-md:gap-0",
+            )}
+          >
+            {/* Off until the page runs; on a phone the status needs the room. */}
+            <div className={cn("contents", !running && "@max-2xl:hidden")}>
+              <PickElementButton state={frame} running={running} />
+              <VisualEditButton edit={edit} frame={frame} running={running} />
+            </div>
+            <CheckPageButton
+              state={frame}
+              running={running}
+              onOpen={() => useWorkspaceStore.getState().openPanel("checks")}
+              className={narrowTool}
+            />
+            <DeviceMenu className={narrowTool} />
+            <div className={cn("contents", !running && "@max-2xl:hidden")}>
+              <OpenInNewTab state={frame} running={running} />
+            </div>
+            {issue && status !== "error" && (
+              <div className="flex shrink-0 items-center">
+                <FixWithAgentButton issue={issue} size="xs" />
+                <IconButton
+                  label="Dismiss error"
+                  className="size-6"
+                  onClick={dismissIssue}
+                >
+                  <XIcon className="size-3.5" strokeWidth={1.5} />
+                </IconButton>
+              </div>
+            )}
+            <IconButton
+              label={outputOpen ? "Hide output" : "Show output"}
+              aria-pressed={outputOpen}
+              onClick={() => {
+                const store = useWorkspaceStore.getState();
+                if (outputOpen) store.setShowPanel(false);
+                else store.openPanel("output");
+              }}
+            >
+              <PanelBottomIcon strokeWidth={1.5} />
+            </IconButton>
+            {project?.role === "owner" && (
+              <PreviewSettingsPopover
+                projectId={projectId}
+                settings={project.settings}
+                onSave={restartAll}
+              />
+            )}
+          </div>
+          {trailing && (
+            <>
+              <span aria-hidden className="bg-border mx-1 h-4 w-px shrink-0" />
+              {trailing}
+            </>
+          )}
+        </div>
       </div>
 
       <PreviewBranchNote

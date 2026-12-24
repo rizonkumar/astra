@@ -9,6 +9,7 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -91,8 +92,7 @@ export const MyRulesField = () => {
             over && "text-destructive",
           )}
         >
-          {value.length.toLocaleString("en-US")} /{" "}
-          {MAX_USER_RULES_CHARS.toLocaleString("en-US")}
+          {formatCount(value.length)} / {formatCount(MAX_USER_RULES_CHARS)}
           {over && " · too long"}
         </span>
         <div className="flex items-center gap-1.5">

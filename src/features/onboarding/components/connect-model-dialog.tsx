@@ -125,7 +125,7 @@ const ConnectForm = () => {
       await saveKey(provider.id, apiKey);
       await setChatModel(modelRef);
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the key"));
+      setError(errorText(cause, "Couldn't save the key. Try again."));
       setPending(false);
       return;
     }

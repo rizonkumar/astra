@@ -97,7 +97,7 @@ export const ProjectRowActions = ({
       {isOwner && (
         <DropdownMenuItem onSelect={onRename}>
           <PencilIcon />
-          Rename
+          Rename…
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onSelect={onDuplicate}>
@@ -132,7 +132,7 @@ export const ProjectRowActions = ({
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={onDelete}>
             <Trash2Icon />
-            Delete
+            Delete project…
           </DropdownMenuItem>
         </>
       )}

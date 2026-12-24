@@ -25,7 +25,14 @@ interface ToolbarProps {
   running: boolean;
 }
 
-export const PreviewNavigation = ({ state, running }: ToolbarProps) => (
+export const PreviewNavigation = ({
+  state,
+  running,
+  forwardClassName,
+}: ToolbarProps & {
+  /** For hiding Forward where there is no room. */
+  forwardClassName?: string;
+}) => (
   <>
     <IconButton
       label="Back"
@@ -40,7 +47,7 @@ export const PreviewNavigation = ({ state, running }: ToolbarProps) => (
       onClick={state.forward}
       disabled={!running || !state.canGoForward}
       disabledReason={running ? "No later page" : NOT_RUNNING}
-      className="@max-2xl:hidden"
+      className={forwardClassName}
     >
       <ArrowRightIcon strokeWidth={1.5} />
     </IconButton>

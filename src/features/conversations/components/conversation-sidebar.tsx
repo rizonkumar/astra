@@ -152,6 +152,7 @@ export const ConversationSidebar = ({
           emptyState={
             canEdit ? (
               <ConversationEmptyState
+                projectId={projectId}
                 onPick={(prompt) =>
                   void actions.send({
                     text: prompt,

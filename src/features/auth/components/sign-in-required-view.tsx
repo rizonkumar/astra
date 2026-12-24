@@ -33,7 +33,7 @@ export const SignInRequiredView = () => (
         Sign in to open your projects
       </h1>
       <p className="text-muted-foreground mt-3 text-[15px] leading-relaxed">
-        Projects, conversations and saved keys belong to your account.
+        Projects, threads and saved keys belong to your account.
       </p>
       <div className="mt-8 flex flex-wrap gap-2">
         <SignInCta returnTo={usePageUrl()}>

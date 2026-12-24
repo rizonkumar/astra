@@ -155,7 +155,7 @@ export const PreviewView = ({
             }
           >
             {files && !hasPackageJson
-              ? "The app needs a package.json with a dev script at the project root."
+              ? "Ask the agent for an app, or add a package.json with a dev script."
               : `Runs ${shown ? "this thread's branch" : "the main files"} in your browser.`}
           </EmptyState>
         )}

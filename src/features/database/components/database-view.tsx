@@ -10,12 +10,12 @@ import {
   RefreshCwIcon,
   Settings2Icon,
   Table2Icon,
-  TriangleAlertIcon,
   ViewIcon,
 } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
@@ -34,6 +34,15 @@ const keyOf = ({ schema, name }: DatabaseTable) => `${schema}.${name}`;
 const titleOf = (table: DatabaseTable) =>
   table.schema === "public" ? table.name : keyOf(table);
 
+const NUMERIC = /^(smallint|integer|bigint|numeric|real|double precision)/;
+
+/** Ids give way to what they identify; numbers line up. */
+const cellClass = (type: string) =>
+  cn(
+    type === "uuid" ? "max-w-32" : "max-w-80",
+    NUMERIC.test(type) && "text-right tabular-nums",
+  );
+
 const Failure = ({
   message,
   onRetry,
@@ -41,17 +50,9 @@ const Failure = ({
   message: string;
   onRetry: () => void;
 }) => (
-  <EmptyState
-    icon={TriangleAlertIcon}
-    className="size-full py-4"
-    action={
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        Try again
-      </Button>
-    }
-  >
+  <ErrorState onRetry={onRetry} className="size-full py-4">
     {message}
-  </EmptyState>
+  </ErrorState>
 );
 
 const Loading = ({ children }: { children: string }) => (
@@ -106,7 +107,12 @@ const TableView = ({
                     .join(", ")}
                   className="bg-background sticky top-0 border-r border-b px-2.5 py-1.5 font-medium whitespace-nowrap last:border-r-0"
                 >
-                  <span className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "flex items-center gap-1.5",
+                      NUMERIC.test(column.type) && "justify-end",
+                    )}
+                  >
                     {column.primaryKey && (
                       <KeyRoundIcon
                         aria-label="Primary key"
@@ -129,7 +135,10 @@ const TableView = ({
                   <td
                     key={column}
                     title={cell ?? undefined}
-                    className="max-w-80 truncate border-r border-b px-2.5 py-1 last:border-r-0"
+                    className={cn(
+                      "truncate border-r border-b px-2.5 py-1 last:border-r-0",
+                      cellClass(table.columns[column]?.type ?? ""),
+                    )}
                   >
                     {cell ?? (
                       <span className="text-faint-foreground">null</span>

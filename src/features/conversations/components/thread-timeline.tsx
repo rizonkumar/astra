@@ -17,26 +17,17 @@ import {
   Conversation,
   ConversationContent,
 } from "@/components/ai-elements/conversation";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
+import { useShared } from "@/hooks/use-shared";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { cn } from "@/lib/utils";
 import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
-import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -59,7 +50,11 @@ import { startPromptEdit } from "./prompt-editor";
 import { PromptRail } from "./prompt-rail";
 import { RunLine } from "./run-line";
 import { ThreadFind } from "./thread-find";
-import { TimelineProvider, type TimelineDensity } from "./timeline-context";
+import {
+  TimelineFilesProvider,
+  TimelineProvider,
+  type TimelineDensity,
+} from "./timeline-context";
 
 export type { TimelineDensity } from "./timeline-context";
 
@@ -72,12 +67,25 @@ const COLUMN = {
   roomy: "mx-auto w-full max-w-3xl gap-6 px-4 py-6 sm:px-6",
 } as const;
 
-/** Reads the newest reply's state out as it changes. */
-const ReplyAnnouncer = ({ reply }: { reply: Message | undefined }) => (
-  <p aria-live="polite" className="sr-only">
-    {describeLatestReply(reply)}
-  </p>
-);
+/**
+ * Reads the newest reply's state out as it changes. A first message comes with
+ * its thread, and what a live region starts with isn't read: a running reply
+ * is therefore written a moment later.
+ */
+const ReplyAnnouncer = ({ reply }: { reply: Message | undefined }) => {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <p aria-live="polite" className="sr-only">
+      {ready || reply?.status !== "processing"
+        ? describeLatestReply(reply)
+        : ""}
+    </p>
+  );
+};
 
 const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
   <div className={cn("flex flex-col", COLUMN[density])} aria-hidden>
@@ -268,17 +276,23 @@ export const ThreadTimeline = ({
   );
   const [forkingId, setForkingId] = useState<Id<"messages"> | null>(null);
 
-  const filesByMessage = useQuery(
-    api.checkpoints.filesByConversation,
-    conversationId ? { conversationId } : "skip",
+  const filesByMessage = useShared(
+    useQuery(
+      api.checkpoints.filesByConversation,
+      conversationId ? { conversationId } : "skip",
+    ),
   );
-  const branchRuns = useQuery(
-    api.branches.runChanges,
-    conversationId ? { conversationId } : "skip",
+  const branchRuns = useShared(
+    useQuery(
+      api.branches.runChanges,
+      conversationId ? { conversationId } : "skip",
+    ),
   );
-  const pullReview = useQuery(
-    api.pullReviews.list,
-    conversation?.review ? { conversationId: conversation._id } : "skip",
+  const pullReview = useShared(
+    useQuery(
+      api.pullReviews.list,
+      conversation?.review ? { conversationId: conversation._id } : "skip",
+    ),
   );
   const rewindTo = useMutation(api.conversations.rewindTo);
   const fork = useAction(api.forks.fork);
@@ -290,20 +304,16 @@ export const ThreadTimeline = ({
   }, []);
 
   const goBackTo = async (message: Message) => {
-    try {
-      let restored = await rewindTo({ messageId: message._id });
-      // A long thread goes back a stretch at a time.
-      while (!restored.done) {
-        restored = await rewindTo({ messageId: message._id });
-      }
-      setDraft({
-        text: restored.content,
-        mode: restored.mode,
-        threadId: message.conversationId,
-      });
-    } catch (error) {
-      toast.error(errorText(error));
+    let restored = await rewindTo({ messageId: message._id });
+    // A long thread goes back a stretch at a time.
+    while (!restored.done) {
+      restored = await rewindTo({ messageId: message._id });
     }
+    setDraft({
+      text: restored.content,
+      mode: restored.mode,
+      threadId: message.conversationId,
+    });
   };
 
   const forkFrom = async (message: Message) => {
@@ -361,10 +371,6 @@ export const ThreadTimeline = ({
   const timeline = useMemo(
     () => ({
       density,
-      projectFiles,
-      filesByMessage,
-      branchRuns,
-      pullReview,
       latestReplyId,
       running,
       retryingId,
@@ -382,10 +388,6 @@ export const ThreadTimeline = ({
     }),
     [
       density,
-      projectFiles,
-      filesByMessage,
-      branchRuns,
-      pullReview,
       latestReplyId,
       running,
       retryingId,
@@ -436,25 +438,34 @@ export const ThreadTimeline = ({
               {loadingEarlier ? "Loading…" : "Load earlier messages"}
             </Button>
           )}
-          {messages.map((message) => (
-            <Fragment key={message._id}>
-              <div
-                data-message={message._id}
-                // Where focus lands after a jump to it.
-                tabIndex={message.role === "user" ? -1 : undefined}
-                className="focus-visible:outline-ring data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) focus-visible:outline-2 focus-visible:outline-offset-4 data-focused:ring-4"
-              >
-                {message.role === "user" ? (
-                  <UserMessage message={message} />
-                ) : (
-                  <AssistantMessage message={message} />
+          <TimelineFilesProvider value={projectFiles}>
+            {messages.map((message) => (
+              <Fragment key={message._id}>
+                <div
+                  data-message={message._id}
+                  // Where focus lands after a jump to it.
+                  tabIndex={message.role === "user" ? -1 : undefined}
+                  className="focus-visible:outline-ring data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) focus-visible:outline-2 focus-visible:outline-offset-4 data-focused:ring-4"
+                >
+                  {message.role === "user" ? (
+                    <UserMessage message={message} />
+                  ) : (
+                    <AssistantMessage
+                      message={message}
+                      files={filesByMessage?.[message._id]}
+                      branchFiles={branchRuns?.byRun[message._id]}
+                      branchName={branchRuns?.branch.name}
+                      pullComments={pullReview?.byMessage[message._id]}
+                      review={pullReview?.review}
+                    />
+                  )}
+                </div>
+                {memory?.throughMessageId === message._id && (
+                  <MemoryDivider summary={memory.summary} />
                 )}
-              </div>
-              {memory?.throughMessageId === message._id && (
-                <MemoryDivider summary={memory.summary} />
-              )}
-            </Fragment>
-          ))}
+              </Fragment>
+            ))}
+          </TimelineFilesProvider>
         </ConversationContent>
         {runningReply ? <RunLine message={runningReply} /> : <ScrollOverlays />}
         {hasPromptList(thread) && (
@@ -484,32 +495,20 @@ export const ThreadTimeline = ({
       </Conversation>
       <ReplyAnnouncer reply={latestReply} />
 
-      <AlertDialog
+      <ConfirmDialog
         open={goingBack !== null}
         onOpenChange={(open) => !open && setGoingBack(null)}
+        title="Go back to this message?"
+        action="Go back"
+        onConfirm={() => goingBack && goBackTo(goingBack)}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Go back to this message?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {goingBack && laterChanges(goingBack)
-                ? "Files the agent changed from here on go back to how they were before this message, and the later messages are removed."
-                : "This message and the ones after it are removed."}{" "}
-              Its text goes back into the composer. To keep this thread as it
-              is, use Edit or Fork instead: both go on in a new thread.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => goingBack && void goBackTo(goingBack)}
-            >
-              Go back
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {goingBack && laterChanges(goingBack)
+          ? "Files the agent changed from here on go back to how they were before this message, and the later messages are removed."
+          : "This message and the ones after it are removed."}{" "}
+        Its text goes back into the message box. This can&apos;t be undone. To
+        keep this thread as it is, use Edit or Fork instead: both go on in a new
+        thread.
+      </ConfirmDialog>
     </TimelineProvider>
   );
 };

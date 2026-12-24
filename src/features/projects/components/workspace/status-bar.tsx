@@ -51,6 +51,7 @@ import { useSourceControlSummary } from "@/features/source-control/hooks/use-sou
 import { showSidebar } from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { plural } from "@/lib/format";
 import { detectLineEnding } from "@/lib/line-endings";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -92,7 +93,10 @@ const EditorPreferencesButton = () => {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <StatusButton title="Editor preferences" className="tabular-nums">
+        <StatusButton
+          title="Editor preferences"
+          className="hidden tabular-nums lg:flex"
+        >
           Spaces: {tabSize}
         </StatusButton>
       </PopoverTrigger>
@@ -245,7 +249,7 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
     <StatusButton
       title={
         connected
-          ? `Source control: ${changedCount} changed file${changedCount === 1 ? "" : "s"}${syncing ? ", syncing" : ""}`
+          ? `Source control: ${plural(changedCount, "changed file")}${syncing ? ", syncing" : ""}`
           : "Source control: connect GitHub"
       }
       onClick={() => {
@@ -273,7 +277,7 @@ const ProblemsItem = () => {
   const { errors, warnings } = useProblemCounts();
   return (
     <StatusButton
-      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"} in the open files and output: show Problems (⌘J)`}
+      title={`${plural(errors, "error")}, ${plural(warnings, "warning")} in the open files and output: show Problems (⌘J)`}
       className="tabular-nums"
       onClick={() => useWorkspaceStore.getState().openPanel("problems")}
     >
@@ -322,7 +326,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       aria-label="Status bar"
       className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
-      <div className="flex min-w-0 items-stretch">
+      <div className="flex min-w-0 items-stretch overflow-hidden">
         {isOwner && <BranchItem projectId={projectId} />}
         <EditorBranchItem projectId={projectId} />
         {canEdit && <FolderSyncStatusItem projectId={projectId} />}
@@ -333,7 +337,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
           </span>
         )}
       </div>
-      <div className="flex min-w-0 items-stretch">
+      <div className="flex shrink-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} canEdit={canEdit} />}
         <EditorPreferencesButton />
         {aiFeatures && <AiStatusItems projectId={projectId} />}

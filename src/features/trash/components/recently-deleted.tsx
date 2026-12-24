@@ -11,17 +11,8 @@ import {
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { getProjectIcon } from "@/features/projects/utils/get-project-icon";
 
 import { api } from "../../../../convex/_generated/api";
@@ -97,15 +89,13 @@ const Row = ({
     >
       Restore
     </Button>
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={`Delete ${name} for good`}
+    <IconButton
+      label={`Delete ${name} for good`}
       onClick={onDelete}
       className="text-muted-foreground hover:text-destructive -ml-1.5 pointer-coarse:size-10"
     >
       <Trash2Icon />
-    </Button>
+    </IconButton>
   </li>
 );
 
@@ -144,7 +134,12 @@ const Items = ({
         );
       })
       .catch((error: unknown) =>
-        toast.error(getMutationErrorMessage(error, `Couldn't restore ${name}`)),
+        toast.error(
+          getMutationErrorMessage(
+            error,
+            `Couldn't restore ${name}. Try again.`,
+          ),
+        ),
       );
 
   return (
@@ -233,13 +228,7 @@ export const RecentlyDeletedDialog = ({
 }) => {
   const trash = useQuery(api.trash.list, open ? {} : "skip");
   const empty = useMutation(api.trash.empty);
-  // Stays set while the dialog fades out, so its text doesn't change.
   const [confirming, setConfirming] = useState<Confirming | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const confirm = (next: Confirming) => {
-    setConfirming(next);
-    setConfirmOpen(true);
-  };
   const count = countOf(trash);
 
   return (
@@ -261,13 +250,15 @@ export const RecentlyDeletedDialog = ({
           {trash && count > 0 && (
             <>
               <div className="-mr-3 min-h-0 flex-1 overflow-y-auto pr-3">
-                <Items trash={trash} confirm={confirm} />
+                <Items trash={trash} confirm={setConfirming} />
               </div>
               <Button
                 variant="ghost"
                 size="sm"
                 className="text-muted-foreground hover:text-destructive -mb-1 -ml-2.5 self-start"
-                onClick={() => confirm({ name: null, run: () => empty({}) })}
+                onClick={() =>
+                  setConfirming({ name: null, run: () => empty({}) })
+                }
               >
                 Delete all for good
               </Button>
@@ -276,51 +267,20 @@ export const RecentlyDeletedDialog = ({
         </DialogContent>
       </Dialog>
       <ConfirmDialog
-        confirming={confirming}
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-      />
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={
+          confirming?.name
+            ? `Delete “${confirming.name}” for good?`
+            : "Delete everything here for good?"
+        }
+        action={confirming?.name ? "Delete for good" : "Delete all for good"}
+        onConfirm={() => confirming?.run()}
+        failed="Couldn't delete that. Try again."
+      >
+        This can&apos;t be undone.
+      </ConfirmDialog>
     </>
-  );
-};
-
-const ConfirmDialog = ({
-  confirming,
-  open,
-  onOpenChange,
-}: {
-  confirming: Confirming | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="sm:max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {confirming?.name
-              ? `Delete ${confirming.name} for good?`
-              : "Delete all of these for good?"}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            This can&apos;t be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() =>
-              void confirming
-                ?.run()
-                .catch(() => toast.error("Couldn't delete that. Try again."))
-            }
-          >
-            Delete for good
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 };
 

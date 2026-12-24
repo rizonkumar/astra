@@ -82,7 +82,7 @@ export const resolveColorTheme = (
   return prefersDark ? state.preferredDarkTheme : state.preferredLightTheme;
 };
 
-/** Quick pick open state (⌘K ⌘T, "Preferences: Color Theme"). */
+/** Quick pick open state (⌘K ⌘T, "Preferences: Colour theme"). */
 export const useThemePicker = create<{
   open: boolean;
   setOpen: (open: boolean) => void;

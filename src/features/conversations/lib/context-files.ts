@@ -3,6 +3,7 @@
  * labels, binary file details and fuzzy ranking with recent files first.
  */
 import { fuzzyMatch } from "@/features/workbench/lib/fuzzy";
+import { formatBytes } from "@/lib/format";
 
 import type { ContextSnippet } from "../types";
 
@@ -80,13 +81,6 @@ export const clashDirs = (paths: string[]): Map<string, string> => {
   return dirs;
 };
 
-/** "120 KB", "1.4 MB", "830 B". */
-export const formatSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
-};
-
 const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$/i;
 
 export const isImageFile = (path: string, info?: ContextFileInfo) =>
@@ -108,7 +102,7 @@ export const fileTypeLabel = (path: string, contentType?: string | null) => {
 export const binaryMeta = (path: string, info?: ContextFileInfo) => {
   if (!info?.binary) return null;
   const type = fileTypeLabel(path, info.contentType);
-  return info.size != null ? `${type} · ${formatSize(info.size)}` : type;
+  return info.size != null ? `${type} · ${formatBytes(info.size)}` : type;
 };
 
 /** More than this many context items collapse behind "+N more". */

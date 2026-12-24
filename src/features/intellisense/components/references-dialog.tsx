@@ -16,6 +16,7 @@ import {
   WorkbenchCommand,
   WorkbenchDialog,
 } from "@/features/workbench/components/workbench-dialog";
+import { plural } from "@/lib/format";
 
 import { openLocation } from "../lib/navigation";
 import type { CodeLocation } from "../lib/protocol";
@@ -71,7 +72,7 @@ const References = ({
         autoFocus
         value={search}
         onValueChange={setSearch}
-        placeholder={`${locations.length} ${locations.length === 1 ? "place uses" : "places use"} ${symbol || "this"}`}
+        placeholder={`${plural(locations.length, "place uses", "places use")} ${symbol || "this"}`}
         aria-label="Filter references"
       />
       <CommandList>

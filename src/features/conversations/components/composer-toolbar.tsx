@@ -30,9 +30,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { McpIndicator } from "@/features/mcp/components/mcp-indicator";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import type { AvailableModelsResponse } from "@/lib/ai/model-ref";
+import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -75,7 +77,8 @@ interface ComposerToolbarProps {
   /** The message has text or files, so a run in progress can queue it. */
   hasContent: boolean;
   canSend: boolean;
-  onStop: () => void;
+  /** Told whether it was pressed without a mouse or finger. */
+  onStop: (byKeyboard: boolean) => void;
   voice: VoiceInput;
   onToggleVoice: () => void;
 }
@@ -109,6 +112,7 @@ export const ComposerToolbar = ({
   onToggleVoice,
 }: ComposerToolbarProps) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modeByPointer = useRef(false);
   const currentMode =
     AGENT_MODES.find((option) => option.value === mode) ?? AGENT_MODES[0];
 
@@ -116,31 +120,29 @@ export const ComposerToolbar = ({
     <div className="flex items-center gap-1 px-2 pb-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Add context or attach files"
+            label="Add context or attach files"
             className="text-muted-foreground hover:text-foreground rounded-full"
           >
             <PlusIcon />
-          </Button>
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
           side="top"
           className="w-56"
-          onCloseAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={keepMovedFocus}
         >
           <DropdownMenuItem onSelect={onOpenPicker}>
             <AtSignIcon />
-            Files and folders
+            Files and folders…
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
           </DropdownMenuItem>
           {/* Past the limit, files are offered to the project instead. */}
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <PaperclipIcon />
-            Attach files
+            Attach files…
             <DropdownMenuShortcut className="tabular-nums">
               {fileCount > 0 ? `${fileCount}/${MAX_ATTACHMENTS}` : "⌘V"}
             </DropdownMenuShortcut>
@@ -167,6 +169,8 @@ export const ComposerToolbar = ({
                 variant="ghost"
                 size="sm"
                 aria-label={`Mode: ${currentMode.label}`}
+                onPointerDown={() => (modeByPointer.current = true)}
+                onKeyDown={() => (modeByPointer.current = false)}
                 aria-keyshortcuts="Shift+Tab"
                 className="bg-muted/70 hover:bg-muted text-foreground h-7 shrink-0 gap-1 rounded-full px-2 text-xs font-medium shadow-[0_1px_2px_oklch(0_0_0/0.2)] @[20rem]:gap-1.5 @[20rem]:px-2.5 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]"
               >
@@ -176,7 +180,7 @@ export const ComposerToolbar = ({
                   className={cn(
                     "flex items-center gap-1 @[20rem]:gap-1.5",
                     modeFlash > 0 &&
-                      "animate-in fade-in-0 zoom-in-90 duration-200 motion-reduce:animate-none",
+                      "animate-in fade-in-0 zoom-in-90 duration-(--duration-normal) motion-reduce:animate-none",
                   )}
                 >
                   {MODE_ICONS[mode]}
@@ -198,11 +202,18 @@ export const ComposerToolbar = ({
           align="start"
           side="top"
           className="w-72 max-w-[calc(100vw-1rem)] p-1"
-          onCloseAutoFocus={(event) => event.preventDefault()}
+          onPointerDown={() => (modeByPointer.current = true)}
+          onKeyDown={() => (modeByPointer.current = false)}
+          // With a mouse the button's tooltip would open on getting focus.
+          onCloseAutoFocus={(event) => {
+            if (modeByPointer.current) event.preventDefault();
+          }}
         >
           {AGENT_MODES.map((option) => (
             <DropdownMenuItem
               key={option.value}
+              role="menuitemradio"
+              aria-checked={option.value === mode}
               onSelect={() => onModeChange(option.value)}
               className="h-auto min-h-0 gap-2 py-1.5"
             >
@@ -214,8 +225,7 @@ export const ComposerToolbar = ({
                 </span>
               </span>
               <CheckIcon
-                aria-hidden={option.value !== mode}
-                aria-label={option.value === mode ? "Selected" : undefined}
+                aria-hidden
                 className={cn(
                   "ml-auto shrink-0",
                   option.value !== mode && "invisible",
@@ -227,7 +237,7 @@ export const ComposerToolbar = ({
             aria-hidden
             className="text-faint-foreground border-border mt-1 flex items-center gap-1.5 border-t px-2 pt-1.5 pb-0.5 text-[11px]"
           >
-            <Kbd>⇧Tab</Kbd> to switch
+            <Kbd>⇧Tab</Kbd> to switch · <Kbd>Esc</Kbd> first to move back
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -303,7 +313,7 @@ export const ComposerToolbar = ({
             <Button
               type="button"
               aria-label="Stop"
-              onClick={onStop}
+              onClick={(event) => onStop(event.detail === 0)}
               className={roundButton}
             >
               <SquareIcon className="!size-3 fill-current" />

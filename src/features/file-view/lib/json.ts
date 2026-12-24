@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 /**
  * JSON as a tree that knows where each value is in the text. Comments and
  * trailing commas are fine, as in a tsconfig. The rest is as strict as JSON.
@@ -250,10 +251,8 @@ export const isBranch = ({ kind }: JsonNode) =>
   kind === "object" || kind === "array";
 
 /** "12 keys", "1 item". */
-export const countLabel = ({ kind, count }: JsonNode) => {
-  const word = kind === "object" ? "key" : "item";
-  return `${count.toLocaleString("en")} ${word}${count === 1 ? "" : "s"}`;
-};
+export const countLabel = ({ kind, count }: JsonNode) =>
+  plural(count, kind === "object" ? "key" : "item");
 
 /** Where a value is, as code would reach it: `paths["@/*"][0]`. */
 export const pathOf = (node: JsonNode): string => {

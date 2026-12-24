@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { allowEntryProblem, MAX_ALLOWED_COMMANDS } from "@/lib/shell-command";
 
 import { api } from "../../../../convex/_generated/api";
@@ -95,11 +96,10 @@ const AllowList = ({ commands }: { commands: string[] }) => {
               >
                 {command}
               </code>
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
                 size="icon-xs"
-                aria-label={`Remove ${command}`}
+                label={`Remove ${command}`}
                 disabled={saving}
                 className="text-muted-foreground hover:text-foreground pointer-coarse:size-10"
                 onClick={() =>
@@ -107,7 +107,7 @@ const AllowList = ({ commands }: { commands: string[] }) => {
                 }
               >
                 <XIcon />
-              </Button>
+              </IconButton>
             </li>
           ))}
         </ul>

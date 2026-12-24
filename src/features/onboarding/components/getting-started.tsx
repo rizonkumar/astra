@@ -67,12 +67,6 @@ export const useGettingStarted = (projectCount: number | undefined) => {
   return { visible, dismiss };
 };
 
-/** Reopens Getting started on the dashboard (account menu). */
-export const useReopenGettingStarted = () => {
-  const update = useMutation(api.settings.update);
-  return useCallback(() => update({ onboarding: "open" }), [update]);
-};
-
 /** Saving a choice can fail (offline, signed out); say so instead of dropping it. */
 const saveFailed = () => toast.error("Couldn't save that. Try again.");
 
@@ -104,11 +98,22 @@ const Step = ({
         {title}
         {done && <span className="sr-only"> (done)</span>}
       </p>
-      <div className="text-muted-foreground text-[13px] leading-5">
+      {/* On a phone a done step is one line: the page below needs the room. */}
+      <div
+        className={cn(
+          "text-muted-foreground text-[13px] leading-5",
+          done && "max-sm:hidden",
+        )}
+      >
         {detail}
       </div>
     </div>
-    <div className="col-start-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:justify-end">
+    <div
+      className={cn(
+        "col-start-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:justify-end",
+        done && "max-sm:hidden",
+      )}
+    >
       {children}
     </div>
   </li>
@@ -276,7 +281,7 @@ const GettingStarted = ({
         >
           <CheckIcon className="size-3 stroke-[2]" />
         </span>
-        <p className="text-[13.5px] font-medium">You’re set up</p>
+        <p className="text-[13.5px] font-medium">You&apos;re set up</p>
         <Button
           type="button"
           variant="ghost"

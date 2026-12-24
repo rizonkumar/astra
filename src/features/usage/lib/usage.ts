@@ -4,6 +4,7 @@ import {
   parseModelRef,
   PROVIDER_CATALOG,
 } from "@/lib/ai/model-ref";
+import { formatCost } from "@/lib/format";
 
 export type UsageRange = "7d" | "30d" | "90d" | "all";
 export type UsageMetric = "cost" | "tokens";
@@ -53,22 +54,6 @@ const compact = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-
-export const formatTokens = (tokens: number) =>
-  tokens < 1000 ? String(tokens) : compact.format(tokens);
-
-export const formatTokensFull = (tokens: number) => tokens.toLocaleString("en");
-
-/** "$1.24", "$0.031", "<$0.001", "$0". */
-export const formatCost = (usd: number) => {
-  if (usd === 0) return "$0";
-  if (usd < 0.001) return "<$0.001";
-  if (usd < 1) return `$${usd.toFixed(3)}`;
-  return `$${usd.toLocaleString("en", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
 
 /** Short axis label: "$0", "$0.05", "$1.5", "$12". */
 export const formatCostTick = (usd: number) => {

@@ -48,7 +48,7 @@ const ErrorPage = ({ error, reset }: ErrorPageProps) => {
       title="Something went wrong"
       description="Flint hit an unexpected error. Your files are saved; try again or head back to your projects."
     >
-      <Button onClick={reset}>Try again</Button>
+      <Button onClick={reset}>Retry</Button>
       <Button variant="outline" asChild>
         <Link href={DASHBOARD_HREF}>Back to projects</Link>
       </Button>

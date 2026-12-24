@@ -44,6 +44,15 @@ describe("similarThreadDetails", () => {
     ).toEqual({ a: "one", b: "two" });
   });
 
+  it("names the models of two tries at one task", () => {
+    expect(
+      details(
+        thread("a", { modelRef: "openai:gpt-5.5", branch: "fix-login" }),
+        thread("b", { modelRef: "openai:gpt-5.4", branch: "fix-login-2" }),
+      ),
+    ).toEqual({ a: "GPT-5.5", b: "GPT-5.4" });
+  });
+
   it("shows the branch where it differs, and the prompt elsewhere", () => {
     expect(
       details(

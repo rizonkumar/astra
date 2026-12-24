@@ -4,18 +4,8 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -24,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
 import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -82,7 +73,6 @@ const SkillForm = ({
     setSaving(true);
     try {
       await save(draft);
-      toast.success(`/${name} saved`);
       onDone();
     } catch (caught) {
       setError(
@@ -213,29 +203,6 @@ export const SkillsField = () => {
     id: Id<"userSkills">;
     name: string;
   } | null>(null);
-  // Separate from `deleting` so the name stays through the exit animation.
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
-
-  const ask = (skill: { id: Id<"userSkills">; name: string }) => {
-    setDeleting(skill);
-    setConfirmOpen(true);
-  };
-
-  const confirmDelete = async () => {
-    if (!deleting) return;
-    const { id, name } = deleting;
-    setRemoving(true);
-    try {
-      await remove({ id });
-      toast.success(`/${name} deleted`);
-      setConfirmOpen(false);
-    } catch {
-      toast.error("Couldn't delete the skill");
-    } finally {
-      setRemoving(false);
-    }
-  };
 
   if (skills === undefined) {
     return (
@@ -276,13 +243,12 @@ export const SkillsField = () => {
                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                   {skill.description || skill.prompt}
                 </span>
-                <Button
+                <IconButton
                   type="button"
-                  variant="ghost"
                   size="icon-xs"
-                  aria-label={`Edit /${skill.name}`}
+                  label={`Edit /${skill.name}`}
                   disabled={unsaved}
-                  title={busy}
+                  disabledReason={busy}
                   onClick={() =>
                     setEditing({
                       id: skill._id,
@@ -293,16 +259,17 @@ export const SkillsField = () => {
                   }
                 >
                   <PencilIcon />
-                </Button>
-                <Button
+                </IconButton>
+                <IconButton
                   type="button"
-                  variant="ghost"
                   size="icon-xs"
-                  aria-label={`Delete /${skill.name}`}
-                  onClick={() => ask({ id: skill._id, name: skill.name })}
+                  label={`Delete /${skill.name}`}
+                  onClick={() =>
+                    setDeleting({ id: skill._id, name: skill.name })
+                  }
                 >
                   <Trash2Icon />
-                </Button>
+                </IconButton>
               </li>
             ),
           )}
@@ -330,36 +297,16 @@ export const SkillsField = () => {
           </Button>
         </div>
       )}
-      <AlertDialog
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!removing) setConfirmOpen(open);
-        }}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete /${deleting?.name}?`}
+        action="Delete skill"
+        onConfirm={() => deleting && remove({ id: deleting.id })}
+        failed="Couldn't delete the skill. Try again."
       >
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete /{deleting?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This skill is removed from every project. This can&apos;t be
-              undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={removing}
-              onClick={(event) => {
-                event.preventDefault();
-                void confirmDelete();
-              }}
-            >
-              {removing && <Spinner className="size-3.5" />}
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        This skill is removed from every project. This can&apos;t be undone.
+      </ConfirmDialog>
     </div>
   );
 };

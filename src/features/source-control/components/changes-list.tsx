@@ -36,11 +36,14 @@ const splitName = (path: string) => {
 
 const RowAction = ({
   label,
+  file,
   onClick,
   disabled,
   children,
 }: {
   label: string;
+  /** The file it is about, when it sits in that file's row. */
+  file?: string;
   onClick: () => void;
   disabled?: boolean;
   children: ReactNode;
@@ -52,7 +55,7 @@ const RowAction = ({
         variant="ghost"
         size="icon-xs"
         className="pointer-coarse:size-10"
-        aria-label={label}
+        aria-label={file ? `${label}: ${file}` : label}
         disabled={disabled}
         onClick={onClick}
       >
@@ -163,6 +166,7 @@ export const ChangesSection = ({
                 <div className="flex items-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
                   <RowAction
                     label="Discard changes"
+                    file={name}
                     disabled={busy}
                     onClick={() => onDiscard([change.path])}
                   >
@@ -170,6 +174,7 @@ export const ChangesSection = ({
                   </RowAction>
                   <RowAction
                     label={toggleLabel}
+                    file={name}
                     onClick={() => onToggleStaged([change.path])}
                   >
                     <ToggleIcon />

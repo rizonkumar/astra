@@ -28,7 +28,7 @@ const refusalOf = (error: unknown) => {
     const message =
       typeof error.data === "string"
         ? error.data
-        : "Something went wrong. Please try again.";
+        : "Something went wrong. Try again.";
     return { status: 0, message };
   }
   return null;

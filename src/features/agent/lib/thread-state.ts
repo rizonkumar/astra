@@ -5,6 +5,8 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { useShared } from "@/hooks/use-shared";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ThreadState } from "../../../../convex/threadBoard";
@@ -17,7 +19,7 @@ export type BoardThread = NonNullable<
 >[number];
 
 /** Recent threads with live state; undefined while loading. */
-export const useThreadBoard = () => useQuery(api.threadBoard.board);
+export const useThreadBoard = () => useShared(useQuery(api.threadBoard.board));
 
 /**
  * What a running thread is doing. Every row asks for its own, so a streaming

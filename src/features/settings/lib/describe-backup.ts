@@ -12,7 +12,7 @@ export const describeBackup = (
 ) => {
   if (!backupModel) return null;
   if (backupModel === chatModel) {
-    return "This is your chat model, so it can't take over from it.";
+    return "This is your agent model, so it can't take over from it.";
   }
   if (available) {
     const model = available.models.find(({ ref }) => ref === backupModel);

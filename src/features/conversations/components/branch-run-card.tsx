@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
+import { plural } from "@/lib/format";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { VISIBLE_FILES } from "./changed-files";
@@ -45,7 +46,7 @@ export const BranchRunCard = ({
       <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
-            Edited {files.length} {files.length === 1 ? "file" : "files"}
+            Edited {plural(files.length, "file")}
           </span>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1 text-[11.5px]">
             <GitForkIcon aria-hidden className="size-3 shrink-0" />

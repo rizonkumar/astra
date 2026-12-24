@@ -7,7 +7,7 @@ import { resolveModel } from "@/lib/ai";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
-import { DEFAULT_CONVERSATION_TITLE } from "../constants";
+import { isUntitled } from "../constants";
 import { classifyMessage, titleFromMessage } from "../lib/run-profile";
 import { escapeXmlText } from "../lib/xml";
 import { messageSent } from "./events";
@@ -47,7 +47,7 @@ export const generateTitle = inngest.createFunction(
             limit: HISTORY_MESSAGES,
           }),
         ]);
-        if (found?.conversation.title !== DEFAULT_CONVERSATION_TITLE) return;
+        if (!found || !isUntitled(found.conversation.title)) return;
         const prompt = history.findLast(
           (message) => message.role === "user" && message.content.trim(),
         )?.content;

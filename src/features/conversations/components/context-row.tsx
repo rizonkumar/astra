@@ -52,6 +52,7 @@ export const ContextRow = ({
     <button
       type="button"
       data-context-add
+      title="Add context"
       aria-label="Add context"
       aria-haspopup="listbox"
       aria-expanded={pickerOpen}
@@ -65,7 +66,7 @@ export const ContextRow = ({
         pickerOpen && "bg-muted text-foreground",
       )}
     >
-      <AtSignIcon aria-hidden className="size-3.5 stroke-[1.75]" />
+      <AtSignIcon aria-hidden className="size-3.5 stroke-[1.5]" />
       {!compactButton && <span>Add context</span>}
     </button>
   );

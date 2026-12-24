@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
+import { Markdown } from "@/components/ai-elements/markdown";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -21,8 +22,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BranchDiffView } from "@/features/agent/components/diff-view";
 import { StatusGlyph } from "@/features/agent/components/thread-status";
 import { STATE_LABEL } from "@/features/agent/lib/thread-state";
-import { formatCost, formatTokens } from "@/features/usage/lib/usage";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { formatCost, formatTokens, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -81,7 +82,7 @@ const Column = ({
           {getModelLabel(attempt.modelRef)}
         </h3>
         {onKeep && (
-          <Button size="xs" onClick={onKeep}>
+          <Button variant="outline" size="xs" onClick={onKeep}>
             Keep this one
           </Button>
         )}
@@ -91,7 +92,7 @@ const Column = ({
         {files && files.length > 0 && (
           <>
             {" · "}
-            {files.length} {files.length === 1 ? "file" : "files"}{" "}
+            {plural(files.length, "file")}{" "}
             <span className="font-mono text-[11px]">
               <span className="text-diff-add">+{added}</span>{" "}
               <span className="text-diff-del">−{removed}</span>
@@ -99,18 +100,21 @@ const Column = ({
           </>
         )}
       </p>
-      <p className="text-faint-foreground min-h-4 text-xs tabular-nums">
-        {facts(attempt)}
-      </p>
-      {(answer || attempt.error) && (
-        <p
-          className={cn(
-            "max-h-40 overflow-y-auto border-t pt-2 text-[13px] leading-5 whitespace-pre-wrap",
-            attempt.state === "failed" && "text-destructive",
-          )}
-        >
-          {attempt.state === "failed" ? attempt.error : answer}
+      {facts(attempt) && (
+        <p className="text-faint-foreground text-xs tabular-nums">
+          {facts(attempt)}
         </p>
+      )}
+      {attempt.state === "failed" && attempt.error ? (
+        <p className="text-destructive border-t pt-2 text-[13px] leading-5 break-words">
+          {attempt.error}
+        </p>
+      ) : (
+        answer && (
+          <div className="max-h-40 overflow-y-auto border-t pt-2">
+            <Markdown>{answer}</Markdown>
+          </div>
+        )
       )}
     </section>
   );
@@ -213,10 +217,17 @@ export const ComparisonDialog = ({
     ...new Set(files.flatMap((list) => (list ?? []).map(({ path }) => path))),
   ].sort((a, b) => a.localeCompare(b));
   const pair = [first, second];
+  const hasChanges = pair.some(({ branch }) => (branch?.changes ?? 0) > 0);
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(56rem,92dvh)] flex-col sm:max-w-6xl">
+      <DialogContent
+        className={cn(
+          "flex max-h-[min(56rem,92dvh)] flex-col sm:max-w-6xl",
+          // Its full height from the start, so it doesn't grow as diffs load.
+          hasChanges && "h-[min(56rem,92dvh)]",
+        )}
+      >
         <DialogHeader>
           <DialogTitle>Compare</DialogTitle>
           <DialogDescription>

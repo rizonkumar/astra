@@ -1,5 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 
+import { plural } from "@/lib/format";
+
 import type { api } from "../../../../convex/_generated/api";
 import type { StartedSync } from "../store/use-started-syncs";
 
@@ -24,7 +26,7 @@ export const SYNC_TIMEOUT_MS = 15 * 60 * 1000;
 
 /** " 3 files", or nothing when they weren't counted. */
 const files = (count: number | null) =>
-  count === null ? "" : ` ${count} ${count === 1 ? "file" : "files"}`;
+  count === null ? "" : ` ${plural(count, "file")}`;
 
 const pulledTitle = (sync: StartedSync, headSha: string | undefined) => {
   if (sync.switching) return `Switched to ${sync.branch}`;

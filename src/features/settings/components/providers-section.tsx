@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowLeftIcon,
   ChevronRightIcon,
@@ -9,9 +8,17 @@ import {
   ExternalLinkIcon,
   RefreshCwIcon,
 } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -35,11 +42,11 @@ import {
   DeployTargetDetail,
   DeployTargetRows,
 } from "@/features/deploy/components/deploy-provider-settings";
-import type { DeployTargetId } from "@/features/deploy/lib/targets";
 import {
   FigmaDetail,
   FigmaRow,
 } from "@/features/figma/components/figma-settings";
+import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 
@@ -49,7 +56,10 @@ import {
   rehydrateModelPreferences,
   useModelPreferences,
 } from "../store/use-model-preferences";
-import { useSettingsDialog } from "../store/use-settings-dialog";
+import {
+  useSettingsDialog,
+  type SettingsPage,
+} from "../store/use-settings-dialog";
 import { AiOffNotice } from "./ai-off-notice";
 import { CopyCommand } from "./copy-command";
 import {
@@ -58,6 +68,7 @@ import {
   useOllamaTunnelUrl,
 } from "./local-models-section";
 import { ProviderMark } from "./provider-mark";
+import { SecretForm } from "./secret-form";
 import { SettingsRow } from "./settings-row";
 
 type Tone = "ok" | "off" | "warn";
@@ -85,7 +96,7 @@ const describe = (
     const count = data.models.filter((m) => m.provider === "ollama").length;
     if (data.ollama.status === "running") {
       return {
-        text: `Running · ${count} model${count === 1 ? "" : "s"}`,
+        text: `Running · ${plural(count, "model")}`,
         tone: "ok",
       };
     }
@@ -95,7 +106,7 @@ const describe = (
   }
   const availability = data.providers.find((p) => p.id === provider.id);
   if (availability?.keySource === "user") {
-    return { text: `Connected · key ends ••${availability.hint}`, tone: "ok" };
+    return { text: `Connected · ends ••${availability.hint}`, tone: "ok" };
   }
   if (availability?.keySource === "server") {
     return {
@@ -128,9 +139,7 @@ const useRelativeTime = (time: number | null) => {
     };
   }, [time]);
   if (!time) return null;
-  return now - time < 10_000
-    ? "just now"
-    : formatDistanceToNowStrict(time, { addSuffix: true });
+  return now - time < 10_000 ? "just now" : formatAgo(time);
 };
 
 const CheckedButton = () => {
@@ -233,6 +242,7 @@ const ProviderListRow = ({
       <button
         type="button"
         onClick={onSelect}
+        data-provider={provider.id}
         aria-current={selected || undefined}
         className="focus-visible:outline-ring focus-visible:before:outline-ring flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2 text-left outline-none before:absolute before:inset-0 before:rounded-md focus-visible:before:outline-2 focus-visible:before:-outline-offset-2"
       >
@@ -378,7 +388,8 @@ const KeyEditor = ({
   const [editing, setEditing] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<"save" | "remove" | null>(null);
+  const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const inputId = useId();
   const hasUserKey = availability?.keySource === "user";
 
@@ -390,32 +401,20 @@ const KeyEditor = ({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setPending("save");
+    setPending(true);
     setError(null);
     try {
       const { verified } = await saveKey(provider.id, apiKey);
-      toast.success(
-        verified
-          ? `${provider.label} key saved`
-          : `${provider.label} key saved (couldn't verify it right now)`,
-      );
+      if (!verified) {
+        toast.warning(
+          `${provider.label} key saved, but it couldn't be checked right now`,
+        );
+      }
       close();
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the key"));
+      setError(errorText(cause, "Couldn't save the key. Try again."));
     } finally {
-      setPending(null);
-    }
-  };
-
-  const remove = async () => {
-    setPending("remove");
-    try {
-      await removeKey(provider.id);
-      toast.success(`${provider.label} key removed`);
-    } catch {
-      toast.error("Couldn't remove the key");
-    } finally {
-      setPending(null);
+      setPending(false);
     }
   };
 
@@ -440,7 +439,7 @@ const KeyEditor = ({
       className={cn(editing && "sm:flex-col sm:items-stretch")}
     >
       {editing ? (
-        <form onSubmit={submit} className="flex w-full flex-col gap-1.5">
+        <SecretForm onSubmit={submit}>
           <label htmlFor={inputId} className="sr-only">
             {provider.label} API key
           </label>
@@ -461,9 +460,9 @@ const KeyEditor = ({
             <Button
               type="submit"
               size="sm"
-              disabled={!apiKey.trim() || pending !== null}
+              disabled={!apiKey.trim() || pending}
             >
-              {pending === "save" && <Spinner className="size-3.5" />}
+              {pending && <Spinner className="size-3.5" />}
               Save
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={close}>
@@ -479,31 +478,41 @@ const KeyEditor = ({
               {error}
             </p>
           )}
-        </form>
+        </SecretForm>
       ) : (
         <>
           {hasUserKey && (
             <Button
               variant="ghost"
               size="sm"
-              onClick={remove}
-              disabled={pending !== null}
+              onClick={() => setConfirming(true)}
               className="text-muted-foreground"
             >
-              {pending === "remove" && <Spinner className="size-3.5" />}
-              Remove
+              Remove…
             </Button>
           )}
           <Button
             variant={hasUserKey ? "outline" : "default"}
             size="sm"
+            data-edit-secret
             onClick={() => setEditing(true)}
-            disabled={!canStoreKeys || pending !== null}
+            disabled={!canStoreKeys}
           >
             {hasUserKey ? "Replace" : "Add key"}
           </Button>
         </>
       )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Remove your ${provider.label} key?`}
+        action="Remove key"
+        onConfirm={() => removeKey(provider.id)}
+        failed="Couldn't remove the key. Try again."
+      >
+        You can&apos;t use it from Flint until you add a key again. The key
+        itself stays valid at {provider.label}.
+      </ConfirmDialog>
     </SettingsRow>
   );
 };
@@ -664,7 +673,6 @@ const ProviderDetail = ({
           </div>
         ) : (
           <KeyEditor
-            key={availability?.hint ?? "none"}
             provider={provider}
             availability={availability}
             canStoreKeys={data?.canStoreKeys ?? true}
@@ -723,23 +731,47 @@ export const ProvidersSection = () => {
   // so it works like on a phone: the list, then one provider with a back link.
   const [layoutRef, isNarrow] = useIsNarrow<HTMLDivElement>(640);
   const compact = isMobile || isNarrow;
-  const [picked, setSelected] = useState<ProviderId | null>(null);
-  // A link to the Figma token opens on it.
+  // In the store, so that a link about one provider's key opens on it, also
+  // when this section already shows another.
   const page = useSettingsDialog((state) => state.page);
+  const setPage = useSettingsDialog((state) => state.setPage);
+  const picked = PROVIDER_LIST.find((entry) => entry.id === page)?.id;
   /** What is open instead of a model provider. */
-  const [service, setService] = useState<DeployTargetId | "figma" | null>(page);
+  const service =
+    page === "figma" || page === "vercel" || page === "netlify" ? page : null;
   // Until one is picked, open the first provider that works.
   const selected =
     picked ??
     PROVIDER_LIST.find((entry) => isUsable(entry.id, data))?.id ??
     "google";
-  const [mobileDetail, setMobileDetail] = useState(page !== null);
   const provider =
     PROVIDER_LIST.find((entry) => entry.id === selected) ?? PROVIDER_LIST[0];
   const ready = data?.providers.filter((entry) => entry.available).length ?? 0;
 
-  const showList = !compact || !mobileDetail;
-  const showDetail = !compact || mobileDetail;
+  // One replaces the other in the narrow layout: focus goes along.
+  const layout = useRef<HTMLDivElement>(null);
+  const setLayout = useCallback(
+    (node: HTMLDivElement | null) => {
+      layout.current = node;
+      return layoutRef(node);
+    },
+    [layoutRef],
+  );
+  const focusNext = (selector: string) =>
+    requestAnimationFrame(() =>
+      layout.current?.querySelector<HTMLElement>(selector)?.focus(),
+    );
+  const open = (next: SettingsPage) => {
+    setPage(next);
+    if (compact) focusNext("[data-providers-back]");
+  };
+  const back = () => {
+    setPage(null);
+    focusNext(`[data-provider="${page}"]`);
+  };
+
+  const showList = !compact || !page;
+  const showDetail = !compact || page !== null;
 
   let detail: React.ReactNode = <DetailSkeleton />;
   if (service === "figma") {
@@ -753,7 +785,7 @@ export const ProvidersSection = () => {
   }
 
   return (
-    <div ref={layoutRef} className="flex flex-col gap-4">
+    <div ref={setLayout} className="flex flex-col gap-4">
       <AiOffNotice />
       <div className="flex min-h-7 items-center justify-between gap-3">
         <p className="text-muted-foreground text-[13px] tabular-nums">
@@ -771,8 +803,8 @@ export const ProvidersSection = () => {
 
       {data && !data.canStoreKeys && (
         <p className="bg-warning/10 rounded-md px-3 py-2 text-[12px]">
-          This server has no FLINT_ENCRYPTION_KEY, so personal keys can’t be
-          saved.
+          This server has no FLINT_ENCRYPTION_KEY, so personal keys can&apos;t
+          be saved.
         </p>
       )}
       {error && (
@@ -816,26 +848,16 @@ export const ProvidersSection = () => {
                   data={data}
                   selected={!compact && !service && entry.id === provider.id}
                   opensPage={compact}
-                  onSelect={() => {
-                    setSelected(entry.id);
-                    setService(null);
-                    setMobileDetail(true);
-                  }}
+                  onSelect={() => open(entry.id)}
                 />
               ))}
               <DeployTargetRows
                 selected={compact || service === "figma" ? null : service}
-                onSelect={(target) => {
-                  setService(target);
-                  setMobileDetail(true);
-                }}
+                onSelect={open}
               />
               <FigmaRow
                 selected={!compact && service === "figma"}
-                onSelect={() => {
-                  setService("figma");
-                  setMobileDetail(true);
-                }}
+                onSelect={() => open("figma")}
               />
             </ul>
           </nav>
@@ -849,7 +871,8 @@ export const ProvidersSection = () => {
                     variant="ghost"
                     size="sm"
                     className="text-muted-foreground -ml-2 self-start pointer-coarse:h-10"
-                    onClick={() => setMobileDetail(false)}
+                    data-providers-back
+                    onClick={back}
                   >
                     <ArrowLeftIcon className="size-4 stroke-[1.5]" />
                     All providers

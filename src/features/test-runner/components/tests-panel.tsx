@@ -32,6 +32,7 @@ import { IsolationNotice } from "@/features/preview/components/isolation-notice"
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openFileAt } from "@/features/workbench/lib/workspace";
+import { plural } from "@/lib/format";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
@@ -188,22 +189,29 @@ const TestRow = ({
           type="button"
           onClick={() => actions.open(path, test)}
           title={test.fullName}
-          className="flex h-full min-w-0 flex-1 items-center gap-2 pl-11 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="flex h-full min-w-0 flex-1 items-center gap-2 pl-11 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 @max-xs/tests:pl-7"
         >
           <StatusIcon
             status={test.status}
             running={actions.isRunning(path, test)}
           />
-          <span className="min-w-0 flex-1 truncate">
+          {/* In a narrow panel only the test's own name shows, over the room of
+              the run button until that shows. The tooltip has the full name. */}
+          <span className="flex min-w-0 flex-1 whitespace-pre @max-xs/tests:pointer-fine:group-[:not(:hover,:focus-within)]/row:-mr-6">
             {test.suites.length > 0 && (
-              <span className="text-muted-foreground">
-                {test.suites.join(" › ")} ›{" "}
-              </span>
+              <>
+                <span className="text-muted-foreground min-w-0 shrink-[1000] truncate @max-xs/tests:hidden">
+                  {test.suites.join(" › ")}
+                </span>
+                <span className="text-muted-foreground shrink-0 @max-xs/tests:hidden">
+                  {" › "}
+                </span>
+              </>
             )}
-            {test.title}
+            <span className="min-w-0 truncate">{test.title}</span>
           </span>
           {test.durationMs !== null && test.status !== "skipped" && (
-            <span className="text-faint-foreground shrink-0 font-mono text-[10.5px] tabular-nums">
+            <span className="text-faint-foreground shrink-0 font-mono text-[10.5px] tabular-nums @max-xs/tests:hidden">
               {formatDuration(test.durationMs)}
             </span>
           )}
@@ -526,7 +534,7 @@ export const TestsPanel = ({
     ].filter(Boolean);
     return parts.length > 0
       ? parts.join(" · ")
-      : `${rows.length} ${rows.length === 1 ? "file" : "files"} · ${RUNNER_LABEL[runner.id]}`;
+      : `${plural(rows.length, "file")} · ${RUNNER_LABEL[runner.id]}`;
   };
 
   const results = (
@@ -538,7 +546,7 @@ export const TestsPanel = ({
           onFix={canAsk ? () => askAgentToFix(problem) : undefined}
         />
       )}
-      <ul aria-label="Test files">
+      <ul aria-label="Test files" className="@container/tests">
         {rows.map(([path, result]) => (
           <FileRow
             key={path}

@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { DatabaseIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,12 +20,17 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { applyToPreview } from "@/features/env/lib/apply-to-preview";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { connectDatabase, disconnectDatabase } from "../lib/client";
-import { guessProvider, PROVIDER_LABELS } from "../lib/connection";
+import {
+  browserKeyError,
+  guessProvider,
+  PROVIDER_LABELS,
+} from "../lib/connection";
 import { useDatabaseDialog } from "../store/use-database-dialog";
 
 const linkClass =
@@ -47,6 +53,10 @@ const ConnectForm = ({
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isSupabase = guessProvider(connectionString) === "supabase";
+  const keyIsWrong =
+    isSupabase &&
+    browserKey.trim() !== "" &&
+    browserKeyError(browserKey.trim()) !== null;
 
   const connect = async () => {
     setConnecting(true);
@@ -76,6 +86,17 @@ const ConnectForm = ({
     }
   };
 
+  // Under the field it is about.
+  const errorText = error && (
+    <p
+      id="database-url-error"
+      role="alert"
+      className="text-destructive text-xs leading-5"
+    >
+      {error}
+    </p>
+  );
+
   return (
     <form
       onSubmit={(event) => {
@@ -98,7 +119,7 @@ const ConnectForm = ({
             spellCheck={false}
             data-1p-ignore
             data-lpignore="true"
-            aria-invalid={error !== null}
+            aria-invalid={error !== null && !keyIsWrong}
             aria-describedby={
               error
                 ? "database-url-error database-url-help"
@@ -110,20 +131,17 @@ const ConnectForm = ({
             }}
             className="font-mono text-xs md:text-xs pointer-coarse:h-10"
           />
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={
-              shown ? "Hide connection string" : "Show connection string"
-            }
+            label={shown ? "Hide connection string" : "Show connection string"}
             aria-pressed={shown}
             className="text-muted-foreground -mr-2 size-8 shrink-0 pointer-coarse:size-10"
             onClick={() => setShown(!shown)}
           >
             {shown ? <EyeOffIcon /> : <EyeIcon />}
-          </Button>
+          </IconButton>
         </div>
+        {!keyIsWrong && errorText}
         <p
           id="database-url-help"
           className="text-muted-foreground text-xs leading-5"
@@ -162,6 +180,7 @@ const ConnectForm = ({
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
+            aria-invalid={error !== null && keyIsWrong}
             aria-describedby="database-key-help"
             onChange={(event) => {
               setBrowserKey(event.target.value);
@@ -169,6 +188,7 @@ const ConnectForm = ({
             }}
             className="font-mono text-xs md:text-xs pointer-coarse:h-10"
           />
+          {keyIsWrong && errorText}
           <p
             id="database-key-help"
             className="text-muted-foreground text-xs leading-5"
@@ -177,15 +197,6 @@ const ConnectForm = ({
             API keys.
           </p>
         </div>
-      )}
-      {error && (
-        <p
-          id="database-url-error"
-          role="alert"
-          className="text-destructive text-xs leading-5"
-        >
-          {error}
-        </p>
       )}
       <DialogFooter>
         <Button
@@ -218,21 +229,7 @@ const DatabaseDialogBody = ({
 }) => {
   const summary = useQuery(api.projectDatabases.summary, { projectId });
   const [replacing, setReplacing] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-
-  const disconnect = async () => {
-    setDisconnecting(true);
-    try {
-      await disconnectDatabase(projectId);
-      toast.success("Database disconnected", {
-        description: "Its data and your environment variables are unchanged.",
-      });
-      onClose();
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Couldn't disconnect. Try again."));
-      setDisconnecting(false);
-    }
-  };
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <>
@@ -273,21 +270,35 @@ const DatabaseDialogBody = ({
               type="button"
               variant="ghost"
               className="text-muted-foreground sm:mr-auto pointer-coarse:h-10"
-              disabled={disconnecting}
-              onClick={() => void disconnect()}
+              onClick={() => setConfirming(true)}
             >
-              {disconnecting ? "Disconnecting…" : "Disconnect"}
+              Disconnect…
             </Button>
             <Button
               type="button"
               variant="outline"
               className="pointer-coarse:h-10"
-              disabled={disconnecting}
               onClick={() => setReplacing(true)}
             >
               Connect another
             </Button>
           </DialogFooter>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`Disconnect ${summary.database}?`}
+            action="Disconnect database"
+            onConfirm={async () => {
+              await disconnectDatabase(projectId);
+              onClose();
+            }}
+            describeError={(error) =>
+              getApiErrorMessage(error, "Couldn't disconnect. Try again.")
+            }
+          >
+            To connect again you need its address and password. The data in it
+            and your environment variables stay as they are.
+          </ConfirmDialog>
         </>
       ) : (
         <ConnectForm

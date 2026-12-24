@@ -7,12 +7,13 @@ import type { BoardThread } from "../lib/thread-state";
 
 type BoardById = ReadonlyMap<string, BoardThread>;
 
-/** The branch comes from the Board, which the lists have loaded already. */
+/** The branch and model come from the Board, which the lists have loaded already. */
 const fromBoard = (
   thread: ThreadSummary | BoardThread,
   board?: BoardThread,
 ) => ({
   ...thread,
+  modelRef: board?.modelRef,
   branch: board?.branch?.name,
   latestPrompt: thread.latestPrompt ?? board?.latestPrompt,
 });

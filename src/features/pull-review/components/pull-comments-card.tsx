@@ -12,14 +12,17 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { Markdown } from "@/components/ai-elements/markdown";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { LineText } from "@/features/agent/components/line-text";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
 import { lineChanges } from "@/lib/diff-words";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -153,20 +156,20 @@ const CommentRow = ({
   return (
     <li className="border-border/70 flex flex-col gap-1.5 border-t px-3 py-2.5 first:border-t-0">
       <div className="flex min-h-6 min-w-0 items-center gap-2">
-        {open && (
-          <Checkbox
-            checked={picked}
-            disabled={posting}
-            onCheckedChange={onPick}
-            aria-label={`Post the comment on ${place}`}
-          />
-        )}
-        <span
+        <label
           title={place}
-          className="text-muted-foreground min-w-0 flex-1 truncate text-left font-mono text-xs"
+          className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 font-mono text-xs pointer-coarse:min-h-10"
         >
-          {place}
-        </span>
+          {open && (
+            <Checkbox
+              checked={picked}
+              disabled={posting}
+              onCheckedChange={onPick}
+              aria-label={`Post the comment on ${place}`}
+            />
+          )}
+          <span className="truncate">{place}</span>
+        </label>
         {posted && (
           <a
             href={comment.url}
@@ -184,23 +187,21 @@ const CommentRow = ({
         )}
         {open && !editing && (
           <span className="flex shrink-0 items-center">
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="pointer-coarse:size-10"
-              aria-label={`Edit the comment on ${place}`}
+              label={`Edit the comment on ${place}`}
               disabled={posting}
               onClick={() => setEditing(true)}
             >
               <PencilLineIcon />
-            </Button>
-            <Button
+            </IconButton>
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="pointer-coarse:size-10"
-              aria-label={`Remove the comment on ${place}`}
+              label={`Remove the comment on ${place}`}
               disabled={posting}
               onClick={() =>
                 void remove({ id: comment._id }).catch((error: unknown) =>
@@ -214,7 +215,7 @@ const CommentRow = ({
               }
             >
               <XIcon />
-            </Button>
+            </IconButton>
           </span>
         )}
       </div>
@@ -222,14 +223,9 @@ const CommentRow = ({
       {editing && open ? (
         <CommentForm comment={comment} onDone={() => setEditing(false)} />
       ) : (
-        <p
-          className={cn(
-            "text-[13px] leading-5 break-words whitespace-pre-wrap",
-            open && !picked && "text-muted-foreground",
-          )}
-        >
+        <Markdown className={cn(open && !picked && "text-muted-foreground")}>
           {comment.body}
-        </p>
+        </Markdown>
       )}
     </li>
   );
@@ -257,7 +253,6 @@ export const PullCommentsCard = ({
   const [posting, setPosting] = useState(false);
   const drafts = comments.filter((comment) => comment.postedAt === undefined);
   const picked = drafts.filter((comment) => !dropped.has(comment._id));
-  const count = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
   const toggle = (id: string) =>
     setDropped((current) => {
@@ -273,7 +268,7 @@ export const PullCommentsCard = ({
         conversationId,
         ids: picked.map((comment) => comment._id),
       });
-      toast.success(`Posted ${count(posted)} to #${review.number}`);
+      toast.success(`Posted ${plural(posted, "comment")} to #${review.number}`);
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -284,23 +279,24 @@ export const PullCommentsCard = ({
   return (
     <section
       aria-label="Review comments"
-      className="border-border bg-card/40 overflow-hidden rounded-xl border"
+      className="border-border bg-card/40 overflow-clip rounded-xl border"
     >
-      <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
+      {/* Stays in view: with many comments, Post is a long way up. */}
+      <header className="bg-background sticky top-0 z-10 flex min-h-12 items-center gap-2 border-b py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
-            {count(comments.length)}
+            {plural(comments.length, "comment")}
           </span>
           <a
             href={review.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring flex w-fit min-w-0 items-center gap-1 rounded-sm text-[11.5px] focus-visible:outline-2"
+            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-[11.5px] focus-visible:outline-2"
           >
             <MessageSquareIcon aria-hidden className="size-3 shrink-0" />
             <span className="truncate">
               {drafts.length > 0
-                ? `Drafts for #${review.number}, not on GitHub yet`
+                ? `Drafts for #${review.number}, not posted yet`
                 : `On #${review.number}`}
             </span>
           </a>
@@ -319,11 +315,13 @@ export const PullCommentsCard = ({
             ) : (
               <SendIcon className="size-3.5" />
             )}
-            {picked.length > 0 ? `Post ${count(picked.length)}` : "Post"}
+            {picked.length > 0
+              ? `Post ${plural(picked.length, "comment")}`
+              : "Post"}
           </Button>
         )}
       </header>
-      <ul className="border-t">
+      <ul>
         {comments.map((comment) => (
           <CommentRow
             key={comment._id}

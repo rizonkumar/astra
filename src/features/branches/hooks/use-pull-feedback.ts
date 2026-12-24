@@ -11,7 +11,7 @@ const readJson = async <T>(response: Response): Promise<T> => {
   const data = (await response.json().catch(() => null)) as
     (T & { error?: string }) | null;
   if (!response.ok || !data) {
-    throw new Error(data?.error ?? "Something went wrong. Please try again.");
+    throw new Error(data?.error ?? "Something went wrong. Try again.");
   }
   return data;
 };

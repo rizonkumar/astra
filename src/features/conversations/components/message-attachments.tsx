@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -19,7 +20,6 @@ import {
   isImageMimeType,
   shownAttachments,
 } from "../../../../convex/lib/attachments";
-import { formatBytes } from "../lib/format-bytes";
 import type { MessageAttachment } from "../types";
 
 interface MessageAttachmentsProps {

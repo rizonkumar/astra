@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
+  dropHiddenHtml,
   markBlocks,
   publicHtml,
   resolveLink,
@@ -222,6 +223,7 @@ const strictSanitize = (): typeof defaultRehypePlugins.sanitize => {
   return [sanitize, { ...(schema as object), strip }];
 };
 const publicRehypePlugins = [
+  dropHiddenHtml,
   defaultRehypePlugins.raw,
   strictSanitize(),
   publicHtml,

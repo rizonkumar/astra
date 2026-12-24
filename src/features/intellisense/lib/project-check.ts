@@ -1,4 +1,5 @@
 import type { Problem } from "@/features/projects/components/panel/problems";
+import { formatCount, plural } from "@/lib/format";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { isAssetImport } from "./code-checker";
@@ -293,8 +294,7 @@ export class ProjectChecker {
   }
 }
 
-const files = (count: number) =>
-  `${count.toLocaleString("en")} ${count === 1 ? "file" : "files"}`;
+const files = (count: number) => plural(count, "file");
 
 /** It checks every file again by itself, so a change isn't worth a word. */
 export const isKeptUpToDate = ({ status, total }: ProjectCheck) =>
@@ -327,8 +327,8 @@ export const describeProjectCheck = (
     : "Without package types only some errors show. Start the preview or a terminal to load them.";
   return [
     status === "stopped"
-      ? `Stopped after ${checked.toLocaleString("en")} of ${files(total)}.`
-      : `Checked ${total.toLocaleString("en")} TypeScript and JavaScript ${total === 1 ? "file" : "files"}.`,
+      ? `Stopped after ${formatCount(checked)} of ${files(total)}.`
+      : `Checked ${formatCount(total)} TypeScript and JavaScript ${total === 1 ? "file" : "files"}.`,
     unanswered > 0 && `${files(unanswered)} couldn't be checked.`,
     !typed && typesNote,
     // Not said twice: loading the types is a change too.

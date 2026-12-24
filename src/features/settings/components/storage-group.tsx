@@ -2,10 +2,10 @@
 
 import { useQuery } from "convex/react";
 
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { formatSize } from "../lib/format-size";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 /** From here on the bar warns that there is little room left. */
@@ -72,7 +72,7 @@ export const StorageGroup = () => {
         description="Files and images in your projects."
         used={limits?.bytes}
         max={limits?.maxBytes}
-        format={formatSize}
+        format={formatBytes}
       />
     </SettingsGroup>
   );

@@ -22,7 +22,10 @@ export const usePictureActions = ({ _id: projectId, role }: ProjectView) => {
       )
       .catch((error: unknown) =>
         toast.error(
-          getMutationErrorMessage(error, "Couldn't change the pictures"),
+          getMutationErrorMessage(
+            error,
+            "Couldn't change the pictures. Try again.",
+          ),
         ),
       );
   };
@@ -39,7 +42,10 @@ export const usePictureActions = ({ _id: projectId, role }: ProjectView) => {
       )
       .catch((error: unknown) =>
         toast.error(
-          getMutationErrorMessage(error, "Couldn't remove the picture"),
+          getMutationErrorMessage(
+            error,
+            "Couldn't remove the picture. Try again.",
+          ),
         ),
       );
   };

@@ -72,7 +72,7 @@ export const FolderSyncStatusItem = ({
             onClick={(event) => event.preventDefault()}
           >
             <FolderSyncIcon aria-hidden className="size-3.5" />
-            <span className="hidden sm:inline">Sync off</span>
+            <span className="hidden lg:inline">Sync off</span>
           </button>
         </TooltipTrigger>
         <TooltipContent className="max-w-64">
@@ -95,7 +95,7 @@ export const FolderSyncStatusItem = ({
         >
           {icon}
           <span
-            className={cn("truncate", view.status === "off" && "max-sm:hidden")}
+            className={cn("truncate", view.status === "off" && "max-lg:hidden")}
           >
             {view.status === "synced" && view.folderName
               ? view.folderName

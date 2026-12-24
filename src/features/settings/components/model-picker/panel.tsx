@@ -249,7 +249,7 @@ export const ModelPickerPanel = ({
         >
           <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
             <RailButton
-              label="Favorites"
+              label="Favourites"
               active={!search && rail === "favorites"}
               onClick={() => {
                 setQuery("");

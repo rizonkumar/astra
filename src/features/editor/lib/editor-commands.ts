@@ -9,6 +9,12 @@ import { toggleBookmark } from "@/features/bookmarks/extensions/bookmarks";
 import { openReplacePanel } from "../extensions/find-panel";
 import { getOutline } from "../extensions/outline";
 import { openPeek } from "../extensions/peek";
+import {
+  gotoHunk,
+  setReview,
+  undoAllHunks,
+  type ReviewSource,
+} from "../extensions/review";
 import type { RevealTarget } from "./editor-bridge";
 import { findMovedLines } from "./moved-lines";
 
@@ -58,6 +64,12 @@ export const editorCommands = {
   },
   toggleBookmark,
   peek: openPeek,
+  gotoHunk,
+  undoAllHunks,
+  /** Places the hunks of a run (null: none) anew. */
+  setReview: (view: EditorView, source: ReviewSource | null) => {
+    view.dispatch({ effects: setReview.of(source) });
+  },
   outline: getOutline,
 };
 

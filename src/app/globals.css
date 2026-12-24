@@ -70,6 +70,10 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
+  /* A plain `transition-*` class uses the same tokens as everything else. */
+  --default-transition-duration: var(--duration-fast);
+  --default-transition-timing-function: var(--ease-out);
+
   --animate-shimmer: shimmer 1.6s linear infinite;
 
   @keyframes shimmer {
@@ -218,6 +222,12 @@
 @layer base {
   * {
     @apply border-border;
+  }
+
+  /* One line weight for icons (DESIGN.md §9). A `stroke-*` class still wins,
+     for the small check marks that need more. */
+  .lucide {
+    stroke-width: 1.5;
   }
 
   html {

@@ -14,6 +14,7 @@ import {
   collectUploads,
   TooManyFilesError,
 } from "@/features/projects/lib/dropped-files";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -198,12 +199,9 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
         extras.map((file) => ({ id: crypto.randomUUID(), file })),
       );
       if (left > 0) {
-        toast.error(
-          `${left} ${left === 1 ? "file was" : "files were"} left out`,
-          {
-            description: `${MAX_EXTRA_FILES} at a time can be added from a message. Upload the others in the file explorer.`,
-          },
-        );
+        toast.error(`${plural(left, "file was", "files were")} left out`, {
+          description: `${MAX_EXTRA_FILES} at a time can be added from a message. Upload the others in the file explorer.`,
+        });
       }
     }
     const added = files.slice(0, room).map((file) => ({
@@ -241,7 +239,7 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
       toast.error(
         error instanceof TooManyFilesError
           ? "That folder has too many files to attach"
-          : "Couldn't read what you dropped",
+          : "Couldn't read what you dropped. Try again.",
       );
     }
   };

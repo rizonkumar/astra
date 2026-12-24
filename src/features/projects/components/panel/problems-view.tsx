@@ -31,6 +31,7 @@ import {
   isDesktopViewport,
   openProjectFile,
 } from "@/features/workbench/lib/workspace";
+import { formatCount, plural } from "@/lib/format";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { IconButton } from "../workspace/icon-button";
@@ -74,7 +75,7 @@ const CheckBar = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   let text = describeProjectCheck(check, typesLoaded);
   let action = status === "idle" ? "Check all files" : "Check again";
-  if (status === "failed") action = "Try again";
+  if (status === "failed") action = "Retry";
   if (running) action = "Stop";
   if (!enabled) {
     text = "Code intelligence is off, so your code isn't checked here.";
@@ -101,7 +102,7 @@ const CheckBar = ({ projectId }: { projectId: Id<"projects"> }) => {
             aria-valuenow={checked}
             className="ml-1.5 tabular-nums"
           >
-            {checked.toLocaleString("en")} of {total.toLocaleString("en")}
+            {formatCount(checked)} of {formatCount(total)}
           </span>
         )}
       </p>
@@ -226,7 +227,7 @@ const ProblemList = ({
                 </span>
               )}
               <span
-                aria-label={`${inFile.length} ${inFile.length === 1 ? "problem" : "problems"}`}
+                aria-label={plural(inFile.length, "problem")}
                 className="bg-muted text-muted-foreground ml-1 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums"
               >
                 {inFile.length}
@@ -293,7 +294,7 @@ const ProblemList = ({
             className="h-7 pointer-coarse:h-10"
             onClick={showMore}
           >
-            Show more ({(problems.length - limit).toLocaleString("en")} left)
+            Show more ({formatCount(problems.length - limit)} left)
           </Button>
         </li>
       )}

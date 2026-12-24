@@ -30,6 +30,7 @@ export const IconButton = ({
   shortcut,
   disabledReason,
   pressed,
+  size = "icon-sm",
   className,
   children,
   ...props
@@ -38,14 +39,10 @@ export const IconButton = ({
   const button = (
     <Button
       variant="ghost"
-      size="icon"
+      size={size}
       aria-label={label}
       aria-pressed={pressed}
-      className={cn(
-        "text-muted-foreground hover:text-foreground size-7 rounded-sm [&_svg:not([class*='size-'])]:size-4",
-        pressed && "bg-muted text-foreground",
-        className,
-      )}
+      className={cn(pressed && "bg-muted text-foreground", className)}
       {...props}
     >
       {children}

@@ -57,7 +57,7 @@ describe("localImport.createProject", () => {
 
   it("rejects empty names and signed-out callers", async () => {
     const env = setup();
-    await expect(create(env, "   ")).rejects.toThrow("cannot be empty");
+    await expect(create(env, "   ")).rejects.toThrow("can't be empty");
     await expect(
       env.t.mutation(api.localImport.createProject, { name: "x" }),
     ).rejects.toThrow("Unauthorized");

@@ -108,10 +108,20 @@ const classifyTouched = (
     ...hunk.oldLines,
     ...finalLines.slice(to, end),
   ];
-  if (sameLines(now, undone)) {
+  // Lines beside the hunk may have changed as well: then the edit covers both,
+  // and only the hunk's own lines have to be back.
+  const ownFrom = from - start;
+  const isBack =
+    hunk.oldLines.length > 0 &&
+    now.length === undone.length &&
+    sameLines(
+      now.slice(ownFrom, ownFrom + hunk.oldLines.length),
+      hunk.oldLines,
+    );
+  if (isBack || sameLines(now, undone)) {
     return {
       state: "undone",
-      at: currentStart + (from - start),
+      at: currentStart + ownFrom,
       current: hunk.oldLines,
     };
   }

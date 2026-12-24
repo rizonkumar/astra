@@ -3,12 +3,13 @@
 import { useQuery } from "convex/react";
 import { FolderPlusIcon, XIcon } from "lucide-react";
 import { useId, useMemo } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { useDebouncedValue } from "@/features/workbench/hooks/use-debounced-value";
+import { formatBytes, plural } from "@/lib/format";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -24,7 +25,6 @@ import {
   planExtras,
   readFolder,
 } from "../lib/extra-files";
-import { formatBytes } from "../lib/format-bytes";
 import { useDraftStore } from "../store/use-draft-store";
 import {
   dropExtras,
@@ -122,12 +122,9 @@ const Offer = ({
   const dismiss = () => {
     dropExtras(draft);
     onDone();
-    toast(`Left out ${countFiles(files.length)}`, {
-      action: {
-        label: "Undo",
-        onClick: () => offerExtras(draft, files, offer.folder),
-      },
-    });
+    toastUndo(`Left out ${plural(files.length, "file")}`, () =>
+      offerExtras(draft, files, offer.folder),
+    );
   };
   const remove = (id: string) => {
     patchOffer(offer.id, (now) => ({
@@ -226,6 +223,7 @@ const Offer = ({
                   <button
                     type="button"
                     onClick={() => remove(id)}
+                    title="Leave out"
                     aria-label={`Leave out ${name}`}
                     className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-1 pointer-coarse:size-10"
                   >

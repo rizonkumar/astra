@@ -37,6 +37,7 @@ import { PullPicker } from "@/features/pull-review/components/pull-picker";
 import { PinnedMark } from "@/features/projects/components/pinned-mark";
 import { useProjectPins } from "@/features/projects/hooks/use-project-pins";
 import { pinnedFirst } from "@/features/projects/lib/pinned-first";
+import { useIsEmptyProject } from "@/features/projects/hooks/use-files";
 import type { PullSummary } from "@/features/pull-review/lib/pulls";
 import { IssuePicker } from "@/features/source-control/components/issue-picker";
 import type { IssueSummary } from "@/features/source-control/lib/issues";
@@ -333,6 +334,7 @@ export const NewThreadState = ({
   let branchLabel = onBranch ? "New branch" : "Work on main";
   if (compareWith) branchLabel = "Two new branches";
   const plan = () => prefillAgent(PLAN_PROMPT);
+  const emptyProject = useIsEmptyProject(project?._id);
 
   return (
     <div className="flex min-h-full w-full flex-col items-center px-3 sm:px-6">
@@ -358,9 +360,9 @@ export const NewThreadState = ({
                   </DropdownMenuItem>
                 ) : (
                   <p className="text-muted-foreground px-2 pb-1.5 text-xs">
-                    The project&apos;s main files. Not on GitHub: link a repo in
-                    Source control to start threads from issues and open pull
-                    requests from branches.
+                    The project&apos;s main files. Not on GitHub: connect a
+                    repository in Source control to start threads from issues
+                    and open pull requests from branches.
                   </p>
                 )}
                 {project && (
@@ -432,18 +434,23 @@ export const NewThreadState = ({
               disabled={!project}
               onClick={plan}
             />
-            <Suggestion
-              icon={<FileDiffIcon />}
-              label="Review changes"
-              disabled={!project}
-              onClick={() => prefillAgent(REVIEW_PROMPT)}
-            />
-            <Suggestion
-              icon={<BookOpenIcon />}
-              label="Explain this project"
-              disabled={!project}
-              onClick={() => onSend(EXPLAIN_PROMPT)}
-            />
+            {/* An empty project has nothing to review or explain. */}
+            {!emptyProject && (
+              <>
+                <Suggestion
+                  icon={<FileDiffIcon />}
+                  label="Review changes"
+                  disabled={!project}
+                  onClick={() => prefillAgent(REVIEW_PROMPT)}
+                />
+                <Suggestion
+                  icon={<BookOpenIcon />}
+                  label="Explain this project"
+                  disabled={!project}
+                  onClick={() => onSend(EXPLAIN_PROMPT)}
+                />
+              </>
+            )}
             {project?.git && project.role === "owner" && (
               <>
                 <IssuePicker

@@ -1,18 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { create } from "zustand";
-
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 
 /** The dialog a form is in, so closing another one doesn't ask about it. */
 export type UnsavedPlace = "settings" | "schedules" | "env" | "merge";
@@ -81,39 +71,26 @@ export const useUnsavedChanges = (
 export const UnsavedChangesDialog = () => {
   const asking = useUnsavedStore((state) => state.asking);
   const leave = useRef<(() => void) | null>(null);
-  /** Stays while the dialog fades out. */
-  const [note, setNote] = useState("");
-  if (asking && asking.note !== note) setNote(asking.note);
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={asking !== null}
       onOpenChange={(open) =>
         !open && useUnsavedStore.setState({ asking: null })
       }
+      // Leaves only once this is gone, so the dialog behind it gets the focus
+      // back and can hand it on to what opened it.
+      onCloseAutoFocus={() => {
+        leave.current?.();
+        leave.current = null;
+      }}
+      title="Discard your changes?"
+      action="Discard changes"
+      cancel="Keep editing"
+      onConfirm={() => {
+        leave.current = discardUnsaved();
+      }}
     >
-      <AlertDialogContent
-        // Leaves only once this is gone, so the dialog behind it gets the focus
-        // back and can hand it on to what opened it.
-        onCloseAutoFocus={() => {
-          leave.current?.();
-          leave.current = null;
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-          <AlertDialogDescription>{note}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              leave.current = discardUnsaved();
-            }}
-          >
-            Discard
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      {asking?.note}
+    </ConfirmDialog>
   );
 };

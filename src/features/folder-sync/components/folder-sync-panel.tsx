@@ -1,7 +1,6 @@
 "use client";
 
 import { useConvex } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import { CircleAlertIcon, DownloadIcon, FolderIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useProject } from "@/features/projects/hooks/use-projects";
+import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -16,9 +16,6 @@ import { useFolderSync } from "../hooks/use-folder-sync";
 import { downloadZipWithToast } from "../lib/download-zip";
 import { useFolderSyncStore, type FolderSyncView } from "../lib/engine";
 import { UNSUPPORTED_REASON } from "../lib/support";
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** One short line for the status bar and menus. */
 export const describeSyncStatus = (view: FolderSyncView) => {
@@ -104,9 +101,7 @@ export const FolderSyncPanel = ({
   const { busy, run } = useAction();
   const zip = useDownloadZip(projectId);
   const openConflicts = useFolderSyncStore((state) => state.setConflictsOpen);
-  const synced = view.lastSyncedAt
-    ? formatDistanceToNowStrict(view.lastSyncedAt, { addSuffix: true })
-    : null;
+  const synced = view.lastSyncedAt ? formatAgo(view.lastSyncedAt) : null;
 
   const zipButton = (
     <Button

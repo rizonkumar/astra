@@ -405,7 +405,7 @@ export const moveFile = mutation({
     let ancestorId = args.parentId;
     while (ancestorId) {
       if (ancestorId === file._id) {
-        throw new ConvexError("Cannot move a folder into itself");
+        throw new ConvexError("Can't move a folder into itself");
       }
       const ancestor = await ctx.db.get(ancestorId);
       ancestorId = ancestor?.parentId;
@@ -491,7 +491,7 @@ export const moveFiles = mutation({
     let ancestorId = args.parentId;
     while (ancestorId) {
       if (ids.has(ancestorId)) {
-        throw new ConvexError("Cannot move a folder into itself");
+        throw new ConvexError("Can't move a folder into itself");
       }
       ancestorId = (await ctx.db.get(ancestorId))?.parentId;
     }
@@ -595,7 +595,7 @@ export const updateFile = mutation({
   handler: async (ctx, args) => {
     const file = await verifyFileAccess(ctx, args.id);
     if (file.storageId) {
-      throw new ConvexError("Binary files cannot be edited");
+      throw new ConvexError("Binary files can't be edited");
     }
     const current = file.content ?? "";
     const content =

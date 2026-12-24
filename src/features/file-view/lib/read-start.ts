@@ -14,7 +14,8 @@ export const readStart = async (
   maxBytes = MAX_BYTES,
 ): Promise<FileStart> => {
   const response = await fetch(url, { signal });
-  if (!response.ok || !response.body) throw new Error("Couldn't read the file");
+  if (!response.ok || !response.body)
+    throw new Error("Couldn't read the file. Try again.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let text = "";

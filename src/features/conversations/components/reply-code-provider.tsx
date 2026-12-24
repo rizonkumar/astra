@@ -16,26 +16,18 @@ import {
   type CodeActions,
 } from "@/components/ai-elements/code/code-actions";
 import { countLines } from "@/components/ai-elements/code/fence";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Message } from "../types";
-import { useTimeline } from "./timeline-context";
+import { useTimeline, useTimelineFiles } from "./timeline-context";
 
 /**
  * A block much shorter than the file it names is likely a snippet of it;
@@ -75,11 +67,8 @@ export const ReplyCodeProvider = ({
   const applyMutation = useMutation(api.codeBlocks.apply);
   const openInEditor = useOpenInEditor();
   const { flush } = useFileSaver();
-  const {
-    canEdit,
-    onReview,
-    projectFiles: { files, isLoading, load },
-  } = useTimeline();
+  const { canEdit, onReview } = useTimeline();
+  const { files, isLoading, load } = useTimelineFiles();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
   const hasCode = message.content.includes("`");
@@ -137,7 +126,7 @@ export const ReplyCodeProvider = ({
       if (!fileId) {
         const ok = await ask({
           title: `Create ${path}?`,
-          description: `This file doesn't exist yet. Apply creates it with this block's ${blockLines} ${blockLines === 1 ? "line" : "lines"}, as a change you can keep or undo.`,
+          description: `This file doesn't exist yet. Apply creates it with this block's ${plural(blockLines, "line")}, as a change you can keep or undo.`,
           action: "Create file",
         });
         if (!ok) throw new Error("cancelled");
@@ -236,29 +225,16 @@ export const ReplyCodeProvider = ({
   return (
     <CodeActionsContext.Provider value={actions}>
       {children}
-      <AlertDialog
+      <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && close(false)}
+        title={confirm?.title}
+        action={confirm?.action ?? ""}
+        variant="default"
+        onConfirm={() => close(true)}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-all">
-              {confirm?.title}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm?.description}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => close(false)}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => close(true)}>
-              {confirm?.action}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {confirm?.description}
+      </ConfirmDialog>
     </CodeActionsContext.Provider>
   );
 };

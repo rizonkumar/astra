@@ -22,20 +22,10 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FileTypeIcon } from "@/components/file-type-icon";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { ListSkeleton } from "@/components/skeletons";
-import { Spinner } from "@/components/ui/spinner";
 import {
   branchFileKey,
   useEditorBranch,
@@ -51,6 +41,7 @@ import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
@@ -86,11 +77,6 @@ const OPTION_TOGGLES: {
   { key: "wholeWord", label: "Match whole word", icon: WholeWordIcon },
   { key: "regex", label: "Use regular expression", icon: RegexIcon },
 ];
-
-const plural = (count: number, word: string) => {
-  if (count === 1) return `${count} ${word}`;
-  return `${count} ${word}${word.endsWith("ch") ? "es" : "s"}`;
-};
 
 const chunk = <T,>(items: T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -144,7 +130,7 @@ const FieldShell = ({
 const fieldClass =
   "placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent px-2 text-[13px] outline-hidden";
 
-/** The preview line with matches marked; in replace mode, shows the replacement too. */
+/** The preview line, cut around its first match, with matches marked; in replace mode, shows the replacement too. */
 const Preview = ({
   match,
   replacement,
@@ -153,11 +139,13 @@ const Preview = ({
   replacement: string | null;
 }) => {
   const parts: ReactNode[] = [];
-  // Drop the line's indentation so every preview starts flush.
-  let cursor = Math.min(
-    match.preview.length - match.preview.trimStart().length,
-    match.ranges[0]?.[0] ?? 0,
-  );
+  const [from, to] = match.ranges[0] ?? [0, 0];
+  // The space before the match goes with it: at the end of the lead, which is
+  // set right to left, it would move to the other side.
+  let cursor = match.preview.slice(0, from).trimEnd().length;
+  // Without the line's indentation, so every preview starts flush.
+  const lead = match.preview.slice(0, cursor).trimStart();
+  if (!lead) cursor = from;
   match.ranges.forEach(([start, end], index) => {
     parts.push(match.preview.slice(cursor, start));
     const text = match.preview.slice(start, end);
@@ -189,9 +177,20 @@ const Preview = ({
     cursor = end;
   });
   parts.push(match.preview.slice(cursor));
+  const matchLength = to - from + (replacement?.length ?? 0);
   return (
-    <span className="truncate font-mono text-[12px] whitespace-pre">
-      {parts}
+    <span className="flex min-w-0 font-mono text-[12px] whitespace-pre">
+      {/* Right to left cuts its start, so what is next to the match stays. */}
+      <span dir="rtl" className="min-w-0 overflow-hidden text-ellipsis">
+        <bdi dir="ltr">{lead}</bdi>
+      </span>
+      <span
+        className="flex-1 overflow-hidden text-ellipsis"
+        // The match shows however narrow the sidebar; the lead makes way.
+        style={{ minWidth: `min(100%, ${matchLength + 5}ch)` }}
+      >
+        {parts}
+      </span>
     </span>
   );
 };
@@ -256,8 +255,12 @@ const FileGroup = ({
           ))}
           {file.matchCount > file.matches.length && (
             <li className="text-muted-foreground pl-17 text-[11px] tabular-nums">
-              {plural(file.matchCount - file.matches.length, "more match")} in
-              this file
+              {plural(
+                file.matchCount - file.matches.length,
+                "more match",
+                "more matches",
+              )}{" "}
+              in this file
             </li>
           )}
         </ul>
@@ -307,7 +310,6 @@ export const SearchPanel = ({
   });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState<ReplaceRequest | null>(null);
-  const [replacing, setReplacing] = useState(false);
 
   const replaceInFiles = useMutation(api.search.replaceInFiles);
   const { flushAll } = useFileSaver();
@@ -415,54 +417,42 @@ export const SearchPanel = ({
     truncated,
     replacement,
   }: ReplaceRequest) => {
-    setReplacing(true);
-    try {
-      // Persist pending edits first; files that still have local changes are skipped.
-      await flushAll().catch(() => undefined);
-      const targets = files.filter((file) =>
-        file.fileId
-          ? !hasLocalEdits(file.fileId)
-          : targetBranch &&
-            !hasLocalEdits(branchFileKey(targetBranch, file.path)),
-      );
-      const skipped = files.length - targets.length;
+    // Persist pending edits first; files that still have local changes are skipped.
+    await flushAll().catch(() => undefined);
+    const targets = files.filter((file) =>
+      file.fileId
+        ? !hasLocalEdits(file.fileId)
+        : targetBranch &&
+          !hasLocalEdits(branchFileKey(targetBranch, file.path)),
+    );
+    const skipped = files.length - targets.length;
 
-      let replacements = 0;
-      let filesChanged = 0;
-      for (const batch of chunk(targets, MAX_REPLACE_BATCH)) {
-        const outcome = await replaceInFiles({
-          projectId: targetProject,
-          fileIds: batch.flatMap((file) => (file.fileId ? [file.fileId] : [])),
-          query,
-          replacement,
-          options,
-          ...(targetBranch && {
-            branchId: targetBranch,
-            paths: batch.flatMap((file) => (file.fileId ? [] : [file.path])),
-          }),
-        });
-        replacements += outcome.replacements;
-        filesChanged += outcome.filesChanged;
-      }
-
-      const notes = [
-        skipped > 0 &&
-          `Skipped ${plural(skipped, "file")} with unsaved changes.`,
-        truncated &&
-          "Only the files shown were changed; search again for more.",
-      ].filter(Boolean);
-      toast.success(
-        `Replaced ${plural(replacements, "occurrence")} in ${plural(filesChanged, "file")}.`,
-        { description: notes.join(" ") || undefined },
-      );
-    } catch {
-      toast.error(
-        "Couldn't replace. Some files may already be updated; search again to check.",
-      );
-    } finally {
-      setReplacing(false);
-      setConfirming(null);
+    let replacements = 0;
+    let filesChanged = 0;
+    for (const batch of chunk(targets, MAX_REPLACE_BATCH)) {
+      const outcome = await replaceInFiles({
+        projectId: targetProject,
+        fileIds: batch.flatMap((file) => (file.fileId ? [file.fileId] : [])),
+        query,
+        replacement,
+        options,
+        ...(targetBranch && {
+          branchId: targetBranch,
+          paths: batch.flatMap((file) => (file.fileId ? [] : [file.path])),
+        }),
+      });
+      replacements += outcome.replacements;
+      filesChanged += outcome.filesChanged;
     }
+
+    const notes = [
+      skipped > 0 && `Skipped ${plural(skipped, "file")} with unsaved changes.`,
+      truncated && "Only the files shown were changed; search again for more.",
+    ].filter(Boolean);
+    toast.success(
+      `Replaced ${plural(replacements, "occurrence")} in ${plural(filesChanged, "file")}.`,
+      { description: notes.join(" ") || undefined },
+    );
   };
 
   let body: ReactNode = null;
@@ -542,6 +532,7 @@ export const SearchPanel = ({
         {canEdit && !byMeaning && (
           <button
             type="button"
+            title={showReplace ? "Hide replace" : "Show replace"}
             aria-label={showReplace ? "Hide replace" : "Show replace"}
             aria-expanded={showReplace}
             onClick={() => setShowReplace(!showReplace)}
@@ -621,9 +612,7 @@ export const SearchPanel = ({
                 type="button"
                 title="Replace all"
                 aria-label="Replace all"
-                disabled={
-                  !found || found.files.length === 0 || isLoading || replacing
-                }
+                disabled={!found || found.files.length === 0 || isLoading}
                 onClick={() =>
                   visible &&
                   found &&
@@ -637,11 +626,7 @@ export const SearchPanel = ({
                 }
                 className="text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 disabled:opacity-40 pointer-coarse:size-9"
               >
-                {replacing ? (
-                  <Spinner className="size-3.5" />
-                ) : (
-                  <ReplaceAllIcon className="size-3.5" />
-                )}
+                <ReplaceAllIcon className="size-3.5" />
               </button>
             </FieldShell>
           )}
@@ -679,35 +664,20 @@ export const SearchPanel = ({
         </div>
       )}
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirming !== null}
-        onOpenChange={(open) => !replacing && !open && setConfirming(null)}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title="Replace all?"
+        action="Replace all"
+        variant="default"
+        onConfirm={() => confirming && replaceAll(confirming)}
+        failed="Couldn't replace everything. Some files may be changed already; search again to check."
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Replace all?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirming &&
-                `Replace ${plural(confirming.totalMatches, "occurrence")} of “${confirming.shown.query}” in ${plural(confirming.files.length, "file")} with “${confirming.replacement}”. `}
-              Files with unsaved changes are skipped. This can&apos;t be undone
-              from here.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={replacing}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={replacing}
-              onClick={(event) => {
-                event.preventDefault();
-                if (confirming) void replaceAll(confirming);
-              }}
-            >
-              {replacing && <Spinner />}
-              Replace all
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {confirming &&
+          `Replace ${plural(confirming.totalMatches, "occurrence")} of “${confirming.shown.query}” in ${plural(confirming.files.length, "file")} with “${confirming.replacement}”. `}
+        Files with unsaved changes are skipped. There is no undo for all of it,
+        but each file&apos;s history keeps the text from before.
+      </ConfirmDialog>
     </section>
   );
 };

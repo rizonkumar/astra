@@ -13,16 +13,12 @@ import {
   getModelLabel,
   type AvailableModelsResponse,
 } from "@/lib/ai/model-ref";
+import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import {
-  contextLevel,
-  contextPercent,
-  formatTokens,
-  meterFor,
-} from "../lib/context-meter";
+import { contextLevel, contextPercent, meterFor } from "../lib/context-meter";
 
 const CLOSE_DELAY = 150;
 const ACTION =
@@ -90,6 +86,17 @@ export const ContextMeter = ({
     threadId ? { conversationId: threadId } : "skip",
   );
   const [open, setOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  /** The ring gets focus back, which must not open the numbers again. */
+  const returning = useRef(false);
+  /** For when they close with the focus in them. */
+  const giveBack = () => {
+    if (!contentRef.current?.contains(document.activeElement)) return;
+    returning.current = true;
+    triggerRef.current?.focus();
+    returning.current = false;
+  };
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -125,6 +132,7 @@ export const ContextMeter = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           size="icon-sm"
@@ -135,7 +143,17 @@ export const ContextMeter = ({
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse") hide();
           }}
+          onClick={(event) => {
+            // Focus has opened it already: Enter goes on to its buttons.
+            if (event.detail !== 0) return;
+            event.preventDefault();
+            show();
+            requestAnimationFrame(() =>
+              contentRef.current?.querySelector("button")?.focus(),
+            );
+          }}
           onFocus={(event) => {
+            if (returning.current) return;
             if (event.currentTarget.matches(":focus-visible")) show();
           }}
           onBlur={hide}
@@ -145,10 +163,15 @@ export const ContextMeter = ({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
+        aria-label="Context"
         side="top"
         align="end"
         sideOffset={8}
         onOpenAutoFocus={(event) => event.preventDefault()}
+        onFocus={show}
+        onBlur={hide}
+        onEscapeKeyDown={giveBack}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onPointerEnter={show}
         onPointerLeave={hide}
@@ -176,6 +199,7 @@ export const ContextMeter = ({
                 size="xs"
                 className={ACTION}
                 onClick={() => {
+                  giveBack();
                   setOpen(false);
                   onCompact();
                 }}
@@ -190,6 +214,7 @@ export const ContextMeter = ({
                 size="xs"
                 className={ACTION}
                 onClick={() => {
+                  giveBack();
                   setOpen(false);
                   onNewThread();
                 }}

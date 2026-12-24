@@ -264,6 +264,8 @@ export const Composer = ({
   // Set synchronously, so a second Enter (or Enter + click) before React
   // re-renders can't send the same message twice.
   const inFlight = useRef(false);
+  /** Escape was the last key: ⇧Tab then moves back instead of changing mode. */
+  const escaped = useRef(false);
   const attachments = useAttachments(projectId, key);
   const addingExtras = useExtraFiles((store) =>
     Boolean(store.offers[key]?.adding),
@@ -768,6 +770,10 @@ export const Composer = ({
             }))
           : undefined,
     };
+    // Off the Send button before Stop takes its place.
+    if (formRef.current?.contains(document.activeElement)) {
+      textareaRef.current?.focus();
+    }
     setSending(true);
     try {
       let accepted: boolean;
@@ -837,6 +843,12 @@ export const Composer = ({
       }
     }
 
+    // Pressing Shift itself is not a key in between.
+    if (event.key !== "Shift") {
+      const wasEscaped = escaped.current;
+      escaped.current = event.key === "Escape";
+      if (wasEscaped && event.key === "Tab") return;
+    }
     // ⌘. (customisable) or ⇧Tab cycles Agent → Ask → Plan.
     if (
       matchesCommand(event.nativeEvent, "composer.cycleMode") ||
@@ -968,6 +980,7 @@ export const Composer = ({
       />
       <form
         ref={formRef}
+        data-toasts-above
         className={cn(
           "bg-card edge-paper @container relative flex flex-col rounded-2xl shadow-[0_10px_30px_-14px_oklch(0_0_0/0.45)] transition-shadow duration-(--duration-fast) focus-within:shadow-[0_0_0_1px_var(--ring),0_10px_30px_-14px_oklch(0_0_0/0.45)]",
           dragging && "shadow-[0_0_0_1px_var(--ring)]",
@@ -1126,8 +1139,12 @@ export const Composer = ({
         <label htmlFor={inputId} className="sr-only">
           Message the Flint agent
         </label>
+        <span id={`${inputId}-keys`} hidden>
+          Shift+Tab changes the mode. To move back with it, press Escape first.
+        </span>
         <Textarea
           id={inputId}
+          data-composer-input
           ref={textareaRef}
           value={value}
           role="combobox"
@@ -1135,6 +1152,7 @@ export const Composer = ({
           aria-expanded={mention !== null || slash !== null}
           aria-controls={mention || slash ? listId : undefined}
           aria-activedescendant={activeDescendant}
+          aria-describedby={`${inputId}-keys`}
           onChange={(event) => {
             // Typing takes over: more dictation would overwrite it.
             voice.cancel();
@@ -1148,6 +1166,7 @@ export const Composer = ({
             )
           }
           onBlur={() => {
+            escaped.current = false;
             flushDrafts();
             setMention(null);
             setSlash(null);
@@ -1200,7 +1219,11 @@ export const Composer = ({
           running={running}
           hasContent={hasContent}
           canSend={canSend}
-          onStop={onStop}
+          onStop={(byKeyboard) => {
+            // Stop goes away with the run.
+            if (byKeyboard) textareaRef.current?.focus();
+            onStop();
+          }}
         />
       </form>
     </div>

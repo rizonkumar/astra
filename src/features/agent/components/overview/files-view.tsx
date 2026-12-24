@@ -11,18 +11,24 @@ import { type ReactNode, useState } from "react";
 
 import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
+import { TextSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+
+const CodeSkeleton = () => (
+  <TextSkeleton lines={6} className="p-4" label="Loading file" />
+);
 
 const ReadOnlyCode = dynamic(
   () =>
     import("@/features/sharing/components/read-only-code").then(
       (module) => module.ReadOnlyCode,
     ),
-  { ssr: false },
+  { ssr: false, loading: CodeSkeleton },
 );
 
 /** Pixels: each folder level indents this much, from these starting offsets. */
@@ -146,7 +152,7 @@ export const FileViewer = ({
   const fullPath = path?.map((part) => part.name).join("/");
   let content: ReactNode = null;
   if (file === undefined) {
-    content = <Skeleton className="m-3 h-3 w-2/3" />;
+    content = <CodeSkeleton />;
   } else if (!file) {
     content = (
       <p className="text-muted-foreground p-4 text-[13px]">
@@ -166,16 +172,15 @@ export const FileViewer = ({
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
-        <Button
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-12 pointer-coarse:px-1">
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Back to files"
+          label="Back to files"
           onClick={onBack}
         >
           <ArrowLeftIcon />
-        </Button>
+        </IconButton>
         <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
           {fullPath ?? file?.name}
         </span>

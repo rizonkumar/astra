@@ -6,10 +6,12 @@ import { useId, useState, type FormEvent } from "react";
 import { FaFigma } from "react-icons/fa";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { postJson } from "@/features/conversations/hooks/use-agent-actions";
+import { SecretForm } from "@/features/settings/components/secret-form";
 import { SettingsRow } from "@/features/settings/components/settings-row";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
@@ -46,6 +48,7 @@ export const FigmaRow = ({
         <button
           type="button"
           onClick={onSelect}
+          data-provider="figma"
           aria-current={selected || undefined}
           className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
         >
@@ -101,22 +104,22 @@ const TokenForm = ({
         "/api/figma/token",
         { token },
       );
-      toast.success(
-        verified
-          ? "Figma token saved"
-          : "Figma token saved (couldn't verify it right now)",
-      );
+      if (!verified) {
+        toast.warning(
+          "Figma token saved, but it couldn't be checked right now",
+        );
+      }
       setToken("");
       onSaved();
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the token"));
+      setError(errorText(cause, "Couldn't save the token. Try again."));
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="flex w-full flex-col gap-1.5">
+    <SecretForm onSubmit={submit}>
       <label htmlFor={inputId} className="sr-only">
         Figma personal access token
       </label>
@@ -164,7 +167,7 @@ const TokenForm = ({
           {error}
         </p>
       )}
-    </form>
+    </SecretForm>
   );
 };
 
@@ -173,20 +176,8 @@ export const FigmaDetail = () => {
   const token = useFigmaToken();
   const removeToken = useMutation(api.figma.removeToken);
   const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const showForm = editing || token === null;
-
-  const remove = async () => {
-    setRemoving(true);
-    try {
-      await removeToken();
-      toast.success("Figma token removed");
-    } catch {
-      toast.error("Couldn't remove the token");
-    } finally {
-      setRemoving(false);
-    }
-  };
 
   let description: React.ReactNode = (
     <>
@@ -249,16 +240,15 @@ export const FigmaDetail = () => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void remove()}
-                  disabled={removing}
+                  onClick={() => setConfirming(true)}
                   className="text-muted-foreground"
                 >
-                  {removing && <Spinner className="size-3.5" />}
-                  Remove
+                  Remove…
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
+                  data-edit-secret
                   onClick={() => setEditing(true)}
                 >
                   Replace
@@ -266,6 +256,16 @@ export const FigmaDetail = () => {
               </>
             )}
           </SettingsRow>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title="Remove your Figma token?"
+            action="Remove token"
+            onConfirm={() => removeToken()}
+            failed="Couldn't remove the token. Try again."
+          >
+            Links to frames stop working until you add a token again.
+          </ConfirmDialog>
         </div>
         <p className="text-faint-foreground px-1 text-xs leading-relaxed">
           Encrypted on the server and never sent back to the browser. Only you

@@ -1,25 +1,36 @@
 import {
   BookOpenTextIcon,
   BugIcon,
+  CoffeeIcon,
   FolderTreeIcon,
+  ListTodoIcon,
   MoonStarIcon,
+  TimerIcon,
   type LucideIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { STARTER_PROMPTS } from "../constants";
+import { EMPTY_PROJECT_PROMPTS, STARTER_PROMPTS } from "../constants";
 
-const ICONS: Record<(typeof STARTER_PROMPTS)[number], LucideIcon> = {
+const ICONS: Record<
+  (typeof STARTER_PROMPTS | typeof EMPTY_PROJECT_PROMPTS)[number],
+  LucideIcon
+> = {
   "Explain how this project is structured": FolderTreeIcon,
   "Find and fix bugs in the current code": BugIcon,
   "Add a dark mode toggle": MoonStarIcon,
   "Write a README for this project": BookOpenTextIcon,
+  "Build a to-do app that saves in the browser": ListTodoIcon,
+  "Build a landing page for a coffee roaster": CoffeeIcon,
+  "Build a pomodoro timer with a settings panel": TimerIcon,
 };
 
 interface StarterPromptsProps {
   onPick: (prompt: string) => void;
   disabled?: boolean;
+  /** The project has no files yet: offers things to build. */
+  emptyProject?: boolean;
   /** "list" stacks rows (agent panel); "grid" lays out two columns. */
   layout?: "list" | "grid";
   className?: string;
@@ -29,6 +40,7 @@ interface StarterPromptsProps {
 export const StarterPrompts = ({
   onPick,
   disabled,
+  emptyProject = false,
   layout = "list",
   className,
 }: StarterPromptsProps) => (
@@ -40,7 +52,7 @@ export const StarterPrompts = ({
       className,
     )}
   >
-    {STARTER_PROMPTS.map((prompt) => {
+    {(emptyProject ? EMPTY_PROJECT_PROMPTS : STARTER_PROMPTS).map((prompt) => {
       const Icon = ICONS[prompt];
       return (
         <li key={prompt}>

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { SecretForm } from "@/features/settings/components/secret-form";
 import { cn } from "@/lib/utils";
 
 import { DEPLOY_TARGETS, type DeployTargetId } from "../lib/targets";
@@ -25,7 +26,8 @@ export const saveDeployToken = async (
     error?: string;
     verified?: boolean;
   };
-  if (!response.ok) throw new Error(body.error ?? "Couldn't save the token");
+  if (!response.ok)
+    throw new Error(body.error ?? "Couldn't save the token. Try again.");
   return { verified: body.verified ?? false };
 };
 
@@ -76,16 +78,18 @@ export const DeployTokenForm = ({
     setError(null);
     try {
       const { verified } = await saveDeployToken(target, token);
-      toast.success(
-        verified
-          ? `${info.label} token saved`
-          : `${info.label} token saved (couldn't verify it right now)`,
-      );
+      if (!verified) {
+        toast.warning(
+          `${info.label} token saved, but it couldn't be checked right now`,
+        );
+      }
       setToken("");
       onSaved?.();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Couldn't save the token",
+        cause instanceof Error
+          ? cause.message
+          : "Couldn't save the token. Try again.",
       );
     } finally {
       setPending(false);
@@ -93,7 +97,7 @@ export const DeployTokenForm = ({
   };
 
   return (
-    <form onSubmit={submit} className="flex w-full flex-col gap-1.5">
+    <SecretForm onSubmit={submit}>
       <label htmlFor={inputId} className="sr-only">
         {info.label} token
       </label>
@@ -141,6 +145,6 @@ export const DeployTokenForm = ({
           {error}
         </p>
       )}
-    </form>
+    </SecretForm>
   );
 };

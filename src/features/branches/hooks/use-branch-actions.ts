@@ -5,6 +5,7 @@ import { ConvexError } from "convex/values";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -80,7 +81,7 @@ export const useBranchActions = (
         toast.success(
           changed === 0
             ? "Merged. Main already had these changes."
-            : `Merged ${changed} ${changed === 1 ? "file" : "files"} into main`,
+            : `Merged ${plural(changed, "file")} into main`,
         );
         return true;
       } catch (error) {
@@ -91,17 +92,9 @@ export const useBranchActions = (
       }
     });
 
+  /** Rejects when it fails, for the dialog that asked (`branchErrorText`). */
   const discard = () =>
-    run("discard", async () => {
-      try {
-        await discardBranch({ branchId: branchId! });
-        toast.success("Discarded the branch's changes");
-        return true;
-      } catch (error) {
-        toast.error(branchErrorText(error));
-        return false;
-      }
-    });
+    run("discard", () => discardBranch({ branchId: branchId! }));
 
   const openPullRequest = () =>
     run("pr", async () => {

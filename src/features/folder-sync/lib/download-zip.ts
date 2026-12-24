@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { createZip, type ZipEntry } from "@/features/settings/lib/zip";
 import { buildPaths } from "@/lib/file-paths";
+import { plural } from "@/lib/format";
 import { isSecretDir, isSecretFile } from "@/lib/secret-paths";
 
 import { api } from "../../../../convex/_generated/api";
@@ -56,9 +57,6 @@ export const downloadProjectZip = async (
 };
 
 const downloading = new Set<Id<"projects">>();
-
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /**
  * Downloads a project's zip and reports it in a toast, so it can be started

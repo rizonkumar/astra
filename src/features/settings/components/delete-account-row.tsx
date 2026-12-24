@@ -3,7 +3,6 @@
 import { useClerk } from "@clerk/nextjs";
 import { UserXIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import {
   AlertDialog,
@@ -51,14 +50,16 @@ const Row = ({ signOut }: { signOut: () => Promise<unknown> }) => {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const confirmed = typed.trim().toLowerCase() === DELETE_ACCOUNT_PHRASE;
 
   const run = async () => {
     setPending(true);
+    setError(null);
     try {
       await requestDeletion();
-    } catch (error) {
-      toast.error(errorText(error, "Couldn't delete your account. Try again."));
+    } catch (cause) {
+      setError(errorText(cause, "Couldn't delete your account. Try again."));
       setPending(false);
       return;
     }
@@ -84,7 +85,9 @@ const Row = ({ signOut }: { signOut: () => Promise<unknown> }) => {
         onOpenChange={(next) => {
           if (pending) return;
           setOpen(next);
-          if (!next) setTyped("");
+          if (next) return;
+          setTyped("");
+          setError(null);
         }}
       >
         <Button
@@ -141,6 +144,11 @@ const Row = ({ signOut }: { signOut: () => Promise<unknown> }) => {
               placeholder={DELETE_ACCOUNT_PHRASE}
               className="font-mono"
             />
+            {error && (
+              <p role="alert" className="text-destructive text-[13px]">
+                {error}
+              </p>
+            )}
             <AlertDialogFooter>
               <AlertDialogCancel type="button" disabled={pending}>
                 Cancel
@@ -151,7 +159,7 @@ const Row = ({ signOut }: { signOut: () => Promise<unknown> }) => {
                 disabled={!confirmed || pending}
               >
                 {pending && <Spinner className="size-3.5" />}
-                {pending ? "Deleting…" : "Delete account"}
+                Delete account
               </Button>
             </AlertDialogFooter>
           </form>

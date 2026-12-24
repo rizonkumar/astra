@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -50,9 +49,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useNow } from "@/features/agent/hooks/use-now";
 import { focusAgent } from "@/features/editor/lib/agent-bridge";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { errorText } from "@/lib/error-text";
+import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SettingsLink } from "@/features/settings/components/settings-link";
 
@@ -87,7 +88,7 @@ const STATUS_LABEL: Record<DeployStatus, string> = {
   building: "Building",
   ready: "Ready",
   error: "Failed",
-  canceled: "Canceled",
+  canceled: "Cancelled",
 };
 
 const StatusDot = ({ status }: { status: DeployStatus }) => (
@@ -106,7 +107,7 @@ const StatusDot = ({ status }: { status: DeployStatus }) => (
 /** Relative time that refreshes while the dialog stays open. */
 const Ago = ({ time }: { time: number }) => {
   useNow(15_000);
-  return <>{formatDistanceToNowStrict(time, { addSuffix: true })}</>;
+  return <>{formatAgo(time)}</>;
 };
 
 /* ───────────────────────────── form ───────────────────────────── */
@@ -261,8 +262,8 @@ const DeployForm = ({
           </span>
           <button
             type="button"
-            onClick={() => openSettings("providers")}
-            className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2"
+            onClick={() => openSettings("providers", target)}
+            className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 pointer-coarse:h-10 pointer-coarse:px-1"
           >
             Manage
           </button>
@@ -278,15 +279,7 @@ const DeployForm = ({
           />
         </Field>
 
-        <Field
-          label="Framework"
-          htmlFor={ids.framework}
-          hint={
-            detected
-              ? `Detected ${FRAMEWORKS[detected].label} from the project files.`
-              : undefined
-          }
-        >
+        <Field label="Framework" htmlFor={ids.framework}>
           {current ? (
             <Select
               value={current.framework}
@@ -491,7 +484,7 @@ const DeployHistory = ({
                 <span className="truncate" title={row.url ?? row.name}>
                   {row.url?.replace(/^https:\/\//, "") ?? row.name}
                 </span>
-                {!row.url && (
+                {(!row.url || row.status !== "ready") && (
                   <span className="shrink-0 whitespace-pre">
                     {" · "}
                     {STATUS_LABEL[row.status].toLowerCase()}
@@ -541,16 +534,15 @@ const UrlField = ({ url }: { url: string }) => {
         onFocus={(event) => event.currentTarget.select()}
         className="h-8 font-mono text-xs md:text-xs pointer-coarse:h-10"
       />
-      <Button
+      <IconButton
         type="button"
-        size="icon-sm"
         variant="outline"
         className="size-8 pointer-coarse:size-10"
-        aria-label={copied ? "URL copied" : "Copy URL"}
+        label={copied ? "URL copied" : "Copy URL"}
         onClick={() => void copy()}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-      </Button>
+      </IconButton>
       <Button
         asChild
         size="icon-sm"
@@ -618,7 +610,7 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
           href={safeHttpUrl(deployment.inspectUrl)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-xs underline-offset-2 hover:underline"
+          className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-xs underline-offset-2 hover:underline pointer-coarse:min-h-10"
         >
           <ExternalLinkIcon aria-hidden className="size-3.5" />
           Open on {label}
@@ -629,6 +621,16 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
 };
 
 /* ───────────────────────────── dialog ───────────────────────────── */
+
+/** Where the project went last, as long as it still can; else what is connected. */
+const defaultTarget = (
+  tokens: { target: DeployTargetId }[] | undefined,
+  last: DeployTargetId | undefined,
+): DeployTargetId => {
+  const connected = tokens?.map((token) => token.target) ?? [];
+  if (last && (connected.length === 0 || connected.includes(last))) return last;
+  return connected[0] ?? "vercel";
+};
 
 const DeployDialogBody = ({
   projectId,
@@ -643,7 +645,9 @@ const DeployDialogBody = ({
   const close = useDeployDialog((state) => state.close);
   const project = useProject(projectId);
   const history = useQuery(api.deployments.list, { projectId });
-  const [target, setTarget] = useState<DeployTargetId>("vercel");
+  const tokens = useQuery(api.deployments.tokens);
+  const [picked, setTarget] = useState<DeployTargetId | null>(null);
+  const target = picked ?? defaultTarget(tokens, history?.[0]?.target);
   const [shown, setShown] = useState<Id<"deployments"> | null>(initial);
   const deployment = shown
     ? history?.find((row) => row._id === shown)

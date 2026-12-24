@@ -6,20 +6,17 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import {
   SettingsGroup,
   SettingsRow,
 } from "@/features/settings/components/settings-row";
+import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import {
-  budgetLevel,
-  formatCost,
-  monthStartDay,
-  parseAmount,
-} from "../lib/usage";
+import { budgetLevel, monthStartDay, parseAmount } from "../lib/usage";
 
 export const BudgetGroup = ({ today }: { today: string }) => {
   const status = useQuery(api.usage.budget, {
@@ -56,9 +53,8 @@ export const BudgetGroup = ({ today }: { today: string }) => {
       await setBudget({ budgetUsd: next });
       setDraft(null);
       setError(null);
-      toast.success(next === null ? "Budget removed" : "Budget saved");
     } catch {
-      toast.error("Couldn't save the budget. Try again.");
+      setError("Couldn't save the budget. Try again.");
     } finally {
       setSaving(false);
     }
@@ -136,6 +132,7 @@ export const BudgetGroup = ({ today }: { today: string }) => {
               disabled={saving || draft === null}
               className="pointer-coarse:h-10"
             >
+              {saving && <Spinner className="size-3.5" />}
               Save
             </Button>
             {budgetUsd !== null && (

@@ -23,10 +23,6 @@ export const progressOf = ({
     ? null
     : Math.min(99, Math.floor((100 * (files + leftOut)) / total));
 
-/** "1 file", "1,240 files". */
-export const count = (number: number, noun: string) =>
-  `${number.toLocaleString("en")} ${noun}${number === 1 ? "" : "s"}`;
-
 /** Where the owner picks another model, as error messages call it. */
 export const INDEX_SETTINGS = "the index's settings";
 

@@ -13,6 +13,7 @@ import { FaFigma, FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
 import { Wordmark } from "@/components/brand/logo";
+import { lazyDialog } from "@/components/lazy-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,12 +32,12 @@ import {
 } from "@/components/ui/tooltip";
 import { ActivityButton } from "@/features/activity/components/activity-button";
 import { UserMenu } from "@/features/auth/components/user-menu";
-import { StartFromFigmaDialog } from "@/features/figma/components/start-from-figma-dialog";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import {
   GettingStartedSlot,
   useGettingStarted,
 } from "@/features/onboarding/components/getting-started";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import {
   TEMPLATE_CATALOG,
@@ -52,16 +53,30 @@ import {
   useShortcutText,
 } from "@/features/workbench/components/keybinding-kbd";
 
+import { HOME_HREF } from "@/lib/routes";
+
 import { useLocalImport } from "../hooks/use-local-import";
 import { useProjects } from "../hooks/use-projects";
 import { scanEntry } from "../lib/local-folder/scan";
 import { DashboardPrompt } from "./dashboard-prompt";
 import { ImportGithubDialog } from "./import-github-dialog";
-import { ImportLocalDialog } from "./import-local-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
-import { HOME_HREF } from "@/lib/routes";
+
+const StartFromFigmaDialog = lazyDialog(
+  () =>
+    import("@/features/figma/components/start-from-figma-dialog").then(
+      (module) => module.StartFromFigmaDialog,
+    ),
+  ({ open }) => open,
+);
+
+const ImportLocalDialog = lazyDialog(
+  () =>
+    import("./import-local-dialog").then((module) => module.ImportLocalDialog),
+  ({ open }) => open,
+);
 
 type DialogName = "command" | "new" | "generate" | "figma" | "import" | "local";
 
@@ -197,15 +212,13 @@ export const ProjectsView = () => {
               Search projects
               <CommandKbd id="dashboard.commandPalette" className="ml-auto" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search projects"
+            <IconButton
+              label="Search projects"
               onClick={() => setOpenDialog("command")}
               className="sm:hidden"
             >
               <SearchIcon />
-            </Button>
+            </IconButton>
             {aiFeatures && <ActivityButton />}
             <ThemeToggle />
             <SettingsButton />
@@ -297,18 +310,19 @@ export const ProjectsView = () => {
                 </WithShortcut>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
+                    <IconButton
+                      variant="default"
                       size="icon"
-                      aria-label="More ways to start"
+                      label="More ways to start"
                       className="border-primary-foreground/15 rounded-l-none border-l"
                     >
                       <ChevronDownIcon />
-                    </Button>
+                    </IconButton>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64">
                     <DropdownMenuItem onSelect={() => setOpenDialog("new")}>
                       <PlusIcon />
-                      Blank project
+                      Blank project…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.newProject"]}
                       </DropdownMenuShortcut>
@@ -318,7 +332,7 @@ export const ProjectsView = () => {
                         onSelect={() => setOpenDialog("generate")}
                       >
                         <SparklesIcon />
-                        Generate from prompt
+                        Generate from prompt…
                         <DropdownMenuShortcut>
                           {shortcuts["dashboard.generate"]}
                         </DropdownMenuShortcut>
@@ -327,20 +341,20 @@ export const ProjectsView = () => {
                     {openFigma && (
                       <DropdownMenuItem onSelect={() => openFigma()}>
                         <FaFigma />
-                        Start from Figma
+                        Start from Figma…
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
                       <FolderOpenIcon />
-                      Open local folder
+                      Open local folder…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.openFolder"]}
                       </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setOpenDialog("import")}>
                       <FaGithub />
-                      Import from GitHub
+                      Import from GitHub…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.import"]}
                       </DropdownMenuShortcut>

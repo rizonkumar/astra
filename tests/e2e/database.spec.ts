@@ -73,7 +73,8 @@ test("a project's own database: connect, look, approve, disconnect", async ({
     await panel.getByRole("button", { name: "Database connection" }).click();
     const current = page.getByRole("dialog", { name: "Database" });
     await shoot("database-connected");
-    await current.getByRole("button", { name: "Disconnect" }).click();
+    await current.getByRole("button", { name: "Disconnect…" }).click();
+    await page.getByRole("button", { name: "Disconnect database" }).click();
     await expect(
       panel.getByRole("button", { name: "Connect a database" }),
     ).toBeVisible();

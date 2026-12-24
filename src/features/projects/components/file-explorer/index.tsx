@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { isApplePlatform } from "@/features/keybindings/core";
 import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import {
@@ -58,7 +59,6 @@ import { useProject } from "../../hooks/use-projects";
 import { IconButton } from "../workspace/icon-button";
 import { useLatestRun } from "../workspace/use-latest-run";
 import { filterRowId } from "./constants";
-import { DeleteDialog } from "./delete-dialog";
 import { getMutationErrorMessage } from "./errors";
 import {
   ExplorerActionsContext,
@@ -73,6 +73,7 @@ import { filterTree, nextMatch, wayTo, type TreeFilter } from "./filter";
 import { FilterBar } from "./filter-bar";
 import { LoadingRow } from "./loading-row";
 import { MoveDialog } from "./move-dialog";
+import { canTakeFocus } from "./name-input";
 import { OpenEditors } from "./open-editors";
 import { rowAfterDelete, topmost, type TreeEntry } from "./selection";
 import { TreeChildren, useDropTarget } from "./tree";
@@ -324,7 +325,6 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const [selectedItem, setSelectedItem] = useState<SelectedEntry | null>(null);
   const [renamingId, setRenamingId] = useState<FileId | null>(null);
   const [creating, setCreating] = useState<CreatingState | null>(null);
-  const [toDelete, setToDelete] = useState<readonly TreeEntry[] | null>(null);
   const [toMove, setToMove] = useState<readonly TreeEntry[] | null>(null);
   const [revealedPath, setRevealedPath] = useState(activePath);
   const [revealId, setRevealId] = useState<FileId | null>(null);
@@ -557,17 +557,32 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       const args = { projectId, parentId: pending.parentId, name };
       const request =
         pending.type === "file"
-          ? createFile({ ...args, content: "" }).then((id) =>
+          ? createFile({ ...args, content: "" }).then((id) => {
               useEditorStore
                 .getState()
-                .openFile(projectId, id, { pinned: true }),
-            )
-          : createFolder(args).then((id) => setExpanded(id, true));
-      request.catch((error: unknown) =>
-        toast.error(
-          getMutationErrorMessage(error, `Couldn't create the ${pending.type}`),
-        ),
-      );
+                .openFile(projectId, id, { pinned: true });
+              // Ready to type in, unless the user moved on meanwhile.
+              if (canTakeFocus()) revealInEditor(id);
+            })
+          : createFolder(args).then((id) => {
+              setExpanded(id, true);
+              if (canTakeFocus()) {
+                focusRowWhenRendered(() => treeRef.current, id);
+              }
+            });
+      request.catch((error: unknown) => {
+        const problem = getMutationErrorMessage(
+          error,
+          `Couldn't create the ${pending.type}. Try again.`,
+        );
+        if (canTakeFocus()) {
+          setCreating({
+            parentId: pending.parentId,
+            type: pending.type,
+            failed: { name, problem },
+          });
+        } else toast.error(problem);
+      });
     },
     [projectId, createFile, createFolder, setExpanded],
   );
@@ -638,9 +653,25 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     [marksRef, extendMarksTo, toggleMark, clearMarks],
   );
 
-  const requestDelete = useCallback((entries: readonly TreeEntry[]) => {
-    if (entries.length > 0) setToDelete(topmost(entries));
-  }, []);
+  const removeEntries = useCallback(
+    (picked: readonly TreeEntry[]) => {
+      const entries = topmost(picked);
+      if (entries.length === 0) return;
+      const tree = treeRef.current;
+      // The keyboard goes on from the row next to the ones that go away.
+      if (tree?.contains(document.activeElement)) {
+        const next = rowAfterDelete(
+          rowsIn(tree).map(entryOf),
+          selectedId,
+          entries,
+        );
+        if (next) focusRowWhenRendered(() => treeRef.current, next._id);
+      }
+      clearMarks();
+      void deleteEntries(entries);
+    },
+    [selectedId, clearMarks, deleteEntries],
+  );
   const requestMove = useCallback((entries: readonly TreeEntry[]) => {
     if (entries.length > 0) setToMove(topmost(entries));
   }, []);
@@ -667,7 +698,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       setRenamingId,
       startCreating,
       finishCreating,
-      requestDelete,
+      removeEntries,
       requestMove,
       addToAgent: (entries) => void addToAgent(entries),
       moveInto,
@@ -685,7 +716,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       setExpanded,
       startCreating,
       finishCreating,
-      requestDelete,
+      removeEntries,
       requestMove,
       addToAgent,
       moveInto,
@@ -885,7 +916,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         if (event.key === "Backspace" && !(event.metaKey || event.ctrlKey))
           return;
         // Act on the focused row, never on a selection it isn't part of.
-        if (canEdit) requestDelete(acted());
+        if (canEdit) removeEntries(acted());
         break;
       default:
         return;
@@ -910,9 +941,6 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     clearMarks();
     treeRef.current?.focus();
   };
-
-  /** The row that gets focus once the ones being deleted are gone. */
-  const focusAfterDelete = useRef<FileId | null>(null);
 
   const treeProps = {
     role: "tree",
@@ -952,7 +980,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                 }
                 onMove={canEdit ? () => requestMove(getMarked()) : undefined}
                 onDelete={
-                  canEdit ? () => requestDelete(getMarked()) : undefined
+                  canEdit ? () => removeEntries(getMarked()) : undefined
                 }
                 onClear={leaveMarks}
               />
@@ -973,7 +1001,13 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                     )}
                   />
                   <span
-                    className="label-micro text-foreground/85 truncate"
+                    className={cn(
+                      "label-micro text-foreground/85 truncate",
+                      // Until the buttons beside it show, it has their room.
+                      canEdit
+                        ? "pointer-fine:group-[:not(:hover,:focus-within)]/section:-mr-30"
+                        : "pointer-fine:group-[:not(:hover,:focus-within)]/section:-mr-12",
+                    )}
                     title={project?.name}
                   >
                     {project?.name ?? "Files"}
@@ -1139,25 +1173,6 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
             </RootDropZone>
           )}
         </section>
-        <DeleteDialog
-          items={toDelete}
-          onDelete={(entries) => {
-            const rows = treeRef.current ? rowsIn(treeRef.current) : [];
-            focusAfterDelete.current =
-              rowAfterDelete(rows.map(entryOf), selectedId, entries)?._id ??
-              null;
-            clearMarks();
-            void deleteEntries(entries);
-          }}
-          onClose={() => setToDelete(null)}
-          onCloseAutoFocus={(event) => {
-            const next = focusAfterDelete.current;
-            if (!next) return;
-            focusAfterDelete.current = null;
-            event.preventDefault();
-            focusRowWhenRendered(() => treeRef.current, next);
-          }}
-        />
         <MoveDialog
           projectId={projectId}
           items={toMove}

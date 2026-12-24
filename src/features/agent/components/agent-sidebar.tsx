@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  useCallback,
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -42,6 +42,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { syncDrafts } from "@/features/conversations/store/use-draft-store";
+import { useStableCallback } from "@/hooks/use-stable-callback";
 import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -70,7 +71,6 @@ import {
   SearchResults,
 } from "./sidebar/thread-sections";
 import {
-  DeleteThreadsDialog,
   ThreadSelectionBar,
   ThreadSelectionProvider,
   useThreadSelectionState,
@@ -147,12 +147,12 @@ interface AgentSidebarProps {
  * Nav (New thread, Search, Board, Activity, Review), then threads by project or by
  * time with live state, then the account row with theme and Settings.
  */
-export const AgentSidebar = ({
+export const AgentSidebar = memo(function AgentSidebar({
   activeProjectId,
   activeThreadId,
   onNavigate,
   onCollapse,
-}: AgentSidebarProps) => {
+}: AgentSidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const isDesktop = useIsDesktop();
@@ -179,7 +179,8 @@ export const AgentSidebar = ({
 
   const regionRef = useRef<HTMLDivElement>(null);
   const changeGroup = useThreadGroupActions();
-  const handleGroupAction = useCallback(
+  // Stable: the rows read it through the selection.
+  const handleGroupAction = useStableCallback(
     async (action: GroupAction, ids: Id<"conversations">[]) => {
       const changed = await changeGroup(action, ids);
       // Leave the open thread only once it is gone from the lists.
@@ -192,14 +193,12 @@ export const AgentSidebar = ({
         router.replace(agentHref(activeProjectId));
       }
     },
-    [changeGroup, router, activeProjectId, activeThreadId],
   );
-  const { selection, handleKeyDown, showsBar, bar, dialog } =
-    useThreadSelectionState({
-      regionRef,
-      activeThreadId,
-      onAction: (action, ids) => void handleGroupAction(action, ids),
-    });
+  const { selection, handleKeyDown, showsBar, bar } = useThreadSelectionState({
+    regionRef,
+    activeThreadId,
+    onAction: handleGroupAction,
+  });
 
   const projectsById = useMemo(
     () => new Map((projects ?? []).map((p) => [p._id, p])),
@@ -400,6 +399,7 @@ export const AgentSidebar = ({
             />
             <button
               type="button"
+              title="Close search"
               aria-label="Close search"
               onClick={closeSearch}
               className="text-muted-foreground hover:text-foreground focus-visible:outline-ring rounded-sm focus-visible:outline-2"
@@ -464,9 +464,8 @@ export const AgentSidebar = ({
           {threadList}
         </ThreadSelectionProvider>
       </div>
-      <DeleteThreadsDialog {...dialog} />
 
       <SidebarUserRow />
     </div>
   );
-};
+});
