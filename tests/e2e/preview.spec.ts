@@ -65,7 +65,7 @@ test.describe("preview", () => {
 
     // A device keeps the page loaded and sets its width.
     await page.getByRole("button", { name: /^Screen size/ }).click();
-    await page.getByRole("menuitemradio", { name: /Phone/ }).click();
+    await page.getByRole("radio", { name: /Phone/ }).click();
     await expect
       .poll(() => app.locator("#root").evaluate(() => window.innerWidth))
       .toBe(390);

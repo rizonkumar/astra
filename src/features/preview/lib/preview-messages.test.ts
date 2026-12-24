@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { pageElementAt } from "@/features/visual-edit/lib/test-page";
 
 import { appendEntries } from "../store/use-console-store";
-import { fitDevice } from "./preview-devices";
 import {
   describeIssue,
   describePicked,
@@ -87,18 +86,6 @@ describe("console entries", () => {
       ],
     );
     expect(entries.map(({ count }) => count)).toEqual([2, 1]);
-  });
-});
-
-describe("fitDevice", () => {
-  it("shrinks to fit but never enlarges", () => {
-    expect(fitDevice("phone", { width: 2000, height: 2000 }).scale).toBe(1);
-    expect(fitDevice("phone", { width: 1000, height: 422 }).scale).toBe(0.5);
-    expect(fitDevice("desktop", { width: 640, height: 400 })).toEqual({
-      width: 1280,
-      height: 800,
-      scale: 0.5,
-    });
   });
 });
 

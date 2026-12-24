@@ -26,6 +26,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub.
 - **Find your way in a long thread**: <kbd>⌘F</kbd> finds text in your prompts and the agent's replies, older ones that weren't loaded yet too (work logs are left out). The thin rail at the thread's left edge lists your prompts to jump to. On touch, both are in the thread's menu.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
+- **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
 - **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser.
@@ -63,7 +64,8 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Test coverage**: "Run with coverage" shows the total and each file, least covered first, and marks covered, partly covered and uncovered lines in the editor. Marks go stale when you edit the file. In the browser, Vitest needs `@vitest/coverage-istanbul` (its V8 provider can't measure there); Flint offers to add the matching version. Jest needs nothing more. `node --test` uses Node's own coverage, which the browser container doesn't support.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
-- **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
+- **Live preview and terminal** in a WebContainer, with configurable install and dev commands and a console. Switch the preview between main and any open thread branch. Show the app at a phone's or tablet's size, either way up, or type or drag any other size; your browser remembers it.
+- **In the terminal**: <kbd>⌘F</kbd> finds text, and <kbd>⌘</kbd> click opens a web address in a new tab, a file such as `src/a.ts:12:5` at that line on the terminal's branch, or your running app in the preview. Nothing opens by itself. Copy or clear everything with one button.
 - **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent. The panel can be resized and its sections fold.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
 - **Project pictures**: each project's card on the dashboard shows its page, as the last preview of the main files had it. Only people in the project see it, and the card's menu removes it or turns pictures off.
@@ -336,6 +338,8 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Agent     | <kbd>⌘K</kbd>                             | Search threads, projects and commands |
 | Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>             | Previous / next change                |
 | Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd>           | Previous / next changed file          |
+| Diffs     | <kbd>⌥V</kbd>                             | Mark the file as viewed               |
+| Terminal  | <kbd>⌘F</kbd>                             | Find in the terminal                  |
 
 ## Screenshots
 
