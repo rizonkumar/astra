@@ -43,6 +43,7 @@ export const ProjectGate = ({
     return (
       <StatusScreen
         code="404"
+        besideNav={!inEditor}
         title="You can't open this project"
         description="It was deleted, or you no longer have access. Ask its owner for an invite link."
       >
