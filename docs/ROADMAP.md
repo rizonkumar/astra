@@ -7,6 +7,14 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #56)
+
+- [x] **Problems in files nobody opened.** Check every file in the project from the Problems panel, on main or a branch, and hand one file's problems to the agent.
+- [x] **A push says when it is done**, or why it failed, wherever you are in Flint. So do pulls, branch switches and a repository's first push.
+- [x] **A shared project opens with a readable README.** It was shown as source.
+- [x] **Errors lead to their fix.** A message that names a setting has a button that opens it, also on a failed schedule.
+- [x] **Review a pull request** from both command palettes.
+
 ## Done (PR #55)
 
 - [x] **Nothing you typed is lost.** Forms ask before they close with unsaved text, and a commit message stays after a reload.
