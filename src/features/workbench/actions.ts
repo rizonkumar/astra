@@ -284,6 +284,14 @@ const FILE_ACTIONS = [
     keywords: ["selected", "files", "tree"],
   },
   {
+    id: "explorer.filter",
+    label: "Explorer: Filter files by name",
+    category: "File",
+    keybinding: { key: "F", alt: true },
+    keyHandledElsewhere: true,
+    keywords: ["find", "search", "tree"],
+  },
+  {
     id: "explorer.addToAgent",
     needs: "edit",
     label: "Explorer: Add to agent context",

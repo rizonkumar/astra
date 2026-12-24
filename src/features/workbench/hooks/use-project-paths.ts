@@ -21,7 +21,20 @@ const useEntries = (projectId: Id<"projects">, enabled: boolean) => {
     if (status === "CanLoadMore") loadMore(PAGE_SIZE);
   }, [status, loadMore]);
 
-  return { results, isLoading: status === "LoadingFirstPage" };
+  return {
+    results,
+    isLoading: status === "LoadingFirstPage",
+    isComplete: status === "Exhausted",
+  };
+};
+
+/** The files and folders loaded so far; the rest follows while `enabled`. */
+export const useProjectEntries = (
+  projectId: Id<"projects">,
+  enabled: boolean,
+) => {
+  const { results, isComplete } = useEntries(projectId, enabled);
+  return { entries: results, isComplete };
 };
 
 /** Every file in the project with its path. Loads all pages while `enabled`. */

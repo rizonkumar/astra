@@ -34,11 +34,11 @@ import { cn } from "@/lib/utils";
 import { PersonAvatar } from "@/features/members/components/person-avatar";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import type { FileEntry } from "../../../../../convex/lib/files";
 import { useFolderContents, useRenameFile } from "../../hooks/use-files";
-import { getRowPadding, TREE_DRAG_TYPE } from "./constants";
+import { filterRowId, getRowPadding, TREE_DRAG_TYPE } from "./constants";
 import { endDrag, getDragged, startDrag } from "./drag";
 import { getMutationErrorMessage } from "./errors";
+import type { TreeItem } from "./filter";
 import { IndentGuides } from "./indent-guides";
 import { useExplorerActions, useExplorerState } from "./explorer-context";
 import { LoadingRow } from "./loading-row";
@@ -164,9 +164,9 @@ const isOnChevron = (event: MouseEvent<HTMLElement>) => {
 };
 
 interface TreeRowProps {
-  item: FileEntry;
+  item: TreeItem;
   /** Single-child folders folded into this row ("src/app"). */
-  prefix: readonly FileEntry[];
+  prefix: readonly TreeItem[];
   level: number;
   path: string;
   isOpen: boolean;
@@ -177,7 +177,28 @@ interface TreeRowProps {
   hasChangesInside: boolean;
   /** Others who have the file open, by name. */
   people?: string;
+  /** The tree shows only what matches a name. */
+  isFiltering: boolean;
+  /** The part of the name that matches, as [start, end). */
+  match?: readonly [number, number];
 }
+
+/** A name with the part the filter found emphasised. */
+const MatchedName = ({
+  name,
+  match: [start, end],
+}: {
+  name: string;
+  match: readonly [number, number];
+}) => (
+  <>
+    {name.slice(0, start)}
+    <mark className="text-foreground bg-transparent font-semibold underline underline-offset-2">
+      {name.slice(start, end)}
+    </mark>
+    {name.slice(end)}
+  </>
+);
 
 const TreeRow = memo(function TreeRow({
   item,
@@ -191,6 +212,8 @@ const TreeRow = memo(function TreeRow({
   isChanged,
   hasChangesInside,
   people,
+  isFiltering,
+  match,
 }: TreeRowProps) {
   const convex = useConvex();
   const {
@@ -228,6 +251,9 @@ const TreeRow = memo(function TreeRow({
   };
   const { group } = menu;
   const isFolder = item.type === "folder";
+  // While filtering, a folder also stands for files that don't show, which
+  // an action on several rows must never touch.
+  const isPickable = !(isFiltering && isFolder);
   const toggleId = prefix[0]?._id ?? item._id;
   const createIn = isFolder ? item._id : item.parentId;
   const isDirty = saveState === "dirty" || saveState === "saving";
@@ -238,14 +264,17 @@ const TreeRow = memo(function TreeRow({
     parentId: item.parentId,
     name: item.name,
     path,
-    binary: Boolean(item.storageId),
+    binary: item.isBinary ?? Boolean(item.storageId),
   };
 
   useEffect(() => () => dropMark(item._id), [dropMark, item._id]);
 
   const handleClick = (event: MouseEvent<HTMLElement>) => {
-    if (isFolder && getMarks().picking && isOnChevron(event)) {
+    if (getMarks().picking && isFolder && (!isPickable || isOnChevron(event))) {
       setExpanded(toggleId, !isOpen);
+      return;
+    }
+    if (!isPickable && (event.shiftKey || event.metaKey || event.ctrlKey)) {
       return;
     }
     if (pick(event, item._id)) return;
@@ -279,6 +308,7 @@ const TreeRow = memo(function TreeRow({
     <ContextMenu onOpenChange={handleMenuOpen}>
       <ContextMenuTrigger asChild>
         <div
+          id={isFiltering ? filterRowId(item._id) : undefined}
           role="treeitem"
           aria-level={level + 1}
           aria-selected={isSelected}
@@ -299,6 +329,7 @@ const TreeRow = memo(function TreeRow({
           data-binary={entry.binary}
           data-parent-id={(prefix[0] ?? item).parentId ?? ""}
           data-open={isOpen}
+          data-pickable={isPickable}
           draggable={canEdit}
           onDragStart={(event) => {
             const dragged = topmost(groupOf(item._id) ?? [entry]);
@@ -360,7 +391,7 @@ const TreeRow = memo(function TreeRow({
                 <span className="text-muted-foreground px-px">/</span>
               </Fragment>
             ))}
-            {item.name}
+            {match ? <MatchedName name={item.name} match={match} /> : item.name}
           </span>
           {people && (
             <span role="img" aria-label={`Open by ${people}`} title={people}>
@@ -484,9 +515,11 @@ const TreeRow = memo(function TreeRow({
             )}
             {(!isFolder || (aiFeatures && canEdit)) && <ContextMenuSeparator />}
             {/* Closing the menu puts focus back on the row. */}
-            <ContextMenuItem onSelect={handleSelect}>
-              {menu.picked ? "Clear selection" : "Select"}
-            </ContextMenuItem>
+            {isPickable && (
+              <ContextMenuItem onSelect={handleSelect}>
+                {menu.picked ? "Clear selection" : "Select"}
+              </ContextMenuItem>
+            )}
             <ContextMenuItem onSelect={() => void copyPath(path)}>
               Copy path
             </ContextMenuItem>
@@ -527,17 +560,17 @@ const TreeRow = memo(function TreeRow({
 });
 
 interface TreeNodeProps {
-  item: FileEntry;
+  item: TreeItem;
   level: number;
   parentPath: string;
   isFirst: boolean;
   /** Every name in the parent folder (this item's own included). */
   siblingNames: readonly string[];
   /** Ancestors compacted into this row; set only for open single-child chains. */
-  prefix?: readonly FileEntry[];
+  prefix?: readonly TreeItem[];
 }
 
-const NO_PREFIX: readonly FileEntry[] = [];
+const NO_PREFIX: readonly TreeItem[] = [];
 const NO_NAMES: readonly string[] = [];
 
 export const TreeNode = memo(function TreeNode({
@@ -559,6 +592,7 @@ export const TreeNode = memo(function TreeNode({
     changedPaths,
     changedFolders,
     peopleByFile,
+    filter,
   } = useExplorerState();
   const renameFile = useRenameFile();
   const isFolder = item.type === "folder";
@@ -570,10 +604,11 @@ export const TreeNode = memo(function TreeNode({
   const contents = useFolderContents({
     projectId,
     parentId: item._id,
-    enabled: isOpen,
+    enabled: isOpen && !filter,
   });
   const [onlyChild] = contents ?? [];
   const compact =
+    !filter &&
     contents?.length === 1 &&
     onlyChild.type === "folder" &&
     !isRenaming &&
@@ -615,7 +650,9 @@ export const TreeNode = memo(function TreeNode({
       level={level}
       defaultValue={item.name}
       isOpen={isOpen}
-      takenNames={siblingNames.filter((name) => name !== item.name)}
+      takenNames={(filter?.namesIn(item.parentId) ?? siblingNames).filter(
+        (name) => name !== item.name,
+      )}
       onDone={handleRename}
     />
   ) : (
@@ -633,6 +670,8 @@ export const TreeNode = memo(function TreeNode({
       isChanged={changedPaths.has(path)}
       hasChangesInside={changedFolders.has(path)}
       people={peopleByFile.get(item._id)}
+      isFiltering={filter !== null}
+      match={filter?.ranges.get(item._id)}
     />
   );
 
@@ -664,9 +703,16 @@ export const TreeChildren = ({
   parentPath,
 }: TreeChildrenProps) => {
   const { projectId, finishCreating } = useExplorerActions();
-  const { creating } = useExplorerState();
+  const { creating, filter } = useExplorerState();
+  // A folder with no match inside shows all it has once it is opened.
+  const matching = filter?.children.get(parentId);
   // Same query as the parent node's (Convex shares the subscription).
-  const children = useFolderContents({ projectId, parentId });
+  const contents = useFolderContents({
+    projectId,
+    parentId,
+    enabled: !matching,
+  });
+  const children: readonly TreeItem[] | undefined = matching ?? contents;
   const isCreatingHere = creating !== null && creating.parentId === parentId;
   const names = useMemo(
     () => children?.map((child) => child.name) ?? NO_NAMES,
