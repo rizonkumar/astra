@@ -269,6 +269,26 @@ describe("parallel runs", () => {
 });
 
 describe("branch review", () => {
+  it("gives a file another version when the agent changes it again", async () => {
+    const env = setup();
+    const { branchId, args } = await branchThread(env);
+    const write = (content: string) =>
+      env.t.mutation(api.system.updateFile, {
+        ...args,
+        path: "src/app.ts",
+        content,
+      });
+    const version = async () =>
+      (await env.asOwner.query(api.branches.changes, { branchId }))?.files[0]
+        .version;
+    await write("const a = 10;\n");
+    const first = await version();
+    expect(first).toBeTruthy();
+    expect(await version()).toBe(first);
+    await write("const a = 11;\n");
+    expect(await version()).not.toBe(first);
+  });
+
   it("lists the diff against main and undoes one hunk on the branch", async () => {
     const env = setup();
     const { projectId, branchId, args, run } = await branchThread(env);

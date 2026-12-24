@@ -26,10 +26,10 @@ import {
 } from "@/features/preview/components/preview-start";
 import { PreviewSourceMenu } from "@/features/preview/components/preview-source-menu";
 import { usePreviewBranch } from "@/features/preview/store/use-preview-branch";
+import { DeviceMenu } from "@/features/preview/components/device-menu";
 import { PreviewFrame } from "@/features/preview/components/preview-frame";
 import {
   CheckPageButton,
-  DeviceMenu,
   OpenInNewTab,
   PickElementButton,
   PreviewAddress,
@@ -40,7 +40,6 @@ import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origi
 import { usePreviewFrame } from "@/features/preview/hooks/use-preview-frame";
 import { useProjectPicture } from "@/features/preview/hooks/use-project-picture";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
-import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import type {
   PreviewIssue,
   PreviewStatus,
@@ -111,7 +110,6 @@ export const PreviewView = ({
   const outputOpen = useWorkspaceStore(
     (store) => store.showPanel && store.panelTab === "output",
   );
-  const [device, setDevice] = useState<PreviewDevice>("responsive");
 
   if (active && !activated) {
     setActivated(true);
@@ -215,7 +213,6 @@ export const PreviewView = ({
         <VisualEditLayout edit={edit}>
           <PreviewFrame
             state={frame}
-            device={device}
             allow="cross-origin-isolated; clipboard-read; clipboard-write"
           />
         </VisualEditLayout>
@@ -293,7 +290,7 @@ export const PreviewView = ({
           // The Checks tab has its own button.
           className="@max-md:hidden"
         />
-        <DeviceMenu device={device} onChange={setDevice} />
+        <DeviceMenu className="@max-md:hidden" />
         <div className={cn("contents", !running && "@max-md:hidden")}>
           <OpenInNewTab state={frame} running={running} />
         </div>

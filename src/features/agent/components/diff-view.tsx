@@ -13,7 +13,7 @@ import {
   SquareArrowOutUpRightIcon,
   Undo2Icon,
 } from "lucide-react";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
   toRows,
   type DiffLine,
 } from "@/lib/diff";
+import { lineChanges, toSplitRows, type SplitCell } from "@/lib/diff-words";
 import {
   countHunks,
   EDITED_MESSAGE,
@@ -48,8 +49,10 @@ import {
   useThreadComments,
 } from "../store/use-review-comments";
 import { useDiffPreferences } from "../store/use-diff-preferences";
-import { HeaderButton, LineText, WrapButton } from "./diff-parts";
+import { HeaderButton, SplitButton, WrapButton } from "./diff-parts";
+import { LineText } from "./line-text";
 import { CommentEditor, CommentNote } from "./review-comments";
+import { ViewedButton } from "./viewed-files";
 
 const LINE_STYLES = {
   add: "bg-diff-add/10",
@@ -64,23 +67,40 @@ const LINE_LABEL = {
   context: undefined,
 } as const;
 
-/** Columns of the diff table: old number, new number, sign, text. */
-const DIFF_COLUMNS = 4;
+/** Old number, new number, sign, text; side by side: number, sign, text, twice. */
+const COLUMNS = { unified: 4, split: 6 } as const;
+
+const SPLIT_HEADINGS = [
+  "Old line",
+  "Change",
+  "Old text",
+  "New line",
+  "Change",
+  "New text",
+];
+
+/** Less than this and two columns of code are too narrow to read. */
+const MIN_SPLIT_WIDTH = 640;
 
 const SIGN = { add: "+", del: "−", context: " " } as const;
 
 /** Rows rendered before "Show all", so a huge new file can't stall the page. */
 const ROW_LIMIT = 1500;
 
+/** The change that was last stepped to. */
+const CURRENT_ROW =
+  "outline-foreground/50 outline-1 -outline-offset-1 outline-solid";
+
 const STATE_LABEL = { kept: "Kept", undone: "Undone" } as const;
 
 /** A row across the whole panel, however far the lines scroll sideways. */
-const FULL_ROW = "sticky left-0 w-[100cqw]";
+const FULL_ROW = "sticky left-0 col-span-full w-[100cqw]";
 
 /** Undo / Keep for one hunk under its last line, or what was decided. */
 const HunkActions = ({
   hunk,
   total,
+  columns,
   busy,
   disabled,
   onAction,
@@ -88,6 +108,8 @@ const HunkActions = ({
 }: {
   hunk: AgentHunk;
   total: number;
+  /** Of the table it is in. */
+  columns: number;
   busy: "keep" | "undo" | null;
   disabled: boolean;
   onAction: (action: "keep" | "undo") => void;
@@ -105,7 +127,7 @@ const HunkActions = ({
     >
       <span
         role="cell"
-        aria-colspan={DIFF_COLUMNS - 1}
+        aria-colspan={columns - 1}
         className="text-faint-foreground min-w-0 flex-1 truncate text-[11px] tabular-nums"
         title={edited ? EDITED_MESSAGE : undefined}
       >
@@ -202,10 +224,12 @@ interface DiffViewProps {
     count: number;
     onStep: (direction: 1 | -1) => void;
   };
+  /** Whether the reader is done with this file, which folds it. */
+  viewed?: { on: boolean; onToggle: () => void };
 }
 
 /**
- * Unified diff of one changed file: before the run vs. as the run left it,
+ * Diff of one changed file, in one column or side by side: before the run vs. as the run left it,
  * so edits made since are not shown as the agent's. While the file is being
  * reviewed each change carries Undo / Keep, or what was decided.
  */
@@ -276,6 +300,7 @@ const DiffContent = ({
   commentsFor = null,
   keyboard = false,
   fileNav,
+  viewed,
 }: DiffViewProps & {
   diff: DiffData | undefined;
   onHunk: (hunkId: number, action: "keep" | "undo") => Promise<unknown>;
@@ -308,12 +333,47 @@ const DiffContent = ({
   );
   const rows = useMemo(() => toRows(lines), [lines]);
   const stats = useMemo(() => diffStats(lines), [lines]);
+  const changes = useMemo(() => lineChanges(lines), [lines]);
   const tokens = useDiffTokens(diff?.path, diff?.before, diff?.final);
   const wrap = useDiffPreferences((store) => store.wrap);
   const starts = useMemo(() => changeStarts(rows), [rows]);
   /** Which change was last stepped to; -1 before the first step. */
   const [at, setAt] = useState(-1);
-  const sectionRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  /** By the diff's own width: the panel it is in can be any part of the window. */
+  const [wide, setWide] = useState(false);
+  const measure = useCallback((section: HTMLElement | null) => {
+    sectionRef.current = section;
+    if (!section) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWide(entry.contentRect.width >= MIN_SPLIT_WIDTH),
+    );
+    observer.observe(section);
+    return () => {
+      sectionRef.current = null;
+      observer.disconnect();
+    };
+  }, []);
+  const splitWanted = useDiffPreferences((store) => store.split);
+  const split = splitWanted && wide && !bare;
+  const columns = split ? COLUMNS.split : COLUMNS.unified;
+  const shownRows = useMemo(
+    () => (showAll ? rows : rows.slice(0, ROW_LIMIT)),
+    [rows, showAll],
+  );
+  const splitRows = useMemo(
+    () => (split ? toSplitRows(shownRows, changes.pairs) : []),
+    [split, shownRows, changes],
+  );
+
+  /** A viewed file the reader opened again, to look something up. */
+  const [unfolded, setUnfolded] = useState(false);
+  // Folding would throw away a comment that is being written.
+  const folded = viewed?.on === true && !unfolded && writing === null;
+  const toggleViewed = () => {
+    setUnfolded(false);
+    viewed?.onToggle();
+  };
   const change = at < starts.length ? at : -1;
 
   const stepChange = (direction: 1 | -1) => {
@@ -321,6 +381,7 @@ const DiffContent = ({
     if (next === null) return;
     setAt(next);
     if (starts[next] >= ROW_LIMIT) setShowAll(true);
+    if (folded) setUnfolded(true);
     // Once the row is rendered.
     requestAnimationFrame(() =>
       centerInScroller(
@@ -335,6 +396,11 @@ const DiffContent = ({
       { id: "diff.previousChange", run: () => stepChange(-1) },
       { id: "diff.nextFile", run: () => fileNav?.onStep(1) },
       { id: "diff.previousFile", run: () => fileNav?.onStep(-1) },
+      {
+        id: "diff.toggleViewed",
+        run: toggleViewed,
+        enabled: viewed !== undefined,
+      },
     ],
     { enabled: keyboard },
   );
@@ -417,7 +483,7 @@ const DiffContent = ({
         role="row"
         className={cn("bg-background border-y font-sans", FULL_ROW)}
       >
-        <div role="cell" aria-colspan={DIFF_COLUMNS}>
+        <div role="cell" aria-colspan={columns}>
           {writing === key ? (
             <CommentEditor
               initial={comment?.text}
@@ -448,6 +514,139 @@ const DiffContent = ({
     );
   };
 
+  const renderGap = (hidden: number, key: string) => (
+    <div
+      key={key}
+      role="row"
+      className={cn(
+        "text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]",
+        FULL_ROW,
+      )}
+    >
+      <span role="cell" aria-colspan={columns}>
+        ⋯ {hidden} unchanged {hidden === 1 ? "line" : "lines"}
+      </span>
+    </div>
+  );
+
+  /** Lets the pointer comment on a line, from its line numbers. */
+  const renderCommentButton = (line: DiffLine, className: string) =>
+    commentsFor && (
+      // One per line, so not a tab stop: with the keyboard, "Comment" under
+      // each change does the same.
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`Comment on line ${placeOf(line).line}`}
+        onClick={() => setWriting(placeKey(placeOf(line)))}
+        className={cn(
+          "absolute inset-y-0 left-0 z-[1] flex items-center pl-0.5",
+          className,
+        )}
+      >
+        <span className="bg-primary text-primary-foreground flex size-4 items-center justify-center rounded-[4px] opacity-0 group-hover/line:opacity-100">
+          <PlusIcon aria-hidden className="size-3" />
+        </span>
+      </button>
+    );
+
+  const renderNumber = (number: number | undefined) => (
+    <span
+      role="cell"
+      className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
+    >
+      {number ?? ""}
+    </span>
+  );
+
+  /** A line's sign and text, the same in both views. */
+  const renderText = (line: DiffLine, { old }: { old: boolean }) => {
+    const undone = undoneRows.has(line);
+    return (
+      <>
+        <span
+          role="cell"
+          aria-label={LINE_LABEL[line.type]}
+          className={cn(
+            "w-4 shrink-0 text-center select-none",
+            !undone && line.type === "add" && "text-diff-add",
+            !undone && line.type === "del" && "text-diff-del",
+          )}
+        >
+          {SIGN[line.type]}
+        </span>
+        <span
+          role="cell"
+          className={
+            wrap
+              ? "min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
+              : "pr-4 whitespace-pre"
+          }
+        >
+          <LineText
+            text={line.text}
+            type={line.type}
+            marks={undone ? undefined : changes.marks.get(line)}
+            tokens={
+              undone
+                ? undefined
+                : old
+                  ? tokens.before?.[(line.oldNo ?? 0) - 1]
+                  : tokens.after?.[(line.newNo ?? 0) - 1]
+            }
+          />
+        </span>
+      </>
+    );
+  };
+
+  const lineStyle = (line: DiffLine) =>
+    undoneRows.has(line)
+      ? "text-muted-foreground bg-muted/40"
+      : LINE_STYLES[line.type];
+
+  /** Undo and Keep of the change that ends with `line`. */
+  const renderActions = (line: DiffLine) => {
+    const hunk = readOnly ? undefined : hunkEnds.get(line);
+    if (!hunk) return null;
+    return (
+      <HunkActions
+        hunk={hunk}
+        total={hunks.length}
+        columns={columns}
+        busy={busy?.index === hunk.id ? busy.action : null}
+        disabled={diff?.running === true || busy !== null}
+        onAction={(action) => act(hunk, action)}
+        onComment={
+          commentsFor ? () => setWriting(placeKey(placeOf(line))) : undefined
+        }
+      />
+    );
+  };
+
+  /** One half of a row side by side; empty where the other side has no match. */
+  const renderHalf = (cell: SplitCell | null, side: "left" | "right") => {
+    const className = cn(
+      "group/line relative flex min-w-0",
+      side === "right" && "border-l",
+    );
+    if (!cell) {
+      return (
+        <div className={cn(className, "bg-muted/25")}>
+          <span role="cell" aria-colspan={COLUMNS.split / 2} />
+        </div>
+      );
+    }
+    const { line } = cell;
+    return (
+      <div className={cn(className, lineStyle(line))}>
+        {renderCommentButton(line, "w-10")}
+        {renderNumber(side === "left" ? line.oldNo : line.newNo)}
+        {renderText(line, { old: side === "left" })}
+      </div>
+    );
+  };
+
   if (diff === undefined) {
     return (
       <div className="flex flex-col gap-2 p-3" aria-hidden>
@@ -460,7 +659,7 @@ const DiffContent = ({
 
   return (
     <section
-      ref={sectionRef}
+      ref={measure}
       aria-label={`Diff of ${diff.path}`}
       className="flex min-h-0 min-w-0 flex-col"
     >
@@ -543,22 +742,40 @@ const DiffContent = ({
             </>
           )}
           <span aria-hidden className="bg-border mx-0.5 h-4 w-px" />
+          {wide && <SplitButton />}
           <WrapButton />
           {onOpenInEditor && diff.after !== undefined && (
             <HeaderButton label="Open in Editor" onClick={onOpenInEditor}>
               <SquareArrowOutUpRightIcon />
             </HeaderButton>
           )}
+          {viewed && <ViewedButton on={viewed.on} onToggle={toggleViewed} />}
         </div>
       </header>
 
-      {diff.truncated && (
+      {viewed?.on && (
+        <div className="text-muted-foreground flex min-h-9 items-center gap-2 border-b py-1 pr-2 pl-3 text-[13px]">
+          <span className="min-w-0 flex-1">You viewed this file.</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={writing !== null}
+            onClick={() => setUnfolded(folded)}
+            className="pointer-coarse:h-10"
+          >
+            {folded ? "Show changes" : "Hide changes"}
+          </Button>
+        </div>
+      )}
+
+      {!folded && diff.truncated && (
         <p className="text-warning border-b px-3 py-1.5 text-xs">
           This file is large; the diff shows only its beginning.
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {folded ? null : rows.length === 0 ? (
         <p className="text-muted-foreground p-3 text-[13px]">
           {diff.binary
             ? "This is an image or another file without text. Open it in the editor to see it."
@@ -573,123 +790,84 @@ const DiffContent = ({
             aria-label="Changed lines"
             className="[container-type:inline-size] overflow-x-auto font-mono text-[12px] leading-5"
           >
-            <div role="rowgroup" className={cn(!wrap && "w-max min-w-full")}>
-              {(showAll ? rows : rows.slice(0, ROW_LIMIT)).map((row, index) => {
-                if (row.kind === "gap") {
-                  return (
-                    <div
-                      key={`gap-${index}`}
-                      role="row"
-                      className={cn(
-                        "text-muted-foreground bg-muted/40 px-3 py-0.5 text-[11px]",
-                        FULL_ROW,
-                      )}
-                    >
-                      <span role="cell" aria-colspan={DIFF_COLUMNS}>
-                        ⋯ {row.hidden} unchanged{" "}
-                        {row.hidden === 1 ? "line" : "lines"}
+            {split ? (
+              <>
+                <div role="rowgroup" className="sr-only">
+                  <div role="row">
+                    {SPLIT_HEADINGS.map((heading, index) => (
+                      <span key={index} role="columnheader">
+                        {heading}
                       </span>
-                    </div>
-                  );
-                }
-                const endHunk = readOnly ? undefined : hunkEnds.get(row.line);
-                return (
-                  <Fragment key={index}>
-                    <div
-                      role="row"
-                      data-row={index}
-                      className={cn(
-                        "group/line relative flex",
-                        index === starts[change] &&
-                          "outline-foreground/50 outline-1 -outline-offset-1 outline-solid",
-                        undoneRows.has(row.line)
-                          ? "text-muted-foreground bg-muted/40"
-                          : LINE_STYLES[row.line.type],
-                      )}
-                    >
-                      {commentsFor && (
-                        // One per line, so not a tab stop: with the keyboard,
-                        // "Comment" under each change does the same.
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          aria-label={`Comment on line ${placeOf(row.line).line}`}
-                          onClick={() =>
-                            setWriting(placeKey(placeOf(row.line)))
-                          }
-                          className="absolute inset-y-0 left-0 z-[1] flex w-20 items-center pl-0.5"
+                    ))}
+                  </div>
+                </div>
+                <div
+                  role="rowgroup"
+                  className={cn(
+                    // Without wrapping each side is as wide as its longest line.
+                    !wrap &&
+                      "grid w-max min-w-full grid-cols-[repeat(2,minmax(50cqw,max-content))]",
+                  )}
+                >
+                  {splitRows.map((row, index) => {
+                    if (row.kind === "gap") {
+                      return renderGap(row.hidden, `gap-${index}`);
+                    }
+                    const { left, right, start, end } = row;
+                    return (
+                      <Fragment key={index}>
+                        <div
+                          role="row"
+                          data-row={start}
+                          className={cn(
+                            "col-span-full grid",
+                            wrap ? "grid-cols-2" : "grid-cols-subgrid",
+                            start !== undefined &&
+                              start === starts[change] &&
+                              CURRENT_ROW,
+                          )}
                         >
-                          <span className="bg-primary text-primary-foreground flex size-4 items-center justify-center rounded-[4px] opacity-0 group-hover/line:opacity-100">
-                            <PlusIcon aria-hidden className="size-3" />
-                          </span>
-                        </button>
-                      )}
-                      <span
-                        role="cell"
-                        className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
-                      >
-                        {row.line.oldNo ?? ""}
-                      </span>
-                      <span
-                        role="cell"
-                        className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
-                      >
-                        {row.line.newNo ?? ""}
-                      </span>
-                      <span
-                        role="cell"
-                        aria-label={LINE_LABEL[row.line.type]}
+                          {renderHalf(left, "left")}
+                          {renderHalf(right, "right")}
+                        </div>
+                        {left && left !== right && renderComment(left.line)}
+                        {right && renderComment(right.line)}
+                        {end && renderActions(end)}
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div role="rowgroup" className={cn(!wrap && "w-max min-w-full")}>
+                {shownRows.map((row, index) => {
+                  if (row.kind === "gap") {
+                    return renderGap(row.hidden, `gap-${index}`);
+                  }
+                  const { line } = row;
+                  return (
+                    <Fragment key={index}>
+                      <div
+                        role="row"
+                        data-row={index}
                         className={cn(
-                          "w-4 shrink-0 text-center select-none",
-                          !undoneRows.has(row.line) &&
-                            row.line.type === "add" &&
-                            "text-diff-add",
-                          !undoneRows.has(row.line) &&
-                            row.line.type === "del" &&
-                            "text-diff-del",
+                          "group/line relative flex",
+                          index === starts[change] && CURRENT_ROW,
+                          lineStyle(line),
                         )}
                       >
-                        {SIGN[row.line.type]}
-                      </span>
-                      <span
-                        role="cell"
-                        className={
-                          wrap
-                            ? "min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
-                            : "pr-4 whitespace-pre"
-                        }
-                      >
-                        <LineText
-                          text={row.line.text}
-                          tokens={
-                            undoneRows.has(row.line)
-                              ? undefined
-                              : row.line.type === "del"
-                                ? tokens.before?.[(row.line.oldNo ?? 0) - 1]
-                                : tokens.after?.[(row.line.newNo ?? 0) - 1]
-                          }
-                        />
-                      </span>
-                    </div>
-                    {renderComment(row.line)}
-                    {endHunk && (
-                      <HunkActions
-                        hunk={endHunk}
-                        total={hunks.length}
-                        busy={busy?.index === endHunk.id ? busy.action : null}
-                        disabled={diff.running || busy !== null}
-                        onAction={(action) => act(endHunk, action)}
-                        onComment={
-                          commentsFor
-                            ? () => setWriting(placeKey(placeOf(row.line)))
-                            : undefined
-                        }
-                      />
-                    )}
-                  </Fragment>
-                );
-              })}
-            </div>
+                        {renderCommentButton(line, "w-20")}
+                        {renderNumber(line.oldNo)}
+                        {renderNumber(line.newNo)}
+                        {renderText(line, { old: line.type === "del" })}
+                      </div>
+                      {renderComment(line)}
+                      {renderActions(line)}
+                    </Fragment>
+                  );
+                })}
+              </div>
+            )}
           </div>
           {!showAll && rows.length > ROW_LIMIT && (
             <Button

@@ -164,6 +164,15 @@ export const EXTRA_COMMANDS: readonly ShortcutCommand[] = [
     keybinding: { key: "↑", alt: true, shift: true },
   },
   {
+    id: "diff.toggleViewed",
+    label: "Mark a changed file as viewed",
+    category: "Agent layout",
+    scope: "agent",
+    singleStroke: true,
+    keybinding: { key: "V", alt: true },
+    note: "in a review",
+  },
+  {
     id: "composer.cycleMode",
     label: "Cycle mode (Agent, Ask, Plan)",
     category: "Composer",
@@ -181,6 +190,16 @@ export const EXTRA_COMMANDS: readonly ShortcutCommand[] = [
     keybinding: { key: "F", mod: true },
     keywords: ["search", "messages"],
     note: "in a thread",
+  },
+  {
+    id: "terminal.find",
+    label: "Find in terminal",
+    category: "View",
+    scope: "terminal",
+    singleStroke: true,
+    keybinding: { key: "F", mod: true },
+    keywords: ["search", "output"],
+    note: "in a terminal",
   },
   ...favorites,
 ];

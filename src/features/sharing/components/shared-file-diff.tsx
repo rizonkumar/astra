@@ -2,11 +2,14 @@
 
 import { useQuery } from "convex/react";
 import { ChevronRightIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LineText } from "@/features/agent/components/line-text";
 import { DiffStat } from "@/features/conversations/components/changed-files";
+import type { DiffLine } from "@/lib/diff";
+import { lineChanges } from "@/lib/diff-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -14,6 +17,8 @@ import type {
   SharedFile,
   SharedHunk,
 } from "../../../../convex/lib/threadShares";
+
+const TYPE = { "+": "add", "-": "del", " ": "context" } as const;
 
 const LINE = {
   "+": {
@@ -43,36 +48,29 @@ const KIND = { added: "New", modified: null, deleted: "Deleted" } as const;
 const numbered = ({ oldStart, newStart, lines }: SharedHunk) => {
   let oldNo = oldStart;
   let newNo = newStart;
-  return lines.map((line) => {
-    const sign = line[0] as keyof typeof LINE;
-    const no = sign === "-" ? oldNo : newNo;
-    if (sign !== "+") oldNo += 1;
-    if (sign !== "-") newNo += 1;
-    return { sign, no, text: line.slice(1) };
-  });
+  return lines.map(
+    (line): DiffLine & { sign: keyof typeof LINE; no: number } => {
+      const sign = line[0] as keyof typeof LINE;
+      const no = sign === "-" ? oldNo : newNo;
+      if (sign !== "+") oldNo += 1;
+      if (sign !== "-") newNo += 1;
+      return { sign, no, type: TYPE[sign], text: line.slice(1) };
+    },
+  );
 };
 
-const Hunks = ({ path, hunks }: { path: string; hunks: SharedHunk[] }) => (
-  <div
-    role="table"
-    aria-label={`Changes to ${path}`}
-    className="font-mono text-[12px] leading-5"
-  >
-    <div role="rowgroup" className="sr-only">
-      <div role="row">
-        <span role="columnheader">Line</span>
-        <span role="columnheader">Change</span>
-        <span role="columnheader">Text</span>
-      </div>
-    </div>
-    {hunks.map((hunk, index) => (
-      <div
-        key={index}
-        role="rowgroup"
-        className={cn(index > 0 && "border-border/70 mt-1 border-t pt-1")}
-      >
-        {numbered(hunk).map(({ sign, no, text }, line) => (
-          <div key={line} role="row" className={cn("flex", LINE[sign].row)}>
+const Hunk = ({ hunk, first }: { hunk: SharedHunk; first: boolean }) => {
+  const lines = useMemo(() => numbered(hunk), [hunk]);
+  const { marks } = useMemo(() => lineChanges(lines), [lines]);
+  return (
+    <div
+      role="rowgroup"
+      className={cn(!first && "border-border/70 mt-1 border-t pt-1")}
+    >
+      {lines.map((line, index) => {
+        const { sign, no, type, text } = line;
+        return (
+          <div key={index} role="row" className={cn("flex", LINE[sign].row)}>
             <span
               role="cell"
               className="text-faint-foreground w-10 shrink-0 pr-1 text-right tabular-nums select-none"
@@ -93,11 +91,30 @@ const Hunks = ({ path, hunks }: { path: string; hunks: SharedHunk[] }) => (
               role="cell"
               className="min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
             >
-              {text || " "}
+              <LineText text={text} type={type} marks={marks.get(line)} />
             </span>
           </div>
-        ))}
+        );
+      })}
+    </div>
+  );
+};
+
+const Hunks = ({ path, hunks }: { path: string; hunks: SharedHunk[] }) => (
+  <div
+    role="table"
+    aria-label={`Changes to ${path}`}
+    className="font-mono text-[12px] leading-5"
+  >
+    <div role="rowgroup" className="sr-only">
+      <div role="row">
+        <span role="columnheader">Line</span>
+        <span role="columnheader">Change</span>
+        <span role="columnheader">Text</span>
       </div>
+    </div>
+    {hunks.map((hunk, index) => (
+      <Hunk key={index} hunk={hunk} first={index === 0} />
     ))}
   </div>
 );

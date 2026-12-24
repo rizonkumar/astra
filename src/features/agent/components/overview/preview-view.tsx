@@ -15,6 +15,7 @@ import {
   ConsoleView,
 } from "@/features/preview/components/console-view";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
+import { DeviceMenu } from "@/features/preview/components/device-menu";
 import { PreviewFrame } from "@/features/preview/components/preview-frame";
 import {
   startHint,
@@ -22,7 +23,6 @@ import {
 } from "@/features/preview/components/preview-start";
 import { PreviewSourceMenu } from "@/features/preview/components/preview-source-menu";
 import {
-  DeviceMenu,
   OpenInNewTab,
   PickElementButton,
   PreviewAddress,
@@ -32,7 +32,6 @@ import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origi
 import { usePreviewFrame } from "@/features/preview/hooks/use-preview-frame";
 import { useProjectPicture } from "@/features/preview/hooks/use-project-picture";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
-import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFiles } from "@/features/projects/hooks/use-files";
@@ -86,7 +85,6 @@ export const PreviewView = ({
     files,
     calm: frame.ready && !frame.picking && !edit.state.on && !issue,
   });
-  const [device, setDevice] = useState<PreviewDevice>("responsive");
   const [showConsole, setShowConsole] = useState(false);
   const consoleErrors = useConsoleErrorCount();
   // One that already runs, e.g. from before this tab was opened again.
@@ -173,7 +171,7 @@ export const PreviewView = ({
         <PreviewAddress state={frame} />
         <PickElementButton state={frame} running />
         <VisualEditButton edit={edit} frame={frame} running />
-        <DeviceMenu device={device} onChange={setDevice} />
+        <DeviceMenu className="@max-sm:hidden" />
         <IconButton
           label={showConsole ? "Hide console" : "Show console"}
           aria-pressed={showConsole}
@@ -193,7 +191,6 @@ export const PreviewView = ({
         <VisualEditLayout edit={edit}>
           <PreviewFrame
             state={frame}
-            device={device}
             // The app is untrusted user code on another origin: scripts, forms,
             // popups and downloads work; top navigation and the parent page don't.
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"

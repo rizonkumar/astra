@@ -7,6 +7,8 @@
  * whether it was undone, is worked out from the current text: edits the user
  * makes after the run are not agent changes and never become hunks.
  */
+import { textKey } from "../features/folder-sync/lib/hash";
+
 import { hunksBetween, splitLines, type DiffHunk } from "./diff";
 import { restoreLineEndings } from "./line-endings";
 
@@ -35,6 +37,23 @@ export interface AgentHunk {
 /** The run's hunks: before the run → when it finished. */
 export const runHunks = (before: string, final: string) =>
   hunksBetween(before, final);
+
+/**
+ * Changes whenever the diff between two texts does, so a reader's "viewed"
+ * mark goes with it. No text means there is no file on that side; `blob` is
+ * what tells one image from another.
+ */
+export const diffVersion = (
+  before: string | null | undefined,
+  final: string | null | undefined,
+  blob = "",
+) =>
+  [
+    ...[before, final].map((text) =>
+      typeof text === "string" ? textKey(text) : "none",
+    ),
+    blob,
+  ].join("|");
 
 /** Line ranges overlap. An empty range (a pure insertion point) touches its edges. */
 const overlaps = (aFrom: number, aTo: number, bFrom: number, bTo: number) =>
