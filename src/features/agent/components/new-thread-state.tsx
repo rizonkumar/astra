@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import {
   DropdownMenu,
@@ -172,9 +172,16 @@ const RecentThreadRow = ({
 
 /** The project's latest threads, one click to reopen; a hint when there are none. */
 const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { results, status } = useProjectThreads(projectId, RECENT_COUNT, {
-    unarchived: true,
-  });
+  const { results, status, loadMore } = useProjectThreads(
+    projectId,
+    RECENT_COUNT,
+    { unarchived: true },
+  );
+  // Archiving or deleting some of them makes room for the next ones.
+  const isShort = status === "CanLoadMore" && results.length < RECENT_COUNT;
+  useEffect(() => {
+    if (isShort) loadMore(RECENT_COUNT);
+  }, [isShort, loadMore]);
   const board = useThreadBoard();
   const now = useNow();
   const boardById = useMemo(
@@ -212,7 +219,7 @@ const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
           </Link>
         )}
       </div>
-      {results.length === 0 ? (
+      {results.length === 0 && status === "Exhausted" ? (
         <p className="text-faint-foreground px-2 py-1.5 text-[13px]">
           No open threads in this project. Start one above and it shows up here.
         </p>
