@@ -35,7 +35,10 @@ export const editorCommands = {
     const to = Math.min(from + length, lineInfo.to);
     view.dispatch({
       selection: EditorSelection.single(from, to),
-      effects: EditorView.scrollIntoView(from, { y: "center" }),
+      // The whole match: far along a long line, its start alone is not enough.
+      effects: EditorView.scrollIntoView(EditorSelection.range(from, to), {
+        y: "center",
+      }),
     });
     view.focus();
   },
