@@ -41,6 +41,14 @@ describe.each(
     }
   });
 
+  it("give every slice of a pie a grey of its own", () => {
+    const slices = Array.from(
+      { length: 12 },
+      (_, index) => colors[`pie${index + 1}`],
+    );
+    expect(new Set(slices).size).toBe(12);
+  });
+
   it("keep branch names readable on their branch", () => {
     for (let index = 0; index < 8; index += 1) {
       expect(

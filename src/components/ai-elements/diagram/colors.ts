@@ -5,6 +5,9 @@ import type { ThemeUi } from "@/lib/themes/types";
 /** The app's fonts don't load inside an image, so diagrams use the system's. */
 export const DIAGRAM_FONT = "ui-sans-serif, system-ui, sans-serif";
 
+/** Twelve greys, from 0 to 11, in an order that keeps neighbours apart. */
+const SLICES = [0, 7, 3, 11, 5, 9, 1, 8, 4, 10, 2, 6];
+
 const numbered = (
   names: readonly string[],
   count: number,
@@ -31,6 +34,12 @@ export const diagramColors = (ui: ThemeUi, dark: boolean) => {
   const quiet = ink(0.04);
   /** Fills next to each other differ, and text stays readable on them. */
   const step = (index: number) => ink([0.08, 0.18, 0.13, 0.23][index % 4]);
+  /** The strongest fill that text is still readable on. */
+  let most = 0.37;
+  while (most > 0.23 && contrastRatio(text, ink(most)) < 4.6) most -= 0.01;
+  /** A pie's legend has only the greys to go by, so none comes twice. */
+  const slice = (index: number) =>
+    ink(0.05 + (most - 0.05) * (SLICES[index] / 11));
   /** Lines and dots on the ground. */
   const strong = (index: number) => ink([1, 0.72, 0.86, 0.66][index % 4]);
   const on = (fill: string) =>
@@ -131,7 +140,7 @@ export const diagramColors = (ui: ThemeUi, dark: boolean) => {
     vertLineColor: line,
     excludeBkgColor: node,
     // Pie
-    ...numbered(["pie#"], 12, step, 1),
+    ...numbered(["pie#"], 12, slice, 1),
     pieTitleTextColor: text,
     pieSectionTextColor: text,
     pieLegendTextColor: text,
@@ -140,8 +149,9 @@ export const diagramColors = (ui: ThemeUi, dark: boolean) => {
     pieOpacity: "1",
     // Mind maps, timelines, journeys
     ...numbered(["cScale#"], 12, step),
-    ...numbered(["cScaleLabel#", "cScaleInv#"], 12, () => text),
-    ...numbered(["cScalePeer#"], 12, () => edge),
+    ...numbered(["cScaleLabel#"], 12, () => text),
+    // The line under a node, which would shout in the colour of the text.
+    ...numbered(["cScalePeer#", "cScaleInv#"], 12, () => edge),
     ...numbered(["fillType#"], 8, step),
     scaleLabelColor: text,
     // Git

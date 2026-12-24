@@ -147,8 +147,12 @@ const draw = async (code: string, colorKey: string): Promise<DrawResult> => {
       htmlLabels: false,
       flowchart: { htmlLabels: false },
       class: { htmlLabels: false },
+      // Wider than its text, a state would have it at the left edge.
+      state: { minNodeWidth: 0 },
       theme: "base",
       themeVariables: colors,
+      // Half see-through by default: the line would run through its label.
+      themeCSS: ".edgeLabel rect, .edgeLabel .label rect { opacity: 1; }",
       // These two draw labels as HTML otherwise, in colours of their own.
       journey: {
         textPlacement: "tspan",
