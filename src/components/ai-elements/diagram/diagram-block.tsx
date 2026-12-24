@@ -25,8 +25,11 @@ import {
   type DrawResult,
 } from "./draw";
 
-const DiagramViewer = dynamic(() =>
-  import("./diagram-viewer").then((module) => module.DiagramViewer),
+// Without `ssr: false` it has no boundary of its own, and the whole reply
+// would go back to plain text while the viewer loads.
+const DiagramViewer = dynamic(
+  () => import("./diagram-viewer").then((module) => module.DiagramViewer),
+  { ssr: false },
 );
 
 const NOTES: Record<NonNullable<DrawResult["problem"]>, string> = {
