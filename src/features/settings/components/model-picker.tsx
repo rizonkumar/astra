@@ -174,8 +174,8 @@ export const ModelPicker = ({
           <span
             className={cn(
               "text-faint-foreground shrink-0",
-              // On a phone the name needs the room.
-              plain && "max-sm:hidden",
+              // On a phone the name needs the room; without it this says little.
+              plain && "max-sm:hidden @max-[22rem]:hidden",
             )}
           >
             · {effort}

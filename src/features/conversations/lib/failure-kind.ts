@@ -8,6 +8,7 @@ import type {
 export type FailureKind =
   | "missing_key"
   | "bad_key"
+  | "no_credit"
   | "rate_limit"
   | "ollama_down"
   | "unknown_model"
@@ -45,6 +46,11 @@ const RULES: {
       settings: "providers",
       switchModel: true,
     },
+  },
+  {
+    kind: "no_credit",
+    test: /account has no credit left/i,
+    hint: { title: "No credit left", switchModel: true },
   },
   {
     kind: "rate_limit",

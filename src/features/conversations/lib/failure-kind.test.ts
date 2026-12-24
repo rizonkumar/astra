@@ -26,7 +26,12 @@ describe("describeFailureKind", () => {
     ).toMatchObject({ kind: "ollama_down", settings: "local" });
   });
 
-  it("offers another model for rate limits and unknown models", () => {
+  it("offers another model for rate limits, unknown models and no credit", () => {
+    expect(
+      describeFailureKind(
+        "Your OpenAI account has no credit left, or billing isn't set up. Add credit there, or switch models in Settings → Models.",
+      ),
+    ).toMatchObject({ kind: "no_credit", switchModel: true });
     expect(
       describeFailureKind(
         "Gemini rate limit or quota reached. Wait a moment or switch models in Settings → Models.",
