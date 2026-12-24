@@ -163,9 +163,10 @@ const ProjectCard = ({
             </span>
           </div>
           {/* With a mouse the actions float over the name's end on hover, so the
-            name gets the card's full width at rest. */}
+            name gets the card's full width at rest. Their patch has the hovered
+            card's colour. */}
           <div className="relative z-10 shrink-0 pointer-fine:-ml-3 pointer-fine:w-0">
-            <div className="-mt-1 -mr-1 flex items-center rounded-md opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-fine:m-0 pointer-fine:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:-left-6 pointer-fine:before:w-6 pointer-fine:before:bg-linear-to-r pointer-fine:before:from-transparent pointer-fine:before:to-[color-mix(in_oklab,var(--card)_60%,var(--muted))] pointer-fine:has-[[data-state=open]]:opacity-100">
+            <div className="-mt-1 -mr-1 flex items-center rounded-md opacity-100 transition-opacity duration-(--duration-fast) pointer-fine:absolute pointer-fine:top-0 pointer-fine:right-0 pointer-fine:m-0 pointer-fine:bg-[color-mix(in_oklab,var(--background)_60%,var(--muted))] pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:before:pointer-events-none pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:-left-6 pointer-fine:before:w-6 pointer-fine:before:bg-linear-to-r pointer-fine:before:from-transparent pointer-fine:before:to-[color-mix(in_oklab,var(--background)_60%,var(--muted))] pointer-fine:has-[[data-state=open]]:opacity-100">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -232,7 +233,7 @@ const ProjectCard = ({
           </div>
         </div>
 
-        <div className="mt-auto flex min-w-0 items-center gap-3 text-xs">
+        <div className="mt-auto flex h-5 min-w-0 items-center gap-3 text-xs">
           {project.importStatus === "importing" ||
           project.importStatus === "failed" ||
           (project.importStatus === "completed" && project.importError) ||
@@ -273,13 +274,18 @@ const GridSkeleton = () => (
       >
         <div className={PICTURE_BOX} />
         <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5">
-          <div className="flex items-center gap-3">
-            <div className="flex flex-1 flex-col gap-1.5">
+          {/* The heights of a card's lines, so nothing moves once it loads. */}
+          <div className="flex flex-col gap-0.5 pt-px">
+            <div className="flex h-5 items-center">
               <Skeleton className="h-3.5 w-1/2" />
+            </div>
+            <div className="flex h-[16.5px] items-center">
               <Skeleton className="h-2.5 w-1/4" />
             </div>
           </div>
-          <Skeleton className="mt-auto h-3 w-2/3" />
+          <div className="mt-auto flex h-5 items-center">
+            <Skeleton className="h-3 w-2/3" />
+          </div>
         </div>
       </li>
     ))}
