@@ -261,7 +261,7 @@ const DeployForm = ({
           </span>
           <button
             type="button"
-            onClick={() => openSettings("providers")}
+            onClick={() => openSettings("providers", target)}
             className="hover:text-foreground focus-visible:outline-ring ml-auto shrink-0 rounded-sm underline-offset-2 hover:underline focus-visible:outline-2"
           >
             Manage

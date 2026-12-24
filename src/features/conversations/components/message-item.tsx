@@ -149,6 +149,7 @@ const describeFailure = (message: Message) => {
         switchable: false,
         pickModel: hint.switchModel,
         settings: hint.settings,
+        settingsPage: hint.settingsPage,
       };
     }
   }
@@ -199,8 +200,12 @@ const UserMessageView = ({ message }: { message: Message }) => {
 
   return (
     <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
+      <h3 className="sr-only">{author ? `${author} wrote` : "You wrote"}</h3>
       {author && (
-        <span className="text-muted-foreground -mb-0.5 max-w-[85%] truncate px-1 text-xs">
+        <span
+          aria-hidden
+          className="text-muted-foreground -mb-0.5 max-w-[85%] truncate px-1 text-xs"
+        >
           {author}
         </span>
       )}
@@ -411,15 +416,17 @@ const AssistantMessageView = ({
     >
       <header>
         <GutterRow compact icon={<LogoMark className="text-foreground" />}>
-          <p className="flex h-7 items-center gap-2">
-            <span className="text-[13px] font-medium">Flint</span>
+          <div className="flex h-7 items-center gap-2">
+            <h3 className="text-[13px] font-medium">
+              Flint<span className="sr-only"> replied</span>
+            </h3>
             <time
               dateTime={new Date(startedAt).toISOString()}
               className="text-faint-foreground text-xs tabular-nums"
             >
               {formatClock(startedAt)}
             </time>
-          </p>
+          </div>
         </GutterRow>
       </header>
 
@@ -512,7 +519,7 @@ const AssistantMessageView = ({
             }
             onOpenSettings={
               failure.settings
-                ? () => openSettings(failure.settings)
+                ? () => openSettings(failure.settings, failure.settingsPage)
                 : undefined
             }
             onAskMode={

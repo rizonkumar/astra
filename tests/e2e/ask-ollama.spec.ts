@@ -24,7 +24,7 @@ test.describe("live model run", () => {
       ).toBeVisible();
 
       await page.getByRole("button", { name: /^Mode:/ }).click();
-      await page.getByRole("menuitem", { name: /^Ask/ }).click();
+      await page.getByRole("menuitemradio", { name: /^Ask/ }).click();
       await expect(
         page.getByRole("button", { name: "Mode: Ask" }),
       ).toBeVisible();

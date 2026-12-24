@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConvex, useMutation, useQuery } from "convex/react";
@@ -29,6 +29,7 @@ import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { agentHref, editorHref } from "@/features/agent/lib/routes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { stackLabel } from "@/features/templates/components/stack-mark";
+import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { PeopleDialog } from "@/features/members/components/lazy-people-dialog";
@@ -325,6 +326,8 @@ export const ProjectsList = ({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
   const [limit, setLimit] = useState(FIRST_PAGE);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [renaming, setRenaming] = useState<Doc<"projects"> | null>(null);
   const [deleting, setDeleting] = useState<Doc<"projects"> | null>(null);
 
@@ -349,6 +352,20 @@ export const ProjectsList = ({
     ? visible
     : visible.slice(0, Math.max(limit, pinnedCount));
   const remaining = visible.length - shown.length;
+
+  const clearFilter = () => {
+    setQuery("");
+    filterRef.current?.focus();
+  };
+
+  /** Shows more cards, with focus on the first new one. */
+  const showUpTo = (count: number) => {
+    const first = shown.length;
+    setLimit(count);
+    requestAnimationFrame(() =>
+      listRef.current?.children[first]?.querySelector("a")?.focus(),
+    );
+  };
 
   const handleDuplicate = (project: Doc<"projects">) => {
     duplicate({ id: project._id })
@@ -400,6 +417,7 @@ export const ProjectsList = ({
               className="text-faint-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 stroke-[1.5]"
             />
             <input
+              ref={filterRef}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -411,7 +429,7 @@ export const ProjectsList = ({
               <button
                 type="button"
                 aria-label="Clear filter"
-                onClick={() => setQuery("")}
+                onClick={clearFilter}
                 className="text-faint-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs pointer-coarse:right-0 pointer-coarse:size-10"
               >
                 <XIcon className="size-3.5" />
@@ -421,6 +439,7 @@ export const ProjectsList = ({
           <div
             role="radiogroup"
             aria-label="Sort projects"
+            onKeyDown={handleRadiogroupKeyDown}
             className="bg-sidebar flex h-8 shrink-0 items-center rounded-sm p-0.5 pointer-coarse:h-11"
           >
             {(["recent", "name"] as const).map((option) => (
@@ -429,6 +448,7 @@ export const ProjectsList = ({
                 type="button"
                 role="radio"
                 aria-checked={sort === option}
+                tabIndex={sort === option ? 0 : -1}
                 onClick={() => setSort(option)}
                 className={cn(
                   "h-7 rounded-xs px-2.5 text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10 pointer-coarse:px-3",
@@ -444,13 +464,22 @@ export const ProjectsList = ({
         </div>
       </div>
 
+      <p role="status" className="sr-only">
+        {query.trim() && visible.length > 0
+          ? `${visible.length} ${visible.length === 1 ? "project matches" : "projects match"}`
+          : ""}
+        {query.trim() && projects && visible.length === 0
+          ? "No projects match"
+          : ""}
+      </p>
+
       {projects === undefined && <GridSkeleton />}
       {projects !== undefined && shown.length === 0 && (
         <EmptyState
           icon={SearchIcon}
           className="py-8"
           action={
-            <Button variant="ghost" size="sm" onClick={() => setQuery("")}>
+            <Button variant="ghost" size="sm" onClick={clearFilter}>
               Clear filter
             </Button>
           }
@@ -459,7 +488,7 @@ export const ProjectsList = ({
         </EmptyState>
       )}
       {projects !== undefined && shown.length > 0 && (
-        <ul className={GRID}>
+        <ul ref={listRef} className={GRID}>
           {shown.map((project) => (
             <ProjectCard
               key={project._id}
@@ -481,7 +510,7 @@ export const ProjectsList = ({
             variant="ghost"
             size="sm"
             className="text-muted-foreground hover:text-foreground"
-            onClick={() => setLimit(shown.length + PAGE)}
+            onClick={() => showUpTo(shown.length + PAGE)}
           >
             Show {Math.min(PAGE, remaining)} more
           </Button>
@@ -490,7 +519,7 @@ export const ProjectsList = ({
               variant="ghost"
               size="sm"
               className="text-faint-foreground hover:text-foreground"
-              onClick={() => setLimit(visible.length)}
+              onClick={() => showUpTo(visible.length)}
             >
               Show all {visible.length}
             </Button>

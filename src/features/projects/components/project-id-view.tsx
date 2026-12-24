@@ -213,7 +213,6 @@ const WorkspaceControls = () => {
         <IconButton
           label={zen ? "Exit zen mode" : "Zen mode"}
           shortcut={zenShortcut}
-          aria-pressed={zen}
           onClick={() => {
             if (!zen) setMainView("code");
             setZen(!zen);
@@ -225,7 +224,6 @@ const WorkspaceControls = () => {
           <IconButton
             label={showAgent ? "Hide agent" : "Show agent"}
             shortcut={agentShortcut}
-            aria-pressed={showAgent}
             onClick={() => setShowAgent(!showAgent)}
           >
             {showAgent ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}

@@ -1,5 +1,8 @@
 import { create } from "zustand";
 
+import type { DeployTargetId } from "@/features/deploy/lib/targets";
+import type { ProviderId } from "@/lib/ai/model-ref";
+
 export type SettingsSection =
   | "appearance"
   | "editor"
@@ -13,13 +16,13 @@ export type SettingsSection =
   | "usage"
   | "about";
 
-/** A page inside a section that a link can open directly. */
-export type SettingsPage = "figma";
+/** A page inside Providers, which a link can open directly. */
+export type SettingsPage = ProviderId | DeployTargetId | "figma";
 
 interface SettingsDialogState {
   isOpen: boolean;
   section: SettingsSection;
-  /** What the section shows first; null for its own start. */
+  /** The page open in the section; null for its own start. */
   page: SettingsPage | null;
   /** On mobile, whether the section itself shows or the list of sections. */
   mobileView: "list" | "detail";
@@ -30,6 +33,7 @@ interface SettingsDialogState {
   open: (section?: SettingsSection, page?: SettingsPage) => void;
   setOpen: (isOpen: boolean) => void;
   setSection: (section: SettingsSection) => void;
+  setPage: (page: SettingsPage | null) => void;
   setMobileView: (view: "list" | "detail") => void;
 }
 
@@ -49,6 +53,7 @@ export const useSettingsDialog = create<SettingsDialogState>((set) => ({
     })),
   setOpen: (isOpen) => set({ isOpen }),
   setSection: (section) => set({ section, page: null }),
+  setPage: (page) => set({ page }),
   setMobileView: (mobileView) => set({ mobileView }),
 }));
 

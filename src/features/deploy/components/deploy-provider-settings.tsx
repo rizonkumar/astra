@@ -53,6 +53,7 @@ export const DeployTargetRows = ({
             <button
               type="button"
               onClick={() => onSelect(target.id)}
+              data-provider={target.id}
               aria-current={selected === target.id || undefined}
               className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
@@ -170,6 +171,7 @@ export const DeployTargetDetail = ({ target }: { target: DeployTargetId }) => {
                 <Button
                   variant="outline"
                   size="sm"
+                  data-edit-secret
                   onClick={() => setEditing(true)}
                 >
                   Replace

@@ -293,7 +293,7 @@ export const ChangesPanel = ({
                         className={cn(
                           "text-faint-foreground shrink-0 text-[11px] tabular-nums",
                           canEdit &&
-                            "lg:group-hover/file:opacity-0 lg:group-has-[:focus-visible]/file:opacity-0",
+                            "pointer-fine:lg:group-hover/file:opacity-0 pointer-fine:lg:group-has-[:focus-visible]/file:opacity-0",
                         )}
                         title={`${file.hunks.pending} to review, ${file.hunks.kept} kept, ${file.hunks.undone} undone`}
                       >
@@ -307,7 +307,7 @@ export const ChangesPanel = ({
                   )}
                 </button>
                 {canEdit && file.status === "pending" && (
-                  <span className="flex shrink-0 items-center lg:absolute lg:right-1 lg:opacity-0 lg:group-hover/file:opacity-100 lg:group-has-[:focus-visible]/file:opacity-100">
+                  <span className="flex shrink-0 items-center pointer-fine:lg:absolute pointer-fine:lg:right-1 pointer-fine:lg:opacity-0 pointer-fine:lg:group-hover/file:opacity-100 pointer-fine:lg:group-has-[:focus-visible]/file:opacity-100">
                     <FileActions
                       file={file}
                       running={running}

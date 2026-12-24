@@ -27,6 +27,7 @@ import { shortRelativeTime } from "@/features/agent/lib/relative-time";
 import { useRemote } from "@/features/database/hooks/use-remote";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useFiles } from "@/features/projects/hooks/use-files";
+import { settingsPlace } from "@/features/settings/lib/settings-place";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
@@ -401,7 +402,9 @@ export const MeaningResults = ({
                 variant="outline"
                 className="pointer-coarse:h-10"
                 onClick={() =>
-                  fix === "index" ? setManaging(true) : openSettings(fix)
+                  fix === "index"
+                    ? setManaging(true)
+                    : openSettings(fix, settingsPlace(error)?.page)
                 }
               >
                 {fix === "index" ? "Index settings" : "Open Settings"}

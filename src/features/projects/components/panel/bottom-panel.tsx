@@ -495,6 +495,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                   {sessions.map(({ id, exited }, index) => (
                     <span
                       key={id}
+                      role="none"
                       className={cn(
                         "group flex h-6 shrink-0 items-center rounded-sm pl-1.5 font-mono text-[11px]",
                         id === activeSession
@@ -506,8 +507,15 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                         type="button"
                         role="tab"
                         aria-selected={id === activeSession}
+                        aria-keyshortcuts="Delete"
                         tabIndex={id === activeSession ? 0 : -1}
                         onClick={() => setActiveSession(id)}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Delete") return;
+                          event.preventDefault();
+                          controls.get(id)?.kill();
+                          closeSession(id);
+                        }}
                         className="focus-visible:outline-ring flex items-center gap-1 rounded-xs outline-none focus-visible:outline-2"
                       >
                         <SquareTerminalIcon className="size-3 stroke-[1.5]" />
@@ -519,8 +527,10 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                       <button
                         type="button"
                         aria-label={`Close terminal ${index + 1}`}
+                        // Terminals close with Delete, or with Kill beside them.
+                        tabIndex={-1}
                         onClick={() => closeSession(id)}
-                        className="hover:bg-background ml-0.5 flex size-5 items-center justify-center rounded-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        className="hover:bg-background ml-0.5 flex size-5 items-center justify-center rounded-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100"
                       >
                         <XIcon className="size-3" />
                       </button>
@@ -569,7 +579,6 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           <IconButton
             label={panelMaximized ? "Restore panel size" : "Maximize panel"}
             className="size-6"
-            aria-pressed={panelMaximized}
             onClick={() => setMaximized(!panelMaximized)}
           >
             {panelMaximized ? (

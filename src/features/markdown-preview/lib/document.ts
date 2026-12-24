@@ -73,6 +73,59 @@ export const publicHtml = () => (tree: HtmlNode) => {
   tree.children = tree.children?.flatMap(allowed);
 };
 
+/** HTML whose content is never text to read. */
+const HIDDEN_HTML = /<(style|script)(?=[\s/>])/gi;
+
+/** The hidden tag that is still open at the end of `html`, if any. */
+const openedIn = (html: string) => {
+  let from = 0;
+  for (;;) {
+    HIDDEN_HTML.lastIndex = from;
+    const start = HIDDEN_HTML.exec(html);
+    if (!start) return null;
+    const tag = start[1].toLowerCase();
+    const length = html.slice(start.index).search(new RegExp(`</${tag}`, "i"));
+    if (length === -1) return { tag, at: start.index };
+    from = start.index + length + 1;
+  }
+};
+
+/**
+ * Drops `<style>` and `<script>` written inside a paragraph, up to their end
+ * tag or else the paragraph's end. Markdown reads what is in them as text and
+ * turns an address there into a link, which ends the tag early for the HTML
+ * parser: the rest would then show as text. Runs before HTML is parsed.
+ */
+export const dropHiddenHtml = () => (tree: HtmlNode) => {
+  const visit = (node: HtmlNode) => {
+    if (!node.children) return;
+    let open: string | null = null;
+    const kept: HtmlNode[] = [];
+    for (const child of node.children) {
+      let html = child.type === "raw" ? (child.value ?? "") : null;
+      if (open) {
+        const end = html?.search(new RegExp(`</${open}`, "i")) ?? -1;
+        if (html === null || end === -1) continue;
+        open = null;
+        html = html.slice(end).replace(/^[^>]*>?/, "");
+      }
+      if (html === null) {
+        visit(child);
+        kept.push(child);
+        continue;
+      }
+      const start = openedIn(html);
+      if (start) {
+        open = start.tag;
+        html = html.slice(0, start.at);
+      }
+      if (html) kept.push({ ...child, value: html });
+    }
+    node.children = kept;
+  };
+  visit(tree);
+};
+
 const ALIGN = /^(?:left|center|right)$/;
 const HEADING = /^h[1-6]$/;
 
