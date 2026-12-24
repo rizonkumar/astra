@@ -185,7 +185,7 @@ export const ShellTerminal = ({
         ref={containerRef}
         role="group"
         aria-label="Terminal"
-        className="bg-background size-full min-h-0 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
+        className="bg-background isolate size-full min-h-0 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
       />
       {overlay}
     </div>

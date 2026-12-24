@@ -200,7 +200,7 @@ export const PreviewTerminal = ({
         ref={containerRef}
         role="log"
         aria-label="Terminal output"
-        className="bg-background min-h-0 flex-1 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
+        className="bg-background isolate min-h-0 flex-1 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
       />
       {overlay}
     </div>
