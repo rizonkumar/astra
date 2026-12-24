@@ -14,6 +14,9 @@ import {
 } from "@/features/editor/extensions/languages";
 import { flushSave, scheduleSave } from "@/features/editor/lib/autosave";
 import type { GroupIndex } from "@/features/editor/store/use-editor-store";
+import { FileViewToggle } from "@/features/file-view/components/file-view-toggle";
+import { FileWithView } from "@/features/file-view/components/file-with-view";
+import { isMarkdownFile } from "@/features/markdown-preview/lib/document";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
@@ -117,6 +120,13 @@ export const BranchPathFile = ({
               ? "Not saved"
               : null}
         </span>
+        {file && !readOnly && !isMarkdownFile(name) && (
+          <FileViewToggle
+            fileId={key}
+            name={name}
+            className="size-6 pointer-coarse:size-9"
+          />
+        )}
         <button
           type="button"
           aria-label={`Close ${name}`}
@@ -145,17 +155,21 @@ export const BranchPathFile = ({
             This branch was {file.status}, so its files can&apos;t be edited.
           </div>
         ) : (
-          <CodeEditor
-            key={key}
-            group={group}
-            fileId={key}
-            fileName={name}
-            value={file.content}
-            saveState={saveState}
-            readOnly={!canEdit}
-            autocompleteEnabled={autocompleteEnabled}
-            onChange={handleChange}
-          />
+          <FileWithView fileId={key} name={name} saved={file.content}>
+            <CodeEditor
+              key={key}
+              projectId={projectId}
+              branchId={branchId}
+              group={group}
+              fileId={key}
+              fileName={name}
+              value={file.content}
+              saveState={saveState}
+              readOnly={!canEdit}
+              autocompleteEnabled={autocompleteEnabled}
+              onChange={handleChange}
+            />
+          </FileWithView>
         )}
       </div>
     </div>

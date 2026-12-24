@@ -55,6 +55,9 @@ interface Entry {
 
 const absolute = (path: string) => `${ROOT}/${path}`;
 const relative = (path: string) => path.slice(ROOT.length + 1);
+/** "react/index.d.ts": how a file outside the project is named. */
+const libraryPath = (fileName: string) =>
+  fileName.replace(/^.*\/node_modules\//, "");
 const toLf = (text: string) => text.replace(/\r\n?/g, "\n");
 
 /**
@@ -292,6 +295,15 @@ export class TsService implements TsApi {
         .getReferencesAtPosition(absolute(path), position)
         ?.slice(0, MAX_REFERENCES),
     );
+
+  librarySource = (path: string) =>
+    this.languageService()
+      .getProgram()
+      ?.getSourceFiles()
+      .find(
+        ({ fileName }) =>
+          !this.isOwn(fileName) && libraryPath(fileName) === path,
+      )?.text ?? null;
 
   renameTarget = (path: string, position: number): RenameTarget => {
     const name = absolute(path);
@@ -680,9 +692,7 @@ export class TsService implements TsApi {
       const external = !this.isOwn(fileName);
       return [
         {
-          path: external
-            ? fileName.replace(/^.*\/node_modules\//, "")
-            : relative(fileName),
+          path: external ? libraryPath(fileName) : relative(fileName),
           line: line + 1,
           column: character,
           length: textSpan.length,

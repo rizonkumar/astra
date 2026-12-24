@@ -1,12 +1,14 @@
 import { toggleComment } from "@codemirror/commands";
 import { nextDiagnostic } from "@codemirror/lint";
-import { language } from "@codemirror/language";
 import { openSearchPanel } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
+import { toggleBookmark } from "@/features/bookmarks/extensions/bookmarks";
+
 import { openReplacePanel } from "../extensions/find-panel";
 import { getOutline } from "../extensions/outline";
+import { openPeek } from "../extensions/peek";
 import type { RevealTarget } from "./editor-bridge";
 import { findMovedLines } from "./moved-lines";
 
@@ -51,9 +53,9 @@ export const editorCommands = {
     nextDiagnostic(view);
     view.focus();
   },
+  toggleBookmark,
+  peek: openPeek,
   outline: getOutline,
-  isMarkdown: (view: EditorView) =>
-    view.state.facet(language)?.name === "markdown",
 };
 
 export type EditorCommands = typeof editorCommands;

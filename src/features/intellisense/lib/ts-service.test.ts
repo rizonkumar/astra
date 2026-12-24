@@ -320,3 +320,15 @@ describe("fixes", () => {
     );
   });
 });
+
+describe("librarySource", () => {
+  it("gives the text of the library a definition leads to", () => {
+    const service = create({ "src/a.ts": "[1].map(String);\n" });
+    const [found] = service.definition("src/a.ts", 5);
+    expect(found.external).toBe(true);
+    const text = service.librarySource(found.path);
+    expect(text?.split("\n")[found.line - 1]).toContain("map");
+    // The project's own files aren't libraries.
+    expect(service.librarySource("src/a.ts")).toBeNull();
+  });
+});

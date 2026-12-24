@@ -29,7 +29,7 @@ import {
   useEditorBranchPath,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
-import { MarkdownPreviewToggle } from "@/features/markdown-preview/components/markdown-preview-toggle";
+import { FileViewToggle } from "@/features/file-view/components/file-view-toggle";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useFile, useFilePath } from "@/features/projects/hooks/use-files";
 import { getAction } from "@/features/workbench/actions";
@@ -470,6 +470,7 @@ export const EditorTabs = ({
     [branchPathOpen, groupActions, projectId],
   );
   const shownTabId = branchPathOpen ? null : activeTabId;
+  const shownFile = useFile(shownTabId);
   const { edges, ref, measure } = useOverflowEdges();
   const splitShortcut = useShortcut("editor.split");
 
@@ -607,7 +608,9 @@ export const EditorTabs = ({
       </div>
       {(showSplit || showMore || trailing) && (
         <div className="flex shrink-0 items-center gap-0.5 px-1">
-          {shownTabId && <MarkdownPreviewToggle fileId={shownTabId} />}
+          {shownTabId && shownFile && !shownFile.storageId && (
+            <FileViewToggle fileId={shownTabId} name={shownFile.name} />
+          )}
           {showMore && (
             <EditorMoreMenu
               projectId={projectId}

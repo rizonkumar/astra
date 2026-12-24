@@ -1,5 +1,10 @@
 import {
+  branchFileKey,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
+import {
   revealInEditor,
+  setFocusedEditorGroup,
   type RevealTarget,
 } from "@/features/editor/lib/editor-bridge";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
@@ -40,6 +45,31 @@ export const openFileAt = (
   showMainView(isDesktop, "code");
   useEditorStore.getState().openFile(projectId, fileId, { pinned });
   revealInEditor(fileId, target);
+};
+
+/**
+ * As `openFileAt`, for a file as the editor's branch has it: one that only
+ * the branch has opens by its path, in place of the active tab.
+ */
+export const openProjectFile = (
+  projectId: Id<"projects">,
+  fileId: Id<"files">,
+  path: string,
+  options: { isDesktop: boolean; target?: RevealTarget },
+) => {
+  const { byProject, openPath } = useEditorBranchStore.getState();
+  const branchId = byProject[projectId];
+  if (branchId && fileId === branchFileKey(branchId, path)) {
+    showMainView(options.isDesktop, "code");
+    // It opens in the first group, whichever has the focus now.
+    useEditorStore.getState().focusGroup(projectId, 0);
+    setFocusedEditorGroup(0);
+    openPath(projectId, path);
+    revealInEditor(fileId, options.target);
+    return;
+  }
+  openPath(projectId, null);
+  openFileAt(projectId, fileId, options);
 };
 
 export const isDesktopViewport = () =>

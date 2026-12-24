@@ -18,12 +18,9 @@ import {
   useEditorBranchPath,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
-import { isMarkdownFile } from "@/features/markdown-preview/lib/document";
-import { useMarkdownPreviewOpen } from "@/features/markdown-preview/store/use-markdown-preview";
+import { FileWithView } from "@/features/file-view/components/file-with-view";
 import { useFile } from "@/features/projects/hooks/use-files";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
-
-import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -105,7 +102,6 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   const { canEdit } = useProjectAccess(projectId);
   const { schedule } = useFileSaver(branchId);
   const fileName = file?.name;
-  const previewOpen = useMarkdownPreviewOpen(fileId);
   const { review, source, closed, handlersRef, summary } = useFileReview(
     fileId,
     group,
@@ -152,7 +148,6 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   }
   if (!file) return <EditorSkeleton />;
   if (file.storageId) return <BinaryFileView file={file} />;
-  const showPreview = previewOpen && isMarkdownFile(file.name);
 
   return (
     <div className="flex size-full flex-col">
@@ -165,16 +160,25 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
           summary={summary}
         />
       )}
-      <div className="@container flex min-h-0 flex-1">
-        <div
-          className={cn(
-            "h-full min-w-0 flex-1",
-            // Too narrow for both: the preview takes the source's place.
-            showPreview && "@max-xl:hidden",
-          )}
+      <div className="min-h-0 flex-1">
+        <FileWithView
+          fileId={file._id}
+          name={file.name}
+          saved={file.content ?? ""}
+          needsSource={Boolean(review)}
+          markdown={
+            <MarkdownPreview
+              projectId={projectId}
+              group={group}
+              fileId={file._id}
+              saved={file.content ?? ""}
+            />
+          }
         >
           <CodeEditor
             key={`${branchId ?? "main"}:${file._id}`}
+            projectId={projectId}
+            branchId={branchId}
             group={group}
             fileId={file._id}
             fileName={file.name}
@@ -190,15 +194,7 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
             reviewClosed={closed}
             reviewHandlers={handlersRef}
           />
-        </div>
-        {showPreview && (
-          <MarkdownPreview
-            projectId={projectId}
-            group={group}
-            fileId={file._id}
-            saved={file.content ?? ""}
-          />
-        )}
+        </FileWithView>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { PeekContent } from "../extensions/peek/content";
 import type { GroupIndex } from "../store/use-editor-store";
 import type { EditorCommands, OutlineItem } from "./editor-commands";
 
@@ -29,6 +30,24 @@ let focusedGroup: GroupIndex = 0;
  * results); `null` only focuses the editor.
  */
 const pendingReveals = new Map<FileId, RevealTarget | null>();
+
+/** Told of each place asked for, also when no editor shows its file yet. */
+const revealListeners = new Set<
+  (fileId: FileId, target: RevealTarget) => void
+>();
+
+export const onReveal = (
+  listener: (fileId: FileId, target: RevealTarget) => void,
+) => {
+  revealListeners.add(listener);
+  return () => {
+    revealListeners.delete(listener);
+  };
+};
+
+/** The place an editor of `fileId` goes to once it mounts, if any. */
+export const getPendingReveal = (fileId: FileId) =>
+  pendingReveals.get(fileId) ?? null;
 
 const active = () => mounted.get(focusedGroup) ?? mounted.get(0) ?? null;
 
@@ -95,12 +114,6 @@ export const getActiveEditor = () => {
   return editor ? { fileId: editor.fileId, view: editor.view } : null;
 };
 
-/** The focused editor's file, when it is a Markdown one. */
-export const getActiveMarkdownFile = () => {
-  const editor = active();
-  return editor?.commands.isMarkdown(editor.view) ? editor.fileId : null;
-};
-
 export const getActiveEditorView = () => active()?.view ?? null;
 
 export const getEditorView = (group: GroupIndex) =>
@@ -109,11 +122,21 @@ export const getEditorView = (group: GroupIndex) =>
 /** Runs an editor command on the focused editor, if one is mounted. */
 export const runEditorCommand = (
   command:
-    "toggleComment" | "openSearchPanel" | "openReplacePanel" | "nextProblem",
+    | "toggleComment"
+    | "openSearchPanel"
+    | "openReplacePanel"
+    | "nextProblem"
+    | "toggleBookmark",
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);
 };
+
+/** Shows code from elsewhere under a line of `view`, if it is still open. */
+export const showPeek = (view: EditorView, content: PeekContent) =>
+  [...mounted.values()]
+    .find((editor) => editor.view === view)
+    ?.commands.peek(view, content);
 
 /** Symbols of the file shown in `group` (empty until its editor mounts). */
 export const getOutline = (group: GroupIndex): OutlineItem[] => {
@@ -140,7 +163,8 @@ export const revealInEditor = (
   const editor = active();
   if (editor?.fileId === fileId && !remounts) {
     editor.commands.reveal(editor.view, target);
-    return;
+  } else {
+    pendingReveals.set(fileId, target);
   }
-  pendingReveals.set(fileId, target);
+  if (target) revealListeners.forEach((listener) => listener(fileId, target));
 };

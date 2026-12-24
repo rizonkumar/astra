@@ -59,16 +59,20 @@ export const EditorMoreMenu = ({
   /** The agent's composer takes the focus then, not this button. */
   const toAgent = useRef(false);
   const prefs = useEditorPreferences(
-    useShallow(({ minimap, wordWrap, lineNumbers, blame, coverage }) => ({
-      minimap,
-      wordWrap,
-      lineNumbers,
-      blame,
-      coverage,
-    })),
+    useShallow(
+      ({ minimap, wordWrap, lineNumbers, stickyScroll, blame, coverage }) => ({
+        minimap,
+        wordWrap,
+        lineNumbers,
+        stickyScroll,
+        blame,
+        coverage,
+      }),
+    ),
   );
   const { togglePreference } = useEditorPreferences.getState();
   const minimapShortcut = useShortcutText("editor.toggleMinimap");
+  const bookmarksShortcut = useShortcutText("editor.showBookmarks");
   const wrapShortcut = useShortcutText("editor.toggleWordWrap");
 
   return (
@@ -134,6 +138,12 @@ export const EditorMoreMenu = ({
           Line numbers
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
+          checked={prefs.stickyScroll}
+          onCheckedChange={() => togglePreference("stickyScroll")}
+        >
+          Sticky scroll
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
           checked={prefs.blame}
           onCheckedChange={() => togglePreference("blame")}
         >
@@ -146,6 +156,14 @@ export const EditorMoreMenu = ({
           Test coverage
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => useWorkbenchStore.getState().openOverlay("bookmarks")}
+        >
+          Bookmarks…
+          {bookmarksShortcut && (
+            <DropdownMenuShortcut>{bookmarksShortcut}</DropdownMenuShortcut>
+          )}
+        </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() =>
             useWorkbenchStore.getState().openOverlay("editorPreferences")

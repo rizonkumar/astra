@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 
 import { Optional } from "@/components/optional";
+import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import {
   getTabState,
@@ -12,55 +13,48 @@ import {
   useProblemsStore,
   type Problem,
 } from "@/features/projects/components/panel/problems";
+import { useBranchLayer } from "@/features/preview/hooks/use-branch-layer";
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { useLintProblems } from "@/features/lint/hooks/use-lint-problems";
 import { getSharedRuntime } from "@/features/preview/lib/shared-runtime";
 import { buildPaths } from "@/lib/file-paths";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { isCodeFile, isIgnoredPath, isServiceFile } from "../lib/code-files";
+import { isCodeFile } from "../lib/code-files";
+import { projectFiles, withBranch } from "../lib/project-files";
 import { PackageTypes } from "../lib/package-types";
-import {
-  createIntelSession,
-  type IntelSession,
-  type ProjectFile,
-} from "../lib/session";
+import { createIntelSession, type IntelSession } from "../lib/session";
 import { useIntelStore } from "../store/use-intel-store";
 
-/** Generated bundles and data dumps aren't worth checking. */
-const MAX_FILE_CHARS = 500_000;
 const PROBLEMS_DELAY_MS = 900;
 const PACKAGES_DELAY_MS = 800;
 const MAX_CHECKED_TABS = 30;
 
-/** Sends the project's files and keeps them current. */
+/** Sends the project's files, as the editor shows them, and keeps them current. */
 const useProjectFiles = (
   session: IntelSession | null,
   projectId: Id<"projects">,
 ) => {
   const records = useFiles(projectId);
+  const branchId = useEditorBranch(projectId);
+  const layer = useBranchLayer(branchId);
   const files = useMemo(() => {
-    if (!records) return null;
+    if (!records || (branchId && !layer)) return null;
     const paths = buildPaths(records);
-    const result = new Map<string, ProjectFile>();
-    for (const record of records) {
-      const path = paths.get(record._id);
-      const { content } = record;
-      if (!path || record.type !== "file" || content === undefined) continue;
-      if (!isServiceFile(path) || isIgnoredPath(path)) continue;
-      if (content.length > MAX_FILE_CHARS) continue;
-      result.set(path, {
-        id: record._id,
-        // The editor's positions count each line ending as one character.
-        text: content.replace(/\r\n?/g, "\n"),
-      });
-    }
-    return result;
-  }, [records]);
+    const result = projectFiles(
+      records.flatMap(({ _id, type, content }) => {
+        const path = paths.get(_id);
+        return path && type === "file" ? [{ id: _id, path, content }] : [];
+      }),
+    );
+    return branchId && layer
+      ? withBranch(result, paths, branchId, layer)
+      : result;
+  }, [records, branchId, layer]);
 
   useEffect(() => {
-    if (session && files) session.setProject(files);
-  }, [session, files]);
+    if (session && files) session.setProject(files, branchId);
+  }, [session, files, branchId]);
 };
 
 /**
