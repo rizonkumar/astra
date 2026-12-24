@@ -23,6 +23,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
+import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
@@ -63,6 +65,15 @@ const SkillForm = ({
   const name = normalizeSkillName(draft.name);
   const problem = skillProblem({ ...draft, name });
 
+  useUnsavedChanges(
+    "settings",
+    draft.name !== initial.name ||
+      draft.description !== initial.description ||
+      draft.prompt !== initial.prompt,
+    "This skill hasn't been saved.",
+  );
+  const cancel = () => leaveUnsaved("settings", onDone);
+
   const submit = async () => {
     if (problem || saving) {
       setError(problem);
@@ -99,7 +110,7 @@ const SkillForm = ({
         }
         if (event.key === "Escape") {
           event.stopPropagation();
-          onDone();
+          cancel();
         }
       }}
     >
@@ -161,7 +172,7 @@ const SkillForm = ({
           {error}
         </span>
         <div className="flex items-center gap-1.5">
-          <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+          <Button type="button" variant="ghost" size="sm" onClick={cancel}>
             Cancel
           </Button>
           <Button

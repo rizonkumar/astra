@@ -6,6 +6,7 @@ import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { useUnsavedChanges } from "@/components/unsaved-changes";
 import { cn } from "@/lib/utils";
 
 import {
@@ -235,6 +236,11 @@ export const MergeEditor = ({
   const conflicts = regions.filter(isConflict);
   const settled = conflicts.filter((region) => choices[region.key]).length;
   const merged = mergedText(regions, choices);
+  useUnsavedChanges(
+    "merge",
+    settled > 0,
+    "The lines you picked haven't been saved.",
+  );
 
   // Where each region starts in either version, for the line numbers.
   const starts = useMemo(() => {

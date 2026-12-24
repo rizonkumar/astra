@@ -17,6 +17,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 
@@ -70,6 +71,15 @@ export const ScheduleForm = ({
     setDraft((current) => ({ ...current, ...patch }));
   const minute = fromTimeValue(time);
   const ready = draft.name.trim() && draft.prompt.trim() && minute !== null;
+
+  useUnsavedChanges(
+    "schedules",
+    time !== toTimeValue(initial.minute) ||
+      Object.entries(draft).some(
+        ([key, value]) => value !== initial[key as keyof ScheduleDraft],
+      ),
+    "This schedule hasn't been saved.",
+  );
 
   const submit = async () => {
     if (!ready || saving) return;
@@ -229,7 +239,7 @@ export const ScheduleForm = ({
           type="button"
           variant="ghost"
           className="pointer-coarse:h-10"
-          onClick={onDone}
+          onClick={() => leaveUnsaved("schedules", onDone)}
         >
           Cancel
         </Button>

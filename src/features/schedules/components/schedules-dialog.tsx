@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { leaveUnsaved } from "@/components/unsaved-changes";
 import { agentHref } from "@/features/agent/lib/routes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
@@ -347,7 +348,10 @@ export const SchedulesDialog = () => {
   const projectId = useSchedulesDialog((state) => state.projectId);
   const close = useSchedulesDialog((state) => state.close);
   return (
-    <Dialog open={projectId !== null} onOpenChange={(open) => !open && close()}>
+    <Dialog
+      open={projectId !== null}
+      onOpenChange={(open) => !open && leaveUnsaved("schedules", close)}
+    >
       <DialogContent className="flex max-h-[min(90dvh,42rem)] flex-col sm:max-w-lg">
         {projectId && <SchedulesBody key={projectId} projectId={projectId} />}
       </DialogContent>

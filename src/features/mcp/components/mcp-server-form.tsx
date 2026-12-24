@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
 import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
@@ -187,6 +188,22 @@ export const McpServerForm = ({
   const chosen = findPreset(preset);
   const savedHints = server?.headerHints ?? [];
 
+  // A chosen preset fills these in by itself; that alone isn't worth asking.
+  const filled = server ?? chosen;
+  useUnsavedChanges(
+    "settings",
+    name !== (server?.name ?? chosen?.label ?? "") ||
+      url !== (filled?.url ?? "") ||
+      transport !== (filled?.transport ?? "http") ||
+      token !== "" ||
+      headers.length > 0 ||
+      clearHeaders ||
+      scope !== (server?.scope ?? "all") ||
+      projectIds.join() !== (server?.projectIds ?? []).join(),
+    "This server hasn't been saved.",
+  );
+  const cancel = () => leaveUnsaved("settings", onDone);
+
   const pickPreset = (next: McpPresetId | null) => {
     setPreset(next);
     setError(null);
@@ -308,7 +325,7 @@ export const McpServerForm = ({
       onKeyDown={(event) => {
         if (event.key === "Escape" && !saving) {
           event.stopPropagation();
-          onDone();
+          cancel();
         }
       }}
       aria-label={editing ? `Edit ${server?.name}` : "Add an MCP server"}
@@ -323,7 +340,7 @@ export const McpServerForm = ({
           variant="ghost"
           size="icon-sm"
           aria-label="Cancel"
-          onClick={onDone}
+          onClick={cancel}
           className="-mr-1.5"
         >
           <XIcon />
