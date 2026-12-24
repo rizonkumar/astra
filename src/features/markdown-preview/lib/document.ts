@@ -38,7 +38,7 @@ const PUBLIC_TAGS = new Set(
 /** What the parser writes itself: languages, task lists and footnotes. */
 const PUBLIC_ATTRIBUTES = ["align", "className", "id"];
 const PUBLIC_TAG_ATTRIBUTES: Record<string, string[]> = {
-  a: ["href", "dataFootnoteRef", "dataFootnoteBackref"],
+  a: ["href", "name", "dataFootnoteRef", "dataFootnoteBackref"],
   code: ["metastring"],
   details: ["open"],
   img: ["src", "alt", "width", "height"],
@@ -87,6 +87,11 @@ export const markBlocks = () => (tree: HtmlNode) => {
     if (node.type === "element") {
       const line = node.position?.start.line;
       if (top && line) node.properties = { ...node.properties, dataLine: line };
+      // The older way to name a place in the page.
+      const { id, name, ...rest } = node.properties ?? {};
+      if (node.tagName === "a" && name) {
+        node.properties = { ...rest, id: id ?? name };
+      }
       // How HTML in READMEs centres logos and badges.
       const align = node.properties?.align;
       if (typeof align === "string" && ALIGN.test(align)) {

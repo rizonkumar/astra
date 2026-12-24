@@ -55,8 +55,10 @@ const Context = createContext<DocumentContext | null>(null);
 const LINK =
   "text-foreground decoration-muted-foreground/60 hover:decoration-foreground focus-visible:outline-ring rounded-xs underline underline-offset-2 focus-visible:outline-2";
 
-const DocumentLink = ({ href, children }: ComponentProps<"a">) => {
+const DocumentLink = ({ href, id, children }: ComponentProps<"a">) => {
   const context = useContext(Context);
+  // Not a link but a place that `#name` links lead to.
+  if (!href && id) return <span id={id}>{children}</span>;
   const target = context && resolveLink(href, context.path);
   if (
     !context ||
@@ -65,6 +67,7 @@ const DocumentLink = ({ href, children }: ComponentProps<"a">) => {
   ) {
     return (
       <span
+        id={id}
         title={href ? `${href} isn't in this project` : undefined}
         className="decoration-muted-foreground/60 underline decoration-dotted underline-offset-2"
       >
@@ -75,6 +78,7 @@ const DocumentLink = ({ href, children }: ComponentProps<"a">) => {
   if (target.kind === "external") {
     return (
       <a
+        id={id}
         href={target.href}
         target="_blank"
         rel="noreferrer noopener"
@@ -88,6 +92,7 @@ const DocumentLink = ({ href, children }: ComponentProps<"a">) => {
   }
   return (
     <a
+      id={id}
       href={href}
       title={target.kind === "file" ? target.path : undefined}
       className={LINK}
@@ -170,8 +175,10 @@ const lineOf = (node: ExtraProps["node"]) => {
 /** Module-level so Streamdown's memo comparator sees stable references. */
 const components: Components = {
   ...markdownComponents,
-  a: ({ href, children }) => (
-    <DocumentLink href={href}>{children}</DocumentLink>
+  a: ({ href, id, children }) => (
+    <DocumentLink href={href} id={id}>
+      {children}
+    </DocumentLink>
   ),
   img: ({ src, alt, width, height }) => (
     <DocumentImage src={src} alt={alt} width={width} height={height} />

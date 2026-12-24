@@ -845,6 +845,30 @@ export const failSync = mutation({
   },
 });
 
+/** Each one's text may be read. */
+const MAX_RECHECKED = 10;
+
+/**
+ * Files still to merge. One edited by hand into GitHub's version is no change
+ * any more, so nothing lists it, and it needs no merging either.
+ */
+const openConflicts = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  conflicts: string[],
+) => {
+  const isOpen = await Promise.all(
+    conflicts.slice(0, MAX_RECHECKED).map(async (path) => {
+      const [found, base] = await Promise.all([
+        resolvePath(ctx, projectId, path),
+        getBaselineRow(ctx, projectId, path),
+      ]);
+      return await isLocallyChanged(asFile(found), base);
+    }),
+  );
+  return conflicts.filter((_, index) => isOpen[index] ?? true);
+};
+
 export const finishSync = mutation({
   args: {
     internalKey: v.string(),
@@ -857,7 +881,11 @@ export const finishSync = mutation({
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
     const id = project.git?.sync?.id;
+    const conflicts = project.git?.conflicts ?? [];
     await patchGit(ctx, project, {
+      ...(conflicts.length > 0 && {
+        conflicts: await openConflicts(ctx, args.projectId, conflicts),
+      }),
       headSha: args.headSha,
       lastSyncedAt: Date.now(),
       sync: undefined,

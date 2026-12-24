@@ -54,6 +54,14 @@ describe("SharedMarkdown", () => {
     expect(html).toContain("Hi");
   });
 
+  it("keeps the places that links in the document lead to", () => {
+    const html = render(
+      '<a name="setup"></a>\n\n<a id="usage" href="https://a.test/">Usage</a>',
+    );
+    expect(html).toContain('<span id="user-content-setup">');
+    expect(html).toMatch(/<a id="user-content-usage"[^>]*href="https:/);
+  });
+
   it("renders the HTML that READMEs use", () => {
     const html = render(
       [
