@@ -8,6 +8,7 @@ import { useCallback, useEffect, type ReactNode } from "react";
 import { FileXIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
@@ -83,7 +84,14 @@ const MarkdownPreview = dynamic(
     import("@/features/markdown-preview/components/markdown-preview").then(
       (module) => module.MarkdownPreview,
     ),
-  { ssr: false, loading: () => <div className="flex-1 @xl:border-l" /> },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-w-0 flex-1 @xl:border-l">
+        <TextSkeleton lines={6} className="mx-auto max-w-3xl px-6 py-5" />
+      </div>
+    ),
+  },
 );
 
 interface ActiveFileProps {

@@ -50,7 +50,7 @@ import { RuleOfferCard } from "./rule-offer-card";
 import { PromptEditor } from "./prompt-editor";
 import { ReadAloudActions } from "./read-aloud-actions";
 import { ReplyCodeProvider } from "./reply-code-provider";
-import { useTimeline } from "./timeline-context";
+import { useTimeline, type TurnExtras } from "./timeline-context";
 import {
   ErrorRow,
   ModelSwitchRow,
@@ -293,19 +293,27 @@ const UserMessageView = ({ message }: { message: Message }) => {
   );
 };
 
+const NO_FILES: NonNullable<TurnExtras["files"]> = [];
+const NO_BRANCH_FILES: NonNullable<TurnExtras["branchFiles"]> = [];
+const NO_COMMENTS: NonNullable<TurnExtras["pullComments"]> = [];
+
 /**
  * An agent turn. While it runs: reasoning, plan and the live work log, then
  * the streaming reply; how far it is stands in the run's line. Once settled the work
  * folds into one "Worked for 1m 05s · 5/5 steps · +13 −1" line, the reply
  * stays, the changed files get a card, and a quiet footer holds the actions.
  */
-const AssistantMessageView = ({ message: saved }: { message: Message }) => {
+const AssistantMessageView = ({
+  message: saved,
+  files = NO_FILES,
+  branchFiles = NO_BRANCH_FILES,
+  branchName,
+  pullComments = NO_COMMENTS,
+  review,
+}: { message: Message } & TurnExtras) => {
   const { message } = useLiveReply(saved);
   const {
     density,
-    filesByMessage,
-    branchRuns,
-    pullReview,
     latestReplyId,
     retryingId,
     onRetry,
@@ -341,9 +349,6 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
     [message.content, message.modelId, switched, running],
   );
   const usage = totalUsage(message);
-  const files = filesByMessage?.[message._id] ?? [];
-  const pullComments = pullReview?.byMessage[message._id] ?? [];
-  const branchFiles = branchRuns?.byRun[message._id] ?? [];
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
   const { startedAt, completedAt } = turnTiming(message);
@@ -531,10 +536,10 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
         )}
       </div>
 
-      {pullReview && pullComments.length > 0 && (
+      {review && pullComments.length > 0 && (
         <div className={cn(TURN_TEXT, "pt-1")}>
           <PullCommentsCard
-            review={pullReview.review}
+            review={review}
             conversationId={message.conversationId}
             comments={pullComments}
             running={running}
@@ -549,11 +554,11 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
         </div>
       )}
 
-      {!running && branchFiles.length > 0 && branchRuns && (
+      {!running && branchFiles.length > 0 && branchName && (
         <div className={cn(TURN_TEXT, "pt-1")}>
           <BranchRunCard
             messageId={message._id}
-            branchName={branchRuns.branch.name}
+            branchName={branchName}
             files={branchFiles}
           />
         </div>
@@ -641,7 +646,7 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
   );
 };
 
-// Re-render a turn only when its own message changes, not on every streamed
-// update to another one.
+// Re-render a turn only when its own message or files change, not on every
+// streamed update to another one.
 export const UserMessage = memo(UserMessageView);
 export const AssistantMessage = memo(AssistantMessageView);

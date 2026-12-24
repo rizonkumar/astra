@@ -1,5 +1,7 @@
 import { useMutation, useQuery } from "convex/react";
 
+import { useShared } from "@/hooks/use-shared";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -24,9 +26,11 @@ export const useFolderContents = ({
   parentId?: Id<"files">;
   enabled?: boolean;
 }) =>
-  useQuery(
-    api.files.getFolderContents,
-    enabled ? { projectId, parentId } : "skip",
+  useShared(
+    useQuery(
+      api.files.getFolderContents,
+      enabled ? { projectId, parentId } : "skip",
+    ),
   );
 
 export const useCreateFile = () => useMutation(api.files.createFile);

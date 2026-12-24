@@ -15,7 +15,7 @@ import {
 import { useConvex } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -71,7 +71,7 @@ import { useRowFill } from "./thread-selection";
 
 const THREADS_PER_PROJECT = 6;
 
-export const ProjectThreadRow = ({
+export const ProjectThreadRow = memo(function ProjectThreadRow({
   thread,
   detail,
   boardThread,
@@ -98,7 +98,7 @@ export const ProjectThreadRow = ({
   /** Rows under a project heading line up with its name. */
   indent?: boolean;
   onNavigate: () => void;
-}) => {
+}) {
   const state = boardThread?.state ?? fallbackThreadState(thread.status);
   const unread = useIsUnread(
     { _id: thread._id, updatedAt: thread.updatedAt, state },
@@ -149,7 +149,7 @@ export const ProjectThreadRow = ({
       </Link>
     </ThreadRowFrame>
   );
-};
+});
 
 export const ProjectThreads = ({
   projectId,

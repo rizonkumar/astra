@@ -206,6 +206,7 @@ flowchart LR
 - **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
 - **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles, indexing code) outside the request, with retries and cancellation. When the agent runs a shell command, checks types or looks at the preview, the run waits for an event that an open tab sends once it has done the work.
 - **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
+- **Pages** load only what they show. Dialogs (`src/components/lazy-dialog.tsx`), the code editor and the preview load once the page has settled or when they are first opened, and query results keep their objects where nothing changed (`src/hooks/use-shared.ts`), so a long thread or a large project renders only what is new.
 
 ## Setup
 

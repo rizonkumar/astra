@@ -18,11 +18,11 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 import { cn } from "@/lib/utils";
 
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { useCommitDraft, useCommitDrafts } from "../store/use-commit-drafts";
+
 interface CommitBoxProps {
-  message: string;
-  /** The message was written by AI and not edited since (tide styling). */
-  aiWritten: boolean;
-  onMessageChange: (message: string) => void;
+  projectId: Id<"projects">;
   branch: string;
   stagedCount: number;
   /** A staged file both sides changed, still to settle. */
@@ -35,11 +35,13 @@ interface CommitBoxProps {
   onCommit: () => void;
 }
 
-/** Message box with AI "Generate" (while AI features are on) and Commit & Push (⌘↵). */
+/**
+ * Message box with AI "Generate" (while AI features are on) and Commit & Push
+ * (⌘↵). It reads the message itself, so typing renders this box and not the
+ * list of changes under it.
+ */
 export const CommitBox = ({
-  message,
-  aiWritten,
-  onMessageChange,
+  projectId,
   branch,
   stagedCount,
   conflict,
@@ -49,6 +51,9 @@ export const CommitBox = ({
   onGenerate,
   onCommit,
 }: CommitBoxProps) => {
+  // `aiWritten`: written by AI and not edited since (tide styling).
+  const { message, aiWritten } = useCommitDraft(projectId);
+  const write = useCommitDrafts((store) => store.write);
   const fieldId = useId();
   const aiFeatures = useAiFeatures();
   const canCommit =
@@ -91,7 +96,7 @@ export const CommitBox = ({
               : `Message (${shortcut} to commit on "${branch}")`
           }
           aria-describedby={aiWritten ? `${fieldId}-ai` : undefined}
-          onChange={(event) => onMessageChange(event.target.value)}
+          onChange={(event) => write(projectId, event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();

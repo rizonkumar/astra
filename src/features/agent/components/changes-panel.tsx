@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { CheckIcon, ChevronDownIcon, Undo2Icon, XIcon } from "lucide-react";
+import type { FunctionReturnType } from "convex/server";
 import dynamic from "next/dynamic";
-import { type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -27,6 +28,8 @@ import {
   HunkCounts,
   totalHunks,
 } from "@/features/conversations/components/changed-files";
+import { useShared } from "@/hooks/use-shared";
+import { useStableCallback } from "@/hooks/use-stable-callback";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { errorText } from "@/lib/error-text";
@@ -54,6 +57,10 @@ const DiffView = dynamic(
   },
 );
 
+type ChangedRunFile = NonNullable<
+  FunctionReturnType<typeof api.checkpoints.listByMessage>
+>["files"][number];
+
 const KIND = {
   added: { letter: "A", label: "Added", className: "text-diff-add" },
   modified: { letter: "M", label: "Modified", className: "text-warning" },
@@ -61,6 +68,55 @@ const KIND = {
 } as const;
 
 const STATUS_LABEL = { accepted: "Kept", reverted: "Reverted" } as const;
+
+interface FileActionsProps {
+  file: ChangedRunFile;
+  running: boolean;
+  onRevert: (file: ChangedRunFile) => void;
+  onKeep: (file: ChangedRunFile) => void;
+}
+
+/** Memoized: two tooltips a row add up when a run changed 100 files. */
+const FileActions = memo(function FileActions({
+  file,
+  running,
+  onRevert,
+  onKeep,
+}: FileActionsProps) {
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Revert ${file.path}`}
+            disabled={running}
+            onClick={() => onRevert(file)}
+          >
+            <Undo2Icon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Revert</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Keep ${file.path}`}
+            onClick={() => onKeep(file)}
+          >
+            <CheckIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Keep</TooltipContent>
+      </Tooltip>
+    </>
+  );
+});
 
 interface ChangesPanelProps {
   projectId: Id<"projects">;
@@ -91,9 +147,11 @@ export const ChangesPanel = ({
   onOpenedInEditor,
 }: ChangesPanelProps) => {
   const selectedRun = runId ?? runs?.[0]?.messageId ?? null;
-  const changes = useQuery(
-    api.checkpoints.listByMessage,
-    selectedRun ? { messageId: selectedRun } : "skip",
+  const changes = useShared(
+    useQuery(
+      api.checkpoints.listByMessage,
+      selectedRun ? { messageId: selectedRun } : "skip",
+    ),
   );
   const [selectedFile, setSelectedFile] = useState<Id<"checkpoints"> | null>(
     initialFileId ?? null,
@@ -139,6 +197,18 @@ export const ChangesPanel = ({
 
   const run = (action: Promise<unknown>) =>
     action.catch((error: unknown) => toast.error(errorText(error)));
+
+  const revertOne = useStableCallback(
+    ({ _id, path }: ChangedRunFile) =>
+      void run(
+        revertFile({ checkpointId: _id }).then((result) =>
+          showReverted(result, `Reverted ${path}`),
+        ),
+      ),
+  );
+  const keepOne = useStableCallback(
+    ({ _id }: ChangedRunFile) => void run(acceptFile({ checkpointId: _id })),
+  );
 
   let content: ReactNode = null;
   if (runs === undefined || (selectedRun && changes === undefined)) {
@@ -238,44 +308,12 @@ export const ChangesPanel = ({
                 </button>
                 {canEdit && file.status === "pending" && (
                   <span className="flex shrink-0 items-center lg:absolute lg:right-1 lg:opacity-0 lg:group-hover/file:opacity-100 lg:group-has-[:focus-visible]/file:opacity-100">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Revert ${file.path}`}
-                          disabled={running}
-                          onClick={() =>
-                            void run(
-                              revertFile({ checkpointId: file._id }).then(
-                                (result) =>
-                                  showReverted(result, `Reverted ${file.path}`),
-                              ),
-                            )
-                          }
-                        >
-                          <Undo2Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Revert</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Keep ${file.path}`}
-                          onClick={() =>
-                            void run(acceptFile({ checkpointId: file._id }))
-                          }
-                        >
-                          <CheckIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Keep</TooltipContent>
-                    </Tooltip>
+                    <FileActions
+                      file={file}
+                      running={running}
+                      onRevert={revertOne}
+                      onKeep={keepOne}
+                    />
                   </span>
                 )}
               </li>

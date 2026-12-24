@@ -30,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
+import { useShared } from "@/hooks/use-shared";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { cn } from "@/lib/utils";
 import { matchesCommand } from "@/features/keybindings/use-shortcuts";
@@ -59,7 +60,11 @@ import { startPromptEdit } from "./prompt-editor";
 import { PromptRail } from "./prompt-rail";
 import { RunLine } from "./run-line";
 import { ThreadFind } from "./thread-find";
-import { TimelineProvider, type TimelineDensity } from "./timeline-context";
+import {
+  TimelineFilesProvider,
+  TimelineProvider,
+  type TimelineDensity,
+} from "./timeline-context";
 
 export type { TimelineDensity } from "./timeline-context";
 
@@ -268,17 +273,23 @@ export const ThreadTimeline = ({
   );
   const [forkingId, setForkingId] = useState<Id<"messages"> | null>(null);
 
-  const filesByMessage = useQuery(
-    api.checkpoints.filesByConversation,
-    conversationId ? { conversationId } : "skip",
+  const filesByMessage = useShared(
+    useQuery(
+      api.checkpoints.filesByConversation,
+      conversationId ? { conversationId } : "skip",
+    ),
   );
-  const branchRuns = useQuery(
-    api.branches.runChanges,
-    conversationId ? { conversationId } : "skip",
+  const branchRuns = useShared(
+    useQuery(
+      api.branches.runChanges,
+      conversationId ? { conversationId } : "skip",
+    ),
   );
-  const pullReview = useQuery(
-    api.pullReviews.list,
-    conversation?.review ? { conversationId: conversation._id } : "skip",
+  const pullReview = useShared(
+    useQuery(
+      api.pullReviews.list,
+      conversation?.review ? { conversationId: conversation._id } : "skip",
+    ),
   );
   const rewindTo = useMutation(api.conversations.rewindTo);
   const fork = useAction(api.forks.fork);
@@ -361,10 +372,6 @@ export const ThreadTimeline = ({
   const timeline = useMemo(
     () => ({
       density,
-      projectFiles,
-      filesByMessage,
-      branchRuns,
-      pullReview,
       latestReplyId,
       running,
       retryingId,
@@ -382,10 +389,6 @@ export const ThreadTimeline = ({
     }),
     [
       density,
-      projectFiles,
-      filesByMessage,
-      branchRuns,
-      pullReview,
       latestReplyId,
       running,
       retryingId,
@@ -436,25 +439,34 @@ export const ThreadTimeline = ({
               {loadingEarlier ? "Loading…" : "Load earlier messages"}
             </Button>
           )}
-          {messages.map((message) => (
-            <Fragment key={message._id}>
-              <div
-                data-message={message._id}
-                // Where focus lands after a jump to it.
-                tabIndex={message.role === "user" ? -1 : undefined}
-                className="focus-visible:outline-ring data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) focus-visible:outline-2 focus-visible:outline-offset-4 data-focused:ring-4"
-              >
-                {message.role === "user" ? (
-                  <UserMessage message={message} />
-                ) : (
-                  <AssistantMessage message={message} />
+          <TimelineFilesProvider value={projectFiles}>
+            {messages.map((message) => (
+              <Fragment key={message._id}>
+                <div
+                  data-message={message._id}
+                  // Where focus lands after a jump to it.
+                  tabIndex={message.role === "user" ? -1 : undefined}
+                  className="focus-visible:outline-ring data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) focus-visible:outline-2 focus-visible:outline-offset-4 data-focused:ring-4"
+                >
+                  {message.role === "user" ? (
+                    <UserMessage message={message} />
+                  ) : (
+                    <AssistantMessage
+                      message={message}
+                      files={filesByMessage?.[message._id]}
+                      branchFiles={branchRuns?.byRun[message._id]}
+                      branchName={branchRuns?.branch.name}
+                      pullComments={pullReview?.byMessage[message._id]}
+                      review={pullReview?.review}
+                    />
+                  )}
+                </div>
+                {memory?.throughMessageId === message._id && (
+                  <MemoryDivider summary={memory.summary} />
                 )}
-              </div>
-              {memory?.throughMessageId === message._id && (
-                <MemoryDivider summary={memory.summary} />
-              )}
-            </Fragment>
-          ))}
+              </Fragment>
+            ))}
+          </TimelineFilesProvider>
         </ConversationContent>
         {runningReply ? <RunLine message={runningReply} /> : <ScrollOverlays />}
         {hasPromptList(thread) && (

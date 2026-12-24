@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -200,11 +201,17 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
     },
   ]);
 
+  // Stable, so the memoized sidebar rests while its edge is dragged.
+  const closeMobile = useCallback(
+    () => setMobileSidebarOpen(false),
+    [setMobileSidebarOpen],
+  );
+  const collapse = useCallback(() => setSidebarOpen(false), [setSidebarOpen]);
   const sidebar = (onCollapse?: () => void) => (
     <AgentSidebar
       activeProjectId={projectId}
       activeThreadId={threadId}
-      onNavigate={() => setMobileSidebarOpen(false)}
+      onNavigate={closeMobile}
       onCollapse={onCollapse}
     />
   );
@@ -213,7 +220,7 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
     <div className="flex h-dvh w-full overflow-hidden [&_svg.lucide]:stroke-[1.5]">
       {isDesktop && sidebarOpen && (
         <DesktopSidebar key="open" style={{ width: sidebarWidth }}>
-          {sidebar(() => setSidebarOpen(false))}
+          {sidebar(collapse)}
           <ResizeHandle />
         </DesktopSidebar>
       )}

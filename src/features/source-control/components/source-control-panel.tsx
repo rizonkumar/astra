@@ -61,7 +61,7 @@ import { useGitStatus, type ConnectedGitStatus } from "../hooks/use-git-status";
 import { errorMessage, postGit } from "../lib/client";
 import { isStagedWhole, splitChanges, type StagedState } from "../lib/staging";
 import type { CommitSummary, GitChange } from "../lib/types";
-import { useCommitDraft, useCommitDrafts } from "../store/use-commit-drafts";
+import { useCommitDrafts } from "../store/use-commit-drafts";
 import { beginSync, endSync } from "../store/use-started-syncs";
 import { BranchPicker } from "./branch-picker";
 import { ChangeDiffDialog, type MergedChange } from "./change-diff-dialog";
@@ -287,7 +287,6 @@ const ConnectedPanel = ({
    * secrets need it; what was unstaged is kept with the project (`held`).
    */
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const { message, aiWritten } = useCommitDraft(projectId);
   const { write, send, settle } = useCommitDrafts.getState();
   const [generating, setGenerating] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -452,6 +451,7 @@ const ConnectedPanel = ({
 
   const commit = async () => {
     setCommitting(true);
+    const message = useCommitDrafts.getState().drafts[projectId]?.message ?? "";
     // Before the request: a push can fail sooner than its answer arrives.
     send(projectId);
     const accepted = await requestSync("push", {
@@ -633,9 +633,7 @@ const ConnectedPanel = ({
       )}
 
       <CommitBox
-        message={message}
-        aiWritten={aiWritten}
-        onMessageChange={(value) => write(projectId, value)}
+        projectId={projectId}
         branch={branch}
         stagedCount={loaded ? staged.length : 0}
         conflict={staged.find((change) => change.conflict)?.path}

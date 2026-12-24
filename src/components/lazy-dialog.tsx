@@ -1,14 +1,9 @@
 "use client";
 
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useState,
-  type ComponentType,
-  type JSX,
-} from "react";
+import { useEffect, useState, type ComponentType, type JSX } from "react";
+import { toast } from "sonner";
 
+import { lazyModule } from "@/lib/lazy-module";
 import { onIdle } from "@/lib/on-idle";
 
 /**
@@ -21,35 +16,38 @@ export const lazyDialog = <Props extends object>(
   load: () => Promise<ComponentType<Props>>,
   useIsWanted: (props: Props) => boolean,
 ) => {
-  let loaded: ComponentType<Props> | null = null;
-  let loading: Promise<ComponentType<Props>> | null = null;
-  const loadOnce = () =>
-    (loading ??= load().then(
-      (component) => (loaded = component),
-      (error: unknown) => {
-        // Offline while the page settled: opening it tries again.
-        loading = null;
-        throw error;
-      },
-    ));
-  const Late = lazy(async () => ({ default: await loadOnce() }));
+  const dialog = lazyModule(load);
 
   const LazyDialog = (props: Props) => {
     const wanted = useIsWanted(props);
-    // Chosen once: another component type would mount the dialog again.
     const [Dialog, setDialog] = useState<ComponentType<Props> | null>(null);
-    if (wanted && !Dialog) {
-      setDialog(() => loaded ?? (Late as unknown as ComponentType<Props>));
-    }
-    useEffect(() => onIdle(() => void loadOnce().catch(() => undefined)), []);
+    if (wanted && !Dialog && dialog.loaded()) setDialog(() => dialog.loaded());
 
-    return (
-      Dialog && (
-        <Suspense>
-          <Dialog {...(props as Props & JSX.IntrinsicAttributes)} />
-        </Suspense>
-      )
+    useEffect(
+      () => onIdle(() => void dialog.load().catch(() => undefined)),
+      [],
     );
+    // Opened before it was there.
+    const isMissing = wanted && !Dialog;
+    useEffect(() => {
+      if (!isMissing) return;
+      let isLeft = false;
+      dialog.load().then(
+        (component) => !isLeft && setDialog(() => component),
+        () => {
+          if (isLeft) return;
+          toast.error("Couldn't open this.", {
+            id: "lazy-dialog",
+            description: "Check your connection and reload the page.",
+          });
+        },
+      );
+      return () => {
+        isLeft = true;
+      };
+    }, [isMissing]);
+
+    return Dialog && <Dialog {...(props as Props & JSX.IntrinsicAttributes)} />;
   };
   return LazyDialog;
 };

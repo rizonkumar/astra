@@ -35,7 +35,7 @@ import { errorText } from "@/lib/error-text";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Message } from "../types";
-import { useTimeline } from "./timeline-context";
+import { useTimeline, useTimelineFiles } from "./timeline-context";
 
 /**
  * A block much shorter than the file it names is likely a snippet of it;
@@ -75,11 +75,8 @@ export const ReplyCodeProvider = ({
   const applyMutation = useMutation(api.codeBlocks.apply);
   const openInEditor = useOpenInEditor();
   const { flush } = useFileSaver();
-  const {
-    canEdit,
-    onReview,
-    projectFiles: { files, isLoading, load },
-  } = useTimeline();
+  const { canEdit, onReview } = useTimeline();
+  const { files, isLoading, load } = useTimelineFiles();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
   const hasCode = message.content.includes("`");

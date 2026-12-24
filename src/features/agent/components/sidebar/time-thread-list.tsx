@@ -2,7 +2,7 @@
 
 import { ChevronRightIcon, MessagesSquareIcon } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { DraftMark } from "@/features/conversations/components/draft-mark";
 import { cn } from "@/lib/utils";
@@ -26,10 +26,10 @@ import {
 import { ThreadRowFrame } from "./thread-row-frame";
 import { useRowFill } from "./thread-selection";
 
-const TimeThreadRow = ({
+const TimeThreadRow = memo(function TimeThreadRow({
   thread,
   detail,
-  project,
+  projectName,
   active,
   activeThreadId,
   now,
@@ -37,12 +37,12 @@ const TimeThreadRow = ({
 }: {
   thread: BoardThread;
   detail?: string;
-  project: Doc<"projects"> | undefined;
+  projectName: string | undefined;
   active: boolean;
   activeThreadId: Id<"conversations"> | null;
   now: number;
   onNavigate: () => void;
-}) => {
+}) {
   const unread = useIsUnread(thread, activeThreadId);
   const { isMarked, isFilled } = useRowFill(thread._id, active);
   return (
@@ -85,7 +85,7 @@ const TimeThreadRow = ({
             {/* As wide as its name, up to a point; what the agent is doing
                 gives way before it does (see `StateLine`). */}
             <span className="max-w-[45%] min-w-[3ch] truncate">
-              {project?.name ?? "Project"}
+              {projectName ?? "Project"}
             </span>
             <span aria-hidden>·</span>
             <StateLine
@@ -98,7 +98,7 @@ const TimeThreadRow = ({
       </Link>
     </ThreadRowFrame>
   );
-};
+});
 
 const BUCKETS = [
   { id: "recent", label: "Recent" },
@@ -178,7 +178,7 @@ export const ByTime = ({
                     key={thread._id}
                     thread={thread}
                     detail={details.get(thread._id)}
-                    project={projects.get(thread.projectId)}
+                    projectName={projects.get(thread.projectId)?.name}
                     active={thread._id === activeThreadId}
                     activeThreadId={activeThreadId}
                     now={now}
