@@ -72,6 +72,18 @@ describe("undoInText / undoPendingInText", () => {
     expect(text).toBe(`top\n${BEFORE}`);
   });
 
+  it("counts a hunk as undone though the line beside it changed as well", () => {
+    // The user edited "a", right above the agent's "B".
+    const current = FINAL.replace("a\n", "A2\n");
+    const { text } = undoPendingInText(current, locate(current));
+    expect(text).toBe(BEFORE.replace("a\n", "A2\n"));
+    expect(countHunks(locate(text))).toEqual({
+      pending: 0,
+      kept: 0,
+      undone: 2,
+    });
+  });
+
   it("undoes pure deletions and created files", () => {
     const deletion = runHunks("x\ny\nz", "x\nz");
     const placed = locateHunks(deletion, "x\nz", "x\nz", []);
