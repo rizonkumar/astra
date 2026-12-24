@@ -30,6 +30,17 @@ export const fitZoom = (drawing: Size, view: Size) =>
       )
     : 1;
 
+/**
+ * How large a diagram opens: all of it, or null for that, unless a phone would
+ * show it too small to read.
+ */
+export const startZoom = (drawing: Size, view: Size) =>
+  view.width > 0 &&
+  view.width < NARROW &&
+  fitZoom(drawing, view) < MIN_INLINE_SCALE
+    ? MIN_INLINE_SCALE
+    : null;
+
 export const zoomBy = (zoom: number, steps: number) =>
   clamp(zoom * STEP ** steps);
 

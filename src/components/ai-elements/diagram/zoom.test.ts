@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 
-import { fitZoom, inlineScale, MAX_ZOOM, MIN_ZOOM, zoomBy } from "./zoom";
+import {
+  fitZoom,
+  inlineScale,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  startZoom,
+  zoomBy,
+} from "./zoom";
 
 it("fits the whole diagram in the view", () => {
   const view = { width: 800, height: 400 };
@@ -31,4 +38,13 @@ it("shrinks a diagram in a reply only as far as it can be read", () => {
   expect(inlineScale({ width: 300, height: 896 }, 320)).toBe(0.75);
   // Not laid out yet.
   expect(inlineScale({ width: 1200, height: 100 }, 0)).toBe(1);
+});
+
+it("opens a wide diagram at a readable size on a phone", () => {
+  const phone = { width: 320, height: 600 };
+  expect(startZoom({ width: 1280, height: 400 }, phone)).toBe(0.75);
+  expect(startZoom({ width: 300, height: 400 }, phone)).toBeNull();
+  expect(
+    startZoom({ width: 5000, height: 400 }, { width: 1200, height: 800 }),
+  ).toBeNull();
 });
