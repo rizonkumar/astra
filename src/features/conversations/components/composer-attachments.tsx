@@ -41,7 +41,7 @@ export const ComposerFiles = ({ files, onRemove }: ComposerFilesProps) => (
             "group border-border focus-visible:outline-ring relative h-14 overflow-hidden rounded-sm border focus-visible:outline-2",
             image
               ? "w-14"
-              : "hover:bg-muted/40 flex w-44 max-w-full items-center gap-2 pr-6 pl-2.5 pointer-coarse:pr-9",
+              : "hover:bg-muted/40 flex w-44 max-w-full items-center gap-2 pr-6 pl-2.5 max-sm:w-[calc(50%-0.1875rem)] pointer-coarse:pr-9",
           )}
         >
           {image ? (

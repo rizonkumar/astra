@@ -160,10 +160,10 @@ const Offer = ({
       aria-labelledby={titleId}
       className="bg-muted/40 mx-2 mt-2 flex min-w-0 flex-col gap-2 rounded-lg p-2.5 text-[12px]"
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2 pointer-coarse:items-center">
         <FolderPlusIcon
           aria-hidden
-          className="text-muted-foreground mt-0.5 size-3.5 shrink-0 stroke-[1.5]"
+          className="text-muted-foreground mt-0.5 size-3.5 shrink-0 stroke-[1.5] pointer-coarse:mt-0"
         />
         <p id={titleId} className="min-w-0 flex-1 leading-relaxed font-medium">
           {adding
@@ -176,7 +176,7 @@ const Offer = ({
             onClick={dismiss}
             aria-label="Leave these files out"
             title="Leave these files out"
-            className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:size-9"
+            className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:size-10"
           >
             <XIcon aria-hidden className="size-3" />
           </button>
@@ -195,7 +195,7 @@ const Offer = ({
             return (
               <li
                 key={id}
-                className="flex min-h-6 items-center gap-2 pointer-coarse:min-h-9"
+                className="flex min-h-6 items-center gap-2 pointer-coarse:min-h-10"
               >
                 <span
                   title={place?.renamed ? `${name} → ${place.name}` : name}
@@ -227,7 +227,7 @@ const Offer = ({
                     type="button"
                     onClick={() => remove(id)}
                     aria-label={`Leave out ${name}`}
-                    className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-1 pointer-coarse:size-9"
+                    className="text-faint-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-1 pointer-coarse:size-10"
                   >
                     <XIcon aria-hidden className="size-3" />
                   </button>
