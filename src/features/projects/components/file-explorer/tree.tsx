@@ -46,7 +46,7 @@ import {
   type ExplorerState,
 } from "./explorer-context";
 import { LoadingRow } from "./loading-row";
-import { canReopenField, NameInput, type FailedName } from "./name-input";
+import { canTakeFocus, NameInput, type FailedName } from "./name-input";
 import { canDropAll, toDragged, topmost, type TreeEntry } from "./selection";
 
 /** Hovering a collapsed folder this long while dragging opens it. */
@@ -665,7 +665,7 @@ export const TreeNode = memo(function TreeNode({
         error,
         "Couldn't rename. Try again.",
       );
-      if (canReopenField()) {
+      if (canTakeFocus()) {
         setFailedName({ name, problem });
         setRenamingId(item._id);
       } else toast.error(problem);

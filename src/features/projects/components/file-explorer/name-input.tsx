@@ -20,10 +20,11 @@ export interface FailedName {
 }
 
 /**
- * Whether the field may open again after a failure. Not when the keyboard has
- * gone somewhere else, such as the editor or another name field.
+ * Whether what a name field leads to may take the keyboard: the field again
+ * after a failure, or the new file. Not when it has gone somewhere else, such
+ * as the editor or another name field.
  */
-export const canReopenField = () => {
+export const canTakeFocus = () => {
   const active = document.activeElement;
   if (!active || active === document.body) return true;
   return active.tagName !== "INPUT" && active.closest('[role="tree"]') !== null;

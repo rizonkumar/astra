@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { isApplePlatform } from "@/features/keybindings/core";
 import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import {
@@ -72,7 +73,7 @@ import { filterTree, nextMatch, wayTo, type TreeFilter } from "./filter";
 import { FilterBar } from "./filter-bar";
 import { LoadingRow } from "./loading-row";
 import { MoveDialog } from "./move-dialog";
-import { canReopenField } from "./name-input";
+import { canTakeFocus } from "./name-input";
 import { OpenEditors } from "./open-editors";
 import { rowAfterDelete, topmost, type TreeEntry } from "./selection";
 import { TreeChildren, useDropTarget } from "./tree";
@@ -556,18 +557,25 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       const args = { projectId, parentId: pending.parentId, name };
       const request =
         pending.type === "file"
-          ? createFile({ ...args, content: "" }).then((id) =>
+          ? createFile({ ...args, content: "" }).then((id) => {
               useEditorStore
                 .getState()
-                .openFile(projectId, id, { pinned: true }),
-            )
-          : createFolder(args).then((id) => setExpanded(id, true));
+                .openFile(projectId, id, { pinned: true });
+              // Ready to type in, unless the user moved on meanwhile.
+              if (canTakeFocus()) revealInEditor(id);
+            })
+          : createFolder(args).then((id) => {
+              setExpanded(id, true);
+              if (canTakeFocus()) {
+                focusRowWhenRendered(() => treeRef.current, id);
+              }
+            });
       request.catch((error: unknown) => {
         const problem = getMutationErrorMessage(
           error,
           `Couldn't create the ${pending.type}. Try again.`,
         );
-        if (canReopenField()) {
+        if (canTakeFocus()) {
           setCreating({
             parentId: pending.parentId,
             type: pending.type,
