@@ -7,6 +7,7 @@ import { applyAppearance } from "@/lib/appearance/apply";
 import {
   APPEARANCE_CONFIG,
   APPEARANCE_STORAGE_KEY,
+  MORE_CONTRAST_QUERY,
 } from "@/lib/appearance/options";
 import { getAppliedThemeId, setAppliedThemeId } from "@/lib/appearance/runtime";
 
@@ -44,7 +45,7 @@ const withoutTransitions = (change: () => void) => {
 /**
  * Keeps <html> in step with the appearance store. The pre-paint script in
  * <head> applies the saved state on load; this re-applies on every change,
- * on live previews and when the OS switches between light and dark.
+ * on live previews and when the OS switches between light and dark or asks for more contrast.
  */
 export const AppearanceController = () => {
   useEffect(() => {
@@ -72,6 +73,11 @@ export const AppearanceController = () => {
       if (useAppearance.getState().syncWithOs) apply();
     };
     query.addEventListener("change", onSchemeChange);
+    const contrast = window.matchMedia(MORE_CONTRAST_QUERY);
+    const onContrastChange = () => {
+      if (useAppearance.getState().contrast === "system") apply();
+    };
+    contrast.addEventListener("change", onContrastChange);
 
     // Another tab changed the preferences.
     const onStorage = (event: StorageEvent) => {
@@ -85,6 +91,7 @@ export const AppearanceController = () => {
       cancelled = true;
       unsubscribe();
       query.removeEventListener("change", onSchemeChange);
+      contrast.removeEventListener("change", onContrastChange);
       window.removeEventListener("storage", onStorage);
     };
   }, []);

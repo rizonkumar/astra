@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -222,5 +222,133 @@ describe("forks.fork", () => {
       ctx.db.patch(source.reply2, { status: "processing" }),
     );
     await expect(fork(env, source.reply2)).rejects.toThrow(/Wait until/);
+  });
+});
+
+describe("sending an edited prompt", () => {
+  const internalKey = `test-${crypto.randomUUID()}`;
+  beforeEach(() => vi.stubEnv("FLINT_CONVEX_INTERNAL_KEY", internalKey));
+  afterEach(() => vi.unstubAllEnvs());
+
+  const withFile = async (env: Env) => {
+    const source = await twoTurns(env);
+    const storageId = await env.t.run(async (ctx) => {
+      const id = await ctx.storage.store(new Blob(["image"]));
+      await ctx.db.insert("uploads", {
+        ownerId: OWNER,
+        projectId: source.projectId,
+        storageId: id,
+        createdAt: 0,
+        consumed: true,
+      });
+      await ctx.db.patch(source.ask2, {
+        attachments: [
+          { storageId: id, mimeType: "image/png", name: "a.png", size: 5 },
+        ],
+      });
+      return id;
+    });
+    return { ...source, storageId };
+  };
+  const send = (
+    env: Env,
+    conversationId: Id<"conversations">,
+    reuse: { messageId: Id<"messages">; storageIds: Id<"_storage">[] },
+    userId = OWNER,
+  ) =>
+    env.t.mutation(api.system.startExchange, {
+      internalKey,
+      conversationId,
+      userId,
+      content: "two, better",
+      mode: "agent",
+      reuse,
+    });
+
+  it("goes on in the fork with its files, and leaves the original", async () => {
+    const env = setup();
+    const source = await withFile(env);
+    const before = await messagesOf(env, source.threadId);
+    const { thread } = await fork(env, source.ask2);
+    await send(env, thread._id, {
+      messageId: source.ask2,
+      storageIds: [source.storageId],
+    });
+
+    const copies = await messagesOf(env, thread._id);
+    expect(copies.map((m) => m.content)).toEqual([
+      "one",
+      "first",
+      "two, better",
+      "",
+    ]);
+    expect(copies[2].attachments?.[0].storageId).toBe(source.storageId);
+    expect(await messagesOf(env, source.threadId)).toEqual(before);
+
+    // The file stays until neither message shows it.
+    const url = () => env.t.run((ctx) => ctx.storage.getUrl(source.storageId));
+    await env.asOwner.mutation(api.conversations.rewindTo, {
+      messageId: source.ask2,
+    });
+    expect(await url()).not.toBeNull();
+  });
+
+  it("still builds the plan that the original built", async () => {
+    const env = setup();
+    const source = await twoTurns(env);
+    await env.t.run(async (ctx) => {
+      await ctx.db.patch(source.reply1, {
+        proposal: { title: "Plan", steps: [], files: [] },
+      });
+      await ctx.db.patch(source.ask2, { buildsPlan: source.reply1 });
+    });
+    const { thread } = await fork(env, source.ask2);
+    await send(env, thread._id, { messageId: source.ask2, storageIds: [] });
+    const copies = await messagesOf(env, thread._id);
+    expect(copies[2].buildsPlan).toBe(copies[1]._id);
+  });
+
+  it("takes only the sender's own prompt and its own files", async () => {
+    const env = setup();
+    const source = await withFile(env);
+    const { thread } = await fork(env, source.ask2);
+    const files = [source.storageId];
+    await expect(
+      send(env, thread._id, { messageId: source.ask1, storageIds: files }),
+    ).rejects.toThrow(/isn't in this message/);
+    await expect(
+      send(env, thread._id, { messageId: source.reply1, storageIds: [] }),
+    ).rejects.toThrow(/no longer there/);
+    await env.t.run((ctx) =>
+      ctx.db.patch(source.ask2, { userId: "user_other" }),
+    );
+    await expect(
+      send(env, thread._id, { messageId: source.ask2, storageIds: files }),
+    ).rejects.toThrow(/no longer there/);
+    // From another project of the same person.
+    const elsewhere = await twoTurns(env);
+    await expect(
+      send(env, thread._id, { messageId: elsewhere.ask1, storageIds: [] }),
+    ).rejects.toThrow(/no longer there/);
+  });
+
+  it("takes back a fork that never ran, and nothing else", async () => {
+    const env = setup();
+    const source = await twoTurns(env);
+    const discard = (threadId: Id<"conversations">, by = env.asOwner) =>
+      by.mutation(api.forks.discard, { threadId });
+
+    const { thread } = await fork(env, source.reply1);
+    expect(await discard(thread._id, env.asStranger)).toBe(false);
+    expect(await discard(source.threadId)).toBe(false);
+    expect(await discard(thread._id)).toBe(true);
+    const gone = await getDoc(env, thread._id);
+    expect(gone?.deletedAt).toBeDefined();
+    expect(gone?.ownerId).toBeUndefined();
+
+    const { thread: used } = await fork(env, source.ask2);
+    await send(env, used._id, { messageId: source.ask2, storageIds: [] });
+    expect(await discard(used._id)).toBe(false);
+    expect((await getDoc(env, used._id))?.deletedAt).toBeUndefined();
   });
 });

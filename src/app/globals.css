@@ -301,7 +301,7 @@
   /* Raised surfaces: in dark the tonal step is enough; on paper they get a hairline. */
   .edge-paper {
     box-shadow: 0 0 0 1px var(--border);
-    &:is(.dark *) {
+    &:is(.dark:not([data-contrast="high"]) *) {
       box-shadow: none;
     }
   }
@@ -358,6 +358,82 @@
   }
 }
 
+/*
+ * High contrast (Settings → Appearance). The tokens carry it
+ * (src/lib/themes/high-contrast.ts); here only the classes that thin a token
+ * out get it back in full.
+ */
+[data-contrast="high"] {
+  [class*="text-muted-foreground/"],
+  [class*="text-faint/"] {
+    color: var(--muted-foreground);
+  }
+  [class*="border-border/"] {
+    border-color: var(--border);
+  }
+  [class*="outline-ring/"]:is(:focus-visible, :has(:focus-visible)) {
+    outline-color: var(--ring);
+    &::after {
+      outline-color: var(--ring);
+    }
+  }
+  .tree-guide {
+    background-color: var(--border);
+  }
+}
+
+/*
+ * Forced colours (Windows contrast themes): the system replaces every fill and
+ * drops shadows, so what only a fill or a shadow says gets a line or a system
+ * colour instead.
+ */
+@media (forced-colors: active) {
+  :is(
+    [aria-current]:not([aria-current="false"]),
+    [aria-selected="true"],
+    [aria-pressed="true"],
+    [data-state="on"],
+    [data-highlighted]
+  ):not(:focus-visible) {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .edge-paper:not(:focus-visible, :has(textarea:focus-visible)) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  /* Dots, bars and the knob of a switch. */
+  :is(
+    .bg-foreground,
+    .bg-primary,
+    .bg-success,
+    .bg-warning,
+    .bg-destructive
+  ):empty,
+  [data-slot="switch-thumb"] {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  [data-slot="switch"] {
+    border-color: CanvasText;
+  }
+  [data-slot="switch"][data-state="checked"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+  [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"] {
+    background-color: HighlightText;
+  }
+
+  .text-shimmer {
+    animation: none;
+    color: CanvasText;
+    background: none;
+  }
+}
+
 /* CodeMirror base: token-driven so both themes follow DESIGN.md. */
 .cm-editor {
   background-color: var(--background);
@@ -407,7 +483,10 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* Zero, not "almost": with any duration every property of every element
+       takes a frame to change, and code that sets a size and measures it (the
+       editor's scrolling, for one) reads the old one. */
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 
@@ -588,6 +667,12 @@ body {
 }
 
 /* ── IDE ─────────────────────────────────────────────────────────────── */
+
+/* The panel's drag handle sticks out 4px at the bottom. `clip` keeps bringing
+   something into view from scrolling the whole pane by that much. */
+.split-view.split-view {
+  overflow: clip;
+}
 
 /* Tree rows: opaque fills so sticky folder headers hide what scrolls under.
    Hover and selection are a rounded fill inset from the panel edges, the

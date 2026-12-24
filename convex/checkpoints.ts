@@ -874,23 +874,36 @@ export const syncReview = mutation({
   },
 });
 
+/** Later runs of one file looked at when its review opens again. */
+const MAX_LATER_RUNS = 50;
+
+/** Whether a closed review has a change that is back in the file. */
+const canReopen = async (ctx: QueryCtx, checkpoint: Doc<"checkpoints">) => {
+  if (checkpoint.isFolder) return false;
+  // Reviews closed before kept hunks were recorded can't tell kept from open.
+  if (checkpoint.keptIds === undefined && checkpoint.status !== "reverted") {
+    return false;
+  }
+  // Without the run's text there is nothing to compare with.
+  if (typeof checkpoint.finalContent !== "string") return false;
+  const message = await getCheckpointMessage(ctx, checkpoint);
+  if (message.status === "processing") return false;
+  const review = await reviewOf(ctx, checkpoint);
+  return review?.hunks.some((hunk) => hunk.state === "pending") ?? false;
+};
+
 /**
  * Opens a closed review again when one of its changes is back in the file
  * word for word, e.g. after ⌘Z brought back the last hunk the user undid.
- * Returns whether it reopened.
+ * The reviews of later runs on the file open too when their changes are back,
+ * also while this one is open. A later one that was kept is the one that
+ * counts, so nothing before it opens; one that is still undone changed
+ * nothing. Returns whether any reopened.
  */
 export const reopenReview = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
     const original = await getCheckpoint(ctx, args.checkpointId, "edit");
-    if (original.status === "pending" || original.isFolder) return false;
-    // Reviews closed before kept hunks were recorded can't tell kept from open.
-    if (original.keptIds === undefined && original.status !== "reverted") {
-      return false;
-    }
-    const message = await getCheckpointMessage(ctx, original);
-    if (message.status === "processing") return false;
-    // A later run changed this file: its review is the one that counts.
     const later = await ctx.db
       .query("checkpoints")
       .withIndex("by_project_path", (q) =>
@@ -899,19 +912,24 @@ export const reopenReview = mutation({
           .eq("path", original.path)
           .gt("_creationTime", original._creationTime),
       )
-      .first();
-    if (later) return false;
-    // Without the run's text there is nothing to compare with.
-    if (typeof original.finalContent !== "string") return false;
-    const review = await reviewOf(ctx, original);
-    if (!review?.hunks.some((hunk) => hunk.state === "pending")) return false;
-    await ctx.db.patch(original._id, {
-      status: "pending",
-      keptHunks: undefined,
-      undoneHunks: undefined,
-      updatedAt: Date.now(),
-    });
-    return true;
+      .order("desc")
+      .take(MAX_LATER_RUNS);
+    let reopened = false;
+    for (const checkpoint of [...later, original]) {
+      if (checkpoint.status === "pending") continue;
+      if (!(await canReopen(ctx, checkpoint))) {
+        if (checkpoint.status === "reverted") continue;
+        break;
+      }
+      await ctx.db.patch(checkpoint._id, {
+        status: "pending",
+        keptHunks: undefined,
+        undoneHunks: undefined,
+        updatedAt: Date.now(),
+      });
+      reopened = true;
+    }
+    return reopened;
   },
 });
 

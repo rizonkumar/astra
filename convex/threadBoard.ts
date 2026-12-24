@@ -8,7 +8,11 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
-import { getLiveThread, verifyProjectAccess } from "./lib/guards";
+import {
+  findProjectAccess,
+  getLiveThread,
+  verifyProjectAccess,
+} from "./lib/guards";
 import { resolvePath } from "./lib/paths";
 import { promptStart } from "./lib/threads";
 
@@ -42,15 +46,21 @@ const toPresent = (summary: string) => {
   return summary;
 };
 
-/** First meaningful line of a reply, without markdown syntax. */
+/** First meaningful line of a reply, without markdown syntax or code blocks. */
 const firstLine = (text: string) => {
+  let inCode = false;
   for (const raw of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(raw)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
     const line = raw
       .replace(/^[\s>#*\-+]+/, "")
       .replace(/[`*_~]/g, "")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .trim();
-    if (line && !line.startsWith("```")) return line.slice(0, MAX_SUBTITLE);
+    if (line) return line.slice(0, MAX_SUBTITLE);
   }
   return "";
 };
@@ -380,6 +390,23 @@ const attentionStatus = (thread: Doc<"conversations">) => {
 /** Threads notifications watch; runs in more at once are rare. */
 const WATCHED_THREADS = 30;
 
+const watchedThreads = async (ctx: QueryCtx) => {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) return [];
+  const threads = await ctx.db
+    .query("conversations")
+    .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
+    .order("desc")
+    .take(WATCHED_THREADS);
+  return threads.filter(
+    (thread) => thread.archivedAt === undefined && thread.status,
+  );
+};
+
+/** Marked as settled after the last thing that happened in it. */
+const isSettled = ({ settledAt, updatedAt }: Doc<"conversations">) =>
+  settledAt !== undefined && settledAt >= updatedAt;
+
 /**
  * What notifications need to know about the user's recent threads. Reads
  * only the threads themselves, which change when a run starts, asks or ends,
@@ -388,21 +415,70 @@ const WATCHED_THREADS = 30;
 export const attention = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
-    const threads = await ctx.db
-      .query("conversations")
-      .withIndex("by_owner_updated", (q) => q.eq("ownerId", identity.subject))
-      .order("desc")
-      .take(WATCHED_THREADS);
-    return threads
-      .filter((thread) => thread.archivedAt === undefined && thread.status)
-      .map((thread) => ({
-        _id: thread._id,
-        projectId: thread.projectId,
-        title: thread.title,
-        status: attentionStatus(thread),
-      }));
+    const threads = await watchedThreads(ctx);
+    return threads.map((thread) => ({
+      _id: thread._id,
+      projectId: thread.projectId,
+      title: thread.title,
+      status: attentionStatus(thread),
+      at: thread.updatedAt,
+      settled: isSettled(thread),
+    }));
+  },
+});
+
+/** What a run asks, in its own words; an approval names the tool. */
+const askedText = (reply: Doc<"messages">) =>
+  firstLine(reply.questions?.items[0]?.question ?? "");
+
+/**
+ * What last happened in each of the user's recent threads: a run that
+ * finished, failed or waits for them, newest first. The same threads as
+ * `attention`, with a line from the reply; only read while the list is open.
+ */
+export const activity = query({
+  args: {},
+  handler: async (ctx) => {
+    const threads = await watchedThreads(ctx);
+    const events = await Promise.all(
+      threads.map(async (thread) => {
+        const status = attentionStatus(thread);
+        // A reply that still runs is saved many times a second: not read here.
+        if (status === "processing" || status === "cancelled") return null;
+        const [reply, access] = await Promise.all([
+          latestReply(ctx, thread._id),
+          findProjectAccess(ctx, thread.projectId, "view"),
+        ]);
+        if (!reply || !access) return null;
+        // A fork that never ran: its replies are copies.
+        const settled = isSettled(thread);
+        if (settled && reply.sentAt !== undefined) return null;
+        const waiting = status === "waiting";
+        return {
+          _id: thread._id,
+          projectId: thread.projectId,
+          projectName: access.project.name,
+          title: thread.title,
+          status:
+            reply.errorCode === "interrupted" && status === "failed"
+              ? ("interrupted" as const)
+              : status,
+          /** It asks to run something, rather than a question. */
+          approval: waiting && reply.questions?.approval !== undefined,
+          summary: waiting ? askedText(reply) : doneSummary(reply),
+          scheduled: thread.scheduleId !== undefined,
+          /** The reply to open the thread at; a question is at its end. */
+          messageId: waiting ? null : reply._id,
+          at: thread.updatedAt,
+          /** When the run ended; going back in a thread changes only `at`. */
+          happenedAt: waiting
+            ? thread.updatedAt
+            : (reply.completedAt ?? thread.updatedAt),
+          settled,
+        };
+      }),
+    );
+    return events.filter((event) => event !== null);
   },
 });
 

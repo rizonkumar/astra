@@ -70,7 +70,7 @@ const interrupt = async (ctx: MutationCtx, message: Doc<"messages">) => {
   await recordMessageUsage(ctx, message, now);
   const conversation = await ctx.db.get(message.conversationId);
   if (conversation?.status === "processing") {
-    await ctx.db.patch(conversation._id, { status: "failed" });
+    await ctx.db.patch(conversation._id, { status: "failed", updatedAt: now });
     await notifyThread(ctx, message, "failed");
   }
   const commands = await ctx.db

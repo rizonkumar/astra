@@ -825,7 +825,7 @@ const REWIND_BYTES = 2 * 1024 * 1024;
 const REWIND_MESSAGES = 50;
 
 /**
- * "Edit from here": puts the project back the way it was before `messageId`
+ * "Go back to here": puts the project back the way it was before `messageId`
  * (a user message) was sent, by reverting every change the agent made from
  * that turn on, newest run first, then removes that message and everything
  * after it. The client refills the composer with the message's text.

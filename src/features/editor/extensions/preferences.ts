@@ -6,8 +6,14 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 
+import {
+  bookmarkGutter,
+  toggleOnClick,
+} from "@/features/bookmarks/extensions/bookmarks";
+
 import type { EditorPreferences } from "../store/use-editor-preferences";
 import { miniMap } from "./minimap";
+import { stickyScroll } from "./sticky-scroll";
 
 /** The user-adjustable part of the editor, swapped live through a compartment. */
 export const editorPreferences = ({
@@ -19,8 +25,14 @@ export const editorPreferences = ({
   minimapSize,
   minimapSlider,
   lineNumbers: showLineNumbers,
+  stickyScroll: showStickyScroll,
 }: Omit<EditorPreferences, "blame" | "coverage">): Extension => [
-  showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
+  showLineNumbers
+    ? [
+        lineNumbers({ domEventHandlers: toggleOnClick }),
+        highlightActiveLineGutter(),
+      ]
+    : bookmarkGutter,
   EditorState.tabSize.of(tabSize),
   indentUnit.of(" ".repeat(tabSize)),
   EditorView.editorAttributes.of({ style: `font-size: ${fontSize}px` }),
@@ -32,4 +44,5 @@ export const editorPreferences = ({
         slider: minimapSlider,
       })
     : [],
+  showStickyScroll ? stickyScroll : [],
 ];

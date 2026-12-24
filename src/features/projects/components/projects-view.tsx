@@ -29,6 +29,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ActivityButton } from "@/features/activity/components/activity-button";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { StartFromFigmaDialog } from "@/features/figma/components/start-from-figma-dialog";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
@@ -205,6 +206,7 @@ export const ProjectsView = () => {
             >
               <SearchIcon />
             </Button>
+            {aiFeatures && <ActivityButton />}
             <ThemeToggle />
             <SettingsButton />
             <div className="flex size-8 items-center justify-center pointer-coarse:size-10">

@@ -21,9 +21,16 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
+  isCursorLineMarked,
+  toggleBookmark,
+} from "@/features/bookmarks/extensions/bookmarks";
+import {
   canNavigateCode,
+  canRefactorCode,
   findReferences,
   goToDefinition,
+  peekDefinition,
+  peekReferences,
 } from "@/features/intellisense/lib/navigation";
 import {
   organizeImports,
@@ -84,6 +91,27 @@ const paste = async (view: EditorView, modifier: string) => {
   }
 };
 
+/**
+ * The menu acts on the place that was clicked: the cursor goes there, unless
+ * the click is on the selection. (The menu keeps the browser from doing this.)
+ */
+const moveCursorToClick = (
+  view: EditorView,
+  { target, button, clientX: x, clientY: y }: MouseEvent,
+) => {
+  // The menu key opens the menu at the cursor, which is already in place.
+  if (button !== 2) return;
+  if (!(target as Element).closest(".cm-content, .cm-gutters")) return;
+  if ((target as Element).closest(".cm-peek")) return;
+  const position = view.posAtCoords({ x, y }, false);
+  const { ranges } = view.state.selection;
+  if (ranges.some(({ from, to }) => from <= position && position <= to)) return;
+  view.dispatch({
+    selection: { anchor: position },
+    userEvent: "select.pointer",
+  });
+};
+
 /** The minimap's own options: the right-click menu on the strip. */
 const MinimapItems = () => {
   const prefs = useEditorPreferences(
@@ -127,10 +155,13 @@ const MinimapItems = () => {
 const EditorItems = ({
   view,
   hasSelection,
+  afterClose,
   onWriteTests,
 }: {
   view: EditorView;
   hasSelection: boolean;
+  /** Runs once the menu is gone and the editor has the focus again. */
+  afterClose: (run: () => void) => void;
   onWriteTests?: () => void;
 }) => {
   const { readOnly } = view.state;
@@ -143,8 +174,11 @@ const EditorItems = ({
   const convex = useConvex();
   const definitionShortcut = useShortcutText("editor.goToDefinition");
   const referencesShortcut = useShortcutText("editor.findReferences");
+  const peekDefinitionShortcut = useShortcutText("editor.peekDefinition");
+  const peekReferencesShortcut = useShortcutText("editor.peekReferences");
   const renameShortcut = useShortcutText("editor.renameSymbol");
   const fixShortcut = useShortcutText("editor.quickFix");
+  const bookmarkShortcut = useShortcutText("editor.toggleBookmark");
   const formatShortcut = useShortcutText("editor.format");
   const paletteShortcut = useShortcutText("workbench.commandPalette");
 
@@ -180,13 +214,33 @@ const EditorItems = ({
               <ContextMenuShortcut>{definitionShortcut}</ContextMenuShortcut>
             )}
           </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={() => afterClose(() => void peekDefinition())}
+          >
+            Peek definition
+            {peekDefinitionShortcut && (
+              <ContextMenuShortcut>
+                {peekDefinitionShortcut}
+              </ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={() => afterClose(() => void peekReferences())}
+          >
+            Peek references
+            {peekReferencesShortcut && (
+              <ContextMenuShortcut>
+                {peekReferencesShortcut}
+              </ContextMenuShortcut>
+            )}
+          </ContextMenuItem>
           <ContextMenuItem onSelect={() => void findReferences()}>
             Find references
             {referencesShortcut && (
               <ContextMenuShortcut>{referencesShortcut}</ContextMenuShortcut>
             )}
           </ContextMenuItem>
-          {!readOnly && (
+          {!readOnly && canRefactorCode() && (
             <>
               <ContextMenuSeparator />
               <ContextMenuItem onSelect={() => void startRename()}>
@@ -222,6 +276,12 @@ const EditorItems = ({
       <ContextMenuItem onSelect={() => openSearchPanel(view)}>
         Find
         <ContextMenuShortcut>{key("F")}</ContextMenuShortcut>
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => toggleBookmark(view)}>
+        {isCursorLineMarked(view) ? "Remove bookmark" : "Add bookmark"}
+        {bookmarkShortcut && (
+          <ContextMenuShortcut>{bookmarkShortcut}</ContextMenuShortcut>
+        )}
       </ContextMenuItem>
       {!readOnly && (
         <>
@@ -297,6 +357,7 @@ export const EditorContextMenu = ({
   }>({ target: "editor", view: null, hasSelection: false });
   /** The agent's composer takes the focus then, not the editor. */
   const toAgent = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
   const coarse = useMediaQuery("(pointer: coarse)");
 
   let items: ReactNode = null;
@@ -307,6 +368,9 @@ export const EditorContextMenu = ({
       <EditorItems
         view={menu.view}
         hasSelection={menu.hasSelection}
+        afterClose={(run) => {
+          afterClose.current = run;
+        }}
         onWriteTests={
           onWriteTests &&
           (() => {
@@ -327,6 +391,7 @@ export const EditorContextMenu = ({
             ".cm-minimap-gutter",
           );
           const view = viewRef.current;
+          if (view && !onMinimap) moveCursorToClick(view, event.nativeEvent);
           setMenu({
             target: onMinimap ? "minimap" : "editor",
             view,
@@ -344,6 +409,8 @@ export const EditorContextMenu = ({
           event.preventDefault();
           if (!toAgent.current) viewRef.current?.focus();
           toAgent.current = false;
+          afterClose.current?.();
+          afterClose.current = null;
         }}
       >
         {items}

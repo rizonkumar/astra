@@ -55,6 +55,16 @@ describe("IntelSession", () => {
     expect(sent()).toEqual([{ path: "a.ts", text: "agent edit" }]);
   });
 
+  it("knows whose copy of the files it has", () => {
+    const { session, sent } = create();
+    session.setProject(project({ "a.ts": "main" }));
+    expect(session.branchId).toBeNull();
+    sent();
+    session.setProject(project({ "a.ts": "branch" }), "b" as Id<"branches">);
+    expect(session.branchId).toBe("b");
+    expect(sent()).toEqual([{ path: "a.ts", text: "branch" }]);
+  });
+
   it("follows a rename", () => {
     const { session } = create();
     session.setProject(new Map([["a.ts", { id: id("1"), text: "x" }]]));

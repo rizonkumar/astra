@@ -9,6 +9,7 @@ export type WorkbenchOverlay =
   | "references"
   | "renameSymbol"
   | "quickFix"
+  | "bookmarks"
   | "shortcuts"
   | "editorPreferences";
 

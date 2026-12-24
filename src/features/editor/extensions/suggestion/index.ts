@@ -132,6 +132,9 @@ const buildPayload = (view: EditorView, fileName: string) => {
   };
 };
 
+/** The user knows that suggestions fail; reset once one works. */
+let reported = false;
+
 const requestPlugin = (fileName: string, delay: number) =>
   ViewPlugin.fromClass(
     class {
@@ -189,6 +192,7 @@ const requestPlugin = (fileName: string, delay: number) =>
             { signal: controller.signal, timeout: 10_000 },
           );
           if (controller.signal.aborted) return;
+          reported = false;
           writeCache(key, suggestion);
           if (!suggestion) return;
           if (this.view.state.selection.main.head !== pos) return;
@@ -198,6 +202,9 @@ const requestPlugin = (fileName: string, delay: number) =>
         } catch (error) {
           if (isAbort(error)) return;
           if (isHTTPError(error) && error.response.status < 500) {
+            // Typing on would show the same message at every pause.
+            if (reported) return;
+            reported = true;
             reportAiError(error, "Autocomplete is unavailable right now.");
           }
         }

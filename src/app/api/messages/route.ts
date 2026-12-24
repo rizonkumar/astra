@@ -7,6 +7,7 @@ import {
   emptyMessage,
   hasContent,
   messageBody,
+  reuseSchema,
   toExchangeFields,
 } from "@/features/conversations/server/message-schema";
 import { requireBudget } from "@/features/usage/server/budget";
@@ -26,6 +27,8 @@ const bodySchema = z
     ...messageBody,
     /** A Plan-mode reply whose plan this Agent run builds. */
     buildsPlan: convexIdSchema.optional(),
+    /** The sender's earlier prompt this is an edited version of. */
+    reuse: reuseSchema.optional(),
   })
   .refine(hasContent, emptyMessage);
 
@@ -50,6 +53,12 @@ export const POST = handleRoute("messages", async (request: Request) => {
       mode: body.mode,
       ...toExchangeFields(body),
       buildsPlan: body.buildsPlan as Id<"messages"> | undefined,
+      ...(body.reuse && {
+        reuse: {
+          messageId: body.reuse.messageId as Id<"messages">,
+          storageIds: body.reuse.storageIds as Id<"_storage">[],
+        },
+      }),
     });
 
   await dispatchAgentRunOrFail({

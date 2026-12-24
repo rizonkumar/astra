@@ -25,6 +25,9 @@ describe("hrefs", () => {
     expect(agentHref()).toBe("/agent");
     expect(agentHref(project)).toBe(`/agent/${project}`);
     expect(editorHref(project)).toBe(`/projects/${project}`);
+    expect(
+      editorHref(project, { thread: "t" as never, message: "m" as never }),
+    ).toBe(`/projects/${project}?thread=t&message=m`);
   });
 });
 

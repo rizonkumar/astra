@@ -7,6 +7,14 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #53)
+
+- [x] **Know where you are in a file.** The function or class you are in stays at the top, a definition or every use opens under the line, and lines can be bookmarked.
+- [x] **Look at files that aren't code.** Pictures with zoom, an SVG next to its source, and CSV as a table that sorts.
+- [x] **Try a prompt again without losing anything.** Edit one where it stands and send it in a new thread; the old thread stays.
+- [x] **See what happened while you were away.** An Activity list of runs that finished, failed or need you.
+- [x] **Diagrams and contrast.** Mermaid blocks drawn in your theme's greys, and a high contrast version of every theme.
+
 ## Done (PR #52)
 
 - [x] **Review faster.** Changed words marked inside a line, old and new side by side, and files ticked off as viewed.

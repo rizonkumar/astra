@@ -70,6 +70,7 @@ describe("review hunks", () => {
       current: {
         keep: (id: number) => kept.push(id),
         undone: () => {},
+        restored: () => {},
         blocked: () => {},
         summary: () => {},
       },

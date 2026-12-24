@@ -28,8 +28,10 @@ export type Attempt = FunctionReturnType<
   typeof api.threadBoard.comparison
 >[number];
 
-const ComparisonDialog = dynamic(() =>
-  import("./comparison-dialog").then((module) => module.ComparisonDialog),
+// Without `ssr: false` what is around it would be hidden while it loads.
+const ComparisonDialog = dynamic(
+  () => import("./comparison-dialog").then((module) => module.ComparisonDialog),
+  { ssr: false },
 );
 
 /** Keeps one try: the others are stopped and move to Recently deleted. */

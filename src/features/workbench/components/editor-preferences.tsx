@@ -62,6 +62,7 @@ export const EditorPreferencesForm = () => {
         wordWrap,
         minimap,
         lineNumbers,
+        stickyScroll,
         blame,
         coverage,
         codeIntelligence,
@@ -72,6 +73,7 @@ export const EditorPreferencesForm = () => {
         wordWrap,
         minimap,
         lineNumbers,
+        stickyScroll,
         blame,
         coverage,
         codeIntelligence,
@@ -150,6 +152,11 @@ export const EditorPreferencesForm = () => {
         label="Line numbers"
         checked={prefs.lineNumbers}
         onToggle={() => togglePreference("lineNumbers")}
+      />
+      <SwitchRow
+        label="Sticky scroll"
+        checked={prefs.stickyScroll}
+        onToggle={() => togglePreference("stickyScroll")}
       />
       <SwitchRow
         label="Who changed each line"

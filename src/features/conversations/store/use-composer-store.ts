@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { AgentMode } from "../types";
 
-/** Text to put back in the composer, e.g. after "Edit from here". */
+/** Text to put back in the composer, e.g. after "Go back to here". */
 export interface ComposerDraft {
   text: string;
   mode: AgentMode;

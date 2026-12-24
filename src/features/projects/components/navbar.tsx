@@ -27,6 +27,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { ActivityButton } from "@/features/activity/components/activity-button";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { DeployButton } from "@/features/deploy/components/deploy-button";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
@@ -287,6 +288,9 @@ export const Navbar = ({ projectId }: NavbarProps) => {
           <span className="mr-1">
             <LayoutSwitch projectId={projectId} current="editor" />
           </span>
+        )}
+        {aiFeatures && (
+          <ActivityButton className={cn(NAV_ICON, "max-sm:hidden")} />
         )}
         <ThemeToggle className={cn(NAV_ICON, "max-sm:hidden")} />
         <SettingsButton className={NAV_ICON} />

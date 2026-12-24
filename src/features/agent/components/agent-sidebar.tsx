@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/empty-state";
+import { ActivityNavRow } from "@/features/activity/components/activity-button";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -142,7 +143,7 @@ interface AgentSidebarProps {
 }
 
 /**
- * Nav (New thread, Search, Board, Review), then threads by project or by
+ * Nav (New thread, Search, Board, Activity, Review), then threads by project or by
  * time with live state, then the account row with theme and Settings.
  */
 export const AgentSidebar = ({
@@ -416,6 +417,7 @@ export const AgentSidebar = ({
           active={onBoard}
           onClick={onNavigate}
         />
+        <ActivityNavRow onNavigate={onNavigate} />
         <NavRow
           icon={<FileDiffIcon />}
           label="Review"

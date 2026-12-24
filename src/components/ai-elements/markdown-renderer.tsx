@@ -18,6 +18,7 @@ import {
   pathFromFirstLine,
 } from "./code/fence";
 import { InlineCode } from "./code/inline-code";
+import { DiagramBlock } from "./diagram/diagram-block";
 
 /** Flattens rendered markdown children back to their source text. */
 const textOf = (node: ReactNode): string => {
@@ -50,6 +51,9 @@ const FencedCode = ({
     fenceWord(className),
     typeof meta === "string" ? meta : null,
   );
+  if (fence.languageName?.toLowerCase() === "mermaid") {
+    return <DiagramBlock code={code} incomplete={incomplete} />;
+  }
   const path = fence.path ?? pathFromFirstLine(code);
   const language =
     fence.language ?? detectLanguage({ fence: fence.languageName, path, code });

@@ -24,13 +24,19 @@ import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useAgentRoute } from "../hooks/use-agent-route";
 import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
-import { useSeenThreads, useThreadBoard } from "../lib/thread-state";
+import {
+  syncSeenThreads,
+  useMarkSeen,
+  useThreadBoard,
+} from "../lib/thread-state";
 import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentSidebar } from "./agent-sidebar";
 import { AgentSidebarRail } from "./agent-sidebar-rail";
 
-const AgentPalette = dynamic(() =>
-  import("./agent-palette").then((module) => module.AgentPalette),
+// Without `ssr: false` what is around it would be hidden while it loads.
+const AgentPalette = dynamic(
+  () => import("./agent-palette").then((module) => module.AgentPalette),
+  { ssr: false },
 );
 
 /** The sidebar width a key asks for: ←/→ step, Home/End go to the bounds. */
@@ -134,11 +140,7 @@ const DesktopSidebar = ({
 /** Marks the open thread as seen up to its latest activity. */
 const useMarkActiveThreadSeen = (threadId: string | null) => {
   const board = useThreadBoard();
-  const markSeen = useSeenThreads((s) => s.markSeen);
-  const updatedAt = board?.find((t) => t._id === threadId)?.updatedAt;
-  useEffect(() => {
-    if (threadId && updatedAt) markSeen(threadId, updatedAt);
-  }, [markSeen, threadId, updatedAt]);
+  useMarkSeen(threadId, board?.find((t) => t._id === threadId)?.updatedAt);
 };
 
 /**
@@ -160,7 +162,7 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   // hasn't read its saved state yet would be saved over it.
   useLayoutEffect(() => {
     void useAgentUiStore.persist.rehydrate();
-    void useSeenThreads.persist.rehydrate();
+    return syncSeenThreads();
   }, []);
   useMarkActiveThreadSeen(threadId);
 

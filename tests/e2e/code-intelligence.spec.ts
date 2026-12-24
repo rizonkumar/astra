@@ -50,9 +50,15 @@ test("TypeScript errors, completions, definitions and references", async ({
   await page.keyboard.press("Enter");
   await expect(editor).toContainText("total.toFixed");
 
-  // Definition, then references.
+  // References under the line, then as a list, then the definition.
   await editor.getByText("double", { exact: true }).last().click();
   await page.keyboard.press("Shift+F12");
+  const peek = page.getByRole("region", { name: "References of double" });
+  await expect(peek.getByRole("option")).toHaveCount(2);
+  await shoot("intel-peek");
+  await page.keyboard.press("Escape");
+  await expect(peek).toBeHidden();
+  await page.keyboard.press("Shift+Alt+F12");
   const references = page.getByRole("dialog", { name: "References" });
   await expect(references.getByRole("option")).toHaveCount(2);
   await shoot("intel-references");

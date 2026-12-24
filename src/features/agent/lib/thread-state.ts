@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -108,6 +109,7 @@ const FINISHED: ThreadState[] = [
   "needs_you",
 ];
 
+const SEEN_KEY = "flint-seen-threads";
 const MAX_SEEN = 300;
 
 /** Seen markers worth keeping: the most recent `MAX_SEEN` of them. */
@@ -160,12 +162,53 @@ export const useSeenThreads = create<SeenStore>()(
         }),
     }),
     {
-      name: "flint-seen-threads",
+      name: SEEN_KEY,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
     },
   ),
 );
+
+/**
+ * Reads what was seen, and again whenever another tab marks something. The
+ * first time ever it saves when that was, so what happens from then on is new
+ * after a reload too.
+ */
+export const syncSeenThreads = () => {
+  const first = localStorage.getItem(SEEN_KEY) === null;
+  if (first) {
+    useSeenThreads.setState(({ since }) => ({ since }));
+  } else {
+    void useSeenThreads.persist.rehydrate();
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SEEN_KEY && event.newValue !== null) {
+      void useSeenThreads.persist.rehydrate();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+};
+
+/**
+ * Marks the open thread as seen while its tab is in view. What happens in a
+ * hidden tab stays unread until the user is back.
+ */
+export const useMarkSeen = (
+  threadId: string | null | undefined,
+  updatedAt: number | undefined,
+) => {
+  const markSeen = useSeenThreads((store) => store.markSeen);
+  useEffect(() => {
+    if (!threadId || !updatedAt) return;
+    const mark = () => {
+      if (document.visibilityState === "visible") markSeen(threadId, updatedAt);
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [markSeen, threadId, updatedAt]);
+};
 
 /** Finished since the user last opened it (and not open right now). */
 export const useIsUnread = (

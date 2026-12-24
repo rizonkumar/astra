@@ -1,6 +1,14 @@
 import { toast } from "sonner";
 
-import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
+import {
+  clearBookmarks,
+  goToBookmark,
+  hasBookmarks,
+} from "@/features/bookmarks/lib/navigate";
+import {
+  branchFileKey,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
 import { focusAgent, requestStopRun } from "@/features/editor/lib/agent-bridge";
 import {
   withoutAiWhenOff,
@@ -9,7 +17,6 @@ import {
 import { moveActiveTab } from "@/features/editor/lib/move-tab";
 import {
   getActiveEditorView,
-  getActiveMarkdownFile,
   revealInEditor,
   runEditorCommand,
 } from "@/features/editor/lib/editor-bridge";
@@ -24,8 +31,11 @@ import {
 } from "@/features/editor/store/use-editor-store";
 import {
   canNavigateCode,
+  canRefactorCode,
   findReferences,
   goToDefinition,
+  peekDefinition,
+  peekReferences,
 } from "@/features/intellisense/lib/navigation";
 import {
   addMissingImports,
@@ -33,7 +43,10 @@ import {
   showQuickFixes,
   startRename,
 } from "@/features/intellisense/lib/refactor";
-import { useMarkdownPreviewStore } from "@/features/markdown-preview/store/use-markdown-preview";
+import {
+  hasFileView,
+  useFileViewStore,
+} from "@/features/file-view/store/use-file-view";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import {
@@ -128,6 +141,17 @@ const showsActiveTab = (context: ActionContext) => {
     tabsOf(context).activeGroup === 0 &&
     Boolean(byProject[projectId] && pathByProject[projectId]);
   return hasActiveFile(context) && !covered;
+};
+
+/** The file on screen in the focused group, also one only the branch has. */
+const shownFileId = (context: ActionContext) => {
+  const { byProject, pathByProject } = useEditorBranchStore.getState();
+  const branchId = byProject[context.projectId];
+  const path = pathByProject[context.projectId];
+  const { activeGroup, activeTabId } = tabsOf(context);
+  return branchId && path && activeGroup === 0
+    ? branchFileKey(branchId, path)
+    : activeTabId;
 };
 
 /** Shows a sidebar view (the Files pane on mobile). */
@@ -608,13 +632,72 @@ const EDITOR_ACTIONS = [
     run: () => void goToDefinition(),
   },
   {
+    id: "editor.peekDefinition",
+    label: "Peek definition",
+    category: "Editor",
+    keybinding: { key: "F12", alt: true },
+    keywords: ["inline", "declaration", "source", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void peekDefinition(),
+  },
+  {
+    id: "editor.peekReferences",
+    label: "Peek references",
+    category: "Editor",
+    keybinding: { key: "F12", shift: true },
+    keywords: ["inline", "usages", "uses", "callers", "typescript"],
+    isEnabled: canNavigateCode,
+    run: () => void peekReferences(),
+  },
+  {
     id: "editor.findReferences",
     label: "Find references",
     category: "Editor",
-    keybinding: { key: "F12", shift: true },
+    keybinding: { key: "F12", shift: true, alt: true },
     keywords: ["usages", "uses", "callers", "typescript"],
     isEnabled: canNavigateCode,
     run: () => void findReferences(),
+  },
+  {
+    id: "editor.toggleBookmark",
+    label: "Add or remove bookmark",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "B" } },
+    keywords: ["mark", "line", "toggle"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("toggleBookmark"),
+  },
+  {
+    id: "editor.nextBookmark",
+    label: "Go to next bookmark",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "↓" } },
+    keywords: ["mark", "jump"],
+    run: ({ projectId, isDesktop }) => goToBookmark(projectId, isDesktop, 1),
+  },
+  {
+    id: "editor.previousBookmark",
+    label: "Go to previous bookmark",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "↑" } },
+    keywords: ["mark", "jump", "back"],
+    run: ({ projectId, isDesktop }) => goToBookmark(projectId, isDesktop, -1),
+  },
+  {
+    id: "editor.showBookmarks",
+    label: "Show bookmarks…",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "L" } },
+    keywords: ["marks", "list"],
+    run: () => workbench().openOverlay("bookmarks"),
+  },
+  {
+    id: "editor.clearBookmarks",
+    label: "Remove all bookmarks",
+    category: "Editor",
+    keywords: ["clear", "marks", "delete"],
+    isEnabled: ({ projectId }) => hasBookmarks(projectId),
+    run: ({ projectId }) => clearBookmarks(projectId),
   },
   {
     id: "editor.renameSymbol",
@@ -624,7 +707,7 @@ const EDITOR_ACTIONS = [
     keybinding: { key: "F2" },
     insideEditorOnly: true,
     keywords: ["refactor", "variable", "function", "typescript"],
-    isEnabled: canNavigateCode,
+    isEnabled: canRefactorCode,
     run: () => void startRename(),
   },
   {
@@ -635,7 +718,7 @@ const EDITOR_ACTIONS = [
     keybinding: { key: ".", mod: true, alt: true },
     insideEditorOnly: true,
     keywords: ["error", "import", "suggestion", "refactor", "typescript"],
-    isEnabled: canNavigateCode,
+    isEnabled: canRefactorCode,
     run: () => void showQuickFixes(),
   },
   {
@@ -644,7 +727,7 @@ const EDITOR_ACTIONS = [
     label: "Add missing imports",
     category: "Editor",
     keywords: ["typescript", "fix"],
-    isEnabled: canNavigateCode,
+    isEnabled: canRefactorCode,
     run: () => void addMissingImports(),
   },
   {
@@ -653,7 +736,7 @@ const EDITOR_ACTIONS = [
     label: "Tidy imports",
     category: "Editor",
     keywords: ["organize", "sort", "unused", "remove", "typescript"],
-    isEnabled: canNavigateCode,
+    isEnabled: canRefactorCode,
     run: () => void organizeImports(),
   },
   {
@@ -746,13 +829,24 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.markdownPreview",
-    label: "Show or hide Markdown preview",
+    label: "Show or hide preview, picture or table",
     category: "Editor",
-    keywords: ["readme", "md", "render", "docs"],
-    isEnabled: () => getActiveMarkdownFile() !== null,
-    run: () => {
-      const fileId = getActiveMarkdownFile();
-      if (fileId) useMarkdownPreviewStore.getState().toggle(fileId);
+    keywords: [
+      "markdown",
+      "readme",
+      "md",
+      "render",
+      "docs",
+      "svg",
+      "image",
+      "csv",
+      "tsv",
+      "source",
+    ],
+    isEnabled: (context) => hasFileView(shownFileId(context)),
+    run: (context) => {
+      const fileId = shownFileId(context);
+      if (fileId) useFileViewStore.getState().toggle(fileId);
     },
   },
   {
@@ -852,6 +946,13 @@ const EDITOR_ACTIONS = [
     label: "Toggle line numbers",
     category: "Editor",
     run: () => preferences().togglePreference("lineNumbers"),
+  },
+  {
+    id: "editor.toggleStickyScroll",
+    label: "Toggle sticky scroll",
+    category: "Editor",
+    keywords: ["scope", "function", "class", "top", "context", "header"],
+    run: () => preferences().togglePreference("stickyScroll"),
   },
   {
     id: "editor.toggleBlame",

@@ -107,7 +107,10 @@ describe("threadBoard.board", () => {
       {
         status: "completed",
       },
-      { status: "completed", content: "All [good](http://x)." },
+      {
+        status: "completed",
+        content: "```css\na {}\n```\nAll [good](http://x).",
+      },
     );
     const acceptedReply = await env.t.run((ctx) =>
       ctx.db.get(accepted.replyId!),

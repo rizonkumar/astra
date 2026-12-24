@@ -389,6 +389,11 @@ class Minimap implements PluginValue {
     );
   }
 
+  /** The strip lies over the text's right edge: the cursor stays clear of it. */
+  margin() {
+    return this.collapsed ? 0 : MINIMAP.width;
+  }
+
   /** Hides the strip when the editor is too narrow to spare the width. */
   private checkWidth() {
     this.view.requestMeasure({
@@ -1177,5 +1182,10 @@ const minimapTheme = EditorView.baseTheme({
  */
 export const miniMap = (options: MinimapOptions): Extension => [
   minimapTheme,
-  ViewPlugin.define((view) => new Minimap(view, options)),
+  ViewPlugin.define((view) => new Minimap(view, options), {
+    provide: (self) =>
+      EditorView.scrollMargins.of((view) => ({
+        right: view.plugin(self)?.margin() ?? 0,
+      })),
+  }),
 ];
