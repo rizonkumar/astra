@@ -22,6 +22,9 @@ export const pathsSchema = z
   .min(1)
   .max(2000);
 
+/** What the browser calls a push or pull it asks for. */
+export const syncIdSchema = z.string().min(1).max(64).optional();
+
 /** Parses and validates query parameters, throwing a 400 with the first issue. */
 export const parseSearchParams = <S extends z.ZodType>(
   request: Request,

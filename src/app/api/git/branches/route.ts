@@ -12,6 +12,7 @@ import {
   branchNameSchema,
   parseSearchParams,
   projectIdSchema,
+  syncIdSchema,
 } from "@/features/source-control/server/request";
 import { startSync } from "@/features/source-control/server/start-sync";
 import {
@@ -87,6 +88,7 @@ const bodySchema = z.object({
   projectId: projectIdSchema,
   action: z.enum(["create", "switch"]),
   name: branchNameSchema,
+  syncId: syncIdSchema,
 });
 
 interface BranchContext {
@@ -94,6 +96,7 @@ interface BranchContext {
   projectId: Id<"projects">;
   name: string;
   git: { owner: string; repo: string; branch: string; headSha?: string };
+  syncId?: string;
 }
 
 /** Branches from the synced head on GitHub and moves the project onto it (local changes carry over). */
@@ -127,6 +130,7 @@ const switchBranch = async ({
   projectId,
   name,
   git,
+  syncId,
 }: BranchContext) => {
   const internalKey = getInternalKey();
   const target = { owner: git.owner, repo: git.repo };
@@ -164,6 +168,7 @@ const switchBranch = async ({
       userId,
       access,
       operation: { kind: "pull", replace: false, importing: false },
+      syncId,
     });
   } catch (error) {
     // The files were not pulled, so don't leave the project on the new branch.
@@ -179,19 +184,24 @@ const switchBranch = async ({
 /**
  * `create` branches from the synced head and moves the project onto it
  * (local changes carry over). `switch` needs a clean working tree and pulls
- * the other branch's files.
+ * the other branch's files. `syncing` says whether a pull was started.
  */
 export const POST = handleRoute("git/branches", async (request: Request) => {
   const userId = await requireUserId();
   await writeLimit(userId);
-  const { projectId, action, name } = await parseBody(request, bodySchema);
+  const { projectId, action, name, syncId } = await parseBody(
+    request,
+    bodySchema,
+  );
   const { git } = await requireConnectedProject(projectId, userId);
   if (git.sync?.state === "running") {
     throw new HttpError(409, "Wait for the current sync to finish.");
   }
-  if (name === git.branch) return NextResponse.json({ ok: true });
-  const context = { userId, projectId, name, git };
+  if (name === git.branch) {
+    return NextResponse.json({ ok: true, syncing: false });
+  }
+  const context = { userId, projectId, name, git, syncId };
   if (action === "create") await createBranch(context);
   else await switchBranch(context);
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, syncing: action === "switch" });
 });

@@ -2,11 +2,11 @@
 
 import { HammerIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { errorText } from "@/lib/error-text";
+import { toastError } from "@/features/settings/lib/toast-error";
 
 import { useAgentActions } from "../hooks/use-agent-actions";
 import { useComposerStore } from "../store/use-composer-store";
@@ -53,7 +53,7 @@ export const PlanProposalCard = ({
       });
       setMode("agent");
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
     } finally {
       setBuilding(false);
     }

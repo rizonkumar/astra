@@ -1,4 +1,4 @@
-/** The parts of an HTML tree node that are used. */
+/** The parts of an HTML or Markdown tree node that are used. */
 interface HtmlNode {
   type: string;
   tagName?: string;
@@ -28,6 +28,51 @@ export const slugOf = (heading: string) =>
 const textOf = (node: HtmlNode): string =>
   node.value ?? (node.children ?? []).map(textOf).join("");
 
+/** Tags a public page shows; of any other only what is in it. */
+const PUBLIC_TAGS = new Set(
+  (
+    "a b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img input ins kbd li ol p pre " +
+    "q rp rt ruby s samp section span strike strong sub summary sup table tbody td tfoot th thead tr tt ul var"
+  ).split(" "),
+);
+/** What the parser writes itself: languages, task lists and footnotes. */
+const PUBLIC_ATTRIBUTES = ["align", "className", "id"];
+const PUBLIC_TAG_ATTRIBUTES: Record<string, string[]> = {
+  a: ["href", "name", "dataFootnoteRef", "dataFootnoteBackref"],
+  code: ["metastring"],
+  details: ["open"],
+  img: ["src", "alt", "width", "height"],
+  input: ["type", "checked", "disabled"],
+  ol: ["start"],
+  section: ["dataFootnotes"],
+  td: ["colSpan", "rowSpan", "width"],
+  th: ["colSpan", "rowSpan", "width"],
+};
+
+/**
+ * Leaves only what is listed here of a document's HTML, so that a public page
+ * loads nothing by itself: pictures are the only thing with a source, and
+ * `DocumentImage` decides about those. Runs on sanitized HTML, whose ids have
+ * a prefix that nothing else on the page uses.
+ */
+export const publicHtml = () => (tree: HtmlNode) => {
+  const allowed = (node: HtmlNode): HtmlNode[] => {
+    if (node.type === "text") return [node];
+    if (node.type !== "element") return [];
+    const children = node.children?.flatMap(allowed) ?? [];
+    const tag = node.tagName ?? "";
+    if (!PUBLIC_TAGS.has(tag)) return children;
+    const names = [...PUBLIC_ATTRIBUTES, ...(PUBLIC_TAG_ATTRIBUTES[tag] ?? [])];
+    const properties = Object.fromEntries(
+      Object.entries(node.properties ?? {}).filter(([name]) =>
+        names.includes(name),
+      ),
+    );
+    return [{ ...node, properties, children }];
+  };
+  tree.children = tree.children?.flatMap(allowed);
+};
+
 const ALIGN = /^(?:left|center|right)$/;
 const HEADING = /^h[1-6]$/;
 
@@ -42,6 +87,11 @@ export const markBlocks = () => (tree: HtmlNode) => {
     if (node.type === "element") {
       const line = node.position?.start.line;
       if (top && line) node.properties = { ...node.properties, dataLine: line };
+      // The older way to name a place in the page.
+      const { id, name, ...rest } = node.properties ?? {};
+      if (node.tagName === "a" && name) {
+        node.properties = { ...rest, id: id ?? name };
+      }
       // How HTML in READMEs centres logos and badges.
       const align = node.properties?.align;
       if (typeof align === "string" && ALIGN.test(align)) {
@@ -106,6 +156,20 @@ export const resolveLink = (
     path: parts.join("/"),
     anchor: anchor ? decode(anchor) : null,
   };
+};
+
+/** The heading, or element named in HTML, that a `#name` link leads to. */
+export const findAnchor = (root: HTMLElement, name: string) => {
+  const wanted = name.toLowerCase();
+  return (
+    [...root.querySelectorAll<HTMLElement>("[data-anchor], [id], [name]")].find(
+      (element) =>
+        element.dataset.anchor === wanted ||
+        // The sanitizer prefixes ids written in HTML.
+        element.id === `user-content-${name}` ||
+        element.getAttribute("name") === `user-content-${name}`,
+    ) ?? null
+  );
 };
 
 export interface BlockPosition {

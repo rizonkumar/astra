@@ -1,8 +1,8 @@
-import ky, { isHTTPError, isTimeoutError } from "ky";
+import ky, { isTimeoutError } from "ky";
 import { toast } from "sonner";
 import type { z } from "zod";
 
-import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { settingsAction } from "@/features/settings/lib/toast-error";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 interface AiRequestOptions {
@@ -31,12 +31,9 @@ export const reportAiError = (error: unknown, fallback: string) => {
   const message = isTimeoutError(error)
     ? "The model took too long to respond."
     : getApiErrorMessage(error, fallback);
-  const pointsToSettings = isHTTPError(error) && /settings/i.test(message);
 
   toast.error(message, {
     id: "ai-request-error",
-    action: pointsToSettings
-      ? { label: "Open settings", onClick: () => openSettings("models") }
-      : undefined,
+    action: settingsAction(message),
   });
 };

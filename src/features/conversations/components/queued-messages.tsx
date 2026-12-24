@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { QUEUE_HOLD_MS } from "../../../../convex/lib/queue";
@@ -256,6 +257,12 @@ export const QueuedMessages = ({
                     : ""}
                   {running ? "Sends when Flint finishes" : "Sending soon"}
                 </span>
+              )}
+              {item.failed && (
+                <SettingsLink
+                  message={item.error}
+                  className="h-6 self-center"
+                />
               )}
               {item.failed && (
                 <Button

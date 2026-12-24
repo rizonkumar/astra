@@ -58,8 +58,10 @@ import {
   CHOOSE_STRATEGY,
   REPO_NAME,
   type ConnectStrategy,
+  type FirstSync,
   type RepoSummary,
 } from "../lib/types";
+import { beginSync } from "../store/use-started-syncs";
 
 const toSlug = (name: string) =>
   name
@@ -190,8 +192,19 @@ export const ConnectRepositoryDialog = ({
 
     setSubmitting(true);
     try {
-      await postGit("connect", body);
-      toast.success("Repository connected");
+      const syncId = crypto.randomUUID();
+      const { sync } = await postGit<{ sync: FirstSync | null }>("connect", {
+        ...body,
+        syncId,
+      });
+      // Remembered only now: the server knows what there was to push or pull,
+      // and errors show in this dialog.
+      if (sync) {
+        beginSync(
+          { ...sync, projectId, files: null, headSha: null, linking: true },
+          syncId,
+        );
+      } else toast.success("Repository connected");
       resetForm();
       onOpenChange(false);
     } catch (caught) {

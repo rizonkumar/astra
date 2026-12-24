@@ -25,10 +25,14 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { useGitRequest } from "../hooks/use-git-request";
 import { BRANCH_NAME, toBranchName } from "../lib/types";
 import { errorMessage, postGit } from "../lib/client";
+import { beginSync, endSync } from "../store/use-started-syncs";
 
 interface BranchPickerProps {
   projectId: Id<"projects">;
+  owner: string;
+  repo: string;
   branch: string;
+  headSha: string | null;
   changedCount: number;
   busy: boolean;
 }
@@ -36,7 +40,10 @@ interface BranchPickerProps {
 /** Lists, switches and creates branches (switching needs a clean working tree). */
 export const BranchPicker = ({
   projectId,
+  owner,
+  repo,
   branch,
+  headSha,
   changedCount,
   busy,
 }: BranchPickerProps) => {
@@ -58,17 +65,38 @@ export const BranchPicker = ({
       return;
     }
     setPending(true);
+    // `SyncNotifier` tells how the pull of a switch goes.
+    const syncId =
+      action === "switch"
+        ? beginSync({
+            projectId,
+            operation: "pull",
+            owner,
+            repo,
+            branch: target,
+            files: null,
+            headSha,
+            switching: true,
+          })
+        : undefined;
     try {
-      await postGit("branches", { projectId, action, name: target });
-      toast.success(
-        action === "create"
-          ? `Created and switched to ${target}`
-          : `Switching to ${target}…`,
-      );
+      const { syncing } = await postGit<{ syncing: boolean }>("branches", {
+        projectId,
+        action,
+        name: target,
+        syncId,
+      });
+      if (!syncId) toast.success(`Created and switched to ${target}`);
+      else if (!syncing && endSync(syncId)) {
+        toast.success(`Already on ${target}`, { id: syncId });
+      }
       setOpen(false);
       setSearch("");
     } catch (error) {
-      toast.error(errorMessage(error));
+      if (!syncId) toast.error(errorMessage(error));
+      else if (endSync(syncId)) {
+        toast.error(errorMessage(error), { id: syncId });
+      }
     } finally {
       setPending(false);
     }

@@ -172,6 +172,7 @@ export const status = query({
       sync,
       conflicts,
       note,
+      lastResult,
     } = project.git;
     return {
       connected: true as const,
@@ -182,6 +183,9 @@ export const status = query({
       lastSyncedAt,
       sync,
       note,
+      lastResult,
+      /** Files a pull left to merge. */
+      conflictCount: conflicts?.length ?? 0,
       revision: [
         project.updatedAt,
         lastSyncedAt ?? 0,
@@ -795,6 +799,8 @@ export const startSync = mutation({
     operation: v.union(v.literal("push"), v.literal("pull")),
     /** What a push commits. */
     paths: v.optional(v.array(v.string())),
+    /** The asking tab's own name for it, to find its result by. */
+    id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
@@ -810,7 +816,12 @@ export const startSync = mutation({
       return false;
     }
     await patchGit(ctx, project, {
-      sync: { operation: args.operation, state: "running", startedAt: now },
+      sync: {
+        operation: args.operation,
+        state: "running",
+        startedAt: now,
+        id: args.id,
+      },
     });
     return true;
   },
@@ -826,11 +837,37 @@ export const failSync = mutation({
     validateInternalKey(args.internalKey);
     const project = await ctx.db.get(args.projectId);
     if (!project?.git?.sync) return;
+    const { sync } = project.git;
     await patchGit(ctx, project, {
-      sync: { ...project.git.sync, state: "failed", error: args.error },
+      sync: { ...sync, state: "failed", error: args.error },
+      ...(sync.id && { lastResult: { id: sync.id, error: args.error } }),
     });
   },
 });
+
+/** Each one's text may be read. */
+const MAX_RECHECKED = 10;
+
+/**
+ * Files still to merge. One edited by hand into GitHub's version is no change
+ * any more, so nothing lists it, and it needs no merging either.
+ */
+const openConflicts = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  conflicts: string[],
+) => {
+  const isOpen = await Promise.all(
+    conflicts.slice(0, MAX_RECHECKED).map(async (path) => {
+      const [found, base] = await Promise.all([
+        resolvePath(ctx, projectId, path),
+        getBaselineRow(ctx, projectId, path),
+      ]);
+      return await isLocallyChanged(asFile(found), base);
+    }),
+  );
+  return conflicts.filter((_, index) => isOpen[index] ?? true);
+};
 
 export const finishSync = mutation({
   args: {
@@ -843,10 +880,18 @@ export const finishSync = mutation({
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
+    const id = project.git?.sync?.id;
+    const conflicts = project.git?.conflicts ?? [];
     await patchGit(ctx, project, {
+      ...(conflicts.length > 0 && {
+        conflicts: await openConflicts(ctx, args.projectId, conflicts),
+      }),
       headSha: args.headSha,
       lastSyncedAt: Date.now(),
       sync: undefined,
+      // Without an id the last result stays: this may be a second try of a
+      // call that went through.
+      ...(id && { lastResult: { id, headSha: args.headSha } }),
       ...(args.note !== undefined && { note: args.note ?? undefined }),
     });
   },

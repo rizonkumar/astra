@@ -35,12 +35,14 @@ import { leaveUnsaved } from "@/components/unsaved-changes";
 import { agentHref } from "@/features/agent/lib/routes";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { toastError } from "@/features/settings/lib/toast-error";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { describeSchedule, STARTERS } from "../lib/schedule-text";
 import { useSchedulesDialog } from "../store/use-schedules-dialog";
+import { ScheduleError } from "./schedule-error";
 import { ScheduleForm, type ScheduleDraft } from "./schedule-form";
 
 type Schedule = FunctionReturnType<typeof api.schedules.list>[number];
@@ -53,7 +55,7 @@ const runNow = async (schedule: Schedule) => {
     });
     toast(`Starting ${schedule.name}`);
   } catch (error) {
-    toast.error(getApiErrorMessage(error, "Couldn't start it. Try again."));
+    toastError(getApiErrorMessage(error, "Couldn't start it. Try again."));
   }
 };
 
@@ -118,6 +120,12 @@ const ScheduleRow = ({
   const failed = (error: unknown) =>
     toast.error(getMutationErrorMessage(error, "That didn't work. Try again."));
 
+  const busy = starting || schedule.lastThread?.status === "processing";
+  const run = () => {
+    setStarting(true);
+    void runNow(schedule).finally(() => setStarting(false));
+  };
+
   const deleteIt = async () => {
     await remove({ id: schedule._id });
     toast(`Deleted ${name}`, {
@@ -161,9 +169,14 @@ const ScheduleRow = ({
           onOpenThread={onOpenThread}
         />
         {schedule.lastError && (
-          <p className="text-destructive mt-1 text-xs leading-4.5 break-words">
-            {schedule.lastError}
-          </p>
+          <ScheduleError
+            error={schedule.lastError}
+            projectId={projectId}
+            threadId={schedule.lastThread?._id ?? null}
+            busy={busy}
+            onRun={run}
+            onLeave={onOpenThread}
+          />
         )}
       </div>
       <div className="flex h-8 shrink-0 items-center gap-1 pointer-coarse:h-10">
@@ -180,11 +193,8 @@ const ScheduleRow = ({
           size="icon-sm"
           aria-label={`Run ${name} now`}
           title="Run now"
-          disabled={starting || schedule.lastThread?.status === "processing"}
-          onClick={() => {
-            setStarting(true);
-            void runNow(schedule).finally(() => setStarting(false));
-          }}
+          disabled={busy}
+          onClick={run}
           className="text-muted-foreground pointer-coarse:size-10"
         >
           <PlayIcon />

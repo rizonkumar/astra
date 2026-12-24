@@ -48,6 +48,16 @@ export const gitSyncState = v.object({
   state: v.union(v.literal("running"), v.literal("failed")),
   error: v.optional(v.string()),
   startedAt: v.number(),
+  /** Made up by the tab that asked for it, to tell its own from others'. */
+  id: v.optional(v.string()),
+});
+
+/** How the last push or pull with an `id` ended, for the tab that asked. */
+export const gitSyncResult = v.object({
+  id: v.string(),
+  /** The commit the project is at since; none after a failure. */
+  headSha: v.optional(v.string()),
+  error: v.optional(v.string()),
 });
 
 /**
@@ -507,6 +517,7 @@ export default defineSchema({
         lastSyncedAt: v.optional(v.number()),
         /** The push/pull running in the background, or the last one that failed. */
         sync: v.optional(gitSyncState),
+        lastResult: v.optional(gitSyncResult),
         /** Paths a pull changed remotely while they had local changes too. */
         conflicts: v.optional(v.array(v.string())),
         /** What the last pull left out, until the owner has read it. */

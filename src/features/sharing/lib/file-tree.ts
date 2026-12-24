@@ -28,7 +28,10 @@ export const groupByParent = (entries: SharedEntry[]) => {
   return children;
 };
 
-const README = /^readme(\.md|\.txt)?$/i;
+/** Files the shared page shows as a picture. */
+export const SHARED_IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|ico)$/i;
+
+const README = /^readme(\.(md|mdx|markdown|txt))?$/i;
 
 /** The file to open first: a root README, else the first root file. */
 export const pickInitialFile = (
@@ -39,6 +42,20 @@ export const pickInitialFile = (
   );
   return (rootFiles.find((entry) => README.test(entry.name)) ?? rootFiles[0])
     ?._id;
+};
+
+/** The folders around an entry. */
+export const parentsOf = (
+  entry: SharedEntry,
+  byId: Map<SharedEntryId, SharedEntry>,
+) => {
+  const parents: SharedEntryId[] = [];
+  let id = entry.parentId;
+  while (id && !parents.includes(id)) {
+    parents.push(id);
+    id = byId.get(id)?.parentId ?? null;
+  }
+  return parents;
 };
 
 /** "src/app/page.tsx" for an entry, by walking its parents. */

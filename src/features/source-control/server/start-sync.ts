@@ -15,17 +15,21 @@ export const startSync = async ({
   userId,
   access = "user",
   operation,
+  syncId,
 }: {
   projectId: Id<"projects">;
   userId: string;
   access?: GithubReadAccess;
   operation: SyncOperation;
+  /** The asking tab's name for it (see `use-started-syncs.ts`). */
+  syncId?: string;
 }) => {
   const started = await convex.mutation(api.git.startSync, {
     internalKey: getInternalKey(),
     projectId,
     operation: operation.kind === "pull" ? "pull" : "push",
     paths: operation.kind === "push" ? operation.paths : undefined,
+    id: syncId,
   });
   if (!started) {
     throw new HttpError(409, "A push or pull is already running.");

@@ -21,6 +21,7 @@ import { useOpenAccountSettings } from "@/features/auth/hooks/use-account-settin
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { parseGithubUrl } from "../lib/github-url";
@@ -135,6 +136,7 @@ export const ImportGithubDialog = ({
                 {error}
               </p>
             ) : null}
+            <SettingsLink message={error} />
           </div>
 
           {needsGithub ? (

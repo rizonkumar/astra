@@ -52,6 +52,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { toastError } from "@/features/settings/lib/toast-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -61,6 +62,7 @@ import { errorMessage, postGit } from "../lib/client";
 import { isStagedWhole, splitChanges, type StagedState } from "../lib/staging";
 import type { CommitSummary, GitChange } from "../lib/types";
 import { useCommitDraft, useCommitDrafts } from "../store/use-commit-drafts";
+import { beginSync, endSync } from "../store/use-started-syncs";
 import { BranchPicker } from "./branch-picker";
 import { ChangeDiffDialog, type MergedChange } from "./change-diff-dialog";
 import { ChangesSection } from "./changes-list";
@@ -418,9 +420,33 @@ const ConnectedPanel = ({
       });
       write(projectId, result.message, true);
     } catch (error) {
-      toast.error(errorMessage(error));
+      toastError(errorMessage(error));
     } finally {
       setGenerating(false);
+    }
+  };
+
+  /** Asks for a push or pull; `SyncNotifier` says how it goes and ends. */
+  const requestSync = async (
+    operation: "push" | "pull",
+    body: Record<string, unknown> = {},
+  ) => {
+    const syncId = beginSync({
+      projectId,
+      operation,
+      owner,
+      repo,
+      branch,
+      files: staged.length,
+      headSha: headSha ?? null,
+    });
+    try {
+      await postGit(operation, { ...body, projectId, syncId });
+      return true;
+    } catch (error) {
+      // It can have been told already, by what the project says of it.
+      if (endSync(syncId)) toast.error(errorMessage(error), { id: syncId });
+      return false;
     }
   };
 
@@ -428,32 +454,18 @@ const ConnectedPanel = ({
     setCommitting(true);
     // Before the request: a push can fail sooner than its answer arrives.
     send(projectId);
-    try {
-      await postGit("push", {
-        projectId,
-        message: message.trim(),
-        paths: staged.map((change) => change.path),
-      });
-      toast.success(
-        `Pushing ${staged.length} ${staged.length === 1 ? "file" : "files"} to ${branch}…`,
-      );
-    } catch (error) {
-      settle(projectId, true);
-      toast.error(errorMessage(error));
-    } finally {
-      setCommitting(false);
-    }
+    const accepted = await requestSync("push", {
+      message: message.trim(),
+      paths: staged.map((change) => change.path),
+    });
+    if (!accepted) settle(projectId, true);
+    setCommitting(false);
   };
 
   const pull = async () => {
     setPulling(true);
-    try {
-      await postGit("pull", { projectId });
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setPulling(false);
-    }
+    await requestSync("pull");
+    setPulling(false);
   };
 
   const discard = async (paths: string[], keepStaged = false) => {
@@ -595,7 +607,10 @@ const ConnectedPanel = ({
         </span>
         <BranchPicker
           projectId={projectId}
+          owner={owner}
+          repo={repo}
           branch={branch}
+          headSha={headSha ?? null}
           changedCount={changedCount}
           busy={busy}
         />
