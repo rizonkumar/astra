@@ -106,9 +106,14 @@ const Loading = () => (
   </div>
 );
 
-/** ↑/↓, Home and End move between the rows. */
-const moveFocus = (event: KeyboardEvent<HTMLUListElement>) => {
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("button")];
+/**
+ * ↑/↓, Home and End move between the rows. For the popover around the list:
+ * the focus starts on it, as the rows load after it opens.
+ */
+export const moveActivityFocus = (event: KeyboardEvent<HTMLElement>) => {
+  const rows = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("li > button"),
+  ];
   const at = rows.indexOf(document.activeElement as HTMLElement);
   const target = {
     ArrowDown: at + 1,
@@ -167,7 +172,6 @@ export const ActivityList = ({
           <ul
             ref={listRef}
             aria-labelledby={titleId}
-            onKeyDown={moveFocus}
             className="flex flex-col gap-px p-1"
           >
             {items.map((item) => (

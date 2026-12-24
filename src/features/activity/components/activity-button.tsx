@@ -21,7 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { useOpenActivity, useUnreadActivity } from "../hooks/use-activity";
-import { ActivityList } from "./activity-list";
+import { ActivityList, moveActivityFocus } from "./activity-list";
 
 const labelFor = (unread: number) =>
   unread > 0 ? `Activity, ${unread} unread` : "Activity";
@@ -52,6 +52,7 @@ const ActivityPopover = ({
         align={align}
         aria-labelledby={titleId}
         className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-1rem))] flex-col overflow-hidden p-0"
+        onKeyDown={moveActivityFocus}
         onCloseAutoFocus={(event) => {
           if (left.current) event.preventDefault();
           left.current = false;
