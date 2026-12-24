@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownIcon } from "lucide-react";
-import { memo, useLayoutEffect } from "react";
+import { memo } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
 import { Button } from "@/components/ui/button";
@@ -120,12 +120,6 @@ const RunLineView = memo(
     retryingSince: number | undefined;
     density: TimelineDensity;
   }) => {
-    const { state, scrollToBottom } = useStickToBottomContext();
-    // The line takes room from the thread: its end stays in view.
-    useLayoutEffect(() => {
-      if (state.isAtBottom) void scrollToBottom("instant");
-    }, [state, scrollToBottom]);
-
     const step = isWaiting(message) || retrying ? null : runStepOf(message);
     return (
       <div className="border-border/60 shrink-0 border-t">
