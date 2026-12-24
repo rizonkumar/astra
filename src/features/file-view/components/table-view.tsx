@@ -6,14 +6,7 @@ import {
   ChevronsUpDownIcon,
   Table2Icon,
 } from "lucide-react";
-import {
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { useLiveText } from "@/features/editor/hooks/use-live-text";
@@ -30,11 +23,10 @@ import {
   sortRows,
   type Sort,
 } from "../lib/table";
+import { useVisibleRows } from "../hooks/use-visible-rows";
 import { ViewBar, ViewFacts } from "./view-bar";
 
 const ROW_HEIGHT = 28;
-/** Rows drawn above and below the ones in view. */
-const OVERSCAN = 12;
 /** Rows looked at to size the columns. */
 const SAMPLE_ROWS = 200;
 const MIN_CHARS = 6;
@@ -44,39 +36,6 @@ const count = (value: number, one: string) =>
   `${value.toLocaleString()} ${value === 1 ? one : `${one}s`}`;
 
 const SORT_ICONS = { ascending: ArrowUpIcon, descending: ArrowDownIcon };
-
-/** The rows in view of a scroller whose rows are all equally high. */
-const useVisibleRows = (total: number) => {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, height: 800 });
-  useEffect(() => {
-    const element = scroller.current;
-    if (!element) return;
-    const measure = () =>
-      setView((current) => {
-        // Only a change of rows is worth a render.
-        const top = Math.floor(element.scrollTop / ROW_HEIGHT) * ROW_HEIGHT;
-        const height = element.clientHeight;
-        return top === current.top && height === current.height
-          ? current
-          : { top, height };
-      });
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    element.addEventListener("scroll", measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      element.removeEventListener("scroll", measure);
-    };
-  }, []);
-  // Fewer rows after an edit: the scroller itself moves up afterwards.
-  const first = Math.min(Math.floor(view.top / ROW_HEIGHT), total);
-  return {
-    scroller,
-    from: Math.max(0, first - OVERSCAN),
-    to: Math.min(total, first + Math.ceil(view.height / ROW_HEIGHT) + OVERSCAN),
-  };
-};
 
 const Spacer = ({ rows, columns }: { rows: number; columns: number }) =>
   rows > 0 && (
@@ -129,7 +88,7 @@ export const TextTable = ({
     () => (sort ? sortRows(rows, sort) : null),
     [rows, sort],
   );
-  const { scroller, from, to } = useVisibleRows(rows.length);
+  const { scroller, from, to } = useVisibleRows(rows.length, ROW_HEIGHT);
 
   if (columns.length === 0) {
     return (

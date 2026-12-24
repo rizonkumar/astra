@@ -9,7 +9,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { INDEX_SETTINGS } from "../lib/status";
-import { embedQuestion, resolveEmbedder } from "./embed";
+import { embedSearch, resolveEmbedder } from "./embed";
 import { indexDue } from "./events";
 import { failSync } from "./sync";
 
@@ -93,9 +93,9 @@ export const searchByMeaning = async ({
   const stop = await budgetStop(userId, index.modelRef);
   if (stop) throw new HttpError(402, stop);
   const embedder = await resolveEmbedder(userId, index.modelRef);
-  let embedded: Awaited<ReturnType<typeof embedQuestion>>;
+  let embedded: Awaited<ReturnType<typeof embedSearch>>;
   try {
-    embedded = await embedQuestion(embedder, question, signal);
+    embedded = await embedSearch(embedder, question, signal);
   } catch (error) {
     throw toAiHttpError(
       error,

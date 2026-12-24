@@ -1,6 +1,7 @@
 "use client";
 
 import { BookmarksDialog } from "@/features/bookmarks/components/bookmarks-dialog";
+import { GoToSymbol } from "@/features/intellisense/components/go-to-symbol";
 import { QuickFixDialog } from "@/features/intellisense/components/quick-fix-dialog";
 import { ReferencesDialog } from "@/features/intellisense/components/references-dialog";
 import { RenameDialog } from "@/features/intellisense/components/rename-dialog";
@@ -18,6 +19,7 @@ export const WorkbenchOverlays = ({ context }: { context: ActionContext }) => (
     <CommandPalette context={context} />
     <QuickOpen projectId={context.projectId} isDesktop={context.isDesktop} />
     <GoToLine projectId={context.projectId} />
+    <GoToSymbol projectId={context.projectId} />
     <ReferencesDialog />
     <BookmarksDialog
       projectId={context.projectId}

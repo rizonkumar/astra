@@ -40,6 +40,8 @@ export class IntelSession {
   private readonly sent = new Map<string, string>();
   private readonly open = new Map<FileId, number>();
   private failed: Error | null = null;
+  /** The worker has the project's files, also when there are none. */
+  hasProject = false;
   /** Whose files these are: a thread branch's, or main's when null. */
   branchId: Id<"branches"> | null = null;
 
@@ -92,6 +94,8 @@ export class IntelSession {
     files: Map<string, ProjectFile>,
     branchId: Id<"branches"> | null = null,
   ) => {
+    const isNew = !this.hasProject || this.branchId !== branchId;
+    this.hasProject = true;
     this.branchId = branchId;
     const changes: SourceText[] = [];
     for (const [path] of this.project) {
@@ -113,7 +117,9 @@ export class IntelSession {
     }
     this.project = files;
     this.paths = new Map([...files].map(([path, { id }]) => [id, path]));
-    this.send(changes);
+    if (changes.length > 0) this.send(changes);
+    // Another branch can have the very same files.
+    else if (isNew) this.notify();
   };
 
   /** Marks the file as open in an editor until the returned function runs. */

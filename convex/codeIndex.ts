@@ -8,6 +8,11 @@
 import { v, type Infer } from "convex/values";
 
 import {
+  closenessOf,
+  UNRELATED_QUESTIONS,
+  unrelatedScore,
+} from "../src/lib/code-index/closeness";
+import {
   indexedPieces,
   isIndexablePath,
   type CodePiece,
@@ -610,6 +615,8 @@ export interface MeaningHit {
   endLine: number;
   text: string;
   score: number;
+  /** `score` against what an unrelated question gets; null if not measured. */
+  closeness: number | null;
 }
 
 /**
@@ -623,6 +630,8 @@ export const search = action({
     userId: v.string(),
     indexId: v.id("codeIndexes"),
     embedding: v.array(v.float64()),
+    /** Questions no code answers, as vectors (`UNRELATED_QUESTIONS`). */
+    unrelated: v.optional(v.array(v.array(v.float64()))),
     branchId: v.optional(v.id("branches")),
     usage: v.object({ tokens: v.number(), costUsd: v.number() }),
   },
@@ -634,20 +643,28 @@ export const search = action({
       { projectId, userId, indexId, usage: args.usage },
     );
     if (dimensions !== embedding.length) return null;
-    const matches = await ctx.vectorSearch(
-      "codeVectors",
-      dimensions === 1024 ? "by_embedding_1024" : "by_embedding_768",
-      {
-        vector: embedding,
-        limit: CANDIDATES,
-        filter: (q) => q.eq("indexId", indexId),
-      },
+    const closest = (vector: number[], limit: number) =>
+      ctx.vectorSearch(
+        "codeVectors",
+        dimensions === 1024 ? "by_embedding_1024" : "by_embedding_768",
+        { vector, limit, filter: (q) => q.eq("indexId", indexId) },
+      );
+    const [matches, ...others] = await Promise.all([
+      closest(embedding, CANDIDATES),
+      ...(args.unrelated ?? [])
+        .slice(0, UNRELATED_QUESTIONS.length)
+        .filter((vector) => vector.length === dimensions)
+        .map((vector) => closest(vector, 1)),
+    ]);
+    const unrelated = unrelatedScore(
+      others.flatMap((found) => found.map(({ _score }) => _score)),
     );
     return await ctx.runQuery(internal.codeIndex.hits, {
       projectId,
       userId,
       indexId,
       branchId,
+      unrelated,
       matches: matches.map(({ _id, _score }) => ({ id: _id, score: _score })),
     });
   },
@@ -709,9 +726,12 @@ export const hits = internalQuery({
     userId: v.string(),
     indexId: v.id("codeIndexes"),
     branchId: v.optional(v.id("branches")),
+    /** The score an unrelated question gets here. */
+    unrelated: v.optional(v.union(v.number(), v.null())),
     matches: v.array(v.object({ id: v.id("codeVectors"), score: v.number() })),
   },
   handler: async (ctx, args): Promise<MeaningHit[] | null> => {
+    const { unrelated = null } = args;
     // Access can have been taken away since the search began.
     if (!(await searchable(ctx, args))) return null;
     const branch = args.branchId && (await ctx.db.get(args.branchId));
@@ -768,6 +788,7 @@ export const hits = internalQuery({
         endLine: piece.endLine,
         text: piece.text,
         score,
+        closeness: unrelated === null ? null : closenessOf(score, unrelated),
       });
     }
     return results;

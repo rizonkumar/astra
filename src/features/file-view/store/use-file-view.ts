@@ -28,11 +28,11 @@ const isOpen = (
   name: string,
 ) => opensByDefault(viewKindOf(name)) !== switched.has(fileId);
 
-/** Whether the file's preview, picture or table shows. */
+/** Whether the file's preview, picture, table or tree shows. */
 export const useFileViewOpen = (fileId: FileId, name: string) =>
   useFileViewStore((store) => isOpen(store, fileId, name));
 
-/** Shows the file's preview, picture or table, or its source alone. */
+/** Shows the file's preview, picture, table or tree, or its source alone. */
 export const setFileView = (fileId: FileId, name: string, open: boolean) => {
   const store = useFileViewStore.getState();
   if (isOpen(store, fileId, name) !== open) store.toggle(fileId);
@@ -50,7 +50,7 @@ export const useShownFile = (fileId: FileId, name: string | undefined) =>
     };
   }, [fileId, name]);
 
-/** Whether a file on screen has a preview, picture or table to switch. */
+/** Whether a file on screen has a preview, picture, table or tree to switch. */
 export const hasFileView = (fileId: FileId | null) => {
   const name = fileId && shownNames.get(fileId);
   return Boolean(name && viewKindOf(name));

@@ -10,8 +10,11 @@ describe("kinds", () => {
     expect(viewKindOf("README.md")).toBe("markdown");
     expect(viewKindOf("logo.SVG")).toBe("svg");
     expect(viewKindOf("data.tsv")).toBe("table");
+    expect(viewKindOf("tsconfig.json")).toBe("json");
+    expect(viewKindOf("json.ts")).toBeNull();
     expect(viewKindOf("svg.ts")).toBeNull();
     expect(opensByDefault("markdown")).toBe(false);
+    expect(opensByDefault("json")).toBe(false);
     expect(opensByDefault("svg")).toBe(true);
   });
 });

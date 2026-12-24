@@ -29,7 +29,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Take a thread along**: copy or download it as Markdown, from its menu. It has the prompts and replies with names and times, no tool output, and the secrets Flint recognises are taken out.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
 - **Edit an earlier prompt**: change one of your prompts in place, with its attachments, and send it. That makes a new thread from that point; the original, its replies and its file changes stay.
-- **Diagrams**: a `mermaid` block in a reply, a Markdown preview or a shared thread shows as a diagram in your theme's greys, with its source, copy and a larger view to zoom. It is drawn in your browser and shown as an image, so it can't run anything. One that would load pictures or styles from elsewhere shows its source.
+- **Diagrams**: a `mermaid` block in a reply, a Markdown preview or a shared thread shows as a diagram in your theme's greys, with its source, copy and a larger view to zoom. On a phone it keeps a readable size and scrolls sideways. It is drawn in your browser and shown as an image, so it can't run anything. One that would load pictures or styles from elsewhere shows its source.
 - **Activity**: the runs that finished, failed, need you or reached the budget while you were away, scheduled ones too. A click opens the thread at that place. What you have read is kept in your browser.
 - **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
@@ -52,20 +52,21 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### The editor
 
 - **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode. Drag tabs to reorder them, move them to the other side, or drop one on the right half of the editor to split it. With no file open, the editor lists your recent files and what the agent changed last.
-- **Code intelligence**: errors, completions, hover types, go to definition (<kbd>F12</kbd>), find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript. **Peek** shows a definition (<kbd>⌥F12</kbd>) or every reference (<kbd>⇧F12</kbd>) under the line you are on, without leaving it.
+- **Code intelligence**: errors, completions, hover types, go to definition (<kbd>F12</kbd>), find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript. **Peek** shows a definition (<kbd>⌥F12</kbd>) or every reference (<kbd>⇧F12</kbd>) under the line you are on, without leaving it. **Go to symbol** (<kbd>⌘⇧O</kbd>, or `#` in quick open) finds functions, components, classes and types in every file, also on the branch you are viewing.
 - **CSS and Tailwind**: colour swatches, mistakes marked in CSS, and Tailwind class suggestions with the CSS behind each class, from your project's own theme. Unknown classes are marked on Tailwind v4; with a v3 config or plugins you get suggestions only.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
 - **Sticky scroll**: the lines that open the function or class you are in stay at the top. Click one to go there. Switch it off in Settings → Editor.
 - **Bookmarks**: click a line number to mark its line, go to the next or previous mark in any file, and list them all with <kbd>⌘K</kbd> <kbd>L</kbd>. Marks follow the text as it changes. They are yours alone, kept in your browser per project and per branch.
 - **Markdown preview**: a README or doc rendered next to its source, following what you type and scroll.
 - **Pictures and tables**: images open with zoom, their size and a checkerboard behind transparency. An SVG shows next to its source, only ever as an image. CSV and TSV open as a table that sorts, up to 20,000 rows, with a switch to the source.
+- **JSON as a tree**, next to its source: fold it by value or level, filter by key or value, copy a value or its path, and click to go to its line. Comments and trailing commas are fine. It keeps the last readable tree while you type, and shows up to 50,000 values.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app, each with a high contrast version (Settings → Appearance, or from your system).
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
 - **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette, with the commands you used last on top
-  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?" and get the closest code by file, with weaker matches folded away
+  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?" and get the closest code by file, with weaker matches folded away. It says so when nothing is a good match
   - go to line, editor preferences and a shortcuts sheet
 - **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads, a filter by name (<kbd>⌥F</kbd> in the tree), and selecting several files to move, delete or add to the message together), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
@@ -161,6 +162,7 @@ Off until a project's owner turns it on: Search panel (<kbd>⌘⇧F</kbd>) → *
 - **After edits** only the pieces that changed are sent again, in the background, usually within five minutes. Saving a file never waits for it.
 - **Searching** uses the key of whoever searches, also for the agent's runs. Each question costs a fraction of a cent. All of it counts in usage and the monthly budget.
 - **Thread branches**: the index covers main. Files a branch changed show the branch's text, and only where that part is unchanged.
+- **Good or weak**: a result counts as a match when it is clearly closer than code gets to a few fixed questions no project answers (`src/lib/code-index/closeness.ts`). Those are sent to the model along with the first question after the server starts.
 - **Switching model** builds a new index; two models' vectors can't be compared.
 - **Limits**: 10,000 pieces of code per project (`FLINT_MAX_INDEX_PIECES`). The index doesn't count towards anyone's storage. It is deleted with the file or project, or with **Turn off and delete**.
 
@@ -338,6 +340,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>Tab</kbd>                            | Accept suggestion / jump to next edit |
 | Editor    | <kbd>⌘K</kbd>                             | Quick edit the selection              |
 | Editor    | <kbd>⌃G</kbd>                             | Go to line                            |
+| Editor    | <kbd>⌘⇧O</kbd>                            | Go to symbol in project               |
 | Editor    | <kbd>F12</kbd> / <kbd>⌥F12</kbd>          | Go to / peek definition               |
 | Editor    | <kbd>⇧F12</kbd> / <kbd>⇧⌥F12</kbd>        | Peek / list references                |
 | Editor    | <kbd>⌘K</kbd> <kbd>B</kbd>                | Add or remove a bookmark              |

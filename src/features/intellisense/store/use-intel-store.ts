@@ -49,4 +49,11 @@ export const requestIntel = () => {
   }
 };
 
+/** Starts it over after it failed. */
+export const restartIntel = () => {
+  useIntelStore.setState({ wanted: false });
+  // Once the failed one has closed.
+  setTimeout(requestIntel, 0);
+};
+
 export const getIntelSession = () => useIntelStore.getState().session;

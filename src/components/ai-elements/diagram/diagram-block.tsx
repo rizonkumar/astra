@@ -8,7 +8,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,6 +24,7 @@ import {
   type Drawing,
   type DrawResult,
 } from "./draw";
+import { inlineScale } from "./zoom";
 
 // Without `ssr: false` it has no boundary of its own, and the whole reply
 // would go back to plain text while the viewer loads.
@@ -114,6 +115,10 @@ const ViewSwitch = ({
   </span>
 );
 
+/** The space left and right of the diagram in its block. */
+const SIDES = 24;
+
+/** The diagram in the reply; a wide one scrolls sideways to stay readable. */
 const Picture = ({
   drawing,
   name,
@@ -124,29 +129,49 @@ const Picture = ({
   name: string;
   description: string | null;
   onOpen: () => void;
-}) => (
-  <button
-    type="button"
-    onClick={onOpen}
-    aria-label={`${name}. Open a larger view`}
-    title="Open a larger view"
-    className="focus-visible:outline-ring flex w-full cursor-zoom-in justify-center px-3 pt-1 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2"
-  >
-    {/* Made in this page: there is nothing for next/image to optimize. */}
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img
-      src={drawing.src}
-      alt={description ?? name}
-      width={drawing.width}
-      height={drawing.height}
-      draggable={false}
-      className={cn(
-        "h-auto max-h-112 w-auto max-w-full object-contain",
-        drawing.gray && "grayscale",
-      )}
-    />
-  </button>
-);
+}) => {
+  const viewRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const measure = () => setRoom(view.clientWidth - SIDES);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    return () => observer.disconnect();
+  }, []);
+  const scale = inlineScale(drawing, room);
+
+  return (
+    // The arrow keys scroll it while the button inside has the focus.
+    <div ref={viewRef} className="overflow-x-auto overscroll-x-contain">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`${name}. Open a larger view`}
+        title="Open a larger view"
+        className="focus-visible:outline-ring block w-max min-w-full cursor-zoom-in px-3 pt-1 pb-3 focus-visible:outline-2 focus-visible:-outline-offset-2"
+      >
+        {/* Made in this page: there is nothing for next/image to optimize. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={drawing.src}
+          alt={description ?? name}
+          draggable={false}
+          className={cn(
+            "mx-auto block max-w-none",
+            drawing.gray && "grayscale",
+          )}
+          style={{
+            width: drawing.width * scale,
+            height: drawing.height * scale,
+          }}
+        />
+      </button>
+    </div>
+  );
+};
 
 /**
  * A ```mermaid block: its source while it streams, then the diagram, with a

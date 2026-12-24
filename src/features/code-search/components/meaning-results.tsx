@@ -7,7 +7,13 @@ import {
   Settings2Icon,
   TextSearchIcon,
 } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { detectLanguage } from "@/components/ai-elements/code/fence";
 import { useHighlight } from "@/components/ai-elements/code/use-highlight";
@@ -121,26 +127,59 @@ const FileList = ({
   </ul>
 );
 
-/** The close results, and the weaker ones once someone asks for them. */
+/**
+ * How many are close, then those, and the weaker ones once someone asks for
+ * them. When none is close it says so instead of passing off the nearest.
+ */
 export const FoundCode = ({
   results,
+  branchName,
   onOpen,
   onKeyDown,
 }: {
   results: MeaningResult[];
+  /** The branch the results are of; none for main. */
+  branchName?: string;
   onOpen: (result: MeaningResult) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }) => {
+  const weakId = useId();
   const [showWeak, setShowWeak] = useState(false);
   const { close, weak } = useMemo(() => splitByCloseness(results), [results]);
   return (
     <div onKeyDown={onKeyDown}>
-      <FileList label="Search results" results={close} onOpen={onOpen} />
+      {close.length === 0 ? (
+        <EmptyState icon={SearchXIcon} size="inline" className="px-3 pt-2.5">
+          <span role="status">
+            {results.length === 0 ? "Nothing close to that" : "No good match"}
+            {branchName ? ` on ${branchName}` : ""}. Ask it another way, or
+            search for a word instead.
+          </span>
+        </EmptyState>
+      ) : (
+        <p
+          role="status"
+          className="text-muted-foreground shrink-0 truncate px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
+        >
+          {count(close.length, "result")}, closest first
+          {branchName && ` · on ${branchName}`}
+        </p>
+      )}
+      {branchName && (
+        <p className="text-muted-foreground px-3 pb-1 text-[11.5px] leading-4">
+          Code this branch added or changed isn&apos;t found by meaning. Use
+          Text for that.
+        </p>
+      )}
+      {close.length > 0 && (
+        <FileList label="Search results" results={close} onOpen={onOpen} />
+      )}
       {weak.length > 0 && (
         <button
           type="button"
           data-search-row
           aria-expanded={showWeak}
+          aria-controls={showWeak ? weakId : undefined}
           onClick={() => setShowWeak(!showWeak)}
           className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-7 w-full items-center gap-1.5 px-3 text-left text-[12px] tabular-nums outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10"
         >
@@ -148,12 +187,15 @@ export const FoundCode = ({
             aria-hidden
             className={cn("size-3.5 shrink-0", showWeak && "rotate-90")}
           />
-          {showWeak ? "Hide" : "Show"} {weak.length} weaker{" "}
+          {showWeak ? "Hide" : "Show"} {weak.length}{" "}
+          {close.length > 0 ? "weaker" : "weak"}{" "}
           {weak.length === 1 ? "match" : "matches"}
         </button>
       )}
       {showWeak && (
-        <FileList label="Weaker matches" results={weak} onOpen={onOpen} />
+        <div id={weakId}>
+          <FileList label="Weaker matches" results={weak} onOpen={onOpen} />
+        </div>
       )}
     </div>
   );
@@ -385,37 +427,14 @@ export const MeaningResults = ({
     );
   } else {
     body = (
-      <>
-        {results.length === 0 ? (
-          <EmptyState icon={SearchXIcon} size="inline" className="px-3 pt-2.5">
-            <span role="status">
-              Nothing close to that{branch ? ` on ${branch.name}` : ""}. Ask it
-              another way, or search for a word instead.
-            </span>
-          </EmptyState>
-        ) : (
-          <p
-            role="status"
-            className="text-muted-foreground shrink-0 truncate px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
-          >
-            {count(results.length, "result")}, closest first
-            {branch && ` · on ${branch.name}`}
-          </p>
-        )}
-        {branch && (
-          <p className="text-muted-foreground px-3 pb-1 text-[11.5px] leading-4">
-            Code this branch added or changed isn&apos;t found by meaning. Use
-            Text for that.
-          </p>
-        )}
-        <FoundCode
-          // Another question starts with its weaker matches folded.
-          key={question.nonce}
-          results={results}
-          onOpen={onOpen}
-          onKeyDown={onKeyDown}
-        />
-      </>
+      <FoundCode
+        // Another question starts with its weaker matches folded.
+        key={question.nonce}
+        results={results}
+        branchName={branch?.name}
+        onOpen={onOpen}
+        onKeyDown={onKeyDown}
+      />
     );
   }
 

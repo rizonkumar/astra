@@ -73,6 +73,23 @@ export interface CodeLocation {
   external: boolean;
 }
 
+export type SymbolKind =
+  "component" | "function" | "class" | "method" | "type" | "enum" | "variable";
+
+/** Something the project's own code declares. */
+export interface CodeSymbol {
+  name: string;
+  kind: SymbolKind;
+  path: string;
+  /** 1-based. */
+  line: number;
+  /** 0-based. */
+  column: number;
+  length: number;
+  /** The class or function it is in; null at the top of its file. */
+  container: string | null;
+}
+
 /** Edits to one file, as offsets into its text with \n line breaks. */
 export interface FileEdits {
   path: string;
@@ -114,6 +131,8 @@ export interface TsApi {
   hover: (path: string, position: number) => HoverInfo | null;
   definition: (path: string, position: number) => CodeLocation[];
   references: (path: string, position: number) => CodeLocation[];
+  /** What every file of the project declares, file by file. */
+  symbols: () => CodeSymbol[];
   /** The text of a package's (or TypeScript's own) file a location names. */
   librarySource: (path: string) => string | null;
   renameTarget: (path: string, position: number) => RenameTarget;
