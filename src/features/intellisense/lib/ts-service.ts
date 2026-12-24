@@ -5,6 +5,7 @@ import { packageOf } from "./packages";
 import type {
   CodeFix,
   CodeLocation,
+  CodeSymbol,
   CompletionDetails,
   FileEdits,
   HoverInfo,
@@ -16,6 +17,7 @@ import type {
   TsCompletions,
   TsDiagnostic,
 } from "./protocol";
+import { symbolsOf } from "./symbols";
 
 const ROOT = "/project";
 const LIB_ROOT = "/typescript-lib";
@@ -80,6 +82,7 @@ export class TsService implements TsApi {
     string,
     { version: number; names: string[] }
   >();
+  private readonly symbolsByFile = new WeakMap<TS.SourceFile, CodeSymbol[]>();
 
   constructor(
     private readonly ts: Ts,
@@ -295,6 +298,20 @@ export class TsService implements TsApi {
         .getReferencesAtPosition(absolute(path), position)
         ?.slice(0, MAX_REFERENCES),
     );
+
+  symbols = () => {
+    const program = this.languageService().getProgram();
+    return this.rootNames().flatMap((name) => {
+      const file = program?.getSourceFile(name);
+      if (!file) return [];
+      // A file that didn't change keeps its parsed source.
+      const known = this.symbolsByFile.get(file);
+      if (known) return known;
+      const symbols = symbolsOf(this.ts, file, relative(name));
+      this.symbolsByFile.set(file, symbols);
+      return symbols;
+    });
+  };
 
   librarySource = (path: string) =>
     this.languageService()

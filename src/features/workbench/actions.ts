@@ -623,6 +623,22 @@ const EDITOR_ACTIONS = [
     run: () => workbench().openOverlay("goToLine"),
   },
   {
+    id: "editor.goToSymbol",
+    label: "Go to symbol in project…",
+    category: "Editor",
+    keybinding: { key: "O", mod: true, shift: true },
+    keywords: [
+      "find",
+      "function",
+      "class",
+      "type",
+      "component",
+      "outline",
+      "typescript",
+    ],
+    run: () => workbench().openOverlay("goToSymbol"),
+  },
+  {
     id: "editor.goToDefinition",
     label: "Go to definition",
     category: "Editor",
