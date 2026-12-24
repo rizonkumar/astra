@@ -98,3 +98,111 @@ describe("threadBoard.attention", () => {
     expect(next.status).toBe("processing");
   });
 });
+
+describe("threadBoard.activity", () => {
+  const start = async (env: ReturnType<typeof setup>, title: string) => {
+    const projectId = await seedProject(env);
+    const conversationId = await seedConversation(env, projectId, { title });
+    const started = await env.t.mutation(api.system.startExchange, {
+      internalKey: KEY,
+      conversationId,
+      content: "Hi",
+      mode: "agent",
+    });
+    const run = {
+      internalKey: KEY,
+      messageId: started.assistantMessageId,
+      runId: started.runId,
+    };
+    return { projectId, conversationId, run };
+  };
+  const list = (env: ReturnType<typeof setup>) =>
+    env.asOwner.query(api.threadBoard.activity, {});
+
+  it("says what each run came to, newest first", async () => {
+    vi.useFakeTimers();
+    try {
+      const env = setup();
+      const done = await start(env, "Done");
+      const asks = await start(env, "Asks");
+      const runs = await start(env, "Runs");
+      expect(await list(env)).toEqual([]);
+
+      vi.advanceTimersByTime(1_000);
+      const askedAt = Date.now();
+      await env.t.mutation(api.system.setQuestions, {
+        ...asks.run,
+        items: [{ question: "Which color?", options: ["A", "B"] }],
+      });
+      vi.advanceTimersByTime(1_000);
+      await env.t.mutation(api.system.finishMessage, {
+        ...done.run,
+        content: "## Added the menu\n\nMore",
+        status: "completed",
+      });
+
+      const events = await list(env);
+      expect(events.map((event) => event.title)).toEqual(["Done", "Asks"]);
+      expect(events[0]).toMatchObject({
+        status: "completed",
+        summary: "Added the menu",
+        messageId: done.run.messageId,
+        settled: false,
+      });
+      expect(events[1]).toMatchObject({
+        status: "waiting",
+        approval: false,
+        summary: "Which color?",
+        messageId: null,
+        at: askedAt,
+      });
+      expect(events.some(({ _id }) => _id === runs.conversationId)).toBe(false);
+      expect(await env.asStranger.query(api.threadBoard.activity, {})).toEqual(
+        [],
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves out a fork that never ran", async () => {
+    const env = setup();
+    const { run, conversationId } = await start(env, "Source");
+    await env.t.mutation(api.system.finishMessage, {
+      ...run,
+      status: "completed",
+    });
+    await env.asOwner.action(api.forks.fork, { messageId: run.messageId });
+    expect((await list(env)).map(({ _id }) => _id)).toEqual([conversationId]);
+  });
+});
+
+describe("schedules.failed", () => {
+  it("lists the owner's schedules whose last run failed", async () => {
+    const env = setup();
+    const projectId = await seedProject(env);
+    await env.t.run(async (ctx) => {
+      const schedule = {
+        projectId,
+        name: "Nightly",
+        prompt: "Check",
+        every: "day" as const,
+        weekday: 0,
+        minute: 0,
+        timeZone: "UTC",
+        openPr: false,
+        lastRunAt: 5,
+      };
+      await ctx.db.insert("schedules", schedule);
+      await ctx.db.insert("schedules", {
+        ...schedule,
+        name: "Weekly",
+        lastError: "No key",
+      });
+    });
+    expect(await env.asOwner.query(api.schedules.failed, {})).toMatchObject([
+      { name: "Weekly", error: "No key", at: 5, projectId },
+    ]);
+    expect(await env.asStranger.query(api.schedules.failed, {})).toEqual([]);
+  });
+});

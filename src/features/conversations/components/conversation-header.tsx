@@ -32,6 +32,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ActivityButton } from "@/features/activity/components/activity-button";
 import { ThreadMarkdownItems } from "@/features/sharing/components/thread-markdown-items";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -100,6 +101,8 @@ export const ConversationHeader = ({
       >
         {title}
       </h2>
+      {/* On a phone the bar at the top has no room for it. */}
+      <ActivityButton className="text-foreground sm:hidden" />
       <IconAction label="Past conversations" onClick={onShowHistory}>
         <HistoryIcon />
       </IconAction>

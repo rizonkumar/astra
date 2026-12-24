@@ -3,11 +3,15 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { idFromUrl } from "@/features/agent/lib/routes";
+import { useSeenThreads } from "@/features/agent/lib/thread-state";
 import {
   getTabState,
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
 import { useFilePath } from "@/features/projects/hooks/use-files";
+import { useIsDesktop } from "@/features/projects/components/workspace/use-is-desktop";
+import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openShareThread } from "@/features/sharing/store/use-share-thread-dialog";
 import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { ViewerNote } from "@/features/members/components/viewer-note";
@@ -17,6 +21,7 @@ import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import {
+  useConversation,
   useProjectThreads,
   useThreadMessages,
 } from "../hooks/use-conversations";
@@ -52,16 +57,23 @@ export const ConversationSidebar = ({
 }: {
   projectId: Id<"projects">;
 }) => {
-  const threadParam = useSearchParams().get("thread");
+  const params = useSearchParams();
+  const threadParam = params.get("thread");
   const [selectedId, setSelectedId] = useState<Id<"conversations"> | null>(
     threadParam as Id<"conversations"> | null,
+  );
+  /** A message a link or the activity list asked for. */
+  const [focusId, setFocusId] = useState(() =>
+    idFromUrl<Id<"messages">>(params.get("message")),
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   // A clicked notification picks a thread without reloading the workspace.
   useEffect(
     () =>
       useThreadRequest.subscribe(({ thread }) => {
-        if (thread?.projectId === projectId) setSelectedId(thread._id);
+        if (thread?.projectId !== projectId) return;
+        setSelectedId(thread._id);
+        setFocusId(thread.messageId ?? null);
       }),
     [projectId],
   );
@@ -82,6 +94,17 @@ export const ConversationSidebar = ({
     onConversationCreated: setSelectedId,
     threadModel: active?.modelRef,
   });
+
+  // Open in front of the reader: nothing in it is news to them any more.
+  const isDesktop = useIsDesktop();
+  const shown = useWorkspaceStore((store) =>
+    isDesktop ? store.showAgent && !store.zen : store.mobilePane === "agent",
+  );
+  const updatedAt = useConversation(activeId)?.updatedAt;
+  const markSeen = useSeenThreads((store) => store.markSeen);
+  useEffect(() => {
+    if (shown && activeId && updatedAt) markSeen(activeId, updatedAt);
+  }, [shown, activeId, updatedAt, markSeen]);
 
   const { canEdit, isOwner } = useProjectAccess(projectId);
   const canManage = useCanManageThread(projectId, activeId);
@@ -127,6 +150,8 @@ export const ConversationSidebar = ({
           onRetry={(messageId, mode) => void actions.retry(messageId, mode)}
           onReview={editorReview.review}
           reviewingId={editorReview.reviewingId}
+          focusMessageId={focusId}
+          onFocused={() => setFocusId(null)}
           emptyState={
             canEdit ? (
               <ConversationEmptyState

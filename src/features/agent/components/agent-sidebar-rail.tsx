@@ -17,6 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ActivityButton } from "@/features/activity/components/activity-button";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { DASHBOARD_HREF } from "@/lib/routes";
@@ -75,7 +76,7 @@ const RailButton = ({
 
 /**
  * The desktop sidebar folded to a 48px rail: the same nav as icons with
- * tooltips, so New thread, Search, Board and Review stay one click away.
+ * tooltips, so New thread, Search, Board, Activity and Review stay one click away.
  */
 export const AgentSidebarRail = ({
   activeProjectId,
@@ -127,6 +128,10 @@ export const AgentSidebarRail = ({
       >
         <LayoutGridIcon />
       </RailButton>
+      <ActivityButton
+        side="right"
+        className="size-8 pointer-coarse:size-8 [&_svg]:size-4"
+      />
       <RailButton
         label={reviewCount > 0 ? `Review · ${reviewCount} waiting` : "Review"}
         onClick={() =>

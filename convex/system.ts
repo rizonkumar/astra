@@ -359,6 +359,68 @@ export const verifyAttachments = async (
   );
 };
 
+/** An earlier prompt that is sent again, edited, with some of its files. */
+const reusedPrompt = v.object({
+  messageId: v.id("messages"),
+  storageIds: v.array(v.id("_storage")),
+});
+
+/**
+ * Checks that a prompt is the sender's own, in the same project, and that the
+ * files taken from it are its files. Both messages then show the same blobs.
+ */
+const reusePrompt = async (
+  ctx: MutationCtx,
+  project: Doc<"projects">,
+  userId: string,
+  { messageId, storageIds }: Infer<typeof reusedPrompt>,
+) => {
+  const source = await ctx.db.get(messageId);
+  if (
+    source?.role !== "user" ||
+    source.projectId !== project._id ||
+    (source.userId ?? project.ownerId) !== userId ||
+    !(await getLiveThread(ctx, source.conversationId))
+  ) {
+    throw new ConvexError("The message you edited is no longer there.");
+  }
+  const files: Infer<typeof messageAttachment>[] = [];
+  for (const storageId of new Set(storageIds)) {
+    const file = source.attachments?.find((a) => a.storageId === storageId);
+    if (!file) throw new ConvexError("That file isn't in this message.");
+    const upload = await getUpload(ctx, storageId);
+    if (upload?.projectId !== project._id) {
+      throw new ConvexError(
+        `"${file.name}" is no longer stored. Remove it to send this.`,
+      );
+    }
+    await ctx.db.patch(upload._id, { copies: (upload.copies ?? 0) + 1 });
+    files.push(file);
+  }
+  return { source, files };
+};
+
+/** Newest replies looked through for the copy of a plan. */
+const PLAN_SEARCH = 100;
+
+/** A fork's copy of the plan that the original of a prompt builds. */
+const copyOfPlan = async (
+  ctx: MutationCtx,
+  conversationId: Id<"conversations">,
+  planId: Id<"messages">,
+) => {
+  const plan = await ctx.db.get(planId);
+  if (!plan) return undefined;
+  if (plan.conversationId === conversationId) return plan._id;
+  const sentAt = plan.sentAt ?? plan._creationTime;
+  const newest = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+    .order("desc")
+    .take(PLAN_SEARCH);
+  return newest.find((m) => m.proposal && m.sentAt === sentAt)?._id;
+};
+
 /**
  * Saves a user message and its empty reply, cancelling what still runs in the
  * thread. A normal send and a queued one both go through here.
@@ -375,6 +437,8 @@ export const beginExchange = async (
     /** Files already verified for this sender (a queued message's). */
     verified?: Infer<typeof messageAttachment>[];
     buildsPlan?: Id<"messages">;
+    /** The prompt this one is an edited version of. */
+    reuse?: Infer<typeof reusedPrompt>;
   },
 ) => {
   const conversation = await getLiveThread(ctx, args.conversationId);
@@ -391,11 +455,21 @@ export const beginExchange = async (
   if (!roleAllows(await getProjectRole(ctx, project, userId), "edit")) {
     throw new ConvexError("You can view this project but not change it");
   }
-  const attachments =
+  const added =
     args.verified ??
     (await verifyAttachments(ctx, project, userId, args.attachments ?? []));
-  if (args.buildsPlan) {
-    const planned = await ctx.db.get(args.buildsPlan);
+  const reused =
+    args.reuse && (await reusePrompt(ctx, project, userId, args.reuse));
+  const attachments = [...(reused?.files ?? []), ...added];
+  if (attachments.length > MAX_ATTACHMENTS) {
+    throw new ConvexError(`Attach at most ${MAX_ATTACHMENTS} files`);
+  }
+  const buildsPlan =
+    args.buildsPlan ??
+    (reused?.source.buildsPlan &&
+      (await copyOfPlan(ctx, args.conversationId, reused.source.buildsPlan)));
+  if (buildsPlan) {
+    const planned = await ctx.db.get(buildsPlan);
     if (planned?.conversationId !== args.conversationId || !planned.proposal) {
       throw new ConvexError("That plan isn't in this conversation");
     }
@@ -421,7 +495,7 @@ export const beginExchange = async (
     mode: args.mode,
     context: args.context,
     ...(attachments.length > 0 && { attachments }),
-    ...(args.buildsPlan && { buildsPlan: args.buildsPlan }),
+    ...(buildsPlan && { buildsPlan }),
   });
   const runId = crypto.randomUUID();
   const assistantMessageId = await ctx.db.insert("messages", {
@@ -469,6 +543,8 @@ export const startExchange = mutation({
     attachments: v.optional(v.array(messageAttachment)),
     /** A Plan-mode reply in this conversation whose plan the new run builds. */
     buildsPlan: v.optional(v.id("messages")),
+    /** The sender's earlier prompt this is an edited version of. */
+    reuse: v.optional(reusedPrompt),
   },
   handler: async (ctx, { internalKey, ...args }) => {
     validateInternalKey(internalKey);
@@ -1042,7 +1118,10 @@ export const setQuestions = mutation({
       questions: { items: args.items },
       lastActivityAt: Date.now(),
     });
-    await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
+    await ctx.db.patch(message.conversationId, {
+      awaitingAnswer: true,
+      updatedAt: Date.now(),
+    });
     await notifyThread(ctx, message, "waiting");
     return true;
   },

@@ -13,6 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   action,
   internalMutation,
+  mutation,
   type MutationCtx,
 } from "./_generated/server";
 import { takeBatch } from "./lib/batches";
@@ -247,5 +248,37 @@ export const fork = action({
     }
     const thread = await ctx.runMutation(internal.forks.finish, { threadId });
     return { thread, draft };
+  },
+});
+
+/**
+ * Hides a fork whose first message couldn't be sent, so an edit that failed
+ * leaves nothing behind. False when something did run in it: that stays.
+ */
+export const discard = mutation({
+  args: { threadId: v.id("conversations") },
+  handler: async (ctx, { threadId }) => {
+    const { subject: userId } = await verifyAuth(ctx);
+    const fork = await getLiveThread(ctx, threadId);
+    if (!fork || fork.startedBy !== userId || fork.ownerId !== userId) {
+      return false;
+    }
+    await verifyProjectAccess(ctx, fork.projectId, "edit");
+    const latest = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", threadId))
+      .order("desc")
+      .first();
+    // `finish` sets both at once, and a copied message knows when it was sent.
+    const untouched =
+      fork.settledAt === fork.updatedAt &&
+      (!latest || latest.sentAt !== undefined);
+    if (!untouched) return false;
+    // As `begin` left it: in nobody's lists, removed with the old trash.
+    await ctx.db.patch(threadId, {
+      ownerId: undefined,
+      deletedAt: Date.now(),
+    });
+    return true;
   },
 });

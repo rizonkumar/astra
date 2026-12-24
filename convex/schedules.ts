@@ -64,6 +64,51 @@ export const list = query({
   },
 });
 
+/** Projects of one person whose schedules are looked at. */
+const WATCHED_PROJECTS = 100;
+
+/**
+ * The caller's schedules whose last run didn't start, or didn't open its pull
+ * request: nothing else says so while they are away.
+ */
+export const failed = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+    const projects = await ctx.db
+      .query("projects")
+      .withIndex("by_owner_deleted", (q) =>
+        q.eq("ownerId", identity.subject).eq("deletedAt", undefined),
+      )
+      .take(WATCHED_PROJECTS);
+    const failures = await Promise.all(
+      projects.map(async (project) =>
+        (
+          await ctx.db
+            .query("schedules")
+            .withIndex("by_project", (q) => q.eq("projectId", project._id))
+            .take(MAX_SCHEDULES)
+        ).flatMap(({ _id, name, lastError, lastRunAt }) =>
+          lastError && lastRunAt
+            ? [
+                {
+                  _id,
+                  projectId: project._id,
+                  projectName: project.name,
+                  name,
+                  error: lastError,
+                  at: lastRunAt,
+                },
+              ]
+            : [],
+        ),
+      ),
+    );
+    return failures.flat().sort((a, b) => b.at - a.at);
+  },
+});
+
 const getOwnSchedule = async (ctx: MutationCtx, id: Id<"schedules">) => {
   const schedule = await ctx.db.get(id);
   if (!schedule) throw new ConvexError("That schedule is gone");
