@@ -9,6 +9,7 @@ import {
 } from "@/features/editor/lib/autosave";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import { useIntelStore, type QuickFix } from "../store/use-intel-store";
@@ -43,9 +44,6 @@ export const startRename = async () => {
     lookupFailed();
   }
 };
-
-const plural = (count: number, noun: string) =>
-  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /**
  * Renames everywhere. Files open in an editor change there, so ⌘Z works as

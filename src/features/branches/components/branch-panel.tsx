@@ -218,8 +218,7 @@ export const BranchPanel = ({
           <section aria-label="Conflicts" className="border-b px-3 py-2">
             <h3 className="text-warning flex items-center gap-1.5 text-[12.5px] font-medium">
               <TriangleAlertIcon aria-hidden className="size-3.5" />
-              {conflicts.length}{" "}
-              {conflicts.length === 1 ? "file was" : "files were"} also changed
+              {plural(conflicts.length, "file was", "files were")} also changed
               on main
             </h3>
             <ul className="mt-1.5 flex flex-col gap-0.5">
@@ -443,7 +442,7 @@ export const BranchPanel = ({
           </span>
           {open ? (
             <span className="text-faint-foreground shrink-0 text-[11.5px] tabular-nums">
-              {branch.changes} {branch.changes === 1 ? "file" : "files"}
+              {plural(branch.changes, "file")}
             </span>
           ) : (
             <span className="text-muted-foreground bg-muted shrink-0 rounded-sm px-1.5 text-[11px]">

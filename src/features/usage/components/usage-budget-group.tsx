@@ -11,15 +11,11 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/features/settings/components/settings-row";
+import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import {
-  budgetLevel,
-  formatCost,
-  monthStartDay,
-  parseAmount,
-} from "../lib/usage";
+import { budgetLevel, monthStartDay, parseAmount } from "../lib/usage";
 
 export const BudgetGroup = ({ today }: { today: string }) => {
   const status = useQuery(api.usage.budget, {

@@ -5,10 +5,10 @@ import { EyeOffIcon, FileTextIcon, WrenchIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { ComposerFile } from "../hooks/use-attachments";
-import { formatBytes } from "../lib/format-bytes";
 
 interface ComposerFilesProps {
   files: ComposerFile[];

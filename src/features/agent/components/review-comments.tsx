@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useSendToThread } from "@/features/conversations/hooks/use-send-to-thread";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -212,7 +213,7 @@ export const ReviewCommentsBar = ({
             )}
           />
           <span className="truncate tabular-nums">
-            {comments.length} {comments.length === 1 ? "comment" : "comments"}
+            {plural(comments.length, "comment")}
           </span>
           {running && (
             <span className="text-faint-foreground truncate max-sm:hidden">

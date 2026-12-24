@@ -28,13 +28,13 @@ import {
   type SettingsPage,
   type SettingsSection,
 } from "@/features/settings/store/use-settings-dialog";
-import { formatCost, formatTokens } from "@/features/usage/lib/usage";
 import { PROVIDER_CATALOG } from "@/lib/ai/model-ref";
 import {
   embeddingModelLabel,
   estimateIndexing,
   findEmbeddingModel,
 } from "@/lib/code-index/models";
+import { formatCost, formatCount, formatTokens, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -46,7 +46,6 @@ import {
   type IndexEstimate,
 } from "../lib/client";
 import {
-  count,
   isWorking,
   placeToFix,
   progressOf,
@@ -264,7 +263,7 @@ const SetupForm = ({
       <p className="text-muted-foreground text-[13px] leading-5 tabular-nums">
         {size.files === 0
           ? "This project has no code to index yet. Files are added as you write them."
-          : `${count(size.files, "file")} to index, about ${formatTokens(
+          : `${plural(size.files, "file")} to index, about ${formatTokens(
               estimateIndexing(model ?? models[0].ref, size).tokens,
             )} tokens. Files that can hold secrets, lockfiles, generated and very large files are left out.`}
         {over &&
@@ -420,14 +419,14 @@ const Overview = ({
         <Fact name="Model">{embeddingModelLabel(status.modelRef)}</Fact>
         <Fact name="Files">
           {status.total && !status.searchable
-            ? `${status.files.toLocaleString("en")} of ${status.total.toLocaleString("en")}`
-            : status.files.toLocaleString("en")}
+            ? `${formatCount(status.files)} of ${formatCount(status.total)}`
+            : formatCount(status.files)}
         </Fact>
         <Fact name="Pieces of code">
-          {`${status.pieces.toLocaleString("en")} of at most ${status.maxPieces.toLocaleString("en")}`}
+          {`${formatCount(status.pieces)} of at most ${formatCount(status.maxPieces)}`}
         </Fact>
         {status.leftOut > 0 && (
-          <Fact name="No room for">{count(status.leftOut, "file")}</Fact>
+          <Fact name="No room for">{plural(status.leftOut, "file")}</Fact>
         )}
         <Fact name="Last updated">
           {!age ? "Not yet" : age === "now" ? "Just now" : `${age} ago`}

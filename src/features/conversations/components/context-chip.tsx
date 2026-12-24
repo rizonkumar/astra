@@ -10,6 +10,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -17,7 +18,6 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   baseName,
   binaryMeta,
-  formatSize,
   isImageFile,
   snippetRange,
   type ContextFileInfo,
@@ -231,7 +231,7 @@ export const ContextChip = ({
         <span className="font-mono text-[11px] break-all">
           {path}
           {info?.binary && info.size != null && image
-            ? ` · ${formatSize(info.size)}`
+            ? ` · ${formatBytes(info.size)}`
             : ""}
         </span>
         {description && (

@@ -13,6 +13,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { plural } from "@/lib/format";
 import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { cn } from "@/lib/utils";
 
@@ -24,9 +25,6 @@ import {
   useOpenProjectFile,
   useProjectRules,
 } from "../hooks/use-project-rules";
-
-const formatCount = (chars: number) =>
-  `${chars.toLocaleString("en-US")} ${chars === 1 ? "char" : "chars"}`;
 
 /** One rules source: its name, an edit action and a scrollable preview. */
 const RuleSource = ({
@@ -180,7 +178,7 @@ export const RulesIndicator = ({
             {myRules && (
               <RuleSource
                 title="My rules"
-                meta={formatCount(myRules.length)}
+                meta={plural(myRules.length, "character")}
                 action={
                   <Button
                     type="button"

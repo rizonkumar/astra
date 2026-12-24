@@ -9,14 +9,12 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { formatCost, formatCount, formatTokens, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { dayLabel, type ChartModel } from "../lib/chart-model";
 import {
-  formatCost,
   formatCostTick,
-  formatTokens,
-  formatTokensFull,
   metricValue,
   niceScale,
   type UsageMetric,
@@ -67,7 +65,7 @@ const tickAnchor = (index: number, count: number) => {
 };
 
 const formatValue = (value: number, metric: UsageMetric) =>
-  metric === "cost" ? formatCost(value) : `${formatTokensFull(value)} tokens`;
+  metric === "cost" ? formatCost(value) : `${formatCount(value)} tokens`;
 
 export const UsageLegend = ({ model }: { model: ChartModel }) => (
   <ul aria-label="Series" className="flex flex-wrap gap-x-4 gap-y-1">
@@ -327,7 +325,7 @@ export const UsageChart = ({
               </ul>
               <p className="text-muted-foreground mt-1.5 border-t pt-1.5 tabular-nums">
                 {formatValue(metricValue(activeTotal, metric), metric)} ·{" "}
-                {activeTotal.runs} {activeTotal.runs === 1 ? "run" : "runs"}
+                {plural(activeTotal.runs, "run")}
                 {activeTotal.unpricedRuns > 0 &&
                   ` · ${activeTotal.unpricedRuns} price unknown`}
               </p>

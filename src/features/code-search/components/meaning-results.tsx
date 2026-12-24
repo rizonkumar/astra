@@ -29,6 +29,7 @@ import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useFiles } from "@/features/projects/hooks/use-files";
 import { settingsPlace } from "@/features/settings/lib/settings-place";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { formatCount, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -36,7 +37,6 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { searchMeaning, type MeaningResult } from "../lib/client";
 import { groupByFile, splitByCloseness } from "../lib/results";
 import {
-  count,
   isWorking,
   placeToFix,
   progressOf,
@@ -162,7 +162,7 @@ export const FoundCode = ({
           role="status"
           className="text-muted-foreground shrink-0 truncate px-3 pt-2 pb-1 text-[11.5px] tabular-nums"
         >
-          {count(close.length, "result")}, closest first
+          {plural(close.length, "result")}, closest first
           {branchName && ` · on ${branchName}`}
         </p>
       )}
@@ -213,7 +213,7 @@ const IndexLine = ({
 }) => {
   const now = useNow();
   const age = shortRelativeTime(status.indexedAt ?? now, now);
-  let text = `${count(status.files, "file")} · updated ${age === "now" ? "just now" : `${age} ago`}`;
+  let text = `${plural(status.files, "file")} · updated ${age === "now" ? "just now" : `${age} ago`}`;
   if (status.state === "failed") text = "The last update failed";
   else if (isWorking(status)) text = "Updating the index…";
   return (
@@ -316,8 +316,8 @@ const NotReady = ({
     >
       <span className="tabular-nums">
         {status.total
-          ? `${status.files.toLocaleString("en")} of ${count(status.total, "file")}`
-          : count(status.files, "file")}
+          ? `${formatCount(status.files)} of ${plural(status.total, "file")}`
+          : plural(status.files, "file")}
         . {status.waiting ?? "You can keep working."}
       </span>
     </EmptyState>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useRevertRun } from "@/features/agent/hooks/use-revert-run";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -95,9 +96,7 @@ export const HunkCounts = ({
   className?: string;
 }) => {
   const parts = [
-    pending !== null &&
-      pending > 0 &&
-      `${pending} ${pending === 1 ? "change" : "changes"} to review`,
+    pending !== null && pending > 0 && `${plural(pending, "change")} to review`,
     kept > 0 && `${kept} kept`,
     undone > 0 && `${undone} undone`,
   ].filter(Boolean);
@@ -241,8 +240,7 @@ export const ChangedFilesCard = ({
       <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
-            {allReverted ? "Reverted" : "Edited"} {files.length}{" "}
-            {files.length === 1 ? "file" : "files"}
+            {allReverted ? "Reverted" : "Edited"} {plural(files.length, "file")}
           </span>
           <span className="flex min-w-0 items-baseline gap-2">
             {!allReverted && (

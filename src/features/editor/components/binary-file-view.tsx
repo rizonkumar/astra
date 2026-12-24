@@ -6,11 +6,11 @@ import { DownloadIcon, FileQuestionIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatBytes } from "@/features/conversations/lib/binary-files";
 import { ImageView } from "@/features/file-view/components/image-view";
 import { StoredTable } from "@/features/file-view/components/stored-table";
 import { isImageFile, isTableFile } from "@/features/file-view/lib/kinds";
 import { useFilePath, useFileUrl } from "@/features/projects/hooks/use-files";
+import { formatBytes } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";

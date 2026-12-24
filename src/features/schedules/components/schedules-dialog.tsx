@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { formatDistanceToNowStrict } from "date-fns";
 import ky from "ky";
 import {
   EllipsisIcon,
@@ -37,6 +36,7 @@ import { getMutationErrorMessage } from "@/features/projects/components/file-exp
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { toastError } from "@/features/settings/lib/toast-error";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
+import { formatAgo } from "@/lib/format";
 import { toastUndo } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
@@ -60,6 +60,12 @@ const runNow = async (schedule: Schedule) => {
   }
 };
 
+const nextText = (nextRunAt: number | null) => {
+  if (nextRunAt === null) return "Paused";
+  const when = formatAgo(nextRunAt);
+  return when === "just now" ? "Starts any moment" : `Next ${when}`;
+};
+
 /** What happened last, or what comes next. */
 const RunState = ({
   schedule,
@@ -75,13 +81,11 @@ const RunState = ({
   const last = running
     ? "Running now"
     : lastRunAt !== null
-      ? `Last run ${formatDistanceToNowStrict(lastRunAt, { addSuffix: true })}`
+      ? `Last run ${formatAgo(lastRunAt)}`
       : null;
   return (
     <p className="text-faint-foreground truncate text-xs tabular-nums">
-      {nextRunAt === null
-        ? "Paused"
-        : `Next ${formatDistanceToNowStrict(nextRunAt, { addSuffix: true })}`}
+      {nextText(nextRunAt)}
       {last && (
         <>
           {" · "}

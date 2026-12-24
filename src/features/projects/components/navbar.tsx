@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   AlertCircleIcon,
   CloudCheckIcon,
@@ -39,6 +38,8 @@ import { PresentPeople } from "@/features/members/components/present-people";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
 import { isComposingKey } from "@/features/keybindings/use-shortcuts";
+import { formatAgo } from "@/lib/format";
+import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -47,7 +48,6 @@ import { useProject, useRenameProject } from "../hooks/use-projects";
 import { getProjectActivity } from "../lib/project-status";
 import { ProjectMenu } from "./project-menu";
 import type { ProjectView } from "../../../../convex/projects";
-import { DASHBOARD_HREF } from "@/lib/routes";
 
 const ProjectName = ({ project }: { project: ProjectView }) => {
   const renameProject = useRenameProject();
@@ -131,7 +131,7 @@ const getSaveStatus = (project: Doc<"projects">) => {
     default:
       return {
         icon: <CloudCheckIcon />,
-        label: `Saved ${formatDistanceToNowStrict(project.updatedAt, { addSuffix: true })}`,
+        label: `Saved ${formatAgo(project.updatedAt)}`,
       };
   }
 };

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { useDebouncedValue } from "@/features/workbench/hooks/use-debounced-value";
-import { plural } from "@/lib/format";
+import { formatBytes, plural } from "@/lib/format";
 import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +25,6 @@ import {
   planExtras,
   readFolder,
 } from "../lib/extra-files";
-import { formatBytes } from "../lib/format-bytes";
 import { useDraftStore } from "../store/use-draft-store";
 import {
   dropExtras,

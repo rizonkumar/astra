@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import { ArchiveIcon, CheckIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -18,6 +17,7 @@ import {
 } from "@/features/agent/components/sidebar/primitives";
 import { useThreadDetails } from "@/features/agent/hooks/use-thread-details";
 import { useThreadBoard } from "@/features/agent/lib/thread-state";
+import { formatAgo } from "@/lib/format";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ThreadSummary } from "../types";
@@ -93,9 +93,7 @@ const PastConversations = ({
                 </span>
               )}
               <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                {formatDistanceToNowStrict(thread.updatedAt, {
-                  addSuffix: true,
-                })}
+                {formatAgo(thread.updatedAt)}
               </span>
               {thread._id === activeId && (
                 <CheckIcon

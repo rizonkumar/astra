@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -11,6 +10,7 @@ import {
 } from "@/components/ui/collapsible";
 import { ErrorState } from "@/components/error-state";
 import { ListSkeleton } from "@/components/skeletons";
+import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -108,9 +108,7 @@ export const CommitHistory = ({
                         dateTime={commit.date}
                         className="shrink-0 tabular-nums"
                       >
-                        {formatDistanceToNowStrict(new Date(commit.date), {
-                          addSuffix: true,
-                        })}
+                        {formatAgo(Date.parse(commit.date))}
                       </time>
                     )}
                     {incoming && (

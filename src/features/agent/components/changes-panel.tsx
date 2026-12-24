@@ -18,6 +18,7 @@ import {
   HunkCounts,
   totalHunks,
 } from "@/features/conversations/components/changed-files";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { errorText } from "@/lib/error-text";
@@ -322,7 +323,7 @@ export const ChangesPanel = ({
               (runs?.length ?? 0) > 1 && "max-sm:sr-only",
             )}
           >
-            {files.length} {files.length === 1 ? "file" : "files"} changed
+            {plural(files.length, "file")} changed
             <HunkCounts {...hunkTotals} className="ml-2 max-sm:hidden" />
           </h2>
         )}
@@ -339,7 +340,7 @@ export const ChangesPanel = ({
               {runs.map((item, index) => (
                 <option key={item.messageId} value={item.messageId}>
                   {index === 0 ? "Latest run" : `Run ${runs.length - index}`} ·{" "}
-                  {item.files} {item.files === 1 ? "file" : "files"}
+                  {plural(item.files, "file")}
                 </option>
               ))}
             </select>

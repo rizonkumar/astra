@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowLeftIcon,
   ChevronRightIcon,
@@ -47,6 +46,7 @@ import {
   FigmaDetail,
   FigmaRow,
 } from "@/features/figma/components/figma-settings";
+import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 
@@ -96,7 +96,7 @@ const describe = (
     const count = data.models.filter((m) => m.provider === "ollama").length;
     if (data.ollama.status === "running") {
       return {
-        text: `Running · ${count} model${count === 1 ? "" : "s"}`,
+        text: `Running · ${plural(count, "model")}`,
         tone: "ok",
       };
     }
@@ -139,9 +139,7 @@ const useRelativeTime = (time: number | null) => {
     };
   }, [time]);
   if (!time) return null;
-  return now - time < 10_000
-    ? "just now"
-    : formatDistanceToNowStrict(time, { addSuffix: true });
+  return now - time < 10_000 ? "just now" : formatAgo(time);
 };
 
 const CheckedButton = () => {

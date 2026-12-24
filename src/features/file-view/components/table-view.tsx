@@ -10,6 +10,7 @@ import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { useLiveText } from "@/features/editor/hooks/use-live-text";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -31,9 +32,6 @@ const ROW_HEIGHT = 28;
 const SAMPLE_ROWS = 200;
 const MIN_CHARS = 6;
 const MAX_CHARS = 40;
-
-const count = (value: number, one: string) =>
-  `${value.toLocaleString()} ${value === 1 ? one : `${one}s`}`;
 
 const SORT_ICONS = { ascending: ArrowUpIcon, descending: ArrowDownIcon };
 
@@ -99,7 +97,7 @@ export const TextTable = ({
   }
 
   const notes = [
-    (table.moreRows || isCut) && `only the first ${count(rows.length, "row")}`,
+    (table.moreRows || isCut) && `only the first ${plural(rows.length, "row")}`,
     table.moreColumns && `only the first ${MAX_COLUMNS} columns`,
     table.openQuote !== null &&
       !isCut &&
@@ -107,8 +105,8 @@ export const TextTable = ({
   ].filter(Boolean);
   const facts =
     table.moreRows || isCut
-      ? count(columns.length, "column")
-      : `${count(rows.length, "row")} · ${count(columns.length, "column")}`;
+      ? plural(columns.length, "column")
+      : `${plural(rows.length, "row")} · ${plural(columns.length, "column")}`;
   const numberChars = String(rows.length).length + 3;
   const totalChars = columns.reduce(
     (total, { width }) => total + width,

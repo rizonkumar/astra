@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SettingsLink } from "@/features/settings/components/settings-link";
 
@@ -28,12 +29,10 @@ interface QueueActions {
   onRetry: Change;
 }
 
-const filesLabel = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
-
 /** Which message a button is about, short enough to listen to. */
 const nameOf = (item: QueuedMessage) => {
   const text = item.content.replace(/\s+/g, " ").trim();
-  if (!text) return filesLabel(item.attachments);
+  if (!text) return plural(item.attachments, "file");
   return text.length > 60 ? `${text.slice(0, 60).trimEnd()}…` : text;
 };
 
@@ -248,7 +247,7 @@ export const QueuedMessages = ({
                   className="text-muted-foreground truncate"
                   title={item.content || undefined}
                 >
-                  {item.content || filesLabel(item.attachments)}
+                  {item.content || plural(item.attachments, "file")}
                 </span>
                 {item.failed && (
                   <span
@@ -261,7 +260,7 @@ export const QueuedMessages = ({
                 {waiting.has(item._id) && (
                   <span className="text-faint-foreground text-[11px]">
                     {item.content && item.attachments > 0
-                      ? `${filesLabel(item.attachments)} · `
+                      ? `${plural(item.attachments, "file")} · `
                       : ""}
                     {WAITING[waiting.get(item._id)!]}
                   </span>
@@ -270,7 +269,7 @@ export const QueuedMessages = ({
               {!item.failed && !waiting.has(item._id) && (
                 <span className="text-faint-foreground shrink-0 text-[11px] @max-md:hidden">
                   {item.content && item.attachments > 0
-                    ? `${filesLabel(item.attachments)} · `
+                    ? `${plural(item.attachments, "file")} · `
                     : ""}
                   {running ? "Sends when Flint finishes" : "Sending soon"}
                 </span>

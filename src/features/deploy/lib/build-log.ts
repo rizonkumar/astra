@@ -7,6 +7,7 @@ import {
 import { toPlainText } from "@/features/preview/lib/terminal-text";
 import { createRedactor, variablesOf } from "@/features/sharing/lib/redact";
 import { redactSecrets } from "@/lib/redact-secrets";
+import { plural } from "@/lib/format";
 
 /** What is kept, within the deployment's own log cap (`convex/deployments.ts`). */
 const MAX_CHARS = 7_500;
@@ -114,9 +115,7 @@ export const focusLog = (log: string) => {
     MAX_CHARS - headChars - 40,
   );
   const gap =
-    restStart > 0
-      ? [`… ${restStart} ${restStart === 1 ? "line" : "lines"} left out …`]
-      : [];
+    restStart > 0 ? [`… ${plural(restStart, "line")} left out …`] : [];
   return [...head, ...gap, ...rest.slice(restStart)].join("\n");
 };
 

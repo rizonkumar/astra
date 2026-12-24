@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 
 import { shortRelativeTime } from "@/features/agent/lib/relative-time";
+import { formatDateTime } from "@/lib/format";
 import { textChanges } from "@/lib/merge";
 
 import type { api } from "../../../../convex/_generated/api";
@@ -15,7 +16,7 @@ export const blameLabels = (
   now: number,
 ): BlameLabel[] =>
   runs.map(({ lines, source, userId, createdAt }) => {
-    const date = new Date(createdAt).toLocaleString();
+    const date = formatDateTime(createdAt);
     if (source === "early") {
       return {
         lines,

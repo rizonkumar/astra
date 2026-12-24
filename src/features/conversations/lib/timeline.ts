@@ -54,19 +54,6 @@ export const formatStamp = (timestamp: number, now = Date.now()) => {
   return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 };
 
-/** "just now", "5m ago", "3h ago", "7d ago", then a date. */
-export const formatAgo = (timestamp: number, now: number) => {
-  const elapsed = Math.max(0, now - timestamp);
-  if (elapsed < MINUTE) return "just now";
-  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m ago`;
-  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h ago`;
-  if (elapsed < 30 * DAY) return `${Math.floor(elapsed / DAY)}d ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-};
-
 /**
  * When a reply's run started and settled. Replies from before runs were
  * timed fall back to the message's creation time and have no end.

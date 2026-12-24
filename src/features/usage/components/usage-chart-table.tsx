@@ -1,13 +1,10 @@
+import { formatCost, formatCount } from "@/lib/format";
+
 import { dayLabel, type ChartModel } from "../lib/chart-model";
-import {
-  formatCost,
-  formatTokensFull,
-  metricValue,
-  type UsageMetric,
-} from "../lib/usage";
+import { metricValue, type UsageMetric } from "../lib/usage";
 
 const formatValueShort = (value: number, metric: UsageMetric) =>
-  metric === "cost" ? formatCost(value) : formatTokensFull(value);
+  metric === "cost" ? formatCost(value) : formatCount(value);
 
 /** The chart's data as a table, for screen readers and exact values. */
 export const UsageChartTable = ({

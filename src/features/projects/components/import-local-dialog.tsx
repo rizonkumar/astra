@@ -17,16 +17,12 @@ import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { SettingsLink } from "@/features/settings/components/settings-link";
+import { formatBytes, formatCount } from "@/lib/format";
 
 import type { useLocalImport } from "../hooks/use-local-import";
 import { isAbort } from "../hooks/use-local-import";
 import { MAX_IMPORTED_FILES } from "../lib/file-limits";
 import { scanEntry, scanFileList, scanHandle } from "../lib/local-folder/scan";
-
-const formatBytes = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 type Importer = ReturnType<typeof useLocalImport>;
 
@@ -224,7 +220,7 @@ export const ImportLocalDialog = ({
             <p className="text-faint-foreground text-xs leading-relaxed">
               Skips node_modules, .git, build output, anything in the root
               .gitignore and files over 1 MB. Up to{" "}
-              {MAX_IMPORTED_FILES.toLocaleString("en-US")} files.
+              {formatCount(MAX_IMPORTED_FILES)} files.
             </p>
           </div>
         ) : null}
@@ -241,8 +237,7 @@ export const ImportLocalDialog = ({
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="truncate font-medium">{state.folder}</span>
               <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                {state.done.toLocaleString("en-US")} of{" "}
-                {state.total.toLocaleString("en-US")} files ·{" "}
+                {formatCount(state.done)} of {formatCount(state.total)} files ·{" "}
                 {formatBytes(state.bytesDone)} of{" "}
                 {formatBytes(state.bytesTotal)}
               </span>

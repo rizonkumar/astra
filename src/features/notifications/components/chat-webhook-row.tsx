@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -30,6 +29,7 @@ import {
   Segmented,
 } from "@/features/mcp/components/mcp-server-form";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -79,9 +79,6 @@ const sendTest = async (id: string): Promise<TestResult> => {
   }
 };
 
-const ago = (time: number) =>
-  formatDistanceToNowStrict(time, { addSuffix: true });
-
 const describeState = (webhook: PublicChatWebhook) => {
   if (webhook.gone) return "Turned off: the webhook no longer works";
   if (!webhook.enabled) return "Off";
@@ -90,7 +87,8 @@ const describeState = (webhook: PublicChatWebhook) => {
   if (webhook.scope === "projects" && webhook.projectIds.length === 0) {
     return "No projects chosen";
   }
-  if (webhook.lastSentAt) return `Last message ${ago(webhook.lastSentAt)}`;
+  if (webhook.lastSentAt)
+    return `Last message ${formatAgo(webhook.lastSentAt)}`;
   return "No messages yet";
 };
 
@@ -285,7 +283,7 @@ export const ChatWebhookRow = ({
                   {!testError && webhook.lastErrorAt !== null && (
                     <span className="text-muted-foreground whitespace-nowrap">
                       {" "}
-                      {ago(webhook.lastErrorAt)}
+                      {formatAgo(webhook.lastErrorAt)}
                     </span>
                   )}
                   {webhook.gone && (

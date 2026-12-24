@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -53,6 +52,7 @@ import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { errorText } from "@/lib/error-text";
+import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SettingsLink } from "@/features/settings/components/settings-link";
 
@@ -106,7 +106,7 @@ const StatusDot = ({ status }: { status: DeployStatus }) => (
 /** Relative time that refreshes while the dialog stays open. */
 const Ago = ({ time }: { time: number }) => {
   useNow(15_000);
-  return <>{formatDistanceToNowStrict(time, { addSuffix: true })}</>;
+  return <>{formatAgo(time)}</>;
 };
 
 /* ───────────────────────────── form ───────────────────────────── */

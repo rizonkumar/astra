@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import { useMutation, useQuery } from "convex/react";
 import {
   CheckIcon,
@@ -26,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { AiOffNotice } from "@/features/settings/components/ai-off-notice";
+import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -101,10 +101,7 @@ const Status = ({ server }: { server: PublicMcpServer }) => {
       {server.lastCheckedAt && (
         <span className="text-faint-foreground">
           {" "}
-          · checked{" "}
-          {formatDistanceToNowStrict(server.lastCheckedAt, {
-            addSuffix: true,
-          })}
+          · checked {formatAgo(server.lastCheckedAt)}
         </span>
       )}
     </span>
@@ -175,8 +172,7 @@ const ServerCard = ({
               </span>
               {server.scope === "projects" && (
                 <span className="label-micro text-faint-foreground shrink-0">
-                  {server.projectIds.length}{" "}
-                  {server.projectIds.length === 1 ? "project" : "projects"}
+                  {plural(server.projectIds.length, "project")}
                 </span>
               )}
             </span>
@@ -283,8 +279,7 @@ const ServerCard = ({
                     className="text-success mt-px size-3.5 shrink-0"
                   />
                   <span>
-                    Connected · {result.tools.length}{" "}
-                    {result.tools.length === 1 ? "tool" : "tools"}
+                    Connected · {plural(result.tools.length, "tool")}
                     <span className="text-faint-foreground tabular-nums">
                       {" "}
                       · {result.ms}ms

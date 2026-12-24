@@ -22,6 +22,7 @@ import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -128,7 +129,7 @@ export const ReplyCodeProvider = ({
       if (!fileId) {
         const ok = await ask({
           title: `Create ${path}?`,
-          description: `This file doesn't exist yet. Apply creates it with this block's ${blockLines} ${blockLines === 1 ? "line" : "lines"}, as a change you can keep or undo.`,
+          description: `This file doesn't exist yet. Apply creates it with this block's ${plural(blockLines, "line")}, as a change you can keep or undo.`,
           action: "Create file",
         });
         if (!ok) throw new Error("cancelled");

@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useSendToThread } from "@/features/conversations/hooks/use-send-to-thread";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -158,8 +159,7 @@ export const PullFeedbackSection = ({
   const summary = data
     ? [
         checksSummary(data.checks) || "No checks",
-        comments.length > 0 &&
-          `${comments.length} ${comments.length === 1 ? "comment" : "comments"}`,
+        comments.length > 0 && plural(comments.length, "comment"),
       ]
         .filter(Boolean)
         .join(" · ")

@@ -4,6 +4,7 @@ import { ListFilterIcon, XIcon } from "lucide-react";
 import type { RefObject } from "react";
 
 import { isComposingKey } from "@/features/keybindings/use-shortcuts";
+import { plural } from "@/lib/format";
 
 interface FilterBarProps {
   inputRef: RefObject<HTMLInputElement | null>;
@@ -21,8 +22,6 @@ interface FilterBarProps {
   onOpen: () => void;
   onClose: () => void;
 }
-
-const count = (total: number) => `${total} match${total === 1 ? "" : "es"}`;
 
 /** The field that filters the file tree in place, under its header. */
 export const FilterBar = ({
@@ -99,7 +98,7 @@ export const FilterBar = ({
       </button>
     </div>
     <p role="status" className="sr-only">
-      {total !== null && !isLoading && count(total)}
+      {total !== null && !isLoading && plural(total, "match", "matches")}
     </p>
   </div>
 );

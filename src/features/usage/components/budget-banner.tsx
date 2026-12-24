@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { budgetLevel, formatCost, monthStartDay } from "../lib/usage";
+import { budgetLevel, monthStartDay } from "../lib/usage";
 
 const DISMISS_KEY = "flint-budget-dismissed";
 

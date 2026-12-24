@@ -53,6 +53,7 @@ import { IconButton } from "@/features/projects/components/workspace/icon-button
 import { useDebouncedValue } from "@/features/workbench/hooks/use-debounced-value";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useStableCallback } from "@/hooks/use-stable-callback";
+import { formatCount, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -538,7 +539,7 @@ const JsonTree = ({
               aria-hidden
               className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
             >
-              {total.toLocaleString("en")}
+              {formatCount(total)}
             </span>
           )}
           {typed && (
@@ -556,7 +557,7 @@ const JsonTree = ({
           )}
         </div>
         <p role="status" className="sr-only">
-          {total !== null && `${total} match${total === 1 ? "" : "es"}`}
+          {total !== null && plural(total, "match", "matches")}
         </p>
         <IconButton
           label="Fold all"
@@ -719,7 +720,7 @@ const JsonTree = ({
               <span role="status">This is how it last looked.</span>
             </>
           ) : (
-            `Shows the first ${MAX_NODES.toLocaleString("en")} values of this file.`
+            `Shows the first ${formatCount(MAX_NODES)} values of this file.`
           )}
         </div>
       )}

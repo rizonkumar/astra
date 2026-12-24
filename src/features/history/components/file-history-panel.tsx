@@ -1,7 +1,6 @@
 "use client";
 
 import { usePaginatedQuery, useMutation, useQuery } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import { FileXIcon, HistoryIcon, ImageIcon, RotateCcwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -12,7 +11,7 @@ import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { errorText } from "@/lib/error-text";
-import { formatAgo } from "@/lib/format";
+import { formatAgo, formatBytes, formatDateTime } from "@/lib/format";
 import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 import { usePeople } from "@/features/members/hooks/use-people";
@@ -20,13 +19,10 @@ import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { formatSize, SOURCE_LABEL, type VersionSource } from "../lib/format";
+import { SOURCE_LABEL, type VersionSource } from "../lib/format";
 import { VersionDiff } from "./version-diff";
 
 const PAGE_SIZE = 20;
-
-const relativeTime = (timestamp: number) =>
-  formatDistanceToNowStrict(timestamp, { addSuffix: true });
 
 const RowsSkeleton = () => (
   <ListSkeleton rows={6} className="px-4 py-1" label="Loading history" />
@@ -101,7 +97,7 @@ const VersionDetail = ({
     >
       <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3">
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-          {new Date(version.createdAt).toLocaleString()}
+          {formatDateTime(version.createdAt)}
         </span>
         {canEdit && (
           <DisabledReason
@@ -257,13 +253,13 @@ export const FileHistoryPanel = ({
                   />
                   <time
                     dateTime={new Date(version.createdAt).toISOString()}
-                    title={new Date(version.createdAt).toLocaleString()}
+                    title={formatDateTime(version.createdAt)}
                     className="min-w-0 flex-1 truncate tabular-nums"
                   >
-                    {relativeTime(version.createdAt)}
+                    {formatAgo(version.createdAt)}
                   </time>
                   <span className="text-muted-foreground shrink-0 tabular-nums">
-                    {formatSize(version.size)}
+                    {formatBytes(version.size)}
                   </span>
                 </button>
               </li>

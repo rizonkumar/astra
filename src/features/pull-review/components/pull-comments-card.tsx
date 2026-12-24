@@ -20,6 +20,7 @@ import { LineText } from "@/features/agent/components/line-text";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
 import { lineChanges } from "@/lib/diff-words";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -257,7 +258,6 @@ export const PullCommentsCard = ({
   const [posting, setPosting] = useState(false);
   const drafts = comments.filter((comment) => comment.postedAt === undefined);
   const picked = drafts.filter((comment) => !dropped.has(comment._id));
-  const count = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
   const toggle = (id: string) =>
     setDropped((current) => {
@@ -273,7 +273,7 @@ export const PullCommentsCard = ({
         conversationId,
         ids: picked.map((comment) => comment._id),
       });
-      toast.success(`Posted ${count(posted)} to #${review.number}`);
+      toast.success(`Posted ${plural(posted, "comment")} to #${review.number}`);
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -289,7 +289,7 @@ export const PullCommentsCard = ({
       <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
-            {count(comments.length)}
+            {plural(comments.length, "comment")}
           </span>
           <a
             href={review.url}
@@ -319,7 +319,9 @@ export const PullCommentsCard = ({
             ) : (
               <SendIcon className="size-3.5" />
             )}
-            {picked.length > 0 ? `Post ${count(picked.length)}` : "Post"}
+            {picked.length > 0
+              ? `Post ${plural(picked.length, "comment")}`
+              : "Post"}
           </Button>
         )}
       </header>

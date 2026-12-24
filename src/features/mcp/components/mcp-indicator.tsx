@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -190,7 +191,7 @@ export const McpIndicator = ({
                           </span>
                         </>
                       ) : (
-                        `${server.toolCount} ${server.toolCount === 1 ? "tool" : "tools"}`
+                        plural(server.toolCount, "tool")
                       )}
                     </span>
                   </span>

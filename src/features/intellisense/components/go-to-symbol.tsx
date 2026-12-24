@@ -28,6 +28,7 @@ import {
   WorkbenchDialog,
 } from "@/features/workbench/components/workbench-dialog";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
+import { formatCount } from "@/lib/format";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useProjectSymbols } from "../hooks/use-project-symbols";
@@ -245,8 +246,8 @@ const GoToSymbolContent = ({ projectId }: { projectId: Id<"projects"> }) => {
         )}
         {total > found.length && (
           <p className="text-muted-foreground px-3 py-2 text-xs tabular-nums">
-            Showing the first {MAX_SHOWN} of {total.toLocaleString("en")}. Type
-            to narrow them down.
+            Showing the first {MAX_SHOWN} of {formatCount(total)}. Type to
+            narrow them down.
           </p>
         )}
       </CommandList>

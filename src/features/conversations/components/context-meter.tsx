@@ -13,16 +13,12 @@ import {
   getModelLabel,
   type AvailableModelsResponse,
 } from "@/lib/ai/model-ref";
+import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import {
-  contextLevel,
-  contextPercent,
-  formatTokens,
-  meterFor,
-} from "../lib/context-meter";
+import { contextLevel, contextPercent, meterFor } from "../lib/context-meter";
 
 const CLOSE_DELAY = 150;
 const ACTION =

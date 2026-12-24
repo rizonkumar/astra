@@ -7,6 +7,7 @@ import {
   MAX_FILE_BYTES,
   MAX_TEXT_BYTES,
 } from "@/features/projects/lib/file-limits";
+import { plural } from "@/lib/format";
 import { isInNeverDeployedDir, isSecretFile } from "@/lib/secret-paths";
 
 import {
@@ -116,8 +117,7 @@ export const isReadable = (file: Picked) => {
   return type !== null && isImageMimeType(type);
 };
 
-export const countFiles = (count: number) =>
-  count === 1 ? "1 file" : `${count} files`;
+export const countFiles = (count: number) => plural(count, "file");
 
 export const folderLabel = (folder: string) =>
   folder ? `${folder}/` : "the project's top level";
@@ -156,7 +156,7 @@ export const describeExtras = ({
   if (attached === 0) {
     mention = `This message has no room for more context, so ${one ? "it is" : "they are"} only mentioned in its text.`;
   } else if (named > 0) {
-    mention = `${attached} ${attached === 1 ? "goes" : "go"} with this message as context, the other ${named === 1 ? "one is" : `${named} are`} mentioned in its text.`;
+    mention = `${plural(attached, "goes", "go")} with this message as context, the other ${named === 1 ? "one is" : `${named} are`} mentioned in its text.`;
   }
   let unseen = "";
   if (unreadable > 0) {

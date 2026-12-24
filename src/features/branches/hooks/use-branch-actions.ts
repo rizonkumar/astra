@@ -5,6 +5,7 @@ import { ConvexError } from "convex/values";
 import { useState } from "react";
 import { toast } from "sonner";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -80,7 +81,7 @@ export const useBranchActions = (
         toast.success(
           changed === 0
             ? "Merged. Main already had these changes."
-            : `Merged ${changed} ${changed === 1 ? "file" : "files"} into main`,
+            : `Merged ${plural(changed, "file")} into main`,
         );
         return true;
       } catch (error) {

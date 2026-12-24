@@ -137,8 +137,7 @@ export const Card = ({
                 {branchOpen ? (
                   branch.changes > 0 && (
                     <span className="shrink-0 tabular-nums">
-                      · {branch.changes}{" "}
-                      {branch.changes === 1 ? "file" : "files"}
+                      · {plural(branch.changes, "file")}
                     </span>
                   )
                 ) : (
