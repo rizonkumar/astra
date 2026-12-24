@@ -276,6 +276,11 @@ export const Composer = ({
     textareaRef.current?.focus();
   };
   const formRef = useRef<HTMLFormElement>(null);
+  // A new thread in the Agent layout begins with typing, however it was opened.
+  const startsThread = density === "roomy" && threadId === null;
+  useEffect(() => {
+    if (startsThread) focusAfterRemoval();
+  }, [startsThread, projectId]);
   /** Send was pressed while a Figma frame was still being read. */
   const [waiting, setWaiting] = useState(false);
   const waitId = useRef(0);

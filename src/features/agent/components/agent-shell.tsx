@@ -17,6 +17,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { focusAgent } from "@/features/editor/lib/agent-bridge";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import { SettingsDialogHost } from "@/features/settings/components/settings-button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
@@ -191,7 +192,11 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
     },
     {
       id: "agentLayout.newThread",
-      run: () => router.push(agentHref(projectId ?? undefined)),
+      run: () => {
+        router.push(agentHref(projectId ?? undefined));
+        // Already there: nothing opens, so nothing else would take the focus.
+        focusAgent();
+      },
     },
   ]);
 
