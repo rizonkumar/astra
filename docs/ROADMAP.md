@@ -7,6 +7,14 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #52)
+
+- [x] **Review faster.** Changed words marked inside a line, old and new side by side, and files ticked off as viewed.
+- [x] **A terminal to work in.** Find, copy all, and open the addresses and files it prints.
+- [x] **Any preview size.** Rotate a device, type a size or drag the edges.
+- [x] **Keep things in order.** Pinned projects, recently used commands first, a filter over the file tree, and several threads archived, pinned or deleted at once.
+- [x] **Take a thread along** as Markdown, without secrets, and see which threads have a message you didn't send.
+
 ## Done (PR #51)
 
 - [x] **Find your way.** Find in a thread, jump to a prompt, tell threads with one title apart, and start from recent files when none is open.

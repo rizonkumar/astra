@@ -326,6 +326,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Files     | <kbd>⌘</kbd> / <kbd>⇧</kbd> click         | Add a row / a range to the selection  |
 | Files     | <kbd>⇧↑</kbd> / <kbd>⇧↓</kbd>             | Extend the selection                  |
 | Files     | <kbd>⌘A</kbd> / <kbd>Esc</kbd>            | Select all visible rows / clear       |
+| Files     | <kbd>⌥F</kbd>                             | Filter the tree by name               |
 | Files     | <kbd>⌥M</kbd>                             | Move to folder                        |
 | Files     | <kbd>⌥A</kbd>                             | Add to agent context                  |
 | Editor    | <kbd>Tab</kbd>                            | Accept suggestion / jump to next edit |
