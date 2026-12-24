@@ -57,6 +57,7 @@ import { MemoryDivider } from "./memory-divider";
 import { AssistantMessage, UserMessage } from "./message-item";
 import { startPromptEdit } from "./prompt-editor";
 import { PromptRail } from "./prompt-rail";
+import { RunLine } from "./run-line";
 import { ThreadFind } from "./thread-find";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
 
@@ -92,7 +93,7 @@ const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
 /**
  * One overlay on the scroll area: a centred "Jump to latest" pill, only while
  * the user is scrolled up from the bottom. At the bottom nothing floats over
- * the last reply's buttons.
+ * the last reply's buttons. During a run its line has the jump instead.
  */
 const ScrollOverlays = () => {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
@@ -256,7 +257,8 @@ export const ThreadTimeline = ({
   const latestReply = messages.findLast((m) => m.role === "assistant");
   const conversationId = messages[0]?.conversationId ?? null;
   const tools = useThreadTools(isLoading ? null : conversationId);
-  const running = messages.some((m) => m.status === "processing");
+  const runningReply = messages.findLast((m) => m.status === "processing");
+  const running = runningReply !== undefined;
   const conversation = useConversation(conversationId);
   const memory = conversation?.memory;
   const onBranch = conversation?.onBranch === true;
@@ -414,7 +416,7 @@ export const ThreadTimeline = ({
 
   return (
     <TimelineProvider value={timeline}>
-      <Conversation className="@container/thread">
+      <Conversation className="@container/thread flex flex-col">
         <ConversationContent
           // A click on the text puts focus here, so the thread's keys work.
           tabIndex={-1}
@@ -454,7 +456,7 @@ export const ThreadTimeline = ({
             </Fragment>
           ))}
         </ConversationContent>
-        <ScrollOverlays />
+        {runningReply ? <RunLine message={runningReply} /> : <ScrollOverlays />}
         {hasPromptList(thread) && (
           <PromptRail
             key={conversationId}

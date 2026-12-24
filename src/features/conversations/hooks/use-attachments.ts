@@ -30,7 +30,9 @@ import {
   retargetUploads,
   sendableAttachments,
 } from "../lib/drafts";
+import { MAX_EXTRA_FILES } from "../lib/extra-files";
 import { useDraftStore } from "../store/use-draft-store";
+import { moveExtras, offerExtras } from "../store/use-extra-files";
 
 /** A file in the composer, uploading or ready. */
 export interface ComposerFile {
@@ -88,6 +90,7 @@ export const moveUploads = (from: string, to: string) => {
     uploads: retargetUploads(uploads, from, to),
   }));
   moveReads(from, to);
+  moveExtras(from, to);
 };
 
 /** Files a draft has, with those still on their way. */
@@ -175,12 +178,28 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     }
   };
 
-  const add = (files: File[]) => {
-    const room = MAX_ATTACHMENTS - usedSlots(draft);
-    if (files.length > room) {
-      toast.error(`Attach up to ${MAX_ATTACHMENTS} files per message.`);
+  /**
+   * Attaches as many files as the message has room for; the rest are offered
+   * to the project. `taken` counts files the draft doesn't know about.
+   */
+  const add = (files: File[], taken = 0) => {
+    const room = Math.max(MAX_ATTACHMENTS - usedSlots(draft) - taken, 0);
+    const extras = files.slice(room);
+    if (extras.length > 0) {
+      const left = offerExtras(
+        draft,
+        extras.map((file) => ({ id: crypto.randomUUID(), file })),
+      );
+      if (left > 0) {
+        toast.error(
+          `${left} ${left === 1 ? "file was" : "files were"} left out`,
+          {
+            description: `${MAX_EXTRA_FILES} at a time can be added from a message. Upload the others in the file explorer.`,
+          },
+        );
+      }
     }
-    const added = files.slice(0, Math.max(room, 0)).map((file) => ({
+    const added = files.slice(0, room).map((file) => ({
       file,
       upload: {
         key: crypto.randomUUID(),

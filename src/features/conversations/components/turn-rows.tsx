@@ -72,21 +72,23 @@ export const rowButton =
   "group/sum text-muted-foreground enabled:hover:text-foreground focus-visible:outline-ring flex h-7 max-w-full min-w-0 items-center gap-1.5 self-start rounded-sm text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10";
 
 /**
- * "Working for 12s" under a running reply. Not a live region: the timer ticks
+ * "Working for 12s" in the run's line. Not a live region: the timer ticks
  * every second, and the timeline announces the reply's state itself.
  */
 export const WorkingRow = ({
   startedAt,
   label = "Working",
+  className,
 }: {
   startedAt: number;
   label?: ReactNode;
+  className?: string;
 }) => {
   const now = useNow(1000);
   return (
     // Plain running text: as flex items the two would sit a gap apart, wider
     // than the spaces between the words.
-    <p className={cn(TURN_TEXT, "min-h-7 py-1 text-[13px] leading-5")}>
+    <p className={cn("py-1 text-[13px] leading-5", className)}>
       <span className="text-shimmer break-words">{label}</span>{" "}
       <span className="text-faint-foreground whitespace-nowrap tabular-nums">
         for {formatDuration(now - startedAt)}

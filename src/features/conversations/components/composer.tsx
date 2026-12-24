@@ -54,6 +54,7 @@ import {
   takesArguments,
   type SlashCommand,
 } from "../lib/slash-commands";
+import { useConversation } from "../hooks/use-conversations";
 import { useMessageQueue } from "../hooks/use-message-queue";
 import { useVoiceInput } from "../hooks/use-voice-input";
 import { isPickKey, listboxStep, stepIndex } from "../lib/listbox-keys";
@@ -74,6 +75,7 @@ import {
   syncDrafts,
   useDraftStore,
 } from "../store/use-draft-store";
+import { useExtraFiles } from "../store/use-extra-files";
 import {
   AGENT_MODES,
   type AgentMode,
@@ -95,6 +97,7 @@ import {
   useContextPickerOptions,
   type PickerOption,
 } from "./context-picker";
+import { ExtraFiles } from "./extra-files";
 import { ContextRow, type ContextItem } from "./context-row";
 import {
   SlashMenu,
@@ -128,6 +131,8 @@ interface ComposerProps {
   onStop: () => void;
   /** The editor's active file; attached by default until removed. */
   activeFilePath?: string | null;
+  /** A thread started from here gets a branch of its own. */
+  startsOnBranch?: boolean;
   /** Starts a new thread (the /new command). */
   onNewThread?: () => void;
   /** Summarises the thread (the /compact command and the context meter). */
@@ -195,6 +200,7 @@ export const Composer = ({
   onSubmit,
   onStop,
   activeFilePath,
+  startsOnBranch = false,
   onNewThread,
   onCompact,
 }: ComposerProps) => {
@@ -259,6 +265,10 @@ export const Composer = ({
   // re-renders can't send the same message twice.
   const inFlight = useRef(false);
   const attachments = useAttachments(projectId, key);
+  const addingExtras = useExtraFiles((store) =>
+    Boolean(store.offers[key]?.adding),
+  );
+  const thread = useConversation(threadId);
   const figma = useFigmaFrames(projectId, key);
   /** What had focus is gone. On a phone this would only open the keyboard. */
   const focusAfterRemoval = () => {
@@ -479,6 +489,7 @@ export const Composer = ({
     !sending &&
     !resolving &&
     !attachments.uploading &&
+    !addingExtras &&
     !visionBlocked &&
     !pdfBlocked &&
     !toolsBlocked;
@@ -1077,6 +1088,14 @@ export const Composer = ({
             focusAfterRemoval();
           }}
           onRetry={figma.retry}
+        />
+        <ExtraFiles
+          projectId={projectId}
+          draft={key}
+          threadId={threadId}
+          reserved={activeFile ? 1 : 0}
+          onBranch={threadId ? thread?.onBranch === true : startsOnBranch}
+          onDone={focusAfterRemoval}
         />
         {visionBlocked && (
           <VisionWarning

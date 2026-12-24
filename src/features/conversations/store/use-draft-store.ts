@@ -11,6 +11,7 @@ import {
   type OwnedDrafts,
   type ThreadDraft,
 } from "../lib/drafts";
+import { forgetExtras } from "./use-extra-files";
 
 const STORAGE_KEY = "flint-drafts";
 
@@ -79,6 +80,8 @@ export const useDraftStore = create<DraftStore>()(
  */
 export const claimDrafts = async (userId: string | null) => {
   await useDraftStore.persist.rehydrate();
+  const { owner } = useDraftStore.getState();
+  if (owner !== null && owner !== userId) forgetExtras();
   useDraftStore.setState((saved) => draftsFor(saved, userId));
   flushDrafts();
 };

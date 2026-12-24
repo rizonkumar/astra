@@ -11,31 +11,17 @@ import {
   ThumbsUpIcon,
   Undo2Icon,
 } from "lucide-react";
-import {
-  memo,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { Markdown } from "@/components/ai-elements/markdown";
 import { LogoMark } from "@/components/brand/logo";
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { getModelLabel, NO_TOOLS_MESSAGE } from "@/lib/ai/model-ref";
 import { PullCommentsCard } from "@/features/pull-review/components/pull-comments-card";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { cn } from "@/lib/utils";
 
 import { useLiveReply } from "../hooks/use-live-reply";
-import { modelName } from "../lib/backup-model";
 import { describeFailureKind } from "../lib/failure-kind";
 import { FIND_REGION } from "../lib/find-dom";
 import { savedReplyText } from "../lib/reply-text";
@@ -49,22 +35,24 @@ import {
 import { describeRunUsage, formatUsage, totalUsage } from "../lib/usage";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
+import { useReadAloud } from "../store/use-read-aloud";
 import type { Message } from "../types";
 import { BranchRunCard } from "./branch-run-card";
 import { ChangedFilesCard, totalStats } from "./changed-files";
 import { baseName, clashDirs } from "../lib/context-files";
 import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
+import { FooterAction } from "./footer-action";
 import { HelperRows } from "./helper-rows";
 import { MessageAttachments } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
 import { RuleOfferCard } from "./rule-offer-card";
 import { PromptEditor } from "./prompt-editor";
+import { ReadAloudActions } from "./read-aloud-actions";
 import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
   ErrorRow,
-  ModelName,
   ModelSwitchRow,
   NoticeRow,
   GutterRow,
@@ -72,52 +60,12 @@ import {
   TURN_TEXT,
   TurnSummary,
   useThinkingTime,
-  WorkingRow,
 } from "./turn-rows";
 import { WorkLog } from "./work-log";
 
 const NO_PATHS: string[] = [];
 /** How long a copy button shows "Copied". */
 const COPIED_FLASH_MS = 1500;
-
-/** A small icon action in a message footer, with a tooltip. */
-const FooterAction = ({
-  label,
-  onClick,
-  pressed,
-  disabled,
-  children,
-  ...data
-}: {
-  "data-edit-prompt"?: string;
-  label: string;
-  onClick: () => void;
-  pressed?: boolean;
-  disabled?: boolean;
-  children: ReactNode;
-}) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <Button
-        {...data}
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={label}
-        aria-pressed={pressed}
-        disabled={disabled}
-        onClick={onClick}
-        className={cn(
-          "text-faint-foreground hover:text-foreground size-6 rounded-md pointer-coarse:size-10",
-          pressed && "text-foreground bg-muted",
-        )}
-      >
-        {children}
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent>{label}</TooltipContent>
-  </Tooltip>
-);
 
 const CopyAction = ({ text, label }: { text: string; label: string }) => {
   const [copied, setCopied] = useState(false);
@@ -213,9 +161,6 @@ const turnVerb = (message: Message) => {
   if (message.errorCode === "budget") return "Stopped";
   return message.status === "failed" ? "Failed" : "Worked";
 };
-
-/** Follows the model's name while a run waits for it. */
-const NOT_ANSWERING = "isn't answering, trying again";
 
 /**
  * Whether a turn without any work to unfold still gets its summary line: how
@@ -350,12 +295,12 @@ const UserMessageView = ({ message }: { message: Message }) => {
 
 /**
  * An agent turn. While it runs: reasoning, plan and the live work log, then
- * the streaming reply and a ticking "Working for 12s". Once settled the work
+ * the streaming reply; how far it is stands in the run's line. Once settled the work
  * folds into one "Worked for 1m 05s · 5/5 steps · +13 −1" line, the reply
  * stays, the changed files get a card, and a quiet footer holds the actions.
  */
 const AssistantMessageView = ({ message: saved }: { message: Message }) => {
-  const { message, retrying } = useLiveReply(saved);
+  const { message } = useLiveReply(saved);
   const {
     density,
     filesByMessage,
@@ -367,8 +312,8 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
     onReview,
     running: timelineRunning,
     canEdit,
-    authorOf,
   } = useTimeline();
+  const reading = useReadAloud((store) => store.messageId === message._id);
   const [workOpen, setWorkOpen] = useState(false);
   const rating = useFeedbackStore((store) => store.ratings[message._id]);
   const setMode = useComposerStore((store) => store.setMode);
@@ -402,21 +347,6 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
   const liveFiles = files.filter((file) => file.status !== "reverted");
   const isLatest = message._id === latestReplyId;
   const { startedAt, completedAt } = turnTiming(message);
-  const waiting = Boolean(
-    running && message.questions && !message.questions.answers,
-  );
-
-  let workingLabel = "Working";
-  if (waiting) {
-    const whose = authorOf(message);
-    const what = message.questions?.approval ? "approval" : "answer";
-    workingLabel = whose
-      ? `Waiting for ${what} from ${whose}`
-      : `Waiting for your ${what}`;
-  }
-
-  const notAnswering = retrying && !waiting ? retrying : null;
-
   const canRetry =
     canEdit &&
     isLatest &&
@@ -561,28 +491,6 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
           </div>
         )}
 
-        {running && (
-          <WorkingRow
-            startedAt={notAnswering ? notAnswering.since : startedAt}
-            label={
-              notAnswering ? (
-                <>
-                  <ModelName modelRef={notAnswering.modelId} /> {NOT_ANSWERING}
-                </>
-              ) : (
-                workingLabel
-              )
-            }
-          />
-        )}
-        {running && (
-          // The row's timer ticks, so it isn't read out itself.
-          <p role="status" className="sr-only">
-            {notAnswering &&
-              `${modelName(notAnswering.modelId)} ${NOT_ANSWERING}`}
-          </p>
-        )}
-
         {failure && (
           <ErrorRow
             title={failure.title}
@@ -654,7 +562,8 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
       {!running && (
         <footer
           className={cn(
-            footerClass(isLatest),
+            // While it is read aloud, its Pause and Stop stay there.
+            footerClass(isLatest || reading),
             "pl-[18px]",
             // Older turns' hover rows float in the gap to the next turn.
             !isLatest &&
@@ -675,6 +584,9 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
             </span>
           )}
           {content && <CopyAction text={content} label="Copy reply" />}
+          {content && (
+            <ReadAloudActions messageId={message._id} text={content} />
+          )}
           {canRetry && message.status !== "failed" && (
             <FooterAction
               label="Retry"

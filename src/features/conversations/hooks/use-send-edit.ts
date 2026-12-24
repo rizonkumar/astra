@@ -12,6 +12,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { EMPTY_DRAFT } from "../lib/drafts";
 import { editDraftKey } from "../lib/prompt-edit";
 import { useDraftStore } from "../store/use-draft-store";
+import { moveExtras } from "../store/use-extra-files";
 import { usePromptEdit } from "../store/use-prompt-edit";
 import type { AgentMode, Message } from "../types";
 import { useAgentActions } from "./use-agent-actions";
@@ -60,6 +61,7 @@ export const useSendEdit = (message: Message) => {
       const stillHere = mounted.current;
       close(conversationId, messageId);
       useDraftStore.getState().update(key, () => EMPTY_DRAFT);
+      moveExtras(key, thread._id);
       const title = "Sent in a new thread";
       const description = "The original thread stays as it was.";
       // Whoever looked at something else meanwhile stays there.

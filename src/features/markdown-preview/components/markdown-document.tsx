@@ -13,6 +13,7 @@ import {
   markdownComponents,
   markdownStyles,
 } from "@/components/ai-elements/markdown-renderer";
+import { markMath } from "@/components/ai-elements/math/mark-math";
 import { useFile, useFileUrl } from "@/features/projects/hooks/use-files";
 import { cn } from "@/lib/utils";
 
@@ -183,7 +184,7 @@ export const MarkdownDocument = memo(
           "[&_input]:mr-1.5 [&_input]:align-middle [&_li:has(>input)]:-ml-5 [&_li:has(>input)]:list-none",
         )}
       >
-        {withoutFrontMatter(text)}
+        {markMath(withoutFrontMatter(text), { keepLines: true })}
       </Streamdown>
     </Context>
   ),
