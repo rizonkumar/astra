@@ -37,9 +37,12 @@ import { api } from "../../../../convex/_generated/api";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { ProjectView } from "../../../../convex/projects";
+import { useProjectPins, useSetProjectPinned } from "../hooks/use-project-pins";
 import { useProjects } from "../hooks/use-projects";
+import { pinnedFirst } from "../lib/pinned-first";
 import { getProjectIcon } from "../utils/get-project-icon";
 import { DeleteProjectDialog } from "./delete-project-dialog";
+import { PinnedMark } from "./pinned-mark";
 import { PICTURE_BOX, ProjectPicture } from "./project-picture";
 import { usePictureActions } from "../hooks/use-picture-actions";
 import { ProjectRowActions } from "./project-row-actions";
@@ -99,6 +102,8 @@ interface ProjectCardProps {
   project: ProjectView;
   activity: Activity | undefined;
   now: number;
+  pinned: boolean;
+  onTogglePin: () => void;
   onRename: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -108,6 +113,8 @@ const ProjectCard = ({
   project,
   activity,
   now,
+  pinned,
+  onTogglePin,
   onRename,
   onDuplicate,
   onDelete,
@@ -139,6 +146,7 @@ const ProjectCard = ({
               {project.name}
             </Link>
             <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
+              {pinned && <PinnedMark />}
               <span className="shrink-0">{stackLine(project)}</span>
               {project.role !== "owner" && (
                 <span className="truncate" title="Shared with you">
@@ -213,6 +221,8 @@ const ProjectCard = ({
                     ? () => router.push(agentHref(project._id))
                     : undefined
                 }
+                pinned={pinned}
+                onTogglePin={onTogglePin}
                 isOwner={project.role === "owner"}
                 onRename={onRename}
                 onDuplicate={onDuplicate}
@@ -303,7 +313,11 @@ export const ProjectsList = ({
   onOpenLocal,
   onboarding,
 }: ProjectsListProps) => {
-  const projects = useProjects();
+  const loaded = useProjects();
+  const { pins, isLoading: pinsLoading } = useProjectPins();
+  const setPinned = useSetProjectPinned();
+  // Together, so that cards don't change places once the pins are there.
+  const projects = pinsLoading ? undefined : loaded;
   const activity = useQuery(api.dashboard.activity);
   const duplicate = useMutation(api.dashboard.duplicate);
   const now = useNow();
@@ -321,14 +335,18 @@ export const ProjectsList = ({
         project.name.toLowerCase().includes(needle) ||
         (stackLabel(project.template) ?? "").toLowerCase().includes(needle),
     );
-    return matched.toSorted((a, b) =>
+    return pinnedFirst(matched, pins, (a, b) =>
       sort === "name"
         ? a.name.localeCompare(b.name)
         : b.updatedAt - a.updatedAt,
     );
-  }, [projects, query, sort]);
+  }, [projects, pins, query, sort]);
 
-  const shown = query ? visible : visible.slice(0, limit);
+  // Every pinned project shows, however many there are.
+  const pinnedCount = visible.filter(({ _id }) => pins.has(_id)).length;
+  const shown = query
+    ? visible
+    : visible.slice(0, Math.max(limit, pinnedCount));
   const remaining = visible.length - shown.length;
 
   const handleDuplicate = (project: Doc<"projects">) => {
@@ -447,6 +465,8 @@ export const ProjectsList = ({
               project={project}
               activity={activity?.[project._id]}
               now={now}
+              pinned={pins.has(project._id)}
+              onTogglePin={() => setPinned(project._id, !pins.has(project._id))}
               onRename={() => setRenaming(project)}
               onDuplicate={() => handleDuplicate(project)}
               onDelete={() => setDeleting(project)}
@@ -460,7 +480,7 @@ export const ProjectsList = ({
             variant="ghost"
             size="sm"
             className="text-muted-foreground hover:text-foreground"
-            onClick={() => setLimit((current) => current + PAGE)}
+            onClick={() => setLimit(shown.length + PAGE)}
           >
             Show {Math.min(PAGE, remaining)} more
           </Button>

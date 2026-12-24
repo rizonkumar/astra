@@ -112,6 +112,7 @@ export const ConversationSidebar = ({
         onShare={
           isOwner && activeId ? () => openShareThread(activeId) : undefined
         }
+        threadId={thread.messages.length > 0 ? activeId : null}
         tools={{
           find: thread.messages.length > 0,
           prompts: hasPromptList(thread),

@@ -9,6 +9,8 @@ import {
   ImageOffIcon,
   MoreHorizontalIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   Trash2Icon,
   UsersIcon,
 } from "lucide-react";
@@ -28,6 +30,9 @@ interface ProjectRowActionsProps {
   onOpenEditor: () => void;
   /** Omitted while AI features are off (no Agent layout). */
   onOpenAgent?: () => void;
+  /** Kept at the top of the reader's own list. */
+  pinned: boolean;
+  onTogglePin: () => void;
   /** Rename, People and Delete are the owner's; others can leave. */
   isOwner: boolean;
   onRename: () => void;
@@ -48,6 +53,8 @@ export const ProjectRowActions = ({
   projectName,
   onOpenEditor,
   onOpenAgent,
+  pinned,
+  onTogglePin,
   isOwner,
   onRename,
   onDuplicate,
@@ -83,6 +90,10 @@ export const ProjectRowActions = ({
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={onTogglePin}>
+        {pinned ? <PinOffIcon /> : <PinIcon />}
+        {pinned ? "Unpin" : "Pin to top"}
+      </DropdownMenuItem>
       {isOwner && (
         <DropdownMenuItem onSelect={onRename}>
           <PencilIcon />

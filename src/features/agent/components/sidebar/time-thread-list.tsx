@@ -4,6 +4,7 @@ import { ChevronRightIcon, MessagesSquareIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { DraftMark } from "@/features/conversations/components/draft-mark";
 import { cn } from "@/lib/utils";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
 import { useBoardDetails } from "../../hooks/use-thread-details";
@@ -23,6 +24,7 @@ import {
   rowIdle,
 } from "./primitives";
 import { ThreadRowFrame } from "./thread-row-frame";
+import { useRowFill } from "./thread-selection";
 
 const TimeThreadRow = ({
   thread,
@@ -42,6 +44,7 @@ const TimeThreadRow = ({
   onNavigate: () => void;
 }) => {
   const unread = useIsUnread(thread, activeThreadId);
+  const { isMarked, isFilled } = useRowFill(thread._id, active);
   return (
     <ThreadRowFrame
       thread={{ ...thread, archived: false, settle: settleOption(thread) }}
@@ -57,7 +60,7 @@ const TimeThreadRow = ({
         className={cn(
           rowBase,
           "h-11 items-start gap-2.5 px-2 py-1 pointer-coarse:h-12",
-          active ? rowActive : rowIdle,
+          isFilled ? rowActive : rowIdle,
         )}
       >
         <span className="flex h-[18px] items-center">
@@ -69,11 +72,13 @@ const TimeThreadRow = ({
               detail={detail}
               className={cn(
                 "flex-1 text-[13px] leading-[18px] font-medium",
-                active || unread ? "text-foreground" : "text-foreground/85",
+                isFilled || unread ? "text-foreground" : "text-foreground/85",
               )}
             >
               {thread.title}
             </RowTitle>
+            {isMarked && <span className="sr-only">Selected</span>}
+            {!active && <DraftMark threadId={thread._id} />}
             <RowTime at={thread.updatedAt} now={now} />
           </span>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4">

@@ -13,10 +13,11 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
-  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { LogoMark } from "@/components/brand/logo";
@@ -39,13 +40,17 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { syncDrafts } from "@/features/conversations/store/use-draft-store";
 import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useIsDesktop } from "../hooks/use-media-query";
 import { useNow } from "../hooks/use-now";
+import {
+  useThreadGroupActions,
+  type GroupAction,
+} from "../hooks/use-thread-group-actions";
 import { agentHref } from "../lib/routes";
-import { nextFocusIndex } from "../lib/thread-focus";
 import { useNavSummary } from "../hooks/use-nav-summary";
 import {
   openOverview,
@@ -53,7 +58,7 @@ import {
   type SidebarGrouping,
 } from "../store/use-agent-ui-store";
 import { SidebarUserRow } from "./sidebar-user-row";
-import { THREAD_LINK, NavRow } from "./sidebar/primitives";
+import { NavRow } from "./sidebar/primitives";
 import { ProjectGroup } from "./sidebar/project-thread-list";
 import { ByTime } from "./sidebar/time-thread-list";
 import {
@@ -62,24 +67,12 @@ import {
   PinnedThreads,
   SearchResults,
 } from "./sidebar/thread-sections";
-
-/** ↑/↓ move between thread links, Home/End jump to the ends; Enter opens. */
-const moveThreadFocus = (event: KeyboardEvent<HTMLElement>) => {
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-  if (event.target instanceof HTMLInputElement) return;
-  // A row's menu or dialog is drawn elsewhere on the page but its keys still
-  // bubble here through React; they are its own.
-  if (!event.currentTarget.contains(event.target as Node)) return;
-  const links = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>(`[${THREAD_LINK}]`),
-  ];
-  if (links.length === 0) return;
-  event.preventDefault();
-  const current = links.indexOf(document.activeElement as HTMLElement);
-  const next = nextFocusIndex(event.key, current, links.length);
-  links[next]?.focus();
-  links[next]?.scrollIntoView({ block: "nearest" });
-};
+import {
+  DeleteThreadsDialog,
+  ThreadSelectionBar,
+  ThreadSelectionProvider,
+  useThreadSelectionState,
+} from "./sidebar/thread-selection";
 
 /** With no project open, the first few projects start expanded. */
 const EXPANDED_BY_DEFAULT = 3;
@@ -179,6 +172,32 @@ export const AgentSidebar = ({
   }, [clearSearchRequest]);
   const [search, setSearch] = useState("");
   const now = useNow();
+  // Rows mark the threads with a draft; the Board has no composer to read them.
+  useEffect(() => syncDrafts(), []);
+
+  const regionRef = useRef<HTMLDivElement>(null);
+  const changeGroup = useThreadGroupActions();
+  const handleGroupAction = useCallback(
+    async (action: GroupAction, ids: Id<"conversations">[]) => {
+      const changed = await changeGroup(action, ids);
+      // Leave the open thread only once it is gone from the lists.
+      if (
+        (action === "archive" || action === "delete") &&
+        activeProjectId &&
+        activeThreadId &&
+        changed.includes(activeThreadId)
+      ) {
+        router.replace(agentHref(activeProjectId));
+      }
+    },
+    [changeGroup, router, activeProjectId, activeThreadId],
+  );
+  const { selection, handleKeyDown, showsBar, bar, dialog } =
+    useThreadSelectionState({
+      regionRef,
+      activeThreadId,
+      onAction: (action, ids) => void handleGroupAction(action, ids),
+    });
 
   const projectsById = useMemo(
     () => new Map((projects ?? []).map((p) => [p._id, p])),
@@ -411,22 +430,35 @@ export const AgentSidebar = ({
         />
       </nav>
 
-      <div className="flex h-7 shrink-0 items-center gap-1 pr-3 pl-4">
-        <span className="text-faint-foreground text-[11.5px] font-medium">
-          {query ? "Results" : "Threads"}
-        </span>
-        <span className="flex-1" />
-        {!query && <GroupingMenu />}
+      <div className="flex h-7 shrink-0 items-center gap-1 pr-3 pl-4 pointer-coarse:h-10">
+        {showsBar ? (
+          <ThreadSelectionBar {...bar} />
+        ) : (
+          <>
+            <span className="text-faint-foreground text-[11.5px] font-medium">
+              {query ? "Results" : "Threads"}
+            </span>
+            <span className="flex-1" />
+            {!query && <GroupingMenu />}
+          </>
+        )}
+        <p role="status" className="sr-only">
+          {showsBar && `${bar.count} selected`}
+        </p>
       </div>
 
       <div
+        ref={regionRef}
         aria-label="Threads"
         role="region"
-        onKeyDown={moveThreadFocus}
+        onKeyDown={handleKeyDown}
         className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
-        {threadList}
+        <ThreadSelectionProvider value={selection}>
+          {threadList}
+        </ThreadSelectionProvider>
       </div>
+      <DeleteThreadsDialog {...dialog} />
 
       <SidebarUserRow />
     </div>

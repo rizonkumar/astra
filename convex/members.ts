@@ -30,6 +30,7 @@ import {
 import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
 import { discardQueuedOf, syncThreadLists } from "./lib/threads";
 import { generateToken, isToken } from "./lib/tokens";
+import { findPin } from "./projectPins";
 import { cursorPosition, memberRole } from "./schema";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -51,6 +52,12 @@ const profileOf = (identity: UserIdentity) => {
     imageUrl: imageUrl?.startsWith("https://") ? imageUrl : undefined,
   };
 };
+
+/** The caller's own name, for what they write out for others to read. */
+export const myName = query({
+  args: {},
+  handler: async (ctx) => profileOf(await verifyAuth(ctx)).name,
+});
 
 const listMembers = (ctx: QueryCtx, projectId: Id<"projects">) =>
   ctx.db
@@ -224,6 +231,8 @@ export const removeMember = async (
   await discardQueuedOf(ctx, projectId, userId);
   await ctx.db.delete(member._id);
   await forget(ctx, projectId, userId);
+  const pin = await findPin(ctx, projectId, userId);
+  if (pin) await ctx.db.delete(pin._id);
   const runner = await ctx.db
     .query("commandRunners")
     .withIndex("by_project_user", (q) =>

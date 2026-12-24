@@ -30,6 +30,7 @@ import {
   findProjectAccess,
   getLiveProject,
   getLiveThread,
+  getProjectRole,
   validateInternalKey,
   verifyProjectAccess,
 } from "./lib/guards";
@@ -263,27 +264,81 @@ const toSourceMessage = (message: Doc<"messages">) => ({
   })),
 });
 
+const readMessages = async (
+  ctx: QueryCtx,
+  {
+    conversationId,
+    after,
+  }: { conversationId: Id<"conversations">; after: number },
+) => {
+  const { batch, done } = await takeBatch(
+    ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) =>
+        q.eq("conversationId", conversationId).gt("_creationTime", after),
+      ),
+    MESSAGES_PER_PAGE,
+    PAGE_BYTES,
+  );
+  return {
+    messages: batch.map(toSourceMessage),
+    next: done ? null : batch[batch.length - 1]._creationTime,
+  };
+};
+
 /** The thread's messages, oldest first; `next` is where to go on. */
 export const sourceMessages = query({
   args: { ...serverArgs, after: v.number() },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     await requireSource(ctx, args);
-    const { batch, done } = await takeBatch(
-      ctx.db
-        .query("messages")
-        .withIndex("by_conversation", (q) =>
-          q
-            .eq("conversationId", args.conversationId)
-            .gt("_creationTime", args.after),
-        ),
-      MESSAGES_PER_PAGE,
-      PAGE_BYTES,
-    );
+    return readMessages(ctx, args);
+  },
+});
+
+/* ─────────────────── A copy for someone in the project ─────────────────── */
+
+/** The thread and its project, for anyone who may open it. */
+const requireReadable = async (
+  ctx: QueryCtx,
+  args: { userId: string; conversationId: Id<"conversations"> },
+) => {
+  const thread = await getLiveThread(ctx, args.conversationId);
+  const project = thread && (await getLiveProject(ctx, thread.projectId));
+  if (!project || !(await getProjectRole(ctx, project, args.userId))) {
+    throw new ConvexError("Thread not found");
+  }
+  return { thread, project };
+};
+
+/** What a Markdown copy starts from; people's names go over their messages. */
+export const readable = query({
+  args: serverArgs,
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    const { thread, project } = await requireReadable(ctx, args);
+    const members = await ctx.db
+      .query("projectMembers")
+      .withIndex("by_project_user", (q) => q.eq("projectId", project._id))
+      .collect();
     return {
-      messages: batch.map(toSourceMessage),
-      next: done ? null : batch[batch.length - 1]._creationTime,
+      title: thread.title,
+      ownerId: project.ownerId,
+      people: [
+        { userId: project.ownerId, name: project.ownerName },
+        ...members.map(({ userId, name }) => ({ userId, name })),
+      ],
     };
+  },
+});
+
+/** Like `sourceMessages`, for anyone who may open the thread. */
+export const readableMessages = query({
+  args: { ...serverArgs, after: v.number() },
+  handler: async (ctx, args) => {
+    validateInternalKey(args.internalKey);
+    await requireReadable(ctx, args);
+    return readMessages(ctx, args);
   },
 });
 

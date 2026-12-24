@@ -80,6 +80,7 @@ import type * as milestones from "../milestones.js";
 import type * as projectDatabases from "../projectDatabases.js";
 import type * as projectEnv from "../projectEnv.js";
 import type * as projectPictures from "../projectPictures.js";
+import type * as projectPins from "../projectPins.js";
 import type * as projects from "../projects.js";
 import type * as pullReviews from "../pullReviews.js";
 import type * as push from "../push.js";
@@ -179,6 +180,7 @@ declare const fullApi: ApiFromModules<{
   projectDatabases: typeof projectDatabases;
   projectEnv: typeof projectEnv;
   projectPictures: typeof projectPictures;
+  projectPins: typeof projectPins;
   projects: typeof projects;
   pullReviews: typeof pullReviews;
   push: typeof push;

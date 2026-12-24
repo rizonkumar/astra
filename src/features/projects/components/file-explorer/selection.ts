@@ -16,10 +16,10 @@ export type TreeEntry = Pick<
 };
 
 /** The rows from `anchor` to `target`, both included, in either direction. */
-export const rangeBetween = (
-  rows: readonly FileId[],
-  anchor: FileId | null,
-  target: FileId,
+export const rangeBetween = <RowId extends string>(
+  rows: readonly RowId[],
+  anchor: RowId | null,
+  target: RowId,
 ) => {
   const to = rows.indexOf(target);
   const from = anchor === null ? -1 : rows.indexOf(anchor);

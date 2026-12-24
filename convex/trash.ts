@@ -32,6 +32,7 @@ import {
 import {
   deleteThread,
   holdRestored,
+  MAX_THREAD_GROUP,
   starterOf,
   syncThreadLists,
 } from "./lib/threads";
@@ -177,25 +178,49 @@ export const restoreProject = mutation({
   },
 });
 
+const putThreadBack = async (ctx: MutationCtx, id: Id<"conversations">) => {
+  const { thread, project } = await getDeletedThread(ctx, id);
+  const starter = starterOf(thread, project);
+  const stillIn = await getProjectRole(ctx, project, starter);
+  await ctx.db.patch(id, {
+    deletedAt: undefined,
+    deletedBy: undefined,
+    // Someone who left the project gets no thread of it back.
+    ownerId: stillIn ? starter : undefined,
+  });
+  await holdRestored(
+    ctx,
+    await ctx.db
+      .query("queuedMessages")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", id))
+      .collect(),
+  );
+};
+
 export const restoreThread = mutation({
   args: { id: v.id("conversations") },
-  handler: async (ctx, { id }) => {
-    const { thread, project } = await getDeletedThread(ctx, id);
-    const starter = starterOf(thread, project);
-    const stillIn = await getProjectRole(ctx, project, starter);
-    await ctx.db.patch(id, {
-      deletedAt: undefined,
-      deletedBy: undefined,
-      // Someone who left the project gets no thread of it back.
-      ownerId: stillIn ? starter : undefined,
-    });
-    await holdRestored(
-      ctx,
-      await ctx.db
-        .query("queuedMessages")
-        .withIndex("by_conversation", (q) => q.eq("conversationId", id))
-        .collect(),
-    );
+  handler: (ctx, { id }) => putThreadBack(ctx, id),
+});
+
+/** Threads put back per transaction: each can have messages waiting. */
+const THREADS_RESTORED = 25;
+
+/** Puts several threads back, as the Undo of a group delete does. */
+export const restoreThreads = mutation({
+  args: { ids: v.array(v.id("conversations")) },
+  handler: async (ctx, { ids }) => {
+    if (ids.length > MAX_THREAD_GROUP) {
+      throw new ConvexError("That's too much to restore at once");
+    }
+    let restored = 0;
+    for (const id of ids.slice(0, THREADS_RESTORED)) {
+      const thread = await ctx.db.get(id);
+      // Restored or removed one by one since: nothing left to do.
+      if (thread?.deletedAt === undefined || !thread.deletedBy) continue;
+      await putThreadBack(ctx, id);
+      restored += 1;
+    }
+    return { restored, rest: ids.slice(THREADS_RESTORED) };
   },
 });
 

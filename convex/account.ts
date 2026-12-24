@@ -119,6 +119,10 @@ const erase = async (ctx: MutationCtx, userId: string): Promise<void> => {
         .withIndex("by_user", (q) => q.eq("userId", userId)),
     () =>
       ctx.db
+        .query("projectPins")
+        .withIndex("by_user", (q) => q.eq("userId", userId)),
+    () =>
+      ctx.db
         .query("feedback")
         .withIndex("by_user", (q) => q.eq("userId", userId)),
   ];

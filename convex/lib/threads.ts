@@ -46,6 +46,9 @@ export const holdRestored = async (
   );
 };
 
+/** Threads one group action takes: more than anyone selects by hand. */
+export const MAX_THREAD_GROUP = 500;
+
 /** Threads looked at per step when a whole project changes. */
 const LISTING_BATCH = 200;
 
