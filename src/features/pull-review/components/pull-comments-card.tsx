@@ -12,6 +12,7 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { Markdown } from "@/components/ai-elements/markdown";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
@@ -153,20 +154,20 @@ const CommentRow = ({
   return (
     <li className="border-border/70 flex flex-col gap-1.5 border-t px-3 py-2.5 first:border-t-0">
       <div className="flex min-h-6 min-w-0 items-center gap-2">
-        {open && (
-          <Checkbox
-            checked={picked}
-            disabled={posting}
-            onCheckedChange={onPick}
-            aria-label={`Post the comment on ${place}`}
-          />
-        )}
-        <span
+        <label
           title={place}
-          className="text-muted-foreground min-w-0 flex-1 truncate text-left font-mono text-xs"
+          className="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 font-mono text-xs pointer-coarse:min-h-10"
         >
-          {place}
-        </span>
+          {open && (
+            <Checkbox
+              checked={picked}
+              disabled={posting}
+              onCheckedChange={onPick}
+              aria-label={`Post the comment on ${place}`}
+            />
+          )}
+          <span className="truncate">{place}</span>
+        </label>
         {posted && (
           <a
             href={comment.url}
@@ -222,14 +223,9 @@ const CommentRow = ({
       {editing && open ? (
         <CommentForm comment={comment} onDone={() => setEditing(false)} />
       ) : (
-        <p
-          className={cn(
-            "text-[13px] leading-5 break-words whitespace-pre-wrap",
-            open && !picked && "text-muted-foreground",
-          )}
-        >
+        <Markdown className={cn(open && !picked && "text-muted-foreground")}>
           {comment.body}
-        </p>
+        </Markdown>
       )}
     </li>
   );
@@ -284,9 +280,10 @@ export const PullCommentsCard = ({
   return (
     <section
       aria-label="Review comments"
-      className="border-border bg-card/40 overflow-hidden rounded-xl border"
+      className="border-border bg-card/40 overflow-clip rounded-xl border"
     >
-      <header className="flex min-h-12 items-center gap-2 py-2 pr-2 pl-3">
+      {/* Stays in view: with many comments, Post is a long way up. */}
+      <header className="bg-background sticky top-0 z-10 flex border-b min-h-12 items-center gap-2 py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
             {count(comments.length)}
@@ -295,12 +292,12 @@ export const PullCommentsCard = ({
             href={review.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring flex w-fit min-w-0 items-center gap-1 rounded-sm text-[11.5px] focus-visible:outline-2"
+            className="text-faint-foreground hover:text-foreground focus-visible:outline-ring flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-[11.5px] focus-visible:outline-2"
           >
             <MessageSquareIcon aria-hidden className="size-3 shrink-0" />
             <span className="truncate">
               {drafts.length > 0
-                ? `Drafts for #${review.number}, not on GitHub yet`
+                ? `Drafts for #${review.number}, not posted yet`
                 : `On #${review.number}`}
             </span>
           </a>
@@ -323,7 +320,7 @@ export const PullCommentsCard = ({
           </Button>
         )}
       </header>
-      <ul className="border-t">
+      <ul>
         {comments.map((comment) => (
           <CommentRow
             key={comment._id}

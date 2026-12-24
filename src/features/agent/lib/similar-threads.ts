@@ -1,10 +1,13 @@
 import { formatStamp } from "@/features/conversations/lib/timeline";
+import { getModelLabel } from "@/lib/ai/model-ref";
 
 /** What a list knows of a thread that can tell it from another. */
 export interface ListedThread {
   _id: string;
   projectId: string;
   title: string;
+  /** Set on tries at one task with different models. */
+  modelRef?: string | null;
   branch?: string | null;
   /** The start of its latest prompt. */
   latestPrompt?: string | null;
@@ -40,8 +43,8 @@ const ownPart = (prompt: string, others: string[]) => {
 
 /**
  * One short detail for each thread that shares its title with another in the
- * same project: its branch when no other is on it, else a piece of its latest
- * prompt, else when it was started. Threads with a title of their own, and
+ * same project: its model when it is one of two tries at a task, its branch when
+ * no other is on it, else a piece of its latest prompt, else when it was started. Threads with a title of their own, and
  * ones nothing tells apart, get none.
  */
 export const similarThreadDetails = (
@@ -61,7 +64,11 @@ export const similarThreadDetails = (
     if (group.size < 2) continue;
     for (const thread of group.values()) {
       const others = [...group.values()].filter((other) => other !== thread);
-      const { branch, createdAt } = thread;
+      const { modelRef, branch, createdAt } = thread;
+      if (modelRef && others.every((other) => other.modelRef !== modelRef)) {
+        details.set(thread._id, getModelLabel(modelRef));
+        continue;
+      }
       if (branch && others.every((other) => other.branch !== branch)) {
         details.set(thread._id, branch);
         continue;
