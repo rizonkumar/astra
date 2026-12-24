@@ -5,7 +5,6 @@ import {
   ChevronUpIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  EraserIcon,
   PlusIcon,
   SquareTerminalIcon,
   TrashIcon,
@@ -575,14 +574,11 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                 getControls={() => outputControls.current}
                 className="size-6"
                 disabled={runtimeState.status === "idle"}
+                clear={{
+                  label: "Clear output",
+                  onClear: outputSource.clearOutput,
+                }}
               />
-              <IconButton
-                label="Clear output"
-                className="size-6"
-                onClick={outputSource.clearOutput}
-              >
-                <EraserIcon className="size-3.5 stroke-[1.5]" />
-              </IconButton>
             </>
           )}
           {panelTab === "console" && <ConsoleActions />}
@@ -645,17 +641,15 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                 }
                 className="size-6"
                 disabled={activeSession === null}
+                clear={{
+                  label: "Clear terminal",
+                  disabled: activeSession === null,
+                  onClear: () => {
+                    if (activeSession !== null)
+                      controls.get(activeSession)?.clear();
+                  },
+                }}
               />
-              <IconButton
-                label="Clear terminal"
-                className="size-6"
-                disabled={activeSession === null}
-                onClick={() =>
-                  activeSession !== null && controls.get(activeSession)?.clear()
-                }
-              >
-                <EraserIcon className="size-3.5 stroke-[1.5]" />
-              </IconButton>
               <IconButton
                 label="Kill terminal"
                 className="size-6"
