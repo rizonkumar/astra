@@ -18,6 +18,7 @@ import {
 import { detectLanguage } from "@/components/ai-elements/code/fence";
 import { useHighlight } from "@/components/ai-elements/code/use-highlight";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { ListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -393,36 +394,27 @@ export const MeaningResults = ({
     // The index's settings are its owner's.
     const fix = place === "index" && !isOwner ? null : place;
     body = (
-      <EmptyState
+      <ErrorState
+        onRetry={search.reload}
         action={
-          <div className="flex flex-wrap justify-center gap-2">
-            {fix && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="pointer-coarse:h-10"
-                onClick={() =>
-                  fix === "index"
-                    ? setManaging(true)
-                    : openSettings(fix, settingsPlace(error)?.page)
-                }
-              >
-                {fix === "index" ? "Index settings" : "Open settings"}
-              </Button>
-            )}
+          fix && (
             <Button
               size="sm"
-              variant={fix ? "ghost" : "outline"}
+              variant="ghost"
               className="pointer-coarse:h-10"
-              onClick={search.reload}
+              onClick={() =>
+                fix === "index"
+                  ? setManaging(true)
+                  : openSettings(fix, settingsPlace(error)?.page)
+              }
             >
-              Try again
+              {fix === "index" ? "Index settings" : "Open settings"}
             </Button>
-          </div>
+          )
         }
       >
-        <span role="alert">{error}</span>
-      </EmptyState>
+        {error}
+      </ErrorState>
     );
   } else if (!results) {
     body = (

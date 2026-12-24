@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { EyeIcon, EyeOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
+import { ErrorState } from "@/components/error-state";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -349,21 +350,16 @@ const EnvDialogBody = ({
         </DialogDescription>
       </DialogHeader>
       {failed && (
-        <div className="flex flex-wrap items-center gap-3 py-4">
-          <p role="alert" className="text-destructive min-w-0 flex-1 text-sm">
-            Couldn&apos;t load the variables.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setFailed(false);
-              setAttempt(attempt + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
+        <ErrorState
+          size="inline"
+          title="Couldn't load the variables"
+          onRetry={() => {
+            setFailed(false);
+            setAttempt(attempt + 1);
+          }}
+        >
+          Check your connection and try again.
+        </ErrorState>
       )}
       {!failed && !initial && (
         <div className="flex flex-col gap-2" aria-busy="true">

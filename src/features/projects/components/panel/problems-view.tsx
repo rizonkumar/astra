@@ -75,7 +75,7 @@ const CheckBar = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   let text = describeProjectCheck(check, typesLoaded);
   let action = status === "idle" ? "Check all files" : "Check again";
-  if (status === "failed") action = "Try again";
+  if (status === "failed") action = "Retry";
   if (running) action = "Stop";
   if (!enabled) {
     text = "Code intelligence is off, so your code isn't checked here.";

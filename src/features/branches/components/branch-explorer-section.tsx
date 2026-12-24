@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
+import { ListSkeleton } from "@/components/skeletons";
 import { revealInEditor } from "@/features/editor/lib/editor-bridge";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
@@ -107,8 +108,12 @@ const Section = ({
           style={{ maxHeight: VISIBLE_ROWS * 28 }}
         >
           {changes === undefined ? (
-            <li className="text-faint-foreground py-1 pr-4 pl-[34px] text-xs">
-              Loading…
+            <li>
+              <ListSkeleton
+                rows={2}
+                className="pr-4 pl-[34px]"
+                label="Loading the branch's changes"
+              />
             </li>
           ) : files.length === 0 ? (
             <li className="text-muted-foreground py-1 pr-4 pl-[34px] text-xs">

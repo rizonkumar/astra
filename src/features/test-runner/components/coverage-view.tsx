@@ -364,7 +364,7 @@ export const CoverageView = ({
               className="pointer-coarse:h-10"
               onClick={onRun}
             >
-              Try again
+              Retry
             </Button>
           )}
         </RunProblemNotice>

@@ -117,7 +117,7 @@ const Failed = ({
             onClick={onRetry}
             className="pointer-coarse:h-9"
           >
-            Try again
+            Retry
           </Button>
         )}
       </div>

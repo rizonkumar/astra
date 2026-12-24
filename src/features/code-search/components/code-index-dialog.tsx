@@ -211,7 +211,7 @@ const SetupForm = ({
             Cancel
           </Button>
           <Button className="pointer-coarse:h-10" onClick={estimate.reload}>
-            Try again
+            Retry
           </Button>
         </DialogFooter>
       </>
@@ -464,7 +464,7 @@ const Overview = ({
         >
           {busy === "update" && <Spinner className="size-3.5" />}
           {status.state === "failed"
-            ? "Try again"
+            ? "Retry"
             : status.behind || working
               ? "Update now"
               : "Up to date"}
