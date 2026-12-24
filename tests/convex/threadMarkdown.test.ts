@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { copyThread } from "../../src/features/sharing/server/copy-thread";
 import { seedConversation, seedMessage, seedProject } from "./seed";
 import { OWNER, setup, STRANGER } from "./setup";
 
@@ -23,10 +24,7 @@ vi.mock("@/lib/convex-server", () => ({
   getInternalKey: () => "internal-key",
 }));
 
-const copy = async (id: ThreadId, userId = OWNER) => {
-  const { copyThread } = await import("@/features/sharing/server/copy-thread");
-  return copyThread(userId, id);
-};
+const copy = (id: ThreadId, userId = OWNER) => copyThread(userId, id);
 
 let env: Env;
 
