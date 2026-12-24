@@ -20,6 +20,8 @@ export interface EditorPreferences {
   /** Keep lines at full scale (scrolling with the editor) or shrink to fit. */
   minimapSize: MinimapSize;
   lineNumbers: boolean;
+  /** The lines that open the blocks around the code in view stay on top. */
+  stickyScroll: boolean;
   /** Who last changed each line, beside it. */
   blame: boolean;
   /** Which lines the tests ran, beside them, after a run with coverage. */
@@ -56,6 +58,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   minimapRender: "blocks",
   minimapSize: "proportional",
   lineNumbers: true,
+  stickyScroll: true,
   blame: false,
   coverage: true,
   codeIntelligence: true,
@@ -153,6 +156,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapRender,
         minimapSize,
         lineNumbers,
+        stickyScroll,
         blame,
         coverage,
         codeIntelligence,
@@ -169,6 +173,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         minimapRender,
         minimapSize,
         lineNumbers,
+        stickyScroll,
         blame,
         coverage,
         codeIntelligence,

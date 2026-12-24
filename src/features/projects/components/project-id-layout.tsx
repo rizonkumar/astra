@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 
+import { useBookmarksStore } from "@/features/bookmarks/store/use-bookmarks";
 import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
 import { FolderSyncHost } from "@/features/folder-sync/components/folder-sync-host";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
@@ -30,6 +31,7 @@ export const ProjectIdLayout = ({
     void useEditorPreferences.persist.rehydrate();
     void useWorkspaceStore.persist.rehydrate();
     void useEditorBranchStore.persist.rehydrate();
+    void useBookmarksStore.persist.rehydrate();
   }, []);
 
   return (

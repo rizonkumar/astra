@@ -22,6 +22,7 @@ import { SettingsGroup, SettingsRow } from "./settings-row";
 type Toggle =
   | "wordWrap"
   | "lineNumbers"
+  | "stickyScroll"
   | "blame"
   | "coverage"
   | "codeIntelligence"
@@ -45,6 +46,13 @@ const DISPLAY: ToggleRow[] = [
     key: "lineNumbers",
     label: "Line numbers",
     description: "Show numbers in the gutter.",
+  },
+  {
+    key: "stickyScroll",
+    label: "Sticky scroll",
+    description:
+      "Keep the lines that open the function or class you are in at the top while you scroll. Hidden in narrow editors.",
+    keywords: "scope context function class header top",
   },
   {
     key: "blame",
@@ -97,6 +105,7 @@ export const EditorSection = () => {
         minimapRender,
         minimapSize,
         lineNumbers,
+        stickyScroll,
         blame,
         coverage,
         codeIntelligence,
@@ -112,6 +121,7 @@ export const EditorSection = () => {
         minimapRender,
         minimapSize,
         lineNumbers,
+        stickyScroll,
         blame,
         coverage,
         codeIntelligence,

@@ -52,10 +52,13 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### The editor
 
 - **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode. Drag tabs to reorder them, move them to the other side, or drop one on the right half of the editor to split it. With no file open, the editor lists your recent files and what the agent changed last.
-- **Code intelligence**: errors, completions, hover types, go to definition, find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript.
+- **Code intelligence**: errors, completions, hover types, go to definition (<kbd>F12</kbd>), find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript. **Peek** shows a definition (<kbd>⌥F12</kbd>) or every reference (<kbd>⇧F12</kbd>) under the line you are on, without leaving it.
 - **CSS and Tailwind**: colour swatches, mistakes marked in CSS, and Tailwind class suggestions with the CSS behind each class, from your project's own theme. Unknown classes are marked on Tailwind v4; with a v3 config or plugins you get suggestions only.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
+- **Sticky scroll**: the lines that open the function or class you are in stay at the top. Click one to go there. Switch it off in Settings → Editor.
+- **Bookmarks**: click a line number to mark its line, go to the next or previous mark in any file, and list them all with <kbd>⌘K</kbd> <kbd>L</kbd>. Marks follow the text as it changes. They are yours alone, kept in your browser per project and per branch.
 - **Markdown preview**: a README or doc rendered next to its source, following what you type and scroll.
+- **Pictures and tables**: images open with zoom, their size and a checkerboard behind transparency. An SVG shows next to its source, only ever as an image. CSV and TSV open as a table that sorts, up to 20,000 rows, with a switch to the source.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app, each with a high contrast version (Settings → Appearance, or from your system).
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
@@ -335,6 +338,11 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>Tab</kbd>                            | Accept suggestion / jump to next edit |
 | Editor    | <kbd>⌘K</kbd>                             | Quick edit the selection              |
 | Editor    | <kbd>⌃G</kbd>                             | Go to line                            |
+| Editor    | <kbd>F12</kbd> / <kbd>⌥F12</kbd>          | Go to / peek definition               |
+| Editor    | <kbd>⇧F12</kbd> / <kbd>⇧⌥F12</kbd>        | Peek / list references                |
+| Editor    | <kbd>⌘K</kbd> <kbd>B</kbd>                | Add or remove a bookmark              |
+| Editor    | <kbd>⌘K</kbd> <kbd>↓</kbd> / <kbd>↑</kbd> | Next / previous bookmark              |
+| Editor    | <kbd>⌘K</kbd> <kbd>L</kbd>                | List the bookmarks                    |
 | Editor    | <kbd>⇧⌥F</kbd>                            | Format document                       |
 | Editor    | <kbd>F2</kbd>                             | Rename symbol                         |
 | Editor    | <kbd>⌘⌥.</kbd>                            | Quick fix                             |

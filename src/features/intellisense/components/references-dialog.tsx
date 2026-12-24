@@ -10,6 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { linePreview } from "@/features/editor/lib/line-preview";
 import {
   useCloseOverlay,
   WorkbenchCommand,
@@ -25,18 +26,14 @@ const MAX_SHOWN = 200;
 
 /** The line with the symbol emphasised, starting where the code starts. */
 const LineText = ({ location }: { location: CodeLocation }) => {
-  const { lineText, column, length } = location;
-  const indent = lineText.length - lineText.trimStart().length;
-  // A long line is cut from the left so the symbol stays in view.
-  const start = Math.max(Math.min(indent, column), column - 40);
+  const { before, match, after } = linePreview(location);
   return (
     <span className="min-w-0 flex-1 truncate font-mono text-xs">
-      {start > indent && "…"}
-      {lineText.slice(start, column)}
+      {before}
       <mark className="text-foreground bg-transparent font-semibold">
-        {lineText.slice(column, column + length)}
+        {match}
       </mark>
-      {lineText.slice(column + length)}
+      {after}
     </span>
   );
 };
@@ -119,7 +116,7 @@ const References = ({
   );
 };
 
-/** ⇧F12: every place a symbol is used, or its definitions when it has several. */
+/** ⇧⌥F12: every place a symbol is used, or its definitions when it has several. */
 export const ReferencesDialog = () => {
   const references = useIntelStore((store) => store.references);
   return (

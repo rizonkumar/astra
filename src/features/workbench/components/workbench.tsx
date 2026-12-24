@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
+import { BookmarksKeeper } from "@/features/bookmarks/components/bookmarks-keeper";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useActionContext } from "../hooks/use-action-context";
 import { useWorkbenchShortcuts } from "../hooks/use-workbench-shortcuts";
@@ -43,5 +45,10 @@ export const Workbench = ({
     return () => clearTimeout(timer);
   }, []);
 
-  return mounted ? <WorkbenchOverlays context={context} /> : null;
+  return (
+    <>
+      <BookmarksKeeper projectId={projectId} />
+      {mounted && <WorkbenchOverlays context={context} />}
+    </>
+  );
 };

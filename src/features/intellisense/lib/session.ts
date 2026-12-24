@@ -40,6 +40,8 @@ export class IntelSession {
   private readonly sent = new Map<string, string>();
   private readonly open = new Map<FileId, number>();
   private failed: Error | null = null;
+  /** Whose files these are: a thread branch's, or main's when null. */
+  branchId: Id<"branches"> | null = null;
 
   constructor(
     readonly projectId: Id<"projects">,
@@ -85,8 +87,12 @@ export class IntelSession {
   /** The file's text as it is now, with an open editor's unsaved edits. */
   textOf = (path: string) => this.sent.get(path) ?? null;
 
-  /** Takes the project's saved files, sending what changed. */
-  setProject = (files: Map<string, ProjectFile>) => {
+  /** Takes the project's saved files (as a branch has them), sending what changed. */
+  setProject = (
+    files: Map<string, ProjectFile>,
+    branchId: Id<"branches"> | null = null,
+  ) => {
+    this.branchId = branchId;
     const changes: SourceText[] = [];
     for (const [path] of this.project) {
       if (!files.has(path)) {

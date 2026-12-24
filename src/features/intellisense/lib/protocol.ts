@@ -114,6 +114,8 @@ export interface TsApi {
   hover: (path: string, position: number) => HoverInfo | null;
   definition: (path: string, position: number) => CodeLocation[];
   references: (path: string, position: number) => CodeLocation[];
+  /** The text of a package's (or TypeScript's own) file a location names. */
+  librarySource: (path: string) => string | null;
   renameTarget: (path: string, position: number) => RenameTarget;
   /** Every edit that gives the symbol its new name; empty if it can't be. */
   rename: (path: string, position: number, name: string) => FileEdits[];

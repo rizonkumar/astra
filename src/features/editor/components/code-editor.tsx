@@ -13,6 +13,8 @@ import { useEffect, useReducer, useRef } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 
+import { bookmarkCompartment } from "@/features/bookmarks/extensions/bookmarks";
+import { useEditorBookmarks } from "@/features/bookmarks/hooks/use-editor-bookmarks";
 import { intelligence } from "@/features/intellisense/extensions/intelligence";
 import { isCodeFile } from "@/features/intellisense/lib/code-files";
 import { requestIntel } from "@/features/intellisense/store/use-intel-store";
@@ -42,6 +44,7 @@ import {
 import { editorPreferences } from "../extensions/preferences";
 import { remoteCursors } from "../extensions/remote-cursors";
 import { nextEdit } from "../extensions/next-edit";
+import { peek } from "../extensions/peek";
 import { quickEdit } from "../extensions/quick-edit";
 import {
   isReviewClosed,
@@ -86,6 +89,9 @@ import {
 import { EditorContextMenu } from "./editor-context-menu";
 
 interface CodeEditorProps {
+  projectId: Id<"projects">;
+  /** The branch whose copy of the file this is; null for main's. */
+  branchId: Id<"branches"> | null;
   group: GroupIndex;
   fileId: Id<"files">;
   fileName: string;
@@ -157,6 +163,7 @@ const selectPreferences = ({
   minimapRender,
   minimapSize,
   lineNumbers,
+  stickyScroll,
   codeIntelligence,
   formatOnSave,
   vimMode,
@@ -171,6 +178,7 @@ const selectPreferences = ({
   minimapRender,
   minimapSize,
   lineNumbers,
+  stickyScroll,
   codeIntelligence,
   formatOnSave,
   vimMode,
@@ -211,6 +219,8 @@ const syncPeers = (
 let cursorOwner: EditorView | null = null;
 
 export const CodeEditor = ({
+  projectId,
+  branchId,
   group,
   fileId,
   fileName,
@@ -233,7 +243,8 @@ export const CodeEditor = ({
   const { autocompleteDelay, vimMode } = preferences;
   const showBlame = useEditorPreferences((store) => store.blame);
   const aiFeatures = preferences.aiFeatures && !readOnly;
-  const intelEnabled = intelligenceAllowed && preferences.codeIntelligence;
+  const { codeIntelligence } = preferences;
+  const intelEnabled = intelligenceAllowed && codeIntelligence;
   /** The file's text with its own line endings (the editor's is LF). */
   const rawRef = useRef("");
   /** The server's text the editor's own is based on. */
@@ -303,6 +314,7 @@ export const CodeEditor = ({
           // Left of the line numbers.
           blameCompartment.of([]),
           coverageCompartment.of([]),
+          bookmarkCompartment.of([]),
           preferencesCompartment.of(editorPreferences(preferences)),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
@@ -317,6 +329,7 @@ export const CodeEditor = ({
           intel.of(intelExtensions(fileId, fileName, intelEnabled)),
           review(reviewHandlers ?? { current: null }),
           remoteCursors,
+          peek,
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
           }),
@@ -414,14 +427,15 @@ export const CodeEditor = ({
   }, [fileName, aiFeatures, autocompleteEnabled, autocompleteDelay]);
 
   useEffect(() => {
-    if (intelEnabled && isCodeFile(fileName)) requestIntel();
+    // Also for a branch's copy: definitions and references work there.
+    if (codeIntelligence && isCodeFile(fileName)) requestIntel();
     if (intelEnabled && hasClasses(fileName)) requestStyles(fileName);
     viewRef.current?.dispatch({
       effects: compartments.current.intel.reconfigure(
         intelExtensions(fileId, fileName, intelEnabled),
       ),
     });
-  }, [fileId, fileName, intelEnabled]);
+  }, [fileId, fileName, intelEnabled, codeIntelligence]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
@@ -472,6 +486,7 @@ export const CodeEditor = ({
   useLiveCursors(viewRef, mainProjectId, fileId);
   useBlame(viewRef, showBlame ? mainProjectId : null, fileId, value);
   useCoverageMarks(viewRef, mainProjectId, fileId);
+  useEditorBookmarks(viewRef, projectId, branchId, fileId);
 
   // Someone else (or the agent) changed the file. Without unsaved edits their
   // text shows; with some, their changes are merged in under the cursor.

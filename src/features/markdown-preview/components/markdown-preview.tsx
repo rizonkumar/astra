@@ -7,18 +7,14 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { getEditorView } from "@/features/editor/lib/editor-bridge";
-import {
-  getPendingContent,
-  onFileEdited,
-  onFileSaved,
-} from "@/features/editor/lib/autosave";
+import { useLiveText } from "@/features/editor/hooks/use-live-text";
 import type { GroupIndex } from "@/features/editor/store/use-editor-store";
+import { setFileView } from "@/features/file-view/store/use-file-view";
 import { useFilePath } from "@/features/projects/hooks/use-files";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import {
@@ -28,29 +24,9 @@ import {
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { isMarkdownFile, offsetOfLine } from "../lib/document";
-import { useMarkdownPreviewStore } from "../store/use-markdown-preview";
 import { MarkdownDocument, type DocumentContext } from "./markdown-document";
 
 type FileId = Id<"files">;
-
-/** The file's text as its editors show it, saved or not. */
-const useLiveText = (fileId: FileId, saved: string) => {
-  const [typed, setTyped] = useState(() => getPendingContent(fileId) ?? null);
-  useEffect(() => {
-    const stops = [
-      onFileEdited((edited, content) => {
-        if (edited === fileId) setTyped(content);
-      }),
-      onFileSaved((written, content) => {
-        if (written === fileId) {
-          setTyped((current) => (current === content ? null : current));
-        }
-      }),
-    ];
-    return () => stops.forEach((stop) => stop());
-  }, [fileId]);
-  return typed ?? saved;
-};
 
 const findAnchor = (root: HTMLElement, name: string) => {
   const wanted = name.toLowerCase();
@@ -100,8 +76,7 @@ export const MarkdownPreview = ({
       }
       const file = files.find((item) => item.path === target.path);
       if (!file) return;
-      const { open, toggle } = useMarkdownPreviewStore.getState();
-      if (isMarkdownFile(target.path) && !open.has(file.id)) toggle(file.id);
+      if (isMarkdownFile(target.path)) setFileView(file.id, file.name, true);
       openFileAt(projectId, file.id, { isDesktop: isDesktopViewport() });
     },
     [files, projectId],
