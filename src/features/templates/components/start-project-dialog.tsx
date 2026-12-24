@@ -225,55 +225,55 @@ const StartProjectForm = ({
           </div>
         </fieldset>
 
-        <DialogFooter className="gap-2 sm:items-center">
-          <div className="flex flex-wrap gap-1 sm:mr-auto">
-            {onGenerate && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isCreating}
-                onClick={() => switchTo(onGenerate)}
-              >
-                <SparklesIcon />
-                From a prompt
-              </Button>
-            )}
-            {onFigma && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isCreating}
-                onClick={() => switchTo(onFigma)}
-              >
-                <FaFigma />
-                From Figma
-              </Button>
-            )}
+        <div className="-mx-2 -mt-1 flex flex-wrap gap-1">
+          {onGenerate && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               disabled={isCreating}
-              onClick={() => switchTo(onImport)}
+              onClick={() => switchTo(onGenerate)}
             >
-              <FaGithub />
-              From GitHub
+              <SparklesIcon />
+              From a prompt
             </Button>
-            {onOpenLocal ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isCreating}
-                onClick={() => switchTo(onOpenLocal)}
-              >
-                <FolderOpenIcon />
-                From a folder
-              </Button>
-            ) : null}
-          </div>
+          )}
+          {onFigma && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isCreating}
+              onClick={() => switchTo(onFigma)}
+            >
+              <FaFigma />
+              From Figma
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isCreating}
+            onClick={() => switchTo(onImport)}
+          >
+            <FaGithub />
+            From GitHub
+          </Button>
+          {onOpenLocal ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isCreating}
+              onClick={() => switchTo(onOpenLocal)}
+            >
+              <FolderOpenIcon />
+              From a folder
+            </Button>
+          ) : null}
+        </div>
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
