@@ -143,7 +143,8 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     missing.length > 0 ? { projectId, storageIds: missing } : "skip",
   );
 
-  const upload = async (key: string, file: File) => {
+  /** `before` is done once the file added before this one is in the draft. */
+  const upload = async (key: string, file: File, before: Promise<void>) => {
     try {
       const { blob, mimeType } = await prepareAttachment(file);
       const uploadUrl = await generateUploadUrl({ projectId });
@@ -154,6 +155,8 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
         (progress) => patchUpload(key, { progress }),
       );
       await registerAttachment({ projectId, storageId });
+      // They upload together but keep the order they were added in.
+      await before;
       const done = takeUpload(key);
       // Removed while it uploaded.
       if (!done) return;
@@ -215,7 +218,10 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     useUploads.setState(({ uploads }) => ({
       uploads: [...uploads, ...added.map(({ upload }) => upload)],
     }));
-    added.forEach(({ file, upload: { key } }) => void upload(key, file));
+    let before = Promise.resolve();
+    for (const { file, upload: item } of added) {
+      before = upload(item.key, file, before);
+    }
   };
 
   /** Takes files out of the draft; also how they leave it once sent. */
