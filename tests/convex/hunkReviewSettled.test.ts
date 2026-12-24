@@ -34,7 +34,7 @@ const finishedRun = async (
     ...fields,
   });
   await writeFile(env, projectId, "a.txt", final);
-  return { projectId, checkpointId };
+  return { projectId, checkpointId, reply };
 };
 
 const hunk = (checkpointId: Id<"checkpoints">, hunkId: number) => ({
@@ -180,6 +180,49 @@ describe("reopenReview", () => {
         checkpointId: run.checkpointId,
       }),
     ).toBe(true);
+  });
+
+  it("reopens every run whose changes one ⌘Z brought back", async () => {
+    const env = setup();
+    const first = await finishedRun(env, BEFORE, "a\nB\nc\nd\n");
+    const second = await seedCheckpoint(env, first.reply, "a.txt", {
+      before: "a\nB\nc\nd\n",
+      finalContent: FINAL,
+    });
+    await writeFile(env, first.projectId, "a.txt", FINAL);
+    for (const checkpointId of [second, first.checkpointId]) {
+      await env.asOwner.mutation(api.checkpoints.revertFile, { checkpointId });
+    }
+    expect(await readFile(env, first.projectId, "a.txt")).toBe(BEFORE);
+
+    await writeFile(env, first.projectId, "a.txt", FINAL);
+    const reopen = () =>
+      env.asOwner.mutation(api.checkpoints.reopenReview, {
+        checkpointId: first.checkpointId,
+      });
+    expect(await reopen()).toBe(true);
+    expect((await getDoc(env, second))?.status).toBe("pending");
+    expect((await getDoc(env, first.checkpointId))?.status).toBe("pending");
+    expect(await reopen()).toBe(false);
+  });
+
+  it("stays closed while a later run's changes were kept", async () => {
+    const env = setup();
+    const first = await finishedRun(env, BEFORE, "a\nB\nc\nd\n", {
+      status: "reverted",
+    });
+    await seedCheckpoint(env, first.reply, "a.txt", {
+      before: "a\nB\nc\nd\n",
+      finalContent: FINAL,
+      status: "accepted",
+      keptIds: [0],
+    });
+    await writeFile(env, first.projectId, "a.txt", FINAL);
+    expect(
+      await env.asOwner.mutation(api.checkpoints.reopenReview, {
+        checkpointId: first.checkpointId,
+      }),
+    ).toBe(false);
   });
 
   it("leaves a review closed before kept hunks were recorded", async () => {
