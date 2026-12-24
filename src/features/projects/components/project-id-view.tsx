@@ -39,6 +39,7 @@ import { MainViewSwitch } from "./workspace/main-view-switch";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { useIsDesktop } from "./workspace/use-is-desktop";
 import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
+import { useOneSidePanel } from "./workspace/use-one-side-panel";
 import {
   useWorkspaceStore,
   type MobilePane,
@@ -278,6 +279,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
   // agent (280) minimums would add up past the window and push the agent
   // off screen, so the editor's floor drops there.
   const roomy = useMediaQuery("(min-width: 960px)", true);
+  useOneSidePanel(aiFeatures);
 
   return (
     <div className="flex size-full">

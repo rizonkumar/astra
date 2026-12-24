@@ -93,7 +93,10 @@ const EditorPreferencesButton = () => {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <StatusButton title="Editor preferences" className="tabular-nums">
+        <StatusButton
+          title="Editor preferences"
+          className="hidden tabular-nums lg:flex"
+        >
           Spaces: {tabSize}
         </StatusButton>
       </PopoverTrigger>
@@ -323,7 +326,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       aria-label="Status bar"
       className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
-      <div className="flex min-w-0 items-stretch">
+      <div className="flex min-w-0 items-stretch overflow-hidden">
         {isOwner && <BranchItem projectId={projectId} />}
         <EditorBranchItem projectId={projectId} />
         {canEdit && <FolderSyncStatusItem projectId={projectId} />}
@@ -334,7 +337,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
           </span>
         )}
       </div>
-      <div className="flex min-w-0 items-stretch">
+      <div className="flex shrink-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} canEdit={canEdit} />}
         <EditorPreferencesButton />
         {aiFeatures && <AiStatusItems projectId={projectId} />}

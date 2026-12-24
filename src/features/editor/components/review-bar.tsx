@@ -148,7 +148,7 @@ export const ReviewBar = ({
     <div
       role="toolbar"
       aria-label="Review agent changes"
-      className="bg-sidebar flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11"
+      className="bg-sidebar @container/review flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11"
     >
       <FileDiffIcon
         aria-hidden
@@ -164,9 +164,9 @@ export const ReviewBar = ({
           </span>
         ) : hasChanges ? (
           <span className="shrink-0 tabular-nums">
-            <span className="max-sm:hidden">Review </span>
+            <span className="@max-lg/review:hidden">Review </span>
             {active + 1} of {count}
-            <span className="max-sm:hidden">
+            <span className="@max-lg/review:hidden">
               {count === 1 ? " change" : " changes"}
             </span>
           </span>
@@ -176,7 +176,7 @@ export const ReviewBar = ({
           <span className="text-muted-foreground">Comparing…</span>
         )}
         {resolved.length > 0 && (
-          <span className="text-faint-foreground truncate text-[11.5px] tabular-nums max-sm:hidden">
+          <span className="text-faint-foreground truncate text-[11.5px] tabular-nums @max-lg/review:hidden">
             {resolved.join(" · ")}
           </span>
         )}
@@ -225,7 +225,7 @@ export const ReviewBar = ({
             onClick={undoAll}
           >
             {busy === "undo" ? <Spinner /> : <Undo2Icon />}
-            <span className="max-sm:sr-only">Undo all</span>
+            <span className="@max-lg/review:sr-only">Undo all</span>
           </Button>
         </Hint>
         <Hint label="Keep every change left in this file">
@@ -237,7 +237,7 @@ export const ReviewBar = ({
             onClick={keepAll}
           >
             {busy === "keep" ? <Spinner /> : <CheckIcon />}
-            <span className="max-sm:sr-only">Keep all</span>
+            <span className="@max-lg/review:sr-only">Keep all</span>
           </Button>
         </Hint>
 
@@ -252,7 +252,7 @@ export const ReviewBar = ({
               onClick={goNextFile}
               aria-label={`Next file to review: ${nextFile.path}`}
             >
-              <span className="max-md:sr-only">Next file</span>
+              <span className="@max-lg/review:sr-only">Next file</span>
               <SkipForwardIcon />
             </Button>
           </Hint>
