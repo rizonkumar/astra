@@ -72,12 +72,25 @@ const COLUMN = {
   roomy: "mx-auto w-full max-w-3xl gap-6 px-4 py-6 sm:px-6",
 } as const;
 
-/** Reads the newest reply's state out as it changes. */
-const ReplyAnnouncer = ({ reply }: { reply: Message | undefined }) => (
-  <p aria-live="polite" className="sr-only">
-    {describeLatestReply(reply)}
-  </p>
-);
+/**
+ * Reads the newest reply's state out as it changes. A first message comes with
+ * its thread, and what a live region starts with isn't read: a running reply
+ * is therefore written a moment later.
+ */
+const ReplyAnnouncer = ({ reply }: { reply: Message | undefined }) => {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <p aria-live="polite" className="sr-only">
+      {ready || reply?.status !== "processing"
+        ? describeLatestReply(reply)
+        : ""}
+    </p>
+  );
+};
 
 const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
   <div className={cn("flex flex-col", COLUMN[density])} aria-hidden>

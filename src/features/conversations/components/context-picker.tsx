@@ -247,7 +247,10 @@ export const ContextPicker = ({
         className="max-h-64 overflow-y-auto overscroll-contain p-1"
       >
         {options.length === 0 ? (
-          <p className="text-muted-foreground px-2 py-1.5 text-xs">
+          <p
+            role="status"
+            className="text-muted-foreground px-2 py-1.5 text-xs"
+          >
             {loading
               ? "Loading files…"
               : query
