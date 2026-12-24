@@ -21,14 +21,15 @@ const theme = EditorView.theme({
     border: "0",
     outline: "none",
   },
-  "&:not(.cm-focused) .cm-fat-cursor": {
-    background: "none",
-    outline: "1px solid var(--muted-foreground)",
-    color: "transparent",
-  },
+  // The package paints it salmon, in a theme of the highest precedence.
   ".cm-fat-cursor": {
-    background: "var(--foreground)",
-    color: "var(--background)",
+    background: "var(--foreground) !important",
+    color: "var(--background) !important",
+  },
+  "&:not(.cm-focused) .cm-fat-cursor": {
+    background: "none !important",
+    outline: "1px solid var(--muted-foreground) !important",
+    color: "transparent !important",
   },
 });
 
