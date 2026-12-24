@@ -130,7 +130,7 @@ const FieldShell = ({
 const fieldClass =
   "placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent px-2 text-[13px] outline-hidden";
 
-/** The preview line with matches marked; in replace mode, shows the replacement too. */
+/** The preview line, cut around its first match, with matches marked; in replace mode, shows the replacement too. */
 const Preview = ({
   match,
   replacement,
@@ -139,11 +139,13 @@ const Preview = ({
   replacement: string | null;
 }) => {
   const parts: ReactNode[] = [];
-  // Drop the line's indentation so every preview starts flush.
-  let cursor = Math.min(
-    match.preview.length - match.preview.trimStart().length,
-    match.ranges[0]?.[0] ?? 0,
-  );
+  const [from, to] = match.ranges[0] ?? [0, 0];
+  // The space before the match goes with it: at the end of the lead, which is
+  // set right to left, it would move to the other side.
+  let cursor = match.preview.slice(0, from).trimEnd().length;
+  // Without the line's indentation, so every preview starts flush.
+  const lead = match.preview.slice(0, cursor).trimStart();
+  if (!lead) cursor = from;
   match.ranges.forEach(([start, end], index) => {
     parts.push(match.preview.slice(cursor, start));
     const text = match.preview.slice(start, end);
@@ -175,9 +177,20 @@ const Preview = ({
     cursor = end;
   });
   parts.push(match.preview.slice(cursor));
+  const matchLength = to - from + (replacement?.length ?? 0);
   return (
-    <span className="truncate font-mono text-[12px] whitespace-pre">
-      {parts}
+    <span className="flex min-w-0 font-mono text-[12px] whitespace-pre">
+      {/* Right to left cuts its start, so what is next to the match stays. */}
+      <span dir="rtl" className="min-w-0 overflow-hidden text-ellipsis">
+        <bdi dir="ltr">{lead}</bdi>
+      </span>
+      <span
+        className="flex-1 overflow-hidden text-ellipsis"
+        // The match shows however narrow the sidebar; the lead makes way.
+        style={{ minWidth: `min(100%, ${matchLength + 5}ch)` }}
+      >
+        {parts}
+      </span>
     </span>
   );
 };
