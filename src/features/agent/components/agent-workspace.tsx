@@ -179,6 +179,7 @@ export const AgentWorkspace = ({
                   void actions.retry(messageId, mode)
                 }
                 onReview={review}
+                onStop={canEdit ? () => void actions.stop() : undefined}
                 focusMessageId={messageId}
                 onFocused={() =>
                   router.replace(

@@ -146,6 +146,7 @@ export const ConversationSidebar = ({
           retryingId={actions.retryingId}
           onRetry={(messageId, mode) => void actions.retry(messageId, mode)}
           onReview={editorReview.review}
+          onStop={canEdit ? () => void actions.stop() : undefined}
           reviewingId={editorReview.reviewingId}
           focusMessageId={focusId}
           onFocused={() => setFocusId(null)}

@@ -57,6 +57,7 @@ import { MemoryDivider } from "./memory-divider";
 import { AssistantMessage, UserMessage } from "./message-item";
 import { startPromptEdit } from "./prompt-editor";
 import { PromptRail } from "./prompt-rail";
+import { RunLine } from "./run-line";
 import { ThreadFind } from "./thread-find";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
 
@@ -92,7 +93,7 @@ const TimelineSkeleton = ({ density }: { density: TimelineDensity }) => (
 /**
  * One overlay on the scroll area: a centred "Jump to latest" pill, only while
  * the user is scrolled up from the bottom. At the bottom nothing floats over
- * the last reply's buttons.
+ * the last reply's buttons. During a run its line has the jump instead.
  */
 const ScrollOverlays = () => {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
@@ -228,6 +229,8 @@ interface ThreadTimelineProps {
   onRetry: (messageId: Id<"messages">, mode?: AgentMode) => void;
   /** Opens the review of a reply's changes, optionally on one file. */
   onReview?: (messageId: Id<"messages">, fileId?: Id<"checkpoints">) => void;
+  /** Stops the thread's run; omitted for people who only view the project. */
+  onStop?: () => void;
   reviewingId?: Id<"messages"> | null;
   /** A message to scroll to, and what to do once it has been. */
   focusMessageId?: Id<"messages"> | null;
@@ -247,6 +250,7 @@ export const ThreadTimeline = ({
   retryingId,
   onRetry,
   onReview,
+  onStop,
   reviewingId,
   focusMessageId,
   onFocused,
@@ -256,7 +260,8 @@ export const ThreadTimeline = ({
   const latestReply = messages.findLast((m) => m.role === "assistant");
   const conversationId = messages[0]?.conversationId ?? null;
   const tools = useThreadTools(isLoading ? null : conversationId);
-  const running = messages.some((m) => m.status === "processing");
+  const runningReply = messages.findLast((m) => m.status === "processing");
+  const running = runningReply !== undefined;
   const conversation = useConversation(conversationId);
   const memory = conversation?.memory;
   const onBranch = conversation?.onBranch === true;
@@ -351,6 +356,7 @@ export const ThreadTimeline = ({
   const review = useStableCallback(
     (...args: Parameters<NonNullable<typeof onReview>>) => onReview?.(...args),
   );
+  const stop = useStableCallback(() => onStop?.());
   const canReview = onReview !== undefined;
   const forkMessage = useStableCallback(
     (message: Message) => void forkFrom(message),
@@ -414,7 +420,7 @@ export const ThreadTimeline = ({
 
   return (
     <TimelineProvider value={timeline}>
-      <Conversation className="@container/thread">
+      <Conversation className="@container/thread flex flex-col">
         <ConversationContent
           // A click on the text puts focus here, so the thread's keys work.
           tabIndex={-1}
@@ -454,7 +460,11 @@ export const ThreadTimeline = ({
             </Fragment>
           ))}
         </ConversationContent>
-        <ScrollOverlays />
+        {runningReply ? (
+          <RunLine message={runningReply} onStop={onStop ? stop : undefined} />
+        ) : (
+          <ScrollOverlays />
+        )}
         {hasPromptList(thread) && (
           <PromptRail
             key={conversationId}
