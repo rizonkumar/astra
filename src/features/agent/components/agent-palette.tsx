@@ -62,7 +62,7 @@ import { useNavSummary } from "../hooks/use-nav-summary";
 import { useThreadDetails } from "../hooks/use-thread-details";
 import { useThreadSearch } from "../hooks/use-thread-search";
 import { noMatchText, PARTIAL_MATCHES_TEXT } from "../lib/search-text";
-import { matchesQuery } from "../lib/palette";
+import { matchesQuery, startsWithQuery } from "../lib/palette";
 import { agentHref, editorHref } from "../lib/routes";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
 import { SearchSnippetText } from "./search-snippet";
@@ -240,11 +240,13 @@ const PaletteBody = ({
   const names = new Map((projects ?? []).map((p) => [p._id, p.name]));
   const limit = typed ? FOUND : RECENT;
   const { used, others } = splitRecent(actions, labelOf, recent);
-  // Every match is as good as another, so the ones used last come first.
+  // A name that begins with what was typed, then the ones used last.
   const foundActions = rankCommands(
     actions,
-    (action) =>
-      Number(matchesQuery(typed, action.label, action.keywords ?? "")),
+    ({ label, keywords = "" }) =>
+      startsWithQuery(typed, label)
+        ? 2
+        : Number(matchesQuery(typed, label, keywords)),
     labelOf,
     recent,
   );
@@ -263,6 +265,16 @@ const PaletteBody = ({
   const shownProjects = pinnedFirst(projects ?? [], pins)
     .filter(({ name }) => matchesQuery(typed, name))
     .slice(0, limit);
+  // "board" means the Board more than a thread about a dashboard.
+  const commandsFirst =
+    foundActions.some(({ label }) => startsWithQuery(typed, label)) &&
+    ![
+      ...shownThreads.map(({ title }) => title),
+      ...shownProjects.map(({ name }) => name),
+    ].some((name) => startsWithQuery(typed, name));
+  const foundCommands = typed && (
+    <ActionGroup heading="Commands" actions={foundActions} close={close} />
+  );
   const nothing =
     foundActions.length +
       shownThreads.length +
@@ -291,6 +303,7 @@ const PaletteBody = ({
             <ActionGroup heading="Commands" actions={others} close={close} />
           </>
         )}
+        {commandsFirst && foundCommands}
         {shownThreads.length > 0 && (
           <CommandGroup heading={typed ? "Threads" : "Recent threads"}>
             {shownThreads.map((thread) => (
@@ -330,13 +343,7 @@ const PaletteBody = ({
             ))}
           </CommandGroup>
         )}
-        {typed && (
-          <ActionGroup
-            heading="Commands"
-            actions={foundActions}
-            close={close}
-          />
-        )}
+        {!commandsFirst && foundCommands}
         {said.results.length > 0 && (
           <CommandGroup heading="In messages">
             {said.results.map((match) => (
