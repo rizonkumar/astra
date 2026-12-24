@@ -285,7 +285,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
         if (!hasFiles(event)) return;
         event.preventDefault();
         setDragging(false);
-        addFiles([...event.dataTransfer.files]);
+        if (!sending) void added.addDropped(event.dataTransfer, own.length);
       }}
       className={cn(
         "bg-message has-[textarea:focus-visible]:outline-ring flex min-w-0 flex-col rounded-2xl outline-1 outline-transparent transition-[outline-color] duration-(--duration-fast)",

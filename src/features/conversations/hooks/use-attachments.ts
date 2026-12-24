@@ -10,6 +10,10 @@ import {
   moveReads,
   reservedSlots,
 } from "@/features/figma/store/use-frame-reads";
+import {
+  collectUploads,
+  TooManyFilesError,
+} from "@/features/projects/lib/dropped-files";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -224,6 +228,24 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     }
   };
 
+  /** Attaches what was dropped; of a folder, the files in it. */
+  const addDropped = async (dropped: DataTransfer, taken = 0) => {
+    try {
+      const files = await collectUploads(dropped);
+      if (files.length === 0) toast.error("There are no files in that folder.");
+      add(
+        files.map(({ file }) => file),
+        taken,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof TooManyFilesError
+          ? "That folder has too many files to attach"
+          : "Couldn't read what you dropped",
+      );
+    }
+  };
+
   /** Takes files out of the draft; also how they leave it once sent. */
   const release = useCallback(
     (keys: string[], from = draft) =>
@@ -282,6 +304,7 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     attachments,
     uploading: pending.length > 0,
     add,
+    addDropped,
     remove,
     release,
   };

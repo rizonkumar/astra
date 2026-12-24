@@ -852,7 +852,7 @@ export const Composer = ({
     if (!hasFiles(event)) return;
     event.preventDefault();
     setDragging(false);
-    attachments.add([...event.dataTransfer.files]);
+    void attachments.addDropped(event.dataTransfer);
   };
 
   const roomy = density === "roomy";
