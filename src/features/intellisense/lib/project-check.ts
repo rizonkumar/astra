@@ -324,7 +324,7 @@ export const describeProjectCheck = (
   }
   const typesNote = typesLoaded
     ? "Package types have loaded since, so check again to see every error."
-    : "Without package types only some errors can be found. Start the preview or a terminal to load them, then check again.";
+    : "Without package types only some errors show. Start the preview or a terminal to load them.";
   return [
     status === "stopped"
       ? `Stopped after ${checked.toLocaleString("en")} of ${files(total)}.`

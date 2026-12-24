@@ -88,7 +88,7 @@ const CheckBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   };
 
   return (
-    <div className="flex min-h-8 shrink-0 items-center gap-2 border-b py-1 pr-1.5 pl-3 text-[12px]">
+    <div className="flex min-h-8 shrink-0 items-center gap-2 border-b py-0.5 pr-1.5 pl-3 text-[12px]">
       {running && <Spinner aria-hidden className="size-3 shrink-0" />}
       <p className="text-muted-foreground min-w-0 flex-1">
         <span role="status">{text}</span>
@@ -109,7 +109,7 @@ const CheckBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       <Button
         variant="ghost"
         size="xs"
-        className="text-muted-foreground hover:text-foreground shrink-0 pointer-coarse:h-10"
+        className="text-muted-foreground hover:text-foreground h-7 shrink-0 pointer-coarse:h-10"
         onClick={onClick}
       >
         {action}
@@ -127,7 +127,10 @@ const useEmptyText = () => {
   const typesPending = useIntelStore(
     (store) => store.session !== null && !store.packagesLoaded,
   );
-  if (!enabled) return "No problems in the dev server's output.";
+  // Then nothing looked at the code, the open files included.
+  if (!enabled || status === "failed") {
+    return "No problems in the dev server's output.";
+  }
   if (status === "waiting" || status === "checking") {
     return "No problems so far.";
   }
@@ -232,7 +235,7 @@ const ProblemList = ({
                 <IconButton
                   label="Fix with agent"
                   aria-label={`Fix with agent: ${path}`}
-                  className="ml-auto size-6 shrink-0 pointer-coarse:size-10"
+                  className="ml-auto size-7 shrink-0 pointer-coarse:size-10"
                   onClick={() =>
                     askAgentToFix(fixRequest(path, inFile, onBranch))
                   }
@@ -287,7 +290,7 @@ const ProblemList = ({
           <Button
             variant="outline"
             size="xs"
-            className="pointer-coarse:h-10"
+            className="h-7 pointer-coarse:h-10"
             onClick={showMore}
           >
             Show more ({(problems.length - limit).toLocaleString("en")} left)
