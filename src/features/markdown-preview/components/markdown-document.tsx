@@ -113,6 +113,16 @@ export const MissingImage = ({ alt }: { alt?: string }) => (
   </span>
 );
 
+/** What a picture of another site says, for a page that doesn't load it. */
+const UnloadedImage = ({ alt }: { alt?: string }) => (
+  <span
+    title="Pictures from other sites aren't loaded here"
+    className="border-border text-muted-foreground [a:hover>&]:text-foreground inline-block max-w-full truncate rounded-sm border px-1.5 py-0.5 align-middle text-xs"
+  >
+    {alt || "Image"}
+  </span>
+);
+
 export const Picture = ({
   src,
   ...props
@@ -155,7 +165,7 @@ const DocumentImage = ({ src, alt, width, height }: ComponentProps<"img">) => {
   const PublicImage = context?.PublicImage;
   if (target?.kind === "external") {
     // Loading it would tell its server who reads.
-    if (PublicImage) return <span>{alt ? `(Image: ${alt})` : "(Image)"}</span>;
+    if (PublicImage) return <UnloadedImage alt={alt} />;
     return <Picture src={target.href} {...props} />;
   }
   const id = target?.kind === "file" ? context?.fileAt(target.path) : null;
@@ -233,7 +243,7 @@ export const MarkdownDocument = memo(
         }
         className={cn(
           markdownStyles,
-          "text-sm [&_h1]:text-2xl [&_h1]:tracking-tight [&_h2]:mt-7 [&_h2]:text-lg [&_h2]:tracking-tight [&_h3]:mt-5 [&_h3]:text-[15px] [&_table]:text-[13px]",
+          "text-sm [&_h1]:text-2xl [&_h1]:tracking-tight [&_h2]:mt-7 [&_h2]:text-lg [&_h2]:tracking-tight [&_h3]:mt-5 [&_h3]:text-[15px] [&_table]:text-[13px] [&_td_code]:whitespace-nowrap",
           "[&_h1:first-child]:mt-0 [&_summary]:cursor-pointer [&_summary]:font-medium",
           "[&_input]:mr-1.5 [&_input]:align-middle [&_li:has(>input)]:-ml-5 [&_li:has(>input)]:list-none",
         )}

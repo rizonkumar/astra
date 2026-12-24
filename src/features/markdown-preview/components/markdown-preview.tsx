@@ -23,7 +23,7 @@ import {
 } from "@/features/workbench/lib/workspace";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { findAnchor, isMarkdownFile, offsetOfLine } from "../lib/document";
+import { isMarkdownFile, offsetOfLine, scrollToAnchor } from "../lib/document";
 import { MarkdownDocument, type DocumentContext } from "./markdown-document";
 
 type FileId = Id<"files">;
@@ -56,9 +56,7 @@ export const MarkdownPreview = ({
   const follow = useCallback<DocumentContext["follow"]>(
     (target) => {
       if (target.kind === "anchor") {
-        if (scroller.current) {
-          findAnchor(scroller.current, target.name)?.scrollIntoView();
-        }
+        scrollToAnchor(scroller.current, target.name);
         return;
       }
       const file = files.find((item) => item.path === target.path);

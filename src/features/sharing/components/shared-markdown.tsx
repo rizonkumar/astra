@@ -21,7 +21,7 @@ import {
   type DocumentContext,
   type ProjectImageProps,
 } from "@/features/markdown-preview/components/markdown-document";
-import { findAnchor } from "@/features/markdown-preview/lib/document";
+import { scrollToAnchor } from "@/features/markdown-preview/lib/document";
 
 import { api } from "../../../../convex/_generated/api";
 import { SHARED_IMAGE, type SharedEntryId } from "../lib/file-tree";
@@ -69,11 +69,7 @@ export const SharedMarkdown = ({
   const scroller = useRef<HTMLElement>(null);
 
   const context = useMemo<DocumentContext>(() => {
-    const goTo = (name: string) => {
-      if (scroller.current) {
-        findAnchor(scroller.current, name)?.scrollIntoView();
-      }
-    };
+    const goTo = (name: string) => scrollToAnchor(scroller.current, name);
     return {
       path,
       fileAt,
@@ -87,9 +83,7 @@ export const SharedMarkdown = ({
   }, [path, fileAt, onOpen]);
 
   useEffect(() => {
-    if (anchor && scroller.current) {
-      findAnchor(scroller.current, anchor)?.scrollIntoView();
-    }
+    if (anchor) scrollToAnchor(scroller.current, anchor);
   }, [anchor]);
 
   return (

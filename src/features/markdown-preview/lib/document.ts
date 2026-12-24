@@ -159,7 +159,7 @@ export const resolveLink = (
 };
 
 /** The heading, or element named in HTML, that a `#name` link leads to. */
-export const findAnchor = (root: HTMLElement, name: string) => {
+const findAnchor = (root: HTMLElement, name: string) => {
   const wanted = name.toLowerCase();
   return (
     [...root.querySelectorAll<HTMLElement>("[data-anchor], [id], [name]")].find(
@@ -170,6 +170,22 @@ export const findAnchor = (root: HTMLElement, name: string) => {
         element.getAttribute("name") === `user-content-${name}`,
     ) ?? null
   );
+};
+
+/** Room left above the place a link leads to. */
+const ANCHOR_MARGIN = 12;
+
+/**
+ * Scrolls the document, and only it, to where a `#name` link leads:
+ * `scrollIntoView` would move the page around it as well.
+ */
+export const scrollToAnchor = (root: HTMLElement | null, name: string) => {
+  const place = root && findAnchor(root, name);
+  if (!place) return;
+  root.scrollTop +=
+    place.getBoundingClientRect().top -
+    root.getBoundingClientRect().top -
+    ANCHOR_MARGIN;
 };
 
 export interface BlockPosition {

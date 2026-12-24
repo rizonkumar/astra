@@ -49,8 +49,8 @@ describe("SharedMarkdown", () => {
       ].join("\n\n"),
     );
     expect(html).not.toMatch(/<img|<source|srcset|url\(/);
-    expect(html).toContain("(Image: Build)");
-    expect(html).toContain("(Image: Logo)");
+    expect(html).toContain(">Build</span>");
+    expect(html).toContain(">Logo</span>");
     expect(html).toContain("Hi");
   });
 
@@ -108,8 +108,8 @@ describe("SharedMarkdown", () => {
         '<div><b><img src="https://a.test/13" <p>broken',
       ].join("\n\n"),
     );
-    expect(html).toContain("(Image: One)");
-    expect(html).toContain("(Image: Two)");
+    expect(html).toContain(">One</span>");
+    expect(html).toContain(">Two</span>");
     expect(html).toContain("posing");
     expect(html).toContain("cell");
     // Every tag that is left, without the text between them.
