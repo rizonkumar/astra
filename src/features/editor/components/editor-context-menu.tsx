@@ -91,6 +91,27 @@ const paste = async (view: EditorView, modifier: string) => {
   }
 };
 
+/**
+ * The menu acts on the place that was clicked: the cursor goes there, unless
+ * the click is on the selection. (The menu keeps the browser from doing this.)
+ */
+const moveCursorToClick = (
+  view: EditorView,
+  { target, button, clientX: x, clientY: y }: MouseEvent,
+) => {
+  // The menu key opens the menu at the cursor, which is already in place.
+  if (button !== 2) return;
+  if (!(target as Element).closest(".cm-content, .cm-gutters")) return;
+  if ((target as Element).closest(".cm-peek")) return;
+  const position = view.posAtCoords({ x, y }, false);
+  const { ranges } = view.state.selection;
+  if (ranges.some(({ from, to }) => from <= position && position <= to)) return;
+  view.dispatch({
+    selection: { anchor: position },
+    userEvent: "select.pointer",
+  });
+};
+
 /** The minimap's own options: the right-click menu on the strip. */
 const MinimapItems = () => {
   const prefs = useEditorPreferences(
@@ -370,6 +391,7 @@ export const EditorContextMenu = ({
             ".cm-minimap-gutter",
           );
           const view = viewRef.current;
+          if (view && !onMinimap) moveCursorToClick(view, event.nativeEvent);
           setMenu({
             target: onMinimap ? "minimap" : "editor",
             view,
