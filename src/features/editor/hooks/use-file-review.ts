@@ -3,6 +3,8 @@
 import { useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+
+import { useRevertToast } from "@/features/agent/hooks/use-revert-toast";
 import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
@@ -40,6 +42,7 @@ export const useFileReview = (
   );
   const keepHunk = useMutation(api.checkpoints.keepHunk);
   const syncReview = useMutation(api.checkpoints.syncReview);
+  const showReverted = useRevertToast();
   const { flush } = useFileSaver();
   // Null until the editor has placed the hunks once.
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
@@ -71,6 +74,7 @@ export const useFileReview = (
   const checkpointId = active?.checkpointId ?? null;
   const before = active?.before;
   const final = active?.final;
+  const path = active?.path;
   const keptKey = active?.keptIds.join(",") ?? "";
   // A new object only when the run or its kept hunks change. The kept ids are
   // derived from `keptKey`, which is what changes when the set does.
@@ -117,6 +121,15 @@ export const useFileReview = (
         // Once the edit is saved, so the server reads the new text.
         flush(fileId)
           .then(() => syncReview({ checkpointId }))
+          .then((result) => {
+            // The run created the file, so it went away with its last change.
+            if (result?.removed) {
+              showReverted(
+                result,
+                `Deleted ${path?.split("/").pop() ?? "the file"}`,
+              );
+            }
+          })
           .catch((error: unknown) => toast.error(errorText(error)));
       },
       restored: () => {
@@ -135,6 +148,8 @@ export const useFileReview = (
       closed,
       keepHunk,
       syncReview,
+      showReverted,
+      path,
       reopenReview,
       flush,
       fileId,

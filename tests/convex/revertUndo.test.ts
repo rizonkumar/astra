@@ -66,6 +66,22 @@ const seed = async () => {
 };
 
 describe("undoing a revert", () => {
+  it("brings back a created file whose changes were all undone in the editor", async () => {
+    const { env, projectId, created } = await seed();
+    await writeFile(env, projectId, "new/b.ts", "");
+
+    const result = await env.asOwner.mutation(api.checkpoints.syncReview, {
+      checkpointId: created,
+    });
+    expect(result?.removed).toBe(true);
+    expect(await readFile(env, projectId, "new/b.ts")).toBeNull();
+
+    await env.asOwner.mutation(api.checkpoints.undoRevert, {
+      revertId: result!.undoId!,
+    });
+    expect(await readFile(env, projectId, "new/b.ts")).toBe("b");
+  });
+
   it("restores files and review state after Revert all", async () => {
     const { env, messageId, state } = await seed();
     const before = await state();

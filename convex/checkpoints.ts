@@ -859,7 +859,8 @@ export const forgetRevert = internalMutation({
 /**
  * The editor undoes hunks itself (an undoable edit, saved by autosave), then
  * calls this once the save has landed: undone hunks are read from the file,
- * so this only closes the review when nothing is left open.
+ * so this only closes the review when nothing is left open. A file the run
+ * created goes away with its last change; `undoId` brings it back.
  */
 export const syncReview = mutation({
   args: { checkpointId: v.id("checkpoints") },
@@ -870,7 +871,20 @@ export const syncReview = mutation({
     if (message.status === "processing") return;
     const checkpoint = await sealed(ctx, original);
     const review = await reviewOf(ctx, checkpoint);
-    if (review) await settle(ctx, checkpoint, review.hunks, review.text);
+    if (!review) return;
+    if (!emptiedCreated(checkpoint, review.hunks, review.text)) {
+      await settle(ctx, checkpoint, review.hunks, review.text);
+      return;
+    }
+    // Removed as the agent left it, so that is what an undo brings back.
+    await ctx.db.patch(review.node._id, { content: review.final });
+    const { undoId } = await undoable(
+      ctx,
+      checkpoint.projectId,
+      [checkpoint],
+      (log) => undoPending(ctx, [checkpoint], log),
+    );
+    return { removed: true, undoId };
   },
 });
 
