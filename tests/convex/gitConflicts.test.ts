@@ -66,6 +66,19 @@ describe("conflicts with GitHub", () => {
     });
   });
 
+  it("are over when the file was edited into GitHub's version", async () => {
+    const env = setup();
+    const projectId = await conflicted(env);
+    const finish = () =>
+      env.t.mutation(api.git.finishSync, { internalKey: KEY, projectId });
+    const status = () => env.asOwner.query(api.git.status, { projectId });
+    await finish();
+    expect(await status()).toMatchObject({ conflictCount: 1 });
+    await writeFile(env, projectId, PATH, "theirs\n");
+    await finish();
+    expect(await status()).toMatchObject({ conflictCount: 0 });
+  });
+
   it("are settled by a merged text, for the owner only", async () => {
     const env = setup();
     const projectId = await conflicted(env);
@@ -76,10 +89,13 @@ describe("conflicts with GitHub", () => {
       current: "mine\n",
       baseSha: await gitBlobSha("theirs\n"),
     };
+    const status = () => env.asOwner.query(api.git.status, { projectId });
+    expect(await status()).toMatchObject({ conflictCount: 1 });
     await expect(
       env.asStranger.mutation(api.git.resolveMerged, file),
     ).rejects.toThrow();
     await env.asOwner.mutation(api.git.resolveMerged, file);
+    expect(await status()).toMatchObject({ conflictCount: 0 });
     expect(await readFile(env, projectId, PATH)).toBe("both\n");
     expect((await getDoc(env, projectId))?.git?.conflicts).toEqual([]);
 

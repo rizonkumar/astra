@@ -23,7 +23,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Start from a GitHub issue**: pick an open issue and the agent works on it on a new branch. The pull request closes the issue.
 - **Start from Figma**: paste a link to a frame, for a new project or in a message. The agent gets a picture of the frame and an outline of its layout, sizes, colours and text, and can save its images and icons as files. Each person uses their own Figma token, saved encrypted in Settings → Providers. It needs one scope, `file_content:read`. On a thread branch, which holds text files only, icons can be saved but photos can't.
 - **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
-- **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub.
+- **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub. Start it from the new thread page or either command palette.
 - **Find your way in a long thread**: <kbd>⌘F</kbd> finds text in your prompts and the agent's replies, older ones that weren't loaded yet too (work logs are left out). The thin rail at the thread's left edge lists your prompts to jump to. On touch, both are in the thread's menu.
 - **Keep threads in order**: select several in the sidebar (<kbd>⌘</kbd> or <kbd>⇧</kbd> click, or **Select** in a row's menu) to pin, archive or delete them together, with one Undo. A thread with a message you haven't sent is marked **Draft**.
 - **Take a thread along**: copy or download it as Markdown, from its menu. It has the prompts and replies with names and times, no tool output, and the secrets Flint recognises are taken out.
@@ -37,7 +37,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
-- **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser.
+- **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser. When one fails, it says why, with a button to what fixes it.
 - **Runs commands**: it runs `npm install`, tests and builds in your browser's WebContainer terminal, reads the output and iterates until they pass. Any open Editor or Agent tab can run them: the container boots in the background on the first command, no Preview needed. The editor's Output tab (Terminal in the Agent layout) shows the output live, with a tab per branch. In Settings → Agent you choose whether commands run at once, only from an allow list, or after you approve each one.
 - **Fix with agent**: one click on a failing command or preview error hands it to the agent.
 - **Context**: @-mention files, attach your editor selection, pick an element in the preview, or paste screenshots and mockups. Vision models see them.
@@ -56,6 +56,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 - **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode. Drag tabs to reorder them, move them to the other side, or drop one on the right half of the editor to split it. With no file open, the editor lists your recent files and what the agent changed last.
 - **Code intelligence**: errors, completions, hover types, go to definition (<kbd>F12</kbd>), find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript. **Peek** shows a definition (<kbd>⌥F12</kbd>) or every reference (<kbd>⇧F12</kbd>) under the line you are on, without leaving it. **Go to symbol** (<kbd>⌘⇧O</kbd>, or `#` in quick open) finds functions, components, classes and types in every file, also on the branch you are viewing.
+- **Check all files**: finds type errors in files nobody opened, from the Problems panel or <kbd>⌘⇧P</kbd>. It runs in the background only when you ask, on main or the branch you are viewing, and says when it is out of date. Packages' types count once they are installed in the browser.
 - **CSS and Tailwind**: colour swatches, mistakes marked in CSS, and Tailwind class suggestions with the CSS behind each class, from your project's own theme. Unknown classes are marked on Tailwind v4; with a v3 config or plugins you get suggestions only.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
 - **Sticky scroll**: the lines that open the function or class you are in stay at the top. Click one to go there. Switch it off in Settings → Editor.
@@ -88,7 +89,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Pinned projects**: keep projects at the top of your dashboard and project switcher, from a card's menu. Only you see your pins, also in projects shared with you.
 - **Source control**:
   - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
-  - see changes with diffs, then commit and push, with AI-written commit messages
+  - see changes with diffs, then commit and push, with AI-written commit messages; the tab you pushed or pulled from says when it is done, with a link to the commit or the files left to merge, wherever you are in Flint
   - pull, and merge conflicts side by side, part by part
   - switch branches and view history
 - **Folder sync**: keep a project in step with a folder on your computer, in both directions (Chrome and Edge).
@@ -99,7 +100,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
 - **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
-- **Share links**: a read-only public link to a project, with "Clone to my projects". `.env` files, keys and other secrets are left out of both.
+- **Share links**: a read-only public link to a project, with "Clone to my projects". Its README and other Markdown files show rendered, with a switch to the source. The usual HTML in them shows too, and nothing loads from other sites. `.env` files, keys and other secrets are left out of both.
 - **Share a thread**: the project's owner can make a public, read-only page of one thread from its menu: prompts, replies, plans, a short work log and the changed files' diffs. It is a snapshot, so later messages stay private until you choose **Update link**, and turning the link off stops it at once. Secret files, attachments, command output, database rows and tool results are never on the page, and the keys, passwords and environment variable values Flint recognises are taken out of the text.
 
 ### Any model

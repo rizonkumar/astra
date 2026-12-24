@@ -23,23 +23,10 @@ import {
 } from "@/features/workbench/lib/workspace";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { isMarkdownFile, offsetOfLine } from "../lib/document";
+import { isMarkdownFile, offsetOfLine, scrollToAnchor } from "../lib/document";
 import { MarkdownDocument, type DocumentContext } from "./markdown-document";
 
 type FileId = Id<"files">;
-
-const findAnchor = (root: HTMLElement, name: string) => {
-  const wanted = name.toLowerCase();
-  return (
-    [...root.querySelectorAll<HTMLElement>("[data-anchor], [id], [name]")].find(
-      (element) =>
-        element.dataset.anchor === wanted ||
-        // The sanitizer prefixes ids written in HTML.
-        element.id === `user-content-${name}` ||
-        element.getAttribute("name") === `user-content-${name}`,
-    ) ?? null
-  );
-};
 
 export interface MarkdownPreviewProps {
   projectId: Id<"projects">;
@@ -69,9 +56,7 @@ export const MarkdownPreview = ({
   const follow = useCallback<DocumentContext["follow"]>(
     (target) => {
       if (target.kind === "anchor") {
-        if (scroller.current) {
-          findAnchor(scroller.current, target.name)?.scrollIntoView();
-        }
+        scrollToAnchor(scroller.current, target.name);
         return;
       }
       const file = files.find((item) => item.path === target.path);

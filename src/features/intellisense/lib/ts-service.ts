@@ -152,20 +152,30 @@ export class TsService implements TsApi {
     return [...names];
   };
 
-  diagnostics = (path: string): TsDiagnostic[] => {
+  errors = (path: string): TsDiagnostic[] => {
     const name = absolute(path);
     if (!this.files.has(name)) return [];
     const service = this.languageService();
-    const syntactic = service.getSyntacticDiagnostics(name);
-    const semantic = service
-      .getSemanticDiagnostics(name)
-      .filter((diagnostic) => this.isTrustworthy(diagnostic));
-    const unused = service
+    return this.described([
+      ...service.getSyntacticDiagnostics(name),
+      ...service
+        .getSemanticDiagnostics(name)
+        .filter((diagnostic) => this.isTrustworthy(diagnostic)),
+    ]);
+  };
+
+  diagnostics = (path: string): TsDiagnostic[] => {
+    const name = absolute(path);
+    if (!this.files.has(name)) return [];
+    const unused = this.languageService()
       .getSuggestionDiagnostics(name)
       .filter((diagnostic) => diagnostic.reportsUnnecessary);
-    const { Warning, Error: ErrorCategory } = this.ts.DiagnosticCategory;
+    return [...this.errors(path), ...this.described(unused)];
+  };
 
-    return [...syntactic, ...semantic, ...unused].flatMap((diagnostic) => {
+  private described(diagnostics: readonly TS.Diagnostic[]): TsDiagnostic[] {
+    const { Warning, Error: ErrorCategory } = this.ts.DiagnosticCategory;
+    return diagnostics.flatMap((diagnostic) => {
       const { file, start, length, category } = diagnostic;
       if (!file || start === undefined) return [];
       const position = file.getLineAndCharacterOfPosition(start);
@@ -187,7 +197,7 @@ export class TsService implements TsApi {
         },
       ];
     });
-  };
+  }
 
   completions = (path: string, position: number): TsCompletions | null => {
     const name = absolute(path);

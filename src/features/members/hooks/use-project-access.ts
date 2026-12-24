@@ -19,5 +19,7 @@ export const useProjectAccess = (projectId: Id<"projects"> | null) => {
     isLoading: project === undefined,
     isOwner: role === "owner",
     canEdit: role !== "viewer",
+    /** Reads GitHub with the owner's connection, so it is theirs alone. */
+    canReviewPulls: role === "owner" && Boolean(project?.git),
   };
 };

@@ -2,9 +2,9 @@
 
 import { useQuery } from "convex/react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
+import { toastError } from "@/features/settings/lib/toast-error";
 import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
@@ -40,7 +40,7 @@ export const useSendToThread = (
       });
       return true;
     } catch (error) {
-      toast.error(errorText(error));
+      toastError(errorText(error));
       return false;
     } finally {
       setSending(false);

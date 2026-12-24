@@ -49,6 +49,8 @@ import {
 } from "@/features/file-view/store/use-file-view";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
+import { useProjectCheckStore } from "@/features/intellisense/store/use-project-check";
+import { requestPullPicker } from "@/features/pull-review/store/use-pull-picker";
 import {
   openThemePicker,
   toggleColorScheme,
@@ -82,6 +84,8 @@ export interface ActionContext {
   isDesktop: boolean;
   /** What the user is in this project; null while it loads. */
   role: ProjectRole | null;
+  /** They own it and it is connected to GitHub. */
+  canReviewPulls: boolean;
   navigate: (href: string) => void;
   /** Writes unsaved edits, formatting the open file first when that's on. */
   saveAll: () => Promise<unknown>;
@@ -585,6 +589,18 @@ const VIEW_ACTIONS = [
     },
   },
   {
+    id: "problems.checkAll",
+    label: "Check all files for problems",
+    category: "View",
+    keywords: ["errors", "types", "typescript", "diagnostics", "whole project"],
+    isEnabled: () => preferences().codeIntelligence,
+    run: ({ projectId, isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("problems");
+      useProjectCheckStore.getState().check(projectId);
+    },
+  },
+  {
     id: "view.zen",
     label: "Toggle zen mode",
     category: "View",
@@ -1065,6 +1081,20 @@ const AGENT_ACTIONS = [
     keyHandledElsewhere: true,
     keywords: ["cancel", "interrupt", "agent"],
     run: () => requestStopRun(),
+  },
+  {
+    id: "agent.reviewPull",
+    needs: "own",
+    label: "Review a pull request…",
+    category: "Agent",
+    ai: true,
+    keywords: ["github", "pr", "comments", "code review"],
+    isEnabled: ({ canReviewPulls }) => canReviewPulls,
+    // The picker is on the new thread page of the Agent layout.
+    run: ({ projectId, navigate }) => {
+      requestPullPicker(projectId);
+      navigate(`/agent/${projectId}`);
+    },
   },
   {
     id: "agent.createRulesFile",

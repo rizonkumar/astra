@@ -16,6 +16,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import type { useLocalImport } from "../hooks/use-local-import";
 import { isAbort } from "../hooks/use-local-import";
@@ -217,6 +218,9 @@ export const ImportLocalDialog = ({
                 {dropError ?? (state.phase === "error" ? state.message : null)}
               </p>
             ) : null}
+            <SettingsLink
+              message={state.phase === "error" ? state.message : null}
+            />
             <p className="text-faint-foreground text-xs leading-relaxed">
               Skips node_modules, .git, build output, anything in the root
               .gitignore and files over 1 MB. Up to{" "}

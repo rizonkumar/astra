@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   CHOOSE_STRATEGY,
   REPO_NAME,
+  type FirstSync,
 } from "@/features/source-control/lib/types";
 import {
   isGithubStatus,
@@ -15,7 +16,9 @@ import { getBranchHead } from "@/features/source-control/server/repo";
 import {
   branchNameSchema,
   projectIdSchema,
+  syncIdSchema,
 } from "@/features/source-control/server/request";
+import type { SyncOperation } from "@/features/source-control/server/events";
 import { startSync } from "@/features/source-control/server/start-sync";
 import { createBranchRef, ownerSchema } from "@/lib/api/github";
 import { sharedRateLimiter } from "@/lib/api/rate-limit";
@@ -28,7 +31,6 @@ import {
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../../convex/_generated/api";
-import type { Id } from "../../../../../convex/_generated/dataModel";
 
 const bodySchema = z.discriminatedUnion("mode", [
   z.object({
@@ -40,6 +42,7 @@ const bodySchema = z.discriminatedUnion("mode", [
     /** Required when both the branch and the project already have files. */
     strategy: z.enum(["replace-local", "push-branch"]).optional(),
     newBranch: branchNameSchema.optional(),
+    syncId: syncIdSchema,
   }),
   z.object({
     mode: z.literal("create"),
@@ -49,6 +52,7 @@ const bodySchema = z.discriminatedUnion("mode", [
       .trim()
       .regex(REPO_NAME, "Use letters, numbers, dots, dashes or underscores"),
     private: z.boolean(),
+    syncId: syncIdSchema,
   }),
 ]);
 
@@ -59,24 +63,27 @@ const limit = sharedRateLimiter("write");
 type Body = z.infer<typeof bodySchema>;
 type Octokit = Awaited<ReturnType<typeof requireUserOctokit>>;
 
+interface Link {
+  owner: string;
+  repo: string;
+  branch: string;
+  headSha?: string;
+}
+
 interface ConnectContext {
-  userId: string;
-  projectId: Id<"projects">;
   projectName: string;
   octokit: Octokit;
   hasFiles: boolean;
-  /** Links the project to a repository branch. */
-  connect: (link: {
-    owner: string;
-    repo: string;
-    branch: string;
-    headSha?: string;
-  }) => Promise<unknown>;
+  /**
+   * Links the project to a repository branch and starts the first sync, if
+   * there is one, and answers with it.
+   */
+  connect: (link: Link, operation: SyncOperation | null) => Promise<Response>;
 }
 
 /** Creates a new GitHub repository, links it and runs the first sync. */
 const createRepoAndConnect = async (
-  { userId, projectId, octokit, hasFiles, connect }: ConnectContext,
+  { octokit, hasFiles, connect }: ConnectContext,
   body: Extract<Body, { mode: "create" }>,
 ) => {
   const created = await withGithub(async () => {
@@ -98,19 +105,16 @@ const createRepoAndConnect = async (
       throw error;
     }
   });
-  await connect({
-    owner: created.owner.login,
-    repo: created.name,
-    branch: created.default_branch ?? "main",
-  });
-  await startSync({
-    projectId,
-    userId,
-    operation: hasFiles
+  return await connect(
+    {
+      owner: created.owner.login,
+      repo: created.name,
+      branch: created.default_branch ?? "main",
+    },
+    hasFiles
       ? { kind: "publish", message: INITIAL_MESSAGE }
       : { kind: "pull", replace: false, importing: false },
-  });
-  return NextResponse.json({ ok: true });
+  );
 };
 
 /** Links an existing repository branch, settling a clash between its files and the project's. */
@@ -118,34 +122,26 @@ const connectExisting = async (
   context: ConnectContext,
   body: Extract<Body, { mode: "existing" }>,
 ) => {
-  const { userId, projectId, octokit, hasFiles, connect } = context;
+  const { octokit, hasFiles, connect } = context;
   const target = { owner: body.owner, repo: body.repo };
   const head = await withGithub(() =>
     getBranchHead(octokit, target, body.branch),
   );
 
   if (!head || !hasFiles) {
-    await connect({ ...target, branch: body.branch });
-    if (head || hasFiles) {
-      await startSync({
-        projectId,
-        userId,
-        operation: head
-          ? { kind: "pull", replace: false, importing: false }
-          : { kind: "publish", message: INITIAL_MESSAGE },
-      });
+    let operation: SyncOperation | null = null;
+    if (head) operation = { kind: "pull", replace: false, importing: false };
+    else if (hasFiles) {
+      operation = { kind: "publish", message: INITIAL_MESSAGE };
     }
-    return NextResponse.json({ ok: true });
+    return await connect({ ...target, branch: body.branch }, operation);
   }
 
   if (body.strategy === "replace-local") {
-    await connect({ ...target, branch: body.branch });
-    await startSync({
-      projectId,
-      userId,
-      operation: { kind: "pull", replace: true, importing: false },
-    });
-    return NextResponse.json({ ok: true });
+    return await connect(
+      { ...target, branch: body.branch },
+      { kind: "pull", replace: true, importing: false },
+    );
   }
 
   if (body.strategy === "push-branch") {
@@ -163,7 +159,7 @@ const connectExisting = async (
 
 /** Creates `newBranch` at `sha`, links it and publishes the project's files to it. */
 const pushToNewBranch = async (
-  { userId, projectId, projectName, octokit, connect }: ConnectContext,
+  { projectName, octokit, connect }: ConnectContext,
   target: { owner: string; repo: string },
   sha: string,
   newBranch: string | undefined,
@@ -178,13 +174,10 @@ const pushToNewBranch = async (
     sha,
     `A branch named "${newBranch}" exists.`,
   );
-  await connect({ ...target, branch: newBranch, headSha: sha });
-  await startSync({
-    projectId,
-    userId,
-    operation: { kind: "publish", message: `Push ${projectName} from Flint` },
-  });
-  return NextResponse.json({ ok: true });
+  return await connect(
+    { ...target, branch: newBranch, headSha: sha },
+    { kind: "publish", message: `Push ${projectName} from Flint` },
+  );
 };
 
 /**
@@ -222,13 +215,25 @@ export const POST = handleRoute("git/connect", async (request: Request) => {
   });
 
   const context: ConnectContext = {
-    userId,
-    projectId,
     projectName: project.name,
     octokit,
     hasFiles: Boolean(syncContext?.hasFiles),
-    connect: (link) =>
-      convex.mutation(api.git.connect, { internalKey, projectId, ...link }),
+    connect: async (link, operation) => {
+      await convex.mutation(api.git.connect, {
+        internalKey,
+        projectId,
+        ...link,
+      });
+      if (!operation) return NextResponse.json({ ok: true, sync: null });
+      await startSync({ projectId, userId, operation, syncId: body.syncId });
+      const sync: FirstSync = {
+        operation: operation.kind === "pull" ? "pull" : "push",
+        owner: link.owner,
+        repo: link.repo,
+        branch: link.branch,
+      };
+      return NextResponse.json({ ok: true, sync });
+    },
   };
   return body.mode === "create"
     ? createRepoAndConnect(context, body)

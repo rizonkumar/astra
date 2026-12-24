@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeProblems, parseProblems, type Problem } from "./problems";
+import {
+  fixRequest,
+  mergeProblems,
+  parseProblems,
+  type Problem,
+} from "./problems";
 
 describe("parseProblems", () => {
   it("parses tsc output", () => {
@@ -77,5 +82,44 @@ describe("mergeProblems", () => {
     expect(
       mergeProblems(output, editor, lint).map(({ message }) => message),
     ).toEqual(["live", "now", "from build"]);
+  });
+
+  it("adds a check of all files, unless the editor knows better", () => {
+    const output = [problem("b.ts", "old build"), problem("c.ts", "build")];
+    const files = new Map([
+      ["a.ts", [problem("a.ts", "checked")]],
+      ["b.ts", []],
+      ["d.ts", [problem("d.ts", "hidden")]],
+    ]);
+    const editor = new Map([["a.ts", [problem("a.ts", "live")]]]);
+    const merged = (isCurrent: boolean) =>
+      mergeProblems(output, editor, undefined, undefined, {
+        files,
+        isCurrent,
+      }).map(({ message }) => message);
+    expect(merged(true)).toEqual(["live", "hidden", "build"]);
+    // An old check doesn't overrule what the build says.
+    expect(merged(false)).toEqual(["live", "hidden", "old build", "build"]);
+  });
+});
+
+describe("fixRequest", () => {
+  it("hands over one file's problems, not all of a very long list", () => {
+    const problems = Array.from({ length: 70 }, (_, index) => ({
+      path: "a.ts",
+      line: index + 1,
+      column: 2,
+      severity: "error" as const,
+      message: "Wrong",
+      source: "ts",
+    }));
+    const { title, output, request } = fixRequest("src/a.ts", problems, true);
+    expect(title).toBe("Problems in a.ts");
+    expect(output.split("\n")[0]).toBe("src/a.ts:1:2 error: Wrong [ts]");
+    expect(output.split("\n").at(-1)).toBe("… and 10 more in this file");
+    expect(request).toContain("on the branch open in the editor");
+    expect(fixRequest("a.ts", problems.slice(0, 1), false).request).toMatch(
+      /^Fix this problem in a.ts\. /,
+    );
   });
 });

@@ -7,7 +7,8 @@ import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
-import type { SharedEntryId } from "../lib/file-tree";
+import { SHARED_IMAGE, type SharedEntryId } from "../lib/file-tree";
+import type { SharedMarkdownProps } from "./shared-markdown";
 
 const CodeSkeleton = () => (
   <div className="flex flex-col gap-2 p-4" aria-hidden>
@@ -24,7 +25,11 @@ const ReadOnlyCode = dynamic(
   { ssr: false, loading: CodeSkeleton },
 );
 
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|ico)$/i;
+/** The Markdown parser loads with the first document shown. */
+const SharedMarkdown = dynamic(
+  () => import("./shared-markdown").then((module) => module.SharedMarkdown),
+  { ssr: false, loading: CodeSkeleton },
+);
 
 /** A signed URL can expire or fail; say so instead of a broken image. */
 const SharedImage = ({ url, name }: { url: string; name: string }) => {
@@ -47,13 +52,19 @@ const Notice = ({ children }: { children: string }) => (
   <p className="text-muted-foreground p-4 text-[13px]">{children}</p>
 );
 
-/** One shared file: highlighted read-only code, an image, or a notice. */
+/**
+ * One shared file: a rendered document, highlighted read-only code, an image,
+ * or a notice.
+ */
 export const SharedFileView = ({
   token,
   fileId,
+  document,
 }: {
   token: string;
   fileId: SharedEntryId;
+  /** Set to show a Markdown file rendered instead of its source. */
+  document: Omit<SharedMarkdownProps, "token" | "content"> | null;
 }) => {
   const file = useQuery(api.sharing.getSharedFile, { token, fileId });
 
@@ -61,9 +72,14 @@ export const SharedFileView = ({
   if (file === null) return <Notice>This file is no longer available.</Notice>;
 
   if (!file.binary) {
+    if (document) {
+      return (
+        <SharedMarkdown token={token} content={file.content} {...document} />
+      );
+    }
     return <ReadOnlyCode fileName={file.name} content={file.content} />;
   }
-  if (file.url && IMAGE.test(file.name)) {
+  if (file.url && SHARED_IMAGE.test(file.name)) {
     return <SharedImage key={file.url} url={file.url} name={file.name} />;
   }
   return (

@@ -3,17 +3,20 @@
 import { useQuery } from "convex/react";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SegmentedControl } from "@/features/conversations/components/segmented-control";
+import { isMarkdownFile } from "@/features/markdown-preview/lib/document";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import {
   entryPath,
   groupByParent,
+  parentsOf,
   pickInitialFile,
   type SharedEntryId,
 } from "../lib/file-tree";
@@ -21,6 +24,11 @@ import { CloneButton } from "./clone-button";
 import { InactiveLink } from "./inactive-link";
 import { SharedFileTree } from "./shared-file-tree";
 import { SharedFileView } from "./shared-file-view";
+
+const VIEWS = [
+  { value: "preview", label: "Preview" },
+  { value: "source", label: "Source" },
+] as const;
 
 const TreeSkeleton = () => (
   <div className="flex flex-col gap-2.5 p-3" aria-hidden>
@@ -45,12 +53,47 @@ export const SharedProjectView = ({
   );
   const [mobilePane, setMobilePane] = useState<"files" | "code">("code");
 
+  /** How Markdown files show; the choice stays from file to file. */
+  const [view, setView] = useState<"preview" | "source">("preview");
+  /** The heading a link into the open file asked for. */
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const content = useRef<HTMLDivElement>(null);
+
   const tree = useMemo(() => {
     if (!shared) return null;
     const childrenOf = groupByParent(shared.entries);
     const byId = new Map(shared.entries.map((entry) => [entry._id, entry]));
     return { childrenOf, byId, initialId: pickInitialFile(childrenOf) };
   }, [shared]);
+
+  const byPath = useMemo(
+    () =>
+      new Map(
+        tree &&
+          [...tree.byId.values()]
+            .filter(({ type }) => type === "file")
+            .map((entry) => [entryPath(entry, tree.byId), entry]),
+      ),
+    [tree],
+  );
+  const fileAt = useCallback(
+    (path: string) => byPath.get(path)?._id ?? null,
+    [byPath],
+  );
+  const openLinked = useCallback(
+    (path: string, heading: string | null) => {
+      const entry = byPath.get(path);
+      if (!entry || !tree) return;
+      setSelectedId(entry._id);
+      setAnchor(heading);
+      setExpanded(
+        (current) => new Set([...current, ...parentsOf(entry, tree.byId)]),
+      );
+      // The link goes away with its document.
+      content.current?.focus();
+    },
+    [byPath, tree],
+  );
 
   if (shared === null) {
     return (
@@ -66,6 +109,10 @@ export const SharedProjectView = ({
   const activeEntry = activeId ? tree?.byId.get(activeId) : undefined;
   const activePath =
     activeEntry && tree ? entryPath(activeEntry, tree.byId) : "";
+  const isDocument =
+    activeEntry !== undefined &&
+    !activeEntry.binary &&
+    isMarkdownFile(activeEntry.name);
   const showCode = mobilePane === "code" && activeEntry !== undefined;
 
   const toggleFolder = (id: SharedEntryId) =>
@@ -77,6 +124,7 @@ export const SharedProjectView = ({
 
   const selectFile = (id: SharedEntryId) => {
     setSelectedId(id);
+    setAnchor(null);
     setMobilePane("code");
   };
 
@@ -146,7 +194,7 @@ export const SharedProjectView = ({
         >
           {activeEntry && tree && activeId ? (
             <>
-              <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
+              <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -162,12 +210,30 @@ export const SharedProjectView = ({
                 >
                   {activePath}
                 </span>
+                {isDocument && (
+                  <SegmentedControl
+                    label="Show as"
+                    value={view}
+                    options={[...VIEWS]}
+                    onChange={setView}
+                    className="ml-auto"
+                  />
+                )}
               </div>
-              <div className="min-h-0 flex-1 overflow-hidden">
+              <div
+                ref={content}
+                tabIndex={-1}
+                className="min-h-0 flex-1 overflow-hidden outline-none"
+              >
                 <SharedFileView
                   key={activeId}
                   token={token}
                   fileId={activeId}
+                  document={
+                    isDocument && view === "preview"
+                      ? { path: activePath, anchor, fileAt, onOpen: openLinked }
+                      : null
+                  }
                 />
               </div>
             </>

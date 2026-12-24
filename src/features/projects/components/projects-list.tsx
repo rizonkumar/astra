@@ -34,6 +34,7 @@ import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { PeopleDialog } from "@/features/members/components/people-dialog";
 
 import { api } from "../../../../convex/_generated/api";
+import { toastError } from "@/features/settings/lib/toast-error";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { ProjectView } from "../../../../convex/projects";
@@ -353,7 +354,7 @@ export const ProjectsList = ({
     duplicate({ id: project._id })
       .then(() => toast.success(`Duplicating ${project.name}`))
       .catch((error: unknown) =>
-        toast.error(
+        toastError(
           getMutationErrorMessage(error, "Couldn't duplicate the project"),
         ),
       );

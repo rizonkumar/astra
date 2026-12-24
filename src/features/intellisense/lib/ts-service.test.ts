@@ -72,6 +72,7 @@ export { z, logo, gone };
   it("fades unused code instead of reporting it", () => {
     const service = create({ "a.ts": "const unused = 1;\nexport {};\n" });
     expect(service.diagnostics("a.ts")).toMatchObject([{ severity: "unused" }]);
+    expect(service.errors("a.ts")).toEqual([]);
   });
 
   it("follows edits and deletions in other files", () => {

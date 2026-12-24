@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { ensureModel } from "@/features/onboarding/store/use-connect-model";
+import { toastError } from "@/features/settings/lib/toast-error";
 import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
@@ -110,7 +111,7 @@ export const useSendEdit = (message: Message) => {
       if (forked && !gone) finish(forked);
       else {
         patch(conversationId, messageId, { sending: false });
-        toast.error(errorText(error, "Couldn't send the edited message."));
+        toastError(errorText(error, "Couldn't send the edited message."));
       }
     } finally {
       inFlight.current = false;

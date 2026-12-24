@@ -19,15 +19,15 @@ import {
   binaryMeta,
   formatSize,
   isImageFile,
-  isPickedElement,
+  snippetRange,
   type ContextFileInfo,
 } from "../lib/context-files";
 import type { ContextSnippet } from "../types";
 
-export const snippetLabel = ({ path, fromLine, toLine }: ContextSnippet) =>
-  isPickedElement(path)
-    ? path
-    : `${baseName(path)}:${fromLine === toLine ? fromLine : `${fromLine}-${toLine}`}`;
+export const snippetLabel = (snippet: ContextSnippet) => {
+  const range = snippetRange(snippet);
+  return range ? `${baseName(snippet.path)}:${range}` : snippet.path;
+};
 
 /** Binary details for the chips' paths, keyed by path. */
 export const useContextFileInfo = (
@@ -66,7 +66,10 @@ const describeChip = ({
   image: boolean;
   info?: ContextFileInfo;
 }) => {
-  if (kind === "snippet") return `Selected lines ${label.split(":").pop()}`;
+  if (kind === "snippet") {
+    const lines = /:(\d+(?:-\d+)?)$/.exec(label)?.[1];
+    return lines ? `Selected lines ${lines}` : "Sent with your message";
+  }
   if (auto) return CURRENT_NOTE;
   if (missing) return "Not found in this project";
   if (image) return IMAGE_NOTE;

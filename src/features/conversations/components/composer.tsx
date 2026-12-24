@@ -46,7 +46,7 @@ import {
   MAX_SNIPPET_CHARS,
 } from "../constants";
 import { moveUploads, useAttachments } from "../hooks/use-attachments";
-import { baseName, clashDirs } from "../lib/context-files";
+import { addSnippet, baseName, clashDirs } from "../lib/context-files";
 import {
   expandSkill,
   findSlash,
@@ -399,7 +399,7 @@ export const Composer = ({
       const { snippet, prefill } = request;
       if (snippet) {
         setSnippets((current) =>
-          [...current, toSnippet(snippet)].slice(-MAX_CONTEXT_SNIPPETS),
+          addSnippet(current, toSnippet(snippet)).slice(-MAX_CONTEXT_SNIPPETS),
         );
       }
       if (prefill) setValue((current) => current || prefill);

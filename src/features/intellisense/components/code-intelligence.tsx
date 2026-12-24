@@ -21,10 +21,13 @@ import { buildPaths } from "@/lib/file-paths";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { isCodeFile } from "../lib/code-files";
+import { toProblems } from "../lib/project-check";
 import { projectFiles, withBranch } from "../lib/project-files";
 import { PackageTypes } from "../lib/package-types";
 import { createIntelSession, type IntelSession } from "../lib/session";
+import { useProjectCheck } from "../hooks/use-project-check";
 import { useIntelStore } from "../store/use-intel-store";
+import { useProjectCheckStore } from "../store/use-project-check";
 
 const PROBLEMS_DELAY_MS = 900;
 const PACKAGES_DELAY_MS = 800;
@@ -73,17 +76,32 @@ const usePackageTypes = (
     let running = false;
     let again = false;
     let stopped = false;
-    let looked = "";
+    // Null until looked: a project without packages needs none.
+    let looked: string | null = null;
+    let needsNone = false;
+
+    /**
+     * Without a container: a project that needs no packages has all their
+     * types, until it imports one.
+     */
+    const lookWithout = async () => {
+      if (looked !== null || !session.hasProject) return;
+      const none = (await session.call("neededPackages")).length === 0;
+      if (stopped || none === needsNone) return;
+      needsNone = none;
+      await session.setPackages([], none);
+      if (!stopped) useIntelStore.setState({ packagesLoaded: none });
+    };
 
     const load = async () => {
       if (running) {
         again = true;
         return;
       }
-      const fs = runtime.installedFiles();
-      if (!fs) return;
       running = true;
       try {
+        const fs = runtime.installedFiles();
+        if (!fs) return await lookWithout();
         types ??= new PackageTypes(fs);
         const needed = await session.call("neededPackages");
         types.retryMissing();
@@ -154,23 +172,7 @@ const useOpenFileProblems = (
         const found = await session.call("diagnostics", path).catch(() => null);
         if (current !== round) return;
         if (!found) continue;
-        next.set(
-          path,
-          found.flatMap(({ severity, message, code, line, column }) =>
-            severity === "unused"
-              ? []
-              : [
-                  {
-                    path,
-                    line,
-                    column,
-                    severity,
-                    message: `${message.split("\n")[0]} (TS${code})`,
-                    source: "ts",
-                  },
-                ],
-          ),
-        );
+        next.set(path, toProblems(path, found));
       }
       setEditorProblems(next);
     };
@@ -213,6 +215,7 @@ const Service = ({ projectId }: { projectId: Id<"projects"> }) => {
   usePackageTypes(session, projectId);
   useOpenFileProblems(session, projectId);
   useLintProblems(session, projectId);
+  useProjectCheck(session, projectId);
   return null;
 };
 
@@ -227,6 +230,8 @@ export const CodeIntelligence = ({
 }) => {
   const enabled = useEditorPreferences((store) => store.codeIntelligence);
   const wanted = useIntelStore((store) => store.wanted);
+  // Not in the service, which starts over after a failure while a check waits.
+  useEffect(() => useProjectCheckStore.getState().reset, [projectId, enabled]);
   if (!enabled || !wanted) return null;
   return (
     <Optional>

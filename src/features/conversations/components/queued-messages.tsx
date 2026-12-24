@@ -6,6 +6,8 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { QUEUE_HOLD_MS } from "../../../../convex/lib/queue";
@@ -207,7 +209,11 @@ export const QueuedMessages = ({
       {queue.map((item) => (
         <li
           key={item._id}
-          className="bg-muted/50 flex min-h-8 min-w-0 shrink-0 items-center gap-2 rounded-lg pr-1 pl-2.5 text-[13px]"
+          className={cn(
+            "bg-muted/50 flex min-h-8 min-w-0 shrink-0 items-center gap-2 rounded-lg pr-1 pl-2.5 text-[13px]",
+            // Beside its buttons there is no room to read why it failed.
+            item.failed && "@max-md:flex-wrap @max-md:gap-y-0 @max-md:pb-1",
+          )}
         >
           {editing?.id === item._id ? (
             <QueuedEditor
@@ -225,7 +231,12 @@ export const QueuedMessages = ({
                 aria-hidden
                 className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
               />
-              <span className="flex min-w-0 flex-1 flex-col py-1">
+              <span
+                className={cn(
+                  "flex min-w-0 flex-1 flex-col py-1",
+                  item.failed && "@max-md:basis-[calc(100%-2rem)]",
+                )}
+              >
                 <span
                   className="text-muted-foreground truncate"
                   title={item.content || undefined}
@@ -258,10 +269,17 @@ export const QueuedMessages = ({
                 </span>
               )}
               {item.failed && (
+                <SettingsLink
+                  message={item.error}
+                  className="h-6 self-center @max-md:ml-5.5"
+                />
+              )}
+              {item.failed && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="xs"
+                  className="@max-md:mr-auto pointer-coarse:h-10"
                   onClick={() => onRetry(item._id)}
                 >
                   Retry

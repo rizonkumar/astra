@@ -24,6 +24,7 @@ import { ensureModel } from "@/features/onboarding/store/use-connect-model";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { errorText } from "@/lib/error-text";
+import { SettingsLink } from "@/features/settings/components/settings-link";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FIGMA_SCOPE } from "../lib/constants";
@@ -186,6 +187,7 @@ const FigmaForm = ({
             In Figma, right-click the frame and choose Copy link to selection.
           </p>
         )}
+        <SettingsLink message={error} />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor={notesId}>

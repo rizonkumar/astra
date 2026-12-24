@@ -16,7 +16,8 @@ import {
 } from "../constants";
 
 const pathSchema = z.string().trim().min(1).max(500);
-const lineSchema = z.number().int().min(1);
+/** 0 for text that isn't part of a file, such as a command's output. */
+const lineSchema = z.number().int().min(0);
 export const convexIdSchema = z.string().min(1).max(64);
 
 const contextSchema = z.object({

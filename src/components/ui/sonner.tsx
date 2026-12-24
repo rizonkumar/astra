@@ -31,8 +31,10 @@ const Toaster = (props: ToasterProps) => {
         classNames: {
           toast: "font-sans! text-[13px]! shadow-overlay!",
           description: "text-muted-foreground!",
-          actionButton: "bg-primary! text-primary-foreground! rounded-sm!",
-          cancelButton: "bg-muted! text-foreground! rounded-sm!",
+          actionButton:
+            "bg-primary! text-primary-foreground! rounded-sm! h-7! pointer-coarse:h-10! pointer-coarse:px-3!",
+          cancelButton:
+            "bg-muted! text-foreground! rounded-sm! h-7! pointer-coarse:h-10! pointer-coarse:px-3!",
         },
       }}
       style={
