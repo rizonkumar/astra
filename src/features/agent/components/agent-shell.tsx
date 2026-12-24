@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -155,7 +156,9 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   const setMobileSidebarOpen = useAgentUiStore((s) => s.setMobileSidebarOpen);
   const sidebarWidth = useAgentUiStore((s) => s.sidebarWidth);
 
-  useEffect(() => {
+  // Before the effects of what is inside: a change they make to a store that
+  // hasn't read its saved state yet would be saved over it.
+  useLayoutEffect(() => {
     void useAgentUiStore.persist.rehydrate();
     void useSeenThreads.persist.rehydrate();
   }, []);
