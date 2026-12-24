@@ -10,7 +10,14 @@ import {
   ArrowDownIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -28,6 +35,7 @@ import {
   useAiSettings,
   useAvailableModels,
 } from "@/features/settings/hooks/use-ai-settings";
+import { safeLocalStorage } from "@/features/settings/lib/safe-storage";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -109,7 +117,14 @@ const Step = ({
 /** Ollama's detected models, or why there are none, in a few words. */
 const ModelDetail = () => {
   const { data, isLoading } = useAvailableModels();
-  if (!data && isLoading) return <Skeleton className="h-3 w-48" />;
+  if (!data && isLoading) {
+    // As tall as the line of text that replaces it.
+    return (
+      <div className="flex h-5 items-center">
+        <Skeleton className="h-3 w-48" />
+      </div>
+    );
+  }
   if (!data)
     return <>Pick the model the agent uses. You can change it any time.</>;
   const local = data.models.filter(
@@ -231,7 +246,7 @@ interface GettingStartedProps {
  * The first-run welcome, inline on the dashboard: pick a model, choose the
  * layout projects open in, then start. Quiet, skippable, never a modal.
  */
-export const GettingStarted = ({
+const GettingStarted = ({
   onDismiss,
   onPrompt,
   onTemplate,
@@ -406,4 +421,53 @@ export const GettingStarted = ({
       </ol>
     </section>
   );
+};
+
+const HEIGHT_KEY = "flint-getting-started-height";
+const storage = safeLocalStorage();
+const subscribeNever = () => () => {};
+const readHeight = () => Number(storage.getItem(HEIGHT_KEY)) || 0;
+
+/**
+ * Getting started, or the space it took last time while we don't yet know
+ * whether (or in which form) it shows, so the page below doesn't move.
+ */
+export const GettingStartedSlot = ({
+  visible,
+  ...props
+}: GettingStartedProps & { visible: boolean | undefined }) => {
+  const { data, error } = useAvailableModels();
+  const settings = useQuery(api.settings.get);
+  const lastHeight = useSyncExternalStore(subscribeNever, readHeight, () => 0);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // With the other two steps done, the models decide between the full card
+  // and the one-line "You're set up".
+  const formUnknown =
+    !data &&
+    !error &&
+    props.projectCount > 0 &&
+    Boolean(settings?.preferredLayoutSaved);
+  const shown = visible === true && !formUnknown;
+
+  useEffect(() => {
+    if (visible === false) storage.removeItem(HEIGHT_KEY);
+    const element = ref.current;
+    if (!shown || !element) return;
+    const observer = new ResizeObserver(() =>
+      storage.setItem(HEIGHT_KEY, String(element.offsetHeight)),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible, shown]);
+
+  if (shown) {
+    return (
+      <div ref={ref}>
+        <GettingStarted {...props} />
+      </div>
+    );
+  }
+  if (visible === false || !lastHeight) return null;
+  return <div aria-hidden style={{ height: lastHeight }} />;
 };
