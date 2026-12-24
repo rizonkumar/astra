@@ -172,7 +172,9 @@ const RecentThreadRow = ({
 
 /** The project's latest threads, one click to reopen; a hint when there are none. */
 const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { results, status } = useProjectThreads(projectId, RECENT_COUNT);
+  const { results, status } = useProjectThreads(projectId, RECENT_COUNT, {
+    unarchived: true,
+  });
   const board = useThreadBoard();
   const now = useNow();
   const boardById = useMemo(
@@ -212,7 +214,7 @@ const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
       </div>
       {results.length === 0 ? (
         <p className="text-faint-foreground px-2 py-1.5 text-[13px]">
-          No threads in this project yet. Start one above and it shows up here.
+          No open threads in this project. Start one above and it shows up here.
         </p>
       ) : (
         <ul className="flex flex-col gap-px">

@@ -186,3 +186,23 @@ describe("several threads at once", () => {
     ).rejects.toThrow("Thread not found");
   });
 });
+
+it("leaves archived threads out of a list that asks for that", async () => {
+  const { env, projectId, ids } = await seed();
+  await env.asOwner.mutation(api.conversations.setArchived, {
+    id: ids[1],
+    archived: true,
+  });
+  const titles = async (unarchived?: boolean) =>
+    (
+      await env.asOwner.query(api.conversations.listByProject, {
+        projectId,
+        unarchived,
+        paginationOpts: { numItems: 10, cursor: null },
+      })
+    ).page
+      .map(({ title }) => title)
+      .sort();
+  expect(await titles()).toEqual(["T0", "T1", "T2"]);
+  expect(await titles(true)).toEqual(["T0", "T2"]);
+});

@@ -216,6 +216,8 @@ export const listByProject = query({
     projectId: v.id("projects"),
     /** Only threads the other people in the project started. */
     fromOthers: v.optional(v.boolean()),
+    /** Leaves archived threads out. */
+    unarchived: v.optional(v.boolean()),
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
@@ -232,6 +234,9 @@ export const listByProject = query({
       .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .filter((q) =>
         args.fromOthers ? q.neq(q.field("ownerId"), userId) : true,
+      )
+      .filter((q) =>
+        args.unarchived ? q.eq(q.field("archivedAt"), undefined) : true,
       )
       .paginate(args.paginationOpts);
     const page = args.fromOthers
