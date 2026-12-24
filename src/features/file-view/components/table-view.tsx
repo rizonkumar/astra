@@ -104,7 +104,9 @@ export const TextTable = ({
   );
   const { header, rows } = table;
   const columns = useMemo(() => {
-    const sample = rows.slice(0, SAMPLE_ROWS);
+    // Spread over the whole file: later rows are often longer ("Row 9999").
+    const step = Math.ceil(rows.length / SAMPLE_ROWS);
+    const sample = rows.filter((_, index) => (index + 1) % step === 0);
     return Array.from({ length: columnCount(table) }, (_, index) => {
       const label = header[index]?.trim() ?? "";
       const longest = sample.reduce(
