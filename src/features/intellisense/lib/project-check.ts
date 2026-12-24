@@ -296,11 +296,17 @@ export class ProjectChecker {
 const files = (count: number) =>
   `${count.toLocaleString("en")} ${count === 1 ? "file" : "files"}`;
 
+/** It checks every file again by itself, so a change isn't worth a word. */
+export const isKeptUpToDate = ({ status, total }: ProjectCheck) =>
+  status === "done" && total <= REFRESH_LIMIT;
+
 /** What was checked, in plain words; `typesLoaded` is how it is now. */
 export const describeProjectCheck = (
-  { status, checked, total, unanswered, typed, outdated }: ProjectCheck,
+  check: ProjectCheck,
   typesLoaded: boolean,
 ) => {
+  const { status, checked, total, unanswered, typed } = check;
+  const outdated = check.outdated && !isKeptUpToDate(check);
   switch (status) {
     case "idle":
       return "Only the open files and the dev server's output are checked.";
@@ -312,7 +318,7 @@ export const describeProjectCheck = (
       return "The files couldn't be checked. Check your connection and try again.";
   }
   if (total === 0) {
-    return outdated
+    return check.outdated
       ? "Files changed since the check, so it may be out of date."
       : "There are no TypeScript or JavaScript files to check.";
   }

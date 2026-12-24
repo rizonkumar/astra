@@ -18,7 +18,10 @@ import {
   useAiFeatures,
   useEditorPreferences,
 } from "@/features/editor/store/use-editor-preferences";
-import { describeProjectCheck } from "@/features/intellisense/lib/project-check";
+import {
+  describeProjectCheck,
+  isKeptUpToDate,
+} from "@/features/intellisense/lib/project-check";
 import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectCheckStore } from "@/features/intellisense/store/use-project-check";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -116,7 +119,9 @@ const CheckBar = ({ projectId }: { projectId: Id<"projects"> }) => {
 
 /** What to say when the list is empty: only what was really looked at. */
 const useEmptyText = () => {
-  const { status, typed, outdated, unanswered } = useProjectCheckStore();
+  const check = useProjectCheckStore();
+  const { status, typed, unanswered } = check;
+  const outdated = check.outdated && !isKeptUpToDate(check);
   const enabled = useEditorPreferences((store) => store.codeIntelligence);
   const typesPending = useIntelStore(
     (store) => store.session !== null && !store.packagesLoaded,
@@ -189,19 +194,24 @@ const ProblemList = ({
     >
       {[...shown].map(([path, items]) => {
         const name = path.split("/").pop() ?? path;
+        const folder = path.slice(0, -name.length - 1);
         const inFile = all.get(path) ?? items;
         const canOpen = idOf(path) !== null;
         return (
           <li key={path}>
             <div className="flex h-7 items-center gap-1.5 pr-1.5 pl-3 pointer-coarse:h-10">
               <FileTypeIcon fileName={name} className="size-4 shrink-0" />
-              <span className="truncate">{name}</span>
-              <span
-                title={path}
-                className="text-faint-foreground truncate font-mono text-[11px]"
-              >
-                {path}
+              <span title={path} className="truncate">
+                {name}
               </span>
+              {folder && (
+                <span
+                  title={path}
+                  className="text-faint-foreground min-w-0 shrink-[99] truncate font-mono text-[11px]"
+                >
+                  {folder}
+                </span>
+              )}
               <span
                 aria-label={`${inFile.length} ${inFile.length === 1 ? "problem" : "problems"}`}
                 className="bg-muted text-muted-foreground ml-1 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums"

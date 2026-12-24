@@ -262,7 +262,10 @@ describe("describeProjectCheck", () => {
     expect(describeProjectCheck({ ...done, unanswered: 1 }, true)).toContain(
       "1 file couldn't be checked.",
     );
-    expect(describeProjectCheck({ ...done, outdated: true }, true)).toContain(
+    const large = { ...done, total: 60, outdated: true };
+    expect(describeProjectCheck(large, true)).toContain("out of date");
+    // A small one is checked again by itself, moments later.
+    expect(describeProjectCheck({ ...large, total: 3 }, true)).not.toContain(
       "out of date",
     );
     expect(describeProjectCheck({ ...done, total: 0 }, true)).toMatch(
