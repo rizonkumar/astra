@@ -194,13 +194,17 @@ const TestRow = ({
             status={test.status}
             running={actions.isRunning(path, test)}
           />
-          <span className="min-w-0 flex-1 truncate">
+          {/* In a narrow panel the suites give way before the test's own name. */}
+          <span className="flex min-w-0 flex-1 whitespace-pre">
             {test.suites.length > 0 && (
-              <span className="text-muted-foreground">
-                {test.suites.join(" › ")} ›{" "}
-              </span>
+              <>
+                <span className="text-muted-foreground min-w-0 shrink-[1000] truncate">
+                  {test.suites.join(" › ")}
+                </span>
+                <span className="text-muted-foreground shrink-0"> › </span>
+              </>
             )}
-            {test.title}
+            <span className="min-w-0 truncate">{test.title}</span>
           </span>
           {test.durationMs !== null && test.status !== "skipped" && (
             <span className="text-faint-foreground shrink-0 font-mono text-[10.5px] tabular-nums">

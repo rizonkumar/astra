@@ -622,6 +622,16 @@ const DeployStatusView = ({ deployment }: { deployment: Deployment }) => {
 
 /* ───────────────────────────── dialog ───────────────────────────── */
 
+/** Where the project went last, as long as it still can; else what is connected. */
+const defaultTarget = (
+  tokens: { target: DeployTargetId }[] | undefined,
+  last: DeployTargetId | undefined,
+): DeployTargetId => {
+  const connected = tokens?.map((token) => token.target) ?? [];
+  if (last && (connected.length === 0 || connected.includes(last))) return last;
+  return connected[0] ?? "vercel";
+};
+
 const DeployDialogBody = ({
   projectId,
   initial,
@@ -635,7 +645,9 @@ const DeployDialogBody = ({
   const close = useDeployDialog((state) => state.close);
   const project = useProject(projectId);
   const history = useQuery(api.deployments.list, { projectId });
-  const [target, setTarget] = useState<DeployTargetId>("vercel");
+  const tokens = useQuery(api.deployments.tokens);
+  const [picked, setTarget] = useState<DeployTargetId | null>(null);
+  const target = picked ?? defaultTarget(tokens, history?.[0]?.target);
   const [shown, setShown] = useState<Id<"deployments"> | null>(initial);
   const deployment = shown
     ? history?.find((row) => row._id === shown)
