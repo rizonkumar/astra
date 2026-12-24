@@ -149,6 +149,7 @@ const describeFailure = (message: Message) => {
         switchable: false,
         pickModel: hint.switchModel,
         settings: hint.settings,
+        settingsPage: hint.settingsPage,
       };
     }
   }
@@ -507,7 +508,7 @@ const AssistantMessageView = ({ message: saved }: { message: Message }) => {
             }
             onOpenSettings={
               failure.settings
-                ? () => openSettings(failure.settings)
+                ? () => openSettings(failure.settings, failure.settingsPage)
                 : undefined
             }
             onAskMode={
