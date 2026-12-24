@@ -363,9 +363,12 @@ const GettingStarted = ({
           title="Start something"
           detail="Describe an app, start from a template, or bring code you have."
         >
+          {/* The white button is the next step's: not a done one's, nor beside
+              "Add your key". */}
           <Button
             type="button"
             size="sm"
+            variant={modelReady && !started ? "default" : "outline"}
             onClick={onPrompt}
             className="h-8 px-2.5 text-xs pointer-coarse:h-10"
           >
