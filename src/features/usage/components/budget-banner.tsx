@@ -56,7 +56,7 @@ export const BudgetBanner = () => {
     ? stopped
       ? "Runs are stopped, except on local models."
       : "Runs stop at 100%."
-    : "Runs aren’t blocked.";
+    : "Runs aren't blocked.";
   const text =
     level === "over"
       ? `Over your ${formatCost(status.budgetUsd)} monthly budget: ${formatCost(status.spentUsd)} spent.`

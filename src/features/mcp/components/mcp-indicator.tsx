@@ -185,7 +185,7 @@ export const McpIndicator = ({
                             className="text-warning size-3 shrink-0"
                           />
                           <span className="truncate">
-                            {blocked ?? "Can’t connect"}
+                            {blocked ?? "Can't connect"}
                           </span>
                         </>
                       ) : (

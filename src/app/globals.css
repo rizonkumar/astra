@@ -220,6 +220,12 @@
     @apply border-border;
   }
 
+  /* One line weight for icons (DESIGN.md §9). A `stroke-*` class still wins,
+     for the small check marks that need more. */
+  .lucide {
+    stroke-width: 1.5;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
   }

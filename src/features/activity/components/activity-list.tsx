@@ -45,7 +45,7 @@ const Row = ({
     >
       <span
         aria-hidden
-        className="flex h-5 shrink-0 items-center [&_svg]:size-4 [&_svg]:stroke-[1.75]"
+        className="flex h-5 shrink-0 items-center [&_svg]:size-4 [&_svg]:stroke-[1.5]"
       >
         {GLYPHS[item.kind]}
       </span>

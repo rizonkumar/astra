@@ -88,7 +88,7 @@ export const StatusGlyph = ({
   className?: string;
 }) => {
   const box = cn(
-    "flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.75]",
+    "flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
     className,
   );
   const label = state ? GLYPH_LABEL[state] : undefined;

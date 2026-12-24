@@ -276,7 +276,7 @@ const GettingStarted = ({
         >
           <CheckIcon className="size-3 stroke-[2]" />
         </span>
-        <p className="text-[13.5px] font-medium">You’re set up</p>
+        <p className="text-[13.5px] font-medium">You&apos;re set up</p>
         <Button
           type="button"
           variant="ghost"

@@ -95,7 +95,7 @@ const VersionDetail = ({
       aria-label="Selected version"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3 pointer-coarse:h-11">
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {formatDateTime(version.createdAt)}
         </span>

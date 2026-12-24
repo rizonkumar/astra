@@ -66,7 +66,7 @@ export const BoardLane = ({
       className="bg-sidebar flex min-h-0 min-w-0 flex-col rounded-xl md:max-h-full"
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3">
-        <span className="text-muted-foreground flex size-4 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.75]">
+        <span className="text-muted-foreground flex size-4 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.5]">
           {LANE_ICONS[id]}
         </span>
         <h2

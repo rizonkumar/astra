@@ -86,7 +86,7 @@ const Status = ({ server }: { server: PublicMcpServer }) => {
       <span className="flex min-w-0 items-center gap-1">
         <CircleAlertIcon aria-hidden className="text-warning size-3 shrink-0" />
         <span className="truncate">
-          {server.paused ? "Paused, not reachable" : "Can’t connect"}
+          {server.paused ? "Paused, not reachable" : "Can't connect"}
         </span>
       </span>
     );
@@ -300,7 +300,8 @@ const ServerCard = ({
                     {server.paused && (
                       <span className="text-muted-foreground block">
                         Paused after {MCP_PAUSE_AFTER_FAILED_RUNS} runs in a row
-                        couldn’t reach it. Runs skip it until a test connects.
+                        couldn&apos;t reach it. Runs skip it until a test
+                        connects.
                       </span>
                     )}
                   </span>
@@ -607,9 +608,9 @@ export const McpSection = () => {
           <span>
             <span className="tabular-nums">{busiest.count}</span> MCP tools are
             on{busiestName ? ` in ${busiestName}` : ""}, but a run gets at most{" "}
-            {MAX_MCP_TOOLS} ({MAX_AGENT_TOOLS} tools with Flint’s own), so the
-            last ones are left out. Turn off tools you don’t need or limit
-            servers to some projects.
+            {MAX_MCP_TOOLS} ({MAX_AGENT_TOOLS} tools with Flint&apos;s own), so
+            the last ones are left out. Turn off tools you don&apos;t need or
+            limit servers to some projects.
           </span>
         </p>
       )}

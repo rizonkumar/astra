@@ -105,19 +105,12 @@ const Failed = ({
             variant="outline"
             size="xs"
             onClick={() => openSettings("providers", "figma")}
-            className="pointer-coarse:h-9"
           >
             Open settings
           </Button>
         )}
         {canRetry && (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={onRetry}
-            className="pointer-coarse:h-9"
-          >
+          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
             Retry
           </Button>
         )}

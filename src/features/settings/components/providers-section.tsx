@@ -803,8 +803,8 @@ export const ProvidersSection = () => {
 
       {data && !data.canStoreKeys && (
         <p className="bg-warning/10 rounded-md px-3 py-2 text-[12px]">
-          This server has no FLINT_ENCRYPTION_KEY, so personal keys can’t be
-          saved.
+          This server has no FLINT_ENCRYPTION_KEY, so personal keys can&apos;t
+          be saved.
         </p>
       )}
       {error && (

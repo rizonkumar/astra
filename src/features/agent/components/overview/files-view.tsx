@@ -167,7 +167,7 @@ export const FileViewer = ({
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11">
         <IconButton
           type="button"
           size="icon-xs"

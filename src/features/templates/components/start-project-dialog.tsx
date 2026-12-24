@@ -276,7 +276,7 @@ const StartProjectForm = ({
         <DialogFooter>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             disabled={isCreating}
             onClick={() => close()}
           >
