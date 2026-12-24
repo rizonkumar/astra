@@ -13,6 +13,7 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [x] **A terminal to work in.** Find, copy all, and open the addresses and files it prints.
 - [x] **Any preview size.** Rotate a device, type a size or drag the edges.
 - [x] **Keep things in order.** Pinned projects, recently used commands first, a filter over the file tree, and several threads archived, pinned or deleted at once.
+- [x] **A layout that stays.** The Overview panel can be dragged wider, and the Agent layout keeps its panels and widths after a reload.
 - [x] **Take a thread along** as Markdown, without secrets, and see which threads have a message you didn't send.
 
 ## Done (PR #51)
