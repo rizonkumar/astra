@@ -43,12 +43,13 @@ export const POST = handleRoute(
       signal: request.signal,
     });
     const results: MeaningResult[] = hits.map(
-      ({ fileId, path, startLine, endLine, text, score }) => ({
+      ({ fileId, path, startLine, endLine, text, score, closeness }) => ({
         fileId,
         path,
         startLine,
         endLine,
         score,
+        closeness,
         ...firstLines(text, SNIPPET_LINES),
       }),
     );

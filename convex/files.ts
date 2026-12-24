@@ -19,6 +19,7 @@ import {
   toFileEntry,
   touchProject,
 } from "./lib/files";
+import { entriesUnder, getEntry, listEntries } from "./lib/branches";
 import {
   createBudget,
   isSpent,
@@ -27,6 +28,8 @@ import {
   trashWithin,
 } from "./lib/fileTrash";
 import {
+  findProjectAccess,
+  getLiveThread,
   verifyAuth,
   verifyProjectAccess,
   type ProjectNeed,
@@ -133,6 +136,79 @@ export const contextFileInfo = query({
         } as const;
       }),
     );
+  },
+});
+
+/**
+ * Where files added from a message would go: the folder's path as the project
+ * spells it ("" is the top level), whether it exists, and the names in it
+ * that are taken, also by the thread's branch, whose changes hide main's
+ * files. `blocked` is the part of the path that isn't a folder. Null for
+ * someone who may not add files.
+ */
+export const addTarget = query({
+  args: {
+    projectId: v.id("projects"),
+    folder: v.string(),
+    conversationId: v.optional(v.id("conversations")),
+  },
+  handler: async (ctx, args) => {
+    const { projectId } = args;
+    if (!(await findProjectAccess(ctx, projectId, "edit"))) return null;
+    const segments = args.folder ? normalizePath(args.folder).split("/") : [];
+
+    const thread =
+      args.conversationId && (await getLiveThread(ctx, args.conversationId));
+    const branch =
+      thread?.projectId === projectId && thread.branchId
+        ? await ctx.db.get(thread.branchId)
+        : null;
+    const branchId = branch?.status === "open" ? branch._id : null;
+
+    const path: string[] = [];
+    let parentId: Id<"files"> | undefined;
+    let exists = true;
+    const answer = (taken: string[], blocked: string | null) => ({
+      path: path.join("/"),
+      exists,
+      taken,
+      blocked,
+    });
+    for (const name of segments) {
+      if (exists) {
+        const found: Doc<"files"> | null =
+          (await findChild(ctx, projectId, parentId, name)) ??
+          // "Docs" is "docs" on many disks: use the one that is there.
+          (await getChildren(ctx, projectId, parentId)).find(
+            (child) => child.name.toLowerCase() === name.toLowerCase(),
+          ) ??
+          null;
+        path.push(found?.name ?? name);
+        if (found && found.type !== "folder") {
+          return answer([], path.join("/"));
+        }
+        parentId = found?._id;
+        exists = found !== null;
+      } else path.push(name);
+      const row = branchId && (await getEntry(ctx, branchId, path.join("/")));
+      if (row && row.kind !== "folder") return answer([], path.join("/"));
+    }
+
+    const prefix = path.length > 0 ? `${path.join("/")}/` : "";
+    const taken = new Set<string>();
+    if (exists) {
+      const children = await getChildren(ctx, projectId, parentId);
+      for (const child of children) taken.add(child.name);
+    }
+    if (branchId) {
+      const rows = prefix
+        ? await entriesUnder(ctx, branchId, prefix.slice(0, -1))
+        : await listEntries(ctx, branchId);
+      for (const row of rows) {
+        taken.add(row.path.slice(prefix.length).split("/")[0]);
+      }
+    }
+    return answer([...taken], null);
   },
 });
 

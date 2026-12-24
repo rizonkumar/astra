@@ -36,8 +36,10 @@ function CommandDialog({
   className,
   showCloseButton = true,
   shouldFilter,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
+  onCloseAutoFocus?: (event: Event) => void;
   /** False when the caller filters the items itself. */
   shouldFilter?: boolean;
   title?: string;
@@ -62,6 +64,7 @@ function CommandDialog({
           className,
         )}
         showCloseButton={showCloseButton}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <Command
           shouldFilter={shouldFilter}

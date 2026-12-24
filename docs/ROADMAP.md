@@ -7,6 +7,18 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #54)
+
+- [x] **JSON as a tree**, next to its source, with folds, a filter and copying a value or its path.
+- [x] **Go to symbol** in every file of the project.
+- [x] **Search by meaning says when nothing fits.** The nearest code was shown as a result however far off it was.
+- [x] **Math** in replies, Markdown previews and shared threads.
+- [x] **More than five files.** The rest were refused.
+  - Done when: they can go to a project folder in one step, are mentioned in the message, and can be undone.
+- [x] **Read a reply aloud**, with the device's own voices.
+- [x] **Where a run is.** The time and the step were out of view as soon as you scrolled up.
+- [x] **Wide diagrams on a phone** keep a readable size and scroll sideways.
+
 ## Done (PR #53)
 
 - [x] **Know where you are in a file.** The function or class you are in stays at the top, a definition or every use opens under the line, and lines can be bookmarked.

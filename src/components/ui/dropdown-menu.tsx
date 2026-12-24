@@ -4,6 +4,7 @@ import * as React from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 
+import { swallowTapOutside } from "@/lib/swallow-tap";
 import { cn } from "@/lib/utils";
 
 function DropdownMenu({
@@ -35,6 +36,7 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   collisionPadding = 8,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -47,6 +49,10 @@ function DropdownMenuContent({
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-97 data-[state=open]:zoom-in-97 shadow-overlay z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border p-1",
           className,
         )}
+        onPointerDownOutside={(event) => {
+          swallowTapOutside(event);
+          onPointerDownOutside?.(event);
+        }}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>

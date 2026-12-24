@@ -138,10 +138,11 @@ const QuickOpenContent = ({
     [files, recent, search],
   );
 
-  // VS Code prefixes: ">" switches to commands, ":" to go to line.
+  // VS Code prefixes: ">" for commands, "#" for symbols, ":" for a line.
   const handleSearch = (value: string) => {
     if (value.startsWith(">"))
       openOverlay("commandPalette", value.slice(1).trimStart());
+    else if (value.startsWith("#")) openOverlay("goToSymbol", value.slice(1));
     else if (value.startsWith(":")) openOverlay("goToLine", value.slice(1));
     else setSearch(value);
   };
@@ -152,7 +153,7 @@ const QuickOpenContent = ({
         autoFocus
         value={search}
         onValueChange={handleSearch}
-        placeholder="Search files by name (> for commands, : for line)"
+        placeholder="Search files by name (> commands, # symbols, : line)"
         aria-label="File name"
       />
       <CommandList>

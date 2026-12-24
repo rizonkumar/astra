@@ -4,6 +4,7 @@ import * as React from "react";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 
+import { swallowTapOutside } from "@/lib/swallow-tap";
 import { cn } from "@/lib/utils";
 
 function ContextMenu({
@@ -95,6 +96,7 @@ function ContextMenuSubContent({
 
 function ContextMenuContent({
   className,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   return (
@@ -105,6 +107,10 @@ function ContextMenuContent({
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-97 data-[state=open]:zoom-in-97 shadow-overlay z-50 max-h-(--radix-context-menu-content-available-height) min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border p-1",
           className,
         )}
+        onPointerDownOutside={(event) => {
+          swallowTapOutside(event);
+          onPointerDownOutside?.(event);
+        }}
         {...props}
       />
     </ContextMenuPrimitive.Portal>

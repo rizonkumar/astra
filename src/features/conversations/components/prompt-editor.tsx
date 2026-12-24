@@ -26,7 +26,6 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   attachmentKind,
-  MAX_ATTACHMENTS,
   type AttachmentKind,
 } from "../../../../convex/lib/attachments";
 import {
@@ -55,6 +54,7 @@ import {
   withItsFrame,
 } from "../lib/prompt-edit";
 import { flushDrafts, useDraftStore } from "../store/use-draft-store";
+import { dropExtras, useExtraFiles } from "../store/use-extra-files";
 import { usePromptEdit } from "../store/use-prompt-edit";
 import type { AgentMode, Message } from "../types";
 import {
@@ -63,6 +63,7 @@ import {
   VisionWarning,
 } from "./composer-attachments";
 import { ContextChip, snippetLabel, useContextFileInfo } from "./context-chip";
+import { ExtraFiles } from "./extra-files";
 import { useTimeline } from "./timeline-context";
 
 const NO_FILES: Id<"_storage">[] = [];
@@ -104,6 +105,9 @@ export const PromptEditor = ({ message }: { message: Message }) => {
   const sending = edit?.sending ?? false;
 
   const added = useAttachments(projectId, key);
+  const addingExtras = useExtraFiles((store) =>
+    Boolean(store.offers[key]?.adding),
+  );
   const urls = useQuery(api.conversations.attachmentUrls, { messageId });
   const { queue } = useMessageQueue(conversationId);
   const thread = useConversation(conversationId);
@@ -180,11 +184,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
   };
   const addFiles = (picks: File[]) => {
     if (sending || picks.length === 0) return;
-    const room = MAX_ATTACHMENTS - own.length - added.files.length;
-    if (picks.length > room) {
-      toast.error(`Attach up to ${MAX_ATTACHMENTS} files per message.`);
-    }
-    if (room > 0) added.add(picks.slice(0, room));
+    added.add(picks, own.length);
   };
 
   const info = useContextFileInfo(projectId, draft.paths);
@@ -208,6 +208,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
     // Its own model, if it has one, is known.
     thread !== undefined &&
     !added.uploading &&
+    !addingExtras &&
     !visionBlocked &&
     !pdfBlocked &&
     !toolsBlocked &&
@@ -224,6 +225,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
     const { close, open } = usePromptEdit.getState();
     const saved = useDraftStore.getState().drafts[key] ?? EMPTY_DRAFT;
     for (const file of added.files) if (!file.ready) added.remove(file.key);
+    dropExtras(key);
     close(conversationId, messageId);
     updateDraft(key, () => EMPTY_DRAFT);
     focusEditButton(messageId);
@@ -283,7 +285,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
         if (!hasFiles(event)) return;
         event.preventDefault();
         setDragging(false);
-        addFiles([...event.dataTransfer.files]);
+        if (!sending) void added.addDropped(event.dataTransfer, own.length);
       }}
       className={cn(
         "bg-message has-[textarea:focus-visible]:outline-ring flex min-w-0 flex-col rounded-2xl outline-1 outline-transparent transition-[outline-color] duration-(--duration-fast)",
@@ -354,6 +356,13 @@ export const PromptEditor = ({ message }: { message: Message }) => {
           onRemoveRead={() => {}}
           onRetry={() => {}}
         />
+        <ExtraFiles
+          projectId={projectId}
+          draft={key}
+          threadId={conversationId}
+          onBranch={onBranch}
+          onDone={focusText}
+        />
       </fieldset>
       {visionBlocked && (
         <VisionWarning
@@ -422,9 +431,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
           size="icon-xs"
           aria-label="Attach files"
           title="Attach files"
-          disabled={
-            sending || own.length + added.files.length >= MAX_ATTACHMENTS
-          }
+          disabled={sending}
           onClick={() => fileRef.current?.click()}
           className="pointer-coarse:size-10"
         >

@@ -65,6 +65,20 @@ describe("IntelSession", () => {
     expect(sent()).toEqual([{ path: "a.ts", text: "branch" }]);
   });
 
+  it("says once when it has the files, even when there are none", () => {
+    const { session, sent } = create();
+    const changed = vi.fn();
+    session.subscribe(changed);
+    expect(session.hasProject).toBe(false);
+    session.setProject(project({}));
+    session.setProject(project({}));
+    expect(session.hasProject).toBe(true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    session.setProject(project({}), "b" as Id<"branches">);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(sent()).toEqual([]);
+  });
+
   it("follows a rename", () => {
     const { session } = create();
     session.setProject(new Map([["a.ts", { id: id("1"), text: "x" }]]));

@@ -51,6 +51,7 @@ import {
   useThreadGroupActions,
   type GroupAction,
 } from "../hooks/use-thread-group-actions";
+import { focusNewThread } from "../lib/focus-new-thread";
 import { agentHref } from "../lib/routes";
 import { useNavSummary } from "../hooks/use-nav-summary";
 import {
@@ -155,7 +156,7 @@ export const AgentSidebar = ({
   const router = useRouter();
   const pathname = usePathname();
   const isDesktop = useIsDesktop();
-  const { projects, board, newThreadProject, reviewCount } =
+  const { projects, board, newThreadProject, newThreadHref, reviewCount } =
     useNavSummary(activeProjectId);
   const grouping = useAgentUiStore((s) => s.sidebarGrouping);
   const expandedProjects = useAgentUiStore((s) => s.expandedProjects);
@@ -368,9 +369,12 @@ export const AgentSidebar = ({
         <NavRow
           icon={<SquarePenIcon />}
           label={newThreadProject ? "New thread" : "New project"}
-          href={newThreadProject ? agentHref(newThreadProject) : DASHBOARD_HREF}
+          href={newThreadHref}
           active={Boolean(activeProjectId && !activeThreadId)}
-          onClick={onNavigate}
+          onClick={() => {
+            onNavigate();
+            focusNewThread(newThreadHref);
+          }}
           trailing={
             <CommandKbd
               id="agentLayout.newThread"

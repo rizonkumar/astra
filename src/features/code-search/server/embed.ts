@@ -25,6 +25,7 @@ import {
   findEmbeddingModel,
   type EmbeddingModelInfo,
 } from "@/lib/code-index/models";
+import { UNRELATED_QUESTIONS } from "@/lib/code-index/closeness";
 import { estimateTokens } from "@/lib/code-index/pieces";
 
 /** Texts sent in one request; every provider takes at least this many. */
@@ -178,6 +179,32 @@ export const embedQuestion = async (
     { signal, maxRetries: 1 },
   );
   return { embedding: embeddings[0], usage };
+};
+
+/** The unrelated questions' vectors, by model: they never change. */
+const unrelatedVectors = new Map<string, number[][]>();
+
+/**
+ * A question's vector for a search, with those of the questions its results
+ * are measured against. They go along in the same request, once per model
+ * until the server restarts.
+ */
+export const embedSearch = async (
+  embedder: Embedder,
+  question: string,
+  signal?: AbortSignal,
+) => {
+  const { info } = embedder;
+  const known = unrelatedVectors.get(info.ref);
+  const { embeddings, usage } = await embedTexts(
+    embedder,
+    [question, ...(known ? [] : UNRELATED_QUESTIONS)].map(info.question),
+    { signal, maxRetries: 1 },
+  );
+  const [embedding, ...others] = embeddings;
+  const unrelated = known ?? others;
+  unrelatedVectors.set(info.ref, unrelated);
+  return { embedding, unrelated, usage };
 };
 
 export interface ModelChoice {

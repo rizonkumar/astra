@@ -56,7 +56,12 @@ export const canNavigateCode = () => {
 export const canRefactorCode = () =>
   canNavigateCode() && getIntelSession()?.branchId === null;
 
-export const openLocation = ({ path, line, column, length }: CodeLocation) => {
+export const openLocation = ({
+  path,
+  line,
+  column,
+  length,
+}: Pick<CodeLocation, "path" | "line" | "column" | "length">) => {
   const session = getIntelSession();
   const fileId = session?.fileAt(path);
   if (!session || !fileId) return;

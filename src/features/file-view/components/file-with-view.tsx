@@ -30,6 +30,11 @@ const TableView = dynamic(
   { ssr: false, loading: Loading },
 );
 
+const JsonView = dynamic(
+  () => import("./json-view").then((module) => module.JsonView),
+  { ssr: false, loading: Loading },
+);
+
 interface FileWithViewProps {
   fileId: Id<"files">;
   name: string;
@@ -44,7 +49,7 @@ interface FileWithViewProps {
 }
 
 /**
- * A text file's editor with its preview, picture or table: next to it, or in
+ * A text file's editor with its preview, picture, table or tree: next to it, or in
  * its place for a table and where there is no room for both.
  */
 export const FileWithView = ({
@@ -66,6 +71,8 @@ export const FileWithView = ({
     view = <SvgView fileId={fileId} name={name} saved={saved} />;
   } else if (isOpen && kind === "table") {
     view = <TableView fileId={fileId} name={name} saved={saved} />;
+  } else if (isOpen && kind === "json") {
+    view = <JsonView fileId={fileId} name={name} saved={saved} />;
   }
   const showSource = !view || kind !== "table" || needsSource;
 

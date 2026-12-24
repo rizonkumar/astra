@@ -1,3 +1,5 @@
+import { isMatch } from "@/lib/code-index/closeness";
+
 import type { MeaningResult } from "./client";
 
 /** So few are read at a glance; there is nothing to fold away. */
@@ -7,14 +9,7 @@ const CUT = 0.5;
 /** Scores this close together, as a part of the best one, say nothing. */
 const FLAT = 0.05;
 
-/**
- * Splits results, closest first, into close and weak ones. A fixed score can't
- * tell them apart: one model gives unrelated code 0.1 and a good match 0.4,
- * another 0.7 and 0.85. So a result is weak when it is nearer to the weakest
- * one of the search than to the best, which comes out the same however a
- * model spreads its scores. The best one is always close.
- */
-export const splitByCloseness = <Result extends Pick<MeaningResult, "score">>(
+const splitByRank = <Result extends Pick<MeaningResult, "score">>(
   results: Result[],
 ) => {
   const best = results[0]?.score ?? 0;
@@ -26,6 +21,25 @@ export const splitByCloseness = <Result extends Pick<MeaningResult, "score">>(
   return {
     close: results.filter(isClose),
     weak: results.filter((result) => !isClose(result)),
+  };
+};
+
+/**
+ * Splits results, closest first, into close and weak ones, in two steps. One
+ * that is hardly closer than code gets to an unrelated question is weak
+ * whatever the others are, so a search can have no close result at all. Of
+ * the rest, one is weak when it is nearer to the weakest of the search than
+ * to the best, which comes out the same however a model spreads its scores.
+ */
+export const splitByCloseness = <
+  Result extends Pick<MeaningResult, "score" | "closeness">,
+>(
+  results: Result[],
+) => {
+  const { close, weak } = splitByRank(results);
+  return {
+    close: close.filter(isMatch),
+    weak: [...close.filter((result) => !isMatch(result)), ...weak],
   };
 };
 

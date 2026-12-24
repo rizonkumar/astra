@@ -41,9 +41,11 @@ import { DeleteProjectDialog } from "@/features/projects/components/delete-proje
 import { RenameProjectDialog } from "@/features/projects/components/rename-project-dialog";
 import type { ProjectView } from "../../../../../convex/projects";
 import { usePeople } from "@/features/members/hooks/use-people";
+import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useThreadDetails } from "../../hooks/use-thread-details";
+import { focusNewThread } from "../../lib/focus-new-thread";
 import { agentHref, editorHref } from "../../lib/routes";
 import {
   fallbackThreadState,
@@ -328,14 +330,16 @@ export const ProjectGroup = ({
   );
   const settleAll = () => settleThreads(settleable.map((thread) => thread._id));
 
+  const newThreadHref = agentHref(project._id);
   const items = (kind: MenuKind) => (
     <ProjectMenuItems
       kind={kind}
       role={project.role}
       settleCount={settleable.length}
       onNewThread={() => {
-        router.push(agentHref(project._id));
+        router.push(newThreadHref);
         onNavigate();
+        focusNewThread(newThreadHref);
       }}
       onOpenEditor={() => router.push(editorHref(project._id))}
       onRename={() => setRenaming(true)}
@@ -369,7 +373,10 @@ export const ProjectGroup = ({
               <span className="truncate">{project.name}</span>
             </button>
           </ContextMenuTrigger>
-          <ContextMenuContent className="w-52">
+          <ContextMenuContent
+            className="w-52"
+            onCloseAutoFocus={keepMovedFocus}
+          >
             {items("context")}
           </ContextMenuContent>
         </ContextMenu>
@@ -386,7 +393,12 @@ export const ProjectGroup = ({
                 <EllipsisIcon />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="right" className="w-52">
+            <DropdownMenuContent
+              align="start"
+              side="right"
+              className="w-52"
+              onCloseAutoFocus={keepMovedFocus}
+            >
               {items("dropdown")}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -400,9 +412,12 @@ export const ProjectGroup = ({
                   className="text-muted-foreground hover:text-foreground"
                 >
                   <Link
-                    href={agentHref(project._id)}
+                    href={newThreadHref}
                     aria-label={`New thread in ${project.name}`}
-                    onClick={onNavigate}
+                    onClick={() => {
+                      onNavigate();
+                      focusNewThread(newThreadHref);
+                    }}
                   >
                     <PlusIcon />
                   </Link>

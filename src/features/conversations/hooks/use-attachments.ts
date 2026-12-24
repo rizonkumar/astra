@@ -10,6 +10,10 @@ import {
   moveReads,
   reservedSlots,
 } from "@/features/figma/store/use-frame-reads";
+import {
+  collectUploads,
+  TooManyFilesError,
+} from "@/features/projects/lib/dropped-files";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -30,7 +34,9 @@ import {
   retargetUploads,
   sendableAttachments,
 } from "../lib/drafts";
+import { MAX_EXTRA_FILES } from "../lib/extra-files";
 import { useDraftStore } from "../store/use-draft-store";
+import { moveExtras, offerExtras } from "../store/use-extra-files";
 
 /** A file in the composer, uploading or ready. */
 export interface ComposerFile {
@@ -88,6 +94,7 @@ export const moveUploads = (from: string, to: string) => {
     uploads: retargetUploads(uploads, from, to),
   }));
   moveReads(from, to);
+  moveExtras(from, to);
 };
 
 /** Files a draft has, with those still on their way. */
@@ -140,7 +147,8 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     missing.length > 0 ? { projectId, storageIds: missing } : "skip",
   );
 
-  const upload = async (key: string, file: File) => {
+  /** `before` is done once the file added before this one is in the draft. */
+  const upload = async (key: string, file: File, before: Promise<void>) => {
     try {
       const { blob, mimeType } = await prepareAttachment(file);
       const uploadUrl = await generateUploadUrl({ projectId });
@@ -151,6 +159,8 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
         (progress) => patchUpload(key, { progress }),
       );
       await registerAttachment({ projectId, storageId });
+      // They upload together but keep the order they were added in.
+      await before;
       const done = takeUpload(key);
       // Removed while it uploaded.
       if (!done) return;
@@ -175,12 +185,28 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     }
   };
 
-  const add = (files: File[]) => {
-    const room = MAX_ATTACHMENTS - usedSlots(draft);
-    if (files.length > room) {
-      toast.error(`Attach up to ${MAX_ATTACHMENTS} files per message.`);
+  /**
+   * Attaches as many files as the message has room for; the rest are offered
+   * to the project. `taken` counts files the draft doesn't know about.
+   */
+  const add = (files: File[], taken = 0) => {
+    const room = Math.max(MAX_ATTACHMENTS - usedSlots(draft) - taken, 0);
+    const extras = files.slice(room);
+    if (extras.length > 0) {
+      const left = offerExtras(
+        draft,
+        extras.map((file) => ({ id: crypto.randomUUID(), file })),
+      );
+      if (left > 0) {
+        toast.error(
+          `${left} ${left === 1 ? "file was" : "files were"} left out`,
+          {
+            description: `${MAX_EXTRA_FILES} at a time can be added from a message. Upload the others in the file explorer.`,
+          },
+        );
+      }
     }
-    const added = files.slice(0, Math.max(room, 0)).map((file) => ({
+    const added = files.slice(0, room).map((file) => ({
       file,
       upload: {
         key: crypto.randomUUID(),
@@ -196,7 +222,28 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     useUploads.setState(({ uploads }) => ({
       uploads: [...uploads, ...added.map(({ upload }) => upload)],
     }));
-    added.forEach(({ file, upload: { key } }) => void upload(key, file));
+    let before = Promise.resolve();
+    for (const { file, upload: item } of added) {
+      before = upload(item.key, file, before);
+    }
+  };
+
+  /** Attaches what was dropped; of a folder, the files in it. */
+  const addDropped = async (dropped: DataTransfer, taken = 0) => {
+    try {
+      const files = await collectUploads(dropped);
+      if (files.length === 0) toast.error("There are no files in that folder.");
+      add(
+        files.map(({ file }) => file),
+        taken,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof TooManyFilesError
+          ? "That folder has too many files to attach"
+          : "Couldn't read what you dropped",
+      );
+    }
   };
 
   /** Takes files out of the draft; also how they leave it once sent. */
@@ -257,6 +304,7 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
     attachments,
     uploading: pending.length > 0,
     add,
+    addDropped,
     remove,
     release,
   };

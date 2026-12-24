@@ -19,6 +19,8 @@ import {
 } from "./code/fence";
 import { InlineCode } from "./code/inline-code";
 import { DiagramBlock } from "./diagram/diagram-block";
+import { FormulaView } from "./math/formula";
+import { markMath, readFormula } from "./math/mark-math";
 
 /** Flattens rendered markdown children back to their source text. */
 const textOf = (node: ReactNode): string => {
@@ -54,6 +56,16 @@ const FencedCode = ({
   if (fence.languageName?.toLowerCase() === "mermaid") {
     return <DiagramBlock code={code} incomplete={incomplete} />;
   }
+  if (fence.languageName === "math" && code.trim()) {
+    return (
+      <FormulaView
+        tex={code.trim()}
+        display
+        pending={incomplete}
+        source={`$$\n${code}\n$$`}
+      />
+    );
+  }
   const path = fence.path ?? pathFromFirstLine(code);
   const language =
     fence.language ?? detectLanguage({ fence: fence.languageName, path, code });
@@ -70,12 +82,25 @@ const FencedCode = ({
 
 /** Module-level so Streamdown's memo comparator sees a stable reference. */
 const LINK_SAFETY = { enabled: false } as const;
+/** Formulas are found before (`markMath`): a `$$` that is left is text. */
+const COMPLETE = { katex: false } as const;
+/** No more is coming: a `*` or `_` that is still open is just text. */
+const COMPLETE_SETTLED = {
+  ...COMPLETE,
+  bold: false,
+  boldItalic: false,
+  italic: false,
+  strikethrough: false,
+} as const;
 
 export const markdownComponents: Components = {
   code: FencedCode,
-  inlineCode: ({ children }) => (
-    <InlineCode text={textOf(children)}>{children}</InlineCode>
-  ),
+  inlineCode: ({ children }) => {
+    const text = textOf(children);
+    const formula = readFormula(text);
+    if (formula) return <FormulaView {...formula} />;
+    return <InlineCode text={text}>{children}</InlineCode>;
+  },
   // Streamdown's own frames a table for its copy buttons, which are off here.
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto [&>table]:my-0">
@@ -134,12 +159,16 @@ export const MarkdownRenderer = memo(
     images = true,
     className,
   }: MarkdownProps) => {
-    const source = useMemo(() => hoistFencePaths(children), [children]);
+    const source = useMemo(
+      () => markMath(hoistFencePaths(children), { streaming }),
+      [children, streaming],
+    );
     return (
       <Streamdown
         components={images ? markdownComponents : componentsWithoutImages}
         controls={false}
         linkSafety={LINK_SAFETY}
+        remend={streaming ? COMPLETE : COMPLETE_SETTLED}
         isAnimating={streaming}
         className={cn(
           markdownStyles,

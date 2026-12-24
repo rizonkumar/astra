@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import type { Drawing } from "./draw";
-import { fitZoom, MAX_ZOOM, MIN_ZOOM, zoomBy } from "./zoom";
+import { fitZoom, MAX_ZOOM, MIN_ZOOM, startZoom, zoomBy } from "./zoom";
 
 /** Room around the diagram inside the view. */
 const PADDING = 32;
@@ -41,21 +41,28 @@ export const DiagramViewer = ({
   onClose: () => void;
 }) => {
   const [view, setView] = useState<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState(1);
-  /** Null while it fits the view, whatever size that is. */
-  const [chosen, setChosen] = useState<number | null>(null);
-  const zoom = chosen ?? fit;
+  const [sizes, setSizes] = useState<{ fit: number; start: number | null }>({
+    fit: 1,
+    start: null,
+  });
+  /** Null to fit the view, whatever size that is; undefined until changed. */
+  const [changed, setChanged] = useState<number | null>();
+  const chosen = changed === undefined ? sizes.start : changed;
+  const zoom = chosen ?? sizes.fit;
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!view) return;
-    const measure = () =>
-      setFit(
-        fitZoom(drawing, {
-          width: view.clientWidth - PADDING,
-          height: view.clientHeight - PADDING,
-        }),
-      );
+    const measure = () => {
+      const room = {
+        width: view.clientWidth - PADDING,
+        height: view.clientHeight - PADDING,
+      };
+      setSizes({
+        fit: fitZoom(drawing, room),
+        start: startZoom(drawing, room),
+      });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(view);
@@ -71,7 +78,7 @@ export const DiagramViewer = ({
         y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight,
       };
     }
-    setChosen(next);
+    setChanged(next);
   };
   useLayoutEffect(() => {
     if (!view || !middle.current) return;
@@ -121,7 +128,7 @@ export const DiagramViewer = ({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         onKeyDown={handleKeyDown}
-        className="flex h-[min(90dvh,60rem)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,90rem)]"
+        className="flex h-[min(90dvh,60rem)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,90rem)] [&>[data-slot=dialog-close]]:top-3 pointer-coarse:[&>[data-slot=dialog-close]]:top-1.5"
       >
         <div className="flex h-13 shrink-0 items-center gap-1 border-b pr-12 pl-4 pointer-coarse:pr-14">
           <DialogTitle className="min-w-0 flex-1 truncate text-[13px] font-medium tracking-normal">
@@ -163,6 +170,7 @@ export const DiagramViewer = ({
             type="button"
             variant="ghost"
             size="sm"
+            className="pointer-coarse:min-w-10"
             disabled={chosen === null}
             onClick={() => change(null)}
           >

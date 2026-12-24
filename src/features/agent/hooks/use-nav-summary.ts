@@ -2,8 +2,11 @@
 
 import { useQuery } from "convex/react";
 
+import { DASHBOARD_HREF } from "@/lib/routes";
+
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { agentHref } from "../lib/routes";
 import { isNeedsYou, useThreadBoard } from "../lib/thread-state";
 
 /**
@@ -18,5 +21,9 @@ export const useNavSummary = (activeProjectId: Id<"projects"> | null) => {
       activeProjectId) ||
     projects?.find(({ role }) => role !== "viewer")?._id;
   const reviewCount = board?.filter((t) => isNeedsYou(t.state)).length ?? 0;
-  return { projects, board, newThreadProject, reviewCount };
+  /** Where "New thread" goes; "New project" without one to start it in. */
+  const newThreadHref = newThreadProject
+    ? agentHref(newThreadProject)
+    : DASHBOARD_HREF;
+  return { projects, board, newThreadProject, newThreadHref, reviewCount };
 };
