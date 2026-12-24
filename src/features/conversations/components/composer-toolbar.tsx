@@ -180,7 +180,7 @@ export const ComposerToolbar = ({
                   className={cn(
                     "flex items-center gap-1 @[20rem]:gap-1.5",
                     modeFlash > 0 &&
-                      "animate-in fade-in-0 zoom-in-90 duration-200 motion-reduce:animate-none",
+                      "animate-in fade-in-0 zoom-in-90 duration-(--duration-normal) motion-reduce:animate-none",
                   )}
                 >
                   {MODE_ICONS[mode]}
