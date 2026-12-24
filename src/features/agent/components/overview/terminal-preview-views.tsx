@@ -2,7 +2,7 @@
 
 import { TerminalIcon } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,11 @@ import {
   OutputTabs,
   useOutputChoice,
 } from "@/features/preview/components/output-tabs";
+import {
+  TerminalActions,
+  type TerminalControls,
+} from "@/features/preview/components/terminal-actions";
+import { useTerminalLinks } from "@/features/preview/hooks/use-terminal-links";
 import type { PreviewRuntime } from "@/features/preview/lib/preview-runtime";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -40,19 +45,35 @@ export const useRuntimeState = (runtime: PreviewRuntime | null) => {
 };
 
 export const TerminalView = ({
+  projectId,
   runtime,
   branchId,
+  previewBranchId,
+  onPreview,
 }: {
+  projectId: Id<"projects">;
   runtime: PreviewRuntime | null;
   /** The thread's branch, shown first when it has output. */
   branchId: Id<"branches"> | null;
+  /** What the Preview tab shows; null: main. */
+  previewBranchId: Id<"branches"> | null;
+  /** Opens the Preview tab. */
+  onPreview: () => void;
 }) => {
   const state = useRuntimeState(runtime);
-  const { selected, select, source } = useOutputChoice(
+  const output = useOutputChoice(runtime, state, branchId);
+  const { selected, select, source } = output;
+  const controls = useRef<TerminalControls | null>(null);
+  const setControls = useCallback((next: TerminalControls | null) => {
+    controls.current = next;
+  }, []);
+  const links = useTerminalLinks({
+    projectId,
     runtime,
-    state,
-    branchId,
-  );
+    branchId: output.branchId,
+    canPreview: (id) => id === previewBranchId,
+    onPreview,
+  });
   if (!runtime || !source) {
     return (
       <EmptyState icon={TerminalIcon} title="No commands yet">
@@ -71,6 +92,12 @@ export const TerminalView = ({
         <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono">
           {state?.agentCommand ?? "Agent terminal"}
         </span>
+        <div className="flex shrink-0 items-center">
+          <TerminalActions
+            getControls={() => controls.current}
+            className="pointer-coarse:size-9"
+          />
+        </div>
         <Button
           type="button"
           variant="ghost"
@@ -88,7 +115,11 @@ export const TerminalView = ({
         className="shrink-0 border-b px-2 py-1.5"
       />
       <div className="flex min-h-0 flex-1 flex-col">
-        <PreviewTerminal source={source} />
+        <PreviewTerminal
+          source={source}
+          links={links}
+          onControls={setControls}
+        />
       </div>
     </div>
   );

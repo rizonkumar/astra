@@ -171,6 +171,8 @@ export class PreviewRuntime {
   private mounted = new Map<Id<"files">, MountedEntry>();
   private syncQueue: Promise<void> = Promise.resolve();
   private files: Doc<"files">[] = [];
+  /** Paths of `of`, the files they were read from. */
+  private paths: { of: Doc<"files">[]; all: Set<string> } | null = null;
   private settings: PreviewSettings = {};
   /** The project's environment variables, for every process it starts. */
   private env: EnvVars = {};
@@ -489,6 +491,20 @@ export class PreviewRuntime {
     } finally {
       this.quiet -= 1;
     }
+  };
+
+  /** Whether main, or the branch while it has a folder, has a file at `path`. */
+  hasFile = (path: string, branchId: string | null) => {
+    const onBranch = branchId && this.branches?.hasFile(branchId, path);
+    if (typeof onBranch === "boolean") return onBranch;
+    if (this.paths?.of !== this.files) {
+      const all = new Set<string>();
+      for (const entry of snapshotFiles(this.files).values()) {
+        if (entry.type === "file") all.add(entry.path);
+      }
+      this.paths = { of: this.files, all };
+    }
+    return this.paths.all.has(path);
   };
 
   /** Resolves once the files given so far are in the container. */

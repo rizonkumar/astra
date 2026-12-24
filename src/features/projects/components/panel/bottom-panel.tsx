@@ -53,14 +53,27 @@ import {
   ShellTerminal,
   type ShellControls,
 } from "@/features/preview/components/shell-terminal";
+import {
+  TerminalActions,
+  type TerminalControls,
+} from "@/features/preview/components/terminal-actions";
 import { useBackgroundRuntime } from "@/features/preview/hooks/use-background-runtime";
+import {
+  useTerminalLinks,
+  type TerminalLinks,
+} from "@/features/preview/hooks/use-terminal-links";
 import type { TerminalSource } from "@/features/preview/lib/output-log";
 import { getSharedRuntime } from "@/features/preview/lib/shared-runtime";
+import { usePreviewBranch } from "@/features/preview/store/use-preview-branch";
 import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
-import { openFileAt } from "@/features/workbench/lib/workspace";
+import {
+  isDesktopViewport,
+  openFileAt,
+  showMainView,
+} from "@/features/workbench/lib/workspace";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
 
@@ -99,6 +112,22 @@ const useShellRuntime = (projectId: Id<"projects">) => {
   return { isolated, ready: isolated && status !== "idle" };
 };
 
+/** The links of main's or a branch's terminal, as the Editor opens them. */
+const useEditorLinks = (projectId: Id<"projects">, branchId: string | null) => {
+  const { branches, show } = usePreviewBranch(projectId);
+  const openBranch = (id: string) => branches.find(({ _id }) => _id === id);
+  return useTerminalLinks({
+    projectId,
+    runtime: getSharedRuntime(projectId),
+    branchId,
+    canPreview: (id) => id === null || openBranch(id) !== undefined,
+    onPreview: (id) => {
+      show(id === null ? null : (openBranch(id)?._id ?? null));
+      showMainView(isDesktopViewport(), "preview");
+    },
+  });
+};
+
 const TerminalView = ({
   projectId,
   active,
@@ -117,6 +146,7 @@ const TerminalView = ({
   onNew: () => void;
 }) => {
   const { isolated, ready } = useShellRuntime(projectId);
+  const links = useEditorLinks(projectId, null);
 
   useEffect(() => {
     if (!active || activeSession === null) return;
@@ -166,6 +196,7 @@ const TerminalView = ({
             }}
             onExit={() => onExit(id)}
             getEnv={getSharedRuntime(projectId).getEnv}
+            links={links}
           />
         </div>
       ))}
@@ -176,9 +207,13 @@ const TerminalView = ({
 const OutputView = ({
   projectId,
   source,
+  links,
+  onControls,
 }: {
   projectId: Id<"projects">;
   source: TerminalSource;
+  links: TerminalLinks;
+  onControls: (controls: TerminalControls | null) => void;
 }) => {
   const runtime = getSharedRuntime(projectId);
   const { status } = useSyncExternalStore(
@@ -188,7 +223,7 @@ const OutputView = ({
   );
   return (
     <div className="relative flex size-full flex-col">
-      <PreviewTerminal source={source} />
+      <PreviewTerminal source={source} links={links} onControls={onControls} />
       {status === "idle" && (
         <EmptyState
           icon={SquareTerminalIcon}
@@ -458,6 +493,11 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     useEditorBranch(projectId),
   );
   const outputSource = output.source ?? runtime.output;
+  const outputLinks = useEditorLinks(projectId, output.branchId);
+  const outputControls = useRef<TerminalControls | null>(null);
+  const setOutputControls = useCallback((next: TerminalControls | null) => {
+    outputControls.current = next;
+  }, []);
 
   // A narrow panel scrolls its tabs; keep the chosen one in sight.
   useEffect(() => {
@@ -515,7 +555,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           )}
         </div>
 
-        <div className="ml-auto flex max-w-1/2 shrink-0 items-center justify-end gap-0.5">
+        <div className="ml-auto flex max-w-1/2 shrink-0 items-center justify-end gap-0.5 @max-lg/panel:max-w-3/5">
           {panelTab === "output" && (
             <>
               {runtimeState.branchOutputs.length > 0 ? (
@@ -530,6 +570,11 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
               <FixIssueButton
                 projectId={projectId}
                 compact={runtimeState.branchOutputs.length > 0}
+              />
+              <TerminalActions
+                getControls={() => outputControls.current}
+                className="size-6"
+                disabled={runtimeState.status === "idle"}
               />
               <IconButton
                 label="Clear output"
@@ -594,6 +639,13 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
               >
                 <PlusIcon className="size-3.5 stroke-[1.5]" />
               </IconButton>
+              <TerminalActions
+                getControls={() =>
+                  activeSession === null ? null : controls.get(activeSession)
+                }
+                className="size-6"
+                disabled={activeSession === null}
+              />
               <IconButton
                 label="Clear terminal"
                 className="size-6"
@@ -667,7 +719,12 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
           />
         </Lazy>
         <Lazy tab="output" active={panelTab === "output"}>
-          <OutputView projectId={projectId} source={outputSource} />
+          <OutputView
+            projectId={projectId}
+            source={outputSource}
+            links={outputLinks}
+            onControls={setOutputControls}
+          />
         </Lazy>
         <Lazy tab="console" active={panelTab === "console"}>
           <ConsoleView />

@@ -31,6 +31,8 @@ export const useOutputChoice = (
   return {
     selected,
     select: setPicked,
+    /** The branch whose output it is, null for main. */
+    branchId: selected === MAIN ? null : selected,
     source: branch?.log ?? runtime?.output ?? null,
   };
 };

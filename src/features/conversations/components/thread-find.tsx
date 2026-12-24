@@ -1,15 +1,9 @@
 "use client";
 
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { FindBar } from "@/components/find-bar";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 
 import type { ThreadMessages } from "../hooks/use-conversations";
@@ -224,42 +218,7 @@ const useFind = (query: string, thread: ThreadMessages) => {
   };
 };
 
-const BarButton = ({
-  label,
-  keys,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  keys: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        {children}
-      </Button>
-    </TooltipTrigger>
-    <TooltipContent>
-      {label} <span className="text-muted-foreground">{keys}</span>
-    </TooltipContent>
-  </Tooltip>
-);
-
-/**
- * The find bar over the top of a thread. Enter and Shift+Enter go through the
- * matches, Escape closes it. Work logs are left out: they are folded away.
- */
+/** The find bar of a thread. Work logs are left out: they are folded away. */
 export const ThreadFind = ({
   thread,
   asked,
@@ -271,83 +230,22 @@ export const ThreadFind = ({
   onClose: () => void;
 }) => {
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
   const { barRef, step, count, text } = useFind(query, thread);
 
-  useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
-    inputRef.current?.select();
-  }, [asked]);
-
   return (
-    <div
-      ref={barRef}
-      role="search"
-      aria-label="Find in thread"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
-      className="bg-popover text-popover-foreground shadow-overlay animate-in fade-in-0 absolute top-2 right-3 left-3 z-10 ml-auto max-w-80 rounded-lg border p-1 duration-(--duration-fast) motion-reduce:animate-none"
-    >
+    <>
       <style>{FIND_STYLES}</style>
-      <div className="flex items-center gap-0.5">
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            step(event.shiftKey ? -1 : 1);
-          }}
-          aria-label="Find in thread"
-          placeholder="Find in thread"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="next"
-          className="placeholder:text-faint-foreground focus-visible:outline-ring h-7 min-w-0 flex-1 rounded-sm bg-transparent px-2 text-[13px] focus-visible:outline-1 focus-visible:-outline-offset-1 pointer-coarse:h-10"
-        />
-        <span
-          aria-hidden
-          className="text-muted-foreground shrink-0 px-1 text-xs tabular-nums"
-        >
-          {text.count}
-        </span>
-        <BarButton
-          label="Previous match"
-          keys="⇧↵"
-          disabled={count === 0}
-          onClick={() => step(-1)}
-        >
-          <ChevronUpIcon />
-        </BarButton>
-        <BarButton
-          label="Next match"
-          keys="↵"
-          disabled={count === 0}
-          onClick={() => step(1)}
-        >
-          <ChevronDownIcon />
-        </BarButton>
-        <BarButton label="Close" keys="Esc" onClick={onClose}>
-          <XIcon />
-        </BarButton>
-      </div>
-      {text.note && (
-        <p
-          aria-hidden
-          className="text-faint-foreground px-2 pt-0.5 pb-1 text-xs"
-        >
-          {text.note}
-        </p>
-      )}
-      <p role="status" className="sr-only">
-        {[text.count, text.note].filter(Boolean).join(". ")}
-      </p>
-    </div>
+      <FindBar
+        ref={barRef}
+        label="Find in thread"
+        query={query}
+        onQueryChange={setQuery}
+        asked={asked}
+        count={count}
+        text={text}
+        onStep={step}
+        onClose={onClose}
+      />
+    </>
   );
 };

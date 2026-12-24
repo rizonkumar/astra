@@ -6,28 +6,11 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 
 import "@xterm/xterm/css/xterm.css";
 
+import type { TerminalLinks } from "../hooks/use-terminal-links";
 import type { TerminalSource } from "../lib/output-log";
-
-/**
- * Resolves a CSS color token (any syntax, e.g. oklch) to `rgba()` by painting
- * it on a 1px canvas — xterm only understands hex/rgb colors.
- */
-const createColorResolver = (element: HTMLElement) => {
-  const styles = getComputedStyle(element);
-  const context = document
-    .createElement("canvas")
-    .getContext("2d", { willReadFrequently: true });
-
-  return (token: string, alpha = 1) => {
-    const value = styles.getPropertyValue(token).trim();
-    if (!context || !value) return undefined;
-    context.clearRect(0, 0, 1, 1);
-    context.fillStyle = value;
-    context.fillRect(0, 0, 1, 1);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  };
-};
+import { createColorResolver } from "../lib/terminal-colors";
+import type { TerminalControls } from "./terminal-actions";
+import { useTerminalTools } from "./terminal-tools";
 
 const ANSI = [
   "black",
@@ -140,16 +123,33 @@ export const fitToElement = (element: HTMLElement, fitAddon: FitAddon) => {
 };
 
 /** Read-only output of main or a branch: install, dev server and agent commands. */
-export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
+export const PreviewTerminal = ({
+  source,
+  links,
+  onControls,
+}: {
+  source: TerminalSource;
+  links?: TerminalLinks;
+  /** Receives what a toolbar needs once mounted (null on unmount). */
+  onControls?: (controls: TerminalControls | null) => void;
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
+  const onControlsRef = useRef(onControls);
   useTerminalTheme(terminalRef, containerRef);
+  const { attach, overlay, onKeyDownCapture } = useTerminalTools(links);
+
+  useEffect(() => {
+    onControlsRef.current = onControls;
+  });
 
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
 
     const terminal = new Terminal({
+      // For the marks on what find found.
+      allowProposedApi: true,
       convertEol: true,
       disableStdin: true,
       cursorBlink: false,
@@ -163,6 +163,8 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
     terminal.loadAddon(fitAddon);
     terminal.open(element);
     terminalRef.current = terminal;
+    const tools = attach(terminal, element);
+    onControlsRef.current?.(tools.controls);
 
     const { observer: resizeObserver, dispose: stopFitting } = fitToElement(
       element,
@@ -171,24 +173,36 @@ export const PreviewTerminal = ({ source }: { source: TerminalSource }) => {
 
     const detach = source.attachTerminal({
       write: (data) => terminal.write(data),
-      clear: () => terminal.reset(),
+      clear: () => {
+        terminal.reset();
+        // Find only looks again after a write.
+        terminal.write("");
+      },
     });
 
     return () => {
       detach();
+      onControlsRef.current?.(null);
+      tools.detach();
       resizeObserver.disconnect();
       stopFitting();
       terminal.dispose();
       terminalRef.current = null;
     };
-  }, [source]);
+  }, [source, attach]);
 
   return (
     <div
-      ref={containerRef}
-      role="log"
-      aria-label="Terminal output"
-      className="bg-background min-h-0 flex-1 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
-    />
+      className="relative flex min-h-0 flex-1 flex-col"
+      onKeyDownCapture={onKeyDownCapture}
+    >
+      <div
+        ref={containerRef}
+        role="log"
+        aria-label="Terminal output"
+        className="bg-background min-h-0 flex-1 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
+      />
+      {overlay}
+    </div>
   );
 };

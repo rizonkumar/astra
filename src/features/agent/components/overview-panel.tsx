@@ -344,8 +344,11 @@ export const OverviewPanel = ({
           <TerminalView
             // A thread's own pick, so another one starts at its own branch.
             key={threadId}
+            projectId={project._id}
             runtime={runtime}
             branchId={branch?._id ?? null}
+            previewBranchId={branch?.status === "open" ? branch._id : null}
+            onPreview={() => setView("preview")}
           />
         )}
         {view === "preview" && (

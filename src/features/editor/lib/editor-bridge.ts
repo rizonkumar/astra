@@ -129,14 +129,16 @@ export const revealLine = (group: GroupIndex, line: number) => {
 
 /**
  * Focuses `fileId`'s editor and selects `target` in it, now if the focused
- * group shows it or as soon as it mounts there.
+ * group shows it or as soon as it mounts there. With `remounts`, the editor
+ * there now is about to be replaced (another branch's copy), so it waits.
  */
 export const revealInEditor = (
   fileId: FileId,
   target: RevealTarget | null = null,
+  { remounts = false }: { remounts?: boolean } = {},
 ) => {
   const editor = active();
-  if (editor?.fileId === fileId) {
+  if (editor?.fileId === fileId && !remounts) {
     editor.commands.reveal(editor.view, target);
     return;
   }

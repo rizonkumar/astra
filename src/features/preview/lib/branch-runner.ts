@@ -252,6 +252,10 @@ export class BranchRunner {
         .map(([id]) => this.refresh(id)),
     );
 
+  /** Whether the branch's folder has the file; null when it has no folder. */
+  hasFile = (id: string, path: string) =>
+    this.workspaces.get(id)?.onDisk.files.has(path) ?? null;
+
   stopServer = (id: string) => {
     const workspace = this.workspaces.get(id);
     const server = workspace?.server;
