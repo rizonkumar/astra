@@ -426,17 +426,19 @@ const ConnectedPanel = ({
 
   const commit = async () => {
     setCommitting(true);
+    // Before the request: a push can fail sooner than its answer arrives.
+    send(projectId);
     try {
       await postGit("push", {
         projectId,
         message: message.trim(),
         paths: staged.map((change) => change.path),
       });
-      send(projectId);
       toast.success(
         `Pushing ${staged.length} ${staged.length === 1 ? "file" : "files"} to ${branch}…`,
       );
     } catch (error) {
+      settle(projectId, true);
       toast.error(errorMessage(error));
     } finally {
       setCommitting(false);
