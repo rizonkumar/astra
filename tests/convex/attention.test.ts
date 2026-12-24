@@ -165,6 +165,21 @@ describe("threadBoard.activity", () => {
     }
   });
 
+  it("says nothing about a project the reader can't open", async () => {
+    const env = setup();
+    const { run, conversationId } = await start(env, "Source");
+    await env.t.mutation(api.system.finishMessage, {
+      ...run,
+      status: "completed",
+    });
+    expect(await list(env)).toHaveLength(1);
+    await env.t.run(async (ctx) => {
+      const thread = await ctx.db.get(conversationId);
+      await ctx.db.patch(thread!.projectId, { ownerId: "someone-else" });
+    });
+    expect(await list(env)).toEqual([]);
+  });
+
   it("leaves out a fork that never ran", async () => {
     const env = setup();
     const { run, conversationId } = await start(env, "Source");

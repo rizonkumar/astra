@@ -8,7 +8,11 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
-import { getLiveThread, verifyProjectAccess } from "./lib/guards";
+import {
+  findProjectAccess,
+  getLiveThread,
+  verifyProjectAccess,
+} from "./lib/guards";
 import { resolvePath } from "./lib/paths";
 import { promptStart } from "./lib/threads";
 
@@ -435,11 +439,11 @@ export const activity = query({
         const status = attentionStatus(thread);
         // A reply that still runs is saved many times a second: not read here.
         if (status === "processing" || status === "cancelled") return null;
-        const [reply, project] = await Promise.all([
+        const [reply, access] = await Promise.all([
           latestReply(ctx, thread._id),
-          ctx.db.get(thread.projectId),
+          findProjectAccess(ctx, thread.projectId, "view"),
         ]);
-        if (!reply || !project) return null;
+        if (!reply || !access) return null;
         // A fork that never ran: its replies are copies.
         const settled = isSettled(thread);
         if (settled && reply.sentAt !== undefined) return null;
@@ -447,7 +451,7 @@ export const activity = query({
         return {
           _id: thread._id,
           projectId: thread.projectId,
-          projectName: project.name,
+          projectName: access.project.name,
           title: thread.title,
           status:
             reply.errorCode === "interrupted" && status === "failed"
