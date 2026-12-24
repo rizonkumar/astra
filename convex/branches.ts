@@ -9,6 +9,7 @@ import { ConvexError, v } from "convex/values";
 import { diffLines, diffStats, splitLines } from "../src/lib/diff";
 import {
   countHunks,
+  diffVersion,
   EDITED_MESSAGE,
   isOpen,
   locateHunks,
@@ -268,7 +269,7 @@ export const changes = query({
     for (const row of rows) {
       const kind = changeKindOf(row);
       if (!kind) continue;
-      const { before, after } = sidesOf(row);
+      const { before, final, after } = sidesOf(row);
       const stats =
         (before?.length ?? 0) + (after?.length ?? 0) > MAX_STATS_CHARS
           ? null
@@ -283,6 +284,8 @@ export const changes = query({
           ? countHunks(hunks)
           : { pending: kind === "modified" ? null : 1, kept: 0, undone: 0 },
         conflict: (await conflictOf(ctx, row)) !== null,
+        /** Changes whenever the file's diff does. */
+        version: diffVersion(before, final),
       });
     }
     return {

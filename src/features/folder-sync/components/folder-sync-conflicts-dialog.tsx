@@ -11,7 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { LineText } from "@/features/agent/components/line-text";
 import { diffLines, splitLines, toRows } from "@/lib/diff";
+import { lineChanges } from "@/lib/diff-words";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -33,10 +35,10 @@ const lineMarker = (type: string) => {
 
 /** Unified diff from the disk version to Flint's. */
 const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
-  const rows = useMemo(
-    () => toRows(diffLines(splitLines(disk), splitLines(flint))),
-    [disk, flint],
-  );
+  const { rows, marks } = useMemo(() => {
+    const lines = diffLines(splitLines(disk), splitLines(flint));
+    return { rows: toRows(lines), marks: lineChanges(lines).marks };
+  }, [disk, flint]);
   if (rows.length === 0) {
     return (
       <p className="text-muted-foreground px-3 py-2 text-xs">
@@ -70,7 +72,13 @@ const ConflictDiff = ({ disk, flint }: { disk: string; flint: string }) => {
             <span aria-hidden className="text-faint-foreground w-3 shrink-0">
               {lineMarker(row.line.type)}
             </span>
-            <span>{row.line.text || " "}</span>
+            <span>
+              <LineText
+                text={row.line.text}
+                type={row.line.type}
+                marks={marks.get(row.line)}
+              />
+            </span>
           </div>
         ),
       )}

@@ -7,11 +7,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { LineText, WrapButton } from "@/features/agent/components/diff-parts";
+import { WrapButton } from "@/features/agent/components/diff-parts";
+import { LineText } from "@/features/agent/components/line-text";
 import { useDiffTokens } from "@/features/agent/hooks/use-diff-tokens";
 import { useDiffPreferences } from "@/features/agent/store/use-diff-preferences";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import type { DiffLine } from "@/lib/diff";
+import { lineChanges } from "@/lib/diff-words";
 import { isSecretFile } from "@/lib/secret-paths";
 import { cn } from "@/lib/utils";
 
@@ -48,11 +50,14 @@ const SIGN_LABEL = {
 
 const ENDING = { crlf: "CRLF", lf: "LF", none: "no newline" } as const;
 
+const shownText = (line: DiffLine) => showLine(line.text).text;
+
 type Tokens = ReturnType<typeof useDiffTokens>;
 
 const HunkLines = ({ rows, tokens }: { rows: DiffLine[]; tokens: Tokens }) => {
   const wrap = useDiffPreferences((store) => store.wrap);
   const [all, setAll] = useState(false);
+  const { marks } = useMemo(() => lineChanges(rows, shownText), [rows]);
   // Line breaks are named only when they are part of what changed.
   const endings = new Set(
     rows.flatMap((line) =>
@@ -90,6 +95,8 @@ const HunkLines = ({ rows, tokens }: { rows: DiffLine[]; tokens: Tokens }) => {
                 >
                   <LineText
                     text={text}
+                    type={line.type}
+                    marks={marks.get(line)}
                     tokens={
                       line.type === "del"
                         ? tokens.before?.[(line.oldNo ?? 0) - 1]

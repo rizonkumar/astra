@@ -11,7 +11,7 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useRevertToast } from "@/features/agent/hooks/use-revert-toast";
@@ -41,7 +41,15 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ReviewCommentsBar } from "@/features/agent/components/review-comments";
+import {
+  ViewedMark,
+  ViewedProgress,
+} from "@/features/agent/components/viewed-files";
 import { stepIndex } from "@/features/agent/lib/diff-nav";
+import {
+  useViewedFiles,
+  type ReviewedFile,
+} from "@/features/agent/store/use-viewed-files";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
@@ -74,6 +82,11 @@ const KIND = {
   deleted: { letter: "D", label: "Deleted", className: "text-destructive" },
 } as const;
 
+const toReviewed = (file: { path: string; version: string }): ReviewedFile => ({
+  key: file.path,
+  version: file.version,
+});
+
 /**
  * Review for a branch thread: the branch's diff against main file by file,
  * with per-change Undo / Keep, conflicts with main and the actions that end
@@ -100,6 +113,10 @@ export const BranchPanel = ({
   const [fileBusy, setFileBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const { canEdit, isOwner } = useProjectAccess(project._id);
+  const viewed = useViewedFiles(
+    branchId,
+    useMemo(() => (data?.files ?? []).map(toReviewed), [data]),
+  );
   const actions = useBranchActions(branchId, {
     onConflicts: (conflicts) => {
       toast.error(conflicts.message);
@@ -257,6 +274,7 @@ export const BranchPanel = ({
             </ul>
           </section>
         )}
+        <ViewedProgress count={viewed.count} total={files.length} />
         <ul
           aria-label="Changed files"
           className="max-h-[40%] shrink-0 overflow-y-auto border-b py-1"
@@ -264,6 +282,7 @@ export const BranchPanel = ({
           {files.map((file) => {
             const kind = KIND[file.kind];
             const isActive = file.path === active?.path;
+            const isViewed = viewed.isViewed(toReviewed(file));
             return (
               <li
                 key={file.path}
@@ -289,11 +308,15 @@ export const BranchPanel = ({
                     <span className="sr-only">{kind.label}</span>
                   </span>
                   <span
-                    className="min-w-0 flex-1 truncate font-mono text-xs"
+                    className={cn(
+                      "min-w-0 flex-1 truncate font-mono text-xs",
+                      isViewed && "text-muted-foreground",
+                    )}
                     title={file.path}
                   >
                     {file.path}
                   </span>
+                  {isViewed && <ViewedMark />}
                   {file.conflict && (
                     <span className="text-warning shrink-0 text-[11px]">
                       Conflict
@@ -383,6 +406,10 @@ export const BranchPanel = ({
                   );
                   if (next !== null) setSelected(files[next].path);
                 },
+              }}
+              viewed={{
+                on: viewed.isViewed(toReviewed(active)),
+                onToggle: () => viewed.toggle(toReviewed(active)),
               }}
               onOpenInEditor={
                 onOpenInEditor && active.kind === "modified"

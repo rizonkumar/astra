@@ -38,7 +38,9 @@ import { useRevertToast } from "../hooks/use-revert-toast";
 import { TooLargeToUndo } from "./too-large-to-undo";
 import { stepIndex } from "../lib/diff-nav";
 import type { ReviewRun } from "../lib/review-run";
+import { useViewedFiles } from "../store/use-viewed-files";
 import { ReviewCommentsBar } from "./review-comments";
+import { ViewedMark, ViewedProgress } from "./viewed-files";
 
 const DiffView = dynamic(
   () => import("./diff-view").then((module) => module.DiffView),
@@ -123,6 +125,11 @@ export const ChangesPanel = ({
       undone: all.undone,
     };
   }, [files]);
+  const reviewed = useMemo(
+    () => files.map(({ _id, version }) => ({ key: _id, version })),
+    [files],
+  );
+  const viewed = useViewedFiles(conversationId, reviewed);
   const running = changes?.running ?? false;
   const activeIndex = activeFile ? files.indexOf(activeFile) : -1;
   const stepFile = (direction: 1 | -1) => {
@@ -161,12 +168,14 @@ export const ChangesPanel = ({
             The agent is still working; reverting unlocks when it finishes.
           </p>
         )}
+        <ViewedProgress count={viewed.count} total={files.length} />
         <ul
           aria-label="Changed files"
           className="max-h-[40%] shrink-0 overflow-y-auto border-b py-1"
         >
-          {files.map((file) => {
+          {files.map((file, index) => {
             const kind = KIND[file.kind];
+            const isViewed = viewed.isViewed(reviewed[index]);
             const active = file._id === activeFile?._id;
             return (
               <li
@@ -195,6 +204,7 @@ export const ChangesPanel = ({
                   <span
                     className={cn(
                       "min-w-0 flex-1 truncate font-mono text-xs",
+                      isViewed && "text-muted-foreground",
                       file.status === "reverted" &&
                         "text-muted-foreground line-through",
                     )}
@@ -202,6 +212,7 @@ export const ChangesPanel = ({
                   >
                     {file.path}
                   </span>
+                  {isViewed && <ViewedMark />}
                   {file.status !== "pending" ? (
                     <span className="text-muted-foreground shrink-0 text-[11px]">
                       {STATUS_LABEL[file.status]}
@@ -290,6 +301,10 @@ export const ChangesPanel = ({
                 index: activeIndex,
                 count: files.length,
                 onStep: stepFile,
+              }}
+              viewed={{
+                on: viewed.isViewed(reviewed[activeIndex]),
+                onToggle: () => viewed.toggle(reviewed[activeIndex]),
               }}
             />
           )}
