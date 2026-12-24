@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import {
   ChevronRightIcon,
   ClockIcon,
@@ -247,6 +248,16 @@ const ContextUsed = ({
   );
 };
 
+const BranchLine = ({ from, to }: { from: string; to: string }) => (
+  <span className="flex min-w-0 items-center gap-1.5 font-mono text-[12px]">
+    <span className="truncate" title={from}>
+      {from}
+    </span>
+    <span className="text-faint-foreground">→</span>
+    <span className="text-muted-foreground shrink-0">{to}</span>
+  </span>
+);
+
 /** "#12", which opens the issue or pull request on GitHub. */
 const GithubLink = ({ number, url }: { number: number; url: string }) => (
   <a
@@ -265,6 +276,7 @@ export const SummaryView = ({
   threadId,
   title,
   issue,
+  branch,
   review,
   hideTitle = false,
   thread,
@@ -276,6 +288,8 @@ export const SummaryView = ({
   threadId: Id<"conversations"> | null;
   title: string | undefined;
   issue: Doc<"conversations">["issue"];
+  /** The branch the thread works on; null when it works on the project itself. */
+  branch: FunctionReturnType<typeof api.branches.forConversation> | undefined;
   review: Doc<"conversations">["review"];
   /** The phone sheet shows the title in its own header. */
   hideTitle?: boolean;
@@ -342,14 +356,15 @@ export const SummaryView = ({
 
       <dl className={cn("flex flex-col px-4", hideTitle ? "pt-2" : "pt-3")}>
         <Fact label="Branch">
-          {project.git ? (
-            <span className="flex min-w-0 items-center gap-1.5 font-mono text-[12px]">
-              <span className="truncate">{project.git.branch}</span>
-              <span className="text-faint-foreground">→</span>
-              <span className="text-muted-foreground truncate">
-                working copy
-              </span>
-            </span>
+          {branch === undefined && threadId ? (
+            <Skeleton className="h-3 w-40" />
+          ) : branch ? (
+            <BranchLine
+              from={branch.name}
+              to={branch.status === "open" ? "main" : branch.status}
+            />
+          ) : project.git ? (
+            <BranchLine from={project.git.branch} to="working copy" />
           ) : (
             <Quiet>No repo</Quiet>
           )}
