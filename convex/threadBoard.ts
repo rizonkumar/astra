@@ -470,6 +470,10 @@ export const activity = query({
           /** The reply to open the thread at; a question is at its end. */
           messageId: waiting ? null : reply._id,
           at: thread.updatedAt,
+          /** When the run ended; going back in a thread changes only `at`. */
+          happenedAt: waiting
+            ? thread.updatedAt
+            : (reply.completedAt ?? thread.updatedAt),
           settled,
         };
       }),

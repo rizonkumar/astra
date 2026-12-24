@@ -19,7 +19,10 @@ export interface ActivityItem {
   title: string;
   projectName: string;
   summary: string;
+  /** What "seen" is compared with. */
   at: number;
+  /** When it happened: what the list shows and sorts by. */
+  happenedAt: number;
   scheduled: boolean;
   unread: boolean;
   projectId: Id<"projects">;
@@ -72,6 +75,7 @@ export const toActivity = (
         // "Interrupted · Interrupted" says nothing twice.
         summary: thread.summary === label ? "" : thread.summary,
         at: thread.at,
+        happenedAt: thread.happenedAt,
         scheduled: thread.scheduled,
         unread: !thread.settled && isNew(thread._id, thread.at, seen),
         projectId: thread.projectId,
@@ -89,6 +93,7 @@ export const toActivity = (
         projectName: schedule.projectName,
         summary: schedule.error,
         at: schedule.at,
+        happenedAt: schedule.at,
         scheduled: false,
         unread: isNew(key, schedule.at, seen),
         projectId: schedule.projectId,
@@ -96,7 +101,7 @@ export const toActivity = (
         messageId: null,
       };
     }),
-  ].sort((a, b) => b.at - a.at);
+  ].sort((a, b) => b.happenedAt - a.happenedAt);
 
 /** How many are unread, from what is always loaded (see `toActivity`). */
 export const countUnread = (

@@ -17,6 +17,7 @@ const thread = (id: string, at: number, fields: object = {}) =>
     scheduled: false,
     messageId: `reply ${id}`,
     at,
+    happenedAt: at,
     settled: false,
     ...fields,
   }) as unknown as Threads[number];
@@ -40,6 +41,18 @@ describe("activity", () => {
     );
     expect(items.map((item) => item.key)).toEqual(["a", scheduleKey("s"), "b"]);
     expect(items[1]).toMatchObject({ threadId: null, summary: "No key" });
+  });
+
+  it("shows a run at the time it ended, not when its thread last changed", () => {
+    const items = toActivity(
+      [thread("old", 30, { happenedAt: 5 }), thread("new", 10)],
+      [],
+      { since: 20, seen: {} },
+    );
+    expect(items.map(({ key, unread }) => [key, unread])).toEqual([
+      ["new", false],
+      ["old", true],
+    ]);
   });
 
   it("says what is needed, once", () => {

@@ -60,11 +60,11 @@ const Row = ({
             {item.title}
           </span>
           <time
-            dateTime={new Date(item.at).toISOString()}
-            title={new Date(item.at).toLocaleString()}
+            dateTime={new Date(item.happenedAt).toISOString()}
+            title={new Date(item.happenedAt).toLocaleString()}
             className="text-faint-foreground shrink-0 text-[11px] tabular-nums"
           >
-            {shortRelativeTime(item.at, now)}
+            {shortRelativeTime(item.happenedAt, now)}
           </time>
           {/* The place is kept, so read and unread rows line up. */}
           <span className="flex size-1.5 shrink-0">
