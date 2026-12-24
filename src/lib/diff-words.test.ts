@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { diffLines, toRows, type DiffLine } from "./diff";
-import { lineChanges, splitAtMarks, toSplitRows } from "./diff-words";
+import {
+  lineChanges,
+  longestLine,
+  splitAtMarks,
+  toSplitRows,
+} from "./diff-words";
 
 const compare = (before: string[], after: string[]) => {
   const lines = diffLines(before, after);
@@ -167,5 +172,17 @@ describe("toSplitRows", () => {
     expect(last?.kind === "lines" && last.end).toBe(
       end.kind === "line" && end.line,
     );
+  });
+});
+
+describe("longestLine", () => {
+  const columns = (...lines: string[]) =>
+    longestLine(toRows(diffLines([], lines)));
+
+  it("counts the longest line, with room for tabs and wide characters", () => {
+    expect(columns("ab", "abcd")).toBe(4);
+    expect(columns("\tab")).toBe(10);
+    expect(columns("日本")).toBe(4);
+    expect(columns()).toBe(0);
   });
 });

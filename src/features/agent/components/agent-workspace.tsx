@@ -218,7 +218,8 @@ export const AgentWorkspace = ({
         </main>
 
         {isDesktop && panelOpen && project && (
-          <aside className="w-[min(40vw,34rem)] shrink-0 border-l">
+          // On a large screen, wide enough for a diff side by side.
+          <aside className="w-[min(40vw,34rem)] shrink-0 border-l min-[100rem]:w-[min(42vw,46rem)]">
             {panel("panel")}
           </aside>
         )}

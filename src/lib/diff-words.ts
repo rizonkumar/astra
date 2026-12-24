@@ -314,3 +314,13 @@ export const toSplitRows = (
   closeChange();
   return split;
 };
+
+/** Roughly how many columns of a fixed-width font the longest line takes. */
+export const longestLine = (rows: readonly DiffRow[]) =>
+  rows.reduce((longest, row) => {
+    if (row.kind === "gap") return longest;
+    const { text } = row.line;
+    const tabs = text.split("\t").length - 1;
+    const wide = text.match(/[\u0250-\uffff]/g)?.length ?? 0;
+    return Math.max(longest, text.length + tabs * 7 + wide);
+  }, 0);

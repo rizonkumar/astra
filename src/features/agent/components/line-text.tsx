@@ -2,10 +2,13 @@ import type { HighlightedLine } from "@/components/ai-elements/code/highlight";
 import { splitAtMarks, type Mark } from "@/lib/diff-words";
 import { cn } from "@/lib/utils";
 
-/** On top of the line's own tint, so what changed inside it stands out. */
+/**
+ * On top of the line's own tint, so what changed inside it stands out. In the
+ * plain text colour: the grammar's colours are too faint on two tints.
+ */
 const MARK_STYLES = {
-  add: "bg-diff-add/25 rounded-[2px] box-decoration-clone",
-  del: "bg-diff-del/25 rounded-[2px] box-decoration-clone",
+  add: "bg-diff-add/25 rounded-[2px] box-decoration-clone text-foreground!",
+  del: "bg-diff-del/25 rounded-[2px] box-decoration-clone text-foreground!",
   context: undefined,
 } as const;
 

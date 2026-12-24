@@ -26,7 +26,12 @@ import {
   toRows,
   type DiffLine,
 } from "@/lib/diff";
-import { lineChanges, toSplitRows, type SplitCell } from "@/lib/diff-words";
+import {
+  lineChanges,
+  longestLine,
+  toSplitRows,
+  type SplitCell,
+} from "@/lib/diff-words";
 import {
   countHunks,
   EDITED_MESSAGE,
@@ -366,6 +371,13 @@ const DiffContent = ({
     [split, shownRows, changes],
   );
 
+  /** Without wrapping both sides stay in view and their text scrolls together. */
+  const slides = split && !wrap;
+  const longest = useMemo(
+    () => (slides ? longestLine(shownRows) : 0),
+    [slides, shownRows],
+  );
+
   /** A viewed file the reader opened again, to look something up. */
   const [unfolded, setUnfolded] = useState(false);
   // Folding would throw away a comment that is being written.
@@ -562,6 +574,20 @@ const DiffContent = ({
   /** A line's sign and text, the same in both views. */
   const renderText = (line: DiffLine, { old }: { old: boolean }) => {
     const undone = undoneRows.has(line);
+    const text = (
+      <LineText
+        text={line.text}
+        type={line.type}
+        marks={undone ? undefined : changes.marks.get(line)}
+        tokens={
+          undone
+            ? undefined
+            : old
+              ? tokens.before?.[(line.oldNo ?? 0) - 1]
+              : tokens.after?.[(line.newNo ?? 0) - 1]
+        }
+      />
+    );
     return (
       <>
         <span
@@ -577,24 +603,20 @@ const DiffContent = ({
         </span>
         <span
           role="cell"
-          className={
+          className={cn(
             wrap
               ? "min-w-0 flex-1 pr-2 [overflow-wrap:anywhere] whitespace-pre-wrap"
-              : "pr-4 whitespace-pre"
-          }
+              : "pr-4 whitespace-pre",
+            slides && "min-w-0 flex-1 overflow-hidden pr-0",
+          )}
         >
-          <LineText
-            text={line.text}
-            type={line.type}
-            marks={undone ? undefined : changes.marks.get(line)}
-            tokens={
-              undone
-                ? undefined
-                : old
-                  ? tokens.before?.[(line.oldNo ?? 0) - 1]
-                  : tokens.after?.[(line.newNo ?? 0) - 1]
-            }
-          />
+          {slides ? (
+            <span className="inline-block -translate-x-(--diff-scroll,0px)">
+              {text}
+            </span>
+          ) : (
+            text
+          )}
         </span>
       </>
     );
@@ -690,7 +712,7 @@ const DiffContent = ({
           <span className="text-diff-add">+{stats.added}</span>{" "}
           <span className="text-diff-del">−{stats.removed}</span>
         </span>
-        <div className="ml-auto flex items-center gap-0.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-0.5 max-sm:gap-0">
           {starts.length > 0 && (
             <>
               <HeaderButton
@@ -788,6 +810,12 @@ const DiffContent = ({
           <div
             role="table"
             aria-label="Changed lines"
+            onScroll={({ currentTarget }) =>
+              currentTarget.style.setProperty(
+                "--diff-scroll",
+                `${currentTarget.scrollLeft}px`,
+              )
+            }
             className="[container-type:inline-size] overflow-x-auto font-mono text-[12px] leading-5"
           >
             {split ? (
@@ -803,11 +831,13 @@ const DiffContent = ({
                 </div>
                 <div
                   role="rowgroup"
-                  className={cn(
-                    // Without wrapping each side is as wide as its longest line.
-                    !wrap &&
-                      "grid w-max min-w-full grid-cols-[repeat(2,minmax(50cqw,max-content))]",
-                  )}
+                  className="min-w-full"
+                  // One side, and what the other shows of the longest line.
+                  style={
+                    slides
+                      ? { width: `calc(50cqw + 5rem + ${longest}ch)` }
+                      : undefined
+                  }
                 >
                   {splitRows.map((row, index) => {
                     if (row.kind === "gap") {
@@ -820,8 +850,7 @@ const DiffContent = ({
                           role="row"
                           data-row={start}
                           className={cn(
-                            "col-span-full grid",
-                            wrap ? "grid-cols-2" : "grid-cols-subgrid",
+                            "sticky left-0 grid w-[100cqw] grid-cols-2",
                             start !== undefined &&
                               start === starts[change] &&
                               CURRENT_ROW,
