@@ -46,15 +46,21 @@ const toPresent = (summary: string) => {
   return summary;
 };
 
-/** First meaningful line of a reply, without markdown syntax. */
+/** First meaningful line of a reply, without markdown syntax or code blocks. */
 const firstLine = (text: string) => {
+  let inCode = false;
   for (const raw of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(raw)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
     const line = raw
       .replace(/^[\s>#*\-+]+/, "")
       .replace(/[`*_~]/g, "")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .trim();
-    if (line && !line.startsWith("```")) return line.slice(0, MAX_SUBTITLE);
+    if (line) return line.slice(0, MAX_SUBTITLE);
   }
   return "";
 };
