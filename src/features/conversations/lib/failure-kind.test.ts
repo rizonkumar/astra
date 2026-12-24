@@ -6,7 +6,8 @@ describe("describeFailureKind", () => {
   it("sends key problems to Providers", () => {
     expect(
       describeFailureKind("Add an OpenAI key in Settings → Providers."),
-    ).toMatchObject({ kind: "missing_key",
+    ).toMatchObject({
+      kind: "missing_key",
       settings: "providers",
       settingsPage: "openai",
     });

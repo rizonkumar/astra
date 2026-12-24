@@ -9,7 +9,14 @@ import {
   ExternalLinkIcon,
   RefreshCwIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -746,6 +753,13 @@ export const ProvidersSection = () => {
 
   // One replaces the other in the narrow layout: focus goes along.
   const layout = useRef<HTMLDivElement>(null);
+  const setLayout = useCallback(
+    (node: HTMLDivElement | null) => {
+      layout.current = node;
+      return layoutRef(node);
+    },
+    [layoutRef],
+  );
   const focusNext = (selector: string) =>
     requestAnimationFrame(() =>
       layout.current?.querySelector<HTMLElement>(selector)?.focus(),
@@ -774,13 +788,7 @@ export const ProvidersSection = () => {
   }
 
   return (
-    <div
-      ref={(node) => {
-        layoutRef(node);
-        layout.current = node;
-      }}
-      className="flex flex-col gap-4"
-    >
+    <div ref={setLayout} className="flex flex-col gap-4">
       <AiOffNotice />
       <div className="flex min-h-7 items-center justify-between gap-3">
         <p className="text-muted-foreground text-[13px] tabular-nums">

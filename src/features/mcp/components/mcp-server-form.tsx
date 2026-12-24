@@ -539,7 +539,11 @@ export const McpServerForm = ({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Remove header"
+                  aria-label={
+                    header.name
+                      ? `Remove header ${header.name}`
+                      : "Remove header"
+                  }
                   onClick={() =>
                     setHeaders((list) =>
                       list.filter((entry) => entry.id !== header.id),

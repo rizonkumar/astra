@@ -501,8 +501,8 @@ const DesktopHeader = () => {
           <li aria-hidden className="text-faint-foreground">
             /
           </li>
-          <li aria-current="page" className="truncate font-medium">
-            {current.label}
+          <li aria-current="page" className="min-w-0">
+            <h3 className="truncate font-medium">{current.label}</h3>
           </li>
         </ol>
       </nav>
