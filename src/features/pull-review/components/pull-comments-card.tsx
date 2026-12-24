@@ -283,7 +283,7 @@ export const PullCommentsCard = ({
       className="border-border bg-card/40 overflow-clip rounded-xl border"
     >
       {/* Stays in view: with many comments, Post is a long way up. */}
-      <header className="bg-background sticky top-0 z-10 flex border-b min-h-12 items-center gap-2 py-2 pr-2 pl-3">
+      <header className="bg-background sticky top-0 z-10 flex min-h-12 items-center gap-2 border-b py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
             {count(comments.length)}
