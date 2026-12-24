@@ -6,7 +6,8 @@ import {
   TriangleAlertIcon,
   WrenchIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { EmptyState } from "@/components/empty-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
@@ -158,6 +159,14 @@ const ProblemList = ({
   problems: Problem[];
 }) => {
   const [limit, setLimit] = useState(PAGE);
+  const listRef = useRef<HTMLUListElement>(null);
+  /** The button may be gone after this: the first new row takes the focus. */
+  const showMore = () => {
+    flushSync(() => setLimit(limit + PAGE));
+    listRef.current
+      ?.querySelectorAll<HTMLElement>("[data-problem]")
+      [limit]?.focus();
+  };
   const { canEdit } = useProjectAccess(projectId);
   const canFix = useAiFeatures() && canEdit;
   const onBranch = useEditorBranch(projectId) !== null;
@@ -189,6 +198,7 @@ const ProblemList = ({
 
   return (
     <ul
+      ref={listRef}
       aria-label="Problems by file"
       className="min-h-0 flex-1 overflow-y-auto py-1 text-[13px]"
     >
@@ -238,6 +248,7 @@ const ProblemList = ({
                 >
                   <button
                     type="button"
+                    data-problem=""
                     disabled={!canOpen}
                     onClick={() => open(problem)}
                     className="hover:bg-muted/60 focus-visible:outline-ring flex min-h-7 w-full items-start gap-2 py-1 pr-3 pl-8 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-default pointer-coarse:min-h-10"
@@ -277,7 +288,7 @@ const ProblemList = ({
             variant="outline"
             size="xs"
             className="pointer-coarse:h-10"
-            onClick={() => setLimit(limit + PAGE)}
+            onClick={showMore}
           >
             Show more ({(problems.length - limit).toLocaleString("en")} left)
           </Button>
