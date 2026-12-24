@@ -171,7 +171,15 @@ export const ModelPicker = ({
           {plain ? shortModelLabel(label) : label}
         </span>
         {effort && !compact && (
-          <span className="text-faint-foreground shrink-0">· {effort}</span>
+          <span
+            className={cn(
+              "text-faint-foreground shrink-0",
+              // On a phone the name needs the room.
+              plain && "max-sm:hidden",
+            )}
+          >
+            · {effort}
+          </span>
         )}
       </span>
       {plain ? (

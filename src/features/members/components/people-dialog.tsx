@@ -113,7 +113,7 @@ const InviteRow = ({
   const removeInvite = useMutation(api.members.removeInvite);
   const kind = invite.role === "editor" ? "edit" : "view";
   return (
-    <li className="flex min-h-10 items-center gap-2">
+    <li className="flex min-h-10 items-center gap-2 max-sm:min-h-12">
       <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full">
         <LinkIcon aria-hidden className="size-3.5" />
       </span>

@@ -29,6 +29,11 @@ export const useFolderContents = ({
     enabled ? { projectId, parentId } : "skip",
   );
 
+/** Whether the project has no files at all; false while that isn't known. */
+export const useIsEmptyProject = (projectId: Id<"projects"> | undefined) =>
+  useQuery(api.files.getFolderContents, projectId ? { projectId } : "skip")
+    ?.length === 0;
+
 export const useCreateFile = () => useMutation(api.files.createFile);
 export const useCreateFolder = () => useMutation(api.files.createFolder);
 export const useRenameFile = () => useMutation(api.files.renameFile);

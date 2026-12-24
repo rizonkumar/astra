@@ -11,6 +11,13 @@ export const STARTER_PROMPTS = [
   "Write a README for this project",
 ] as const;
 
+/** The same while the project has no files to explain or fix. */
+export const EMPTY_PROJECT_PROMPTS = [
+  "Build a to-do app that saves in the browser",
+  "Build a landing page for a coffee roaster",
+  "Build a pomodoro timer with a settings panel",
+] as const;
+
 /** Composer context limits; the server enforces the same caps. */
 export const MAX_CONTEXT_PATHS = 8;
 export const MAX_CONTEXT_SNIPPETS = 4;
