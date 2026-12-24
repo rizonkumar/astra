@@ -390,7 +390,7 @@ export const McpServerForm = ({
             onChange={(event) => setName(event.target.value)}
             placeholder="Docs"
             maxLength={MAX_MCP_NAME}
-            autoFocus={editing || preset !== null}
+            autoFocus
             autoComplete="off"
           />
         </label>

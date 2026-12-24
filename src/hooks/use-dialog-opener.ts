@@ -2,6 +2,15 @@ import { useRef } from "react";
 
 import { isFocusNowhere, rememberFocus } from "@/lib/keep-focus";
 
+/** A menu closes as it opens a dialog: its button is what is there later. */
+const outsideMenu = (element: HTMLElement): HTMLElement => {
+  const menu = element.closest('[role="menu"]');
+  const button = document.getElementById(
+    menu?.getAttribute("aria-labelledby") ?? "",
+  );
+  return button ? outsideMenu(button) : element;
+};
+
 /**
  * Focus goes back to what opened a dialog when it closes. Radix does this only
  * for a dialog with a Trigger; one opened from state would drop focus to the
@@ -15,7 +24,7 @@ export const useDialogOpener = () => {
       const { activeElement } = document;
       opener.current =
         activeElement instanceof HTMLElement && activeElement !== document.body
-          ? rememberFocus(activeElement)
+          ? rememberFocus(outsideMenu(activeElement))
           : null;
     },
     giveBack: (event: Event) => {

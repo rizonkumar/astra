@@ -11,6 +11,7 @@ import { placeOf, successorOf, type FocusPlace } from "./focus-place";
 
 const AREA =
   'main, aside, [role="dialog"], [role="alertdialog"], [role="tabpanel"]';
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
 const FOCUSABLE =
   "a[href], button, input, textarea, select, summary, [tabindex]";
 /** How long components have to move focus themselves. */
@@ -38,11 +39,7 @@ const elementPlace = (element: Element) =>
 /** Nothing has focus, or only the dialog around, where Radix leaves it. */
 export const isFocusNowhere = () => {
   const active = document.activeElement;
-  return (
-    !active ||
-    active === document.body ||
-    active.matches('[role="dialog"], [role="alertdialog"]')
-  );
+  return !active || active === document.body || active.matches(DIALOG);
 };
 
 /** Remembers an element to focus later, or what took its place by then. */
@@ -72,7 +69,11 @@ export const watchFocus = () => {
   let timer: number | undefined;
 
   const onFocusIn = ({ target }: FocusEvent) => {
-    if (target instanceof HTMLElement) {
+    if (!(target instanceof HTMLElement)) return;
+    // Radix focuses the dialog when what had the focus in it goes away.
+    const area = last?.place.at(-1)?.parent;
+    const fellBack = area && target.matches(DIALOG) && target.contains(area);
+    if (!fellBack) {
       last = { element: target, place: elementPlace(target) };
     }
   };
