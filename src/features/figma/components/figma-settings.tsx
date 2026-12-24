@@ -104,15 +104,15 @@ const TokenForm = ({
         "/api/figma/token",
         { token },
       );
-      toast.success(
-        verified
-          ? "Figma token saved"
-          : "Figma token saved (couldn't verify it right now)",
-      );
+      if (!verified) {
+        toast.warning(
+          "Figma token saved, but it couldn't be checked right now",
+        );
+      }
       setToken("");
       onSaved();
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the token"));
+      setError(errorText(cause, "Couldn't save the token. Try again."));
     } finally {
       setPending(false);
     }

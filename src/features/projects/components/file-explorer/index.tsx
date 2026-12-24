@@ -563,7 +563,10 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           : createFolder(args).then((id) => setExpanded(id, true));
       request.catch((error: unknown) =>
         toast.error(
-          getMutationErrorMessage(error, `Couldn't create the ${pending.type}`),
+          getMutationErrorMessage(
+            error,
+            `Couldn't create the ${pending.type}. Try again.`,
+          ),
         ),
       );
     },

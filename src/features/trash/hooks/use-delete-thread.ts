@@ -15,7 +15,12 @@ export const useDeleteThread = () => {
     try {
       await remove({ id });
     } catch (error) {
-      toast.error(getMutationErrorMessage(error, "Couldn't delete the thread"));
+      toast.error(
+        getMutationErrorMessage(
+          error,
+          "Couldn't delete the thread. Try again.",
+        ),
+      );
       return false;
     }
     toastUndo("Thread deleted", () => restore({ id }));

@@ -140,7 +140,7 @@ export const useSettleThreads = () => {
           Promise.all(ids.map((id) => setSettled({ id, settled: false }))),
         ),
       )
-      .catch(() => toast.error("Couldn't settle the threads"));
+      .catch(() => toast.error("Couldn't settle the threads. Try again."));
   };
 };
 

@@ -26,7 +26,8 @@ export const saveDeployToken = async (
     error?: string;
     verified?: boolean;
   };
-  if (!response.ok) throw new Error(body.error ?? "Couldn't save the token");
+  if (!response.ok)
+    throw new Error(body.error ?? "Couldn't save the token. Try again.");
   return { verified: body.verified ?? false };
 };
 
@@ -77,16 +78,18 @@ export const DeployTokenForm = ({
     setError(null);
     try {
       const { verified } = await saveDeployToken(target, token);
-      toast.success(
-        verified
-          ? `${info.label} token saved`
-          : `${info.label} token saved (couldn't verify it right now)`,
-      );
+      if (!verified) {
+        toast.warning(
+          `${info.label} token saved, but it couldn't be checked right now`,
+        );
+      }
       setToken("");
       onSaved?.();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Couldn't save the token",
+        cause instanceof Error
+          ? cause.message
+          : "Couldn't save the token. Try again.",
       );
     } finally {
       setPending(false);

@@ -25,12 +25,12 @@ import { openFeedback } from "@/features/feedback/store/use-feedback-dialog";
 import { useReopenGettingStarted } from "@/features/onboarding/components/getting-started";
 import { toggleColorScheme } from "@/features/settings/store/use-appearance";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { REDUCED_MOTION } from "@/hooks/use-media-query";
 import { useColorScheme } from "@/lib/appearance/runtime";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 import { DEV_USER } from "../lib/dev-auth-shared";
 import { isDevAuthEnabled } from "../lib/public-env";
-import { REDUCED_MOTION } from "@/hooks/use-media-query";
-import { DASHBOARD_HREF } from "@/lib/routes";
 
 /** Reopens the dashboard's Getting started steps and goes there. */
 const useOpenGettingStarted = () => {
@@ -49,7 +49,7 @@ const useOpenGettingStarted = () => {
               : "smooth",
           });
       })
-      .catch(() => toast.error("Couldn't open Getting started"));
+      .catch(() => toast.error("Couldn't open Getting started. Try again."));
   };
 };
 
@@ -130,7 +130,7 @@ const ClerkUserMenu = () => {
           onClick={() => openSettings("usage")}
         />
         <UserButton.Action
-          label="Send feedback…"
+          label="Send feedback"
           labelIcon={<MessageSquareIcon className="size-4" />}
           onClick={openFeedback}
         />

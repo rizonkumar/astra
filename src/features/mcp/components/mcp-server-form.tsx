@@ -2,7 +2,6 @@
 
 import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -283,7 +282,6 @@ export const McpServerForm = ({
       if (!response.ok || !body.serverId) {
         throw new Error(body.error ?? "Couldn't save the server.");
       }
-      toast.success(editing ? `${name.trim()} saved` : `${name.trim()} added`);
       onSaved(body.serverId);
       onDone();
     } catch (caught) {

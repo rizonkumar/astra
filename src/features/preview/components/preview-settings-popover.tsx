@@ -64,7 +64,7 @@ export const PreviewSettingsPopover = ({
       setOpen(false);
       onSave(next);
     } catch {
-      toast.error("Couldn't save preview settings");
+      toast.error("Couldn't save preview settings. Try again.");
     } finally {
       setIsSaving(false);
     }

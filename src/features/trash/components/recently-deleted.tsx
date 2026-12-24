@@ -135,7 +135,12 @@ const Items = ({
         );
       })
       .catch((error: unknown) =>
-        toast.error(getMutationErrorMessage(error, `Couldn't restore ${name}`)),
+        toast.error(
+          getMutationErrorMessage(
+            error,
+            `Couldn't restore ${name}. Try again.`,
+          ),
+        ),
       );
 
   return (

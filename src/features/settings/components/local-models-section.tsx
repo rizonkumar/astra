@@ -99,7 +99,7 @@ export const OllamaUrlForm = ({
       setError(
         cause instanceof ConvexError && typeof cause.data === "string"
           ? cause.data
-          : "Couldn't save the URL",
+          : "Couldn't save the URL. Try again.",
       );
     } finally {
       setSaving(false);

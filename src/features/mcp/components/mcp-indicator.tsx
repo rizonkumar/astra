@@ -95,7 +95,7 @@ export const McpIndicator = ({
       return;
     }
     setThreadServer({ conversationId: threadId, serverId, on }).catch(() =>
-      toast.error("Couldn't change the server for this thread"),
+      toast.error("Couldn't change the server for this thread. Try again."),
     );
   };
 

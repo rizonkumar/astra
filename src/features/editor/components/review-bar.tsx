@@ -122,7 +122,6 @@ export const ReviewBar = ({
     setBusy("keep");
     flush(fileId)
       .then(() => acceptFile({ checkpointId: review.checkpointId }))
-      .then(() => toast.success(`Kept the changes to ${review.path}`))
       .catch((error: unknown) => toast.error(errorText(error)))
       .finally(() => setBusy(null));
   };

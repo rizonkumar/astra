@@ -90,6 +90,7 @@ export const ChangesPanel = ({
   const [selectedFile, setSelectedFile] = useState<Id<"checkpoints"> | null>(
     initialFileId ?? null,
   );
+  const [keeping, setKeeping] = useState(false);
   const { revert, reverting, dialog: revertDialog } = useRevertRun();
 
   const revertFile = useMutation(api.checkpoints.revertFile);
@@ -357,7 +358,7 @@ export const ChangesPanel = ({
                 type="button"
                 variant="ghost"
                 size="xs"
-                disabled={running || reverting}
+                disabled={running || reverting || keeping}
                 onClick={() => selectedRun && void revert(selectedRun)}
               >
                 {reverting ? (
@@ -371,11 +372,20 @@ export const ChangesPanel = ({
                 type="button"
                 variant="secondary"
                 size="xs"
-                onClick={() =>
-                  selectedRun && void run(acceptRun({ messageId: selectedRun }))
-                }
+                disabled={keeping || reverting}
+                onClick={() => {
+                  if (!selectedRun) return;
+                  setKeeping(true);
+                  void run(acceptRun({ messageId: selectedRun })).finally(() =>
+                    setKeeping(false),
+                  );
+                }}
               >
-                <CheckIcon className="size-3.5" />
+                {keeping ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <CheckIcon className="size-3.5" />
+                )}
                 Keep all
               </Button>
             </>

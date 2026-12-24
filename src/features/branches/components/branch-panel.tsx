@@ -146,14 +146,7 @@ export const BranchPanel = ({
   const take = (path: string, side: "branch" | "main") => {
     setResolving(true);
     resolve({ branchId, path, take: side })
-      .then(() => {
-        setComparing(null);
-        toast.success(
-          side === "branch"
-            ? `Kept the branch's ${path}`
-            : `Took main's ${path}`,
-        );
-      })
+      .then(() => setComparing(null))
       .catch((error: unknown) => toast.error(branchErrorText(error)))
       .finally(() => setResolving(false));
   };
@@ -161,10 +154,7 @@ export const BranchPanel = ({
   const saveMerged = (file: MergedFile) => {
     setResolving(true);
     resolveMerged({ branchId, ...file })
-      .then(() => {
-        setComparing(null);
-        toast.success(`Merged ${file.path}`);
-      })
+      .then(() => setComparing(null))
       .catch((error: unknown) => toast.error(branchErrorText(error)))
       .finally(() => setResolving(false));
   };

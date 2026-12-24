@@ -29,7 +29,7 @@ export const useDeleteEntries = (projectId: Id<"projects">) => {
         }),
       (error: unknown) =>
         void toast.error(
-          getMutationErrorMessage(error, `Couldn't delete ${name}`),
+          getMutationErrorMessage(error, `Couldn't delete ${name}. Try again.`),
         ),
     );
 
@@ -70,7 +70,10 @@ export const useDeleteEntries = (projectId: Id<"projects">) => {
       }
       return;
     }
-    const message = getMutationErrorMessage(failed.error, "Couldn't delete");
+    const message = getMutationErrorMessage(
+      failed.error,
+      "Couldn't delete. Try again.",
+    );
     if (trashIds.length === 0) toast.error(message);
     else {
       toast.error(message, {

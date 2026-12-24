@@ -124,7 +124,7 @@ export const ModelPicker = ({
   const changeEffort = useCallback(
     (ref: string, next: ReasoningEffort) =>
       void setReasoningEffort(ref, next).catch(() =>
-        toast.error("Couldn't save the reasoning effort"),
+        toast.error("Couldn't save the reasoning effort. Try again."),
       ),
     [setReasoningEffort],
   );

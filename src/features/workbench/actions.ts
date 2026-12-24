@@ -47,6 +47,7 @@ import {
   hasFileView,
   useFileViewStore,
 } from "@/features/file-view/store/use-file-view";
+import type { Keybinding } from "@/features/keybindings/core";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { useProjectCheckStore } from "@/features/intellisense/store/use-project-check";
@@ -71,7 +72,6 @@ import { useTestStore } from "@/features/test-runner/store/use-test-store";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ProjectRole } from "../../../convex/lib/guards";
-import type { Keybinding } from "@/features/keybindings/core";
 import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
 import {
   useWorkbenchStore,
@@ -350,7 +350,9 @@ const FILE_ACTIONS = [
         view.status === "off" && !view.folderName
           ? engine.chooseFolder()
           : engine.turnOn();
-      void action.catch(() => toast.error("Couldn't open the folder"));
+      void action.catch(() =>
+        toast.error("Couldn't open the folder. Try again."),
+      );
     },
   },
   {
@@ -364,7 +366,7 @@ const FILE_ACTIONS = [
     run: ({ projectId }) =>
       void findFolderSyncEngine(projectId)
         ?.pullNow()
-        .catch(() => toast.error("Couldn't read the folder")),
+        .catch(() => toast.error("Couldn't read the folder. Try again.")),
   },
   {
     id: "file.newFile",

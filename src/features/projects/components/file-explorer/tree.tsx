@@ -640,7 +640,9 @@ export const TreeNode = memo(function TreeNode({
     setRenamingId(null);
     if (!name) return;
     renameFile({ id: item._id, newName: name }).catch((error: unknown) =>
-      toast.error(getMutationErrorMessage(error, "Couldn't rename")),
+      toast.error(
+        getMutationErrorMessage(error, "Couldn't rename. Try again."),
+      ),
     );
   };
 

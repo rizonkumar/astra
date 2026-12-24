@@ -102,7 +102,9 @@ export const renameEverywhere = async (
       `Renamed ${plural(places, "place")} in ${plural(files.length, "file")}`,
     );
   } catch (error) {
-    toast.error(getMutationErrorMessage(error, "Couldn't rename that"));
+    toast.error(
+      getMutationErrorMessage(error, "Couldn't rename that. Try again."),
+    );
   }
 };
 

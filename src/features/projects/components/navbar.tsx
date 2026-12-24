@@ -38,6 +38,7 @@ import { PresentPeople } from "@/features/members/components/present-people";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
 import { isComposingKey } from "@/features/keybindings/use-shortcuts";
+import { errorText } from "@/lib/error-text";
 import { formatAgo } from "@/lib/format";
 import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -58,9 +59,11 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
     const name = draft.trim();
     setDraft(null);
     if (!name || name === project.name) return;
-    renameProject({ id: project._id, name }).catch(() =>
-      toast.error("Couldn't rename the project"),
-    );
+    renameProject({ id: project._id, name }).catch((error: unknown) => {
+      toast.error(errorText(error, "Couldn't rename the project. Try again."));
+      // Back in the field with what was typed.
+      setDraft(name);
+    });
   };
 
   if (project.role !== "owner") {
@@ -180,7 +183,7 @@ const PartialImportNote = ({
             onClick={() => {
               setOpen(false);
               dismissNote({ projectId: project._id }).catch(() =>
-                toast.error("Couldn't dismiss the note"),
+                toast.error("Couldn't dismiss the note. Try again."),
               );
             }}
           >

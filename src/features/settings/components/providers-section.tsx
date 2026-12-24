@@ -405,14 +405,14 @@ const KeyEditor = ({
     setError(null);
     try {
       const { verified } = await saveKey(provider.id, apiKey);
-      toast.success(
-        verified
-          ? `${provider.label} key saved`
-          : `${provider.label} key saved (couldn't verify it right now)`,
-      );
+      if (!verified) {
+        toast.warning(
+          `${provider.label} key saved, but it couldn't be checked right now`,
+        );
+      }
       close();
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the key"));
+      setError(errorText(cause, "Couldn't save the key. Try again."));
     } finally {
       setPending(false);
     }

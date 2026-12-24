@@ -28,7 +28,7 @@ export const useUpload = (projectId: Id<"projects">) => {
         toast.error(
           error instanceof TooManyFilesError
             ? error.message
-            : "Couldn't read the dropped files",
+            : "Couldn't read the dropped files. Try again.",
         );
         return;
       }

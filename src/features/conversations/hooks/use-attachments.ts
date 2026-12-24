@@ -239,7 +239,7 @@ export const useAttachments = (projectId: Id<"projects">, draft: string) => {
       toast.error(
         error instanceof TooManyFilesError
           ? "That folder has too many files to attach"
-          : "Couldn't read what you dropped",
+          : "Couldn't read what you dropped. Try again.",
       );
     }
   };

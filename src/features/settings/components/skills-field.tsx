@@ -4,7 +4,6 @@ import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -73,7 +72,6 @@ const SkillForm = ({
     setSaving(true);
     try {
       await save(draft);
-      toast.success(`/${name} saved`);
       onDone();
     } catch (caught) {
       setError(

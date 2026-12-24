@@ -52,7 +52,9 @@ const useKeepAttempt = (projectId: Id<"projects">, attempts: Attempt[]) => {
         await remove({ id: _id });
       }
     } catch (error) {
-      toast.error(getMutationErrorMessage(error, "Couldn't keep that one"));
+      toast.error(
+        getMutationErrorMessage(error, "Couldn't keep that one. Try again."),
+      );
       return;
     }
     router.replace(agentHref(projectId, { thread: kept._id }));

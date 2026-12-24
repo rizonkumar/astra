@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SparklesIcon } from "lucide-react";
-import { toast } from "sonner";
 
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { Button } from "@/components/ui/button";
@@ -63,7 +62,6 @@ export const NewProjectDialog = ({
     setError(null);
     try {
       const { projectId } = await createProjectFromPrompt(trimmed, chatModel);
-      toast.success("Project created. The agent is building it now.");
       setPrompt("");
       onOpenChange(false);
       router.push(projectHref(projectId));
