@@ -242,7 +242,7 @@ export const PreviewView = ({
   // are of a finger's size.
   const narrowTool = running
     ? "pointer-coarse:@max-md:hidden"
-    : "@max-md:hidden";
+    : "@max-2xl:hidden";
 
   return (
     <div className="bg-background flex h-full flex-col">
@@ -254,7 +254,7 @@ export const PreviewView = ({
             // A narrow pane, and a phone with buttons of a finger's size, leave
             // no room for the address: the tools get a row of their own.
             running &&
-              "@max-md:h-auto @max-md:flex-wrap @max-md:py-1 pointer-coarse:max-md:h-auto pointer-coarse:max-md:flex-wrap pointer-coarse:max-md:py-0.5",
+              "@max-2xl:h-auto @max-2xl:flex-wrap @max-2xl:py-1 pointer-coarse:max-md:h-auto pointer-coarse:max-md:flex-wrap pointer-coarse:max-md:py-0.5",
           )}
         >
           <IconButton
@@ -299,11 +299,11 @@ export const PreviewView = ({
             className={cn(
               "contents",
               running &&
-                "@max-md:order-1 @max-md:flex @max-md:basis-full @max-md:items-center @max-md:gap-1 pointer-coarse:max-md:order-1 pointer-coarse:max-md:flex pointer-coarse:max-md:basis-full pointer-coarse:max-md:gap-0",
+                "@max-2xl:order-1 @max-2xl:flex @max-2xl:basis-full @max-2xl:items-center @max-2xl:gap-1 pointer-coarse:max-md:order-1 pointer-coarse:max-md:flex pointer-coarse:max-md:basis-full pointer-coarse:max-md:gap-0",
             )}
           >
             {/* Off until the page runs; on a phone the status needs the room. */}
-            <div className={cn("contents", !running && "@max-md:hidden")}>
+            <div className={cn("contents", !running && "@max-2xl:hidden")}>
               <PickElementButton state={frame} running={running} />
               <VisualEditButton edit={edit} frame={frame} running={running} />
             </div>
@@ -314,7 +314,7 @@ export const PreviewView = ({
               className={narrowTool}
             />
             <DeviceMenu className={narrowTool} />
-            <div className={cn("contents", !running && "@max-md:hidden")}>
+            <div className={cn("contents", !running && "@max-2xl:hidden")}>
               <OpenInNewTab state={frame} running={running} />
             </div>
             {issue && status !== "error" && (
