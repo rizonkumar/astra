@@ -30,8 +30,11 @@ import {
 import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { useModifierKey } from "@/hooks/use-modifier-key";
 
+import { useProjectPins } from "../hooks/use-project-pins";
 import { useProjects } from "../hooks/use-projects";
+import { pinnedFirst } from "../lib/pinned-first";
 import { getProjectIcon } from "../utils/get-project-icon";
+import { PinnedMark } from "./pinned-mark";
 
 export interface DashboardActions {
   onNewProject: () => void;
@@ -56,7 +59,12 @@ export const ProjectsCommandDialog = ({
   onOpenLocal,
 }: ProjectsCommandDialogProps) => {
   const router = useRouter();
-  const projects = useProjects()?.toSorted((a, b) => b.updatedAt - a.updatedAt);
+  const { pins } = useProjectPins();
+  const projects = pinnedFirst(
+    useProjects() ?? [],
+    pins,
+    (a, b) => b.updatedAt - a.updatedAt,
+  );
   const modifier = useModifierKey();
   const projectHref = useProjectHref();
   const aiFeatures = useAiFeatures();
@@ -128,7 +136,7 @@ export const ProjectsCommandDialog = ({
       <CommandInput placeholder="Search projects and actions…" />
       <CommandList>
         <CommandEmpty>No projects or actions match.</CommandEmpty>
-        {projects && projects.length > 0 ? (
+        {projects.length > 0 ? (
           <CommandGroup heading="Projects">
             {projects.map((project) => (
               <CommandItem
@@ -140,6 +148,7 @@ export const ProjectsCommandDialog = ({
               >
                 {getProjectIcon(project)}
                 <span className="truncate">{project.name}</span>
+                {pins.has(project._id) && <PinnedMark />}
                 <CommandShortcut className="tabular-nums">
                   {formatDistanceToNowStrict(project.updatedAt, {
                     addSuffix: true,
