@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -397,9 +397,16 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
   const setMobilePane = useWorkspaceStore((store) => store.setMobilePane);
   const { activeTabId } = useEditor(projectId);
 
+  const shownTab = useRef("");
   useEffect(() => {
-    if (activeTabId) useWorkspaceStore.getState().setMobilePane("code");
-  }, [activeTabId]);
+    const tab = `${projectId}:${activeTabId ?? ""}`;
+    // React runs effects twice in development; the tab is new only once.
+    if (tab === shownTab.current) return;
+    shownTab.current = tab;
+    useWorkspaceStore
+      .getState()
+      .showActiveFile(projectId, Boolean(activeTabId));
+  }, [projectId, activeTabId]);
 
   return (
     <div className="flex size-full flex-col">

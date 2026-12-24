@@ -13,11 +13,15 @@ export interface StartedSync {
   owner: string;
   repo: string;
   branch: string;
-  /** Files pushed. */
-  files: number;
+  /** Files pushed; null when nobody counted them, as for a first push. */
+  files: number | null;
   /** The commit the project was at before. */
   headSha: string | null;
   startedAt: number;
+  /** A pull that moves the project to `branch`. */
+  switching?: boolean;
+  /** Its repository was just linked: this tab may not have heard of it yet. */
+  linking?: boolean;
 }
 
 interface StartedSyncStore {
@@ -71,8 +75,10 @@ const without = <T>(record: Record<string, T>, id: string) => {
 };
 
 /** Remembers a sync that is about to be asked for; returns its id. */
-export const beginSync = (sync: Omit<StartedSync, "id" | "startedAt">) => {
-  const id = crypto.randomUUID();
+export const beginSync = (
+  sync: Omit<StartedSync, "id" | "startedAt">,
+  id: string = crypto.randomUUID(),
+) => {
   setState(({ started, mine }) => ({
     started: { ...started, [id]: { ...sync, id, startedAt: Date.now() } },
     mine: { ...mine, [id]: true },
@@ -80,6 +86,14 @@ export const beginSync = (sync: Omit<StartedSync, "id" | "startedAt">) => {
   void lock(id);
   return id;
 };
+
+/** The project now shows the repository a sync was started for. */
+export const syncLinked = (id: string) =>
+  setState(({ started }) =>
+    started[id]?.linking
+      ? { started: { ...started, [id]: { ...started[id], linking: false } } }
+      : {},
+  );
 
 /** Forgets a sync. True once, for whoever tells how it ended. */
 export const endSync = (id: string) => {

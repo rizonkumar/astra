@@ -30,6 +30,7 @@ const status = (fields: Partial<Status> = {}): Status => ({
   sync: undefined,
   note: undefined,
   lastResult: undefined,
+  conflictCount: 0,
   revision: "",
   ...fields,
 });
@@ -94,6 +95,57 @@ describe("syncOutcome", () => {
       title: "Pulled from main",
       note: "Skipped 1 file over 1 MB.",
     });
+  });
+
+  it("counts the files a pull left to merge", () => {
+    const after = (conflictCount: number) =>
+      syncOutcome(
+        pull,
+        status({ lastResult: { id: "mine", headSha: "new" }, conflictCount }),
+        1,
+      );
+    expect(after(2)).toMatchObject({
+      title: "Pulled from main. 2 files need merging",
+      conflicts: 2,
+    });
+    expect(after(1)).toMatchObject({
+      title: "Pulled from main. 1 file needs merging",
+    });
+    // They aren't what a push was about.
+    expect(
+      syncOutcome(
+        push,
+        status({ lastResult: { id: "mine" }, conflictCount: 2 }),
+        1,
+      ),
+    ).toMatchObject({ title: "Pushed 3 files to main" });
+  });
+
+  it("makes up no number of files for a first push", () => {
+    const first = { ...push, files: null };
+    expect(runningTitle(first)).toBe("Pushing to main…");
+    expect(
+      syncOutcome(first, status({ lastResult: { id: "mine" } }), 1),
+    ).toMatchObject({ title: "Pushed to main" });
+  });
+
+  it("says that the branch was switched, also at the same commit", () => {
+    const change = { ...pull, switching: true };
+    expect(runningTitle(change)).toBe("Switching to main…");
+    expect(
+      syncOutcome(
+        change,
+        status({ lastResult: { id: "mine", headSha: "old" } }),
+        1,
+      ),
+    ).toMatchObject({ title: "Switched to main" });
+  });
+
+  it("waits to hear of a repository that was just linked", () => {
+    const first = { ...push, linking: true };
+    const before = { connected: false } as const;
+    expect(syncOutcome(first, before, 1).state).toBe("running");
+    expect(syncOutcome(first, before, SYNC_TIMEOUT_MS).state).toBe("gone");
   });
 
   it("is quiet once the project or its link is gone", () => {

@@ -16,9 +16,10 @@ export const useOpenSourceControl = () => {
     const workspace = useWorkspaceStore.getState();
     workspace.setZen(false);
     workspace.setShowFiles(true);
-    workspace.setMobilePane("files");
-    useWorkbenchStore.getState().setSidebarView("sourceControl");
     const href = editorHref(projectId);
-    if (pathname !== href) router.push(href);
+    const opening = pathname !== href;
+    workspace.setMobilePane("files", opening ? projectId : undefined);
+    useWorkbenchStore.getState().setSidebarView("sourceControl");
+    if (opening) router.push(href);
   };
 };

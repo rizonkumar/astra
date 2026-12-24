@@ -10,7 +10,6 @@ import {
 } from "react";
 import {
   defaultRehypePlugins,
-  defaultRemarkPlugins,
   Streamdown,
   type Components,
   type ExtraProps,
@@ -26,8 +25,8 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
-  htmlAsText,
   markBlocks,
+  publicHtml,
   resolveLink,
   withoutFrontMatter,
   type LinkTarget,
@@ -40,7 +39,7 @@ export interface DocumentContext {
   follow: (target: Exclude<LinkTarget, { kind: "external" }>) => void;
   /**
    * How a picture of the project shows on a public page. With it nothing
-   * loads from other sites, and HTML shows as its text.
+   * loads from other sites.
    */
   PublicImage?: ComponentType<ProjectImageProps>;
 }
@@ -197,9 +196,20 @@ const rehypePlugins = [
   defaultRehypePlugins.sanitize,
   markBlocks,
 ];
-const publicRehypePlugins = [defaultRehypePlugins.sanitize, markBlocks];
-const remarkPlugins = Object.values(defaultRemarkPlugins);
-const publicRemarkPlugins = [...remarkPlugins, htmlAsText];
+/** As above, but what is in these isn't shown as text either. */
+const strictSanitize = (): typeof defaultRehypePlugins.sanitize => {
+  const plugin = defaultRehypePlugins.sanitize;
+  if (!Array.isArray(plugin)) return plugin;
+  const [sanitize, schema] = plugin;
+  const strip = ["script", "style", "svg", "video", "audio"];
+  return [sanitize, { ...(schema as object), strip }];
+};
+const publicRehypePlugins = [
+  defaultRehypePlugins.raw,
+  strictSanitize(),
+  publicHtml,
+  markBlocks,
+];
 
 /** A Markdown file as GitHub would show it. */
 export const MarkdownDocument = memo(
@@ -211,9 +221,6 @@ export const MarkdownDocument = memo(
         controls={false}
         linkSafety={LINK_SAFETY}
         components={components}
-        remarkPlugins={
-          context.PublicImage ? publicRemarkPlugins : remarkPlugins
-        }
         rehypePlugins={
           context.PublicImage ? publicRehypePlugins : rehypePlugins
         }

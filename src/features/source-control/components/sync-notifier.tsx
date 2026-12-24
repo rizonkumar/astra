@@ -17,6 +17,7 @@ import {
 import {
   endSync,
   resumeSyncs,
+  syncLinked,
   useStartedSyncs,
   type StartedSync,
 } from "../store/use-started-syncs";
@@ -24,24 +25,32 @@ import {
 type Statuses = Record<string, Parameters<typeof syncOutcome>[1]>;
 
 /** Long enough to read why, and to reach for the button. */
-const FAILURE_MS = 12_000;
+const ACTION_MS = 12_000;
 
 const tell = (
   { id, projectId }: StartedSync,
   outcome: Exclude<SyncOutcome, { state: "running" }>,
   openSourceControl: (projectId: StartedSync["projectId"]) => void,
 ) => {
+  const action = {
+    label: "Source control",
+    onClick: () => openSourceControl(projectId),
+  };
   if (outcome.state === "gone") {
     toast.dismiss(id);
   } else if (outcome.state === "failed") {
     toast.error(outcome.title, {
       id,
       description: outcome.error,
-      duration: FAILURE_MS,
-      action: {
-        label: "Source control",
-        onClick: () => openSourceControl(projectId),
-      },
+      duration: ACTION_MS,
+      action,
+    });
+  } else if (outcome.conflicts) {
+    toast.warning(outcome.title, {
+      id,
+      description: outcome.note,
+      duration: ACTION_MS,
+      action,
     });
   } else {
     toast.success(outcome.title, {
@@ -104,7 +113,11 @@ export const SyncNotifier = () => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     for (const sync of syncs) {
-      const outcome = syncOutcome(sync, statuses[sync.id], now);
+      const status = statuses[sync.id];
+      if (sync.linking && !(status instanceof Error) && status?.connected) {
+        syncLinked(sync.id);
+      }
+      const outcome = syncOutcome(sync, status, now);
       if (outcome.state !== "running") {
         shown.current.delete(sync.id);
         if (endSync(sync.id)) {
@@ -113,7 +126,7 @@ export const SyncNotifier = () => {
       } else if (
         !shown.current.has(sync.id) &&
         // After a reload it may have ended: wait to hear before saying so.
-        (statuses[sync.id] || sync.startedAt > now)
+        (status || sync.startedAt > now)
       ) {
         shown.current.add(sync.id);
         toast.loading(runningTitle(sync), { id: sync.id });

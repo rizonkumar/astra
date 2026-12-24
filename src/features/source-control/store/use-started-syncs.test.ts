@@ -4,6 +4,7 @@ import {
   beginSync,
   endSync,
   resumeSyncs,
+  syncLinked,
   useStartedSyncs,
 } from "./use-started-syncs";
 
@@ -32,6 +33,27 @@ describe("started syncs", () => {
     expect(endSync(id)).toBe(true);
     expect(endSync(id)).toBe(false);
     expect(useStartedSyncs.getState()).toMatchObject({ started: {}, mine: {} });
+  });
+
+  it("keeps the id it was asked for with, and learns of the link", () => {
+    vi.stubGlobal("navigator", {});
+    const sync = {
+      projectId: "p" as never,
+      operation: "pull",
+      owner: "acme",
+      repo: "app",
+      branch: "main",
+      files: null,
+      headSha: null,
+      linking: true,
+    } as const;
+    expect(beginSync(sync, "mine")).toBe("mine");
+    syncLinked("mine");
+    syncLinked("other");
+    expect(useStartedSyncs.getState().started).toMatchObject({
+      mine: { linking: false },
+    });
+    expect(Object.keys(useStartedSyncs.getState().started)).toEqual(["mine"]);
   });
 
   it("goes on after a reload", async () => {

@@ -76,10 +76,13 @@ describe("conflicts with GitHub", () => {
       current: "mine\n",
       baseSha: await gitBlobSha("theirs\n"),
     };
+    const status = () => env.asOwner.query(api.git.status, { projectId });
+    expect(await status()).toMatchObject({ conflictCount: 1 });
     await expect(
       env.asStranger.mutation(api.git.resolveMerged, file),
     ).rejects.toThrow();
     await env.asOwner.mutation(api.git.resolveMerged, file);
+    expect(await status()).toMatchObject({ conflictCount: 0 });
     expect(await readFile(env, projectId, PATH)).toBe("both\n");
     expect((await getDoc(env, projectId))?.git?.conflicts).toEqual([]);
 

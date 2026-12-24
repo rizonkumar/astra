@@ -607,7 +607,10 @@ const ConnectedPanel = ({
         </span>
         <BranchPicker
           projectId={projectId}
+          owner={owner}
+          repo={repo}
           branch={branch}
+          headSha={headSha ?? null}
           changedCount={changedCount}
           busy={busy}
         />

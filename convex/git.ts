@@ -184,6 +184,8 @@ export const status = query({
       sync,
       note,
       lastResult,
+      /** Files a pull left to merge. */
+      conflictCount: conflicts?.length ?? 0,
       revision: [
         project.updatedAt,
         lastSyncedAt ?? 0,

@@ -28,51 +28,49 @@ export const slugOf = (heading: string) =>
 const textOf = (node: HtmlNode): string =>
   node.value ?? (node.children ?? []).map(textOf).join("");
 
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&amp;": "&",
+/** Tags a public page shows; of any other only what is in it. */
+const PUBLIC_TAGS = new Set(
+  (
+    "a b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img input ins kbd li ol p pre " +
+    "q rp rt ruby s samp section span strike strong sub summary sup table tbody td tfoot th thead tr tt ul var"
+  ).split(" "),
+);
+/** What the parser writes itself: languages, task lists and footnotes. */
+const PUBLIC_ATTRIBUTES = ["align", "className", "id"];
+const PUBLIC_TAG_ATTRIBUTES: Record<string, string[]> = {
+  a: ["href", "dataFootnoteRef", "dataFootnoteBackref"],
+  code: ["metastring"],
+  details: ["open"],
+  img: ["src", "alt", "width", "height"],
+  input: ["type", "checked", "disabled"],
+  ol: ["start"],
+  section: ["dataFootnotes"],
+  td: ["colSpan", "rowSpan", "width"],
+  th: ["colSpan", "rowSpan", "width"],
 };
 
-/** The words in a piece of HTML, with its pictures as their description. */
-const textOfHtml = (html: string) =>
-  html
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-    .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
-    .replace(/<img\b[^<>]*>/gi, (tag) => {
-      const alt = /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
-      const text = alt?.[1] ?? alt?.[2];
-      return text ? `(Image: ${text})` : "(Image)";
-    })
-    .replace(/<\/?(?:br|p|div|h[1-6]|li|t[dhr]|summary)\b[^<>]*>/gi, " ")
-    .replace(/<[^<>]*>/g, "")
-    .replace(/&(?:nbsp|lt|gt|quot|amp);/g, (entity) => ENTITIES[entity]);
-
-/** Where HTML stands as a block of its own. */
-const HOLDS_BLOCKS = new Set(["root", "blockquote", "listItem"]);
-
 /**
- * Replaces the HTML written in a document by its text. Runs on the Markdown
- * tree: Streamdown shows what HTML is left there as source.
+ * Leaves only what is listed here of a document's HTML, so that a public page
+ * loads nothing by itself: pictures are the only thing with a source, and
+ * `DocumentImage` decides about those. Runs on sanitized HTML, whose ids have
+ * a prefix that nothing else on the page uses.
  */
-export const htmlAsText = () => (tree: HtmlNode) => {
-  const visit = (node: HtmlNode) => {
-    node.children = node.children?.flatMap((child): HtmlNode[] => {
-      if (child.type !== "html") {
-        visit(child);
-        return [child];
-      }
-      const value = textOfHtml(child.value ?? "");
-      const text = { type: "text", value };
-      if (!HOLDS_BLOCKS.has(node.type)) return [text];
-      if (!value.trim()) return [];
-      const { position } = child;
-      return [{ type: "paragraph", position, children: [text] }];
-    });
+export const publicHtml = () => (tree: HtmlNode) => {
+  const allowed = (node: HtmlNode): HtmlNode[] => {
+    if (node.type === "text") return [node];
+    if (node.type !== "element") return [];
+    const children = node.children?.flatMap(allowed) ?? [];
+    const tag = node.tagName ?? "";
+    if (!PUBLIC_TAGS.has(tag)) return children;
+    const names = [...PUBLIC_ATTRIBUTES, ...(PUBLIC_TAG_ATTRIBUTES[tag] ?? [])];
+    const properties = Object.fromEntries(
+      Object.entries(node.properties ?? {}).filter(([name]) =>
+        names.includes(name),
+      ),
+    );
+    return [{ ...node, properties, children }];
   };
-  visit(tree);
+  tree.children = tree.children?.flatMap(allowed);
 };
 
 const ALIGN = /^(?:left|center|right)$/;

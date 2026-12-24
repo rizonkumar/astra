@@ -15,6 +15,14 @@ export interface CommitSummary {
   url: string;
 }
 
+/** The push or pull that connecting a repository started. */
+export interface FirstSync {
+  operation: "push" | "pull";
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
 /** The `code` of the 409 returned when connecting needs the user to choose what wins. */
 export const CHOOSE_STRATEGY = "choose-strategy";
 
