@@ -201,7 +201,7 @@ const MAX_FIX_ROUNDS = 2;
 const SUMMARY_TIMEOUT_MS = 2 * 60_000;
 /** A small model's last turn needs this many real words to stand as the reply. */
 const MIN_REPLY_WORDS = 4;
-const GENERIC_ERROR = "The model request failed. Please try again.";
+const GENERIC_ERROR = "The model request failed. Try again.";
 
 const errorMessage = (error: unknown) =>
   error instanceof Error && error.message ? error.message : GENERIC_ERROR;
@@ -423,7 +423,7 @@ export const processMessage = inngest.createFunction(
         loadServerAiSettings(userId),
       ]);
       const history = thread.messages;
-      if (!found) throw new NonRetriableError("Conversation not found.");
+      if (!found) throw new NonRetriableError("Thread not found.");
       // A branch thread's run reads and writes its branch, never main.
       const branchId = found.conversation.onBranch
         ? found.conversation.branchId

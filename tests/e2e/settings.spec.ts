@@ -21,7 +21,7 @@ test("settings dialog switches sections and closes on Esc", async ({
     .click();
   await expect(breadcrumb).toContainText("Appearance");
   await expect(
-    dialog.getByRole("radiogroup", { name: "Color theme" }),
+    dialog.getByRole("radiogroup", { name: "Colour theme" }),
   ).toBeVisible();
 
   await sections.getByRole("button", { name: "Editor", exact: true }).click();

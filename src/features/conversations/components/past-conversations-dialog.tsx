@@ -63,14 +63,14 @@ const PastConversations = ({
 
   return (
     <>
-      <CommandInput placeholder="Search conversations…" />
+      <CommandInput placeholder="Search threads…" />
       <CommandList>
         <CommandEmpty>
           {listed.length === 0
-            ? "No conversations yet. Start one from the composer."
-            : "No conversations match."}
+            ? "No threads yet. Send a message to start one."
+            : "No threads match. Try another word."}
         </CommandEmpty>
-        <CommandGroup heading="Conversations">
+        <CommandGroup heading="Threads">
           {listed.map((thread) => (
             <CommandItem
               key={thread._id}
@@ -105,9 +105,7 @@ const PastConversations = ({
           ))}
           {canLoadMore && (
             <CommandItem value="load-more-conversations" onSelect={onLoadMore}>
-              <span className="text-muted-foreground">
-                Load older conversations
-              </span>
+              <span className="text-muted-foreground">Show older threads</span>
             </CommandItem>
           )}
         </CommandGroup>
@@ -138,8 +136,8 @@ export const PastConversationsDialog = ({
   <CommandDialog
     open={open}
     onOpenChange={props.onOpenChange}
-    title="Past conversations"
-    description="Search and open a previous conversation"
+    title="Past threads"
+    description="Search and open an earlier thread"
   >
     <PastConversations {...props} />
   </CommandDialog>

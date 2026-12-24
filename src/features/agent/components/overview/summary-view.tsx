@@ -371,7 +371,7 @@ export const SummaryView = ({
           ) : project.git ? (
             <BranchLine from={project.git.branch} to="working copy" />
           ) : (
-            <Quiet>No repo</Quiet>
+            <Quiet>No repository</Quiet>
           )}
           {threadId && <DiffStat conversationId={threadId} />}
         </Fact>

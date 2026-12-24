@@ -443,7 +443,7 @@ export const beginExchange = async (
 ) => {
   const conversation = await getLiveThread(ctx, args.conversationId);
   if (!conversation) {
-    throw new ConvexError("Conversation not found");
+    throw new ConvexError("Thread not found");
   }
   const { projectId } = conversation;
   const project = await getLiveProject(ctx, projectId);
@@ -471,7 +471,7 @@ export const beginExchange = async (
   if (buildsPlan) {
     const planned = await ctx.db.get(buildsPlan);
     if (planned?.conversationId !== args.conversationId || !planned.proposal) {
-      throw new ConvexError("That plan isn't in this conversation");
+      throw new ConvexError("That plan isn't in this thread");
     }
   }
 
@@ -574,7 +574,7 @@ export const resetMessageForRetry = mutation({
     }
 
     const conversation = await getLiveThread(ctx, message.conversationId);
-    if (!conversation) throw new ConvexError("Conversation not found");
+    if (!conversation) throw new ConvexError("Thread not found");
     const cancelledRuns = await cancelProcessing(
       ctx,
       await getProcessingInConversation(ctx, conversation),

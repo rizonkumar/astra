@@ -225,7 +225,7 @@ export const AppearanceSection = () => {
   return (
     <div className="flex flex-col gap-6">
       <SettingsGroup
-        title="Color theme"
+        title="Colour theme"
         description={
           <>
             Flint Dark and Flint Light are the monochrome defaults.

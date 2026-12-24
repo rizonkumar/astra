@@ -226,14 +226,14 @@ export const ChatWebhookRow = ({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onEdit}>
               <PencilIcon />
-              Edit
+              Edit…
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => setConfirmRemove(true)}
             >
               <Trash2Icon />
-              Remove
+              Remove webhook…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -15,10 +15,10 @@ const INVALID_NAME = /[/\\]/;
 export const assertValidName = (name: string) => {
   const trimmed = name.trim();
   if (!trimmed || trimmed === "." || trimmed === "..") {
-    throw new ConvexError("Name cannot be empty");
+    throw new ConvexError("Name can't be empty");
   }
   if (INVALID_NAME.test(trimmed)) {
-    throw new ConvexError("Name cannot contain slashes");
+    throw new ConvexError("Name can't contain slashes");
   }
   return trimmed;
 };

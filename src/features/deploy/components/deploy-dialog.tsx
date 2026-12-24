@@ -87,7 +87,7 @@ const STATUS_LABEL: Record<DeployStatus, string> = {
   building: "Building",
   ready: "Ready",
   error: "Failed",
-  canceled: "Canceled",
+  canceled: "Cancelled",
 };
 
 const StatusDot = ({ status }: { status: DeployStatus }) => (

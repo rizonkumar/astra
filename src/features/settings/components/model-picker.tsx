@@ -68,7 +68,7 @@ const shortModelLabel = (label: string) =>
     .replace(/\s*\(preview\)$/i, "");
 
 const PURPOSE_LABEL: Record<ModelPurpose, string> = {
-  chat: "Chat model",
+  chat: "Agent model",
   completion: "Autocomplete model",
 };
 

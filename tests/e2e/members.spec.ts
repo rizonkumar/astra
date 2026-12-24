@@ -75,7 +75,7 @@ test("joins a project by link, first to look and then to edit", async ({
     await editor.click();
     await page.keyboard.type("nope");
     await expect(editor).not.toContainText("nope");
-    await page.getByRole("tab", { name: "Source Control" }).click();
+    await page.getByRole("tab", { name: "Source control" }).click();
     await expect(page.getByText("GitHub is up to the owner")).toBeVisible();
     await shoot("viewer");
     await page.getByRole("tab", { name: "Explorer" }).click();

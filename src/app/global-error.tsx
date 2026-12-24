@@ -44,7 +44,7 @@ const GlobalError = ({ error }: GlobalErrorProps) => {
             ))}
           </svg>
           <h1 style={{ fontSize: 24, margin: "20px 0 8px" }}>
-            Flint failed to load
+            Flint couldn&apos;t load
           </h1>
           <p
             style={{

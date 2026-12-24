@@ -85,10 +85,10 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### Projects
 
-- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, a Figma frame, or a GitHub repo.
+- **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, a Figma frame, or a GitHub repository.
 - **Pinned projects**: keep projects at the top of your dashboard and project switcher, from a card's menu. Only you see your pins, also in projects shared with you.
 - **Source control**:
-  - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
+  - connect a GitHub repository or create one; files that can hold secrets, such as `.env`, stay out until you stage them
   - see changes with diffs, then commit and push, with AI-written commit messages; the tab you pushed or pulled from says when it is done, with a link to the commit or the files left to merge, wherever you are in Flint
   - pull, and merge conflicts side by side, part by part
   - switch branches and view history
@@ -330,7 +330,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | IDE       | <kbd>⌘⇧E</kbd>                            | Switch Editor / Agent layout          |
 | IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>            | Quick open / command palette          |
 | IDE       | <kbd>⌘⇧F</kbd>                            | Search and replace in the project     |
-| IDE       | <kbd>⌃⇧G</kbd>                            | Source Control                        |
+| IDE       | <kbd>⌃⇧G</kbd>                            | Source control                        |
 | IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>            | Toggle sidebar / agent panel          |
 | IDE       | <kbd>⌘L</kbd>                             | Focus the agent composer              |
 | IDE       | <kbd>⌘\\</kbd>                            | Split editor                          |
@@ -366,7 +366,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 
 ## Screenshots
 
-**Agent layout**: threads, the conversation and the changes to review.
+**Agent layout**: threads, the messages and the changes to review.
 
 ![Agent layout with a thread's changes open for review](docs/screenshots/agent.png)
 

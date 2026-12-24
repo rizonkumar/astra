@@ -209,14 +209,14 @@ const ScheduleRow = ({
           <DropdownMenuContent align="end" className="w-36">
             <DropdownMenuItem onSelect={onEdit}>
               <PencilIcon />
-              Edit
+              Edit…
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => void deleteIt().catch(failed)}
             >
               <Trash2Icon />
-              Delete
+              Delete task
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

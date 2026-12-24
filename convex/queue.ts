@@ -75,7 +75,7 @@ export const enqueue = mutation({
     validateInternalKey(internalKey);
     const thread = await getLiveThread(ctx, args.conversationId);
     const project = thread && (await getLiveProject(ctx, thread.projectId));
-    if (!project) throw new ConvexError("Conversation not found");
+    if (!project) throw new ConvexError("Thread not found");
     const role = await getProjectRole(ctx, project, args.userId);
     if (!roleAllows(role, "edit")) {
       throw new ConvexError("You can view this project but not change it");
@@ -144,7 +144,7 @@ export const update = mutation({
     if (args.action === "edit") {
       const content = args.content?.trim() ?? "";
       if (!content && !item.attachments) {
-        throw new ConvexError("Message cannot be empty");
+        throw new ConvexError("Message can't be empty");
       }
       if (content.length > MAX_CONTENT) {
         throw new ConvexError("That message is too long");

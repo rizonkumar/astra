@@ -144,7 +144,7 @@ const ThreadMenu = ({
             <>
               <DropdownMenuItem onSelect={() => openDeployDialog(projectId)}>
                 <RocketIcon />
-                Deploy project…
+                Deploy…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => openEnvDialog(projectId)}>
                 <KeyRoundIcon />

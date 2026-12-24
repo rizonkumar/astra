@@ -41,7 +41,7 @@ export const ModelsSection = () => {
       <AiOffNotice />
       <SettingsGroup title="Agent">
         <SettingsRow
-          label="Chat model"
+          label="Agent model"
           description="Used by the agent and quick edit (⌘K in the editor)."
         >
           <div className="w-full sm:w-64">
@@ -57,7 +57,7 @@ export const ModelsSection = () => {
           label="Backup model"
           description={
             <>
-              Takes over when the chat model is down, rate limited or out of
+              Takes over when the agent model is down, rate limited or out of
               credit, and keeps the work done so far. Uses your own key for it.
               <span
                 role="status"

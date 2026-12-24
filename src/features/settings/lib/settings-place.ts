@@ -47,7 +47,7 @@ const keyPage = (message: string) =>
  */
 export const settingsPlace = (message: string): SettingsPlace | null => {
   if (/figma token/i.test(message) && /in Settings/.test(message)) {
-    return { section: "providers", page: "figma", label: "Open Settings" };
+    return { section: "providers", page: "figma", label: "Open settings" };
   }
   const name = NAMED.exec(message)?.[1];
   if (!name) return null;
@@ -56,6 +56,6 @@ export const settingsPlace = (message: string): SettingsPlace | null => {
   return {
     section,
     ...(page && { page }),
-    label: section === "usage" ? "Change budget" : "Open Settings",
+    label: section === "usage" ? "Change budget" : "Open settings",
   };
 };

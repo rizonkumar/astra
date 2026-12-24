@@ -106,7 +106,7 @@ const Failed = ({
             onClick={() => openSettings("providers", "figma")}
             className="pointer-coarse:h-9"
           >
-            Open Settings
+            Open settings
           </Button>
         )}
         {canRetry && (

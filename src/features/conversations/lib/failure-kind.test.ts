@@ -40,8 +40,8 @@ describe("describeFailureKind", () => {
   });
 
   it("leaves anything else as a plain failure", () => {
-    expect(
-      describeFailureKind("The model request failed. Please try again."),
-    ).toEqual({ kind: "other", switchModel: false });
+    expect(describeFailureKind("The model request failed. Try again.")).toEqual(
+      { kind: "other", switchModel: false },
+    );
   });
 });

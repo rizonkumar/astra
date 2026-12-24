@@ -137,13 +137,13 @@ export const ComposerToolbar = ({
         >
           <DropdownMenuItem onSelect={onOpenPicker}>
             <AtSignIcon />
-            Files and folders
+            Files and folders…
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
           </DropdownMenuItem>
           {/* Past the limit, files are offered to the project instead. */}
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <PaperclipIcon />
-            Attach files
+            Attach files…
             <DropdownMenuShortcut className="tabular-nums">
               {fileCount > 0 ? `${fileCount}/${MAX_ATTACHMENTS}` : "⌘V"}
             </DropdownMenuShortcut>

@@ -106,7 +106,7 @@ const LocalUserMenu = () => {
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={openFeedback}>
           <MessageSquareIcon />
-          Send feedback
+          Send feedback…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -130,7 +130,7 @@ const ClerkUserMenu = () => {
           onClick={() => openSettings("usage")}
         />
         <UserButton.Action
-          label="Send feedback"
+          label="Send feedback…"
           labelIcon={<MessageSquareIcon className="size-4" />}
           onClick={openFeedback}
         />

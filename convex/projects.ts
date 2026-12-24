@@ -28,7 +28,7 @@ import { reachMilestone } from "./lib/milestones";
 const projectName = (name: string) => {
   const trimmed = name.trim();
   if (!trimmed) {
-    throw new ConvexError("Project name cannot be empty");
+    throw new ConvexError("Project name can't be empty");
   }
   return trimmed;
 };

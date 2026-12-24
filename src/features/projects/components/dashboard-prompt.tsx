@@ -114,7 +114,6 @@ export const DashboardPrompt = ({
         trimmed,
         chatModel,
       );
-      toast.success("Project created. The agent is building it now.");
       router.push(
         openIn === "agent"
           ? agentHref(projectId, { thread: conversationId })
@@ -176,15 +175,15 @@ export const DashboardPrompt = ({
             <DropdownMenuContent align="start" className="w-60">
               <DropdownMenuItem onSelect={onOpenLocal}>
                 <FolderOpenIcon />
-                Open local folder
+                Open local folder…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={onImport}>
                 <FaGithub />
-                Import from GitHub
+                Import from GitHub…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onFigma()}>
                 <FaFigma />
-                Start from Figma
+                Start from Figma…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="label-micro py-1">

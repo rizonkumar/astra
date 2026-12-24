@@ -208,7 +208,7 @@ export const ThreadMenuItems = ({
       {canManage && onRename && (
         <Item onSelect={onRename}>
           <PencilIcon />
-          Rename
+          Rename…
         </Item>
       )}
       {canManage && !thread.archived && (
@@ -249,7 +249,7 @@ export const ThreadMenuItems = ({
           <Separator />
           <Item variant="destructive" onSelect={onDelete}>
             <Trash2Icon />
-            Delete
+            Delete thread
           </Item>
         </>
       )}

@@ -409,7 +409,7 @@ const Overview = ({
                     : onLeave(place, settingsPlace(status.error ?? "")?.page)
                 }
               >
-                {place === "index" ? "Pick another model" : "Open Settings"}
+                {place === "index" ? "Pick another model" : "Open settings"}
               </button>
             </>
           )}

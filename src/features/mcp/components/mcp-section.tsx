@@ -226,14 +226,14 @@ const ServerCard = ({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onEdit}>
               <PencilIcon />
-              Edit
+              Edit…
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => setConfirmRemove(true)}
             >
               <Trash2Icon />
-              Remove
+              Remove server…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

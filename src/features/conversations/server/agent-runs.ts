@@ -27,7 +27,7 @@ export const requireConversation = async (
     conversationId,
     userId,
   });
-  if (!found) throw new HttpError(404, "Conversation not found");
+  if (!found) throw new HttpError(404, "Thread not found");
   requireEditor(found.role, "Conversation");
   return found.conversation;
 };

@@ -245,7 +245,7 @@ const GENERAL_ACTIONS = [
   {
     id: "workbench.database",
     needs: "own",
-    label: "Connect a database…",
+    label: "Database…",
     category: "General",
     keywords: ["supabase", "neon", "postgres", "sql", "tables", "data"],
     run: ({ projectId }) => openDatabaseDialog(projectId),
@@ -369,7 +369,7 @@ const FILE_ACTIONS = [
   {
     id: "file.newFile",
     needs: "edit",
-    label: "New file",
+    label: "New file…",
     category: "File",
     keywords: ["create"],
     run: (context) => {
@@ -380,7 +380,7 @@ const FILE_ACTIONS = [
   {
     id: "file.newFolder",
     needs: "edit",
-    label: "New folder",
+    label: "New folder…",
     category: "File",
     keywords: ["create", "directory"],
     run: (context) => {
@@ -448,7 +448,7 @@ const VIEW_ACTIONS = [
   },
   {
     id: "view.sourceControl",
-    label: "Source Control: Focus",
+    label: "Source control: Focus",
     category: "View",
     keybinding: { key: "G", ctrl: true, shift: true },
     keywords: ["git", "github", "commit", "branch", "changes"],
@@ -969,7 +969,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.toggleMinimap",
-    label: "Toggle Minimap",
+    label: "Toggle minimap",
     category: "View",
     keywords: ["overview", "scrollbar"],
     run: () => preferences().togglePreference("minimap"),
@@ -1110,24 +1110,24 @@ const AGENT_ACTIONS = [
 const THEME_ACTIONS = [
   {
     id: "theme.pick",
-    label: "Preferences: Color Theme",
+    label: "Preferences: Colour theme…",
     category: "Theme",
     keybinding: { key: "K", mod: true, then: { key: "T" } },
-    keywords: ["theme", "colour", "color scheme", "dark", "light"],
+    keywords: ["theme", "color scheme", "dark", "light"],
     run: () => openThemePicker(),
   },
   {
     id: "theme.toggle",
-    label: "Color theme: Toggle light and dark",
+    label: "Colour theme: Toggle light and dark",
     category: "Theme",
-    keywords: ["dark", "light"],
+    keywords: ["color", "dark", "light"],
     run: () => toggleColorScheme(),
   },
   {
     id: "theme.syncWithOs",
-    label: "Color theme: Sync with OS",
+    label: "Colour theme: Sync with OS",
     category: "Theme",
-    keywords: ["system", "auto", "match"],
+    keywords: ["color", "system", "auto", "match"],
     run: () => useAppearance.getState().setPreference("syncWithOs", true),
   },
 ] as const satisfies readonly WorkbenchAction[];

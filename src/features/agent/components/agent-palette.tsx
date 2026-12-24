@@ -201,7 +201,7 @@ const PaletteBody = ({
       if (isOwner) {
         list.push(
           {
-            label: "Deploy project…",
+            label: "Deploy…",
             icon: RocketIcon,
             keywords: "publish hosting",
             run: () => openDeployDialog(_id),
@@ -241,9 +241,9 @@ const PaletteBody = ({
         run: () => openSettings(),
       },
       {
-        label: "Color theme",
+        label: "Colour theme…",
         icon: PaletteIcon,
-        keywords: "dark light appearance",
+        keywords: "color dark light appearance",
         run: openThemePicker,
       },
       {

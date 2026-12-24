@@ -308,7 +308,7 @@ export const ProjectsView = () => {
                   <DropdownMenuContent align="end" className="w-64">
                     <DropdownMenuItem onSelect={() => setOpenDialog("new")}>
                       <PlusIcon />
-                      Blank project
+                      Blank project…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.newProject"]}
                       </DropdownMenuShortcut>
@@ -318,7 +318,7 @@ export const ProjectsView = () => {
                         onSelect={() => setOpenDialog("generate")}
                       >
                         <SparklesIcon />
-                        Generate from prompt
+                        Generate from prompt…
                         <DropdownMenuShortcut>
                           {shortcuts["dashboard.generate"]}
                         </DropdownMenuShortcut>
@@ -327,20 +327,20 @@ export const ProjectsView = () => {
                     {openFigma && (
                       <DropdownMenuItem onSelect={() => openFigma()}>
                         <FaFigma />
-                        Start from Figma
+                        Start from Figma…
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
                       <FolderOpenIcon />
-                      Open local folder
+                      Open local folder…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.openFolder"]}
                       </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setOpenDialog("import")}>
                       <FaGithub />
-                      Import from GitHub
+                      Import from GitHub…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.import"]}
                       </DropdownMenuShortcut>

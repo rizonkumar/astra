@@ -163,6 +163,6 @@ export const handleRoute =
       }
       console.error(`[${name}]`, error);
       Sentry.captureException(error, { tags: { route: name } });
-      return jsonError(500, "Something went wrong. Please try again.");
+      return jsonError(500, "Something went wrong. Try again.");
     }
   };

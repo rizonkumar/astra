@@ -407,7 +407,7 @@ export const MeaningResults = ({
                     : openSettings(fix, settingsPlace(error)?.page)
                 }
               >
-                {fix === "index" ? "Index settings" : "Open Settings"}
+                {fix === "index" ? "Index settings" : "Open settings"}
               </Button>
             )}
             <Button

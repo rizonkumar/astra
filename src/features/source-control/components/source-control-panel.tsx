@@ -489,10 +489,7 @@ const ConnectedPanel = ({
 
   const saveMerged = (file: MergedChange) => {
     void resolveMerged({ projectId, ...file })
-      .then(() => {
-        setViewing(null);
-        toast.success(`Merged ${file.path}`);
-      })
+      .then(() => setViewing(null))
       .catch((error: unknown) =>
         toast.error(
           getMutationErrorMessage(error, "Couldn't save the merged file."),
@@ -568,7 +565,7 @@ const ConnectedPanel = ({
               onSelect={() => setConfirmDisconnect(true)}
             >
               <UnlinkIcon />
-              Disconnect repository
+              Disconnect repository…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
