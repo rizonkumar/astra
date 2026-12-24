@@ -80,6 +80,21 @@ describe("checkpoints.listByMessage", () => {
     ]);
   });
 
+  it("gives a file another version when its diff changes, and only then", async () => {
+    const env = setup();
+    const run = await finishedRun(env);
+    const versions = async () =>
+      Object.fromEntries(
+        (await list(env, run.replyId)).files.map((f) => [f.path, f.version]),
+      );
+    const before = await versions();
+    expect(await versions()).toEqual(before);
+    await writeFile(env, run.projectId, "src/a.ts", "a1\nA2\na3\na5");
+    const after = await versions();
+    expect(after["src/a.ts"]).not.toBe(before["src/a.ts"]);
+    expect({ ...after, "src/a.ts": "" }).toEqual({ ...before, "src/a.ts": "" });
+  });
+
   it("refuses other users", async () => {
     const env = setup();
     const run = await finishedRun(env);

@@ -19,6 +19,8 @@ export type ShortcutScope =
   | "workspace"
   /** The open thread or its composer, while it has focus. */
   | "composer"
+  /** A terminal, while it has focus. */
+  | "terminal"
   /** The model picker while it is open. */
   | "modelPicker"
   /** The projects dashboard. */
@@ -32,6 +34,7 @@ const OVERLAPS: Record<ShortcutScope, ShortcutScope[]> = {
     "codeEditor",
     "workspace",
     "composer",
+    "terminal",
     "modelPicker",
   ],
   editorChrome: [
@@ -39,10 +42,11 @@ const OVERLAPS: Record<ShortcutScope, ShortcutScope[]> = {
     "editorChrome",
     "workspace",
     "composer",
+    "terminal",
     "modelPicker",
   ],
   codeEditor: ["editor", "codeEditor", "workspace"],
-  agent: ["agent", "workspace", "composer", "modelPicker"],
+  agent: ["agent", "workspace", "composer", "terminal", "modelPicker"],
   workspace: [
     "editor",
     "editorChrome",
@@ -50,9 +54,11 @@ const OVERLAPS: Record<ShortcutScope, ShortcutScope[]> = {
     "agent",
     "workspace",
     "composer",
+    "terminal",
     "modelPicker",
   ],
   composer: ["editor", "editorChrome", "agent", "workspace", "composer"],
+  terminal: ["editor", "editorChrome", "agent", "workspace", "terminal"],
   modelPicker: [
     "editor",
     "editorChrome",

@@ -284,6 +284,19 @@ const FILE_ACTIONS = [
     keywords: ["selected", "files", "tree"],
   },
   {
+    id: "explorer.filter",
+    label: "Explorer: Filter files by name",
+    category: "File",
+    keybinding: { key: "F", alt: true },
+    // The key is the file tree's; elsewhere it types a letter.
+    keyHandledElsewhere: true,
+    keywords: ["find", "search", "tree"],
+    run: (context) => {
+      showSidebar(context.isDesktop);
+      workbench().requestFilter();
+    },
+  },
+  {
     id: "explorer.addToAgent",
     needs: "edit",
     label: "Explorer: Add to agent context",

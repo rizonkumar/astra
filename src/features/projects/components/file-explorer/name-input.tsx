@@ -94,7 +94,14 @@ export const NameInput = ({
           event.stopPropagation();
           if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Enter") submit();
-          if (event.key === "Escape") finish(null);
+          else if (event.key === "Escape") finish(null);
+          if (!doneRef.current) return;
+          // The field goes away; the keyboard stays in the tree.
+          const tree =
+            event.currentTarget.closest<HTMLElement>('[role="tree"]');
+          requestAnimationFrame(() => {
+            if (document.activeElement === document.body) tree?.focus();
+          });
         }}
         onFocus={(event) => {
           const input = event.currentTarget;

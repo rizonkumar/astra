@@ -2,7 +2,7 @@
 
 import { format } from "date-fns";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { ListSkeleton } from "@/components/skeletons";
@@ -20,7 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { LineText } from "@/features/agent/components/line-text";
 import { parsePatch } from "@/features/pull-review/lib/patch";
+import { lineChanges } from "@/lib/diff-words";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -59,10 +61,18 @@ const LINE_LIMIT = 500;
 
 const Patch = ({ patch }: { patch: string }) => {
   const [all, setAll] = useState(false);
-  const rows = parsePatch(patch).flatMap((hunk) => [
-    { type: "header" as const, line: null, text: hunk.header },
-    ...hunk.lines,
-  ]);
+  const { rows, marks } = useMemo(() => {
+    const hunks = parsePatch(patch);
+    return {
+      rows: hunks.flatMap((hunk) => [
+        { type: "header" as const, line: null, text: hunk.header },
+        ...hunk.lines,
+      ]),
+      marks: new Map(
+        hunks.flatMap(({ lines }) => [...lineChanges(lines).marks]),
+      ),
+    };
+  }, [patch]);
   return (
     <>
       <div className="bg-background overflow-x-auto font-mono text-[12px] leading-5">
@@ -106,7 +116,13 @@ const Patch = ({ patch }: { patch: string }) => {
                 >
                   {row.type === "add" ? "+" : row.type === "del" ? "−" : " "}
                 </span>
-                <span className="pr-4 whitespace-pre">{row.text || " "}</span>
+                <span className="pr-4 whitespace-pre">
+                  <LineText
+                    text={row.text}
+                    type={row.type}
+                    marks={marks.get(row)}
+                  />
+                </span>
               </div>
             ),
           )}

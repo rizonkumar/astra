@@ -7,14 +7,17 @@ import { useEffect, useRef } from "react";
 
 import "@xterm/xterm/css/xterm.css";
 
+import type { TerminalLinks } from "../hooks/use-terminal-links";
 import { getWebContainer } from "../lib/webcontainer";
 import {
   fitToElement,
   themeFromTokens,
   useTerminalTheme,
 } from "./preview-terminal";
+import type { TerminalControls } from "./terminal-actions";
+import { useTerminalTools } from "./terminal-tools";
 
-export interface ShellControls {
+export interface ShellControls extends TerminalControls {
   clear: () => void;
   kill: () => void;
   focus: () => void;
@@ -26,6 +29,7 @@ interface ShellTerminalProps {
   onExit?: (code: number) => void;
   /** The project's environment variables, read when the shell starts. */
   getEnv: () => Record<string, string>;
+  links?: TerminalLinks;
 }
 
 const dim = (text: string) => `\u001b[2m${text}\u001b[22m`;
@@ -39,6 +43,7 @@ export const ShellTerminal = ({
   onControls,
   onExit,
   getEnv,
+  links,
 }: ShellTerminalProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -46,6 +51,7 @@ export const ShellTerminal = ({
   const onControlsRef = useRef(onControls);
   const getEnvRef = useRef(getEnv);
   useTerminalTheme(terminalRef, containerRef);
+  const { attach, overlay, onKeyDownCapture } = useTerminalTools(links);
 
   useEffect(() => {
     onExitRef.current = onExit;
@@ -58,6 +64,8 @@ export const ShellTerminal = ({
     if (!element) return;
 
     const terminal = new Terminal({
+      // For the marks on what find found.
+      allowProposedApi: true,
       cursorBlink: true,
       fontSize: 12,
       lineHeight: 1.3,
@@ -69,6 +77,7 @@ export const ShellTerminal = ({
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(element);
+    const tools = attach(terminal, element);
 
     let disposed = false;
     let process: WebContainerProcess | null = null;
@@ -144,7 +153,12 @@ export const ShellTerminal = ({
     });
 
     onControlsRef.current({
-      clear: () => terminal.clear(),
+      ...tools.controls,
+      clear: () => {
+        terminal.clear();
+        // Find only looks again after a write.
+        terminal.write("");
+      },
       kill: () => process?.kill(),
       focus: () => terminal.focus(),
     });
@@ -159,17 +173,21 @@ export const ShellTerminal = ({
       process?.kill();
       releaseWriter();
       writer = null;
+      tools.detach();
       terminal.dispose();
       terminalRef.current = null;
     };
-  }, []);
+  }, [attach]);
 
   return (
-    <div
-      ref={containerRef}
-      role="group"
-      aria-label="Terminal"
-      className="bg-background size-full min-h-0 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
-    />
+    <div className="relative size-full" onKeyDownCapture={onKeyDownCapture}>
+      <div
+        ref={containerRef}
+        role="group"
+        aria-label="Terminal"
+        className="bg-background isolate size-full min-h-0 px-3 py-2 font-mono [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent!"
+      />
+      {overlay}
+    </div>
   );
 };

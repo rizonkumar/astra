@@ -9,15 +9,17 @@ import {
   SendIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { LineText } from "@/features/agent/components/line-text";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
+import { lineChanges } from "@/lib/diff-words";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -33,30 +35,37 @@ const LINE_CLASS = {
 } as const;
 const SIGN = { add: "+", del: "−", context: " " } as const;
 
-const Snippet = ({ lines }: { lines: Comment["snippet"] }) => (
-  <pre
-    tabIndex={0}
-    aria-label="Code"
-    className="focus-visible:outline-ring bg-muted/30 overflow-x-auto rounded-md border py-1 font-mono text-[11.5px] leading-4.5 focus-visible:outline-2"
-  >
-    <code className="block w-max min-w-full">
-      {lines.map((line, index) => (
-        <span
-          key={index}
-          className={cn("block pr-3 whitespace-pre", LINE_CLASS[line.type])}
-        >
-          <span className="text-faint-foreground inline-block w-9 pr-2 text-right tabular-nums select-none">
-            {line.line}
+const Snippet = ({ lines }: { lines: Comment["snippet"] }) => {
+  const { marks } = useMemo(() => lineChanges(lines), [lines]);
+  return (
+    <pre
+      tabIndex={0}
+      aria-label="Code"
+      className="focus-visible:outline-ring bg-muted/30 overflow-x-auto rounded-md border py-1 font-mono text-[11.5px] leading-4.5 focus-visible:outline-2"
+    >
+      <code className="block w-max min-w-full">
+        {lines.map((line, index) => (
+          <span
+            key={index}
+            className={cn("block pr-3 whitespace-pre", LINE_CLASS[line.type])}
+          >
+            <span className="text-faint-foreground inline-block w-9 pr-2 text-right tabular-nums select-none">
+              {line.line}
+            </span>
+            <span aria-hidden className="text-faint-foreground pr-1.5">
+              {SIGN[line.type]}
+            </span>
+            <LineText
+              text={line.text}
+              type={line.type}
+              marks={marks.get(line)}
+            />
           </span>
-          <span aria-hidden className="text-faint-foreground pr-1.5">
-            {SIGN[line.type]}
-          </span>
-          {line.text}
-        </span>
-      ))}
-    </code>
-  </pre>
-);
+        ))}
+      </code>
+    </pre>
+  );
+};
 
 const CommentForm = ({
   comment,

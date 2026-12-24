@@ -1,9 +1,8 @@
 "use client";
 
-import { WrapTextIcon } from "lucide-react";
+import { Columns2Icon, WrapTextIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { HighlightedLine } from "@/components/ai-elements/code/highlight";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -14,22 +13,6 @@ import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { cn } from "@/lib/utils";
 
 import { useDiffPreferences } from "../store/use-diff-preferences";
-
-/** One line of a diff, coloured when its grammar is known. */
-export const LineText = ({
-  text,
-  tokens,
-}: {
-  text: string;
-  tokens: HighlightedLine | undefined;
-}) =>
-  tokens?.length
-    ? tokens.map(([part, className], index) => (
-        <span key={index} className={className ?? undefined}>
-          {part}
-        </span>
-      ))
-    : text || " ";
 
 /** A small icon button above a diff. */
 export const HeaderButton = ({
@@ -84,6 +67,21 @@ export const WrapButton = () => {
       onClick={() => setWrap(!wrap)}
     >
       <WrapTextIcon />
+    </HeaderButton>
+  );
+};
+
+/** Shows the old and the new lines next to each other, in every diff with room. */
+export const SplitButton = () => {
+  const split = useDiffPreferences((store) => store.split);
+  const setSplit = useDiffPreferences((store) => store.setSplit);
+  return (
+    <HeaderButton
+      label="Side by side"
+      pressed={split}
+      onClick={() => setSplit(!split)}
+    >
+      <Columns2Icon />
     </HeaderButton>
   );
 };

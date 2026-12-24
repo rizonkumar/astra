@@ -6,6 +6,7 @@ import {
   FolderInputIcon,
   FolderPlusIcon,
   ListCollapseIcon,
+  ListFilterIcon,
   MessageSquarePlusIcon,
   Trash2Icon,
   UploadIcon,
@@ -14,6 +15,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +23,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { toast } from "sonner";
 
@@ -54,6 +57,7 @@ import {
 import { useProject } from "../../hooks/use-projects";
 import { IconButton } from "../workspace/icon-button";
 import { useLatestRun } from "../workspace/use-latest-run";
+import { filterRowId } from "./constants";
 import { DeleteDialog } from "./delete-dialog";
 import { getMutationErrorMessage } from "./errors";
 import {
@@ -65,6 +69,9 @@ import {
   type ExplorerState,
   type SelectedEntry,
 } from "./explorer-context";
+import { filterTree, nextMatch, wayTo, type TreeFilter } from "./filter";
+import { FilterBar } from "./filter-bar";
+import { LoadingRow } from "./loading-row";
 import { MoveDialog } from "./move-dialog";
 import { OpenEditors } from "./open-editors";
 import { rowAfterDelete, topmost, type TreeEntry } from "./selection";
@@ -72,6 +79,7 @@ import { TreeChildren, useDropTarget } from "./tree";
 import { useAddToAgent } from "./use-add-to-agent";
 import { useDeleteEntries } from "./use-delete-entries";
 import { useMarks } from "./use-marks";
+import { useTreeFilter } from "./use-tree-filter";
 import { useUpload } from "./use-upload";
 
 type FileId = Id<"files">;
@@ -97,10 +105,20 @@ const entryOf = (row: HTMLElement): TreeEntry => ({
   binary: row.dataset.binary === "true",
 });
 
-const RootDropZone = ({ children }: { children: ReactNode }) => {
+/** Rows that can be selected together (see `isPickable` in `tree.tsx`). */
+const isPickable = (row: HTMLElement) => row.dataset.pickable !== "false";
+
+const RootDropZone = ({
+  scrollRef,
+  children,
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) => {
   const { isOver, handlers } = useDropTarget(undefined, "");
   return (
     <div
+      ref={scrollRef}
       {...handlers}
       className={cn(
         "relative min-h-0 flex-1 overflow-auto pb-6",
@@ -183,6 +201,50 @@ const MarksBar = ({
   );
 };
 
+/** The matches, or what to say when there are none, or too many to show. */
+const FilterNotes = ({
+  filter: { matches, total },
+  query,
+  isLoading,
+  onClear,
+  children,
+}: {
+  filter: TreeFilter;
+  query: string;
+  isLoading: boolean;
+  onClear: () => void;
+  children: ReactNode;
+}) => {
+  if (total === 0) {
+    return isLoading ? (
+      <LoadingRow level={0} rows={3} />
+    ) : (
+      <EmptyState
+        size="inline"
+        className="px-4 py-3 [&_p]:max-w-full"
+        action={
+          <Button size="sm" variant="outline" onClick={onClear}>
+            Clear filter
+          </Button>
+        }
+      >
+        <span className="break-words">No files match “{query}”.</span>
+      </EmptyState>
+    );
+  }
+  return (
+    <>
+      {children}
+      {total > matches.length && (
+        <p className="text-faint-foreground px-4 py-2 text-xs leading-5">
+          The first {matches.length} of {total} matches. Type more to see the
+          others.
+        </p>
+      )}
+    </>
+  );
+};
+
 /** Every folder that holds one of `paths`, as "a", "a/b", … */
 const foldersOf = (paths: ReadonlySet<string>) => {
   const folders = new Set<string>();
@@ -220,6 +282,23 @@ const focusRowWhenRendered = (
   return () => cancelAnimationFrame(frame);
 };
 
+/**
+ * Selects the field's text once it can have focus: on a phone its pane may
+ * only be coming into view. Returns a function that stops waiting.
+ */
+const selectWhenShown = (getField: () => HTMLInputElement | null) => {
+  let frames = 0;
+  let frame = 0;
+  const attempt = () => {
+    const field = getField();
+    field?.focus();
+    if (field && document.activeElement === field) field.select();
+    else if (++frames < REVEAL_FRAMES) frame = requestAnimationFrame(attempt);
+  };
+  frame = requestAnimationFrame(attempt);
+  return () => cancelAnimationFrame(frame);
+};
+
 export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const project = useProject(projectId);
   const canEdit = project?.role !== "viewer";
@@ -252,8 +331,24 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const [treeCollapsed, setTreeCollapsed] = useState(false);
   const revealPath = useFilePath(revealId);
 
+  const filter = useTreeFilter(projectId);
+  const { result: matching, setFolderOpen, close: closeFilter } = filter;
+  const isFiltering = matching !== null;
+  const filterShortcut = useShortcutText("explorer.filter");
+  const filterRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  /** How the tree was when the filter started. */
+  const beforeFilter = useRef<{
+    item: SelectedEntry | null;
+    fileId: FileId | null;
+    top: number;
+  } | null>(null);
+
   const getRowIds = useCallback(
-    () => (treeRef.current ? rowsIn(treeRef.current).map(idOf) : []),
+    () =>
+      treeRef.current
+        ? rowsIn(treeRef.current).filter(isPickable).map(idOf)
+        : [],
     [],
   );
   const {
@@ -295,7 +390,8 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   // expands its ancestors.
   if (activePath !== revealedPath) {
     setRevealedPath(activePath);
-    setSelectedItem(null);
+    // Opened from the matches: the selection stays on it.
+    if (!isFiltering) setSelectedItem(null);
     if (activePath) expandAncestors(activePath, false);
   }
 
@@ -305,19 +401,81 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     expandAncestors(revealPath, false);
   }
 
-  const selected = selectedItem ?? activeFile ?? null;
+  const selected = selectedItem ?? matching?.matches[0] ?? activeFile ?? null;
   const selectedId = selected?._id ?? null;
 
-  const setExpanded = useCallback((folderId: FileId, open: boolean) => {
-    setExpandedSet((current) => {
-      if (current.has(folderId) === open) return current;
-      const next = new Set(current);
-      if (open) next.add(folderId);
-      else next.delete(folderId);
-      return next;
-    });
-  }, []);
+  const setExpanded = useCallback(
+    (folderId: FileId, open: boolean) => {
+      if (isFiltering) return setFolderOpen(folderId, open);
+      setExpandedSet((current) => {
+        if (current.has(folderId) === open) return current;
+        const next = new Set(current);
+        if (open) next.add(folderId);
+        else next.delete(folderId);
+        return next;
+      });
+    },
+    [isFiltering, setFolderOpen],
+  );
 
+  const changeFilter = (text: string) => {
+    const before = filter.text.trim();
+    const now = text.trim();
+    if (before === now) return filter.change(text);
+    if (!before) {
+      beforeFilter.current = {
+        item: selectedItem,
+        fileId: activeTabId,
+        top: scrollRef.current?.scrollTop ?? 0,
+      };
+    }
+    if (!before || !now) clearMarks();
+    if (now) {
+      setSelectedItem(null);
+      scrollRef.current?.scrollTo({ top: 0 });
+    } else {
+      // A file opened meanwhile is the selected one now.
+      const was = beforeFilter.current;
+      setSelectedItem(was?.fileId === activeTabId ? was.item : null);
+    }
+    filter.change(text);
+  };
+
+  useLayoutEffect(() => {
+    if (isFiltering || !beforeFilter.current) return;
+    scrollRef.current?.scrollTo({ top: beforeFilter.current.top });
+    beforeFilter.current = null;
+  }, [isFiltering]);
+
+  // Renaming or deleting the last match takes its row, and focus, away. A
+  // finger didn't ask for the on-screen keyboard.
+  const hasNoMatches = matching?.total === 0;
+  useEffect(() => {
+    if (
+      hasNoMatches &&
+      document.activeElement === document.body &&
+      window.matchMedia("(pointer: fine)").matches
+    ) {
+      filterRef.current?.focus();
+    }
+  }, [hasNoMatches]);
+
+  const { open: showFilter } = filter;
+  const openFilter = useCallback(() => {
+    setTreeCollapsed(false);
+    showFilter();
+    // Focuses itself when it wasn't there yet.
+    filterRef.current?.select();
+  }, [showFilter]);
+
+  /** Focus goes back to the tree once it shows as it was. */
+  const endFilter = () => {
+    changeFilter("");
+    closeFilter();
+    requestAnimationFrame(() => treeRef.current?.focus());
+  };
+
+  const entriesRef = useRef(filter.entries);
   const targetFolder = useCallback((item: SelectedEntry | null) => {
     if (!item) return undefined;
     return item.type === "folder" ? item._id : item.parentId;
@@ -325,11 +483,17 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const startCreating = useCallback(
     (type: EntryType, parentId: FileId | undefined) => {
-      if (parentId) setExpanded(parentId, true);
+      // The new entry shows in the whole tree, whatever its name will be.
+      beforeFilter.current = null;
+      closeFilter();
+      const folders = wayTo(entriesRef.current, parentId);
+      if (folders.length > 0) {
+        setExpandedSet((current) => new Set([...current, ...folders]));
+      }
       setTreeCollapsed(false);
       setCreating({ type, parentId });
     },
-    [setExpanded],
+    [closeFilter],
   );
 
   const selectedRef = useRef(selected);
@@ -337,20 +501,35 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   useEffect(() => {
     selectedRef.current = selected;
     creatingRef.current = creating;
+    entriesRef.current = filter.entries;
   });
 
-  // "New file" / "New folder" and "Reveal" requests from the workbench.
+  // "New file" / "New folder", "Filter" and "Reveal" requests from the workbench.
   useEffect(() => {
     let cancelReveal: (() => void) | null = null;
+    let cancelFilterFocus: (() => void) | null = null;
     const handle = () => {
-      const { createRequest, revealRequest, clearCreateRequest } =
-        useWorkbenchStore.getState();
+      const {
+        createRequest,
+        revealRequest,
+        filterRequest,
+        clearCreateRequest,
+        clearFilterRequest,
+      } = useWorkbenchStore.getState();
+      if (filterRequest) {
+        clearFilterRequest();
+        openFilter();
+        cancelFilterFocus?.();
+        cancelFilterFocus = selectWhenShown(() => filterRef.current);
+      }
       if (createRequest) {
         clearCreateRequest();
         startCreating(createRequest.value, targetFolder(selectedRef.current));
       }
       if (revealRequest && revealRequest.nonce > lastReveal) {
         lastReveal = revealRequest.nonce;
+        beforeFilter.current = null;
+        closeFilter();
         setRevealId(revealRequest.value);
         setTreeCollapsed(false);
         cancelReveal?.();
@@ -366,8 +545,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     return () => {
       unsubscribe();
       cancelReveal?.();
+      cancelFilterFocus?.();
     };
-  }, [startCreating, targetFolder]);
+  }, [startCreating, targetFolder, closeFilter, openFilter]);
 
   const finishCreating = useCallback(
     (name: string | null) => {
@@ -519,6 +699,35 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     ],
   );
 
+  /** From the field: over the matches in folders that are open. */
+  const stepMatch = (step: 1 | -1) => {
+    const tree = treeRef.current;
+    if (!tree || !matching) return;
+    const rows = new Map(rowsIn(tree).map((row) => [idOf(row), row]));
+    const next = nextMatch(
+      matching.matches.filter(({ _id }) => rows.has(_id)),
+      selectedId,
+      step,
+    );
+    if (!next) return;
+    if (!marksRef.current.picking) clearMarks();
+    setSelectedItem(next);
+    rows.get(next._id)?.scrollIntoView({ block: "nearest" });
+  };
+
+  const openMatch = () => {
+    // Typed faster than the rows could follow: what is typed counts.
+    const target = filter.isStale
+      ? filterTree(filter.entries, filter.text.trim()).matches[0]
+      : matching?.matches.length
+        ? selected
+        : null;
+    if (!target) return;
+    if (target.type === "folder") {
+      setFolderOpen(target._id, !filter.expanded.has(target._id));
+    } else actions.openFile(target._id, true);
+  };
+
   const changedFolders = useMemo(() => foldersOf(changedPaths), [changedPaths]);
 
   const peopleByFile = useMemo(() => {
@@ -537,14 +746,17 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       selectedId,
       marked: marks.ids,
       activeFileId: activeTabId,
-      renamingId,
+      // The name field is in the tree that shows.
+      renamingId: isFiltering ? null : renamingId,
       creating,
       changedPaths,
       changedFolders,
       peopleByFile,
+      filter: null,
     }),
     [
       expanded,
+      isFiltering,
       selectedId,
       marks.ids,
       activeTabId,
@@ -556,12 +768,28 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     ],
   );
 
+  const filterState = useMemo<ExplorerState>(
+    () => ({
+      ...state,
+      expanded: filter.expanded,
+      renamingId,
+      creating: null,
+      filter: matching,
+    }),
+    [state, filter.expanded, renamingId, matching],
+  );
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const tree = treeRef.current;
     if (tree && event.key === "Tab" && event.shiftKey) {
       // Step over the tree itself, which would send focus straight back.
       tree.tabIndex = -1;
       window.setTimeout(() => (tree.tabIndex = 0));
+      return;
+    }
+    if (tree && matchesCommand(event.nativeEvent, "explorer.filter")) {
+      event.preventDefault();
+      openFilter();
       return;
     }
     const row = (event.target as HTMLElement).closest<HTMLElement>(
@@ -585,7 +813,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     /** Shift extends the selection, ⌘ / Ctrl leaves it as it is. */
     const goTo = (target: HTMLElement | undefined) => {
       if (!target || !event.shiftKey) return focusRow(target);
-      extendMarksTo(idOf(target), id);
+      if (isPickable(target)) extendMarksTo(idOf(target), id);
       target.focus();
     };
     /** The focused row, with the others when it is one of several selected. */
@@ -625,11 +853,12 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
         goTo(rows[rows.length - 1]);
         break;
       case " ":
-        toggleMark(id, null);
+        if (isPickable(row)) toggleMark(id, null);
         break;
       case "Escape":
-        if (marked.size === 0) return;
-        clearMarks();
+        if (marked.size > 0) clearMarks();
+        else if (isFiltering) endFilter();
+        else return;
         break;
       case "ArrowRight":
         if (isFolder && !isOpen) setExpanded(toggleId, true);
@@ -684,6 +913,18 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   /** The row that gets focus once the ones being deleted are gone. */
   const focusAfterDelete = useRef<FileId | null>(null);
+
+  const treeProps = {
+    role: "tree",
+    "aria-multiselectable": true,
+    tabIndex: 0,
+    onFocus: handleTreeFocus,
+    onMouseDownCapture: () => {
+      pressedFrom.current = selectedId;
+    },
+    onKeyDown: handleKeyDown,
+    className: "pb-1 outline-none",
+  } as const;
 
   const isEmpty =
     rootFiles !== undefined && rootFiles.length === 0 && !creating;
@@ -769,9 +1010,23 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                     </>
                   )}
                   <IconButton
+                    label="Filter files"
+                    shortcut={filterShortcut}
+                    pressed={filter.isOpen}
+                    disabled={isEmpty}
+                    className="size-6"
+                    onClick={filter.isOpen ? endFilter : openFilter}
+                  >
+                    <ListFilterIcon />
+                  </IconButton>
+                  <IconButton
                     label="Collapse folders"
                     className="size-6"
-                    onClick={() => setExpandedSet(new Set())}
+                    onClick={() =>
+                      isFiltering
+                        ? filter.closeFolders()
+                        : setExpandedSet(new Set())
+                    }
                   >
                     <ListCollapseIcon />
                   </IconButton>
@@ -793,8 +1048,26 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           <p role="status" className="sr-only">
             {notice}
           </p>
+          {filter.isOpen && !treeCollapsed && !isEmpty && (
+            <FilterBar
+              inputRef={filterRef}
+              text={filter.text}
+              onChange={changeFilter}
+              total={matching && matching.total}
+              isLoading={!filter.isComplete}
+              treeId="explorer-matches"
+              activeRowId={
+                selected && matching?.matches.length
+                  ? filterRowId(selected._id)
+                  : undefined
+              }
+              onStep={stepMatch}
+              onOpen={openMatch}
+              onClose={endFilter}
+            />
+          )}
           {!treeCollapsed && (
-            <RootDropZone>
+            <RootDropZone scrollRef={scrollRef}>
               {isEmpty ? (
                 <EmptyState
                   size="inline"
@@ -819,22 +1092,49 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                       : "No files yet. Drop some here."}
                 </EmptyState>
               ) : (
-                <div
-                  ref={treeRef}
-                  id="explorer-tree"
-                  role="tree"
-                  aria-label="Project files"
-                  aria-multiselectable="true"
-                  tabIndex={0}
-                  onFocus={handleTreeFocus}
-                  onMouseDownCapture={() => {
-                    pressedFrom.current = selectedId;
-                  }}
-                  onKeyDown={handleKeyDown}
-                  className="pb-1 outline-none"
-                >
-                  <TreeChildren parentId={undefined} level={0} parentPath="" />
-                </div>
+                <>
+                  {matching && (
+                    <ExplorerStateContext.Provider value={filterState}>
+                      <FilterNotes
+                        filter={matching}
+                        query={filter.text.trim()}
+                        isLoading={!filter.isComplete}
+                        onClear={() => {
+                          changeFilter("");
+                          filterRef.current?.focus();
+                        }}
+                      >
+                        <div
+                          {...treeProps}
+                          ref={treeRef}
+                          id="explorer-matches"
+                          aria-label="Matching files"
+                        >
+                          <TreeChildren
+                            parentId={undefined}
+                            level={0}
+                            parentPath=""
+                          />
+                        </div>
+                      </FilterNotes>
+                    </ExplorerStateContext.Provider>
+                  )}
+                  {/* Only hidden while filtering, so it is there again as it
+                      was, without loading its folders another time. */}
+                  <div
+                    {...treeProps}
+                    ref={isFiltering ? undefined : treeRef}
+                    id="explorer-tree"
+                    aria-label="Project files"
+                    hidden={isFiltering}
+                  >
+                    <TreeChildren
+                      parentId={undefined}
+                      level={0}
+                      parentPath=""
+                    />
+                  </div>
+                </>
               )}
             </RootDropZone>
           )}

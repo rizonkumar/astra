@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import {
   DropdownMenu,
@@ -34,6 +34,9 @@ import { useProjectThreads } from "@/features/conversations/hooks/use-conversati
 import type { ThreadSummary } from "@/features/conversations/types";
 import { prefillAgent } from "@/features/editor/lib/agent-bridge";
 import { PullPicker } from "@/features/pull-review/components/pull-picker";
+import { PinnedMark } from "@/features/projects/components/pinned-mark";
+import { useProjectPins } from "@/features/projects/hooks/use-project-pins";
+import { pinnedFirst } from "@/features/projects/lib/pinned-first";
 import type { PullSummary } from "@/features/pull-review/lib/pulls";
 import { IssuePicker } from "@/features/source-control/components/issue-picker";
 import type { IssueSummary } from "@/features/source-control/lib/issues";
@@ -43,6 +46,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { ProjectView } from "../../../../convex/projects";
 import { useNow } from "../hooks/use-now";
+import { useThreadDetails } from "../hooks/use-thread-details";
 import { shortRelativeTime } from "../lib/relative-time";
 import { agentHref, editorHref } from "../lib/routes";
 import {
@@ -51,6 +55,7 @@ import {
   useThreadBoard,
   type BoardThread,
 } from "../lib/thread-state";
+import { RowTitle, titleWithDetail } from "./sidebar/primitives";
 import { StatusGlyph } from "./thread-status";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
@@ -123,10 +128,13 @@ const RECENT_COUNT = 5;
 
 const RecentThreadRow = ({
   thread,
+  detail,
   boardThread,
   now,
 }: {
   thread: ThreadSummary;
+  /** What tells it from another thread with its title. */
+  detail?: string;
   boardThread: BoardThread | undefined;
   now: number;
 }) => {
@@ -139,7 +147,7 @@ const RecentThreadRow = ({
     <li>
       <Link
         href={agentHref(thread.projectId, { thread: thread._id })}
-        title={thread.title}
+        title={titleWithDetail(thread.title, detail)}
         className={cn(
           "hover:bg-muted/60 focus-visible:outline-ring flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10",
           unread
@@ -148,7 +156,9 @@ const RecentThreadRow = ({
         )}
       >
         <StatusGlyph state={state} unread={unread} />
-        <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+        <RowTitle detail={detail} className="flex-1">
+          {thread.title}
+        </RowTitle>
         <time
           dateTime={new Date(thread.updatedAt).toISOString()}
           className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
@@ -162,13 +172,24 @@ const RecentThreadRow = ({
 
 /** The project's latest threads, one click to reopen; a hint when there are none. */
 const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { results, status } = useProjectThreads(projectId, RECENT_COUNT);
+  const { results, status, loadMore } = useProjectThreads(
+    projectId,
+    RECENT_COUNT,
+    { unarchived: true },
+  );
+  // Archiving or deleting some of them makes room for the next ones.
+  const isShort = status === "CanLoadMore" && results.length < RECENT_COUNT;
+  useEffect(() => {
+    if (isShort) loadMore(RECENT_COUNT);
+  }, [isShort, loadMore]);
   const board = useThreadBoard();
   const now = useNow();
   const boardById = useMemo(
     () => new Map((board ?? []).map((thread) => [thread._id, thread])),
     [board],
   );
+  const recent = useMemo(() => results.slice(0, RECENT_COUNT), [results]);
+  const details = useThreadDetails(recent, boardById);
 
   if (status === "LoadingFirstPage") {
     return (
@@ -198,16 +219,17 @@ const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
           </Link>
         )}
       </div>
-      {results.length === 0 ? (
+      {results.length === 0 && status === "Exhausted" ? (
         <p className="text-faint-foreground px-2 py-1.5 text-[13px]">
-          No threads in this project yet. Start one above and it shows up here.
+          No open threads in this project. Start one above and it shows up here.
         </p>
       ) : (
         <ul className="flex flex-col gap-px">
-          {results.slice(0, RECENT_COUNT).map((thread) => (
+          {recent.map((thread) => (
             <RecentThreadRow
               key={thread._id}
               thread={thread}
+              detail={details.get(thread._id)}
               boardThread={boardById.get(thread._id)}
               now={now}
             />
@@ -226,6 +248,7 @@ const ProjectHeading = ({
 }) => {
   const router = useRouter();
   const projects = useQuery(api.projects.get);
+  const { pins } = useProjectPins();
 
   if (project === undefined) {
     return <Skeleton className="mx-1 h-7 w-48" />;
@@ -248,7 +271,7 @@ const ProjectHeading = ({
           <DropdownMenuLabel className="text-faint-foreground text-[11.5px] font-medium">
             Project
           </DropdownMenuLabel>
-          {(projects ?? []).map((item) => (
+          {pinnedFirst(projects ?? [], pins).map((item) => (
             <DropdownMenuItem
               key={item._id}
               onSelect={() => router.push(agentHref(item._id))}
@@ -256,6 +279,7 @@ const ProjectHeading = ({
               <span className="min-w-0 flex-1 truncate" title={item.name}>
                 {item.name}
               </span>
+              {pins.has(item._id) && <PinnedMark />}
               {item._id === project?._id && <CheckIcon />}
             </DropdownMenuItem>
           ))}

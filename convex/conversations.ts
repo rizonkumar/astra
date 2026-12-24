@@ -10,6 +10,7 @@ import {
   internalQuery,
   mutation,
   query,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
 import { takeText } from "./lib/accountLimits";
@@ -30,7 +31,7 @@ import {
   hasRule,
   pickActiveRules,
 } from "./lib/rules";
-import { promptStart, starterOf } from "./lib/threads";
+import { MAX_THREAD_GROUP, promptStart, starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
 import {
   deleteCommands,
@@ -43,6 +44,9 @@ import { recordVersion } from "./lib/versions";
 
 const MAX_TITLE_LENGTH = 80;
 const MAX_PINNED = 20;
+/** Of a group action: threads per transaction, and runs it may stop in one. */
+const THREADS_PER_STEP = 25;
+const RUNS_STOPPED_PER_STEP = 5;
 
 const normalizeTitle = (title: string) => {
   const trimmed = title.trim();
@@ -212,6 +216,8 @@ export const listByProject = query({
     projectId: v.id("projects"),
     /** Only threads the other people in the project started. */
     fromOthers: v.optional(v.boolean()),
+    /** Leaves archived threads out. */
+    unarchived: v.optional(v.boolean()),
     paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
@@ -228,6 +234,9 @@ export const listByProject = query({
       .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .filter((q) =>
         args.fromOthers ? q.neq(q.field("ownerId"), userId) : true,
+      )
+      .filter((q) =>
+        args.unarchived ? q.eq(q.field("archivedAt"), undefined) : true,
       )
       .paginate(args.paginationOpts);
     const page = args.fromOthers
@@ -630,11 +639,125 @@ export const setArchived = mutation({
   args: { id: v.id("conversations"), archived: v.boolean() },
   handler: async (ctx, args) => {
     await getManagedThread(ctx, args.id);
-    await ctx.db.patch(args.id, {
-      archivedAt: args.archived ? Date.now() : undefined,
-      // An archived thread leaves the pinned list too.
-      ...(args.archived && { pinnedAt: undefined }),
-    });
+    await ctx.db.patch(args.id, archiving(args.archived));
+  },
+});
+
+const archiving = (archived: boolean) => ({
+  archivedAt: archived ? Date.now() : undefined,
+  // An archived thread leaves the pinned list too.
+  ...(archived && { pinnedAt: undefined }),
+});
+
+/* ─────────────────────── Several threads at once ─────────────────────── */
+
+/**
+ * The next of `ids` a group action works on, and the `rest` the caller asks
+ * for in another call. Threads deleted in the meantime are left out; one the
+ * caller may not manage stops the whole call, which then changes nothing.
+ */
+const takeGroup = async (ctx: QueryCtx, all: Id<"conversations">[]) => {
+  if (all.length > MAX_THREAD_GROUP) {
+    throw new ConvexError(`Select up to ${MAX_THREAD_GROUP} threads at a time`);
+  }
+  const ids = [...new Set(all)];
+  const threads = [];
+  for (const id of ids.slice(0, THREADS_PER_STEP)) {
+    if (!(await getLiveThread(ctx, id))) continue;
+    threads.push(await getManagedThread(ctx, id));
+  }
+  return { threads, rest: ids.slice(THREADS_PER_STEP) };
+};
+
+const groupArgs = { ids: v.array(v.id("conversations")) };
+
+/**
+ * Pins several threads, the first of them on top, or unpins them. `changed`
+ * are the ones that weren't already that way, for Undo.
+ */
+export const setManyPinned = mutation({
+  args: { ...groupArgs, pinned: v.boolean() },
+  handler: async (ctx, { ids, pinned }) => {
+    const { threads, rest } = await takeGroup(ctx, ids);
+    const changing = threads.filter(
+      ({ conversation }) =>
+        (conversation.pinnedAt !== undefined) !== pinned &&
+        // Archived ones aren't in the pinned list.
+        !(pinned && conversation.archivedAt !== undefined),
+    );
+    const now = Date.now();
+    for (const [index, { conversation }] of changing.entries()) {
+      await ctx.db.patch(conversation._id, {
+        pinnedAt: pinned ? now - index : undefined,
+      });
+    }
+    // A list shows no more than this: the others would be out of reach.
+    const owners = new Set(
+      pinned ? changing.map(({ conversation }) => conversation.ownerId) : [],
+    );
+    for (const ownerId of owners) {
+      if (ownerId === undefined) continue;
+      const pins = await ctx.db
+        .query("conversations")
+        .withIndex("by_owner_pinned", (q) =>
+          q.eq("ownerId", ownerId).gt("pinnedAt", 0),
+        )
+        .take(MAX_PINNED + 1);
+      if (pins.length > MAX_PINNED) {
+        throw new ConvexError(
+          `You can pin up to ${MAX_PINNED} threads. Unpin some first.`,
+        );
+      }
+    }
+    return {
+      changed: changing.map(({ conversation }) => conversation._id),
+      rest,
+    };
+  },
+});
+
+/**
+ * Archives several threads or restores them. `unpinned` are the ones that
+ * archiving took out of the pinned list, so that Undo can put them back.
+ */
+export const setManyArchived = mutation({
+  args: { ...groupArgs, archived: v.boolean() },
+  handler: async (ctx, { ids, archived }) => {
+    const { threads, rest } = await takeGroup(ctx, ids);
+    const changing = threads
+      .map(({ conversation }) => conversation)
+      .filter(({ archivedAt }) => (archivedAt !== undefined) !== archived);
+    for (const { _id } of changing) {
+      await ctx.db.patch(_id, archiving(archived));
+    }
+    return {
+      changed: changing.map(({ _id }) => _id),
+      unpinned: changing
+        .filter(({ pinnedAt }) => archived && pinnedAt !== undefined)
+        .sort((a, b) => b.pinnedAt! - a.pinnedAt!)
+        .map(({ _id }) => _id),
+      rest,
+    };
+  },
+});
+
+/** Moves several threads to Recently deleted, stopping the ones that run. */
+export const removeMany = mutation({
+  args: groupArgs,
+  handler: async (ctx, { ids }) => {
+    const { threads, rest } = await takeGroup(ctx, ids);
+    const changed: Id<"conversations">[] = [];
+    let stopped = 0;
+    for (const [index, thread] of threads.entries()) {
+      // Stopping a run reads its reply and its commands' output.
+      if (stopped >= RUNS_STOPPED_PER_STEP) {
+        const left = threads.slice(index).map((next) => next.conversation._id);
+        return { changed, rest: [...left, ...rest] };
+      }
+      stopped += await moveToTrash(ctx, thread);
+      changed.push(thread.conversation._id);
+    }
+    return { changed, rest };
   },
 });
 
@@ -669,24 +792,31 @@ export const listPinned = query({
   },
 });
 
+/** Resolves to how many runs it stopped. */
+const moveToTrash = async (
+  ctx: MutationCtx,
+  {
+    conversation,
+    project,
+    userId,
+  }: Awaited<ReturnType<typeof getManagedThread>>,
+) => {
+  const running = await getProcessingInConversation(ctx, conversation);
+  await cancelProcessing(ctx, running);
+  await ctx.db.patch(conversation._id, {
+    deletedAt: Date.now(),
+    deletedBy: userId,
+    ownerId: undefined,
+    startedBy: starterOf(conversation, project),
+  });
+  return running.length;
+};
+
 /** Moves a thread to Recently deleted, where it waits 30 days. */
 export const remove = mutation({
   args: { id: v.id("conversations") },
   handler: async (ctx, args) => {
-    const { conversation, project, userId } = await getManagedThread(
-      ctx,
-      args.id,
-    );
-    await cancelProcessing(
-      ctx,
-      await getProcessingInConversation(ctx, conversation),
-    );
-    await ctx.db.patch(args.id, {
-      deletedAt: Date.now(),
-      deletedBy: userId,
-      ownerId: undefined,
-      startedBy: starterOf(conversation, project),
-    });
+    await moveToTrash(ctx, await getManagedThread(ctx, args.id));
   },
 });
 

@@ -310,6 +310,12 @@ export const removeContents = internalMutation({
       () =>
         deleteAll(
           ctx.db
+            .query("projectPins")
+            .withIndex("by_project_user", (q) => q.eq("projectId", projectId)),
+        ),
+      () =>
+        deleteAll(
+          ctx.db
             .query("projectPresence")
             .withIndex("by_project_user", (q) => q.eq("projectId", projectId)),
         ),

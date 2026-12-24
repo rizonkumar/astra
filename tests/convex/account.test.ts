@@ -65,6 +65,7 @@ const seedPersonal = (env: Env, projectId: string) =>
       createdAt: now,
       updatedAt: now,
     });
+    await ctx.db.insert("projectPins", { projectId: id, userId: OWNER });
     await ctx.db.insert("deployTokens", {
       ownerId: OWNER,
       target: "vercel",

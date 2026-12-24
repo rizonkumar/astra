@@ -8,6 +8,7 @@ import { ConvexError, v } from "convex/values";
 import { diffLines, diffStats, splitLines } from "../src/lib/diff";
 import {
   countHunks,
+  diffVersion,
   EDITED_MESSAGE,
   isOpen,
   locateHunks,
@@ -251,6 +252,15 @@ export const listByMessage = query({
           status: checkpoint.status,
           kind: changeKind(checkpoint.existedBefore, final !== null),
           hunks: hunkCounts(checkpoint, textOf(current)),
+          /** Changes whenever the file's diff does. */
+          version: diffVersion(
+            checkpoint.existedBefore ? checkpoint.before : undefined,
+            final,
+            // Until the run's result is recorded, an image is told by its blob.
+            checkpoint.finalContent === undefined
+              ? current?.storageId
+              : undefined,
+          ),
           // The run left the file as it found it.
           unchanged:
             checkpoint.existedBefore === (final !== null) &&

@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { LineText } from "@/features/agent/components/line-text";
 import { diffLines, diffStats, splitLines, toRows } from "@/lib/diff";
+import { lineChanges } from "@/lib/diff-words";
 import { cn } from "@/lib/utils";
 
 const LINE_STYLES = {
@@ -43,6 +45,7 @@ export const VersionDiff = ({
     return diffLines(oldLines, newLines);
   }, [before, after]);
   const rows = useMemo(() => (lines ? toRows(lines) : []), [lines]);
+  const changes = useMemo(() => lineChanges(lines ?? []), [lines]);
   const stats = useMemo(
     () => (lines ? diffStats(lines) : { added: 0, removed: 0 }),
     [lines],
@@ -118,7 +121,11 @@ export const VersionDiff = ({
                   {SIGN[row.line.type]}
                 </span>
                 <span role="cell" className="pr-4 whitespace-pre">
-                  {row.line.text || " "}
+                  <LineText
+                    text={row.line.text}
+                    type={row.line.type}
+                    marks={changes.marks.get(row.line)}
+                  />
                 </span>
               </div>
             ),

@@ -28,6 +28,8 @@ interface AgentUiStore {
   showArchived: boolean;
   /** Desktop sidebar width in px, dragged from its edge (persisted). */
   sidebarWidth: number;
+  /** The Overview's width in px once dragged; null: by the window (persisted). */
+  overviewWidth: number | null;
   /** New threads run on their own branch (persisted; on by default). */
   newThreadOnBranch: boolean;
   /**
@@ -41,6 +43,7 @@ interface AgentUiStore {
   setNewThreadOnBranch: (onBranch: boolean) => void;
   setShowArchived: (show: boolean) => void;
   setSidebarWidth: (width: number) => void;
+  setOverviewWidth: (width: number | null) => void;
   setSidebarOpen: (open: boolean) => void;
   setOverviewOpen: (open: boolean) => void;
   setOverviewView: (view: OverviewView) => void;
@@ -54,6 +57,9 @@ interface AgentUiStore {
 /** Desktop sidebar width bounds, in px. */
 export const SIDEBAR_WIDTH = { min: 232, default: 288, max: 420 } as const;
 
+/** The Overview's smallest width beside a thread, in px. */
+export const OVERVIEW_WIDTH = { min: 320 } as const;
+
 /** What is saved to localStorage; older versions saved less. */
 type PersistedAgentUi = Partial<
   Pick<
@@ -66,6 +72,7 @@ type PersistedAgentUi = Partial<
     | "expandedProjects"
     | "showArchived"
     | "sidebarWidth"
+    | "overviewWidth"
     | "newThreadOnBranch"
   >
 >;
@@ -83,6 +90,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
       expandedProjects: {},
       showArchived: false,
       sidebarWidth: SIDEBAR_WIDTH.default,
+      overviewWidth: null,
       newThreadOnBranch: true,
       searchRequested: false,
       requestSidebarSearch: () =>
@@ -96,6 +104,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
             Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)),
           ),
         }),
+      setOverviewWidth: (overviewWidth) => set({ overviewWidth }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
       setOverviewOpen: (overviewOpen) => set({ overviewOpen }),
       setOverviewView: (overviewView) => set({ overviewView }),
@@ -125,6 +134,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
         expandedProjects,
         showArchived,
         sidebarWidth,
+        overviewWidth,
         newThreadOnBranch,
       }) => ({
         sidebarOpen,
@@ -135,6 +145,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
         expandedProjects,
         showArchived,
         sidebarWidth,
+        overviewWidth,
         newThreadOnBranch,
       }),
       // v1 stored `changesOpen`; carry the rest over and start the panel closed.

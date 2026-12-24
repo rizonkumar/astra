@@ -308,7 +308,7 @@ const toProposal = (
     })),
 });
 
-const outcomeOf = ({
+export const outcomeOf = ({
   status,
   errorCode,
 }: SourceMessage): SharedReply["outcome"] => {

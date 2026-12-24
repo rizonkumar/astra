@@ -576,6 +576,11 @@ export default defineSchema({
     .index("by_project_user", ["projectId", "userId"])
     .index("by_user", ["userId"]),
 
+  /** Projects someone keeps at the top of their own list, shared ones too. */
+  projectPins: defineTable({ projectId: v.id("projects"), userId: v.string() })
+    .index("by_project_user", ["projectId", "userId"])
+    .index("by_user", ["userId"]),
+
   /** Links that let whoever opens them join a project, until they expire. */
   projectInvites: defineTable({
     projectId: v.id("projects"),

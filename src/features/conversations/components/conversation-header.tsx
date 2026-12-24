@@ -32,6 +32,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ThreadMarkdownItems } from "@/features/sharing/components/thread-markdown-items";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { THREAD_MENU } from "../lib/thread-tools";
 import { useThreadToolItems } from "./thread-tool-items";
@@ -70,6 +73,8 @@ interface ConversationHeaderProps {
   onDelete: () => void;
   /** Opens the public link; omitted for everyone but the project's owner. */
   onShare?: () => void;
+  /** The open thread, once it has messages to copy. */
+  threadId: Id<"conversations"> | null;
   /** What the open thread's timeline offers. */
   tools: { find: boolean; prompts: boolean };
 }
@@ -81,6 +86,7 @@ export const ConversationHeader = ({
   onShowHistory,
   onDelete,
   onShare,
+  threadId,
   tools,
 }: ConversationHeaderProps) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -125,14 +131,22 @@ export const ConversationHeader = ({
             onCloseAutoFocus={threadTools.onCloseAutoFocus}
           >
             {threadTools.items}
-            {tools.find && (canDelete || onShare) && <DropdownMenuSeparator />}
+            {tools.find && (canDelete || onShare || threadId) && (
+              <DropdownMenuSeparator />
+            )}
+            {threadId && (
+              <ThreadMarkdownItems
+                threadId={threadId}
+                Item={DropdownMenuItem}
+              />
+            )}
             {onShare && (
               <DropdownMenuItem onSelect={onShare}>
                 <GlobeIcon />
                 Share publicly…
               </DropdownMenuItem>
             )}
-            {onShare && canDelete && <DropdownMenuSeparator />}
+            {(onShare || threadId) && canDelete && <DropdownMenuSeparator />}
             {canDelete && (
               <DropdownMenuItem
                 variant="destructive"

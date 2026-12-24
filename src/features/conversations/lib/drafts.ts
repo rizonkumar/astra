@@ -34,6 +34,10 @@ export const isEmptyDraft = (draft: ThreadDraft) =>
   draft.snippets.length === 0 &&
   draft.attachments.length === 0;
 
+/** Whether there is something to send; spaces alone don't count. */
+export const hasDraft = (draft: ThreadDraft | undefined) =>
+  draft !== undefined && !isEmptyDraft({ ...draft, text: draft.text.trim() });
+
 /** `drafts` with one changed; an emptied one is dropped, the oldest trimmed. */
 export const putDraft = (
   drafts: Record<string, ThreadDraft>,

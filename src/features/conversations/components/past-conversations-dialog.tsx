@@ -2,7 +2,7 @@
 
 import { formatDistanceToNowStrict } from "date-fns";
 import { ArchiveIcon, CheckIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   CommandDialog,
@@ -12,6 +12,12 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import {
+  RowTitle,
+  titleWithDetail,
+} from "@/features/agent/components/sidebar/primitives";
+import { useThreadDetails } from "@/features/agent/hooks/use-thread-details";
+import { useThreadBoard } from "@/features/agent/lib/thread-state";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ThreadSummary } from "../types";
@@ -26,32 +32,37 @@ interface PastConversationsDialogProps {
   onSelect: (conversationId: Id<"conversations">) => void;
 }
 
-export const PastConversationsDialog = ({
+/** Mounted while the dialog is open, so the Board is only read then. */
+const PastConversations = ({
   threads,
   canLoadMore,
   onLoadMore,
   activeId,
-  open,
   onOpenChange,
   onSelect,
-}: PastConversationsDialogProps) => {
+}: Omit<PastConversationsDialogProps, "open">) => {
   const [showArchived, setShowArchived] = useState(false);
+  const board = useThreadBoard();
+  const boardById = useMemo(
+    () => new Map((board ?? []).map((thread) => [thread._id, thread])),
+    [board],
+  );
   const archivedCount = threads.filter(
     (thread) => thread.archivedAt !== null,
   ).length;
   // Archived threads stay out of the list unless asked for (or open now).
-  const listed = threads.filter(
-    (thread) =>
-      showArchived || thread.archivedAt === null || thread._id === activeId,
+  const listed = useMemo(
+    () =>
+      threads.filter(
+        (thread) =>
+          showArchived || thread.archivedAt === null || thread._id === activeId,
+      ),
+    [threads, showArchived, activeId],
   );
+  const details = useThreadDetails(listed, boardById);
 
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Past conversations"
-      description="Search and open a previous conversation"
-    >
+    <>
       <CommandInput placeholder="Search conversations…" />
       <CommandList>
         <CommandEmpty>
@@ -64,12 +75,18 @@ export const PastConversationsDialog = ({
             <CommandItem
               key={thread._id}
               value={`${thread.title} ${thread._id}`}
+              keywords={
+                details.has(thread._id) ? [details.get(thread._id)!] : []
+              }
+              title={titleWithDetail(thread.title, details.get(thread._id))}
               onSelect={() => {
                 onSelect(thread._id);
                 onOpenChange(false);
               }}
             >
-              <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+              <RowTitle detail={details.get(thread._id)} className="flex-1">
+                {thread.title}
+              </RowTitle>
               {thread.archivedAt !== null && (
                 <span className="text-faint-foreground shrink-0 text-xs">
                   Archived
@@ -112,6 +129,20 @@ export const PastConversationsDialog = ({
           </CommandGroup>
         )}
       </CommandList>
-    </CommandDialog>
+    </>
   );
 };
+
+export const PastConversationsDialog = ({
+  open,
+  ...props
+}: PastConversationsDialogProps) => (
+  <CommandDialog
+    open={open}
+    onOpenChange={props.onOpenChange}
+    title="Past conversations"
+    description="Search and open a previous conversation"
+  >
+    <PastConversations {...props} />
+  </CommandDialog>
+);

@@ -49,3 +49,26 @@ test("Agent layout: open a thread, composer and mode switch", async ({
     page.getByRole("button", { name: "Send message" }),
   ).toBeEnabled();
 });
+
+test("Agent layout: a dragged Overview is as wide after a reload", async ({
+  page,
+  backend,
+}) => {
+  const projectId = await backend.seedProject("static", "agent");
+  const threadId = await backend.client.mutation(api.conversations.create, {
+    projectId,
+    title: `E2E thread ${Date.now()}`,
+  });
+  await page.goto(`/agent/${projectId}?thread=${threadId}`);
+  await page.getByRole("button", { name: "Toggle overview panel" }).click();
+
+  const edge = page.getByRole("separator", { name: "Resize the Overview" });
+  await edge.focus();
+  await page.keyboard.press("Home");
+  await expect(edge).toHaveAttribute("aria-valuenow", "320");
+  await page.keyboard.press("ArrowLeft");
+  await expect(edge).toHaveAttribute("aria-valuenow", "336");
+
+  await page.reload();
+  await expect(edge).toHaveAttribute("aria-valuenow", "336");
+});

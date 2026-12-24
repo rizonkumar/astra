@@ -25,7 +25,10 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
 - **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub.
 - **Find your way in a long thread**: <kbd>⌘F</kbd> finds text in your prompts and the agent's replies, older ones that weren't loaded yet too (work logs are left out). The thin rail at the thread's left edge lists your prompts to jump to. On touch, both are in the thread's menu.
+- **Keep threads in order**: select several in the sidebar (<kbd>⌘</kbd> or <kbd>⇧</kbd> click, or **Select** in a row's menu) to pin, archive or delete them together, with one Undo. A thread with a message you haven't sent is marked **Draft**.
+- **Take a thread along**: copy or download it as Markdown, from its menu. It has the prompts and replies with names and times, no tool output, and the secrets Flint recognises are taken out.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
+- **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
 - **Schedules**: run a task every day, on weekdays or every week. Each run gets its own branch and can end in a pull request. Commands in it only run while Flint is open in a browser.
@@ -55,15 +58,16 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
 - **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
-  - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
+  - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette, with the commands you used last on top
   - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?" and get the closest code by file, with weaker matches folded away
   - go to line, editor preferences and a shortcuts sheet
-- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads, and selecting several files to move, delete or add to the message together), Search, Source Control, Tests, History, Agent.
+- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads, a filter by name (<kbd>⌥F</kbd> in the tree), and selecting several files to move, delete or add to the message together), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
 - **Test coverage**: "Run with coverage" shows the total and each file, least covered first, and marks covered, partly covered and uncovered lines in the editor. Marks go stale when you edit the file. In the browser, Vitest needs `@vitest/coverage-istanbul` (its V8 provider can't measure there); Flint offers to add the matching version. Jest needs nothing more. `node --test` uses Node's own coverage, which the browser container doesn't support.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
-- **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
+- **Live preview and terminal** in a WebContainer, with configurable install and dev commands and a console. Switch the preview between main and any open thread branch. Show the app at a phone's or tablet's size, either way up, or type or drag any other size; your browser remembers it.
+- **In the terminal**: <kbd>⌘F</kbd> finds text, and <kbd>⌘</kbd> click opens a web address in a new tab, a file such as `src/a.ts:12:5` at that line on the terminal's branch, or your running app in the preview. Nothing opens by itself. Copy or clear everything with one button.
 - **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent. The panel can be resized and its sections fold.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
 - **Project pictures**: each project's card on the dashboard shows its page, as the last preview of the main files had it. Only people in the project see it, and the card's menu removes it or turns pictures off.
@@ -71,6 +75,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 ### Projects
 
 - **Start from**: a blank project, a starter template (Vite + React, Next.js, Express, static), a prompt, a Figma frame, or a GitHub repo.
+- **Pinned projects**: keep projects at the top of your dashboard and project switcher, from a card's menu. Only you see your pins, also in projects shared with you.
 - **Source control**:
   - connect a GitHub repo or create one; files that can hold secrets, such as `.env`, stay out until you stage them
   - see changes with diffs, then commit and push, with AI-written commit messages
@@ -321,6 +326,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Files     | <kbd>⌘</kbd> / <kbd>⇧</kbd> click         | Add a row / a range to the selection  |
 | Files     | <kbd>⇧↑</kbd> / <kbd>⇧↓</kbd>             | Extend the selection                  |
 | Files     | <kbd>⌘A</kbd> / <kbd>Esc</kbd>            | Select all visible rows / clear       |
+| Files     | <kbd>⌥F</kbd>                             | Filter the tree by name               |
 | Files     | <kbd>⌥M</kbd>                             | Move to folder                        |
 | Files     | <kbd>⌥A</kbd>                             | Add to agent context                  |
 | Editor    | <kbd>Tab</kbd>                            | Accept suggestion / jump to next edit |
@@ -336,6 +342,8 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Agent     | <kbd>⌘K</kbd>                             | Search threads, projects and commands |
 | Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>             | Previous / next change                |
 | Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd>           | Previous / next changed file          |
+| Diffs     | <kbd>⌥V</kbd>                             | Mark the file as viewed               |
+| Terminal  | <kbd>⌘F</kbd>                             | Find in the terminal                  |
 
 ## Screenshots
 

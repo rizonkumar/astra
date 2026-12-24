@@ -11,5 +11,8 @@ export const getRowPadding = (level: number, isFile: boolean) =>
 export const getGuideLeft = (depth: number) =>
   ROW_BASE_PADDING + depth * ROW_LEVEL_PADDING + GUIDE_OFFSET;
 
+/** The id of a row among the filter's matches, for its field to point at. */
+export const filterRowId = (id: string) => `explorer-match-${id}`;
+
 /** dataTransfer type used when dragging rows inside the tree. */
 export const TREE_DRAG_TYPE = "application/x-flint-file";

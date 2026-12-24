@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
+import { keepOpenForToasts } from "@/lib/keep-open-for-toasts";
 import { cn } from "@/lib/utils";
 
 function Drawer({
@@ -44,16 +45,6 @@ function DrawerOverlay({
     />
   );
 }
-
-/** A message's Undo button is above the drawer, not outside it. */
-const keepOpenForToasts = (event: Event) => {
-  if (
-    event.target instanceof Element &&
-    event.target.closest("[data-sonner-toaster]")
-  ) {
-    event.preventDefault();
-  }
-};
 
 function DrawerContent({
   className,

@@ -44,6 +44,16 @@ import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-di
 import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
+import {
+  rankCommands,
+  splitRecent,
+} from "@/features/workbench/lib/recent-first";
+import {
+  getRecentCommands,
+  rememberCommand,
+} from "@/features/workbench/store/use-recent-commands";
+import { useProjectPins } from "@/features/projects/hooks/use-project-pins";
+import { pinnedFirst } from "@/features/projects/lib/pinned-first";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
 import { api } from "../../../../convex/_generated/api";
@@ -52,7 +62,7 @@ import { useNavSummary } from "../hooks/use-nav-summary";
 import { useThreadDetails } from "../hooks/use-thread-details";
 import { useThreadSearch } from "../hooks/use-thread-search";
 import { noMatchText, PARTIAL_MATCHES_TEXT } from "../lib/search-text";
-import { matchesQuery } from "../lib/palette";
+import { matchesQuery, startsWithQuery } from "../lib/palette";
 import { agentHref, editorHref } from "../lib/routes";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
 import { SearchSnippetText } from "./search-snippet";
@@ -63,6 +73,7 @@ const RECENT = 5;
 const FOUND = 8;
 
 interface PaletteAction {
+  /** Also what a recently used command is remembered by. */
   label: string;
   icon: LucideIcon;
   run: () => void;
@@ -70,6 +81,8 @@ interface PaletteAction {
   command?: string;
   keywords?: string;
 }
+
+const labelOf = (action: PaletteAction) => action.label;
 
 interface AgentPaletteProps {
   open: boolean;
@@ -91,6 +104,8 @@ const PaletteBody = ({
   const convex = useConvex();
   const [query, setQuery] = useState("");
   const typed = query.trim();
+  const [recent] = useState(() => getRecentCommands("agent"));
+  const { pins } = useProjectPins();
   const { projects, board, newThreadProject } = useNavSummary(projectId);
   const { isOwner } = useProjectAccess(projectId);
   const project = projects?.find(({ _id }) => _id === projectId);
@@ -224,8 +239,16 @@ const PaletteBody = ({
 
   const names = new Map((projects ?? []).map((p) => [p._id, p.name]));
   const limit = typed ? FOUND : RECENT;
-  const shownActions = actions.filter((action) =>
-    matchesQuery(typed, action.label, action.keywords ?? ""),
+  const { used, others } = splitRecent(actions, labelOf, recent);
+  // A name that begins with what was typed, then the ones used last.
+  const foundActions = rankCommands(
+    actions,
+    ({ label, keywords = "" }) =>
+      startsWithQuery(typed, label)
+        ? 2
+        : Number(matchesQuery(typed, label, keywords)),
+    labelOf,
+    recent,
   );
   const shownThreads = threads.results
     .filter(
@@ -239,11 +262,21 @@ const PaletteBody = ({
     [board],
   );
   const details = useThreadDetails(shownThreads, boardById);
-  const shownProjects = (projects ?? [])
+  const shownProjects = pinnedFirst(projects ?? [], pins)
     .filter(({ name }) => matchesQuery(typed, name))
     .slice(0, limit);
+  // "board" means the Board more than a thread about a dashboard.
+  const commandsFirst =
+    foundActions.some(({ label }) => startsWithQuery(typed, label)) &&
+    ![
+      ...shownThreads.map(({ title }) => title),
+      ...shownProjects.map(({ name }) => name),
+    ].some((name) => startsWithQuery(typed, name));
+  const foundCommands = typed && (
+    <ActionGroup heading="Commands" actions={foundActions} close={close} />
+  );
   const nothing =
-    shownActions.length +
+    foundActions.length +
       shownThreads.length +
       shownProjects.length +
       said.results.length ===
@@ -264,7 +297,13 @@ const PaletteBody = ({
           </CommandEmpty>
         )}
         {/* Commands first until something is typed, then what was found. */}
-        {!typed && <ActionGroup actions={shownActions} close={close} />}
+        {!typed && (
+          <>
+            <ActionGroup heading="Recently used" actions={used} close={close} />
+            <ActionGroup heading="Commands" actions={others} close={close} />
+          </>
+        )}
+        {commandsFirst && foundCommands}
         {shownThreads.length > 0 && (
           <CommandGroup heading={typed ? "Threads" : "Recent threads"}>
             {shownThreads.map((thread) => (
@@ -304,7 +343,7 @@ const PaletteBody = ({
             ))}
           </CommandGroup>
         )}
-        {typed && <ActionGroup actions={shownActions} close={close} />}
+        {!commandsFirst && foundCommands}
         {said.results.length > 0 && (
           <CommandGroup heading="In messages">
             {said.results.map((match) => (
@@ -373,19 +412,26 @@ const PaletteBody = ({
 };
 
 const ActionGroup = ({
+  heading,
   actions,
   close,
 }: {
+  heading: string;
   actions: PaletteAction[];
   close: (then: () => void) => void;
 }) =>
   actions.length > 0 && (
-    <CommandGroup heading="Commands">
+    <CommandGroup heading={heading}>
       {actions.map(({ label, icon: Icon, run, command }) => (
         <CommandItem
           key={label}
           value={`command ${label}`}
-          onSelect={() => close(run)}
+          onSelect={() =>
+            close(() => {
+              rememberCommand("agent", label);
+              run();
+            })
+          }
         >
           <Icon />
           <span className="truncate">{label}</span>

@@ -4,6 +4,7 @@ import { createContext, useContext, type MouseEvent } from "react";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
+import type { TreeFilter } from "./filter";
 import type { TreeEntry } from "./selection";
 import type { Marks } from "./use-marks";
 
@@ -48,7 +49,7 @@ export interface ExplorerActions {
   /** The rows selected along with `id`, top to bottom; null when it's alone. */
   groupOf: (id: Id<"files">) => TreeEntry[] | null;
   /** The rows selected together right now. */
-  getMarks: () => Marks;
+  getMarks: () => Marks<Id<"files">>;
   /** Starts picking rows by pressing them, from this one. */
   startPicking: (id: Id<"files">) => void;
   clearMarks: () => void;
@@ -73,6 +74,8 @@ export interface ExplorerState {
   changedPaths: ReadonlySet<string>;
   /** Folders holding at least one of `changedPaths`. */
   changedFolders: ReadonlySet<string>;
+  /** What shows while the tree is filtered by name; null when it isn't. */
+  filter: TreeFilter | null;
   /** Others in the project, by the file they have open. */
   peopleByFile: ReadonlyMap<Id<"files">, string>;
 }

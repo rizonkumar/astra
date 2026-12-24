@@ -13,10 +13,11 @@ const MESSAGE_PAGE = 30;
 export const useProjectThreads = (
   projectId: Id<"projects"> | null,
   pageSize = THREAD_PAGE,
+  filter: { unarchived?: boolean } = {},
 ) =>
   usePaginatedQuery(
     api.conversations.listByProject,
-    projectId ? { projectId } : "skip",
+    projectId ? { projectId, ...filter } : "skip",
     { initialNumItems: pageSize },
   );
 

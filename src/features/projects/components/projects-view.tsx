@@ -33,7 +33,7 @@ import { UserMenu } from "@/features/auth/components/user-menu";
 import { StartFromFigmaDialog } from "@/features/figma/components/start-from-figma-dialog";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import {
-  GettingStarted,
+  GettingStartedSlot,
   useGettingStarted,
 } from "@/features/onboarding/components/getting-started";
 import { SettingsButton } from "@/features/settings/components/settings-button";
@@ -215,8 +215,9 @@ export const ProjectsView = () => {
       </header>
 
       <main className="mx-auto flex max-w-5xl flex-col gap-10 px-4 pt-10 pb-20 sm:px-6 sm:pt-14">
-        {gettingStarted.visible && aiFeatures && (
-          <GettingStarted
+        {aiFeatures && (
+          <GettingStartedSlot
+            visible={gettingStarted.visible}
             onDismiss={gettingStarted.dismiss}
             projectCount={projects?.length ?? 0}
             onPrompt={() => {

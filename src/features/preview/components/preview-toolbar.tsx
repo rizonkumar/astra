@@ -4,36 +4,17 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ExternalLinkIcon,
-  MaximizeIcon,
-  MonitorIcon,
   RefreshCwIcon,
   ScanSearchIcon,
-  SmartphoneIcon,
   SquareMousePointerIcon,
-  TabletIcon,
-  type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 
 import type { PreviewFrameState } from "../hooks/use-preview-frame";
-import { DEVICE_SIZES, type PreviewDevice } from "../lib/preview-devices";
 import { usePageCheckStore } from "../store/use-page-check-store";
 
 const NOT_RUNNING = "The app isn't running yet";
@@ -162,83 +143,6 @@ export const CheckPageButton = ({
     >
       <ScanSearchIcon strokeWidth={1.5} />
     </IconButton>
-  );
-};
-
-const DEVICES: {
-  id: PreviewDevice;
-  label: string;
-  size?: string;
-  icon: LucideIcon;
-}[] = [
-  { id: "responsive", label: "Fill the pane", icon: MaximizeIcon },
-  {
-    id: "phone",
-    label: DEVICE_SIZES.phone.label,
-    size: `${DEVICE_SIZES.phone.width} × ${DEVICE_SIZES.phone.height}`,
-    icon: SmartphoneIcon,
-  },
-  {
-    id: "tablet",
-    label: DEVICE_SIZES.tablet.label,
-    size: `${DEVICE_SIZES.tablet.width} × ${DEVICE_SIZES.tablet.height}`,
-    icon: TabletIcon,
-  },
-  {
-    id: "desktop",
-    label: DEVICE_SIZES.desktop.label,
-    size: `${DEVICE_SIZES.desktop.width} wide`,
-    icon: MonitorIcon,
-  },
-];
-
-export const DeviceMenu = ({
-  device,
-  onChange,
-}: {
-  device: PreviewDevice;
-  onChange: (device: PreviewDevice) => void;
-}) => {
-  const current = DEVICES.find(({ id }) => id === device) ?? DEVICES[0];
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Screen size: ${current.label}`}
-              className={cn(
-                "text-muted-foreground hover:text-foreground size-7 rounded-sm @max-md:hidden",
-                device !== "responsive" && "bg-muted text-foreground",
-              )}
-            >
-              <current.icon strokeWidth={1.5} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Screen size</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuRadioGroup
-          value={device}
-          onValueChange={(value) => onChange(value as PreviewDevice)}
-        >
-          {DEVICES.map(({ id, label, size, icon: Icon }) => (
-            <DropdownMenuRadioItem key={id} value={id}>
-              <Icon strokeWidth={1.5} />
-              {label}
-              {size && (
-                <span className="text-faint-foreground ml-auto font-mono text-[11px]">
-                  {size}
-                </span>
-              )}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 };
 
