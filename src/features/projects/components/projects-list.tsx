@@ -31,7 +31,7 @@ import { getMutationErrorMessage } from "@/features/projects/components/file-exp
 import { stackLabel } from "@/features/templates/components/stack-mark";
 import { cn } from "@/lib/utils";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
-import { PeopleDialog } from "@/features/members/components/people-dialog";
+import { PeopleDialog } from "@/features/members/components/lazy-people-dialog";
 
 import { api } from "../../../../convex/_generated/api";
 import { toastError } from "@/features/settings/lib/toast-error";

@@ -2,6 +2,7 @@ import type { EditorView } from "@codemirror/view";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { PeekContent } from "../extensions/peek/content";
+import type { ReviewSource } from "../extensions/review";
 import type { GroupIndex } from "../store/use-editor-store";
 import type { EditorCommands, OutlineItem } from "./editor-commands";
 
@@ -137,6 +138,35 @@ export const showPeek = (view: EditorView, content: PeekContent) =>
   [...mounted.values()]
     .find((editor) => editor.view === view)
     ?.commands.peek(view, content);
+
+/**
+ * Moves `group`'s editor (the focused one by default) to the next (1) or
+ * previous (-1) change to review; with `fromTop`, counted from the first line.
+ */
+export const goToReviewHunk = (
+  direction: 1 | -1,
+  { group, fromTop = false }: { group?: GroupIndex; fromTop?: boolean } = {},
+) => {
+  const editor = group === undefined ? active() : mounted.get(group);
+  if (!editor) return;
+  if (fromTop) editor.view.dispatch({ selection: { anchor: 0 } });
+  editor.commands.gotoHunk(editor.view, direction);
+};
+
+/** Undoes every change to review in `group`'s file; null without an editor. */
+export const undoAllReviewHunks = (group: GroupIndex) => {
+  const editor = mounted.get(group);
+  return editor ? editor.commands.undoAllHunks(editor.view) : null;
+};
+
+/** Puts `source`'s hunks in `group`'s editor. */
+export const showReviewSource = (
+  group: GroupIndex,
+  source: ReviewSource | null,
+) => {
+  const editor = mounted.get(group);
+  editor?.commands.setReview(editor.view, source);
+};
 
 /** Symbols of the file shown in `group` (empty until its editor mounts). */
 export const getOutline = (group: GroupIndex): OutlineItem[] => {

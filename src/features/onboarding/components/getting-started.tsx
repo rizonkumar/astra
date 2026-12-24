@@ -67,12 +67,6 @@ export const useGettingStarted = (projectCount: number | undefined) => {
   return { visible, dismiss };
 };
 
-/** Reopens Getting started on the dashboard (account menu). */
-export const useReopenGettingStarted = () => {
-  const update = useMutation(api.settings.update);
-  return useCallback(() => update({ onboarding: "open" }), [update]);
-};
-
 /** Saving a choice can fail (offline, signed out); say so instead of dropping it. */
 const saveFailed = () => toast.error("Couldn't save that. Try again.");
 

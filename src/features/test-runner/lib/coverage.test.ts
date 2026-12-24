@@ -16,12 +16,12 @@ import {
   firstLine,
   formatPercent,
   isOutdated,
-  parseCoverage,
   readRanges,
   sortCoverage,
   totalOf,
   type FileCoverage,
 } from "./coverage";
+import { parseCoverage } from "./parse-coverage";
 import { COVERAGE_SCRIPT } from "./coverage-script";
 import {
   buildCommand,

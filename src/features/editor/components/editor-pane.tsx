@@ -19,6 +19,7 @@ import {
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
 import { FileWithView } from "@/features/file-view/components/file-with-view";
+import { onIdle } from "@/lib/on-idle";
 import { useFile } from "@/features/projects/hooks/use-files";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
@@ -33,15 +34,13 @@ import {
 } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
 import { takeRevealFirstChange, useFileReview } from "../hooks/use-file-review";
-import { gotoHunk } from "../extensions/review";
 import { hasPendingSaves } from "../lib/autosave";
-import { getEditorView, setFocusedEditorGroup } from "../lib/editor-bridge";
+import { goToReviewHunk, setFocusedEditorGroup } from "../lib/editor-bridge";
 import {
   getTabState,
   useEditorStore,
   type GroupIndex,
 } from "../store/use-editor-store";
-import { BinaryFileView } from "./binary-file-view";
 import { EditorTabs } from "./editor-tabs";
 import { FileBreadcrumbs } from "./file-breadcrumbs";
 import { NoFileOpen } from "./no-file-open";
@@ -65,8 +64,16 @@ const EditorSkeleton = () => (
 );
 
 /** CodeMirror and its extensions load on the first open file, not with the IDE shell. */
+const loadCodeEditor = () => import("./code-editor");
 const CodeEditor = dynamic(
-  () => import("./code-editor").then((module) => module.CodeEditor),
+  () => loadCodeEditor().then((module) => module.CodeEditor),
+  { ssr: false, loading: EditorSkeleton },
+);
+
+/** Pictures and large tables; most files are text. */
+const loadBinaryFileView = () => import("./binary-file-view");
+const BinaryFileView = dynamic(
+  () => loadBinaryFileView().then((module) => module.BinaryFileView),
   { ssr: false, loading: EditorSkeleton },
 );
 
@@ -112,14 +119,12 @@ const ActiveFile = ({ projectId, group, fileId }: ActiveFileProps) => {
   // "Next file" lands on the file's first change.
   useEffect(() => {
     if (!summary?.count || !takeRevealFirstChange(fileId)) return;
-    const view = getEditorView(group);
-    if (!view) return;
-    view.dispatch({ selection: { anchor: 0 } });
-    gotoHunk(view, 1);
+    goToReviewHunk(1, { group, fromTop: true });
   }, [summary?.count, fileId, group]);
 
-  // Fetch the grammar alongside the editor chunk instead of after it mounts.
+  // Fetch the grammar and the editor while the file loads, not after it.
   useEffect(() => {
+    if (!fileName) void loadCodeEditor().catch(() => undefined);
     if (fileName) void loadLanguage(getLanguage(fileName));
   }, [fileName]);
 
@@ -321,6 +326,16 @@ export const EditorPane = ({
   const isDesktop = useIsDesktop() ?? true;
 
   useEffect(() => setFocusedEditorGroup(activeGroup), [activeGroup]);
+
+  // With no file open yet, the first one shouldn't wait for the editor.
+  useEffect(
+    () =>
+      onIdle(() => {
+        void loadCodeEditor().catch(() => undefined);
+        void loadBinaryFileView().catch(() => undefined);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {

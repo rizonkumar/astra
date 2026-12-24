@@ -11,7 +11,6 @@ import { ConnectionBanner } from "@/components/connection-banner";
 import { SetupRequired } from "@/components/setup-required";
 import { AppearanceController } from "@/components/appearance-controller";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { UnsavedChangesDialog } from "@/components/unsaved-changes";
 import { AuthGate } from "@/features/auth/components/auth-gate";
 import { useDevAuth } from "@/features/auth/hooks/use-dev-auth";
 import {
@@ -20,16 +19,8 @@ import {
   MISSING_AUTH_ENV,
   PUBLIC_AUTH_ENV,
 } from "@/features/auth/lib/public-env";
-import { ForgetDraftsSignedOut } from "@/features/conversations/components/forget-drafts-signed-out";
-import { FeedbackDialog } from "@/features/feedback/components/feedback-dialog";
-import { Arrival } from "@/features/onboarding/components/arrival";
-import { ConnectModelDialog } from "@/features/onboarding/components/connect-model-dialog";
 import "@/features/install/lib/store";
-import { AgentNotifier } from "@/features/notifications/components/agent-notifier";
 import { ForgetPushSignedOut } from "@/features/notifications/components/forget-push-signed-out";
-import { KeybindingsController } from "@/features/keybindings/keybindings-controller";
-import { ThemeQuickPick } from "@/features/settings/components/theme-quick-pick";
-import { ShareThreadDialog } from "@/features/sharing/components/share-thread-dialog";
 import { useColorScheme } from "@/lib/appearance/runtime";
 import { PRIVACY_HREF, TERMS_HREF } from "@/lib/routes";
 
@@ -38,6 +29,32 @@ const SyncNotifier = dynamic(
   () =>
     import("@/features/source-control/components/sync-notifier").then(
       (module) => module.SyncNotifier,
+    ),
+  { ssr: false },
+);
+
+/** Every shortcut's code comes with it, and public pages have no shortcuts. */
+const KeybindingsController = dynamic(
+  () =>
+    import("@/features/keybindings/keybindings-controller").then(
+      (module) => module.KeybindingsController,
+    ),
+  { ssr: false },
+);
+
+const ForgetDraftsSignedOut = dynamic(
+  () =>
+    import("@/features/conversations/components/forget-drafts-signed-out").then(
+      (module) => module.ForgetDraftsSignedOut,
+    ),
+  { ssr: false },
+);
+
+/** Its own chunk too: public pages don't need what only signed-in people see. */
+const SignedInExtras = dynamic(
+  () =>
+    import("@/components/signed-in-extras").then(
+      (module) => module.SignedInExtras,
     ),
   { ssr: false },
 );
@@ -139,6 +156,7 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
 
   return (
     <AuthProviders client={convex} nonce={nonce}>
+      {!isSelfGated && <KeybindingsController />}
       <ConnectionBanner />
       <ForgetPushSignedOut />
       {!pathname.startsWith("/share/") && <SyncNotifier />}
@@ -148,13 +166,8 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
         children
       ) : (
         <AuthGate>
-          <AgentNotifier />
-          <Arrival />
-          <ConnectModelDialog />
-          <FeedbackDialog />
-          <ShareThreadDialog />
+          <SignedInExtras />
           {children}
-          <UnsavedChangesDialog />
         </AuthGate>
       )}
     </AuthProviders>
@@ -164,8 +177,6 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
 export const Providers = ({ nonce, children }: ProvidersProps) => (
   <TooltipProvider delayDuration={300}>
     <AppearanceController />
-    <KeybindingsController />
     <AppContent nonce={nonce}>{children}</AppContent>
-    <ThemeQuickPick />
   </TooltipProvider>
 );

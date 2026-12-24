@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
@@ -32,7 +34,24 @@ const securityHeaders = [
   },
 ];
 
+/**
+ * The Inngest middleware needs an older `@sentry/core`, so npm gives every
+ * Sentry package a copy of its own, all the same version. In the browser they
+ * share one. (Without the folder npm found a better layout by itself.)
+ */
+const SENTRY_CORE =
+  "./node_modules/@sentry/nextjs/node_modules/@sentry/core/build/esm";
+const oneSentryCore: Record<string, { browser: string }> = existsSync(
+  SENTRY_CORE,
+)
+  ? {
+      "@sentry/core": { browser: `${SENTRY_CORE}/index.js` },
+      "@sentry/core/browser": { browser: `${SENTRY_CORE}/browser.js` },
+    }
+  : {};
+
 const nextConfig: NextConfig = {
+  turbopack: { resolveAlias: oneSentryCore },
   // The dev-only route badge sits over the IDE's activity bar and status bar.
   devIndicators: false,
   async headers() {

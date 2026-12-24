@@ -31,10 +31,6 @@ import { ActivityButton } from "@/features/activity/components/activity-button";
 import { LayoutSwitch } from "@/features/agent/components/layout-switch";
 import { DeployButton } from "@/features/deploy/components/deploy-button";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
-import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
-import { DatabaseDialog } from "@/features/database/components/database-dialog";
-import { EnvDialog } from "@/features/env/components/env-dialog";
-import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
 import { PresentPeople } from "@/features/members/components/present-people";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import { SharePopover } from "@/features/sharing/components/share-popover";
@@ -45,6 +41,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import { useProject, useRenameProject } from "../hooks/use-projects";
 import { getProjectActivity } from "../lib/project-status";
+import { ProjectDialogs } from "./project-dialogs";
 import { ProjectMenu } from "./project-menu";
 import type { ProjectView } from "../../../../convex/projects";
 import { DASHBOARD_HREF } from "@/lib/routes";
@@ -303,10 +300,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
           <TooltipContent>Account</TooltipContent>
         </Tooltip>
       </div>
-      <DeployDialog />
-      <EnvDialog />
-      <DatabaseDialog />
-      <SchedulesDialog />
+      <ProjectDialogs />
     </nav>
   );
 };

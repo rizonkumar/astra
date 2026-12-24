@@ -25,15 +25,11 @@ import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import {
-  gotoHunk,
-  undoAllHunks,
-  type ReviewSummary,
-} from "../extensions/review";
+import type { ReviewSummary } from "../extensions/review";
 import { useGroupActions } from "../hooks/use-editor";
 import { useFileSaver } from "../hooks/use-file-saver";
 import { markRevealFirstChange } from "../hooks/use-file-review";
-import { getEditorView } from "../lib/editor-bridge";
+import { goToReviewHunk, undoAllReviewHunks } from "../lib/editor-bridge";
 import type { GroupIndex } from "../store/use-editor-store";
 
 const Keys = ({ keys }: { keys: string[] }) => (
@@ -113,10 +109,7 @@ export const ReviewBar = ({
   const hasChanges = count > 0;
   const disabled = review.running || busy !== null;
 
-  const step = (direction: 1 | -1) => {
-    const view = getEditorView(group);
-    if (view) gotoHunk(view, direction);
-  };
+  const step = (direction: 1 | -1) => goToReviewHunk(direction, { group });
 
   const keepAll = () => {
     setBusy("keep");
@@ -128,12 +121,10 @@ export const ReviewBar = ({
   };
 
   const undoAll = () => {
-    const view = getEditorView(group);
-    if (!view) return;
     // One edit in the editor, so ⌘Z brings the changes back. Lines the user
     // changed since the run stay as they are.
-    const result = undoAllHunks(view);
-    if (result.edited > 0) {
+    const result = undoAllReviewHunks(group);
+    if (result && result.edited > 0) {
       toast.info(
         result.edited === 1
           ? "One change has lines you edited after the agent, so it was left as it is."
