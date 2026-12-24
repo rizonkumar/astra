@@ -259,7 +259,7 @@ const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
     return (
       <EmptyState icon={CircleCheckIcon} className="size-full py-4">
         {typesPending
-          ? "No problems found. Start the preview or a terminal to check your code against its packages' types too."
+          ? "No problems in the open files. Start the preview or a terminal to check them against your packages' types too."
           : "No problems in the open files or the dev server's output."}
       </EmptyState>
     );
