@@ -12,7 +12,14 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
@@ -53,6 +60,7 @@ import { useGitStatus, type ConnectedGitStatus } from "../hooks/use-git-status";
 import { errorMessage, postGit } from "../lib/client";
 import { isStagedWhole, splitChanges, type StagedState } from "../lib/staging";
 import type { CommitSummary, GitChange } from "../lib/types";
+import { useCommitDraft, useCommitDrafts } from "../store/use-commit-drafts";
 import { BranchPicker } from "./branch-picker";
 import { ChangeDiffDialog, type MergedChange } from "./change-diff-dialog";
 import { ChangesSection } from "./changes-list";
@@ -274,10 +282,8 @@ const ConnectedPanel = ({
    * secrets need it; what was unstaged is kept with the project (`held`).
    */
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [message, setMessage] = useState("");
-  /** The message of the push under way, to give back if it fails. */
-  const [sentMessage, setSentMessage] = useState<string | null>(null);
-  const [aiWritten, setAiWritten] = useState(false);
+  const { message, aiWritten } = useCommitDraft(projectId);
+  const { write, send, settle } = useCommitDrafts.getState();
   const [generating, setGenerating] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -328,14 +334,16 @@ const ConnectedPanel = ({
     behind: number | null;
   }>("commits", { projectId, branch, head: headSha ?? "" });
 
-  const [seenSync, setSeenSync] = useState(sync);
-  if (seenSync !== sync) {
-    setSeenSync(sync);
-    if (seenSync?.state === "running" && sync?.state !== "running") {
-      if (sync?.operation === "push" && !message) setMessage(sentMessage ?? "");
-      setSentMessage(null);
+  // Also once at the start: the push may have ended while this was closed.
+  const wasRunning = useRef(true);
+  useEffect(() => {
+    if (sync?.state === "running") {
+      wasRunning.current = true;
+    } else if (wasRunning.current) {
+      wasRunning.current = false;
+      settle(projectId, sync?.operation === "push");
     }
-  }
+  }, [sync, projectId, settle]);
 
   // Forget choices for paths that are no longer changes (after a commit,
   // discard or pull), so a file that changes again later starts afresh.
@@ -405,8 +413,7 @@ const ConnectedPanel = ({
         projectId,
         paths: staged.map((change) => change.path),
       });
-      setMessage(result.message);
-      setAiWritten(true);
+      write(projectId, result.message, true);
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -422,9 +429,7 @@ const ConnectedPanel = ({
         message: message.trim(),
         paths: staged.map((change) => change.path),
       });
-      setSentMessage(message);
-      setMessage("");
-      setAiWritten(false);
+      send(projectId);
       toast.success(
         `Pushing ${staged.length} ${staged.length === 1 ? "file" : "files"} to ${branch}…`,
       );
@@ -607,10 +612,7 @@ const ConnectedPanel = ({
       <CommitBox
         message={message}
         aiWritten={aiWritten}
-        onMessageChange={(value) => {
-          setMessage(value);
-          setAiWritten(false);
-        }}
+        onMessageChange={(value) => write(projectId, value)}
         branch={branch}
         stagedCount={loaded ? staged.length : 0}
         generating={generating}
