@@ -100,6 +100,18 @@ export const takeStorage = async (
   }
 };
 
+/** Takes something that was deleted off a project's size. */
+export const freeStorage = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  bytes: number,
+) => {
+  const size = await getSize(ctx, projectId);
+  if (size) {
+    await ctx.db.patch(size._id, { bytes: Math.max(0, size.bytes - bytes) });
+  }
+};
+
 /** `takeStorage` for a text that was written, when it grew by much. */
 export const takeText = async (
   ctx: MutationCtx,

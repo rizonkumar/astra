@@ -266,14 +266,19 @@ const FileGroup = ({
   );
 };
 
-/** Arrow keys move between result rows. */
+/** Arrow keys move from the search field into the result rows and back. */
 const moveFocus = (event: KeyboardEvent<HTMLElement>) => {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const rows = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>("[data-search-row]"),
+  if (isComposingKey(event.nativeEvent)) return;
+  const stops = [
+    ...(event.currentTarget
+      .closest("section")
+      ?.querySelectorAll<HTMLElement>(
+        "[data-search-field], [data-search-row]",
+      ) ?? []),
   ];
-  const index = rows.indexOf(document.activeElement as HTMLElement);
-  const next = rows[index + (event.key === "ArrowDown" ? 1 : -1)];
+  const index = stops.indexOf(document.activeElement as HTMLElement);
+  const next = stops[index + (event.key === "ArrowDown" ? 1 : -1)];
   if (!next) return;
   event.preventDefault();
   next.focus();
@@ -551,9 +556,11 @@ export const SearchPanel = ({
           <FieldShell invalid={Boolean(error)}>
             <input
               ref={inputRef}
+              data-search-field=""
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
+                moveFocus(event);
                 if (!byMeaning || event.key !== "Enter") return;
                 if (!isComposingKey(event.nativeEvent)) ask();
               }}

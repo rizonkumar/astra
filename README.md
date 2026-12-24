@@ -24,6 +24,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Start from Figma**: paste a link to a frame, for a new project or in a message. The agent gets a picture of the frame and an outline of its layout, sizes, colours and text, and can save its images and icons as files. Each person uses their own Figma token, saved encrypted in Settings → Providers. It needs one scope, `file_content:read`. On a thread branch, which holds text files only, icons can be saved but photos can't.
 - **Pull requests**: a thread shows its pull request's checks and review comments, and one click hands what failed to the agent. The fix goes to the same pull request.
 - **Review a pull request**: pick an open one and the agent reads it and drafts comments on its lines. Edit or drop them, then choose which ones to post to GitHub.
+- **Find your way in a long thread**: <kbd>⌘F</kbd> finds text in your prompts and the agent's replies, older ones that weren't loaded yet too (work logs are left out). The thin rail at the thread's left edge lists your prompts to jump to. On touch, both are in the thread's menu.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
@@ -44,7 +45,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 
 ### The editor
 
-- **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode.
+- **CodeMirror 6**: languages load on demand, plus split editor (<kbd>⌘\\</kbd>), pinned and preview tabs, breadcrumbs with a symbol outline, and zen mode. Drag tabs to reorder them, move them to the other side, or drop one on the right half of the editor to split it. With no file open, the editor lists your recent files and what the agent changed last.
 - **Code intelligence**: errors, completions, hover types, go to definition, find references, rename in every file (<kbd>F2</kbd>), quick fixes (<kbd>⌘⌥.</kbd>) and tidy imports, for TypeScript and JavaScript.
 - **CSS and Tailwind**: colour swatches, mistakes marked in CSS, and Tailwind class suggestions with the CSS behind each class, from your project's own theme. Unknown classes are marked on Tailwind v4; with a v3 config or plugins you get suggestions only.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
@@ -55,16 +56,17 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette
-  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?"
+  - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?" and get the closest code by file, with weaker matches folded away
   - go to line, editor preferences and a shortcuts sheet
-- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads), Search, Source Control, Tests, History, Agent.
+- **Activity bar**: Explorer (open editors, indent guides, compact folders, agent-change markers, drag-and-drop, uploads, and selecting several files to move, delete or add to the message together), Search, Source Control, Tests, History, Agent.
 - **Tests panel**: run the project's tests in your browser, all of them, one file or one test, and hand a failure to the agent. Works with Vitest, Jest and `node --test`.
 - **Test coverage**: "Run with coverage" shows the total and each file, least covered first, and marks covered, partly covered and uncovered lines in the editor. Marks go stale when you edit the file. In the browser, Vitest needs `@vitest/coverage-istanbul` (its V8 provider can't measure there); Flint offers to add the matching version. Jest needs nothing more. `node --test` uses Node's own coverage, which the browser container doesn't support.
 - **Write tests for this file**: from the coverage list, the editor menu, the command palette or the explorer, hands the agent the file, its uncovered lines, your test runner and a test to follow.
 - **Who changed each line**: switch it on from the command palette or the editor menu. The file history names people too.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands, phone and tablet widths and a console. Switch the preview between main and any open thread branch.
-- **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent.
+- **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent. The panel can be resized and its sections fold.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
+- **Project pictures**: each project's card on the dashboard shows its page, as the last preview of the main files had it. Only people in the project see it, and the card's menu removes it or turns pictures off.
 
 ### Projects
 
@@ -300,33 +302,40 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 
 <kbd>⌘</kbd> is <kbd>Ctrl</kbd> on Windows and Linux. <kbd>⌘/</kbd> in the IDE lists every shortcut.
 
-| Where     | Shortcut                        | Action                                |
-| --------- | ------------------------------- | ------------------------------------- |
-| Dashboard | <kbd>⌘K</kbd>                   | Jump to a project                     |
-| Dashboard | <kbd>⌘J</kbd>                   | New project (blank or template)       |
-| Dashboard | <kbd>⌘⇧J</kbd>                  | Generate a project from a prompt      |
-| Dashboard | <kbd>⌘I</kbd>                   | Import from GitHub                    |
-| Anywhere  | <kbd>⌘,</kbd>                   | Models and API keys                   |
-| IDE       | <kbd>⌘⇧E</kbd>                  | Switch Editor / Agent layout          |
-| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>  | Quick open / command palette          |
-| IDE       | <kbd>⌘⇧F</kbd>                  | Search and replace in the project     |
-| IDE       | <kbd>⌃⇧G</kbd>                  | Source Control                        |
-| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>  | Toggle sidebar / agent panel          |
-| IDE       | <kbd>⌘L</kbd>                   | Focus the agent composer              |
-| IDE       | <kbd>⌘\\</kbd>                  | Split editor                          |
-| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>      | Zen mode                              |
-| Editor    | <kbd>Tab</kbd>                  | Accept suggestion / jump to next edit |
-| Editor    | <kbd>⌘K</kbd>                   | Quick edit the selection              |
-| Editor    | <kbd>⌃G</kbd>                   | Go to line                            |
-| Editor    | <kbd>⇧⌥F</kbd>                  | Format document                       |
-| Editor    | <kbd>F2</kbd>                   | Rename symbol                         |
-| Editor    | <kbd>⌘⌥.</kbd>                  | Quick fix                             |
-| Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd> | Cycle Agent / Ask / Plan mode         |
-| Agent     | <kbd>⌘⇧.</kbd>                  | Stop the run                          |
-| Agent     | <kbd>↑</kbd> / <kbd>↓</kbd>     | Recall earlier prompts                |
-| Agent     | <kbd>⌘K</kbd>                   | Search threads, projects and commands |
-| Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>   | Previous / next change                |
-| Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd> | Previous / next changed file          |
+| Where     | Shortcut                                  | Action                                |
+| --------- | ----------------------------------------- | ------------------------------------- |
+| Dashboard | <kbd>⌘K</kbd>                             | Jump to a project                     |
+| Dashboard | <kbd>⌘J</kbd>                             | New project (blank or template)       |
+| Dashboard | <kbd>⌘⇧J</kbd>                            | Generate a project from a prompt      |
+| Dashboard | <kbd>⌘I</kbd>                             | Import from GitHub                    |
+| Anywhere  | <kbd>⌘,</kbd>                             | Models and API keys                   |
+| IDE       | <kbd>⌘⇧E</kbd>                            | Switch Editor / Agent layout          |
+| IDE       | <kbd>⌘P</kbd> / <kbd>⌘⇧P</kbd>            | Quick open / command palette          |
+| IDE       | <kbd>⌘⇧F</kbd>                            | Search and replace in the project     |
+| IDE       | <kbd>⌃⇧G</kbd>                            | Source Control                        |
+| IDE       | <kbd>⌘B</kbd> / <kbd>⌘⌥B</kbd>            | Toggle sidebar / agent panel          |
+| IDE       | <kbd>⌘L</kbd>                             | Focus the agent composer              |
+| IDE       | <kbd>⌘\\</kbd>                            | Split editor                          |
+| IDE       | <kbd>⌘K</kbd> <kbd>Z</kbd>                | Zen mode                              |
+| IDE       | <kbd>⌘K</kbd> <kbd>←</kbd> / <kbd>→</kbd> | Move the tab left / right             |
+| Files     | <kbd>⌘</kbd> / <kbd>⇧</kbd> click         | Add a row / a range to the selection  |
+| Files     | <kbd>⇧↑</kbd> / <kbd>⇧↓</kbd>             | Extend the selection                  |
+| Files     | <kbd>⌘A</kbd> / <kbd>Esc</kbd>            | Select all visible rows / clear       |
+| Files     | <kbd>⌥M</kbd>                             | Move to folder                        |
+| Files     | <kbd>⌥A</kbd>                             | Add to agent context                  |
+| Editor    | <kbd>Tab</kbd>                            | Accept suggestion / jump to next edit |
+| Editor    | <kbd>⌘K</kbd>                             | Quick edit the selection              |
+| Editor    | <kbd>⌃G</kbd>                             | Go to line                            |
+| Editor    | <kbd>⇧⌥F</kbd>                            | Format document                       |
+| Editor    | <kbd>F2</kbd>                             | Rename symbol                         |
+| Editor    | <kbd>⌘⌥.</kbd>                            | Quick fix                             |
+| Agent     | <kbd>⇧Tab</kbd> / <kbd>⌘.</kbd>           | Cycle Agent / Ask / Plan mode         |
+| Agent     | <kbd>⌘⇧.</kbd>                            | Stop the run                          |
+| Agent     | <kbd>⌘F</kbd>                             | Find in the thread                    |
+| Agent     | <kbd>↑</kbd> / <kbd>↓</kbd>               | Recall earlier prompts                |
+| Agent     | <kbd>⌘K</kbd>                             | Search threads, projects and commands |
+| Diffs     | <kbd>⌥↑</kbd> / <kbd>⌥↓</kbd>             | Previous / next change                |
+| Diffs     | <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd>           | Previous / next changed file          |
 
 ## Screenshots
 

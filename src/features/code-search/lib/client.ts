@@ -23,6 +23,8 @@ export interface MeaningResult {
   /** The first lines, and how many more there are. */
   lines: string[];
   more: number;
+  /** How close it is; only comparable with others of the same search. */
+  score: number;
 }
 
 export const fetchEstimate = (projectId: ProjectId, signal: AbortSignal) =>

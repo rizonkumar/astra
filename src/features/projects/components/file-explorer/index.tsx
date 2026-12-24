@@ -3,9 +3,13 @@
 import {
   ChevronRightIcon,
   FilePlusIcon,
+  FolderInputIcon,
   FolderPlusIcon,
   ListCollapseIcon,
+  MessageSquarePlusIcon,
+  Trash2Icon,
   UploadIcon,
+  XIcon,
 } from "lucide-react";
 import {
   useCallback,
@@ -15,6 +19,7 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -25,10 +30,13 @@ import { Button } from "@/components/ui/button";
 import { useEditor } from "@/features/editor/hooks/use-editor";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { isApplePlatform } from "@/features/keybindings/core";
+import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import {
   isDesktopViewport,
   showMainView,
 } from "@/features/workbench/lib/workspace";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { cn } from "@/lib/utils";
 import { usePresent } from "@/features/members/hooks/use-presence";
@@ -41,6 +49,7 @@ import {
   useFilePath,
   useFolderContents,
   useMoveFile,
+  useMoveFiles,
 } from "../../hooks/use-files";
 import { useProject } from "../../hooks/use-projects";
 import { IconButton } from "../workspace/icon-button";
@@ -56,8 +65,13 @@ import {
   type ExplorerState,
   type SelectedEntry,
 } from "./explorer-context";
+import { MoveDialog } from "./move-dialog";
 import { OpenEditors } from "./open-editors";
+import { rowAfterDelete, topmost, type TreeEntry } from "./selection";
 import { TreeChildren, useDropTarget } from "./tree";
+import { useAddToAgent } from "./use-add-to-agent";
+import { useDeleteEntries } from "./use-delete-entries";
+import { useMarks } from "./use-marks";
 import { useUpload } from "./use-upload";
 
 type FileId = Id<"files">;
@@ -72,6 +86,17 @@ const rowsIn = (tree: HTMLElement) => [
   ...tree.querySelectorAll<HTMLElement>('[role="treeitem"]'),
 ];
 
+const idOf = (row: HTMLElement) => row.dataset.id as FileId;
+
+const entryOf = (row: HTMLElement): TreeEntry => ({
+  _id: idOf(row),
+  type: row.dataset.type === "folder" ? "folder" : "file",
+  parentId: (row.dataset.folderId || undefined) as FileId | undefined,
+  name: row.dataset.name ?? "",
+  path: row.dataset.path ?? "",
+  binary: row.dataset.binary === "true",
+});
+
 const RootDropZone = ({ children }: { children: ReactNode }) => {
   const { isOver, handlers } = useDropTarget(undefined, "");
   return (
@@ -83,6 +108,77 @@ const RootDropZone = ({ children }: { children: ReactNode }) => {
       )}
     >
       {children}
+    </div>
+  );
+};
+
+interface MarksBarProps {
+  count: number;
+  /** Left out when the person can't do it. */
+  onAdd?: () => void;
+  onMove?: () => void;
+  onDelete?: () => void;
+  onClear: () => void;
+}
+
+/** Takes the section header's place while rows are selected together. */
+const MarksBar = ({
+  count,
+  onAdd,
+  onMove,
+  onDelete,
+  onClear,
+}: MarksBarProps) => {
+  const moveShortcut = useShortcutText("explorer.moveTo");
+  const addShortcut = useShortcutText("explorer.addToAgent");
+  const size = "size-6 pointer-coarse:size-10";
+  return (
+    <div
+      role="group"
+      aria-label="Selected files"
+      className="flex min-w-0 flex-1 items-center"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        onClear();
+      }}
+    >
+      <span className="text-foreground/85 min-w-0 flex-1 truncate pl-4 text-xs tabular-nums">
+        {count} selected
+      </span>
+      {onAdd && (
+        <IconButton
+          label="Add to agent context"
+          shortcut={addShortcut}
+          className={size}
+          onClick={onAdd}
+        >
+          <MessageSquarePlusIcon />
+        </IconButton>
+      )}
+      {onMove && (
+        <IconButton
+          label="Move to folder"
+          shortcut={moveShortcut}
+          className={size}
+          onClick={onMove}
+        >
+          <FolderInputIcon />
+        </IconButton>
+      )}
+      {onDelete && (
+        <IconButton label="Delete" className={size} onClick={onDelete}>
+          <Trash2Icon />
+        </IconButton>
+      )}
+      <IconButton
+        label="Clear selection"
+        shortcut="Esc"
+        className={size}
+        onClick={onClear}
+      >
+        <XIcon />
+      </IconButton>
     </div>
   );
 };
@@ -138,6 +234,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const createFile = useCreateFile();
   const createFolder = useCreateFolder();
   const moveFile = useMoveFile();
+  const moveFiles = useMoveFiles();
+  const deleteEntries = useDeleteEntries(projectId);
+  const addToAgent = useAddToAgent(projectId);
   const upload = useUpload(projectId);
 
   const treeRef = useRef<HTMLDivElement>(null);
@@ -146,11 +245,42 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const [selectedItem, setSelectedItem] = useState<SelectedEntry | null>(null);
   const [renamingId, setRenamingId] = useState<FileId | null>(null);
   const [creating, setCreating] = useState<CreatingState | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<SelectedEntry | null>(null);
+  const [toDelete, setToDelete] = useState<readonly TreeEntry[] | null>(null);
+  const [toMove, setToMove] = useState<readonly TreeEntry[] | null>(null);
   const [revealedPath, setRevealedPath] = useState(activePath);
   const [revealId, setRevealId] = useState<FileId | null>(null);
   const [treeCollapsed, setTreeCollapsed] = useState(false);
   const revealPath = useFilePath(revealId);
+
+  const getRowIds = useCallback(
+    () => (treeRef.current ? rowsIn(treeRef.current).map(idOf) : []),
+    [],
+  );
+  const {
+    marks,
+    marksRef,
+    clear: clearMarks,
+    toggle: toggleMark,
+    extendTo: extendMarksTo,
+    markAll,
+    startPicking,
+    drop: dropMark,
+  } = useMarks(getRowIds);
+  /** The row selected before the press that is going on moved focus. */
+  const pressedFrom = useRef<FileId | null>(null);
+
+  // Rows selected together show in the section header, and are read out.
+  const showsMarks = marks.picking || marks.ids.size > 1;
+  const markCount = showsMarks ? marks.ids.size : 0;
+  const [announced, setAnnounced] = useState(0);
+  const [notice, setNotice] = useState("");
+  if (markCount !== announced) {
+    setAnnounced(markCount);
+    if (markCount > 0) setNotice(`${markCount} selected`);
+    else if (notice === `${announced} selected`) {
+      setNotice("Selection cleared");
+    }
+  }
 
   const expandAncestors = (path: { _id: FileId }[], includeLast: boolean) => {
     const ids = (includeLast ? path : path.slice(0, -1)).map(
@@ -262,16 +392,78 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     [projectId, createFile, createFolder, setExpanded],
   );
 
-  const moveInto = useCallback(
-    (fileId: FileId, parentId: FileId | undefined) => {
-      moveFile({ id: fileId, parentId })
-        .then(() => parentId && setExpanded(parentId, true))
-        .catch((error: unknown) =>
-          toast.error(getMutationErrorMessage(error, "Couldn't move it there")),
-        );
+  /** Moves all of them or none; resolves to why nothing was moved. */
+  const move = useCallback(
+    async (ids: readonly FileId[], parentId: FileId | undefined) => {
+      try {
+        if (ids.length === 1) await moveFile({ id: ids[0], parentId });
+        else await moveFiles({ projectId, ids: [...ids], parentId });
+      } catch (error) {
+        return getMutationErrorMessage(error, "Couldn't move it there");
+      }
+      if (parentId) setExpanded(parentId, true);
+      setSelectedItem((current) =>
+        current && ids.includes(current._id)
+          ? { ...current, parentId }
+          : current,
+      );
+      clearMarks();
+      setNotice(ids.length === 1 ? "Moved" : `Moved ${ids.length} items`);
+      return null;
     },
-    [moveFile, setExpanded],
+    [projectId, moveFile, moveFiles, setExpanded, clearMarks],
   );
+
+  const moveInto = useCallback(
+    (ids: readonly FileId[], parentId: FileId | undefined) =>
+      void move(ids, parentId).then((problem) => {
+        if (problem) toast.error(problem);
+      }),
+    [move],
+  );
+
+  /** The selected rows on screen, top to bottom. */
+  const getMarked = useCallback(() => {
+    if (!treeRef.current) return [];
+    const { ids } = marksRef.current;
+    return rowsIn(treeRef.current)
+      .filter((row) => ids.has(idOf(row)))
+      .map(entryOf);
+  }, [marksRef]);
+
+  const groupOf = useCallback(
+    (id: FileId) => {
+      if (!marksRef.current.ids.has(id)) return null;
+      const entries = getMarked();
+      return entries.length > 1 ? entries : null;
+    },
+    [marksRef, getMarked],
+  );
+
+  const pick = useCallback(
+    (event: MouseEvent, id: FileId) => {
+      const apple = isApplePlatform();
+      // Opens the context menu there; some browsers send a click as well.
+      if (apple && event.ctrlKey) return true;
+      if (event.shiftKey) extendMarksTo(id, pressedFrom.current);
+      else if (apple ? event.metaKey : event.ctrlKey) {
+        toggleMark(id, pressedFrom.current);
+      } else if (marksRef.current.picking) toggleMark(id, null);
+      else {
+        clearMarks();
+        return false;
+      }
+      return true;
+    },
+    [marksRef, extendMarksTo, toggleMark, clearMarks],
+  );
+
+  const requestDelete = useCallback((entries: readonly TreeEntry[]) => {
+    if (entries.length > 0) setToDelete(topmost(entries));
+  }, []);
+  const requestMove = useCallback((entries: readonly TreeEntry[]) => {
+    if (entries.length > 0) setToMove(topmost(entries));
+  }, []);
 
   const uploadInto = useCallback(
     (source: DataTransfer | FileList, parentId: FileId | undefined) => {
@@ -295,8 +487,16 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       setRenamingId,
       startCreating,
       finishCreating,
-      requestDelete: setDeleteTarget,
+      requestDelete,
+      requestMove,
+      addToAgent: (entries) => void addToAgent(entries),
       moveInto,
+      pick,
+      groupOf,
+      getMarks: () => marksRef.current,
+      startPicking,
+      clearMarks,
+      dropMark,
       uploadInto,
     }),
     [
@@ -305,7 +505,16 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       setExpanded,
       startCreating,
       finishCreating,
+      requestDelete,
+      requestMove,
+      addToAgent,
       moveInto,
+      pick,
+      groupOf,
+      marksRef,
+      startPicking,
+      clearMarks,
+      dropMark,
       uploadInto,
     ],
   );
@@ -326,6 +535,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     () => ({
       expanded,
       selectedId,
+      marked: marks.ids,
       activeFileId: activeTabId,
       renamingId,
       creating,
@@ -336,6 +546,7 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     [
       expanded,
       selectedId,
+      marks.ids,
       activeTabId,
       renamingId,
       creating,
@@ -364,20 +575,61 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     const toggleId = (row.dataset.toggleId ?? id) as FileId;
     const isFolder = row.dataset.type === "folder";
     const isOpen = row.dataset.open === "true";
-    const focusRow = (target: HTMLElement | undefined) => target?.focus();
+    const { ids: marked, picking } = marksRef.current;
+    const mod = isApplePlatform() ? event.metaKey : event.ctrlKey;
+    const focusRow = (target: HTMLElement | undefined) => {
+      if (!target) return;
+      if (!mod && !picking) clearMarks();
+      target.focus();
+    };
+    /** Shift extends the selection, ⌘ / Ctrl leaves it as it is. */
+    const goTo = (target: HTMLElement | undefined) => {
+      if (!target || !event.shiftKey) return focusRow(target);
+      extendMarksTo(idOf(target), id);
+      target.focus();
+    };
+    /** The focused row, with the others when it is one of several selected. */
+    const acted = () => groupOf(id) ?? [entryOf(row)];
+
+    if (canEdit && matchesCommand(event.nativeEvent, "explorer.moveTo")) {
+      event.preventDefault();
+      requestMove(acted());
+      return;
+    }
+    if (
+      canEdit &&
+      aiFeatures &&
+      matchesCommand(event.nativeEvent, "explorer.addToAgent")
+    ) {
+      event.preventDefault();
+      void addToAgent(acted());
+      return;
+    }
+    if (mod && !event.shiftKey && !event.altKey && event.key === "a") {
+      event.preventDefault();
+      markAll(id);
+      return;
+    }
 
     switch (event.key) {
       case "ArrowDown":
-        focusRow(rows[index + 1]);
+        goTo(rows[index + 1]);
         break;
       case "ArrowUp":
-        focusRow(rows[index - 1]);
+        goTo(rows[index - 1]);
         break;
       case "Home":
-        focusRow(rows[0]);
+        goTo(rows[0]);
         break;
       case "End":
-        focusRow(rows[rows.length - 1]);
+        goTo(rows[rows.length - 1]);
+        break;
+      case " ":
+        toggleMark(id, null);
+        break;
+      case "Escape":
+        if (marked.size === 0) return;
+        clearMarks();
         break;
       case "ArrowRight":
         if (isFolder && !isOpen) setExpanded(toggleId, true);
@@ -403,8 +655,8 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
       case "Backspace":
         if (event.key === "Backspace" && !(event.metaKey || event.ctrlKey))
           return;
-        // Act on the focused row, never on a different selection.
-        if (canEdit && selected?._id === id) setDeleteTarget(selected);
+        // Act on the focused row, never on a selection it isn't part of.
+        if (canEdit) requestDelete(acted());
         break;
       default:
         return;
@@ -424,6 +676,15 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
     row?.focus();
   };
 
+  /** From the header: its buttons go away, so focus goes back to the tree. */
+  const leaveMarks = () => {
+    clearMarks();
+    treeRef.current?.focus();
+  };
+
+  /** The row that gets focus once the ones being deleted are gone. */
+  const focusAfterDelete = useRef<FileId | null>(null);
+
   const isEmpty =
     rootFiles !== undefined && rootFiles.length === 0 && !creating;
 
@@ -439,66 +700,84 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           </header>
           <OpenEditors projectId={projectId} />
           <BranchExplorerSection projectId={projectId} />
-          <div className="group/section flex h-7 shrink-0 items-center gap-0.5 border-t pr-1">
-            <button
-              type="button"
-              aria-expanded={!treeCollapsed}
-              aria-controls="explorer-tree"
-              onClick={() => setTreeCollapsed(!treeCollapsed)}
-              className="flex h-full min-w-0 flex-1 items-center gap-1 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
-            >
-              <ChevronRightIcon
-                aria-hidden
-                className={cn(
-                  "text-muted-foreground size-3.5 shrink-0",
-                  !treeCollapsed && "rotate-90",
-                )}
+          <div className="group/section flex h-7 shrink-0 items-center gap-0.5 border-t pr-1 pointer-coarse:h-10">
+            {showsMarks ? (
+              <MarksBar
+                count={marks.ids.size}
+                onAdd={
+                  canEdit && aiFeatures
+                    ? () => void addToAgent(getMarked())
+                    : undefined
+                }
+                onMove={canEdit ? () => requestMove(getMarked()) : undefined}
+                onDelete={
+                  canEdit ? () => requestDelete(getMarked()) : undefined
+                }
+                onClear={leaveMarks}
               />
-              <span
-                className="label-micro text-foreground/85 truncate"
-                title={project?.name}
-              >
-                {project?.name ?? "Files"}
-              </span>
-            </button>
-            <div className="section-actions flex items-center">
-              {canEdit && (
-                <>
-                  <IconButton
-                    label="New file"
-                    className="size-6"
-                    onClick={() =>
-                      startCreating("file", targetFolder(selected))
-                    }
+            ) : (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={!treeCollapsed}
+                  aria-controls="explorer-tree"
+                  onClick={() => setTreeCollapsed(!treeCollapsed)}
+                  className="flex h-full min-w-0 flex-1 items-center gap-1 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
+                >
+                  <ChevronRightIcon
+                    aria-hidden
+                    className={cn(
+                      "text-muted-foreground size-3.5 shrink-0",
+                      !treeCollapsed && "rotate-90",
+                    )}
+                  />
+                  <span
+                    className="label-micro text-foreground/85 truncate"
+                    title={project?.name}
                   >
-                    <FilePlusIcon />
-                  </IconButton>
+                    {project?.name ?? "Files"}
+                  </span>
+                </button>
+                <div className="section-actions flex items-center">
+                  {canEdit && (
+                    <>
+                      <IconButton
+                        label="New file"
+                        className="size-6"
+                        onClick={() =>
+                          startCreating("file", targetFolder(selected))
+                        }
+                      >
+                        <FilePlusIcon />
+                      </IconButton>
+                      <IconButton
+                        label="New folder"
+                        className="size-6"
+                        onClick={() =>
+                          startCreating("folder", targetFolder(selected))
+                        }
+                      >
+                        <FolderPlusIcon />
+                      </IconButton>
+                      <IconButton
+                        label="Upload files"
+                        className="size-6"
+                        onClick={() => uploadInputRef.current?.click()}
+                      >
+                        <UploadIcon />
+                      </IconButton>
+                    </>
+                  )}
                   <IconButton
-                    label="New folder"
+                    label="Collapse folders"
                     className="size-6"
-                    onClick={() =>
-                      startCreating("folder", targetFolder(selected))
-                    }
+                    onClick={() => setExpandedSet(new Set())}
                   >
-                    <FolderPlusIcon />
+                    <ListCollapseIcon />
                   </IconButton>
-                  <IconButton
-                    label="Upload files"
-                    className="size-6"
-                    onClick={() => uploadInputRef.current?.click()}
-                  >
-                    <UploadIcon />
-                  </IconButton>
-                </>
-              )}
-              <IconButton
-                label="Collapse folders"
-                className="size-6"
-                onClick={() => setExpandedSet(new Set())}
-              >
-                <ListCollapseIcon />
-              </IconButton>
-            </div>
+                </div>
+              </>
+            )}
             <input
               ref={uploadInputRef}
               type="file"
@@ -511,6 +790,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
               }}
             />
           </div>
+          <p role="status" className="sr-only">
+            {notice}
+          </p>
           {!treeCollapsed && (
             <RootDropZone>
               {isEmpty ? (
@@ -542,8 +824,12 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                   id="explorer-tree"
                   role="tree"
                   aria-label="Project files"
+                  aria-multiselectable="true"
                   tabIndex={0}
                   onFocus={handleTreeFocus}
+                  onMouseDownCapture={() => {
+                    pressedFrom.current = selectedId;
+                  }}
                   onKeyDown={handleKeyDown}
                   className="pb-1 outline-none"
                 >
@@ -554,8 +840,38 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           )}
         </section>
         <DeleteDialog
-          item={deleteTarget}
-          onClose={() => setDeleteTarget(null)}
+          items={toDelete}
+          onDelete={(entries) => {
+            const rows = treeRef.current ? rowsIn(treeRef.current) : [];
+            focusAfterDelete.current =
+              rowAfterDelete(rows.map(entryOf), selectedId, entries)?._id ??
+              null;
+            clearMarks();
+            void deleteEntries(entries);
+          }}
+          onClose={() => setToDelete(null)}
+          onCloseAutoFocus={(event) => {
+            const next = focusAfterDelete.current;
+            if (!next) return;
+            focusAfterDelete.current = null;
+            event.preventDefault();
+            focusRowWhenRendered(() => treeRef.current, next);
+          }}
+        />
+        <MoveDialog
+          projectId={projectId}
+          items={toMove}
+          onMove={(entries, parentId) =>
+            move(
+              entries.map((entry) => entry._id),
+              parentId,
+            )
+          }
+          onClose={() => setToMove(null)}
+          onClosed={() => {
+            if (selectedId)
+              focusRowWhenRendered(() => treeRef.current, selectedId);
+          }}
         />
       </ExplorerStateContext.Provider>
     </ExplorerActionsContext.Provider>

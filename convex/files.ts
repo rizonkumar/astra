@@ -8,16 +8,24 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { takeText } from "./lib/accountLimits";
+import { sizeOf } from "./lib/batches";
 import {
   assertParentFolder,
   assertUniqueName,
   assertValidName,
   compareEntries,
+  findChild,
   getChildren,
   toFileEntry,
   touchProject,
 } from "./lib/files";
-import { trashTree } from "./lib/fileTrash";
+import {
+  createBudget,
+  isSpent,
+  spend,
+  trashTree,
+  trashWithin,
+} from "./lib/fileTrash";
 import {
   verifyAuth,
   verifyProjectAccess,
@@ -343,6 +351,161 @@ export const deleteFile = mutation({
     const trashId = await trashTree(ctx, file);
     await touchProject(ctx, file.projectId);
     return trashId;
+  },
+});
+
+/** The most entries one group action may name, and the most it moves at once. */
+const MAX_GROUP = 500;
+/** Moving a file rewrites its row, contents and all. */
+const MAX_MOVE_BYTES = 6 * 1024 * 1024;
+
+/** Taken names looked up before a move is given up on. */
+const MAX_NAMED_CLASHES = 5;
+
+const assertGroupSize = (ids: Id<"files">[]) => {
+  if (ids.length > MAX_GROUP) {
+    throw new ConvexError(
+      `That's more than ${MAX_GROUP} files and folders. Pick fewer, or their folder.`,
+    );
+  }
+};
+
+/** Whether one of the folders above `file` is in `ids` too. */
+const createInsideCheck = (ctx: QueryCtx, ids: ReadonlySet<Id<"files">>) => {
+  const inside = new Map<Id<"files">, Promise<boolean>>();
+  const check = (parentId: Id<"files"> | undefined): Promise<boolean> => {
+    if (!parentId) return Promise.resolve(false);
+    if (ids.has(parentId)) return Promise.resolve(true);
+    let known = inside.get(parentId);
+    if (!known) {
+      known = ctx.db.get(parentId).then((folder) => check(folder?.parentId));
+      inside.set(parentId, known);
+    }
+    return known;
+  };
+  return (file: Doc<"files">) => check(file.parentId);
+};
+
+/** "a.ts, b.ts and 3 more", for messages. */
+const listNames = (names: string[]) => {
+  const quoted = names.slice(0, 3).map((name) => `"${name}"`);
+  const more = names.length - quoted.length;
+  if (more > 0) return `${quoted.join(", ")} and ${more} more`;
+  const last = quoted.pop();
+  return quoted.length > 0 ? `${quoted.join(", ")} and ${last}` : `${last}`;
+};
+
+/**
+ * Moves several files and folders under one folder (or the root): all of them
+ * or, when a name is taken or anything else is wrong, none. What is inside
+ * another moved folder goes along with it, and what is there already stays.
+ */
+export const moveFiles = mutation({
+  args: {
+    projectId: v.id("projects"),
+    ids: v.array(v.id("files")),
+    parentId: v.optional(v.id("files")),
+  },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId, "edit");
+    assertGroupSize(args.ids);
+    await assertParentFolder(ctx, args.projectId, args.parentId);
+
+    const ids = new Set(args.ids);
+    let ancestorId = args.parentId;
+    while (ancestorId) {
+      if (ids.has(ancestorId)) {
+        throw new ConvexError("Cannot move a folder into itself");
+      }
+      ancestorId = (await ctx.db.get(ancestorId))?.parentId;
+    }
+
+    const isInside = createInsideCheck(ctx, ids);
+    const moving: { id: Id<"files">; name: string }[] = [];
+    let bytes = 0;
+    for (const id of ids) {
+      const file = await ctx.db.get(id);
+      if (!file || file.projectId !== args.projectId) {
+        throw new ConvexError("Some of these are gone. Nothing was moved.");
+      }
+      bytes += sizeOf(file);
+      if (bytes > MAX_MOVE_BYTES) {
+        throw new ConvexError(
+          "These files are too big to move together, so nothing was moved. Move fewer at once.",
+        );
+      }
+      if (file.parentId === args.parentId || (await isInside(file))) continue;
+      moving.push({ id, name: file.name });
+    }
+    if (moving.length === 0) return;
+
+    const names = new Set<string>();
+    const twice = new Set<string>();
+    for (const { name } of moving) {
+      if (names.has(name)) twice.add(name);
+      names.add(name);
+    }
+    if (twice.size > 0) {
+      throw new ConvexError(
+        `More than one of these is named ${listNames([...twice])}. Nothing was moved.`,
+      );
+    }
+    const taken: string[] = [];
+    // Each look-up reads the file that has the name: stop once it's clear.
+    for (const name of names) {
+      if (await findChild(ctx, args.projectId, args.parentId, name)) {
+        taken.push(name);
+        if (taken.length > MAX_NAMED_CLASHES) break;
+      }
+    }
+    if (taken.length > 0) {
+      throw new ConvexError(
+        taken.length > MAX_NAMED_CLASHES
+          ? `Many of these names are already there, such as ${listNames(taken.slice(0, 2))}. Nothing was moved.`
+          : `${listNames(taken)} already ${taken.length === 1 ? "exists" : "exist"} there. Nothing was moved.`,
+      );
+    }
+
+    const now = Date.now();
+    for (const { id } of moving) {
+      await ctx.db.patch(id, { parentId: args.parentId, updatedAt: now });
+    }
+    await touchProject(ctx, args.projectId, now);
+  },
+});
+
+/**
+ * Moves several files and folders to Recently deleted, each as a deletion of
+ * its own. Stops before the transaction gets too big: `rest` is what the
+ * caller should ask for next. A file or folder always goes as a whole.
+ */
+export const deleteFiles = mutation({
+  args: { projectId: v.id("projects"), ids: v.array(v.id("files")) },
+  handler: async (ctx, args) => {
+    await verifyProjectAccess(ctx, args.projectId, "edit");
+    assertGroupSize(args.ids);
+    const ids = [...new Set(args.ids)];
+    const isInside = createInsideCheck(ctx, new Set(ids));
+    const budget = createBudget();
+    const trashIds: Id<"fileTrash">[] = [];
+    let next = 0;
+    for (; next < ids.length && !isSpent(budget); next++) {
+      const file = await ctx.db.get(ids[next]);
+      // Gone already: by someone else, or along with its folder.
+      if (!file) continue;
+      if (file.projectId !== args.projectId) {
+        throw new ConvexError("File not found");
+      }
+      if (await isInside(file)) {
+        spend(budget, file);
+        continue;
+      }
+      const trashId = await trashWithin(ctx, file, budget);
+      if (!trashId) break;
+      trashIds.push(trashId);
+    }
+    if (trashIds.length > 0) await touchProject(ctx, args.projectId);
+    return { trashIds, rest: ids.slice(next) };
   },
 });
 

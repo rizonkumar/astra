@@ -18,6 +18,7 @@ import {
 import { takeBatch } from "./lib/batches";
 import { copyBranchUndo, forkBranch } from "./lib/branches";
 import { getLiveThread, verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { promptStart } from "./lib/threads";
 import { getUpload } from "./lib/uploads";
 
 const COPY_BATCH = 50;
@@ -184,6 +185,11 @@ export const copyMessages = internalMutation({
             throughMessageId: copyId,
             throughTime: copy!._creationTime,
           },
+        });
+      }
+      if (message.role === "user") {
+        await ctx.db.patch(fork._id, {
+          latestPrompt: promptStart(message.content),
         });
       }
       if (message.role === "assistant") {

@@ -49,6 +49,18 @@ export const holdRestored = async (
 /** Threads looked at per step when a whole project changes. */
 const LISTING_BATCH = 200;
 
+const PROMPT_START_CHARS = 200;
+
+/** What a thread keeps of its latest prompt, on one line, for thread lists. */
+export const promptStart = (content: string) =>
+  content
+    .slice(0, PROMPT_START_CHARS * 5)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PROMPT_START_CHARS)
+    // Half an emoji can't be stored.
+    .replace(/[\uD800-\uDBFF]$/, "") || undefined;
+
 /** Whose thread it is: who started it, or for old threads the project owner. */
 export const starterOf = (
   thread: Doc<"conversations">,

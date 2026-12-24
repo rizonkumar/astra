@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRightIcon, PinIcon, XIcon } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { useEditor, useSaveState } from "@/features/editor/hooks/use-editor";
@@ -22,6 +22,8 @@ import { IconButton } from "../workspace/icon-button";
 
 /** Rows shown before the list scrolls. */
 const VISIBLE_ROWS = 8;
+/** Longer than the time between the two clicks of a double click. */
+const DOUBLE_CLICK_MS = 450;
 
 interface OpenEditorRowProps {
   projectId: Id<"projects">;
@@ -90,10 +92,40 @@ const OpenEditorRow = memo(function OpenEditorRow({
   );
 });
 
+/**
+ * Whether the preview tab has a row. The first click on a file in the tree
+ * opens one: a row at once would push the tree down, and the second click of
+ * a double click would land on another file.
+ */
+const usePreviewRow = (hasPreview: boolean) => {
+  const [settled, setSettled] = useState(hasPreview);
+  if (settled && !hasPreview) setSettled(false);
+  useEffect(() => {
+    if (!hasPreview) return;
+    const timer = window.setTimeout(() => setSettled(true), DOUBLE_CLICK_MS);
+    return () => window.clearTimeout(timer);
+  }, [hasPreview]);
+  return settled && hasPreview;
+};
+
 /** VS Code's "Open Editors": every tab of every group, collapsible. */
 export const OpenEditors = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { groups, activeGroup } = useEditor(projectId);
+  const { groups: opened, activeGroup } = useEditor(projectId);
   const [collapsed, setCollapsed] = useState(false);
+  const hasPreview = (index: GroupIndex) =>
+    Boolean(opened[index]?.previewTabId);
+  const showPreview = [
+    usePreviewRow(hasPreview(0)),
+    usePreviewRow(hasPreview(1)),
+  ];
+  const groups = opened.map((group, index) =>
+    showPreview[index]
+      ? group
+      : {
+          ...group,
+          openTabs: group.openTabs.filter((id) => id !== group.previewTabId),
+        },
+  );
   const count = groups.reduce((sum, group) => sum + group.openTabs.length, 0);
 
   return (

@@ -56,6 +56,7 @@ import {
   ThreadMenuItems,
   useThreadMenuActions,
 } from "../thread-actions";
+import { RowTitle, titleWithDetail } from "../sidebar/primitives";
 import { StateLine, StatusGlyph } from "../thread-status";
 
 type CardRef = BoardThread & {
@@ -65,10 +66,13 @@ type CardRef = BoardThread & {
 
 export const Card = ({
   thread,
+  detail,
   project,
   now,
 }: {
   thread: BoardThread;
+  /** What tells it from another card with its title. */
+  detail?: string;
   project: Doc<"projects"> | undefined;
   now: number;
 }) => {
@@ -106,7 +110,7 @@ export const Card = ({
         <ContextMenuTrigger asChild>
           <Link
             href={agentHref(thread.projectId, { thread: thread._id })}
-            title={thread.title}
+            title={titleWithDetail(thread.title, detail)}
             className="bg-card edge-paper hover:bg-muted/50 focus-visible:outline-ring relative flex min-h-24 flex-col gap-1 rounded-lg px-3 pt-2.5 pb-2.5 transition-colors duration-(--duration-fast) focus-visible:outline-2 dark:hover:bg-[color-mix(in_oklab,var(--card)_60%,var(--muted))]"
           >
             <span
@@ -127,6 +131,12 @@ export const Card = ({
             >
               {thread.title}
             </span>
+            {/* A card names its branch anyway. */}
+            {detail && detail !== branch?.name && (
+              <span className="text-faint-foreground truncate text-[11.5px] leading-4">
+                {detail}
+              </span>
+            )}
             {branch && (
               <span className="text-faint-foreground flex min-w-0 items-center gap-1 text-[11.5px] leading-4">
                 <GitBranchIcon aria-hidden className="size-3 shrink-0" />
@@ -402,10 +412,12 @@ const BranchCardMenu = ({
 
 export const ListRow = ({
   thread,
+  detail,
   project,
   now,
 }: {
   thread: BoardThread;
+  detail?: string;
   project: Doc<"projects"> | undefined;
   now: number;
 }) => {
@@ -418,9 +430,9 @@ export const ListRow = ({
       >
         <StatusGlyph state={thread.state} unread={unread} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
-          <span className="min-w-0 truncate font-medium sm:flex-1">
+          <RowTitle detail={detail} className="font-medium sm:flex-1">
             {thread.title}
-          </span>
+          </RowTitle>
           <span className="text-faint-foreground flex min-w-0 items-center gap-1.5 text-[12px] sm:w-[45%]">
             <span className="max-w-[40%] shrink-0 truncate">
               {project?.name}

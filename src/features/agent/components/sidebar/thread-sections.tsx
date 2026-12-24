@@ -10,6 +10,10 @@ import { usePeople } from "@/features/members/hooks/use-people";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import {
+  usePinnedDetails,
+  useThreadDetails,
+} from "../../hooks/use-thread-details";
 import { useThreadSearch } from "../../hooks/use-thread-search";
 import { noMatchText, PARTIAL_MATCHES_TEXT } from "../../lib/search-text";
 import { agentHref } from "../../lib/routes";
@@ -20,6 +24,9 @@ import { GroupLabel, rowBase, rowIdle, THREAD_LINK } from "./primitives";
 import { ProjectThreadRow } from "./project-thread-list";
 
 const SEARCH_PAGE = 100;
+
+/** The Board holds the reader's own threads that aren't archived. */
+const NOT_ON_BOARD: ReadonlyMap<string, BoardThread> = new Map();
 
 /** The user's threads across projects, newest first, in pages of `SEARCH_PAGE`. */
 const useAllThreads = () =>
@@ -146,6 +153,7 @@ export const SearchResults = ({
           names.get(thread.projectId)?.toLowerCase().includes(needle)),
     );
   }, [results, search, showArchived, names]);
+  const details = useThreadDetails(matches, boardById);
   const said = useThreadSearch(search);
   const saidShown = said.results.some(
     (match) => showArchived || !match.archived,
@@ -180,6 +188,7 @@ export const SearchResults = ({
           <ProjectThreadRow
             key={thread._id}
             thread={thread}
+            detail={details.get(thread._id)}
             boardThread={boardById.get(thread._id)}
             active={thread._id === activeThreadId}
             activeThreadId={activeThreadId}
@@ -215,6 +224,7 @@ export const PinnedThreads = ({
   onNavigate: () => void;
 }) => {
   const pinned = useQuery(api.conversations.listPinned);
+  const details = usePinnedDetails(pinned, boardById);
   if (!pinned?.length) return null;
   return (
     <section aria-label="Pinned" className="mb-2">
@@ -227,6 +237,7 @@ export const PinnedThreads = ({
           <ProjectThreadRow
             key={thread._id}
             thread={thread}
+            detail={details.get(thread._id)}
             boardThread={boardById.get(thread._id)}
             active={thread._id === activeThreadId}
             activeThreadId={activeThreadId}
@@ -265,7 +276,11 @@ export const OthersThreads = ({
     people?.members.length ? { projectId, fromOthers: true } : "skip",
     { initialNumItems: OTHERS_SHOWN },
   );
-  const threads = results.filter((thread) => thread.archivedAt === null);
+  const threads = useMemo(
+    () => results.filter((thread) => thread.archivedAt === null),
+    [results],
+  );
+  const details = useThreadDetails(threads, NOT_ON_BOARD);
   if (threads.length === 0) return null;
   return (
     <section aria-label="From others in this project" className="mb-2">
@@ -275,6 +290,7 @@ export const OthersThreads = ({
           <ProjectThreadRow
             key={thread._id}
             thread={thread}
+            detail={details.get(thread._id)}
             boardThread={undefined}
             active={thread._id === activeThreadId}
             activeThreadId={activeThreadId}
@@ -317,6 +333,7 @@ export const ArchivedThreads = ({
     () => results.filter((thread) => thread.archivedAt !== null),
     [results],
   );
+  const details = useThreadDetails(archived, NOT_ON_BOARD);
   if (status === "LoadingFirstPage") return null;
   return (
     <section aria-label="Archived" className="mt-2">
@@ -331,6 +348,7 @@ export const ArchivedThreads = ({
             <ProjectThreadRow
               key={thread._id}
               thread={thread}
+              detail={details.get(thread._id)}
               boardThread={undefined}
               active={thread._id === activeThreadId}
               activeThreadId={activeThreadId}

@@ -17,7 +17,7 @@ vi.mock("@/features/members/hooks/use-project-access", () => ({
   useProjectAccess: () => ({ isOwner: mocks.isOwner }),
 }));
 
-const { MeaningResults } = await import("./meaning-results");
+const { FoundCode, MeaningResults } = await import("./meaning-results");
 
 const ready: IndexStatus = {
   id: "i" as Id<"codeIndexes">,
@@ -48,6 +48,39 @@ const render = () =>
 
 beforeEach(() => {
   mocks.isOwner = true;
+});
+
+describe("what was found", () => {
+  it("groups by file, colours the code and folds weak matches", () => {
+    const result = (file: string, startLine: number, score: number) => ({
+      fileId: file as Id<"files">,
+      path: `src/${file}.ts`,
+      startLine,
+      endLine: startLine + 1,
+      lines: ["const paid = true;", ""],
+      more: 0,
+      score,
+    });
+    const html = renderToStaticMarkup(
+      <FoundCode
+        results={[
+          result("pay", 10, 0.8),
+          result("bill", 5, 0.78),
+          result("pay", 40, 0.75),
+          result("menu", 1, 0.5),
+          result("logo", 1, 0.45),
+        ]}
+        onOpen={vi.fn()}
+        onKeyDown={vi.fn()}
+      />,
+    );
+    expect(html.match(/title="src\/pay\.ts"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="src/pay.ts, line 40"');
+    expect(html).toContain("Show 2 weaker matches");
+    expect(html).not.toContain("src/menu.ts");
+    // Every row the arrow keys go through: three results and the fold.
+    expect(html.match(/data-search-row/g)).toHaveLength(4);
+  });
 });
 
 describe("the panel before and after there is an index", () => {

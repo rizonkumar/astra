@@ -9,11 +9,8 @@ export type { ProjectFilePath };
 
 const PAGE_SIZE = 1_000;
 
-/**
- * Every file in the project with its path, built from metadata-only pages
- * (never file contents). Loads all pages while `enabled`.
- */
-export const useProjectPaths = (projectId: Id<"projects">, enabled = true) => {
+/** Every file and folder, from metadata-only pages (never file contents). */
+const useEntries = (projectId: Id<"projects">, enabled: boolean) => {
   const { results, status, loadMore } = usePaginatedQuery(
     api.search.listEntries,
     enabled ? { projectId } : "skip",
@@ -24,7 +21,22 @@ export const useProjectPaths = (projectId: Id<"projects">, enabled = true) => {
     if (status === "CanLoadMore") loadMore(PAGE_SIZE);
   }, [status, loadMore]);
 
-  const files = useMemo(() => buildProjectPaths(results), [results]);
+  return { results, isLoading: status === "LoadingFirstPage" };
+};
 
-  return { files, isLoading: status === "LoadingFirstPage" };
+/** Every file in the project with its path. Loads all pages while `enabled`. */
+export const useProjectPaths = (projectId: Id<"projects">, enabled = true) => {
+  const { results, isLoading } = useEntries(projectId, enabled);
+  const files = useMemo(() => buildProjectPaths(results), [results]);
+  return { files, isLoading };
+};
+
+/** Every folder in the project with its path. */
+export const useProjectFolders = (projectId: Id<"projects">) => {
+  const { results, isLoading } = useEntries(projectId, true);
+  const folders = useMemo(
+    () => buildProjectPaths(results, "folder"),
+    [results],
+  );
+  return { folders, isLoading };
 };

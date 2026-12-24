@@ -38,6 +38,7 @@ import {
 import { PreviewSettingsPopover } from "@/features/preview/components/preview-settings-popover";
 import { useCrossOriginIsolated } from "@/features/preview/hooks/use-cross-origin-isolated";
 import { usePreviewFrame } from "@/features/preview/hooks/use-preview-frame";
+import { useProjectPicture } from "@/features/preview/hooks/use-project-picture";
 import { useWebContainer } from "@/features/preview/hooks/use-webcontainer";
 import type { PreviewDevice } from "@/features/preview/lib/preview-devices";
 import type {
@@ -140,6 +141,12 @@ export const PreviewView = ({
     frame,
     running,
     canOpenFiles: true,
+  });
+  useProjectPicture({
+    projectId,
+    url: branch ? null : previewUrl,
+    files,
+    calm: active && frame.ready && !frame.picking && !edit.state.on && !issue,
   });
 
   // A dev server that never opens a port: say where to look.

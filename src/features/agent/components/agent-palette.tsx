@@ -49,12 +49,14 @@ import { DASHBOARD_HREF } from "@/lib/routes";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useNavSummary } from "../hooks/use-nav-summary";
+import { useThreadDetails } from "../hooks/use-thread-details";
 import { useThreadSearch } from "../hooks/use-thread-search";
 import { noMatchText, PARTIAL_MATCHES_TEXT } from "../lib/search-text";
 import { matchesQuery } from "../lib/palette";
 import { agentHref, editorHref } from "../lib/routes";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
 import { SearchSnippetText } from "./search-snippet";
+import { RowTitle } from "./sidebar/primitives";
 
 /** Rows per group before anything is typed, and while searching. */
 const RECENT = 5;
@@ -89,7 +91,7 @@ const PaletteBody = ({
   const convex = useConvex();
   const [query, setQuery] = useState("");
   const typed = query.trim();
-  const { projects, newThreadProject } = useNavSummary(projectId);
+  const { projects, board, newThreadProject } = useNavSummary(projectId);
   const { isOwner } = useProjectAccess(projectId);
   const project = projects?.find(({ _id }) => _id === projectId);
   const threads = usePaginatedQuery(
@@ -232,6 +234,11 @@ const PaletteBody = ({
         matchesQuery(typed, thread.title, names.get(thread.projectId) ?? ""),
     )
     .slice(0, limit);
+  const boardById = useMemo(
+    () => new Map((board ?? []).map((thread) => [thread._id, thread])),
+    [board],
+  );
+  const details = useThreadDetails(shownThreads, boardById);
   const shownProjects = (projects ?? [])
     .filter(({ name }) => matchesQuery(typed, name))
     .slice(0, limit);
@@ -273,7 +280,9 @@ const PaletteBody = ({
                 }
               >
                 <MessagesSquareIcon />
-                <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                <RowTitle detail={details.get(thread._id)} className="flex-1">
+                  {thread.title}
+                </RowTitle>
                 <span className="text-faint-foreground max-w-[35%] truncate text-[11.5px]">
                   {names.get(thread.projectId)}
                 </span>

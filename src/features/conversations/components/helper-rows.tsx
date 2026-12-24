@@ -22,7 +22,7 @@ import {
   sumUsage,
   type HelperRun,
 } from "../lib/helpers";
-import { formatDuration } from "../lib/timeline";
+import { formatDuration, shownDuration } from "../lib/timeline";
 import { describeUsage, formatUsage } from "../lib/usage";
 import type { ToolActivityItem } from "../types";
 import type { ChangedFile } from "./timeline-context";
@@ -85,6 +85,7 @@ const HelperRow = ({
   const detailsId = useId();
   const running = state === "running";
   const usage = sumUsage(helper.usage);
+  const took = shownDuration(helper.startedAt, endedAt);
 
   return (
     <GutterRow icon={<StateGlyph state={state} />}>
@@ -121,14 +122,14 @@ const HelperRow = ({
             <span>
               {helper.steps} {helper.steps === 1 ? "step" : "steps"}
             </span>
-            {(running || endedAt !== undefined) && (
+            {(running || took !== null) && (
               <>
                 <Dot />
                 <span>
                   {running ? (
                     <LiveDuration startedAt={helper.startedAt} />
                   ) : (
-                    formatDuration(endedAt! - helper.startedAt)
+                    formatDuration(took!)
                   )}
                 </span>
               </>

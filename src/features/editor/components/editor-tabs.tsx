@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
   type WheelEvent,
@@ -43,10 +44,19 @@ import {
   useSaveState,
   type GroupActions,
 } from "../hooks/use-editor";
-import type { GroupIndex } from "../store/use-editor-store";
+import { focusTab, moveTab, moveTabBy } from "../lib/move-tab";
+import { dropPlace, stepTab, type GroupIndex } from "../store/use-editor-store";
+import { useTabMoves } from "../store/use-tab-moves";
 import { EditorMoreMenu } from "./editor-more-menu";
 
+/** dataTransfer type of a dragged tab; only this app's strips take it. */
+const TAB_DRAG_TYPE = "application/x-flint-tab";
+
 interface TabProps {
+  projectId: Id<"projects">;
+  group: GroupIndex;
+  /** Groups on screen. */
+  groupCount: number;
   fileId: Id<"files">;
   isActive: boolean;
   /** The strip's one Tab stop: the active tab, or the first when none is. */
@@ -57,6 +67,13 @@ interface TabProps {
   isPinned: boolean;
   /** The last tab in its group (nothing to close to the right). */
   isLast: boolean;
+  isDragged: boolean;
+  /** The side of this tab where the dragged one would go. */
+  dropEdge: "start" | "end" | null;
+  canMoveLeft: boolean;
+  canMoveRight: boolean;
+  /** Whether it can go to the other group, or start one. */
+  canMoveAcross: boolean;
   actions: GroupActions;
 }
 
@@ -76,6 +93,9 @@ const useShortcut = (id: Parameters<typeof getAction>[0]) =>
   useShortcutText(id);
 
 const Tab = memo(function Tab({
+  projectId,
+  group,
+  groupCount,
   fileId,
   isActive,
   isTabStop,
@@ -83,6 +103,11 @@ const Tab = memo(function Tab({
   isPreview,
   isPinned,
   isLast,
+  isDragged,
+  dropEdge,
+  canMoveLeft,
+  canMoveRight,
+  canMoveAcross,
   actions,
 }: TabProps) {
   const file = useFile(fileId);
@@ -92,6 +117,20 @@ const Tab = memo(function Tab({
   const tabRef = useRef<HTMLDivElement>(null);
   const { closeTab, forgetFile } = actions;
   const splitShortcut = useShortcut("editor.split");
+  const leftShortcut = useShortcut("editor.moveTabLeft");
+  const rightShortcut = useShortcut("editor.moveTabRight");
+  /** The last press was by touch: it scrolls the strip, never drags a tab. */
+  const byTouch = useRef(false);
+  const movedFromMenu = useRef(false);
+
+  // A tab that goes away mid-drag (its file was deleted) gets no dragend.
+  useEffect(
+    () => () => {
+      const { dragged, endDrag } = useTabMoves.getState();
+      if (dragged?.fileId === fileId && dragged.group === group) endDrag();
+    },
+    [fileId, group],
+  );
 
   useEffect(() => {
     if (file === null) forgetFile(fileId);
@@ -121,6 +160,11 @@ const Tab = memo(function Tab({
     }
   };
 
+  const moveFromMenu = (move: () => void) => {
+    movedFromMenu.current = true;
+    move();
+  };
+
   const marker = (isDirty || hasError) && (
     <span
       aria-hidden
@@ -141,6 +185,24 @@ const Tab = memo(function Tab({
           aria-selected={isActive}
           title={name}
           data-pinned={isPinned || undefined}
+          data-file-id={fileId}
+          data-group={group}
+          draggable
+          onPointerDown={(event) => {
+            byTouch.current = event.pointerType === "touch";
+          }}
+          onDragStart={(event) => {
+            if (byTouch.current) {
+              event.preventDefault();
+              return;
+            }
+            event.dataTransfer.setData(TAB_DRAG_TYPE, fileId);
+            event.dataTransfer.effectAllowed = "move";
+            useTabMoves
+              .getState()
+              .startDrag({ projectId, fileId, group, isPinned });
+          }}
+          onDragEnd={() => useTabMoves.getState().endDrag()}
           onClick={() => actions.setActiveTab(fileId)}
           onDoubleClick={() => actions.keepTab(fileId)}
           onAuxClick={(event) => {
@@ -156,8 +218,18 @@ const Tab = memo(function Tab({
             isActive && "bg-background",
             isActive &&
               (isFocusedActive ? "text-foreground" : "text-foreground/70"),
+            isDragged && "opacity-50",
           )}
         >
+          {dropEdge && (
+            <span
+              aria-hidden
+              className={cn(
+                "bg-foreground pointer-events-none absolute inset-y-1 z-10 w-0.5 rounded-full",
+                dropEdge === "start" ? "left-0" : "right-0",
+              )}
+            />
+          )}
           {name === undefined ? (
             <Skeleton className="h-3 w-20" />
           ) : (
@@ -220,7 +292,16 @@ const Tab = memo(function Tab({
           )}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
+      <ContextMenuContent
+        className="w-56"
+        onCloseAutoFocus={(event) => {
+          if (!movedFromMenu.current) return;
+          movedFromMenu.current = false;
+          // The tab this menu belongs to may be in the other group by now.
+          event.preventDefault();
+          focusTab(projectId, fileId);
+        }}
+      >
         <ContextMenuItem onSelect={() => closeTab(fileId)}>
           Close
         </ContextMenuItem>
@@ -256,6 +337,44 @@ const Tab = memo(function Tab({
           {splitShortcut && (
             <ContextMenuShortcut>{splitShortcut}</ContextMenuShortcut>
           )}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          disabled={!canMoveLeft}
+          onSelect={() =>
+            moveFromMenu(() =>
+              moveTabBy(projectId, fileId, group, groupCount, -1),
+            )
+          }
+        >
+          Move left
+          {leftShortcut && (
+            <ContextMenuShortcut>{leftShortcut}</ContextMenuShortcut>
+          )}
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!canMoveRight}
+          onSelect={() =>
+            moveFromMenu(() =>
+              moveTabBy(projectId, fileId, group, groupCount, 1),
+            )
+          }
+        >
+          Move right
+          {rightShortcut && (
+            <ContextMenuShortcut>{rightShortcut}</ContextMenuShortcut>
+          )}
+        </ContextMenuItem>
+        <ContextMenuItem
+          className="hidden md:flex"
+          disabled={!canMoveAcross}
+          onSelect={() =>
+            moveFromMenu(() =>
+              moveTab(projectId, fileId, group, { group: group === 0 ? 1 : 0 }),
+            )
+          }
+        >
+          {group === 0 ? "Move to the right side" : "Move to the left side"}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
@@ -326,8 +445,13 @@ export const EditorTabs = ({
   canSplit,
   trailing,
 }: EditorTabsProps) => {
-  const { openTabs, activeTabId, previewTabId, pinnedTabs, isFocused } =
-    useEditorGroup(projectId, group);
+  const { isFocused, ...strip } = useEditorGroup(projectId, group);
+  const { openTabs, activeTabId, previewTabId, pinnedTabs } = strip;
+  const dragged = useTabMoves((store) =>
+    store.dragged?.projectId === projectId ? store.dragged : null,
+  );
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const dropIndex = dragged ? overIndex : null;
   const groupActions = useGroupActions(projectId, group);
   // A branch-only file open by path covers the first group's active tab:
   // no tab shows as selected, and picking one puts the tabs back in view.
@@ -361,6 +485,47 @@ export const EditorTabs = ({
     requestAnimationFrame(() => focusSelectedTab(list));
   };
 
+  /** Where the dragged tab would go in this strip, by the pointer. */
+  const placeAt = (event: DragEvent<HTMLDivElement>) => {
+    if (!dragged) return null;
+    const tabs = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'),
+    ];
+    const at = tabs.findIndex((tab) => {
+      const { left, width } = tab.getBoundingClientRect();
+      return event.clientX < left + width / 2;
+    });
+    const index = at === -1 ? tabs.length : at;
+    return dropPlace(
+      strip,
+      dragged.fileId,
+      dragged.isPinned,
+      index,
+      dragged.group === group,
+    );
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!dragged) return;
+    const place = placeAt(event);
+    setOverIndex(place);
+    // Where it is already: no drop.
+    if (place === null) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!dragged) return;
+    event.preventDefault();
+    const place = placeAt(event);
+    setOverIndex(null);
+    // The dragged tab may unmount before its dragend fires.
+    useTabMoves.getState().endDrag();
+    if (place === null) return;
+    moveTab(projectId, dragged.fileId, dragged.group, { group, index: place });
+  };
+
   // A vertical wheel scrolls the overflowing tab strip sideways.
   const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
@@ -368,6 +533,14 @@ export const EditorTabs = ({
   };
 
   if (openTabs.length === 0 && !trailing) return null;
+
+  /** The mark sits before the tab at the drop's place, or after the last. */
+  const dropEdgeOf = (index: number) => {
+    if (dropIndex === index) return "start";
+    return dropIndex === openTabs.length && index === openTabs.length - 1
+      ? "end"
+      : null;
+  };
 
   const isLast = group === groupCount - 1;
   const showSplit = canSplit && isLast && openTabs.length > 0;
@@ -387,11 +560,20 @@ export const EditorTabs = ({
           onKeyDown={handleArrowKeys}
           onWheel={handleWheel}
           onScroll={(event) => measure(event.currentTarget)}
+          onDragOver={handleDragOver}
+          onDragLeave={(event) => {
+            const to = event.relatedTarget as Node | null;
+            if (!event.currentTarget.contains(to)) setOverIndex(null);
+          }}
+          onDrop={handleDrop}
           className="flex h-full overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] hover:[scrollbar-width:thin]"
         >
           {openTabs.map((fileId, index) => (
             <Tab
               key={fileId}
+              projectId={projectId}
+              group={group}
+              groupCount={groupCount}
               fileId={fileId}
               isActive={shownTabId === fileId}
               isTabStop={shownTabId ? shownTabId === fileId : index === 0}
@@ -399,6 +581,15 @@ export const EditorTabs = ({
               isPreview={previewTabId === fileId}
               isPinned={pinnedTabs.includes(fileId)}
               isLast={index === openTabs.length - 1}
+              isDragged={dragged?.group === group && dragged.fileId === fileId}
+              dropEdge={dropEdgeOf(index)}
+              canMoveLeft={
+                stepTab(strip, group, groupCount, fileId, -1) !== null
+              }
+              canMoveRight={
+                stepTab(strip, group, groupCount, fileId, 1) !== null
+              }
+              canMoveAcross={groupCount > 1 || openTabs.length > 1}
               actions={actions}
             />
           ))}

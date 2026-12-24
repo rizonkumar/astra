@@ -41,6 +41,8 @@ const fromAction = (action: WorkbenchAction): ShortcutCommand => ({
   ...((action.id === "agent.focus" || action.id === "agent.stopRun") && {
     singleStroke: true,
   }),
+  // The file tree listens for single strokes.
+  ...(action.id.startsWith("explorer.") && { singleStroke: true }),
   ...(action.id === "editor.quickEdit" && {
     singleStroke: true,
     whenSelection: true,
@@ -169,6 +171,16 @@ export const EXTRA_COMMANDS: readonly ShortcutCommand[] = [
     singleStroke: true,
     keybinding: { key: ".", mod: true },
     note: "⇧Tab too",
+  },
+  {
+    id: "thread.find",
+    label: "Find in thread",
+    category: "Agent",
+    scope: "composer",
+    singleStroke: true,
+    keybinding: { key: "F", mod: true },
+    keywords: ["search", "messages"],
+    note: "in a thread",
   },
   ...favorites,
 ];

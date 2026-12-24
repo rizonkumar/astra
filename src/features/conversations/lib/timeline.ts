@@ -15,6 +15,16 @@ export const formatDuration = (ms: number) => {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 };
 
+/** How long something took, or null when unknown or it would read "0s". */
+export const shownDuration = (
+  startedAt: number,
+  endedAt: number | undefined,
+) => {
+  if (endedAt === undefined) return null;
+  const took = endedAt - startedAt;
+  return took >= 1000 ? took : null;
+};
+
 /** "2:14 PM" today, "Mar 4, 2:14 PM" otherwise. */
 export const formatClock = (timestamp: number, now = Date.now()) => {
   const date = new Date(timestamp);

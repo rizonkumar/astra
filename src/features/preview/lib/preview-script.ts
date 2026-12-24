@@ -811,6 +811,20 @@ ${EDIT_SCRIPT}
     return canvas.toDataURL("image/jpeg", 0.85);
   };
 
+  // An error page of the server, or a framework's error on top of the app.
+  var isBroken = function () {
+    try {
+      var visit = performance.getEntriesByType("navigation")[0];
+      if (visit && visit.responseStatus >= 400) return true;
+      if (document.querySelector("vite-error-overlay, #webpack-dev-server-client-overlay")) return true;
+      return toArray(document.querySelectorAll("nextjs-portal")).some(function (portal) {
+        return portal.shadowRoot && portal.shadowRoot.querySelector("[data-nextjs-dialog]");
+      });
+    } catch (_) {
+      return false;
+    }
+  };
+
   var capture = async function () {
     var picture = null;
     try {
@@ -821,6 +835,7 @@ ${EDIT_SCRIPT}
     send({
       type: "captured",
       image: picture,
+      broken: isBroken(),
       title: clip(document.title || "", 200),
       controls: listControls(),
       text: clip(((document.body && document.body.innerText) || "").trim(), 3900)

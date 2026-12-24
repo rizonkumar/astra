@@ -6,6 +6,7 @@ import {
   withoutAiWhenOff,
   type MaybeAi,
 } from "@/features/editor/lib/ai-features";
+import { moveActiveTab } from "@/features/editor/lib/move-tab";
 import {
   getActiveEditorView,
   getActiveMarkdownFile,
@@ -118,6 +119,16 @@ const tabsOf = ({ projectId }: ActionContext) =>
 const hasEditor = () => getActiveEditorView() !== null;
 const hasActiveFile = (context: ActionContext) =>
   tabsOf(context).activeTabId !== null;
+
+/** The active tab is in view, not under a file only the branch has. */
+const showsActiveTab = (context: ActionContext) => {
+  const { byProject, pathByProject } = useEditorBranchStore.getState();
+  const { projectId } = context;
+  const covered =
+    tabsOf(context).activeGroup === 0 &&
+    Boolean(byProject[projectId] && pathByProject[projectId]);
+  return hasActiveFile(context) && !covered;
+};
 
 /** Shows a sidebar view (the Files pane on mobile). */
 const showView = (context: ActionContext, view: SidebarView) => {
@@ -262,6 +273,26 @@ export const saveNow = (saveAll: ActionContext["saveAll"]) =>
   );
 
 const FILE_ACTIONS = [
+  {
+    id: "explorer.moveTo",
+    needs: "edit",
+    label: "Explorer: Move to folder…",
+    category: "File",
+    keybinding: { key: "M", alt: true },
+    // The file tree listens: it knows which rows are meant.
+    keyHandledElsewhere: true,
+    keywords: ["selected", "files", "tree"],
+  },
+  {
+    id: "explorer.addToAgent",
+    needs: "edit",
+    label: "Explorer: Add to agent context",
+    category: "File",
+    ai: true,
+    keybinding: { key: "A", alt: true },
+    keyHandledElsewhere: true,
+    keywords: ["selected", "files", "tree", "message", "attach"],
+  },
   {
     id: "file.syncToFolder",
     needs: "edit",
@@ -743,6 +774,40 @@ const EDITOR_ACTIONS = [
       const fileId = groups[target]?.activeTabId;
       if (fileId) revealInEditor(fileId);
     },
+  },
+  {
+    id: "editor.moveTabLeft",
+    label: "Move tab left",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "←" } },
+    keywords: ["reorder", "order", "group", "split"],
+    isEnabled: showsActiveTab,
+    run: ({ projectId, isDesktop }) => moveActiveTab(projectId, isDesktop, -1),
+  },
+  {
+    id: "editor.moveTabRight",
+    label: "Move tab right",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "→" } },
+    keywords: ["reorder", "order", "group", "split"],
+    isEnabled: showsActiveTab,
+    run: ({ projectId, isDesktop }) => moveActiveTab(projectId, isDesktop, 1),
+  },
+  {
+    id: "editor.moveTabAcross",
+    label: "Move tab to the other side",
+    category: "Editor",
+    keywords: ["split", "group", "pane"],
+    isEnabled: (context) => {
+      const { groups, openTabs } = tabsOf(context);
+      return (
+        context.isDesktop &&
+        showsActiveTab(context) &&
+        (groups.length > 1 || openTabs.length > 1)
+      );
+    },
+    run: ({ projectId, isDesktop }) =>
+      moveActiveTab(projectId, isDesktop, "other"),
   },
   {
     id: "editor.togglePinTab",

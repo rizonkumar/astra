@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type MouseEvent,
 } from "react";
 import { useConvex } from "convex/react";
 import { toast } from "sonner";
@@ -23,26 +24,26 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useSaveState } from "@/features/editor/hooks/use-editor";
-import { askAgent } from "@/features/editor/lib/agent-bridge";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import {
   askForTests,
   canWriteTestsFor,
 } from "@/features/test-runner/lib/write-tests";
+import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import { cn } from "@/lib/utils";
 import { PersonAvatar } from "@/features/members/components/person-avatar";
 
-import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
 import { useFolderContents, useRenameFile } from "../../hooks/use-files";
 import { getRowPadding, TREE_DRAG_TYPE } from "./constants";
-import { canDropOn, endDrag, getDragged, startDrag } from "./drag";
+import { endDrag, getDragged, startDrag } from "./drag";
 import { getMutationErrorMessage } from "./errors";
 import { IndentGuides } from "./indent-guides";
 import { useExplorerActions, useExplorerState } from "./explorer-context";
 import { LoadingRow } from "./loading-row";
 import { NameInput } from "./name-input";
+import { canDropAll, toDragged, topmost, type TreeEntry } from "./selection";
 
 /** Hovering a collapsed folder this long while dragging opens it. */
 const DRAG_EXPAND_DELAY_MS = 600;
@@ -75,10 +76,17 @@ export const useDropTarget = (
   return {
     isOver,
     handlers: {
+      "data-drop-target": "",
+      // A folder inside this one is under the pointer now: that one shows it.
+      onDragOverCapture: (event: DragEvent) => {
+        const { target, currentTarget } = event;
+        if (!(target instanceof Element)) return;
+        if (target.closest("[data-drop-target]") !== currentTarget) leave();
+      },
       onDragOver: (event: DragEvent) => {
         if (!canEdit || !acceptsDrop(event)) return;
         const dragged = getDragged();
-        if (dragged && !canDropOn(dragged, parentId, parentPath)) {
+        if (dragged && !canDropAll(dragged, parentId, parentPath)) {
           // Onto itself, its own subtree or where it already is: no drop.
           event.stopPropagation();
           return;
@@ -105,13 +113,13 @@ export const useDropTarget = (
         event.preventDefault();
         event.stopPropagation();
         leave();
-        const draggedId = event.dataTransfer.getData(TREE_DRAG_TYPE);
+        const draggedIds = event.dataTransfer.getData(TREE_DRAG_TYPE);
         const dragged = getDragged();
         // The source row may unmount before its dragend fires.
         endDrag();
-        if (draggedId) {
-          if (!dragged || canDropOn(dragged, parentId, parentPath)) {
-            moveInto(draggedId as Id<"files">, parentId);
+        if (draggedIds) {
+          if (!dragged || canDropAll(dragged, parentId, parentPath)) {
+            moveInto(draggedIds.split(",") as Id<"files">[], parentId);
           }
         } else uploadInto(event.dataTransfer, parentId);
       },
@@ -125,34 +133,34 @@ const copyPath = (path: string) =>
     () => toast.error("Couldn't copy the path"),
   );
 
-/** Lines of a file attached when it is added to the agent's context. */
-const MAX_CONTEXT_LINES = 400;
+const copyPaths = (entries: readonly TreeEntry[]) =>
+  navigator.clipboard
+    .writeText(entries.map(({ path }) => path).join("\n"))
+    .then(
+      () => toast.success(`${entries.length} paths copied`),
+      () => toast.error("Couldn't copy the paths"),
+    );
 
-/** Attaches a file to the agent composer as a snippet and reveals the agent. */
-const useAddToAgent = () => {
-  const convex = useConvex();
-  return async (fileId: Id<"files">, path: string) => {
-    try {
-      const file = await convex.query(api.files.getFile, { id: fileId });
-      if (!file || file.storageId) {
-        toast.error("Only text files can be added to the agent");
-        return;
-      }
-      const lines = (file.content ?? "").split("\n");
-      const kept = lines.slice(0, MAX_CONTEXT_LINES);
-      askAgent({
-        fileName: path,
-        code: kept.join("\n"),
-        fromLine: 1,
-        toLine: Math.max(kept.length, 1),
-      });
-      if (lines.length > MAX_CONTEXT_LINES) {
-        toast.message(`Added the first ${MAX_CONTEXT_LINES} lines of ${path}`);
-      }
-    } catch {
-      toast.error("Couldn't add the file to the agent");
-    }
-  };
+/** Shows how many rows are being dragged instead of the one under the pointer. */
+const showDragCount = (dataTransfer: DataTransfer, count: number) => {
+  const badge = document.createElement("div");
+  badge.textContent = `${count} items`;
+  badge.className =
+    "bg-popover text-popover-foreground fixed -top-20 left-0 rounded-md border px-2 py-1 text-[13px]";
+  document.body.append(badge);
+  dataTransfer.setDragImage(badge, 0, 0);
+  // The browser has taken its picture by then.
+  window.setTimeout(() => badge.remove());
+};
+
+/** How far around the chevron a press still counts as on it. */
+const CHEVRON_SLACK = 6;
+
+const isOnChevron = (event: MouseEvent<HTMLElement>) => {
+  const chevron = event.currentTarget.querySelector("[data-chevron]");
+  // Presses from assistive tech may have no position: those pick the row.
+  if (!chevron || event.clientX <= 0) return false;
+  return event.clientX <= chevron.getBoundingClientRect().right + CHEVRON_SLACK;
 };
 
 interface TreeRowProps {
@@ -193,30 +201,82 @@ const TreeRow = memo(function TreeRow({
     setRenamingId,
     startCreating,
     requestDelete,
+    requestMove,
+    addToAgent,
+    pick,
+    groupOf,
+    getMarks,
+    startPicking,
+    clearMarks,
+    dropMark,
     canEdit,
   } = useExplorerActions();
   const saveState = useSaveState(item.type === "file" ? item._id : null);
-  const addToAgent = useAddToAgent();
   const aiFeatures = useAiFeatures();
+  const moveShortcut = useShortcutText("explorer.moveTo");
+  const addShortcut = useShortcutText("explorer.addToAgent");
   const [dragging, setDragging] = useState(false);
+  /** The rows the open menu acts on together, and whether rows are picked. */
+  const [menu, setMenu] = useState<{
+    group: TreeEntry[] | null;
+    picked: boolean;
+  }>({ group: null, picked: false });
   const actionRan = useRef(false);
   const act = (run: () => void) => {
     actionRan.current = true;
     run();
   };
+  const { group } = menu;
   const isFolder = item.type === "folder";
   const toggleId = prefix[0]?._id ?? item._id;
   const createIn = isFolder ? item._id : item.parentId;
   const isDirty = saveState === "dirty" || saveState === "saving";
 
-  const activate = () => {
+  const entry: TreeEntry = {
+    _id: item._id,
+    type: item.type,
+    parentId: item.parentId,
+    name: item.name,
+    path,
+    binary: Boolean(item.storageId),
+  };
+
+  useEffect(() => () => dropMark(item._id), [dropMark, item._id]);
+
+  const handleClick = (event: MouseEvent<HTMLElement>) => {
+    if (isFolder && getMarks().picking && isOnChevron(event)) {
+      setExpanded(toggleId, !isOpen);
+      return;
+    }
+    if (pick(event, item._id)) return;
     select(item);
     if (isFolder) setExpanded(toggleId, !isOpen);
     else openFile(item._id);
   };
 
+  const handleDoubleClick = (event: MouseEvent<HTMLElement>) => {
+    const { shiftKey, metaKey, ctrlKey } = event;
+    if (isFolder || shiftKey || metaKey || ctrlKey || getMarks().picking)
+      return;
+    openFile(item._id, true);
+  };
+
+  const handleMenuOpen = (open: boolean) => {
+    // The menu keeps what it was opened with while it fades out.
+    if (!open) return;
+    const { ids, picking } = getMarks();
+    const isMarked = ids.has(item._id);
+    if (!isMarked && !picking) clearMarks();
+    setMenu({ group: groupOf(item._id), picked: picking && isMarked });
+  };
+
+  const handleSelect = () => {
+    if (menu.picked) clearMarks();
+    else startPicking(item._id);
+  };
+
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={handleMenuOpen}>
       <ContextMenuTrigger asChild>
         <div
           role="treeitem"
@@ -233,26 +293,32 @@ const TreeRow = memo(function TreeRow({
           data-id={item._id}
           data-toggle-id={toggleId}
           data-type={item.type}
+          data-name={item.name}
+          data-path={path}
+          data-folder-id={item.parentId ?? ""}
+          data-binary={entry.binary}
           data-parent-id={(prefix[0] ?? item).parentId ?? ""}
           data-open={isOpen}
           draggable={canEdit}
           onDragStart={(event) => {
-            event.dataTransfer.setData(TREE_DRAG_TYPE, item._id);
+            const dragged = topmost(groupOf(item._id) ?? [entry]);
+            event.dataTransfer.setData(
+              TREE_DRAG_TYPE,
+              dragged.map(({ _id }) => _id).join(","),
+            );
             event.dataTransfer.effectAllowed = "move";
-            startDrag({
-              id: item._id,
-              path,
-              parentId: item.parentId,
-              type: item.type,
-            });
+            startDrag(dragged.map(toDragged));
+            if (dragged.length > 1) {
+              showDragCount(event.dataTransfer, dragged.length);
+            }
             setDragging(true);
           }}
           onDragEnd={() => {
             endDrag();
             setDragging(false);
           }}
-          onClick={activate}
-          onDoubleClick={() => !isFolder && openFile(item._id, true)}
+          onClick={handleClick}
+          onDoubleClick={handleDoubleClick}
           onFocus={() => select(item)}
           className={cn(
             "tree-row group/row relative flex h-(--tree-row) cursor-pointer items-center gap-1 pr-4 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
@@ -272,6 +338,7 @@ const TreeRow = memo(function TreeRow({
           {isFolder && (
             <ChevronRightIcon
               aria-hidden
+              data-chevron
               className={cn(
                 "text-muted-foreground size-3.5 shrink-0",
                 isOpen && "rotate-90",
@@ -337,66 +404,121 @@ const TreeRow = memo(function TreeRow({
           actionRan.current = false;
         }}
       >
-        {canEdit && (
+        {group ? (
           <>
-            <ContextMenuItem
-              onSelect={() => act(() => startCreating("file", createIn))}
-            >
-              New file…
+            {canEdit && aiFeatures && (
+              <ContextMenuItem onSelect={() => act(() => addToAgent(group))}>
+                Add to agent context
+                {addShortcut && (
+                  <ContextMenuShortcut>{addShortcut}</ContextMenuShortcut>
+                )}
+              </ContextMenuItem>
+            )}
+            <ContextMenuItem onSelect={() => void copyPaths(group)}>
+              Copy paths
             </ContextMenuItem>
-            <ContextMenuItem
-              onSelect={() => act(() => startCreating("folder", createIn))}
-            >
-              New folder…
+            <ContextMenuItem onSelect={clearMarks}>
+              Clear selection
+              <ContextMenuShortcut>Esc</ContextMenuShortcut>
             </ContextMenuItem>
-            <ContextMenuSeparator />
+            {canEdit && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem onSelect={() => act(() => requestMove(group))}>
+                  Move to…
+                  {moveShortcut && (
+                    <ContextMenuShortcut>{moveShortcut}</ContextMenuShortcut>
+                  )}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() => act(() => requestDelete(group))}
+                >
+                  Delete…
+                  <ContextMenuShortcut>Del</ContextMenuShortcut>
+                </ContextMenuItem>
+              </>
+            )}
           </>
-        )}
-        {!isFolder && (
-          <ContextMenuItem onSelect={() => act(() => openFile(item._id, true))}>
-            Open
-            <ContextMenuShortcut>↵</ContextMenuShortcut>
-          </ContextMenuItem>
-        )}
-        {!isFolder && aiFeatures && canEdit && (
-          <ContextMenuItem
-            onSelect={() => act(() => void addToAgent(item._id, path))}
-          >
-            Add to agent context
-          </ContextMenuItem>
-        )}
-        {!isFolder && aiFeatures && canEdit && canWriteTestsFor(path) && (
-          <ContextMenuItem
-            onSelect={() =>
-              act(() => void askForTests(convex, projectId, item._id))
-            }
-          >
-            Write tests for this file
-          </ContextMenuItem>
-        )}
-        {!isFolder && <ContextMenuSeparator />}
-        <ContextMenuItem onSelect={() => void copyPath(path)}>
-          Copy path
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void copyPath(item.name)}>
-          Copy name
-        </ContextMenuItem>
-        {canEdit && (
+        ) : (
           <>
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              onSelect={() => act(() => setRenamingId(item._id))}
-            >
-              Rename…
-              <ContextMenuShortcut>F2</ContextMenuShortcut>
+            {canEdit && (
+              <>
+                <ContextMenuItem
+                  onSelect={() => act(() => startCreating("file", createIn))}
+                >
+                  New file…
+                </ContextMenuItem>
+                <ContextMenuItem
+                  onSelect={() => act(() => startCreating("folder", createIn))}
+                >
+                  New folder…
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+              </>
+            )}
+            {!isFolder && (
+              <ContextMenuItem
+                onSelect={() => act(() => openFile(item._id, true))}
+              >
+                Open
+                <ContextMenuShortcut>↵</ContextMenuShortcut>
+              </ContextMenuItem>
+            )}
+            {aiFeatures && canEdit && (
+              <ContextMenuItem onSelect={() => act(() => addToAgent([entry]))}>
+                Add to agent context
+                {addShortcut && (
+                  <ContextMenuShortcut>{addShortcut}</ContextMenuShortcut>
+                )}
+              </ContextMenuItem>
+            )}
+            {!isFolder && aiFeatures && canEdit && canWriteTestsFor(path) && (
+              <ContextMenuItem
+                onSelect={() =>
+                  act(() => void askForTests(convex, projectId, item._id))
+                }
+              >
+                Write tests for this file
+              </ContextMenuItem>
+            )}
+            {(!isFolder || (aiFeatures && canEdit)) && <ContextMenuSeparator />}
+            {/* Closing the menu puts focus back on the row. */}
+            <ContextMenuItem onSelect={handleSelect}>
+              {menu.picked ? "Clear selection" : "Select"}
             </ContextMenuItem>
-            <ContextMenuItem
-              variant="destructive"
-              onSelect={() => act(() => requestDelete(item))}
-            >
-              Delete…
-              <ContextMenuShortcut>Del</ContextMenuShortcut>
+            <ContextMenuItem onSelect={() => void copyPath(path)}>
+              Copy path
             </ContextMenuItem>
+            <ContextMenuItem onSelect={() => void copyPath(item.name)}>
+              Copy name
+            </ContextMenuItem>
+            {canEdit && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  onSelect={() => act(() => setRenamingId(item._id))}
+                >
+                  Rename…
+                  <ContextMenuShortcut>F2</ContextMenuShortcut>
+                </ContextMenuItem>
+                <ContextMenuItem
+                  onSelect={() => act(() => requestMove([entry]))}
+                >
+                  Move to…
+                  {moveShortcut && (
+                    <ContextMenuShortcut>{moveShortcut}</ContextMenuShortcut>
+                  )}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() => act(() => requestDelete([entry]))}
+                >
+                  Delete…
+                  <ContextMenuShortcut>Del</ContextMenuShortcut>
+                </ContextMenuItem>
+              </>
+            )}
           </>
         )}
       </ContextMenuContent>
@@ -430,6 +552,7 @@ export const TreeNode = memo(function TreeNode({
   const {
     expanded,
     selectedId,
+    marked,
     activeFileId,
     renamingId,
     creating,
@@ -502,7 +625,9 @@ export const TreeNode = memo(function TreeNode({
       level={level}
       path={path}
       isOpen={isOpen}
-      isSelected={selectedId === item._id}
+      isSelected={
+        marked.size > 0 ? marked.has(item._id) : selectedId === item._id
+      }
       isActive={activeFileId === item._id}
       isTabbable={selectedId === item._id || (selectedId === null && isFirst)}
       isChanged={changedPaths.has(path)}

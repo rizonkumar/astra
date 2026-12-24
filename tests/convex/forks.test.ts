@@ -61,6 +61,7 @@ describe("forks.fork", () => {
       title: "Thread (fork)",
       ownerId: OWNER,
       status: "completed",
+      latestPrompt: "one",
     });
     expect((await getDoc(env, thread._id))?.deletedAt).toBeUndefined();
     expect(await messagesOf(env, source.threadId)).toHaveLength(4);

@@ -32,6 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
 import { useStableCallback } from "@/hooks/use-stable-callback";
 import { cn } from "@/lib/utils";
+import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -46,11 +47,15 @@ import {
 import { useOpenThread } from "../hooks/use-open-thread";
 import { useTimelinePaths } from "../hooks/use-timeline-paths";
 import { describeLatestReply } from "../lib/describe-reply";
+import { hasPromptList } from "../lib/thread-prompts";
+import { inThread, onThreadTool, THREAD_MENU } from "../lib/thread-tools";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
 import type { AgentMode, Message } from "../types";
 import { MemoryDivider } from "./memory-divider";
 import { AssistantMessage, UserMessage } from "./message-item";
+import { PromptRail } from "./prompt-rail";
+import { ThreadFind } from "./thread-find";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
 
 export type { TimelineDensity } from "./timeline-context";
@@ -154,6 +159,62 @@ const FocusMessage = ({
   return null;
 };
 
+/**
+ * The find bar and the list of prompts of the open thread: ⌘F while focus is
+ * in the thread or its composer, and the thread's menu, open them.
+ */
+const useThreadTools = (threadId: Id<"conversations"> | null) => {
+  /** The thread find is open in; another thread starts without it. */
+  const [findIn, setFindIn] = useState<Id<"conversations"> | null>(null);
+  const [asked, setAsked] = useState({ find: 0, prompts: 0 });
+  const opener = useRef<HTMLElement | null>(null);
+
+  const open = useStableCallback((tool: "find" | "prompts") => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement && active.closest("[role=search]"))) {
+      opener.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
+    }
+    if (tool === "find") setFindIn(threadId);
+    setAsked((before) => ({ ...before, [tool]: before[tool] + 1 }));
+  });
+  /** Back to what had focus; the menu when it was opened from there. */
+  const returnFocus = () => {
+    const back = opener.current?.isConnected
+      ? opener.current
+      : document.querySelector<HTMLElement>(`[${THREAD_MENU}]`);
+    back?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (!threadId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !inThread(event.target)) return;
+      if (!matchesCommand(event, "thread.find")) return;
+      event.preventDefault();
+      open("find");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const stopTools = onThreadTool(open);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      stopTools();
+    };
+  }, [threadId, open]);
+
+  return {
+    finding: threadId !== null && findIn === threadId,
+    asked,
+    closeFind: () => {
+      setFindIn(null);
+      returnFocus();
+    },
+    returnFocus,
+  };
+};
+
 interface ThreadTimelineProps {
   thread: ThreadMessages;
   density: TimelineDensity;
@@ -190,6 +251,7 @@ export const ThreadTimeline = ({
     thread;
   const latestReply = messages.findLast((m) => m.role === "assistant");
   const conversationId = messages[0]?.conversationId ?? null;
+  const tools = useThreadTools(isLoading ? null : conversationId);
   const running = messages.some((m) => m.status === "processing");
   const conversation = useConversation(conversationId);
   const memory = conversation?.memory;
@@ -340,9 +402,13 @@ export const ThreadTimeline = ({
 
   return (
     <TimelineProvider value={timeline}>
-      <Conversation>
+      <Conversation className="@container/thread">
         <ConversationContent
-          className={cn("@container/timeline", COLUMN[density])}
+          // A click on the text puts focus here, so the thread's keys work.
+          tabIndex={-1}
+          role="group"
+          aria-label="Messages"
+          className={cn("@container/timeline outline-none", COLUMN[density])}
         >
           {canLoadEarlier && (
             <Button
@@ -360,7 +426,9 @@ export const ThreadTimeline = ({
             <Fragment key={message._id}>
               <div
                 data-message={message._id}
-                className="data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) data-focused:ring-4"
+                // Where focus lands after a jump to it.
+                tabIndex={message.role === "user" ? -1 : undefined}
+                className="focus-visible:outline-ring data-focused:bg-muted/70 data-focused:ring-muted/70 flex min-w-0 flex-col rounded-md transition-colors duration-(--duration-normal) focus-visible:outline-2 focus-visible:outline-offset-4 data-focused:ring-4"
               >
                 {message.role === "user" ? (
                   <UserMessage message={message} />
@@ -375,6 +443,23 @@ export const ThreadTimeline = ({
           ))}
         </ConversationContent>
         <ScrollOverlays />
+        {hasPromptList(thread) && (
+          <PromptRail
+            key={conversationId}
+            thread={thread}
+            asked={tools.asked.prompts}
+            authorOf={authorOf}
+            returnFocus={tools.returnFocus}
+          />
+        )}
+        {tools.finding && (
+          <ThreadFind
+            key={`find ${conversationId}`}
+            thread={thread}
+            asked={tools.asked.find}
+            onClose={tools.closeFind}
+          />
+        )}
         {focusMessageId && (
           <FocusMessage
             messageId={focusMessageId}

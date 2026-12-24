@@ -5,6 +5,7 @@ import {
   formatClock,
   formatDuration,
   formatStamp,
+  shownDuration,
   turnTiming,
 } from "@/features/conversations/lib/timeline";
 import type { Message } from "@/features/conversations/types";
@@ -121,5 +122,14 @@ describe("turnTiming", () => {
       startedAt: 1,
       completedAt: undefined,
     });
+  });
+});
+
+describe("shownDuration", () => {
+  it("leaves out what is unknown or would read 0s", () => {
+    expect(shownDuration(1000, undefined)).toBeNull();
+    expect(shownDuration(1000, 1000)).toBeNull();
+    expect(shownDuration(1000, 1999)).toBeNull();
+    expect(shownDuration(1000, 2000)).toBe(1000);
   });
 });

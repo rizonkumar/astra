@@ -33,6 +33,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
+import { THREAD_MENU } from "../lib/thread-tools";
+import { useThreadToolItems } from "./thread-tool-items";
 
 const IconAction = ({
   label,
@@ -68,6 +70,8 @@ interface ConversationHeaderProps {
   onDelete: () => void;
   /** Opens the public link; omitted for everyone but the project's owner. */
   onShare?: () => void;
+  /** What the open thread's timeline offers. */
+  tools: { find: boolean; prompts: boolean };
 }
 
 export const ConversationHeader = ({
@@ -77,8 +81,10 @@ export const ConversationHeader = ({
   onShowHistory,
   onDelete,
   onShare,
+  tools,
 }: ConversationHeaderProps) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const threadTools = useThreadToolItems(tools);
 
   return (
     <header className="border-border flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-3 pointer-coarse:h-11">
@@ -96,7 +102,7 @@ export const ConversationHeader = ({
           <PlusIcon />
         </IconAction>
       )}
-      {(canDelete || onShare) && (
+      {(canDelete || onShare || tools.find) && (
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -106,6 +112,7 @@ export const ConversationHeader = ({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Conversation options"
+                  {...{ [THREAD_MENU]: "" }}
                 >
                   <EllipsisIcon />
                 </Button>
@@ -113,7 +120,12 @@ export const ConversationHeader = ({
             </TooltipTrigger>
             <TooltipContent>More actions</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={threadTools.onCloseAutoFocus}
+          >
+            {threadTools.items}
+            {tools.find && (canDelete || onShare) && <DropdownMenuSeparator />}
             {onShare && (
               <DropdownMenuItem onSelect={onShare}>
                 <GlobeIcon />
