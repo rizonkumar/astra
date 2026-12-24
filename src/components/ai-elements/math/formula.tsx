@@ -146,7 +146,9 @@ export const FormulaView = memo(
     return (
       <span
         {...{ "data-math": source }}
-        className="relative inline-flex max-w-full overflow-x-auto overflow-y-hidden align-baseline [scrollbar-width:none] [&_.katex]:text-[1.08em]"
+        // The padding is room for what KaTeX draws past its own box, like a low
+        // index or a brace; the margins give it back, so lines stay as high.
+        className="relative -my-[0.5em] -mr-0.5 inline-flex max-w-full overflow-x-auto overflow-y-hidden py-[0.5em] pr-0.5 align-baseline [scrollbar-width:none] [&_.katex]:text-[1.08em]"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     );
