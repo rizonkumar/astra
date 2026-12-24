@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { isFocusNowhere, rememberFocus } from "@/lib/keep-focus";
+import { isFocusNowhere, previousFocus, rememberFocus } from "@/lib/keep-focus";
 
 /** A menu closes as it opens a dialog: its button is what is there later. */
 const outsideMenu = (element: HTMLElement): HTMLElement => {
@@ -32,7 +32,12 @@ export const useDialogOpener = () => {
       opener.current = null;
       // Something else may have taken focus by now.
       if (event.defaultPrevented || !isFocusNowhere()) return;
-      const target = find?.();
+      const closing = event.target;
+      const target =
+        find?.() ??
+        // A field with autoFocus was quicker than `remember`, or a palette
+        // that is gone by now had the focus.
+        (closing instanceof Element ? previousFocus(closing) : null);
       if (!target) return;
       event.preventDefault();
       target.focus();

@@ -94,16 +94,21 @@ export const WorkbenchDialog = ({
         className={cn(variant === "sheet" && SHEET_CLASSES, className)}
         ref={contentRef}
         onCloseAutoFocus={(event) => {
-          event.preventDefault();
           const request = pending.current;
           pending.current = null;
           // Another overlay took over (quick open to palette): it returns
           // focus when it closes.
-          if (useWorkbenchStore.getState().overlay !== null) return;
+          if (useWorkbenchStore.getState().overlay !== null) {
+            event.preventDefault();
+            return;
+          }
           // Radix only returns focus to a DialogTrigger, and these dialogs
           // open from shortcuts, so hand it back to what had it before.
           const target = takeOverlayReturnFocus();
-          if (request?.movesFocus) return;
+          if (request?.movesFocus) {
+            event.preventDefault();
+            return;
+          }
           // Keep focus where a command put it (the editor, the agent
           // composer); otherwise hand it back to where it was.
           const active = document.activeElement;
@@ -111,12 +116,18 @@ export const WorkbenchDialog = ({
             !!active &&
             active !== document.body &&
             !contentRef.current?.contains(active);
-          if (moved || !target) return;
-          if (target.isConnected) target.focus({ preventScroll: true });
-          // The editor was rebuilt while the dialog was open: focus the one
-          // that replaced it.
-          else if (target.classList.contains("cm-content"))
+          if (moved) {
+            event.preventDefault();
+          } else if (target?.isConnected) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          } else if (target?.classList.contains("cm-content")) {
+            // The editor was rebuilt while the dialog was open: focus the one
+            // that replaced it.
+            event.preventDefault();
             getActiveEditorView()?.focus();
+          }
+          // Else the dialog goes back to what had the focus before it.
         }}
       >
         <DialogHeader className={cn(variant === "sheet" && "sr-only")}>

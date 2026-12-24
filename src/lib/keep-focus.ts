@@ -19,14 +19,17 @@ const GRACE_MS = 60;
 
 const isOff = (element: Element) => element.hasAttribute("disabled");
 
+const isUsable = (element: Element) =>
+  !isOff(element) &&
+  !element.closest("[inert], [aria-hidden=true]") &&
+  element.getClientRects().length > 0;
+
 /** Whether focus can go here without surprise: seen, on, and harmless. */
 const isStop = (element: Element): element is HTMLElement =>
   element instanceof HTMLElement &&
   element.tabIndex >= 0 &&
-  !isOff(element) &&
   element.dataset.variant !== "destructive" &&
-  !element.closest("[inert], [aria-hidden=true]") &&
-  element.getClientRects().length > 0;
+  isUsable(element);
 
 const stopIn = (node: Element) =>
   (node.matches(FOCUSABLE) && isStop(node) ? node : null) ??
@@ -55,6 +58,34 @@ let last: { element: HTMLElement; place: FocusPlace<Element> } | null = null;
  */
 let keyboard = true;
 
+/** How far back `previousFocus` looks. */
+const TRAIL_LENGTH = 8;
+/** What had the focus, oldest first. What the user left for nothing isn't in it. */
+let trail: HTMLElement[] = [];
+const leaveTrail = (element: EventTarget | null) => {
+  trail = trail.filter((other) => other !== element);
+};
+
+/**
+ * What had the focus last before a dialog that is closing now, so the keyboard
+ * can go back there. A dialog still open keeps it inside.
+ */
+export const previousFocus = (closing: Element) => {
+  const open = [
+    ...document.querySelectorAll('[role$="dialog"][data-state="open"]'),
+  ]
+    .filter((dialog) => dialog !== closing)
+    .at(-1);
+  return trail.findLast(
+    (element) =>
+      element.isConnected &&
+      isUsable(element) &&
+      !element.closest('[data-state="closed"][role]') &&
+      !closing.contains(element) &&
+      (!open || open.contains(element)),
+  );
+};
+
 /** What had the focus when it was lost: a button that is off, or gone. */
 export const lostFocus = () =>
   keyboard && last && isFocusNowhere() ? last.element : null;
@@ -70,12 +101,18 @@ export const watchFocus = () => {
 
   const onFocusIn = ({ target }: FocusEvent) => {
     if (!(target instanceof HTMLElement)) return;
+    leaveTrail(target);
+    trail = [...trail, target].slice(-TRAIL_LENGTH);
     // Radix focuses the dialog when what had the focus in it goes away.
     const area = last?.place.at(-1)?.parent;
     const fellBack = area && target.matches(DIALOG) && target.contains(area);
     if (!fellBack) {
       last = { element: target, place: elementPlace(target) };
     }
+  };
+  const onFocusOut = ({ target, relatedTarget }: FocusEvent) => {
+    // Clicked beside it; not when only the window lost the focus.
+    if (!relatedTarget && !keyboard && document.hasFocus()) leaveTrail(target);
   };
   const onKey = () => {
     keyboard = true;
@@ -111,6 +148,7 @@ export const watchFocus = () => {
   });
 
   document.addEventListener("focusin", onFocusIn);
+  document.addEventListener("focusout", onFocusOut);
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onPointer, true);
   observer.observe(document.body, {
@@ -122,9 +160,11 @@ export const watchFocus = () => {
   return () => {
     window.clearTimeout(timer);
     document.removeEventListener("focusin", onFocusIn);
+    document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("pointerdown", onPointer, true);
     observer.disconnect();
     last = null;
+    trail = [];
   };
 };
