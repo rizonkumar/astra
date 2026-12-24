@@ -5,6 +5,7 @@ import { createContext, useContext, type MouseEvent } from "react";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
 import type { TreeFilter } from "./filter";
+import type { FailedName } from "./name-input";
 import type { TreeEntry } from "./selection";
 import type { Marks } from "./use-marks";
 
@@ -13,6 +14,8 @@ export type EntryType = "file" | "folder";
 export interface CreatingState {
   parentId: Id<"files"> | undefined;
   type: EntryType;
+  /** The last try failed: the field is open again with that name. */
+  failed?: FailedName;
 }
 
 /** What a selection needs to know to target "new file". */
@@ -32,7 +35,7 @@ export interface ExplorerActions {
   setRenamingId: (id: Id<"files"> | null) => void;
   startCreating: (type: EntryType, parentId: Id<"files"> | undefined) => void;
   finishCreating: (name: string | null) => void;
-  /** Asks before deleting; what is inside another entry goes with it. */
+  /** Deletes at once, with an Undo; what is inside another entry goes with it. */
   removeEntries: (entries: readonly TreeEntry[]) => void;
   /** Asks for the folder to move to. */
   requestMove: (entries: readonly TreeEntry[]) => void;

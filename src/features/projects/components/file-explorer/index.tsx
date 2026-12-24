@@ -72,6 +72,7 @@ import { filterTree, nextMatch, wayTo, type TreeFilter } from "./filter";
 import { FilterBar } from "./filter-bar";
 import { LoadingRow } from "./loading-row";
 import { MoveDialog } from "./move-dialog";
+import { canReopenField } from "./name-input";
 import { OpenEditors } from "./open-editors";
 import { rowAfterDelete, topmost, type TreeEntry } from "./selection";
 import { TreeChildren, useDropTarget } from "./tree";
@@ -561,14 +562,19 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                 .openFile(projectId, id, { pinned: true }),
             )
           : createFolder(args).then((id) => setExpanded(id, true));
-      request.catch((error: unknown) =>
-        toast.error(
-          getMutationErrorMessage(
-            error,
-            `Couldn't create the ${pending.type}. Try again.`,
-          ),
-        ),
-      );
+      request.catch((error: unknown) => {
+        const problem = getMutationErrorMessage(
+          error,
+          `Couldn't create the ${pending.type}. Try again.`,
+        );
+        if (canReopenField()) {
+          setCreating({
+            parentId: pending.parentId,
+            type: pending.type,
+            failed: { name, problem },
+          });
+        } else toast.error(problem);
+      });
     },
     [projectId, createFile, createFolder, setExpanded],
   );

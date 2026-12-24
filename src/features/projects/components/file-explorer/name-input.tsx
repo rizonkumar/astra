@@ -13,11 +13,29 @@ import type { EntryType } from "./explorer-context";
 import { IndentGuides } from "./indent-guides";
 import { validateName } from "./validate-name";
 
+/** A name that couldn't be saved, to open the field with again. */
+export interface FailedName {
+  name: string;
+  problem: string;
+}
+
+/**
+ * Whether the field may open again after a failure. Not when the keyboard has
+ * gone somewhere else, such as the editor or another name field.
+ */
+export const canReopenField = () => {
+  const active = document.activeElement;
+  if (!active || active === document.body) return true;
+  return active.tagName !== "INPUT" && active.closest('[role="tree"]') !== null;
+};
+
 interface NameInputProps {
   type: EntryType;
   level: number;
   defaultValue?: string;
   isOpen?: boolean;
+  /** What was typed before and why it failed; the field starts from it. */
+  failed?: FailedName | null;
   /** Names already used in the target folder. */
   takenNames: readonly string[];
   /** Called once with the trimmed name, or null when cancelled / left empty. */
@@ -30,14 +48,18 @@ export const NameInput = ({
   level,
   defaultValue = "",
   isOpen = false,
+  failed = null,
   takenNames,
   onDone,
 }: NameInputProps) => {
-  const [value, setValue] = useState(defaultValue);
+  const [value, setValue] = useState(failed?.name ?? defaultValue);
   const doneRef = useRef(false);
   const errorId = useId();
   const trimmed = value.trim();
-  const error = trimmed ? validateName(trimmed, takenNames) : null;
+  const invalid = trimmed ? validateName(trimmed, takenNames) : null;
+  // Until the name is changed; Enter tries the same one once more.
+  const problem = failed && trimmed === failed.name ? failed.problem : null;
+  const error = invalid ?? problem;
 
   const finish = (name: string | null) => {
     if (doneRef.current) return;
@@ -46,7 +68,7 @@ export const NameInput = ({
   };
 
   const submit = () => {
-    if (error) return;
+    if (invalid) return;
     finish(trimmed && trimmed !== defaultValue ? trimmed : null);
   };
 
@@ -84,11 +106,12 @@ export const NameInput = ({
         autoComplete="off"
         onChange={(event) => setValue(event.target.value)}
         onBlur={() => {
-          if (error) {
+          if (invalid) {
             // Leaving with an invalid name drops it; say so instead of silently.
-            toast.error(error);
+            toast.error(invalid);
             finish(null);
-          } else submit();
+          } else if (problem) finish(null);
+          else submit();
         }}
         onKeyDown={(event) => {
           event.stopPropagation();

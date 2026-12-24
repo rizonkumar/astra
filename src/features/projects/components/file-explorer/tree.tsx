@@ -42,7 +42,7 @@ import type { TreeItem } from "./filter";
 import { IndentGuides } from "./indent-guides";
 import { useExplorerActions, useExplorerState } from "./explorer-context";
 import { LoadingRow } from "./loading-row";
-import { NameInput } from "./name-input";
+import { canReopenField, NameInput, type FailedName } from "./name-input";
 import { canDropAll, toDragged, topmost, type TreeEntry } from "./selection";
 
 /** Hovering a collapsed folder this long while dragging opens it. */
@@ -595,6 +595,7 @@ export const TreeNode = memo(function TreeNode({
     filter,
   } = useExplorerState();
   const renameFile = useRenameFile();
+  const [failedName, setFailedName] = useState<FailedName | null>(null);
   const isFolder = item.type === "folder";
   const isOpen = isFolder && (prefix.length > 0 || expanded.has(item._id));
   const path = parentPath ? `${parentPath}/${item.name}` : item.name;
@@ -638,12 +639,18 @@ export const TreeNode = memo(function TreeNode({
 
   const handleRename = (name: string | null) => {
     setRenamingId(null);
+    setFailedName(null);
     if (!name) return;
-    renameFile({ id: item._id, newName: name }).catch((error: unknown) =>
-      toast.error(
-        getMutationErrorMessage(error, "Couldn't rename. Try again."),
-      ),
-    );
+    renameFile({ id: item._id, newName: name }).catch((error: unknown) => {
+      const problem = getMutationErrorMessage(
+        error,
+        "Couldn't rename. Try again.",
+      );
+      if (canReopenField()) {
+        setFailedName({ name, problem });
+        setRenamingId(item._id);
+      } else toast.error(problem);
+    });
   };
 
   const row = isRenaming ? (
@@ -652,6 +659,7 @@ export const TreeNode = memo(function TreeNode({
       level={level}
       defaultValue={item.name}
       isOpen={isOpen}
+      failed={failedName}
       takenNames={(filter?.namesIn(item.parentId) ?? siblingNames).filter(
         (name) => name !== item.name,
       )}
@@ -727,6 +735,7 @@ export const TreeChildren = ({
         <NameInput
           type={creating.type}
           level={level}
+          failed={creating.failed}
           takenNames={names}
           onDone={finishCreating}
         />
