@@ -25,6 +25,7 @@ export const startSync = async ({
     internalKey: getInternalKey(),
     projectId,
     operation: operation.kind === "pull" ? "pull" : "push",
+    paths: operation.kind === "push" ? operation.paths : undefined,
   });
   if (!started) {
     throw new HttpError(409, "A push or pull is already running.");

@@ -10,6 +10,7 @@ import { ConnectionBanner } from "@/components/connection-banner";
 import { SetupRequired } from "@/components/setup-required";
 import { AppearanceController } from "@/components/appearance-controller";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes";
 import { AuthGate } from "@/features/auth/components/auth-gate";
 import { useDevAuth } from "@/features/auth/hooks/use-dev-auth";
 import {
@@ -141,6 +142,7 @@ const AppContent = ({ nonce, children }: ProvidersProps) => {
           <FeedbackDialog />
           <ShareThreadDialog />
           {children}
+          <UnsavedChangesDialog />
         </AuthGate>
       )}
     </AuthProviders>

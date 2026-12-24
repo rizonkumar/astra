@@ -5,16 +5,6 @@ import { useQuery } from "convex/react";
 import { EyeIcon, EyeOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,6 +17,7 @@ import {
 import { fieldBase, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
@@ -173,18 +164,18 @@ const EnvRow = ({
 const EnvForm = ({
   projectId,
   initial,
-  onDirtyChange,
   onCancel,
 }: {
   projectId: Id<"projects">;
   initial: EnvVars;
-  onDirtyChange: (dirty: boolean) => void;
   /** Asks first when there are edits. */
   onCancel: () => void;
 }) => {
   const close = useEnvDialog((state) => state.close);
   const [rows, setRows] = useState(() => toRows(initial));
-  const [added, setAdded] = useState<number | null>(null);
+  const [added, setAdded] = useState<number | null>(() =>
+    Object.keys(initial).length === 0 ? rows[0].id : null,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -194,7 +185,11 @@ const EnvForm = ({
       .map((row) => [row.name.trim(), row.value]),
   );
   const changed = JSON.stringify(env) !== JSON.stringify(initial);
-  useEffect(() => onDirtyChange(changed), [changed, onDirtyChange]);
+  useUnsavedChanges(
+    "env",
+    changed,
+    "The variables you edited haven't been saved.",
+  );
   const invalid = rows.some((row) => rowError(row, rows) !== null);
 
   const update = (id: number, patch: Partial<Row>) =>
@@ -234,7 +229,6 @@ const EnvForm = ({
           ? "Environment variables saved. Restarting the preview."
           : "Environment variables saved",
       );
-      onDirtyChange(false);
       close();
     } catch (cause) {
       setError(
@@ -318,11 +312,9 @@ const EnvForm = ({
 
 const EnvDialogBody = ({
   projectId,
-  onDirtyChange,
   onCancel,
 }: {
   projectId: Id<"projects">;
-  onDirtyChange: (dirty: boolean) => void;
   onCancel: () => void;
 }) => {
   const summary = useQuery(api.projectEnv.summary, { projectId });
@@ -380,12 +372,7 @@ const EnvDialogBody = ({
         </div>
       )}
       {initial && (
-        <EnvForm
-          projectId={projectId}
-          initial={initial}
-          onDirtyChange={onDirtyChange}
-          onCancel={onCancel}
-        />
+        <EnvForm projectId={projectId} initial={initial} onCancel={onCancel} />
       )}
     </>
   );
@@ -395,47 +382,21 @@ const EnvDialogBody = ({
 export const EnvDialog = () => {
   const projectId = useEnvDialog((state) => state.projectId);
   const close = useEnvDialog((state) => state.close);
-  const [dirty, setDirty] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const requestClose = () => (dirty ? setConfirming(true) : close());
+  const requestClose = () => leaveUnsaved("env", close);
   return (
-    <>
-      <Dialog
-        open={projectId !== null}
-        onOpenChange={(open) => !open && requestClose()}
-      >
-        <DialogContent className="flex max-h-[min(90dvh,40rem)] flex-col sm:max-w-xl">
-          {projectId && (
-            <EnvDialogBody
-              key={projectId}
-              projectId={projectId}
-              onDirtyChange={setDirty}
-              onCancel={requestClose}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The variables you edited haven&apos;t been saved.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep editing</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setDirty(false);
-                close();
-              }}
-            >
-              Discard
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <Dialog
+      open={projectId !== null}
+      onOpenChange={(open) => !open && requestClose()}
+    >
+      <DialogContent className="flex max-h-[min(90dvh,40rem)] flex-col sm:max-w-xl">
+        {projectId && (
+          <EnvDialogBody
+            key={projectId}
+            projectId={projectId}
+            onCancel={requestClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };

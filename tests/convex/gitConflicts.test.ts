@@ -106,4 +106,19 @@ describe("conflicts with GitHub", () => {
     ).rejects.toThrow("changed while you were merging");
     expect(await readFile(env, projectId, PATH)).toBe("mine, newer\n");
   });
+
+  it("can't be pushed until they are settled", async () => {
+    const env = setup();
+    const projectId = await conflicted(env);
+    const push = () =>
+      env.t.mutation(api.git.startSync, {
+        internalKey: KEY,
+        projectId,
+        operation: "push",
+        paths: [PATH],
+      });
+    await expect(push()).rejects.toThrow("Settle the conflict in app.ts");
+    await env.asOwner.mutation(api.git.keepMine, { projectId, path: PATH });
+    expect(await push()).toBe(true);
+  });
 });

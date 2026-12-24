@@ -243,6 +243,7 @@ export const BranchPanel = ({
                     type="button"
                     variant="ghost"
                     size="xs"
+                    className="pointer-coarse:h-10"
                     onClick={() => setComparing(file.path)}
                   >
                     {canEdit ? "Merge" : "Compare"}
@@ -253,6 +254,7 @@ export const BranchPanel = ({
                         type="button"
                         variant="ghost"
                         size="xs"
+                        className="pointer-coarse:h-10"
                         disabled={resolving || running}
                         onClick={() => take(file.path, "main")}
                       >
@@ -262,6 +264,7 @@ export const BranchPanel = ({
                         type="button"
                         variant="secondary"
                         size="xs"
+                        className="pointer-coarse:h-10"
                         disabled={resolving || running}
                         onClick={() => take(file.path, "branch")}
                       >

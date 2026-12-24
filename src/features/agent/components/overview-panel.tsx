@@ -306,6 +306,7 @@ export const OverviewPanel = ({
             threadId={threadId}
             title={threadTitle}
             issue={issue}
+            branch={branch}
             review={review}
             hideTitle={sheet}
             thread={thread}

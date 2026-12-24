@@ -793,11 +793,18 @@ export const startSync = mutation({
     internalKey: v.string(),
     projectId: v.id("projects"),
     operation: v.union(v.literal("push"), v.literal("pull")),
+    /** What a push commits. */
+    paths: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
     const project = await getProjectOrThrow(ctx, args.projectId);
-    const { sync } = requireGit(project);
+    const { sync, conflicts } = requireGit(project);
+    // Pushing one would undo what is on GitHub without anyone choosing that.
+    const unsettled = args.paths?.find((path) => conflicts?.includes(path));
+    if (unsettled) {
+      throw new ConvexError(`Settle the conflict in ${unsettled} first.`);
+    }
     const now = Date.now();
     if (sync?.state === "running" && now - sync.startedAt < STALE_SYNC_MS) {
       return false;

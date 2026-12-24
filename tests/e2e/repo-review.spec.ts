@@ -27,9 +27,18 @@ test("settings forms close on Esc without closing Settings, and rules survive it
       .getByRole("button", { name: /^Edit \//, disabled: true })
       .count(),
   );
+  // Typed text is asked about first, and "Keep editing" leaves it there.
+  const question = page.getByRole("alertdialog", {
+    name: "Discard your changes?",
+  });
   await name.press("Escape");
-  await expect(name).toBeHidden();
+  await question.getByRole("button", { name: "Keep editing" }).click();
+  await expect(name).toHaveValue("draft");
+  await name.press("Escape");
+  await question.getByRole("button", { name: "Discard" }).click();
+  await expect(question).toBeHidden();
   await expect(dialog).toBeVisible();
+  await expect(name).toBeHidden();
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

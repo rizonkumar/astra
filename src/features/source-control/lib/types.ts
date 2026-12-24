@@ -24,5 +24,9 @@ export type ConnectStrategy = "replace-local" | "push-branch";
 export const BRANCH_NAME =
   /^(?![/.-])(?!.*(?:\.\.|\/\/|@\{|\.lock$|[/.]$))[A-Za-z0-9._/-]{1,100}$/;
 
+/** What was typed as a branch name: spaces become dashes. */
+export const toBranchName = (typed: string) =>
+  typed.trim().replace(/\s+/g, "-");
+
 /** GitHub repository names. */
 export const REPO_NAME = /^[A-Za-z0-9._-]{1,100}$/;

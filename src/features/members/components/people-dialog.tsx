@@ -113,14 +113,17 @@ const InviteRow = ({
   const removeInvite = useMutation(api.members.removeInvite);
   const kind = invite.role === "editor" ? "edit" : "view";
   return (
-    <li className="flex h-10 items-center gap-2">
+    <li className="flex min-h-10 items-center gap-2">
       <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full">
         <LinkIcon aria-hidden className="size-3.5" />
       </span>
-      <p className="min-w-0 flex-1 truncate text-[13px]">
+      <p className="min-w-0 flex-1 text-[13px]">
         Link to {kind}
         <span className="text-faint-foreground text-xs">
-          {" · "}ends in {formatDistanceToNowStrict(invite.expiresAt)}
+          {/* On a phone there is only room for it on a line of its own. */}
+          <span className="max-sm:hidden"> · </span>
+          <br className="sm:hidden" />
+          ends in {formatDistanceToNowStrict(invite.expiresAt)}
         </span>
       </p>
       <Button

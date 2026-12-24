@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { leaveUnsaved } from "@/components/unsaved-changes";
 import { MergeEditor } from "@/features/merge/components/merge-editor";
 import { VersionDiff } from "@/features/history/components/version-diff";
 import { cn } from "@/lib/utils";
@@ -149,7 +150,7 @@ interface ChangeDiffDialogProps {
   stagedWhole: boolean;
   busy: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Restores the synced version ("Take theirs" for conflicts). */
+  /** Restores the synced version ("Use GitHub's file" for conflicts). */
   onDiscard: (change: GitChange) => void;
   onKeepMine: (change: GitChange) => void;
   onSaveMerged: (file: MergedChange) => void;
@@ -165,7 +166,10 @@ export const ChangeDiffDialog = ({
   onKeepMine,
   onSaveMerged,
 }: ChangeDiffDialogProps) => (
-  <Dialog open={change !== null} onOpenChange={onOpenChange}>
+  <Dialog
+    open={change !== null}
+    onOpenChange={(open) => leaveUnsaved("merge", () => onOpenChange(open))}
+  >
     {change && (
       <DialogContent
         className={cn(
@@ -203,7 +207,7 @@ export const ChangeDiffDialog = ({
               disabled={busy}
               onClick={() => onDiscard(change)}
             >
-              Take theirs
+              Use GitHub’s file
             </Button>
             <Button
               type="button"
@@ -211,7 +215,7 @@ export const ChangeDiffDialog = ({
               disabled={busy}
               onClick={() => onKeepMine(change)}
             >
-              Keep mine
+              Keep your file
             </Button>
           </ConflictBody>
         ) : (

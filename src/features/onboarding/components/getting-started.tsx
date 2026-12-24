@@ -190,7 +190,7 @@ const LayoutChoice = () => {
     <div
       role="radiogroup"
       aria-label="Default layout"
-      className="bg-background flex h-8 items-center rounded-md border p-0.5 pointer-coarse:h-11"
+      className="bg-background flex h-8 items-center rounded-md border p-0.5 pointer-coarse:h-11.5"
     >
       {LAYOUTS.map((option, index) => {
         const selected = preferredLayout === option.value;
@@ -363,9 +363,12 @@ const GettingStarted = ({
           title="Start something"
           detail="Describe an app, start from a template, or bring code you have."
         >
+          {/* The white button is the next step's: not a done one's, nor beside
+              "Add your key". */}
           <Button
             type="button"
             size="sm"
+            variant={modelReady && !started ? "default" : "outline"}
             onClick={onPrompt}
             className="h-8 px-2.5 text-xs pointer-coarse:h-10"
           >

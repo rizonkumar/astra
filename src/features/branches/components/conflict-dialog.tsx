@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { leaveUnsaved } from "@/components/unsaved-changes";
 import { MergeEditor } from "@/features/merge/components/merge-editor";
 import { diffLines, splitLines } from "@/lib/diff";
 import { cn } from "@/lib/utils";
@@ -201,7 +202,10 @@ export const ConflictDialog = ({
     );
   }
   return (
-    <Dialog open={path !== null} onOpenChange={onOpenChange}>
+    <Dialog
+      open={path !== null}
+      onOpenChange={(open) => leaveUnsaved("merge", () => onOpenChange(open))}
+    >
       <DialogContent
         className="flex h-[min(44rem,90dvh)] flex-col gap-3 sm:max-w-5xl"
         // A stray click next to the dialog shouldn't lose a half-done merge.

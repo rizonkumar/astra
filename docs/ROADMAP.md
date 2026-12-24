@@ -7,6 +7,12 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #55)
+
+- [x] **Nothing you typed is lost.** Forms ask before they close with unsaved text, and a commit message stays after a reload.
+- [x] **A conflict can't be pushed by accident.** Pushing an unsettled file undid the version on GitHub.
+- [x] **Calmer settings, project and Git screens**, with 40px controls on touch and clearer words.
+
 ## Done (PR #54)
 
 - [x] **JSON as a tree**, next to its source, with folds, a filter and copying a value or its path.

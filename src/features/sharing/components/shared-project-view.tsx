@@ -86,7 +86,7 @@ export const SharedProjectView = ({
         <Link
           href="/"
           aria-label="Open Flint"
-          className="hover:bg-muted flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast)"
+          className="hover:bg-muted flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:size-10"
         >
           <LogoMark className="size-4.5" />
         </Link>

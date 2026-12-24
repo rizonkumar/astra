@@ -1,6 +1,7 @@
 "use client";
 
 import { FileTextIcon } from "lucide-react";
+import { useQuery } from "convex/react";
 import { useParams } from "next/navigation";
 import { useEffect } from "react";
 
@@ -17,6 +18,7 @@ import { useComposerStore } from "@/features/conversations/store/use-composer-st
 import { AGENT_MODES, type AgentMode } from "@/features/conversations/types";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
+import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { FLINT_RULES_PATH } from "../../../../convex/lib/rules";
 import { useSettingsDialog } from "../store/use-settings-dialog";
@@ -63,7 +65,9 @@ export const AgentSection = () => {
   const mode = useComposerStore((state) => state.mode);
   const setMode = useComposerStore((state) => state.setMode);
   const params = useParams<{ projectId?: string }>();
-  const projectId = params?.projectId as Id<"projects"> | undefined;
+  const projects = useQuery(api.projects.get);
+  // Not for the page of a deleted project, which has no rules to read.
+  const projectId = projects?.find(({ _id }) => _id === params?.projectId)?._id;
 
   useEffect(() => {
     void useComposerStore.persist.rehydrate();

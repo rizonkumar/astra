@@ -55,7 +55,7 @@ export const SegmentedControl = <T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cn(
-        "bg-muted/70 inline-flex h-7 shrink-0 items-stretch rounded-md p-0.5 pointer-coarse:h-10",
+        "bg-muted/70 inline-flex h-7 shrink-0 items-stretch rounded-md p-0.5 pointer-coarse:h-10 pointer-coarse:py-0",
         className,
       )}
     >

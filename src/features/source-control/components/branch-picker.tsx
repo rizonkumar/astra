@@ -23,7 +23,7 @@ import { ListSkeleton } from "@/components/skeletons";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useGitRequest } from "../hooks/use-git-request";
-import { BRANCH_NAME } from "../lib/types";
+import { BRANCH_NAME, toBranchName } from "../lib/types";
 import { errorMessage, postGit } from "../lib/client";
 
 interface BranchPickerProps {
@@ -48,7 +48,7 @@ export const BranchPicker = ({
     open ? { projectId } : null,
   );
 
-  const name = search.trim();
+  const name = toBranchName(search);
   const canCreate =
     BRANCH_NAME.test(name) && !branches.data?.branches.includes(name);
 
@@ -82,7 +82,7 @@ export const BranchPicker = ({
           variant="ghost"
           size="xs"
           disabled={busy}
-          className="text-foreground max-w-40 min-w-0 font-mono"
+          className="text-foreground max-w-40 min-w-0 font-mono pointer-coarse:h-10"
           aria-label={`Branch ${branch}. Switch or create a branch`}
         >
           <GitBranchIcon className="size-3.5" />
@@ -115,7 +115,11 @@ export const BranchPicker = ({
               </ErrorState>
             ) : (
               <>
-                <CommandEmpty>No branch matches.</CommandEmpty>
+                <CommandEmpty>
+                  {BRANCH_NAME.test(name)
+                    ? "No branch matches."
+                    : "No branch matches, and a new one can't have this name. Use letters, numbers, dashes and slashes."}
+                </CommandEmpty>
                 <CommandGroup heading="Branches">
                   {branches.data?.branches.map((item) => (
                     <CommandItem
@@ -142,7 +146,7 @@ export const BranchPicker = ({
             {canCreate && !branches.loading && (
               <CommandGroup heading="New branch">
                 <CommandItem
-                  value={`create ${name}`}
+                  value={`create ${name} ${search}`}
                   disabled={pending}
                   onSelect={() => void run("create", name)}
                   className="text-xs"

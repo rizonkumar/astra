@@ -41,6 +41,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { hasUnsavedChanges, leaveUnsaved } from "@/components/unsaved-changes";
 import { UsageSection } from "@/features/usage/components/usage-section";
 import { McpSection } from "@/features/mcp/components/mcp-section";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -330,7 +331,8 @@ const useFilteredGroups = (query: string) =>
 const useJumpToMatch = (query: string) => {
   const { current, setSection } = useSection();
   useEffect(() => {
-    if (!query.trim()) return;
+    // Typing in the search never moves away from a form with edits.
+    if (!query.trim() || hasUnsavedChanges("settings")) return;
     const matches = filterGroups(query).flatMap((group) => group.sections);
     if (matches.length > 0 && !matches.some(({ id }) => id === current.id)) {
       setSection(matches[0].id);
@@ -374,8 +376,11 @@ const SectionNav = ({
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => {
-                  setSection(id);
-                  onPick?.();
+                  if (active) return;
+                  leaveUnsaved("settings", () => {
+                    setSection(id);
+                    onPick?.();
+                  });
                 }}
                 className={cn(
                   "focus-visible:outline-ring group flex items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:-outline-offset-2",
@@ -509,12 +514,13 @@ const DesktopHeader = () => {
 const MobileSettings = ({
   query,
   setQuery,
+  onClose,
 }: {
   query: string;
   setQuery: (query: string) => void;
+  onClose: () => void;
 }) => {
   const { current } = useSection();
-  const setOpen = useSettingsDialog((state) => state.setOpen);
   const view = useSettingsDialog((state) => state.mobileView);
   const setView = useSettingsDialog((state) => state.setMobileView);
 
@@ -527,7 +533,7 @@ const MobileSettings = ({
             variant="ghost"
             size="icon"
             aria-label="Close settings"
-            onClick={() => setOpen(false)}
+            onClick={onClose}
             className="size-10"
           >
             <XIcon className="size-4 stroke-[1.5]" />
@@ -550,7 +556,7 @@ const MobileSettings = ({
         <header className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-1">
           <Button
             variant="ghost"
-            onClick={() => setView("list")}
+            onClick={() => leaveUnsaved("settings", () => setView("list"))}
             className="text-muted-foreground h-10 gap-1 px-2"
           >
             <ChevronLeftIcon className="size-4 stroke-[1.5]" />
@@ -563,7 +569,7 @@ const MobileSettings = ({
             variant="ghost"
             size="icon"
             aria-label="Close settings"
-            onClick={() => setOpen(false)}
+            onClick={onClose}
             className="size-10"
           >
             <XIcon className="size-4 stroke-[1.5]" />
@@ -580,6 +586,7 @@ export const SettingsDialog = () => {
   const setOpen = useSettingsDialog((state) => state.setOpen);
   const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
+  const sheet = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) void refreshAvailableModels();
@@ -589,15 +596,30 @@ export const SettingsDialog = () => {
 
   // Each visit starts with an empty search; the query lives here so it also
   // survives the dialog/drawer swap when the window is resized.
+  const close = () =>
+    leaveUnsaved("settings", () => {
+      setOpen(false);
+      setQuery("");
+    });
   const handleOpenChange = (open: boolean) => {
-    setOpen(open);
-    if (!open) setQuery("");
+    if (open) setOpen(true);
+    else close();
   };
 
   if (isMobile) {
     return (
-      <Drawer open={isOpen} onOpenChange={handleOpenChange}>
+      <Drawer
+        open={isOpen}
+        onOpenChange={(open) => {
+          handleOpenChange(open);
+          // Pulled down while a form has edits: back up, with the question.
+          if (!open && useSettingsDialog.getState().isOpen) {
+            sheet.current?.style.setProperty("transform", "none");
+          }
+        }}
+      >
         <DrawerContent
+          ref={sheet}
           onEscapeKeyDown={keepOpenWhileClearingSearch}
           className="bg-background h-[96dvh] max-h-[96dvh]!"
         >
@@ -605,7 +627,9 @@ export const SettingsDialog = () => {
           <DrawerDescription className="sr-only">
             {DESCRIPTION}
           </DrawerDescription>
-          {isOpen && <MobileSettings query={query} setQuery={setQuery} />}
+          {isOpen && (
+            <MobileSettings query={query} setQuery={setQuery} onClose={close} />
+          )}
         </DrawerContent>
       </Drawer>
     );

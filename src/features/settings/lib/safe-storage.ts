@@ -1,31 +1,35 @@
 import type { StateStorage } from "zustand/middleware";
 
 /**
- * localStorage that never throws: private modes, blocked storage and full
+ * Browser storage that never throws: private modes, blocked storage and full
  * quotas just mean nothing is saved. Reads return null; writes are dropped.
  */
-export const safeLocalStorage = (
+export const safeStorage = (
+  storage: () => Storage,
   canWrite: () => boolean = () => true,
 ): StateStorage => ({
   getItem: (name) => {
     try {
-      return localStorage.getItem(name);
+      return storage().getItem(name);
     } catch {
       return null;
     }
   },
   setItem: (name, value) => {
     try {
-      if (canWrite()) localStorage.setItem(name, value);
+      if (canWrite()) storage().setItem(name, value);
     } catch {
       /* storage unavailable or full */
     }
   },
   removeItem: (name) => {
     try {
-      localStorage.removeItem(name);
+      storage().removeItem(name);
     } catch {
       /* storage unavailable */
     }
   },
 });
+
+export const safeLocalStorage = (canWrite?: () => boolean) =>
+  safeStorage(() => localStorage, canWrite);

@@ -226,7 +226,15 @@ export const AppearanceSection = () => {
     <div className="flex flex-col gap-6">
       <SettingsGroup
         title="Color theme"
-        description="Flint Dark and Flint Light are the monochrome defaults. Hover or arrow over a theme to preview it; Esc reverts."
+        description={
+          <>
+            Flint Dark and Flint Light are the monochrome defaults.
+            <span className="pointer-coarse:hidden">
+              {" "}
+              Hover or arrow over a theme to preview it; Esc reverts.
+            </span>
+          </>
+        }
       >
         <ThemeGallery />
         <SettingsRow

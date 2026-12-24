@@ -1,11 +1,14 @@
 import Link from "next/link";
 
 import { Wordmark } from "@/components/brand/logo";
+import { cn } from "@/lib/utils";
 
 interface StatusScreenProps {
   code: string;
   title: string;
   description: string;
+  /** Shown beside the agent sidebar, which has the logo already. */
+  besideNav?: boolean;
   children?: React.ReactNode;
 }
 
@@ -14,10 +17,13 @@ export const StatusScreen = ({
   code,
   title,
   description,
+  besideNav = false,
   children,
 }: StatusScreenProps) => (
   <main className="bg-background flex min-h-dvh flex-col px-5 md:px-10">
-    <header className="flex h-14 items-center">
+    <header
+      className={cn("flex h-14 items-center", besideNav && "md:invisible")}
+    >
       <Link
         href="/"
         aria-label="Flint home"

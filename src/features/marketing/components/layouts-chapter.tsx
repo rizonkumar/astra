@@ -80,7 +80,7 @@ export const LayoutsChapter = () => {
         <div
           role="group"
           aria-label="Layout"
-          className="bg-card/50 flex h-11 w-fit items-center rounded-md border p-1"
+          className="bg-card/50 flex h-11 w-fit items-center rounded-md border p-1 pointer-coarse:h-12.5"
         >
           {OPTIONS.map(({ value, label }) => (
             <button
