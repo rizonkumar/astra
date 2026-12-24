@@ -107,7 +107,7 @@ export const ColorField = ({
     <Popover>
       <PopoverTrigger
         disabled={disabled}
-        aria-label={`${label} colour: ${name}`}
+        aria-label={`${label} color: ${name}`}
         className="hover:bg-muted aria-expanded:bg-muted focus-visible:outline-ring flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-[13px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10"
       >
         <span className="text-muted-foreground w-18 shrink-0">{label}</span>
@@ -143,7 +143,7 @@ export const ColorField = ({
             <div className="flex flex-col gap-1.5">
               <p className="label-micro text-faint-foreground">Theme</p>
               <SwatchGrid
-                label="The project's colours"
+                label="The project's colors"
                 swatches={swatches.own}
                 columns={8}
                 selected={match?.name ?? null}
@@ -157,7 +157,7 @@ export const ColorField = ({
           <div className="flex flex-col gap-1.5">
             <p className="label-micro text-faint-foreground">Tailwind</p>
             <SwatchGrid
-              label="Tailwind's colours"
+              label="Tailwind's colors"
               swatches={swatches.palette}
               columns={11}
               selected={match?.name ?? null}

@@ -352,7 +352,7 @@ const Fields = ({
       </Section>
       <Section
         id="colour"
-        title="Colour"
+        title="Color"
         changed={changed("color", "background-color", "border-color")}
       >
         {color("color", "Text")}
