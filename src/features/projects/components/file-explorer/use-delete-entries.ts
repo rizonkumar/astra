@@ -1,6 +1,8 @@
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
+import { runInParts } from "@/lib/run-in-parts";
+
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useDeleteFile } from "../../hooks/use-files";
@@ -8,22 +10,6 @@ import { getMutationErrorMessage } from "./errors";
 import { describeEntries, type TreeEntry } from "./selection";
 
 const UNDO_MS = 10_000;
-
-/**
- * Asks for a group action until nothing is left: the server does as much at a
- * time as fits in one transaction. `failed` holds the error that stopped it.
- */
-const runInParts = async <T extends string>(
-  ids: T[],
-  run: (ids: T[]) => Promise<{ rest: T[] }>,
-) => {
-  try {
-    for (let rest = ids; rest.length > 0;) rest = (await run(rest)).rest;
-    return null;
-  } catch (error) {
-    return { error };
-  }
-};
 
 /** Deletes files and folders, with one Undo that brings all of them back. */
 export const useDeleteEntries = (projectId: Id<"projects">) => {

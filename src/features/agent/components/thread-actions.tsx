@@ -8,6 +8,7 @@ import {
   CircleDashedIcon,
   GlobeIcon,
   Link2Icon,
+  ListChecksIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -36,6 +37,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { ThreadMarkdownItems } from "@/features/sharing/components/thread-markdown-items";
 import { openShareThread } from "@/features/sharing/store/use-share-thread-dialog";
 import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { cn } from "@/lib/utils";
@@ -196,7 +198,8 @@ export const MENU_PARTS: Record<
 
 /**
  * The same items for the row's ⋯ menu and its right-click menu: Rename, Pin,
- * Settle, Copy link, Share publicly, Archive, then Delete apart at the bottom.
+ * Settle, Copy link, the thread as Markdown, Share publicly, Archive, then
+ * Delete apart at the bottom.
  */
 export const ThreadMenuItems = ({
   kind,
@@ -208,10 +211,11 @@ export const ThreadMenuItems = ({
   onCopyLink,
   onToggleArchive,
   onDelete,
+  picking,
 }: {
   kind: MenuKind;
   thread: ThreadRef;
-  /** False for someone else's thread in a shared project: only Copy link. */
+  /** False for someone else's thread in a shared project: only what copies. */
   canManage?: boolean;
   /** Omitted where titles can't be edited in place (Board cards). */
   onRename?: () => void;
@@ -220,12 +224,20 @@ export const ThreadMenuItems = ({
   onCopyLink?: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
+  /** In the sidebar: starts selecting several threads from this one. */
+  picking?: { isPicked: boolean; onToggle: () => void };
 }) => {
   const { Item, Separator } = MENU_PARTS[kind];
   // Like a project's link: only its owner can make things public.
   const { isOwner } = useProjectAccess(thread.projectId);
   return (
     <>
+      {canManage && picking && (
+        <Item onSelect={picking.onToggle}>
+          <ListChecksIcon />
+          {picking.isPicked ? "Clear selection" : "Select"}
+        </Item>
+      )}
       {canManage && onRename && (
         <Item onSelect={onRename}>
           <PencilIcon />
@@ -254,6 +266,7 @@ export const ThreadMenuItems = ({
           Copy link
         </Item>
       )}
+      <ThreadMarkdownItems threadId={thread._id} Item={Item} />
       {isOwner && (
         <Item onSelect={() => openShareThread(thread._id)}>
           <GlobeIcon />

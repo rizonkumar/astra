@@ -7,6 +7,7 @@ import {
   draftsFor,
   retargetUploads,
   EMPTY_DRAFT,
+  hasDraft,
   mergeDrafts,
   putDraft,
   quotaSafeStorage,
@@ -97,5 +98,15 @@ describe("drafts", () => {
       }),
     );
     expect(Object.keys(JSON.parse(saved).state.drafts)).toEqual(["fresh"]);
+  });
+});
+
+describe("hasDraft", () => {
+  it("needs something to send", () => {
+    expect(hasDraft(undefined)).toBe(false);
+    expect(hasDraft(EMPTY_DRAFT)).toBe(false);
+    expect(hasDraft({ ...EMPTY_DRAFT, text: " \n" })).toBe(false);
+    expect(hasDraft({ ...EMPTY_DRAFT, text: "a" })).toBe(true);
+    expect(hasDraft({ ...EMPTY_DRAFT, paths: ["a.ts"] })).toBe(true);
   });
 });

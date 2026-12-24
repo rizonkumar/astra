@@ -33,6 +33,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { DraftMark } from "@/features/conversations/components/draft-mark";
 import { useProjectThreads } from "@/features/conversations/hooks/use-conversations";
 import type { ThreadSummary } from "@/features/conversations/types";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
@@ -64,6 +65,7 @@ import {
   rowIdle,
 } from "./primitives";
 import { ThreadRowFrame } from "./thread-row-frame";
+import { useRowFill } from "./thread-selection";
 
 const THREADS_PER_PROJECT = 6;
 
@@ -101,6 +103,7 @@ export const ProjectThreadRow = ({
     activeThreadId,
   );
   const archived = thread.archivedAt !== null;
+  const { isMarked, isFilled } = useRowFill(thread._id, active);
   const live = useLiveThread(thread._id, state);
   const name = titleWithDetail(thread.title, detail);
   return (
@@ -125,8 +128,8 @@ export const ProjectThreadRow = ({
           rowBase,
           "h-8 gap-2 pr-2 text-[13px] pointer-coarse:h-10",
           indent ? "pl-6" : "pl-2",
-          active ? rowActive : rowIdle,
-          unread && !active && "text-foreground",
+          isFilled ? rowActive : rowIdle,
+          unread && !isFilled && "text-foreground",
           archived && "text-faint-foreground",
         )}
       >
@@ -138,6 +141,8 @@ export const ProjectThreadRow = ({
           )}
           {author && <span className="text-faint-foreground"> · {author}</span>}
         </RowTitle>
+        {isMarked && <span className="sr-only">Selected</span>}
+        {!active && <DraftMark threadId={thread._id} />}
         <RowTime at={thread.updatedAt} now={now} />
       </Link>
     </ThreadRowFrame>

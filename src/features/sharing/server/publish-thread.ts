@@ -35,7 +35,7 @@ import {
 
 type Source = FunctionReturnType<typeof api.threadSharing.source>;
 
-interface SourceArgs {
+export interface SourceArgs {
   internalKey: string;
   userId: string;
   conversationId: Id<"conversations">;
@@ -219,7 +219,7 @@ const attempt = async (load: () => unknown): Promise<string[]> => {
 };
 
 /** Keys and tokens of one person, which their threads could have shown. */
-const loadPersonSecrets = async (userId: string) => {
+export const loadPersonSecrets = async (userId: string) => {
   const settings = await loadServerAiSettings(userId);
   const lists = await Promise.all([
     ...(settings?.providerKeys ?? []).map((key) =>
@@ -255,7 +255,7 @@ export const urlSecrets = (url: string) => {
 
 /**
  * The project's own secrets. When they are there but can't be read, nothing
- * is published: they couldn't be taken out.
+ * is published or copied: they couldn't be taken out.
  */
 const loadProjectSecrets = async (args: SourceArgs, source: Source) => {
   try {
@@ -274,10 +274,10 @@ const loadProjectSecrets = async (args: SourceArgs, source: Source) => {
       ].filter((value) => value !== undefined),
     };
   } catch (error) {
-    console.error("[threads/share] the project's secrets can't be read", error);
+    console.error("[threads] the project's secrets can't be read", error);
     throw new HttpError(
       409,
-      "Flint can't read this project's environment variables or database connection, so it can't keep them out of the page. Save them again, then share.",
+      "Flint can't read this project's environment variables or database connection, so it can't take their values out of the thread. Save them again, then try again.",
     );
   }
 };
@@ -333,6 +333,18 @@ const loadSecrets = async (
     names: source.people.flatMap(({ name }) => name || []),
     ids: [source.projectId, args.conversationId, ...userIds],
   };
+};
+
+/** Every secret the thread could hold, as far as its project's owner has it. */
+export const loadThreadSecrets = async (
+  args: SourceArgs,
+  authors: string[],
+) => {
+  const source = await convex.query(api.threadSharing.source, args);
+  const found: FoundSecrets = { variables: [], values: [] };
+  // Also the values in secret files it changed.
+  await readChanges(args, source.branchId, found);
+  return loadSecrets(args, source, found, authors);
 };
 
 /** The snapshot in parts small enough for one call each. */
