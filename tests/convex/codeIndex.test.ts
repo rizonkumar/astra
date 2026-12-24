@@ -2,6 +2,7 @@ import { APICallError } from "ai";
 import { MockEmbeddingModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isMatch } from "@/lib/code-index/closeness";
 import { findEmbeddingModel } from "@/lib/code-index/models";
 
 import { api, internal } from "../../convex/_generated/api";
@@ -210,6 +211,23 @@ describe("building an index", () => {
     expect(
       await env.asOwner.query(api.codeIndex.status, { projectId }),
     ).toMatchObject({ state: "ready", searchable: true, files: 2, pieces: 2 });
+  });
+
+  it("measures results against questions no code answers", async () => {
+    const { env, projectId } = await open({
+      "src/pay.ts": PAY,
+      "src/mail.ts": MAIL,
+    });
+    await sync(await turnOn(env, projectId));
+    const [first, second] = await ask(projectId);
+    expect(first.path).toBe("src/pay.ts");
+    expect(isMatch(first)).toBe(true);
+    expect(isMatch(second)).toBe(false);
+    const nothing = await ask(projectId, "weather radar forecast");
+    expect(nothing).toHaveLength(2);
+    expect(nothing.some(isMatch)).toBe(false);
+    // The unrelated questions are sent once, not with every search.
+    expect(new Set(fake.sent).size).toBe(fake.sent.length);
   });
 
   it("never sends secret files, lockfiles or generated code", async () => {

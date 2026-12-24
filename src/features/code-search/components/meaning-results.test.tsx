@@ -51,16 +51,36 @@ beforeEach(() => {
 });
 
 describe("what was found", () => {
+  const result = (
+    file: string,
+    startLine: number,
+    score: number,
+    closeness = 0.5,
+  ) => ({
+    fileId: file as Id<"files">,
+    path: `src/${file}.ts`,
+    startLine,
+    endLine: startLine + 1,
+    lines: ["const paid = true;", ""],
+    more: 0,
+    score,
+    closeness,
+  });
+
+  it("says so when nothing is a good match, and folds what there is", () => {
+    const html = renderToStaticMarkup(
+      <FoundCode
+        results={[result("menu", 1, 0.6, 0.03), result("logo", 1, 0.5, 0)]}
+        onOpen={vi.fn()}
+        onKeyDown={vi.fn()}
+      />,
+    );
+    expect(html).toContain("No good match");
+    expect(html).toContain("Show 2 weak matches");
+    expect(html).not.toContain("src/menu.ts");
+  });
+
   it("groups by file, colours the code and folds weak matches", () => {
-    const result = (file: string, startLine: number, score: number) => ({
-      fileId: file as Id<"files">,
-      path: `src/${file}.ts`,
-      startLine,
-      endLine: startLine + 1,
-      lines: ["const paid = true;", ""],
-      more: 0,
-      score,
-    });
     const html = renderToStaticMarkup(
       <FoundCode
         results={[
@@ -76,6 +96,7 @@ describe("what was found", () => {
     );
     expect(html.match(/title="src\/pay\.ts"/g)).toHaveLength(1);
     expect(html).toContain('aria-label="src/pay.ts, line 40"');
+    expect(html).toContain("3 results, closest first");
     expect(html).toContain("Show 2 weaker matches");
     expect(html).not.toContain("src/menu.ts");
     // Every row the arrow keys go through: three results and the fold.

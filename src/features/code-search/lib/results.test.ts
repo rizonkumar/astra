@@ -4,7 +4,9 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { groupByFile, splitByCloseness } from "./results";
 
 const split = (scores: number[]) => {
-  const { close, weak } = splitByCloseness(scores.map((score) => ({ score })));
+  const { close, weak } = splitByCloseness(
+    scores.map((score) => ({ score, closeness: null })),
+  );
   return [close.length, weak.length];
 };
 
@@ -19,7 +21,29 @@ describe("which results are weak", () => {
     }
   });
 
-  it("always shows the best one", () => {
+  it("is all of them when even the best is no match", () => {
+    const poor = splitByCloseness(
+      [0.62, 0.61, 0.55, 0.5].map((score) => ({ score, closeness: 0.02 })),
+    );
+    expect(poor.close).toEqual([]);
+    expect(poor.weak.map(({ score }) => score)).toEqual([
+      0.62, 0.61, 0.55, 0.5,
+    ]);
+    // Also when there is just one.
+    expect(splitByCloseness([{ score: 0.9, closeness: 0 }]).weak).toHaveLength(
+      1,
+    );
+  });
+
+  it("is also a poor one among good ones", () => {
+    const { close, weak } = splitByCloseness([
+      { score: 0.8, closeness: 0.5 },
+      { score: 0.62, closeness: 0.05 },
+    ]);
+    expect([close.length, weak.length]).toEqual([1, 1]);
+  });
+
+  it("always shows the best one when closeness wasn't measured", () => {
     expect(split([0.8, 0.31, 0.3, 0.3, 0.3])).toEqual([1, 4]);
     expect(split([0.01])).toEqual([1, 0]);
     expect(split([])).toEqual([0, 0]);

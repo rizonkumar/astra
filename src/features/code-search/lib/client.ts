@@ -25,6 +25,8 @@ export interface MeaningResult {
   more: number;
   /** How close it is; only comparable with others of the same search. */
   score: number;
+  /** How close it is for any model (`closenessOf`); null if not measured. */
+  closeness: number | null;
 }
 
 export const fetchEstimate = (projectId: ProjectId, signal: AbortSignal) =>

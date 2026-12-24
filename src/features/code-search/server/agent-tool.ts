@@ -8,6 +8,7 @@ import {
   type AgentTool,
 } from "@/features/conversations/inngest/tool-kit";
 import { HttpError } from "@/lib/api/route";
+import { isMatch } from "@/lib/code-index/closeness";
 import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
@@ -16,6 +17,9 @@ import { searchByMeaning } from "./search";
 
 const BRANCH_NOTE =
   "Note: you are on a branch. In files it changed, only unchanged parts are found by meaning, and new files only by words. Read those files yourself if they matter.";
+
+const WEAK_NOTE =
+  "Note: no code is close in meaning to this question. What follows may have nothing to do with it, so check it, or say that you found nothing.";
 
 /** Only given to a run when the project's index is ready (`canSearchByMeaning`). */
 export const meaningTools = {
@@ -53,6 +57,7 @@ export const meaningTools = {
       const paths = [...new Set(found.map(({ path }) => path))];
       const parts = [
         failed && `Searching by meaning didn't work: ${meaning} By words:`,
+        !failed && meaning.length > 0 && !meaning.some(isMatch) && WEAK_NOTE,
         found.length > 0
           ? found.map(({ text }) => text).join("\n\n")
           : "Nothing found. Try other words, or look at listFiles.",
