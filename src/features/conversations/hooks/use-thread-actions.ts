@@ -21,7 +21,9 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, ComposerSubmission } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
+import { draftKey } from "../lib/drafts";
 import { useComposerStore } from "../store/use-composer-store";
+import { moveExtras } from "../store/use-extra-files";
 import { useAgentActions } from "./use-agent-actions";
 import { useCreateConversation } from "./use-conversations";
 
@@ -159,7 +161,10 @@ export const useThreadActions = ({
       });
       // Opened once the message is in it: until then the composer keeps the
       // text, and another try goes to the same thread.
-      if (!conversationId) onConversationCreated(id);
+      if (!conversationId) {
+        moveExtras(draftKey(projectId, null), id);
+        onConversationCreated(id);
+      }
       return true;
     } catch (error) {
       toast.error(errorText(error));
@@ -225,6 +230,7 @@ export const useThreadActions = ({
       } catch (error) {
         toast.error(`The second model didn't start: ${errorText(error)}`);
       }
+      moveExtras(draftKey(projectId, null), first);
       onConversationCreated(first);
       return true;
     } catch (error) {

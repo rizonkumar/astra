@@ -107,7 +107,7 @@ export const listEntries = (ctx: Ctx, branchId: Id<"branches">) =>
     .take(LIST_LIMIT);
 
 /** Layer rows strictly inside folder `path` (index range on the "/" prefix). */
-const entriesUnder = (
+export const entriesUnder = (
   ctx: Ctx,
   branchId: Id<"branches">,
   path: string,

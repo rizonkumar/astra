@@ -137,10 +137,8 @@ export const ComposerToolbar = ({
             Files and folders
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={fileCount >= MAX_ATTACHMENTS}
-            onSelect={() => fileInputRef.current?.click()}
-          >
+          {/* Past the limit, files are offered to the project instead. */}
+          <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <PaperclipIcon />
             Attach files
             <DropdownMenuShortcut className="tabular-nums">

@@ -30,6 +30,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
 - **Edit an earlier prompt**: change one of your prompts in place, with its attachments, and send it. That makes a new thread from that point; the original, its replies and its file changes stay.
 - **Diagrams**: a `mermaid` block in a reply, a Markdown preview or a shared thread shows as a diagram in your theme's greys, with its source, copy and a larger view to zoom. It is drawn in your browser and shown as an image, so it can't run anything. One that would load pictures or styles from elsewhere shows its source.
+- **Math**: formulas between `$$`, `\( \)` or `\[ \]`, and `$…$` where it clearly is one, show as math in replies, Markdown previews and shared threads. Prices and code stay as they are. Copying a formula gives its source.
+- **Where a run is**: one line above the composer says how long a run has been going and which step it is on, with its plan, Stop and a jump to the latest.
+- **Read aloud**: have a reply read by your device's own voices, with pause and stop. Code and diagrams are named, not read. It shows only where the browser has such voices, and the text isn't sent anywhere.
 - **Activity**: the runs that finished, failed, need you or reached the budget while you were away, scheduled ones too. A click opens the thread at that place. What you have read is kept in your browser.
 - **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
@@ -62,7 +65,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app, each with a high contrast version (Settings → Appearance, or from your system).
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
-- **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
+- **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). A message takes five; Flint offers to add any more to a project folder you pick and to mention them, with Undo. Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:
   - <kbd>⌘P</kbd> quick open and <kbd>⌘⇧P</kbd> command palette, with the commands you used last on top
   - <kbd>⌘⇧F</kbd> project search and replace (Convex full-text index), or **By meaning**: ask "where do we handle payments?" and get the closest code by file, with weaker matches folded away

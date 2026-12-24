@@ -2,12 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { MarkdownRenderer } from "../markdown-renderer";
-import {
-  looksLikeMath,
-  markMath,
-  readFormula,
-  type Formula,
-} from "./mark-math";
+import { markMath, readFormula, type Formula } from "./mark-math";
 import { MAX_FORMULA_CHARS, renderMath } from "./render-math";
 
 /** The formulas found in a text, in order. */

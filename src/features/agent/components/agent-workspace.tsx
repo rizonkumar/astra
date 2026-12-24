@@ -139,6 +139,7 @@ export const AgentWorkspace = ({
           : actions.send(submission)
       }
       onStop={() => void actions.stop()}
+      startsOnBranch={newThreadOnBranch || compareWith !== null}
       onNewThread={() => router.push(agentHref(projectId))}
       onCompact={actions.compact}
     />
