@@ -223,7 +223,7 @@ const TreeRow = memo(function TreeRow({
     setExpanded,
     setRenamingId,
     startCreating,
-    requestDelete,
+    removeEntries,
     requestMove,
     addToAgent,
     pick,
@@ -463,9 +463,9 @@ const TreeRow = memo(function TreeRow({
                 </ContextMenuItem>
                 <ContextMenuItem
                   variant="destructive"
-                  onSelect={() => act(() => requestDelete(group))}
+                  onSelect={() => act(() => removeEntries(group))}
                 >
-                  Delete…
+                  Delete
                   <ContextMenuShortcut>Del</ContextMenuShortcut>
                 </ContextMenuItem>
               </>
@@ -545,9 +545,9 @@ const TreeRow = memo(function TreeRow({
                 </ContextMenuItem>
                 <ContextMenuItem
                   variant="destructive"
-                  onSelect={() => act(() => requestDelete([entry]))}
+                  onSelect={() => act(() => removeEntries([entry]))}
                 >
-                  Delete…
+                  Delete
                   <ContextMenuShortcut>Del</ContextMenuShortcut>
                 </ContextMenuItem>
               </>

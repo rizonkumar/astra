@@ -4,16 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -360,7 +351,7 @@ const Overview = ({
   const now = useNow(15_000);
   const turnOff = useMutation(api.codeIndex.turnOff);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState<"off" | "update" | null>(null);
+  const [busy, setBusy] = useState<"update" | null>(null);
   const working = isWorking(status);
   const percent = progressOf(status);
   const place = status.error && placeToFix(status.error);
@@ -381,16 +372,8 @@ const Overview = ({
   };
 
   const remove = async () => {
-    setBusy("off");
-    try {
-      await turnOff({ projectId });
-      toast.success("Search by meaning is off and its index is deleted");
-      onClose();
-    } catch {
-      toast.error("Couldn't turn it off. Try again.");
-      setBusy(null);
-      setConfirming(false);
-    }
+    await turnOff({ projectId });
+    onClose();
   };
 
   return (
@@ -461,7 +444,7 @@ const Overview = ({
           disabled={busy !== null}
           onClick={() => setConfirming(true)}
         >
-          Turn off and delete
+          Turn off and delete…
         </Button>
         <Button
           variant="outline"
@@ -488,35 +471,17 @@ const Overview = ({
               : "Up to date"}
         </Button>
       </DialogFooter>
-      <AlertDialog
+      <ConfirmDialog
         open={confirming}
-        onOpenChange={(open) => busy !== "off" && setConfirming(open)}
+        onOpenChange={setConfirming}
+        title="Turn off search by meaning?"
+        action="Turn off and delete"
+        onConfirm={remove}
+        failed="Couldn't turn it off. Try again."
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Turn off search by meaning?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The index is deleted for everyone in the project. Your files stay
-              as they are. Turning it on again builds a new one.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy === "off"}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy === "off"}
-              onClick={(event) => {
-                event.preventDefault();
-                void remove();
-              }}
-            >
-              {busy === "off" && <Spinner />}
-              Turn off and delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        The index is deleted for everyone in the project. Your files stay as
+        they are. Turning it on again builds a new one.
+      </ConfirmDialog>
     </>
   );
 };

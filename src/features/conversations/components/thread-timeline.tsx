@@ -17,16 +17,7 @@ import {
   Conversation,
   ConversationContent,
 } from "@/components/ai-elements/conversation";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REDUCED_MOTION, useMediaQuery } from "@/hooks/use-media-query";
@@ -36,7 +27,6 @@ import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
-import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -303,20 +293,16 @@ export const ThreadTimeline = ({
   }, []);
 
   const goBackTo = async (message: Message) => {
-    try {
-      let restored = await rewindTo({ messageId: message._id });
-      // A long thread goes back a stretch at a time.
-      while (!restored.done) {
-        restored = await rewindTo({ messageId: message._id });
-      }
-      setDraft({
-        text: restored.content,
-        mode: restored.mode,
-        threadId: message.conversationId,
-      });
-    } catch (error) {
-      toast.error(errorText(error));
+    let restored = await rewindTo({ messageId: message._id });
+    // A long thread goes back a stretch at a time.
+    while (!restored.done) {
+      restored = await rewindTo({ messageId: message._id });
     }
+    setDraft({
+      text: restored.content,
+      mode: restored.mode,
+      threadId: message.conversationId,
+    });
   };
 
   const forkFrom = async (message: Message) => {
@@ -497,32 +483,20 @@ export const ThreadTimeline = ({
       </Conversation>
       <ReplyAnnouncer reply={latestReply} />
 
-      <AlertDialog
+      <ConfirmDialog
         open={goingBack !== null}
         onOpenChange={(open) => !open && setGoingBack(null)}
+        title="Go back to this message?"
+        action="Go back"
+        onConfirm={() => goingBack && goBackTo(goingBack)}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Go back to this message?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {goingBack && laterChanges(goingBack)
-                ? "Files the agent changed from here on go back to how they were before this message, and the later messages are removed."
-                : "This message and the ones after it are removed."}{" "}
-              Its text goes back into the composer. To keep this thread as it
-              is, use Edit or Fork instead: both go on in a new thread.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => goingBack && void goBackTo(goingBack)}
-            >
-              Go back
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {goingBack && laterChanges(goingBack)
+          ? "Files the agent changed from here on go back to how they were before this message, and the later messages are removed."
+          : "This message and the ones after it are removed."}{" "}
+        Its text goes back into the message box. This can&apos;t be undone. To
+        keep this thread as it is, use Edit or Fork instead: both go on in a new
+        thread.
+      </ConfirmDialog>
     </TimelineProvider>
   );
 };

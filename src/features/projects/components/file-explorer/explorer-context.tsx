@@ -33,7 +33,7 @@ export interface ExplorerActions {
   startCreating: (type: EntryType, parentId: Id<"files"> | undefined) => void;
   finishCreating: (name: string | null) => void;
   /** Asks before deleting; what is inside another entry goes with it. */
-  requestDelete: (entries: readonly TreeEntry[]) => void;
+  removeEntries: (entries: readonly TreeEntry[]) => void;
   /** Asks for the folder to move to. */
   requestMove: (entries: readonly TreeEntry[]) => void;
   addToAgent: (entries: readonly TreeEntry[]) => void;

@@ -37,6 +37,7 @@ import { getMutationErrorMessage } from "@/features/projects/components/file-exp
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { toastError } from "@/features/settings/lib/toast-error";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
+import { toastUndo } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -128,28 +129,19 @@ const ScheduleRow = ({
 
   const deleteIt = async () => {
     await remove({ id: schedule._id });
-    toast(`Deleted ${name}`, {
-      action: {
-        label: "Undo",
-        onClick: () =>
-          void save({
-            projectId,
-            name,
-            prompt: schedule.prompt,
-            modelRef: schedule.modelRef ?? undefined,
-            every: schedule.every,
-            weekday: schedule.weekday,
-            minute: schedule.minute,
-            timeZone: schedule.timeZone,
-            openPr: schedule.openPr,
-          })
-            .then((id) =>
-              schedule.nextRunAt === null
-                ? setPaused({ id, paused: true })
-                : null,
-            )
-            .catch(failed),
-      },
+    toastUndo(`Deleted ${name}`, async () => {
+      const id = await save({
+        projectId,
+        name,
+        prompt: schedule.prompt,
+        modelRef: schedule.modelRef ?? undefined,
+        every: schedule.every,
+        weekday: schedule.weekday,
+        minute: schedule.minute,
+        timeZone: schedule.timeZone,
+        openPr: schedule.openPr,
+      });
+      if (schedule.nextRunAt === null) await setPaused({ id, paused: true });
     });
   };
 

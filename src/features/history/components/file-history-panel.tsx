@@ -6,22 +6,14 @@ import { FileXIcon, HistoryIcon, ImageIcon, RotateCcwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { DisabledReason } from "@/components/disabled-reason";
 import { EmptyState } from "@/components/empty-state";
 import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { errorText } from "@/lib/error-text";
+import { formatAgo } from "@/lib/format";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 import { usePeople } from "@/features/members/hooks/use-people";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -85,13 +77,16 @@ const VersionDetail = ({
   const restore = async () => {
     setIsRestoring(true);
     try {
-      await restoreVersion({ versionId });
-      toast.success(
-        `Restored ${fileName} to ${relativeTime(version.createdAt)}`,
-      );
-    } catch {
-      toast.error("Couldn't restore this version", {
-        description: "The file is unchanged. Check your connection and retry.",
+      const previousId = await restoreVersion({ versionId });
+      if (previousId) {
+        toastUndo(
+          `Restored ${fileName} from ${formatAgo(version.createdAt)}`,
+          () => restoreVersion({ versionId: previousId }),
+        );
+      }
+    } catch (error) {
+      toast.error(errorText(error, "Couldn't restore this version"), {
+        description: "The file is unchanged.",
         action: { label: "Retry", onClick: () => void restore() },
       });
     } finally {
@@ -109,43 +104,24 @@ const VersionDetail = ({
           {new Date(version.createdAt).toLocaleString()}
         </span>
         {canEdit && (
-          <AlertDialog>
-            <DisabledReason
-              reason={isCurrent && "This version matches the current text"}
+          <DisabledReason
+            reason={isCurrent && "This version matches the current text"}
+          >
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={isCurrent || isRestoring}
+              onClick={() => void restore()}
             >
-              <AlertDialogTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={isCurrent || isRestoring}
-                >
-                  {isRestoring ? (
-                    <Spinner className="size-3.5" />
-                  ) : (
-                    <RotateCcwIcon className="size-3.5" />
-                  )}
-                  {isRestoring ? "Restoring…" : "Restore"}
-                </Button>
-              </AlertDialogTrigger>
-            </DisabledReason>
-            <AlertDialogContent className="sm:max-w-md">
-              <AlertDialogHeader>
-                <AlertDialogTitle>Restore this version?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {fileName} goes back to how it was{" "}
-                  {relativeTime(version.createdAt)}. The current text is saved
-                  to history first, so you can undo this.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => void restore()}>
-                  Restore
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+              {isRestoring ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <RotateCcwIcon className="size-3.5" />
+              )}
+              {isRestoring ? "Restoring…" : "Restore"}
+            </Button>
+          </DisabledReason>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">

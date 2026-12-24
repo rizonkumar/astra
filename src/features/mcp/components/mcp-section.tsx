@@ -14,16 +14,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -463,30 +454,17 @@ const ServerCard = ({
         </div>
       )}
 
-      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove {server.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The agent stops using its tools, and its saved token and headers
-              are deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() =>
-                remove({ serverId: server._id })
-                  .then(() => toast.success(`${server.name} removed`))
-                  .catch(fail("Couldn't remove the server."))
-              }
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title={`Remove ${server.name}?`}
+        action="Remove server"
+        onConfirm={() => remove({ serverId: server._id })}
+        failed="Couldn't remove the server. Try again."
+      >
+        The agent stops using its tools, and its saved token and headers are
+        deleted.
+      </ConfirmDialog>
     </li>
   );
 };

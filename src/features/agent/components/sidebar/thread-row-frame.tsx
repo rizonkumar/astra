@@ -16,7 +16,6 @@ import {
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import {
-  DeleteThreadDialog,
   InlineTitleInput,
   ThreadMenuItems,
   useThreadMenuActions,
@@ -34,8 +33,8 @@ import {
 
 /**
  * Wraps a thread row with its actions: a ⋯ button that replaces the time on
- * hover or focus, the same items on right-click (long-press on touch), inline
- * rename and the delete confirmation.
+ * hover or focus, the same items on right-click (long-press on touch), and
+ * inline rename.
  */
 export const ThreadRowFrame = ({
   thread,
@@ -62,7 +61,6 @@ export const ThreadRowFrame = ({
   const actions = useThreadMenuActions();
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const openMenu = (open: boolean) => {
     // The menu keeps what it was opened with while it fades out.
@@ -96,7 +94,7 @@ export const ThreadRowFrame = ({
         onToggleSettled={() => actions.toggleSettled(thread)}
         onCopyLink={() => void actions.copyLink(thread)}
         onToggleArchive={() => actions.toggleArchive(thread, activeThreadId)}
-        onDelete={() => setConfirmDelete(true)}
+        onDelete={() => actions.remove(thread, activeThreadId)}
       />
     );
 
@@ -160,11 +158,6 @@ export const ThreadRowFrame = ({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <DeleteThreadDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        onConfirm={() => actions.remove(thread, activeThreadId)}
-      />
     </li>
   );
 };

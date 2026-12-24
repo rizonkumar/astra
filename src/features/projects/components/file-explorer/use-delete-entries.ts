@@ -2,14 +2,13 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
 import { runInParts } from "@/lib/run-in-parts";
+import { toastUndo, UNDO_MS } from "@/lib/undo-toast";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useDeleteFile } from "../../hooks/use-files";
 import { getMutationErrorMessage } from "./errors";
 import { describeEntries, type TreeEntry } from "./selection";
-
-const UNDO_MS = 10_000;
 
 /** Deletes files and folders, with one Undo that brings all of them back. */
 export const useDeleteEntries = (projectId: Id<"projects">) => {
@@ -21,22 +20,17 @@ export const useDeleteEntries = (projectId: Id<"projects">) => {
   const deleteOne = ({ _id, name }: TreeEntry) =>
     deleteFile({ id: _id }).then(
       (trashId) =>
-        void toast(`Deleted ${name}`, {
-          duration: UNDO_MS,
-          action: {
-            label: "Undo",
-            onClick: () =>
-              void restoreFile({ id: trashId })
-                .then((restored) => toast.success(`Restored ${restored.name}`))
-                .catch((error: unknown) =>
-                  toast.error(
-                    getMutationErrorMessage(error, `Couldn't restore ${name}`),
-                  ),
-                ),
-          },
+        void toastUndo(`Deleted ${name}`, async () => {
+          const restored = await restoreFile({ id: trashId });
+          // Its name was taken in the meantime.
+          if (restored.name !== name) {
+            toast(`Restored ${name} as ${restored.name}`);
+          }
         }),
       (error: unknown) =>
-        void toast.error(getMutationErrorMessage(error, "Couldn't delete")),
+        void toast.error(
+          getMutationErrorMessage(error, `Couldn't delete ${name}`),
+        ),
     );
 
   const undo = async (trashIds: Id<"fileTrash">[]) => {
@@ -51,7 +45,9 @@ export const useDeleteEntries = (projectId: Id<"projects">) => {
         description: `${restored} of ${trashIds.length} are back. The others are in Recently deleted.`,
       });
     } else if (restored === 0) toast("Nothing left to restore");
-    else toast.success(`Restored ${restored} of ${trashIds.length}`);
+    else if (restored < trashIds.length) {
+      toast(`Restored ${restored} of ${trashIds.length}`);
+    }
   };
 
   const deleteMany = async (entries: readonly TreeEntry[]) => {

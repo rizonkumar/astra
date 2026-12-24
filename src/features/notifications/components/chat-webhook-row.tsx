@@ -14,16 +14,7 @@ import { useId, useRef, useState } from "react";
 import { FaDiscord, FaSlack } from "react-icons/fa6";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -370,40 +361,24 @@ export const ChatWebhookRow = ({
         </div>
       )}
 
-      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            menuButton.current?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">
-              Remove {title}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Flint stops sending messages there and deletes the saved address.
-              The webhook itself stays in {service} until you delete it there.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() =>
-                remove({ id: webhook._id })
-                  .then(() => {
-                    toast.success(`${title} removed`);
-                    onRemoved();
-                  })
-                  .catch(failed)
-              }
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          menuButton.current?.focus();
+        }}
+        title={`Remove ${title}?`}
+        action="Remove webhook"
+        onConfirm={async () => {
+          await remove({ id: webhook._id });
+          onRemoved();
+        }}
+        failed="Couldn't remove the webhook. Try again."
+      >
+        Flint stops sending messages there and deletes the saved address. The
+        webhook itself stays in {service} until you delete it there.
+      </ConfirmDialog>
     </div>
   );
 };

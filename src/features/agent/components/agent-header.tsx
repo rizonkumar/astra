@@ -55,7 +55,6 @@ import { agentHref } from "../lib/routes";
 import { useAgentUiStore } from "../store/use-agent-ui-store";
 import { LayoutSwitch } from "./layout-switch";
 import {
-  DeleteThreadDialog,
   InlineTitleInput,
   ThreadMenuItems,
   useThreadMenuActions,
@@ -83,7 +82,6 @@ const ThreadMenu = ({
   const { isOwner } = useProjectAccess(projectId);
   const canManage = useCanManageThread(projectId, threadId);
   const actions = useThreadMenuActions();
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = {
     _id: threadId,
     projectId,
@@ -127,7 +125,7 @@ const ThreadMenu = ({
             onTogglePin={() => void actions.togglePin(ref)}
             onCopyLink={() => void actions.copyLink(ref)}
             onToggleArchive={() => actions.toggleArchive(ref, threadId)}
-            onDelete={() => setConfirmDelete(true)}
+            onDelete={() => actions.remove(ref, threadId)}
           />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
@@ -164,11 +162,6 @@ const ThreadMenu = ({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <DeleteThreadDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        onConfirm={() => actions.remove(ref, threadId)}
-      />
     </>
   );
 };

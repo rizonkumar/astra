@@ -18,6 +18,7 @@ import { agentHref } from "@/features/agent/lib/routes";
 import { useAgentActions } from "@/features/conversations/hooks/use-agent-actions";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 import { useCanManageThread } from "@/features/members/hooks/use-people";
 
@@ -55,16 +56,11 @@ const useKeepAttempt = (projectId: Id<"projects">, attempts: Attempt[]) => {
       return;
     }
     router.replace(agentHref(projectId, { thread: kept._id }));
-    toast(`Kept ${getModelLabel(kept.modelRef)}`, {
-      description: "The other try is in Recently deleted.",
-      action: {
-        label: "Undo",
-        onClick: () =>
-          void Promise.all(others.map(({ _id }) => restore({ id: _id }))).catch(
-            () => toast.error("Couldn't bring the other try back"),
-          ),
-      },
-    });
+    toastUndo(
+      `Kept ${getModelLabel(kept.modelRef)}`,
+      () => Promise.all(others.map(({ _id }) => restore({ id: _id }))),
+      { description: "The other try is in Recently deleted." },
+    );
   };
 };
 

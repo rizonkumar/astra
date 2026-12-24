@@ -11,7 +11,6 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -20,6 +19,7 @@ import { FigmaFrames } from "@/features/figma/components/figma-frames";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
 import { supportsPdf, supportsVision } from "@/lib/ai/model-ref";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -230,14 +230,9 @@ export const PromptEditor = ({ message }: { message: Message }) => {
     updateDraft(key, () => EMPTY_DRAFT);
     focusEditButton(messageId);
     if (!isEdited(message, saved, kept)) return;
-    toast("Edit discarded", {
-      action: {
-        label: "Undo",
-        onClick: () => {
-          updateDraft(key, () => saved);
-          open(conversationId, { messageId, kept });
-        },
-      },
+    toastUndo("Edit discarded", () => {
+      updateDraft(key, () => saved);
+      open(conversationId, { messageId, kept });
     });
   };
 

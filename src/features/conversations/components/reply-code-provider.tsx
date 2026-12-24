@@ -16,16 +16,7 @@ import {
   type CodeActions,
 } from "@/components/ai-elements/code/code-actions";
 import { countLines } from "@/components/ai-elements/code/fence";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
@@ -236,29 +227,16 @@ export const ReplyCodeProvider = ({
   return (
     <CodeActionsContext.Provider value={actions}>
       {children}
-      <AlertDialog
+      <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => !open && close(false)}
+        title={confirm?.title}
+        action={confirm?.action ?? ""}
+        variant="default"
+        onConfirm={() => close(true)}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-all">
-              {confirm?.title}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm?.description}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => close(false)}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => close(true)}>
-              {confirm?.action}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {confirm?.description}
+      </ConfirmDialog>
     </CodeActionsContext.Provider>
   );
 };

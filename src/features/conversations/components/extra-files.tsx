@@ -3,12 +3,13 @@
 import { useQuery } from "convex/react";
 import { FolderPlusIcon, XIcon } from "lucide-react";
 import { useId, useMemo } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { useDebouncedValue } from "@/features/workbench/hooks/use-debounced-value";
+import { plural } from "@/lib/format";
+import { toastUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -122,12 +123,9 @@ const Offer = ({
   const dismiss = () => {
     dropExtras(draft);
     onDone();
-    toast(`Left out ${countFiles(files.length)}`, {
-      action: {
-        label: "Undo",
-        onClick: () => offerExtras(draft, files, offer.folder),
-      },
-    });
+    toastUndo(`Left out ${plural(files.length, "file")}`, () =>
+      offerExtras(draft, files, offer.folder),
+    );
   };
   const remove = (id: string) => {
     patchOffer(offer.id, (now) => ({

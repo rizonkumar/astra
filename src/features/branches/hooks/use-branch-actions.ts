@@ -91,17 +91,9 @@ export const useBranchActions = (
       }
     });
 
+  /** Rejects when it fails, for the dialog that asked (`branchErrorText`). */
   const discard = () =>
-    run("discard", async () => {
-      try {
-        await discardBranch({ branchId: branchId! });
-        toast.success("Discarded the branch's changes");
-        return true;
-      } catch (error) {
-        toast.error(branchErrorText(error));
-        return false;
-      }
-    });
+    run("discard", () => discardBranch({ branchId: branchId! }));
 
   const openPullRequest = () =>
     run("pr", async () => {

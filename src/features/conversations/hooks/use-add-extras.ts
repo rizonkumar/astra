@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useAddFiles } from "@/features/projects/hooks/use-add-files";
 import { errorText } from "@/lib/error-text";
 import { runInParts } from "@/lib/run-in-parts";
+import { toastUndo } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -28,8 +29,6 @@ import {
   type ExtraFile,
   type ExtraOffer,
 } from "../store/use-extra-files";
-
-const UNDO_MS = 10_000;
 
 /**
  * Adds an offer's files to the project one after the other and mentions them
@@ -157,19 +156,14 @@ export const useAddExtras = (projectId: Id<"projects">) => {
         .getState()
         .update(draft, (now) => mentionFiles(now, paths, room, line));
     }
-    toast.success(
+    toastUndo(
       `Added ${countFiles(added.length)} to ${folderLabel(folder)}`,
+      () => undo(draft ?? "", added, line, madeFolders, offer.folder),
       {
-        duration: UNDO_MS,
         description:
           failures > 0
             ? `${countFiles(failures)} couldn't be added.`
             : undefined,
-        action: {
-          label: "Undo",
-          onClick: () =>
-            void undo(draft ?? "", added, line, madeFolders, offer.folder),
-        },
       },
     );
   };

@@ -231,7 +231,7 @@ test("invites someone, changes what they can do and removes them", async ({
   );
   await dialog.getByRole("combobox", { name: "What Ann Lee can do" }).click();
   await page.getByRole("option", { name: "Remove…" }).click();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Remove person" }).click();
   await expect(dialog).not.toContainText("Ann Lee");
   expect(await guest.query(api.projects.getById, { id: projectId })).toBeNull();
 });

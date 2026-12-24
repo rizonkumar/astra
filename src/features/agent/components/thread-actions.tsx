@@ -19,16 +19,6 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@/components/ui/context-menu";
@@ -42,15 +32,12 @@ import { openShareThread } from "@/features/sharing/store/use-share-thread-dialo
 import { useDeleteThread } from "@/features/trash/hooks/use-delete-thread";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/format";
+import { toastUndo } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { agentHref } from "../lib/routes";
-
-/** Puts the settled flag back (or sets it) for Undo actions, toasting a failure. */
-const reportUndoFailure = (error: unknown) =>
-  toast.error(`Couldn't undo: ${errorText(error)}`);
 
 export interface ThreadRef {
   _id: Id<"conversations">;
@@ -93,16 +80,11 @@ export const useThreadMenuActions = () => {
       setSettled({ id: thread._id, settled: settling })
         .then(() => {
           if (!settling) return;
-          toast("Thread settled", {
-            description: "It's out of Review until its next run.",
-            action: {
-              label: "Undo",
-              onClick: () =>
-                void setSettled({ id: thread._id, settled: false }).catch(
-                  reportUndoFailure,
-                ),
-            },
-          });
+          toastUndo(
+            "Thread settled",
+            () => setSettled({ id: thread._id, settled: false }),
+            { description: "It's out of Review until its next run." },
+          );
         })
         .catch((error: unknown) => toast.error(errorText(error)));
     },
@@ -115,15 +97,9 @@ export const useThreadMenuActions = () => {
           if (activeThreadId === thread._id) {
             router.replace(agentHref(thread.projectId));
           }
-          toast("Thread archived", {
-            action: {
-              label: "Undo",
-              onClick: () =>
-                void setArchived({ id: thread._id, archived: false }).catch(
-                  reportUndoFailure,
-                ),
-            },
-          });
+          toastUndo("Thread archived", () =>
+            setArchived({ id: thread._id, archived: false }),
+          );
         })
         .catch((error: unknown) => toast.error(errorText(error)));
     },
@@ -160,17 +136,8 @@ export const useSettleThreads = () => {
   return (ids: Id<"conversations">[]) => {
     Promise.all(ids.map((id) => setSettled({ id, settled: true })))
       .then(() =>
-        toast(
-          `Settled ${ids.length} ${ids.length === 1 ? "thread" : "threads"}`,
-          {
-            action: {
-              label: "Undo",
-              onClick: () =>
-                void Promise.all(
-                  ids.map((id) => setSettled({ id, settled: false })),
-                ).catch(reportUndoFailure),
-            },
-          },
+        toastUndo(`Settled ${plural(ids.length, "thread")}`, () =>
+          Promise.all(ids.map((id) => setSettled({ id, settled: false }))),
         ),
       )
       .catch(() => toast.error("Couldn't settle the threads"));
@@ -289,35 +256,6 @@ export const ThreadMenuItems = ({
     </>
   );
 };
-
-/** Confirms deleting a thread; its messages go, the files stay. */
-export const DeleteThreadDialog = ({
-  open,
-  onOpenChange,
-  onConfirm,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
-}) => (
-  <AlertDialog open={open} onOpenChange={onOpenChange}>
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>Delete this thread?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Files the agent changed stay as they are. You can restore it from
-          Recently deleted for {TRASH_DAYS} days.
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={onConfirm}>
-          Delete
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
-);
 
 /**
  * A title edited in place: Enter or blur saves, Escape puts the old title

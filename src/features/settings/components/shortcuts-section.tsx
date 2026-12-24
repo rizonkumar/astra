@@ -18,16 +18,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   findConflicts,
@@ -700,32 +691,21 @@ export const ShortcutsSection = () => {
         ))
       )}
 
-      <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Reset all shortcuts?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {modifiedCount === 1
-                ? "The one changed shortcut goes back to its default."
-                : `All ${modifiedCount} changed shortcuts go back to their defaults.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                resetAll();
-                setRecordingId(null);
-                toast.success("Shortcuts reset to their defaults", {
-                  id: "keybinding",
-                });
-              }}
-            >
-              Reset all
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Reset all shortcuts?"
+        action="Reset shortcuts"
+        onConfirm={() => {
+          resetAll();
+          setRecordingId(null);
+        }}
+      >
+        {modifiedCount === 1
+          ? "The one you changed goes back to its default."
+          : `The ${modifiedCount} you changed go back to their defaults.`}{" "}
+        This can&apos;t be undone.
+      </ConfirmDialog>
     </div>
   );
 };

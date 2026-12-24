@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { DatabaseIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -218,21 +219,7 @@ const DatabaseDialogBody = ({
 }) => {
   const summary = useQuery(api.projectDatabases.summary, { projectId });
   const [replacing, setReplacing] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-
-  const disconnect = async () => {
-    setDisconnecting(true);
-    try {
-      await disconnectDatabase(projectId);
-      toast.success("Database disconnected", {
-        description: "Its data and your environment variables are unchanged.",
-      });
-      onClose();
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Couldn't disconnect. Try again."));
-      setDisconnecting(false);
-    }
-  };
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <>
@@ -273,21 +260,35 @@ const DatabaseDialogBody = ({
               type="button"
               variant="ghost"
               className="text-muted-foreground sm:mr-auto pointer-coarse:h-10"
-              disabled={disconnecting}
-              onClick={() => void disconnect()}
+              onClick={() => setConfirming(true)}
             >
-              {disconnecting ? "Disconnecting…" : "Disconnect"}
+              Disconnect…
             </Button>
             <Button
               type="button"
               variant="outline"
               className="pointer-coarse:h-10"
-              disabled={disconnecting}
               onClick={() => setReplacing(true)}
             >
               Connect another
             </Button>
           </DialogFooter>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`Disconnect ${summary.database}?`}
+            action="Disconnect database"
+            onConfirm={async () => {
+              await disconnectDatabase(projectId);
+              onClose();
+            }}
+            describeError={(error) =>
+              getApiErrorMessage(error, "Couldn't disconnect. Try again.")
+            }
+          >
+            To connect again you need its address and password. The data in it
+            and your environment variables stay as they are.
+          </ConfirmDialog>
         </>
       ) : (
         <ConnectForm

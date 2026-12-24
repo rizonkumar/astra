@@ -3,10 +3,9 @@
 import { useMutation, useQuery } from "convex/react";
 import { RocketIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { SettingsRow } from "@/features/settings/components/settings-row";
 import { cn } from "@/lib/utils";
 
@@ -95,19 +94,7 @@ export const DeployTargetDetail = ({ target }: { target: DeployTargetId }) => {
   const removeToken = useMutation(api.deployments.removeToken);
   const token = tokens?.find((entry) => entry.target === target);
   const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
-
-  const remove = async () => {
-    setRemoving(true);
-    try {
-      await removeToken({ target });
-      toast.success(`${info.label} token removed`);
-    } catch {
-      toast.error("Couldn't remove the token");
-    } finally {
-      setRemoving(false);
-    }
-  };
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <div className="flex flex-col gap-5">
@@ -161,12 +148,10 @@ export const DeployTargetDetail = ({ target }: { target: DeployTargetId }) => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void remove()}
-                  disabled={removing}
+                  onClick={() => setConfirming(true)}
                   className="text-muted-foreground"
                 >
-                  {removing && <Spinner className="size-3.5" />}
-                  Remove
+                  Remove…
                 </Button>
                 <Button
                   variant="outline"
@@ -179,6 +164,17 @@ export const DeployTargetDetail = ({ target }: { target: DeployTargetId }) => {
               </>
             )}
           </SettingsRow>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`Remove your ${info.label} token?`}
+            action="Remove token"
+            onConfirm={() => removeToken({ target })}
+            failed="Couldn't remove the token. Try again."
+          >
+            You can&apos;t deploy to {info.label} until you add a token again.
+            What is already online stays online.
+          </ConfirmDialog>
         </div>
         <p className="text-faint-foreground px-1 text-xs">
           Encrypted on the server and never sent back to the browser. Use Deploy

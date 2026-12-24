@@ -23,16 +23,7 @@ import {
 import { FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -53,6 +44,7 @@ import {
 } from "@/components/ui/tooltip";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { toastError } from "@/features/settings/lib/toast-error";
+import { plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -468,25 +460,18 @@ const ConnectedPanel = ({
     setPulling(false);
   };
 
+  const describeDiscardError = (error: unknown) =>
+    getMutationErrorMessage(error, errorMessage(error));
+
   const discard = async (paths: string[], keepStaged = false) => {
-    setDiscarding(null);
     const partly = keepStaged ? paths.filter((path) => partial.has(path)) : [];
     const whole = paths.filter((path) => !partly.includes(path));
-    try {
-      for (const path of partly) await discardUnstaged({ projectId, path });
-      if (whole.length > 0) {
-        await postGit("discard", { projectId, paths: whole });
-        forgetParts(whole);
-      }
-      setViewing(null);
-      toast.success(
-        paths.length === 1
-          ? "Change discarded"
-          : `${paths.length} changes discarded`,
-      );
-    } catch (error) {
-      toast.error(getMutationErrorMessage(error, errorMessage(error)));
+    for (const path of partly) await discardUnstaged({ projectId, path });
+    if (whole.length > 0) {
+      await postGit("discard", { projectId, paths: whole });
+      forgetParts(whole);
     }
+    setViewing(null);
   };
 
   /** Whether every file to discard only loses its unstaged edits. */
@@ -694,74 +679,49 @@ const ConnectedPanel = ({
         onOpenChange={(open) => !open && setViewing(null)}
         onDiscard={(change) =>
           change.conflict
-            ? void discard([change.path])
+            ? void discard([change.path]).catch((error: unknown) =>
+                toast.error(describeDiscardError(error)),
+              )
             : setDiscarding({ paths: [change.path], keepStaged: false })
         }
         onKeepMine={resolveKeepMine}
         onSaveMerged={saveMerged}
       />
 
-      <AlertDialog
+      <ConfirmDialog
         open={discarding !== null}
         onOpenChange={(open) => !open && setDiscarding(null)}
+        title={
+          discarding?.paths.length === 1
+            ? `Discard ${onlyUnstaged ? "unstaged " : ""}changes to ${discarding.paths[0].split("/").pop()}?`
+            : `Discard ${plural(discarding?.paths.length ?? 0, "change")}?`
+        }
+        action="Discard changes"
+        onConfirm={() =>
+          discarding && discard(discarding.paths, discarding.keepStaged)
+        }
+        describeError={describeDiscardError}
       >
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {discarding?.paths.length === 1
-                ? `Discard ${onlyUnstaged ? "unstaged " : ""}changes to ${discarding.paths[0].split("/").pop()}?`
-                : `Discard ${discarding?.paths.length ?? 0} changes?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {onlyUnstaged
-                ? "Files go back to what you staged, and that stays staged."
-                : discarding?.keepStaged &&
-                    discarding.paths.some((path) => partial.has(path))
-                  ? "Files go back to the version from the last sync, or to what you staged where only part is staged. Added files are deleted."
-                  : "Files go back to the version from the last sync; added files are deleted."}{" "}
-              Earlier text stays in each file&apos;s history.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/88"
-              onClick={() =>
-                discarding &&
-                void discard(discarding.paths, discarding.keepStaged)
-              }
-            >
-              Discard
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {onlyUnstaged
+          ? "Files go back to what you staged, and that stays staged."
+          : discarding?.keepStaged &&
+              discarding.paths.some((path) => partial.has(path))
+            ? "Files go back to the version from the last sync, or to what you staged where only part is staged. Added files are deleted."
+            : "Files go back to the version from the last sync; added files are deleted."}{" "}
+        Earlier text stays in each file&apos;s history.
+      </ConfirmDialog>
 
-      <AlertDialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Disconnect {owner}/{repo}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Your files stay as they are. Unpushed changes are no longer
-              tracked, and nothing changes on GitHub.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() =>
-                void disconnect({ projectId }).catch((error: unknown) =>
-                  toast.error(errorMessage(error)),
-                )
-              }
-            >
-              Disconnect
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmDisconnect}
+        onOpenChange={setConfirmDisconnect}
+        title={`Disconnect ${owner}/${repo}?`}
+        action="Disconnect repository"
+        onConfirm={() => disconnect({ projectId })}
+        describeError={errorMessage}
+      >
+        Your files stay as they are. Unpushed changes are no longer tracked, and
+        nothing changes on GitHub.
+      </ConfirmDialog>
     </>
   );
 };

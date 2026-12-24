@@ -20,26 +20,14 @@ import {
   type RefObject,
 } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { isApplePlatform } from "@/features/keybindings/core";
 import {
   useMarks,
   type Marks,
 } from "@/features/projects/components/file-explorer/use-marks";
-import { useLast } from "@/features/projects/components/file-explorer/use-last";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { TRASH_DAYS } from "../../../../../convex/lib/trashLimits";
 import type { GroupAction } from "../../hooks/use-thread-group-actions";
 import { nextFocusIndex } from "../../lib/thread-focus";
 import { groupActionsFor, type SelectedThread } from "../../lib/thread-group";
@@ -139,9 +127,6 @@ export const useThreadSelectionState = ({
     drop,
   } = useMarks<ThreadId>(getRowIds);
   const [states, setStates] = useState<ReadonlyMap<ThreadId, State>>(new Map());
-  const [toDelete, setToDelete] = useState<readonly SelectedThread[] | null>(
-    null,
-  );
 
   const report = useCallback((id: ThreadId, state: State) => {
     setStates((current) => {
@@ -194,10 +179,6 @@ export const useThreadSelectionState = ({
   const run = useCallback(
     (action: GroupAction, threads: readonly SelectedThread[]) => {
       if (threads.length === 0) return;
-      if (action === "delete") {
-        setToDelete(threads);
-        return;
-      }
       clear();
       onAction(
         action,
@@ -289,25 +270,10 @@ export const useThreadSelectionState = ({
       onAction: (action: GroupAction) => {
         run(action, getMarked());
         // The bar goes away with its buttons.
-        if (action !== "delete") focusList();
+        focusList();
       },
       onClear: () => {
         clear();
-        focusList();
-      },
-    },
-    dialog: {
-      threads: toDelete,
-      onClose: () => setToDelete(null),
-      onConfirm: (threads: readonly SelectedThread[]) => {
-        clear();
-        onAction(
-          "delete",
-          threads.map(({ _id }) => _id),
-        );
-      },
-      onCloseAutoFocus: (event: Event) => {
-        event.preventDefault();
         focusList();
       },
     },
@@ -365,7 +331,7 @@ export const ThreadGroupMenuItems = ({
       <Separator />
       <Item variant="destructive" onSelect={() => run("delete", threads)}>
         <Trash2Icon />
-        Delete {threads.length} threads…
+        Delete {threads.length} threads
       </Item>
     </>
   );
@@ -423,63 +389,5 @@ export const ThreadSelectionBar = ({
         <XIcon />
       </IconButton>
     </div>
-  );
-};
-
-/** Titles named in the confirmation; the rest are counted. */
-const MAX_NAMED = 5;
-
-/** One confirmation for all of them. */
-export const DeleteThreadsDialog = ({
-  threads,
-  onClose,
-  onConfirm,
-  onCloseAutoFocus,
-}: ReturnType<typeof useThreadSelectionState>["dialog"]) => {
-  const shown = useLast(threads) ?? [];
-  const more = shown.length - MAX_NAMED;
-  return (
-    <AlertDialog
-      open={threads !== null}
-      onOpenChange={(open) => !open && onClose()}
-    >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            Delete {shown.length} thread{shown.length === 1 ? "" : "s"}?
-          </AlertDialogTitle>
-          <AlertDialogDescription asChild>
-            <div className="flex min-w-0 flex-col gap-2">
-              <ul className="text-foreground text-[13px] leading-5">
-                {shown.slice(0, MAX_NAMED).map(({ _id, title }) => (
-                  <li key={_id} className="truncate" title={title}>
-                    {title}
-                  </li>
-                ))}
-                {more > 0 && (
-                  <li className="text-muted-foreground">and {more} more</li>
-                )}
-              </ul>
-              <p>
-                Files the agent changed stay as they are. You can restore the
-                threads from Recently deleted for {TRASH_DAYS} days.
-              </p>
-            </div>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() => {
-              if (threads) onConfirm(threads);
-              onClose();
-            }}
-          >
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 };

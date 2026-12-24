@@ -1,13 +1,10 @@
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
-import { errorText } from "@/lib/error-text";
+import { toastUndo, UNDO_MS } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-
-/** Long enough to read what happened and still take it back. */
-const UNDO_MS = 10_000;
 
 interface Reverted {
   /** Why something was left as it is. */
@@ -22,23 +19,15 @@ interface Reverted {
 export const useRevertToast = () => {
   const undoRevert = useMutation(api.checkpoints.undoRevert);
   return ({ message, undoId, tooLarge }: Reverted, done: string) => {
-    const options = undoId
-      ? {
-          duration: UNDO_MS,
-          action: {
-            label: "Undo",
-            onClick: () =>
-              void undoRevert({ revertId: undoId })
-                .then(() => toast.success("Revert undone"))
-                .catch((error: unknown) => toast.error(errorText(error))),
-          },
-        }
-      : undefined;
     const description = tooLarge
       ? "This revert was too large to undo."
       : undefined;
-    if (message) toast.info(message, { ...options, description });
-    else if (undoId) toast(done, options);
-    else if (tooLarge) toast(done, { description, duration: UNDO_MS });
+    if (undoId) {
+      toastUndo(message ?? done, () => undoRevert({ revertId: undoId }), {
+        description,
+      });
+    } else if (message || tooLarge) {
+      toast(message ?? done, { description, duration: UNDO_MS });
+    }
   };
 };

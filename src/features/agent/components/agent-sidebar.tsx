@@ -70,7 +70,6 @@ import {
   SearchResults,
 } from "./sidebar/thread-sections";
 import {
-  DeleteThreadsDialog,
   ThreadSelectionBar,
   ThreadSelectionProvider,
   useThreadSelectionState,
@@ -194,12 +193,11 @@ export const AgentSidebar = ({
     },
     [changeGroup, router, activeProjectId, activeThreadId],
   );
-  const { selection, handleKeyDown, showsBar, bar, dialog } =
-    useThreadSelectionState({
-      regionRef,
-      activeThreadId,
-      onAction: (action, ids) => void handleGroupAction(action, ids),
-    });
+  const { selection, handleKeyDown, showsBar, bar } = useThreadSelectionState({
+    regionRef,
+    activeThreadId,
+    onAction: (action, ids) => void handleGroupAction(action, ids),
+  });
 
   const projectsById = useMemo(
     () => new Map((projects ?? []).map((p) => [p._id, p])),
@@ -464,7 +462,6 @@ export const AgentSidebar = ({
           {threadList}
         </ThreadSelectionProvider>
       </div>
-      <DeleteThreadsDialog {...dialog} />
 
       <SidebarUserRow />
     </div>

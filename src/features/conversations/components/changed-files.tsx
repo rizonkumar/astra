@@ -1,30 +1,16 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
 import { ChevronDownIcon, ChevronRightIcon, Undo2Icon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { useRevertRun } from "@/features/agent/hooks/use-revert-run";
 import { cn } from "@/lib/utils";
-import { errorText } from "@/lib/error-text";
-import { TooLargeToUndo } from "@/features/agent/components/too-large-to-undo";
-import { useRevertToast } from "@/features/agent/hooks/use-revert-toast";
 
-import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useTimeline, type ChangedFile } from "./timeline-context";
 
@@ -236,13 +222,7 @@ export const ChangedFilesCard = ({
   const { onReview, reviewingId, running, canEdit } = useTimeline();
   const [collapsed, setCollapsed] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [confirmUndo, setConfirmUndo] = useState(false);
-  const canUndoRevert = useQuery(
-    api.checkpoints.canUndoRevertRun,
-    confirmUndo ? { messageId } : "skip",
-  );
-  const revertRun = useMutation(api.checkpoints.revertRun);
-  const showReverted = useRevertToast();
+  const { revert, reverting, dialog: revertDialog } = useRevertRun();
 
   const live = files.filter((file) => file.status !== "reverted");
   const pending = files.filter((file) => file.status === "pending").length;
@@ -252,13 +232,6 @@ export const ChangedFilesCard = ({
   const visible = showAll ? files : files.slice(0, VISIBLE_FILES);
   const hidden = files.length - visible.length;
   const allReverted = live.length === 0;
-
-  const undo = () =>
-    revertRun({ messageId })
-      .then((result) =>
-        showReverted(result, "Restored the files from before this run"),
-      )
-      .catch((error: unknown) => toast.error(errorText(error)));
 
   return (
     <section
@@ -288,16 +261,20 @@ export const ChangedFilesCard = ({
             variant="ghost"
             size="xs"
             className="pointer-coarse:h-8"
-            disabled={running}
+            disabled={running || reverting}
             title={
               running
                 ? "Undo unlocks when the agent finishes"
                 : "Restore these files to how they were before this run"
             }
-            onClick={() => setConfirmUndo(true)}
+            onClick={() => void revert(messageId)}
           >
             Undo
-            <Undo2Icon className="size-3.5" />
+            {reverting ? (
+              <Spinner className="size-3.5" />
+            ) : (
+              <Undo2Icon className="size-3.5" />
+            )}
           </Button>
         )}
         {onReview && (
@@ -348,30 +325,7 @@ export const ChangedFilesCard = ({
         </>
       )}
 
-      <AlertDialog open={confirmUndo} onOpenChange={setConfirmUndo}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Undo this run&apos;s changes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Changes still waiting for review in {pending}{" "}
-              {pending === 1 ? "file are" : "files are"} undone. Changes you
-              already kept, and your own edits, stay. Files the agent created
-              move to Recently deleted.
-              {canUndoRevert === false && <TooLargeToUndo />}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={canUndoRevert === undefined}
-              onClick={() => void undo()}
-            >
-              Undo changes
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {revertDialog}
     </section>
   );
 };

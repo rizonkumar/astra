@@ -1,18 +1,9 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { toastUndo } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
@@ -34,41 +25,27 @@ export const DeleteProjectDialog = ({
   const removeProject = useRemoveProject();
   const restoreProject = useMutation(api.trash.restoreProject);
 
-  const handleDelete = () => {
+  const remove = async () => {
     if (!project) return;
-    removeProject({ id: project._id })
-      .then(() => {
-        toast(`Deleted ${project.name}`, {
-          action: {
-            label: "Undo",
-            onClick: () =>
-              void restoreProject({ id: project._id }).catch(() =>
-                toast.error("Couldn't bring the project back"),
-              ),
-          },
-        });
-        onDeleted?.();
-      })
-      .catch(() => toast.error("Couldn't delete the project"));
+    await removeProject({ id: project._id });
+    toastUndo(`Deleted ${project.name}`, () =>
+      restoreProject({ id: project._id }),
+    );
+    onDeleted?.();
   };
 
   return (
-    <AlertDialog open={project !== null} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="sm:max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete {project?.name}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Its files and agent threads go with it. You can restore it from
-            Recently deleted for {TRASH_DAYS} days.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={handleDelete}>
-            Delete project
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      open={project !== null}
+      onOpenChange={onOpenChange}
+      title={`Delete ${project?.name}?`}
+      action="Delete project"
+      onConfirm={remove}
+      failed="Couldn't delete the project. Try again."
+    >
+      Its files and threads go with it, replies the agent is writing stop, and
+      people you share it with can&apos;t open it. You can restore the project
+      from Recently deleted for {TRASH_DAYS} days.
+    </ConfirmDialog>
   );
 };
