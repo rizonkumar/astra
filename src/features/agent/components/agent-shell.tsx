@@ -33,8 +33,10 @@ import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentSidebar } from "./agent-sidebar";
 import { AgentSidebarRail } from "./agent-sidebar-rail";
 
-const AgentPalette = dynamic(() =>
-  import("./agent-palette").then((module) => module.AgentPalette),
+// Without `ssr: false` what is around it would be hidden while it loads.
+const AgentPalette = dynamic(
+  () => import("./agent-palette").then((module) => module.AgentPalette),
+  { ssr: false },
 );
 
 /** The sidebar width a key asks for: ←/→ step, Home/End go to the bounds. */

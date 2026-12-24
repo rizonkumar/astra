@@ -41,8 +41,11 @@ import {
 } from "./overview/terminal-preview-views";
 
 // Loads the container's code, which the other tabs don't need.
-const PreviewView = dynamic(() =>
-  import("./overview/preview-view").then(({ PreviewView }) => PreviewView),
+// Without `ssr: false` what is around it would be hidden while it loads.
+const PreviewView = dynamic(
+  () =>
+    import("./overview/preview-view").then(({ PreviewView }) => PreviewView),
+  { ssr: false },
 );
 
 const TABS: { id: OverviewView; label: string; icon: ReactNode }[] = [
