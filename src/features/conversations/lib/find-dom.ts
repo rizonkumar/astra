@@ -37,9 +37,13 @@ const isBlock = ({ tagName, classList }: Element) =>
   classList.contains("flex") ||
   classList.contains("block");
 
-/** Not part of what was written: icons, line numbers, hidden words, buttons. */
+/**
+ * Not part of what was written: icons, line numbers, hidden words, buttons.
+ * A formula is drawn, so there is no text in it to mark.
+ */
 const isSkipped = (element: Element) =>
   element.classList.contains("sr-only") ||
+  element.classList.contains("katex") ||
   element.getAttribute("aria-hidden") === "true" ||
   element.tagName === "svg" ||
   // A button around code is a file's name in the text, which opens it.
