@@ -1,4 +1,8 @@
-import type { SettingsSection } from "@/features/settings/store/use-settings-dialog";
+import { settingsPlace } from "@/features/settings/lib/settings-place";
+import type {
+  SettingsPage,
+  SettingsSection,
+} from "@/features/settings/store/use-settings-dialog";
 
 /** Why a reply failed, read from the stored error text (see `src/lib/ai/errors.ts`). */
 export type FailureKind =
@@ -17,6 +21,8 @@ export interface FailureHint {
   title?: string;
   /** The settings section that fixes it, for an Open settings button. */
   settings?: SettingsSection;
+  /** Whose key it is about, to open that section on. */
+  settingsPage?: SettingsPage;
   /** Whether another model is the way out. */
   switchModel: boolean;
 }
@@ -74,7 +80,11 @@ const RULES: {
 /** Sorts a failed reply's message into what the error card should offer. */
 export const describeFailureKind = (message: string): FailureHint => {
   const rule = RULES.find(({ test }) => test.test(message));
-  return rule
-    ? { kind: rule.kind, ...rule.hint }
-    : { kind: "other", switchModel: false };
+  if (!rule) return { kind: "other", switchModel: false };
+  const page = rule.hint.settings && settingsPlace(message)?.page;
+  return {
+    kind: rule.kind,
+    ...rule.hint,
+    ...(page && { settingsPage: page }),
+  };
 };

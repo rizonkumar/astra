@@ -97,6 +97,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Databases**: connect your own Supabase or Neon database, and the agent can build apps that keep their data. It reads tables and rows by itself, and shows you the SQL of every change to approve before it runs. Changes run whole or not at all and are kept as migration files. The Database tab shows the rows. Only the owner can use it.
 - **Deploy** to Vercel or Netlify with your own token. Environment variables go along only if you switch that on. When a deploy fails, you see why and the part of the build log around the error, with secrets removed. **Fix with agent** hands both to the agent, and you can deploy again with the same settings once it is done.
 - **File history**: versions are saved on every save and agent edit, with a diff against the current file and restore.
+- **Keyboard and screen readers**: lists are one Tab stop with arrow keys inside, focus keeps its place when a row, dialog or message goes away, and runs are announced when they start, end or need you. In the composer <kbd>⇧Tab</kbd> changes the mode; press <kbd>Esc</kbd> first to move back with it.
 - **Working together**: invite people with a link, to view or to edit. You see who is there and which file they have open, with their cursor in the file you share, and edits to one file at the same time are merged. Each person's agent runs use their own keys and budget; GitHub, deploys, environment variables, the database and schedules stay with the owner.
 - **Recently deleted**: deleted projects, threads, files and folders can be restored for 30 days (files keep their history), and reverting the agent's changes can be undone.
 - **Your account**: Settings shows how many projects and how much storage you use. One confirmed action there deletes your projects, threads, files, keys and the account.
@@ -206,6 +207,7 @@ flowchart LR
 - **Convex** stores everything and pushes changes to the UI in real time. Browser calls are authorized with the Clerk JWT; trusted server code uses a shared internal key.
 - **Inngest** runs long jobs (agent runs, GitHub push/pull, conversation titles, indexing code) outside the request, with retries and cancellation. When the agent runs a shell command, checks types or looks at the preview, the run waits for an event that an open tab sends once it has done the work.
 - **Route handlers** resolve the user's model and key, then call the AI SDK for completions, quick edits and model listing.
+- **Pages** load only what they show. Dialogs (`src/components/lazy-dialog.tsx`), the code editor and the preview load once the page has settled or when they are first opened, and query results keep their objects where nothing changed (`src/hooks/use-shared.ts`), so a long thread or a large project renders only what is new.
 
 ## Setup
 

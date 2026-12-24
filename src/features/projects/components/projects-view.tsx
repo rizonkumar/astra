@@ -13,6 +13,7 @@ import { FaFigma, FaGithub } from "react-icons/fa";
 import { toast } from "sonner";
 
 import { Wordmark } from "@/components/brand/logo";
+import { lazyDialog } from "@/components/lazy-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +32,6 @@ import {
 } from "@/components/ui/tooltip";
 import { ActivityButton } from "@/features/activity/components/activity-button";
 import { UserMenu } from "@/features/auth/components/user-menu";
-import { StartFromFigmaDialog } from "@/features/figma/components/start-from-figma-dialog";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import {
   GettingStartedSlot,
@@ -57,11 +57,24 @@ import { useProjects } from "../hooks/use-projects";
 import { scanEntry } from "../lib/local-folder/scan";
 import { DashboardPrompt } from "./dashboard-prompt";
 import { ImportGithubDialog } from "./import-github-dialog";
-import { ImportLocalDialog } from "./import-local-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
 import { HOME_HREF } from "@/lib/routes";
+
+const StartFromFigmaDialog = lazyDialog(
+  () =>
+    import("@/features/figma/components/start-from-figma-dialog").then(
+      (module) => module.StartFromFigmaDialog,
+    ),
+  ({ open }) => open,
+);
+
+const ImportLocalDialog = lazyDialog(
+  () =>
+    import("./import-local-dialog").then((module) => module.ImportLocalDialog),
+  ({ open }) => open,
+);
 
 type DialogName = "command" | "new" | "generate" | "figma" | "import" | "local";
 

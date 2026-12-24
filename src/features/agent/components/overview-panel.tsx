@@ -45,7 +45,14 @@ import {
 const PreviewView = dynamic(
   () =>
     import("./overview/preview-view").then(({ PreviewView }) => PreviewView),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => (
+      <EmptyState media={<Spinner />} className="size-full">
+        Loading the preview…
+      </EmptyState>
+    ),
+  },
 );
 
 const TABS: { id: OverviewView; label: string; icon: ReactNode }[] = [

@@ -185,6 +185,7 @@ const Tab = memo(function Tab({
           role="tab"
           tabIndex={isTabStop ? 0 : -1}
           aria-selected={isActive}
+          aria-keyshortcuts="Delete"
           title={name}
           data-pinned={isPinned || undefined}
           data-file-id={fileId}
@@ -280,7 +281,7 @@ const Tab = memo(function Tab({
                 !isActive &&
                   !isDirty &&
                   !hasError &&
-                  "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+                  "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100",
               )}
             >
               {marker}

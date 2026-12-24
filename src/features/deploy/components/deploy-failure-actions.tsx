@@ -113,7 +113,7 @@ export const DeployFailureActions = ({
           <Button
             type="button"
             size="sm"
-            onClick={() => openSettings("providers")}
+            onClick={() => openSettings("providers", deployment.target)}
             className="pointer-coarse:h-10"
           >
             Open Settings

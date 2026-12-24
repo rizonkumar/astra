@@ -30,14 +30,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { DeployDialog } from "@/features/deploy/components/deploy-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
-import { DatabaseDialog } from "@/features/database/components/database-dialog";
-import { EnvDialog } from "@/features/env/components/env-dialog";
 import { useThreadToolItems } from "@/features/conversations/components/thread-tool-items";
 import { THREAD_MENU } from "@/features/conversations/lib/thread-tools";
-import { SchedulesDialog } from "@/features/schedules/components/schedules-dialog";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
+import { ProjectDialogs } from "@/features/projects/components/project-dialogs";
 import { ProjectMenu } from "@/features/projects/components/project-menu";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
@@ -373,14 +370,7 @@ export const AgentHeader = ({
           />
         )}
       </div>
-      {project && (
-        <>
-          <DeployDialog />
-          <EnvDialog />
-          <DatabaseDialog />
-          <SchedulesDialog />
-        </>
-      )}
+      {project && <ProjectDialogs />}
     </header>
   );
 };

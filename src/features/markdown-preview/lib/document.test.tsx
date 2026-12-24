@@ -14,7 +14,7 @@ import {
   withoutFrontMatter,
 } from "./document";
 
-const render = (text: string) =>
+const render = (text: string, shared = false) =>
   renderToStaticMarkup(
     <MarkdownDocument
       text={text}
@@ -25,6 +25,7 @@ const render = (text: string) =>
             ? ("id" as never)
             : null,
         follow: () => undefined,
+        ...(shared && { PublicImage: () => null }),
       }}
     />,
   );
@@ -56,6 +57,52 @@ describe("MarkdownDocument", () => {
     expect(html).toContain('title="README.md"');
     expect(html).toContain("gone.md isn&#x27;t in this project");
     expect(html).toContain('href="https://a.test"');
+  });
+});
+
+describe("a shared document", () => {
+  const url = "https://example.com/a.css";
+  /** The words left to read. */
+  const words = (text: string) =>
+    render(text, true)
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  it.each([
+    ["an import in a paragraph", `<style>@import url(${url}); b{}</style>`],
+    ["quotes", `<style>@import '${url}'; b { color: red }</style>`],
+    ["capitals", `<STYLE type="text/css">@import url(${url});</STYLE>`],
+    ["several lines", `<style>\n@import url(${url});\nb {}\n</style>`],
+    ["Markdown inside", `<style>*{} b > *{} \`c\` ${url} </style >`],
+    ["a script", `<script>load("${url}"); go()</script>`],
+  ])("shows no text of a style with %s", (_, html) => {
+    expect(words(`Before ${html} after`)).toBe("Before after");
+    expect(render(`Before ${html} after`, true)).not.toContain("example.com");
+  });
+
+  it("drops an unclosed style up to the end of its paragraph", () => {
+    expect(words(`Before <style>@import url(${url}); b{}\n\nNext`)).toBe(
+      "Before Next",
+    );
+  });
+
+  it("keeps the text between and after two styles", () => {
+    expect(
+      words(
+        `A <style>@import url(${url});</style> <b>bold</b> <style>i{}</style> end`,
+      ),
+    ).toBe("A bold end");
+  });
+
+  it("drops a style that is a block of its own", () => {
+    expect(
+      words(`Before\n\n<style>\n@import url(${url});\n</style>\n\nAfter`),
+    ).toBe("Before After");
+  });
+
+  it("still shows a style tag written as code", () => {
+    expect(words("Use `<style>` here")).toBe("Use &lt;style&gt; here");
   });
 });
 

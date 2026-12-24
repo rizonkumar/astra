@@ -31,6 +31,25 @@ describe("settingsPlace", () => {
     ).toMatchObject({ section: "providers", page: "figma" });
   });
 
+  it("opens Providers on the one whose key it is", () => {
+    const page = (message: string) => settingsPlace(message)?.page;
+    expect(page("Add an OpenAI key in Settings → Providers.")).toBe("openai");
+    expect(
+      page(
+        "Your saved Claude key can't be read anymore. Add it again in Settings → Providers.",
+      ),
+    ).toBe("anthropic");
+    expect(
+      page("Groq rejected the API key. Update it in Settings → Providers."),
+    ).toBe("groq");
+    expect(page("Add a Vercel token in Settings → Providers first.")).toBe(
+      "vercel",
+    );
+    expect(
+      page("The AI provider rejected the API key. Settings → Providers."),
+    ).toBeUndefined();
+  });
+
   it("has no place for other messages, or another product's settings", () => {
     expect(settingsPlace("Couldn't reach Ollama.")).toBeNull();
     expect(settingsPlace("Reconnect GitHub in your account settings.")).toBe(

@@ -13,6 +13,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -160,7 +161,7 @@ export const RulesIndicator = ({
           event.preventDefault();
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={keepMovedFocus}
       >
         <div className="flex flex-col gap-0.5">
           <h3 className="text-[13px] font-medium">Rules</h3>

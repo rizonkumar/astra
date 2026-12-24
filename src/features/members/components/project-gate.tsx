@@ -10,7 +10,7 @@ import { DASHBOARD_HREF } from "@/lib/routes";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { usePresence } from "../hooks/use-presence";
-import { PeopleDialog } from "./people-dialog";
+import { PeopleDialog } from "./lazy-people-dialog";
 
 const Presence = ({
   projectId,

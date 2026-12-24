@@ -20,7 +20,7 @@ test.describe("thread memory", () => {
     try {
       await page.goto(`/agent/${projectId}`);
       await page.getByRole("button", { name: /^Mode:/ }).click();
-      await page.getByRole("menuitem", { name: /^Ask/ }).click();
+      await page.getByRole("menuitemradio", { name: /^Ask/ }).click();
 
       const composer = page.getByRole("combobox", {
         name: "Message the Flint agent",

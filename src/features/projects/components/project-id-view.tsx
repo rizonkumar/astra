@@ -16,6 +16,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { EmptyState } from "@/components/empty-state";
+import { ListSkeleton, TextSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { ConversationSidebar } from "@/features/conversations/components/conversation-sidebar";
@@ -50,7 +52,14 @@ interface ProjectIdViewProps {
 
 const BottomPanel = dynamic(
   () => import("./panel/bottom-panel").then((module) => module.BottomPanel),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-background size-full border-t" aria-hidden>
+        <div className="bg-sidebar h-8" />
+      </div>
+    ),
+  },
 );
 
 /** Keeps the Problems count current; loads with the WebContainer runtime. */
@@ -82,8 +91,14 @@ const PreviewView = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex size-full items-center justify-center">
-        <Spinner className="text-muted-foreground" />
+      // As the view itself while it reads the project's files.
+      <div className="bg-background flex h-full flex-col">
+        <div className="bg-sidebar h-9 shrink-0 border-b pointer-coarse:h-11" />
+        <div className="min-h-0 flex-1">
+          <EmptyState media={<Spinner />} className="size-full">
+            Loading the project…
+          </EmptyState>
+        </div>
       </div>
     ),
   },
@@ -144,6 +159,7 @@ const Layer = ({
   </div>
 );
 
+/** As wide as the panes are until someone resizes them. */
 const WorkspaceSkeleton = () => (
   <div
     className="flex size-full"
@@ -152,15 +168,17 @@ const WorkspaceSkeleton = () => (
     aria-label="Loading workspace"
   >
     <div className="bg-sidebar hidden w-11 border-r md:block" />
-    <div className="bg-sidebar hidden w-60 flex-col gap-2 border-r p-3 md:flex">
-      {[60, 75, 50, 66, 40].map((width, index) => (
-        <Skeleton key={index} className="h-3" style={{ width: `${width}%` }} />
-      ))}
+    <div className="bg-sidebar hidden w-70 shrink-0 border-r md:block">
+      <ListSkeleton rows={6} className="px-4 pt-16" label="Loading files" />
     </div>
-    <div className="flex-1" />
-    <div className="bg-sidebar hidden w-80 flex-col gap-3 border-l p-4 md:flex">
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-16 w-full" />
+    <div className="min-w-0 flex-1">
+      <div className="bg-sidebar h-9 border-b max-md:hidden" />
+    </div>
+    <div className="bg-sidebar hidden w-90 shrink-0 flex-col border-l md:flex">
+      <div className="flex h-9 shrink-0 items-center border-b pl-3">
+        <Skeleton className="h-3 w-32" />
+      </div>
+      <TextSkeleton className="px-3 py-4" label="Loading the thread" />
     </div>
   </div>
 );
@@ -195,7 +213,6 @@ const WorkspaceControls = () => {
         <IconButton
           label={zen ? "Exit zen mode" : "Zen mode"}
           shortcut={zenShortcut}
-          aria-pressed={zen}
           onClick={() => {
             if (!zen) setMainView("code");
             setZen(!zen);
@@ -207,7 +224,6 @@ const WorkspaceControls = () => {
           <IconButton
             label={showAgent ? "Hide agent" : "Show agent"}
             shortcut={agentShortcut}
-            aria-pressed={showAgent}
             onClick={() => setShowAgent(!showAgent)}
           >
             {showAgent ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}

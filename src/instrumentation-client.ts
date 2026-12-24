@@ -1,14 +1,31 @@
-import * as Sentry from "@sentry/nextjs";
+import {
+  addIntegration,
+  captureRouterTransitionStart,
+  init,
+} from "@sentry/nextjs";
 
+import { onIdle } from "@/lib/on-idle";
 import { baseSentryOptions } from "@/lib/sentry-options";
 
-Sentry.init({
+init({
   ...baseSentryOptions,
   replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: baseSentryOptions.enabled ? 1 : 0,
-  integrations: baseSentryOptions.enabled
-    ? [Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true })]
-    : [],
 });
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+// The recorder is a third of Sentry and only fills a buffer until something
+// fails, so it starts once the page has settled. Errors are caught from the
+// first moment; one before that has no recording.
+if (baseSentryOptions.enabled) {
+  onIdle(() => {
+    import("@/lib/sentry-replay")
+      .then(({ replayIntegration }) =>
+        addIntegration(
+          replayIntegration({ maskAllText: true, blockAllMedia: true }),
+        ),
+      )
+      .catch(() => undefined);
+  });
+}
+
+export const onRouterTransitionStart = captureRouterTransitionStart;

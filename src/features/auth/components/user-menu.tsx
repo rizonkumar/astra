@@ -22,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { openFeedback } from "@/features/feedback/store/use-feedback-dialog";
-import { useReopenGettingStarted } from "@/features/onboarding/components/getting-started";
+import { useReopenGettingStarted } from "@/features/onboarding/hooks/use-reopen-getting-started";
 import { toggleColorScheme } from "@/features/settings/store/use-appearance";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { useColorScheme } from "@/lib/appearance/runtime";

@@ -7,13 +7,12 @@ import { errorText } from "@/lib/error-text";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import {
-  setReview,
-  type ReviewHandlers,
-  type ReviewSource,
-  type ReviewSummary,
+import type {
+  ReviewHandlers,
+  ReviewSource,
+  ReviewSummary,
 } from "../extensions/review";
-import { getEditorView } from "../lib/editor-bridge";
+import { showReviewSource } from "../lib/editor-bridge";
 import type { GroupIndex } from "../store/use-editor-store";
 import { useFileSaver } from "./use-file-saver";
 
@@ -89,7 +88,7 @@ export const useFileReview = (
 
   /** Puts the server's state back, e.g. after a Keep that failed. */
   const resync = useCallback(() => {
-    getEditorView(group)?.dispatch({ effects: setReview.of(source) });
+    showReviewSource(group, source);
   }, [group, source]);
 
   /** The file a hunk was undone in here, so ⌘Z may bring a review back. */

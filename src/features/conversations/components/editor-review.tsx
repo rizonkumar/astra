@@ -14,9 +14,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
 import { keepEscapeForComment } from "@/features/agent/lib/review-comments";
-import { gotoHunk } from "@/features/editor/extensions/review";
 import { markRevealFirstChange } from "@/features/editor/hooks/use-file-review";
-import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
+import { goToReviewHunk } from "@/features/editor/lib/editor-bridge";
 import {
   getTabState,
   useEditorStore,
@@ -102,8 +101,7 @@ export const useEditorReview = (
     if (!showing) markRevealFirstChange(entry.fileId);
     await openInEditor(projectId, target.path, threadId);
     // Already on screen: nothing loads again, so jump now.
-    const view = showing ? getActiveEditorView() : null;
-    if (view) gotoHunk(view, 1);
+    if (showing) goToReviewHunk(1);
     return true;
   };
 

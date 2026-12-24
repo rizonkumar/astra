@@ -12,6 +12,9 @@ export const THREAD_SCOPE = "data-thread-scope";
 /** Marks the button of the thread's menu, which gets focus back. */
 export const THREAD_MENU = "data-thread-menu";
 
+/** Marks the composer's input and finds it: where focus goes after an answer. */
+export const COMPOSER_INPUT = "[data-composer-input]";
+
 export const requestThreadTool = (tool: ThreadTool) =>
   window.dispatchEvent(
     new CustomEvent<ThreadTool>(THREAD_TOOL_EVENT, { detail: tool }),

@@ -25,21 +25,31 @@ export type PullReview = NonNullable<
   FunctionReturnType<typeof api.pullReviews.list>
 >;
 
+/**
+ * What a reply has besides its message. Each turn is given its own instead of
+ * finding it in the context, so a run that changes a file renders one turn.
+ */
+export interface TurnExtras {
+  /** Files the reply changed. */
+  files?: ChangedFile[];
+  /** On a branch thread: files it changed on the branch. */
+  branchFiles?: BranchRuns["byRun"][string];
+  branchName?: string;
+  /** On a thread that reviews a pull request: the comments it drafted. */
+  pullComments?: PullReview["byMessage"][string];
+  review?: PullReview["review"];
+}
+
+/** The project's files, loaded once for every reply's code links. */
+export interface TimelineFiles {
+  files: ProjectFilePath[];
+  isLoading: boolean;
+  /** Asks for them: a reply that is still streaming shows code. */
+  load: () => void;
+}
+
 interface TimelineContextValue {
   density: TimelineDensity;
-  /** The project's files, loaded once for every reply's code links. */
-  projectFiles: {
-    files: ProjectFilePath[];
-    isLoading: boolean;
-    /** Asks for them: a reply that is still streaming shows code. */
-    load: () => void;
-  };
-  /** Changed files per reply id; undefined while loading. */
-  filesByMessage: Record<string, ChangedFile[]> | undefined;
-  /** On a branch thread: files each reply changed on the branch. */
-  branchRuns?: BranchRuns | null;
-  /** On a thread that reviews a pull request: the comments each reply drafted. */
-  pullReview?: PullReview | null;
   /** The newest reply: the only one offered Retry, and its footer stays visible. */
   latestReplyId: Id<"messages"> | null;
   /** A reply is running in this thread. */
@@ -71,10 +81,22 @@ interface TimelineContextValue {
 
 const TimelineContext = createContext<TimelineContextValue | null>(null);
 
+/** Apart from the rest: only code links follow the project's files. */
+const TimelineFilesContext = createContext<TimelineFiles | null>(null);
+
 export const TimelineProvider = TimelineContext.Provider;
+export const TimelineFilesProvider = TimelineFilesContext.Provider;
 
 export const useTimeline = () => {
   const value = useContext(TimelineContext);
   if (!value) throw new Error("useTimeline must be used in a ThreadTimeline");
+  return value;
+};
+
+export const useTimelineFiles = () => {
+  const value = useContext(TimelineFilesContext);
+  if (!value) {
+    throw new Error("useTimelineFiles must be used in a ThreadTimeline");
+  }
   return value;
 };

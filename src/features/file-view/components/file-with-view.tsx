@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { TextSkeleton } from "@/components/skeletons";
 import {
   getPendingReveal,
   onReveal,
@@ -19,11 +20,16 @@ import {
   useShownFile,
 } from "../store/use-file-view";
 
-const Loading = () => <div className="flex-1 @xl:border-l" />;
+const Loading = () => (
+  <div className="flex size-full flex-col">
+    <div className="h-8 shrink-0 border-b pointer-coarse:h-11" />
+    <TextSkeleton lines={6} className="p-3" />
+  </div>
+);
 
 const SvgView = dynamic(
   () => import("./svg-view").then((module) => module.SvgView),
-  { ssr: false, loading: Loading },
+  { ssr: false },
 );
 const TableView = dynamic(
   () => import("./table-view").then((module) => module.TableView),

@@ -1,14 +1,17 @@
 "use client";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useReturnFocus } from "@/hooks/use-return-focus";
+import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 import { toastError } from "@/features/settings/lib/toast-error";
 
 import { useAgentActions } from "../hooks/use-agent-actions";
+import { COMPOSER_INPUT } from "../lib/thread-tools";
 import type { Message } from "../types";
 
 type Questions = NonNullable<Message["questions"]>;
@@ -43,6 +46,16 @@ export const QuestionsCard = ({
   const [sending, setSending] = useState(false);
   const item = items[index];
   const last = index === items.length - 1;
+  const cardRef = useReturnFocus<HTMLElement>(COMPOSER_INPUT);
+  const optionsRef = useRef<HTMLOListElement>(null);
+
+  /** Turns to another question, with focus on its answers to read it out. */
+  const show = (next: number) => {
+    setIndex(next);
+    requestAnimationFrame(() =>
+      optionsRef.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus(),
+    );
+  };
 
   const submit = async (final: (string | null)[]) => {
     setSending(true);
@@ -56,7 +69,7 @@ export const QuestionsCard = ({
 
   const advance = (next: (string | null)[]) => {
     if (last) void submit(next);
-    else setIndex(index + 1);
+    else show(index + 1);
   };
 
   const pick = (option: string) =>
@@ -82,9 +95,12 @@ export const QuestionsCard = ({
   }, [index, item]);
 
   if (!item) return null;
+  /** The answers' one Tab stop: the chosen one, or the first. */
+  const stop = Math.max(item.options.indexOf(answers[index] ?? ""), 0);
 
   return (
     <section
+      ref={cardRef}
       aria-label="Questions from Flint"
       className="bg-card edge-paper shadow-overlay flex flex-col gap-3 rounded-2xl p-3.5"
     >
@@ -100,7 +116,7 @@ export const QuestionsCard = ({
               size="icon-xs"
               aria-label="Previous question"
               disabled={index === 0}
-              onClick={() => setIndex(index - 1)}
+              onClick={() => show(index - 1)}
             >
               <ChevronLeftIcon />
             </Button>
@@ -111,7 +127,7 @@ export const QuestionsCard = ({
               size="icon-xs"
               aria-label="Next question"
               disabled={last}
-              onClick={() => setIndex(index + 1)}
+              onClick={() => show(index + 1)}
             >
               <ChevronRightIcon />
             </Button>
@@ -120,18 +136,21 @@ export const QuestionsCard = ({
       </header>
       <p className="text-[14px] leading-snug font-semibold">{item.question}</p>
       <ol
+        ref={optionsRef}
         role="radiogroup"
+        onKeyDown={handleRadiogroupKeyDown}
         aria-label={item.question}
         className="flex flex-col gap-1"
       >
         {item.options.map((option, optionIndex) => {
           const selected = answers[index] === option;
           return (
-            <li key={option}>
+            <li key={option} role="none">
               <button
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                tabIndex={optionIndex === stop ? 0 : -1}
                 onClick={() => pick(option)}
                 className={cn(
                   "focus-visible:outline-ring flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:min-h-11",

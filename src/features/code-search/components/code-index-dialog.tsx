@@ -31,8 +31,10 @@ import { shortRelativeTime } from "@/features/agent/lib/relative-time";
 import { useNow } from "@/features/agent/hooks/use-now";
 import { useRemote } from "@/features/database/hooks/use-remote";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
+import { settingsPlace } from "@/features/settings/lib/settings-place";
 import {
   openSettings,
+  type SettingsPage,
   type SettingsSection,
 } from "@/features/settings/store/use-settings-dialog";
 import { formatCost, formatTokens } from "@/features/usage/lib/usage";
@@ -101,6 +103,9 @@ const privacyNote = (ref: string) => {
   return `Your code is sent to ${label} with your key, now and after edits.${free}`;
 };
 
+/** Closes the dialog and goes to a place in Settings. */
+type Leave = (section: SettingsSection, page?: SettingsPage) => void;
+
 const ModelRow = ({
   model,
   size,
@@ -110,7 +115,7 @@ const ModelRow = ({
   model: IndexEstimate["models"][number];
   size: IndexEstimate["size"];
   selected: boolean;
-  onLeave: (section: SettingsSection) => void;
+  onLeave: Leave;
 }) => {
   const id = useId();
   const info = findEmbeddingModel(model.ref);
@@ -163,7 +168,12 @@ const ModelRow = ({
               <button
                 type="button"
                 className={linkClass}
-                onClick={() => onLeave(section)}
+                onClick={() =>
+                  onLeave(
+                    section,
+                    section === "providers" ? info.provider : undefined,
+                  )
+                }
               >
                 {action}
               </button>
@@ -186,7 +196,7 @@ const SetupForm = ({
   projectId: Id<"projects">;
   current: IndexStatus | null;
   onCancel: () => void;
-  onLeave: (section: SettingsSection) => void;
+  onLeave: Leave;
   onStarted: () => void;
 }) => {
   const estimate = useRemote(projectId, projectId, (signal) =>
@@ -344,7 +354,7 @@ const Overview = ({
   projectId: Id<"projects">;
   status: IndexStatus;
   onRebuild: () => void;
-  onLeave: (section: SettingsSection) => void;
+  onLeave: Leave;
   onClose: () => void;
 }) => {
   const now = useNow(15_000);
@@ -412,7 +422,9 @@ const Overview = ({
                 type="button"
                 className={linkClass}
                 onClick={() =>
-                  place === "index" ? onRebuild() : onLeave(place)
+                  place === "index"
+                    ? onRebuild()
+                    : onLeave(place, settingsPlace(status.error ?? "")?.page)
                 }
               >
                 {place === "index" ? "Pick another model" : "Open Settings"}
@@ -519,9 +531,9 @@ const DialogBody = ({
   const status = useQuery(api.codeIndex.status, { projectId });
   const [rebuilding, setRebuilding] = useState(false);
   const setup = status === null || rebuilding;
-  const leave = (section: SettingsSection) => {
+  const leave: Leave = (section, page) => {
     onClose();
-    openSettings(section);
+    openSettings(section, page);
   };
   return (
     <>

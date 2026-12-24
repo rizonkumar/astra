@@ -11,7 +11,8 @@ import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { parseCoverage, withPlainBreaks } from "../lib/coverage";
+import { withPlainBreaks } from "../lib/coverage";
+import { parseCoverage } from "../lib/parse-coverage";
 import { COVERAGE_SCRIPT } from "../lib/coverage-script";
 import {
   addPackageCommand,

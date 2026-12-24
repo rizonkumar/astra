@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { postJson } from "@/features/conversations/hooks/use-agent-actions";
+import { SecretForm } from "@/features/settings/components/secret-form";
 import { SettingsRow } from "@/features/settings/components/settings-row";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,7 @@ export const FigmaRow = ({
         <button
           type="button"
           onClick={onSelect}
+          data-provider="figma"
           aria-current={selected || undefined}
           className="focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-3 rounded-sm py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
         >
@@ -116,7 +118,7 @@ const TokenForm = ({
   };
 
   return (
-    <form onSubmit={submit} className="flex w-full flex-col gap-1.5">
+    <SecretForm onSubmit={submit}>
       <label htmlFor={inputId} className="sr-only">
         Figma personal access token
       </label>
@@ -164,7 +166,7 @@ const TokenForm = ({
           {error}
         </p>
       )}
-    </form>
+    </SecretForm>
   );
 };
 
@@ -259,6 +261,7 @@ export const FigmaDetail = () => {
                 <Button
                   variant="outline"
                   size="sm"
+                  data-edit-secret
                   onClick={() => setEditing(true)}
                 >
                   Replace

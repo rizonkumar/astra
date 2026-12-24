@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { SecretForm } from "@/features/settings/components/secret-form";
 import { cn } from "@/lib/utils";
 
 import { DEPLOY_TARGETS, type DeployTargetId } from "../lib/targets";
@@ -93,7 +94,7 @@ export const DeployTokenForm = ({
   };
 
   return (
-    <form onSubmit={submit} className="flex w-full flex-col gap-1.5">
+    <SecretForm onSubmit={submit}>
       <label htmlFor={inputId} className="sr-only">
         {info.label} token
       </label>
@@ -141,6 +142,6 @@ export const DeployTokenForm = ({
           {error}
         </p>
       )}
-    </form>
+    </SecretForm>
   );
 };

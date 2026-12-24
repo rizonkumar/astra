@@ -30,6 +30,13 @@ interface QueueActions {
 
 const filesLabel = (count: number) => `${count} file${count === 1 ? "" : "s"}`;
 
+/** Which message a button is about, short enough to listen to. */
+const nameOf = (item: QueuedMessage) => {
+  const text = item.content.replace(/\s+/g, " ").trim();
+  if (!text) return filesLabel(item.attachments);
+  return text.length > 60 ? `${text.slice(0, 60).trimEnd()}…` : text;
+};
+
 const WAITING = {
   failed: "Waits for the failed message above",
   edit: "Waits while you edit the one above",
@@ -290,7 +297,7 @@ export const QueuedMessages = ({
                 variant="ghost"
                 size="icon-xs"
                 data-edit={item._id}
-                aria-label="Edit queued message"
+                aria-label={`Edit queued message: ${nameOf(item)}`}
                 title="Edit"
                 className="pointer-coarse:size-8"
                 disabled={editing?.saving}
@@ -309,7 +316,7 @@ export const QueuedMessages = ({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label="Remove queued message"
+                aria-label={`Remove queued message: ${nameOf(item)}`}
                 title="Remove"
                 className="pointer-coarse:size-8"
                 onClick={() => onRemove(item._id)}

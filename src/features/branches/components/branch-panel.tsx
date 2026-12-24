@@ -82,6 +82,9 @@ const KIND = {
   deleted: { letter: "D", label: "Deleted", className: "text-destructive" },
 } as const;
 
+/** Names the file a conflict's buttons are about; ids can't have spaces. */
+const conflictId = (path: string) => `conflict-${encodeURIComponent(path)}`;
+
 const toReviewed = (file: { path: string; version: string }): ReviewedFile => ({
   key: file.path,
   version: file.version,
@@ -234,6 +237,7 @@ export const BranchPanel = ({
                   className="flex min-h-7 items-center gap-1 pointer-coarse:min-h-10"
                 >
                   <span
+                    id={conflictId(file.path)}
                     className="min-w-0 flex-1 truncate font-mono text-xs"
                     title={file.path}
                   >
@@ -244,6 +248,7 @@ export const BranchPanel = ({
                     variant="ghost"
                     size="xs"
                     className="pointer-coarse:h-10"
+                    aria-describedby={conflictId(file.path)}
                     onClick={() => setComparing(file.path)}
                   >
                     {canEdit ? "Merge" : "Compare"}
@@ -256,6 +261,7 @@ export const BranchPanel = ({
                         size="xs"
                         className="pointer-coarse:h-10"
                         disabled={resolving || running}
+                        aria-describedby={conflictId(file.path)}
                         onClick={() => take(file.path, "main")}
                       >
                         Take main
@@ -266,6 +272,7 @@ export const BranchPanel = ({
                         size="xs"
                         className="pointer-coarse:h-10"
                         disabled={resolving || running}
+                        aria-describedby={conflictId(file.path)}
                         onClick={() => take(file.path, "branch")}
                       >
                         Take branch
@@ -330,7 +337,7 @@ export const BranchPanel = ({
                       className={cn(
                         "shrink-0 font-mono text-[11px] tabular-nums",
                         canEdit &&
-                          "lg:group-hover/file:opacity-0 lg:group-has-[:focus-visible]/file:opacity-0",
+                          "pointer-fine:lg:group-hover/file:opacity-0 pointer-fine:lg:group-has-[:focus-visible]/file:opacity-0",
                       )}
                     >
                       <span className="text-diff-add">+{file.added}</span>{" "}
@@ -339,7 +346,7 @@ export const BranchPanel = ({
                   )}
                 </button>
                 {canEdit && (
-                  <span className="flex shrink-0 items-center lg:absolute lg:right-1 lg:opacity-0 lg:group-hover/file:opacity-100 lg:group-has-[:focus-visible]/file:opacity-100">
+                  <span className="flex shrink-0 items-center pointer-fine:lg:absolute pointer-fine:lg:right-1 pointer-fine:lg:opacity-0 pointer-fine:lg:group-hover/file:opacity-100 pointer-fine:lg:group-has-[:focus-visible]/file:opacity-100">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
