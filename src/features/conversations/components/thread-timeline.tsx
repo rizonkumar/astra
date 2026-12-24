@@ -51,9 +51,11 @@ import { hasPromptList } from "../lib/thread-prompts";
 import { inThread, onThreadTool, THREAD_MENU } from "../lib/thread-tools";
 import { useComposerStore } from "../store/use-composer-store";
 import { useFeedbackStore } from "../store/use-feedback-store";
+import { usePromptEdit } from "../store/use-prompt-edit";
 import type { AgentMode, Message } from "../types";
 import { MemoryDivider } from "./memory-divider";
 import { AssistantMessage, UserMessage } from "./message-item";
+import { startPromptEdit } from "./prompt-editor";
 import { PromptRail } from "./prompt-rail";
 import { ThreadFind } from "./thread-find";
 import { TimelineProvider, type TimelineDensity } from "./timeline-context";
@@ -148,7 +150,9 @@ const FocusMessage = ({
       if (!node) return;
       done.current = messageId;
       stopScroll();
-      node.scrollIntoView({ block: "center" });
+      // A long reply is read from its beginning.
+      const tall = node.offsetHeight > (scrollRef.current?.clientHeight ?? 0);
+      node.scrollIntoView({ block: tall ? "start" : "center" });
       node.dataset.focused = "";
       window.setTimeout(() => delete node.dataset.focused, FOCUS_MS);
       onFocused();
@@ -256,7 +260,10 @@ export const ThreadTimeline = ({
   const conversation = useConversation(conversationId);
   const memory = conversation?.memory;
   const onBranch = conversation?.onBranch === true;
-  const [editing, setEditing] = useState<Message | null>(null);
+  const [goingBack, setGoingBack] = useState<Message | null>(null);
+  const editingId = usePromptEdit((store) =>
+    conversationId ? (store.edits[conversationId]?.messageId ?? null) : null,
+  );
   const [forkingId, setForkingId] = useState<Id<"messages"> | null>(null);
 
   const filesByMessage = useQuery(
@@ -280,7 +287,7 @@ export const ThreadTimeline = ({
     void useFeedbackStore.persist.rehydrate();
   }, []);
 
-  const editFrom = async (message: Message) => {
+  const goBackTo = async (message: Message) => {
     try {
       let restored = await rewindTo({ messageId: message._id });
       // A long thread goes back a stretch at a time.
@@ -364,7 +371,10 @@ export const ThreadTimeline = ({
       reviewingId,
       canEdit,
       authorOf,
-      onEditFrom: canEdit ? setEditing : undefined,
+      onEdit: canEdit ? startPromptEdit : undefined,
+      editingId: canEdit ? editingId : null,
+      onBranch,
+      onGoBackTo: canEdit ? setGoingBack : undefined,
       onFork: canEdit ? forkMessage : undefined,
       forkingId,
     }),
@@ -383,6 +393,8 @@ export const ThreadTimeline = ({
       reviewingId,
       canEdit,
       authorOf,
+      editingId,
+      onBranch,
       forkMessage,
       forkingId,
     ],
@@ -471,26 +483,27 @@ export const ThreadTimeline = ({
       <ReplyAnnouncer reply={latestReply} />
 
       <AlertDialog
-        open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
+        open={goingBack !== null}
+        onOpenChange={(open) => !open && setGoingBack(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Edit from this message?</AlertDialogTitle>
+            <AlertDialogTitle>Go back to this message?</AlertDialogTitle>
             <AlertDialogDescription>
-              {editing && laterChanges(editing)
+              {goingBack && laterChanges(goingBack)
                 ? "Files the agent changed from here on go back to how they were before this message, and the later messages are removed."
                 : "This message and the ones after it are removed."}{" "}
-              Its text goes back into the composer so you can change it.
+              Its text goes back into the composer. To keep this thread as it
+              is, use Edit or Fork instead: both go on in a new thread.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => editing && void editFrom(editing)}
+              onClick={() => goingBack && void goBackTo(goingBack)}
             >
-              Restore and edit
+              Go back
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

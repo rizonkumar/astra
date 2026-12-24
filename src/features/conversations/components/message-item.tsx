@@ -9,6 +9,7 @@ import {
   RotateCcwIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
+  Undo2Icon,
 } from "lucide-react";
 import {
   memo,
@@ -58,6 +59,7 @@ import { MessageAttachments } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
 import { RuleOfferCard } from "./rule-offer-card";
+import { PromptEditor } from "./prompt-editor";
 import { ReplyCodeProvider } from "./reply-code-provider";
 import { useTimeline } from "./timeline-context";
 import {
@@ -85,7 +87,9 @@ const FooterAction = ({
   pressed,
   disabled,
   children,
+  ...data
 }: {
+  "data-edit-prompt"?: string;
   label: string;
   onClick: () => void;
   pressed?: boolean;
@@ -95,6 +99,7 @@ const FooterAction = ({
   <Tooltip>
     <TooltipTrigger asChild>
       <Button
+        {...data}
         type="button"
         variant="ghost"
         size="icon-xs"
@@ -229,7 +234,7 @@ const footerClass = (alwaysVisible: boolean) =>
   );
 
 const UserMessageView = ({ message }: { message: Message }) => {
-  const { running, onEditFrom, authorOf } = useTimeline();
+  const { running, onEdit, editingId, onGoBackTo, authorOf } = useTimeline();
   const author = authorOf(message);
   const sentAt = message.sentAt ?? message._creationTime;
   const context = message.context;
@@ -244,6 +249,8 @@ const UserMessageView = ({ message }: { message: Message }) => {
     () => clashDirs(contextPaths ?? NO_PATHS),
     [contextPaths],
   );
+
+  if (editingId === message._id) return <PromptEditor message={message} />;
 
   return (
     <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
@@ -315,15 +322,24 @@ const UserMessageView = ({ message }: { message: Message }) => {
         {message.content && (
           <CopyAction text={message.content} label="Copy message" />
         )}
-        {onEditFrom && (
+        {onEdit && !author && (
           <FooterAction
-            label={
-              running ? "Stop the agent to edit from here" : "Edit from here"
-            }
-            disabled={running}
-            onClick={() => onEditFrom(message)}
+            label="Edit and send in a new thread"
+            data-edit-prompt={message._id}
+            onClick={() => onEdit(message)}
           >
             <PencilLineIcon />
+          </FooterAction>
+        )}
+        {onGoBackTo && (
+          <FooterAction
+            label={
+              running ? "Stop the agent to go back to here" : "Go back to here"
+            }
+            disabled={running}
+            onClick={() => onGoBackTo(message)}
+          >
+            <Undo2Icon />
           </FooterAction>
         )}
         <ForkAction message={message} />

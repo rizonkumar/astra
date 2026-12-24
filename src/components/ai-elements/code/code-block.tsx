@@ -29,7 +29,8 @@ import {
 import { useHighlight } from "./use-highlight";
 
 /** The block's surface: one step off the reply's ground, in every theme. */
-const SURFACE = "color-mix(in oklab, var(--muted) 45%, var(--background))";
+export const SURFACE =
+  "color-mix(in oklab, var(--muted) 45%, var(--background))";
 
 const DIFF_LINE: Record<Exclude<DiffLineKind, null>, string> = {
   add: "bg-diff-add/14 text-diff-add",
@@ -47,6 +48,10 @@ export interface CodeBlockProps {
   path?: string | null;
   /** The fence is still open: the reply is streaming into this block. */
   incomplete?: boolean;
+  /** Before the block's own buttons, and always visible. */
+  tools?: ReactNode;
+  /** A quiet line under the code. */
+  note?: ReactNode;
 }
 
 /**
@@ -61,6 +66,8 @@ export const CodeBlock = memo(
     languageName,
     path,
     incomplete = false,
+    tools,
+    note,
   }: CodeBlockProps) => {
     useHydrateCodePreferences();
     const lines = useHighlight(code, language);
@@ -105,6 +112,7 @@ export const CodeBlock = memo(
       >
         <figcaption className="text-faint-foreground flex h-8 min-w-0 items-center gap-2 pr-1 pl-3 font-mono text-[11px] pointer-coarse:h-11">
           <span className="flex min-w-0 flex-1 items-center">{label}</span>
+          {tools}
           <BlockTools
             code={code}
             path={path ?? null}
@@ -172,6 +180,14 @@ export const CodeBlock = memo(
             </div>
           )}
         </div>
+        {note && (
+          <p
+            role="status"
+            className="text-muted-foreground px-3 pb-2.5 text-xs leading-5"
+          >
+            {note}
+          </p>
+        )}
       </figure>
     );
   },

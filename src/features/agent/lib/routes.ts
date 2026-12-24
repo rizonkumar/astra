@@ -40,11 +40,18 @@ export const agentHref = (
     message: options.message,
   });
 
-/** The Editor layout (IDE), optionally with a thread open in its agent panel. */
+/**
+ * The Editor layout (IDE), optionally with a thread open in its agent panel,
+ * at a message.
+ */
 export const editorHref = (
   projectId: Id<"projects">,
-  options: { thread?: Id<"conversations"> } = {},
-) => withQuery(`/projects/${projectId}`, { thread: options.thread });
+  options: { thread?: Id<"conversations">; message?: Id<"messages"> } = {},
+) =>
+  withQuery(`/projects/${projectId}`, {
+    thread: options.thread,
+    message: options.message,
+  });
 
 /** Where a project, or a thread in it, opens for someone who prefers `layout`. */
 export const projectHref = (

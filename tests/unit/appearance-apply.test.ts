@@ -69,3 +69,31 @@ describe("applyAppearance validation", () => {
     }
   });
 });
+
+describe("contrast", () => {
+  const contrast = (value: unknown, more?: boolean) => {
+    if (more !== undefined) {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: more && query === "(prefers-contrast: more)",
+      }));
+    }
+    return apply({ contrast: value }).attributes.get("data-contrast");
+  };
+
+  it("follows the system unless the user chose", () => {
+    expect(contrast("system", true)).toBe("high");
+    expect(contrast("system", false)).toBe("normal");
+    expect(contrast(undefined, true)).toBe("high");
+    expect(contrast("normal", true)).toBe("normal");
+    expect(contrast("high", false)).toBe("high");
+  });
+
+  it("reads tampered storage as the system's choice", () => {
+    expect(contrast('high" onload="x', false)).toBe("normal");
+    expect(contrast(7, true)).toBe("high");
+  });
+
+  it("works in a browser without media queries", () => {
+    expect(contrast("system")).toBe("normal");
+  });
+});

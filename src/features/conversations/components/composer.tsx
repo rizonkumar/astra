@@ -322,7 +322,7 @@ export const Composer = ({
     }));
   }, [key, cancelVoice, moveDraft, updateDraft]);
 
-  // "Edit from here" puts a message back to be changed and resent, in the
+  // "Go back to here" puts a message back to be changed and resent, in the
   // thread it names; one asked for before this composer mounted waits for it.
   const takeRequest = useCallback(
     (pending: ComposerDraft) => {

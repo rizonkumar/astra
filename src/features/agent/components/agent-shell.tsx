@@ -24,7 +24,11 @@ import { useReturnFocus } from "@/hooks/use-return-focus";
 import { useAgentRoute } from "../hooks/use-agent-route";
 import { useIsDesktop } from "../hooks/use-media-query";
 import { agentHref } from "../lib/routes";
-import { useSeenThreads, useThreadBoard } from "../lib/thread-state";
+import {
+  syncSeenThreads,
+  useSeenThreads,
+  useThreadBoard,
+} from "../lib/thread-state";
 import { SIDEBAR_WIDTH, useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentSidebar } from "./agent-sidebar";
 import { AgentSidebarRail } from "./agent-sidebar-rail";
@@ -160,7 +164,7 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
   // hasn't read its saved state yet would be saved over it.
   useLayoutEffect(() => {
     void useAgentUiStore.persist.rehydrate();
-    void useSeenThreads.persist.rehydrate();
+    return syncSeenThreads();
   }, []);
   useMarkActiveThreadSeen(threadId);
 

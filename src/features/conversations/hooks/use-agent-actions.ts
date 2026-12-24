@@ -44,6 +44,8 @@ export const useAgentActions = () => {
       attachments?: MessageAttachment[];
       /** A Plan-mode reply whose plan this Agent run builds. */
       buildsPlan?: Id<"messages">;
+      /** An earlier prompt this is an edited version of, and files it keeps. */
+      reuse?: { messageId: Id<"messages">; storageIds: Id<"_storage">[] };
     }) => postRun<{ messageId: Id<"messages"> }>("/api/messages", input),
     [],
   );

@@ -84,10 +84,10 @@ const GROUPS: { label: string; sections: SectionInfo[] }[] = [
       {
         id: "appearance",
         label: "Appearance",
-        description: "Color theme, file icons, fonts and motion.",
+        description: "Color theme, contrast, file icons, fonts and motion.",
         icon: SunMoonIcon,
         keywords:
-          "theme color colour dark light system sync os icons file icons font family interface editor terminal ligatures line height size zoom motion animation reduce",
+          "theme color colour dark light system sync os high contrast accessibility icons file icons font family interface editor terminal ligatures line height size zoom motion animation reduce",
         Component: AppearanceSection,
       },
       {

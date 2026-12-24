@@ -70,11 +70,13 @@ Each theme is one typed `ThemeDefinition` in `src/lib/themes/palettes/`: `ui` (e
 
 Preferences live in the `flint-appearance` localStorage entry (zustand, like the editor and model preferences): colour theme, Sync with OS with a preferred dark and light theme, icon theme, fonts, ligatures, line height and interface size. Hovering or arrowing in the Settings gallery or the ⌘K ⌘T quick pick ("Preferences: Color Theme") previews a theme live; Esc reverts.
 
+**High contrast.** Settings → Appearance → Contrast is System (follows `prefers-contrast: more`), Normal or High. The pre-paint script sets `data-contrast="high"` on `<html>`, and `src/lib/themes/high-contrast.ts` works out the tokens for every theme: text, semantic and syntax colours ≥ 7:1, borders ≥ 3:1, focus rings ≥ 7:1 and a clearer fill for active rows. Components keep using the same tokens; there is nothing to do per component. In forced-colors mode a small block in `globals.css` gives selected rows, switches, dots and raised surfaces a system-coloured line or fill.
+
 **Adding a theme**
 
 1. Create `src/lib/themes/palettes/<name>.ts` exporting a `ThemeDefinition`: a stable kebab-case `id`, the name the theme is known by, `kind`, and `source` (the palette must be MIT or similarly licensed). Copy the palette's own colours for syntax and ANSI; for UI tokens keep its surfaces and adjust only what fails contrast.
 2. Add it to `THEMES` in `src/lib/themes/index.ts`, in gallery order.
-3. Run `npm run check:themes`. Body text (foreground, muted, faint) must be ≥ 4.5:1 on background, sidebar, card, popover and muted; button text ≥ 4.5:1 on primary, AI and destructive; semantic and diff colours ≥ 4.5:1 as text; the focus ring ≥ 3:1. Syntax colours below 3:1 are listed as notes only.
+3. Run `npm run check:themes`. Body text (foreground, muted, faint) must be ≥ 4.5:1 on background, sidebar, card, popover and muted; button text ≥ 4.5:1 on primary, AI and destructive; semantic and diff colours ≥ 4.5:1 as text; the focus ring ≥ 3:1. Syntax colours below 3:1 are listed as notes only. The high contrast version is derived and checked too.
 4. Check the dashboard, the editor with a file open and the terminal, an agent thread, Settings and the model picker in it. Active rows must stay quiet filled surfaces.
 
 ## 5. Shape, depth, spacing
@@ -133,10 +135,10 @@ lucide-react at **1.5 stroke**, 16px in chrome, 14px in dense rows. File icons f
 
 ## 11. Accessibility gate
 
-WCAG 2.2 AA in every colour theme (`npm run check:themes`): text ≥ 4.5:1, UI edges ≥ 3:1 where they carry meaning, visible focus everywhere, full keyboard operation (command palette ⌘K, ⌘J new project, ⌘I import, ⌘L focus agent, ⌘K in editor = quick edit, ⌘S noop-save toast), aria-labels on icon buttons, color never the only signal (status chips carry text), reduced motion respected.
+WCAG 2.2 AA in every colour theme, AAA text in high contrast (`npm run check:themes`): text ≥ 4.5:1, UI edges ≥ 3:1 where they carry meaning, visible focus everywhere, full keyboard operation (command palette ⌘K, ⌘J new project, ⌘I import, ⌘L focus agent, ⌘K in editor = quick edit, ⌘S noop-save toast), aria-labels on icon buttons, color never the only signal (status chips carry text), reduced motion respected.
 
 ## 12. Slop audit
 
 Bans in Flint's own themes and defaults (a user may still choose Inter or a colourful theme): Inter/Poppins as visible faces, purple/indigo, gradient text, glassmorphism, glow shadows, pulsing dots on non-live content, feature-card grids with icon tiles, hero-3-cards-testimonials boilerplate, radius > 12px on cards.
 
-_Changelog_ — v1.3 (2026-12-20): colour themes, icon themes, font and size settings (§2, §3, §4.1, §9); Flint Dark's destructive button text is now dark for AA. v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.
+_Changelog_ — v1.4 (2026-12-24): high contrast and forced colours (§4.1, §11). v1.3 (2026-12-20): colour themes, icon themes, font and size settings (§2, §3, §4.1, §9); Flint Dark's destructive button text is now dark for AA. v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.

@@ -541,7 +541,10 @@ export const requestApproval = mutation({
       },
       lastActivityAt: Date.now(),
     });
-    await ctx.db.patch(message.conversationId, { awaitingAnswer: true });
+    await ctx.db.patch(message.conversationId, {
+      awaitingAnswer: true,
+      updatedAt: Date.now(),
+    });
     await notifyThread(ctx, message, "waiting");
     return true;
   },

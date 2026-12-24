@@ -63,8 +63,21 @@ export const messageBody = {
   attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS).default([]),
 };
 
-export const hasContent = (body: { message: string; attachments: unknown[] }) =>
-  Boolean(body.message) || body.attachments.length > 0;
+/** The sender's earlier prompt a message is an edited version of. */
+export const reuseSchema = z.object({
+  messageId: convexIdSchema,
+  /** Its files that stay. */
+  storageIds: z.array(convexIdSchema).max(MAX_ATTACHMENTS).default([]),
+});
+
+export const hasContent = (body: {
+  message: string;
+  attachments: unknown[];
+  reuse?: { storageIds: unknown[] };
+}) =>
+  Boolean(body.message) ||
+  body.attachments.length > 0 ||
+  Boolean(body.reuse?.storageIds.length);
 
 export const emptyMessage = {
   message: "Message cannot be empty",

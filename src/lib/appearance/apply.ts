@@ -2,7 +2,7 @@ import type { AppearanceConfig, AppearancePreferences } from "./options";
 
 /**
  * Writes appearance preferences onto <html>: `data-theme`, the `dark`/`light`
- * class, `data-icon-theme` and the font and size variables. Returns the theme
+ * class, `data-contrast`, `data-icon-theme` and the font and size variables. Returns the theme
  * id it applied.
  *
  * It runs twice: serialised with `toString()` into the pre-paint script in
@@ -58,6 +58,13 @@ export function applyAppearance(
   root.classList.remove(kind === "dark" ? "light" : "dark");
   root.classList.add(kind);
   root.style.colorScheme = kind;
+  // Anything but "normal" and "high" follows the system.
+  const high =
+    prefs.contrast === "high" ||
+    (prefs.contrast !== "normal" &&
+      typeof matchMedia === "function" &&
+      matchMedia(config.moreContrast).matches);
+  root.setAttribute("data-contrast", high ? "high" : "normal");
   root.setAttribute(
     "data-icon-theme",
     config.iconThemes.indexOf(String(prefs.iconTheme)) >= 0

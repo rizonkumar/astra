@@ -1,3 +1,4 @@
+import { highContrast } from "./high-contrast";
 import type { ThemeDefinition } from "./types";
 
 const kebab = (key: string) =>
@@ -31,5 +32,21 @@ export const themeToCss = (theme: ThemeDefinition) =>
     "}",
   ].join("");
 
+/**
+ * What high contrast changes in a theme, on `:root[data-contrast="high"]`.
+ * Two attributes beat the theme's own rule, wherever it stands.
+ */
+export const highContrastToCss = (theme: ThemeDefinition) => {
+  const { ui, syntax } = highContrast(theme);
+  return [
+    `:root[data-theme="${theme.id}"][data-contrast="high"]{`,
+    ...declarations("--", { ...ui }),
+    ...declarations("--syn-", { ...syntax }),
+    "}",
+  ].join("");
+};
+
 export const themesToCss = (themes: readonly ThemeDefinition[]) =>
-  themes.map(themeToCss).join("\n");
+  themes
+    .flatMap((theme) => [themeToCss(theme), highContrastToCss(theme)])
+    .join("\n");

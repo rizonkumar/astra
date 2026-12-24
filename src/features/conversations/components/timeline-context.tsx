@@ -55,8 +55,14 @@ interface TimelineContextValue {
   canEdit: boolean;
   /** Who a message is from; null when it is the reader. */
   authorOf: (message: Message) => string | null;
+  /** Opens the reader's own prompt for editing; sending goes to a new thread. */
+  onEdit?: (message: Message) => void;
+  /** The prompt being edited in place. */
+  editingId: Id<"messages"> | null;
+  /** The thread's changes stay on a branch of its own. */
+  onBranch: boolean;
   /** Restores the project to before a user message and refills the composer. */
-  onEditFrom?: (message: Message) => void;
+  onGoBackTo?: (message: Message) => void;
   /** Starts a new thread with everything up to a message. */
   onFork?: (message: Message) => void;
   /** The message a fork is being made from right now. */

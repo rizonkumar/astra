@@ -19,11 +19,13 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   CODE_FONTS,
+  CONTRASTS,
   ICON_THEMES,
   LINE_HEIGHT_RANGE,
   UI_FONTS,
   UI_SIZES,
   type AppearancePreferences,
+  type ContrastId,
   type IconThemeId,
   type UiSizeId,
 } from "@/lib/appearance/options";
@@ -202,6 +204,7 @@ export const AppearanceSection = () => {
       syncWithOs: state.syncWithOs,
       preferredDarkTheme: state.preferredDarkTheme,
       preferredLightTheme: state.preferredLightTheme,
+      contrast: state.contrast,
       iconTheme: state.iconTheme,
       uiFont: state.uiFont,
       uiFontCustom: state.uiFontCustom,
@@ -252,6 +255,35 @@ export const AppearanceSection = () => {
             />
           </>
         )}
+        <SettingsRow
+          label="Contrast"
+          description={
+            CONTRASTS.find((option) => option.id === prefs.contrast)
+              ?.description
+          }
+        >
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="Contrast"
+            className="w-full sm:w-auto"
+            value={prefs.contrast}
+            onValueChange={(value) =>
+              value && setPreference("contrast", value as ContrastId)
+            }
+          >
+            {CONTRASTS.map((option) => (
+              <ToggleGroupItem
+                key={option.id}
+                value={option.id}
+                className="px-2.5 text-[13px] font-normal max-sm:flex-1 pointer-coarse:h-10"
+              >
+                {option.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </SettingsRow>
       </SettingsGroup>
 
       <SettingsGroup title="File icons">
