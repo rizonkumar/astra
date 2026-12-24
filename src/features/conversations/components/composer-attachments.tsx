@@ -41,7 +41,7 @@ export const ComposerFiles = ({ files, onRemove }: ComposerFilesProps) => (
             "group border-border focus-visible:outline-ring relative h-14 overflow-hidden rounded-sm border focus-visible:outline-2",
             image
               ? "w-14"
-              : "hover:bg-muted/40 flex w-44 max-w-full items-center gap-2 pr-6 pl-2.5 max-sm:w-[calc(50%-0.1875rem)] pointer-coarse:pr-9",
+              : "hover:bg-muted/40 flex w-44 max-w-full items-center gap-2 pr-6 pl-2.5 max-sm:w-[calc(50%-0.1875rem)] pointer-coarse:pr-10",
           )}
         >
           {image ? (
@@ -93,9 +93,12 @@ export const ComposerFiles = ({ files, onRemove }: ComposerFilesProps) => (
             tabIndex={-1}
             onClick={() => onRemove(file.key)}
             aria-label={`Remove ${file.name}`}
-            className="bg-background/80 text-foreground hover:bg-background absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-xs opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:size-7 pointer-coarse:opacity-100"
+            // On touch it takes taps further out than it is drawn.
+            className="group/remove absolute top-0 right-0 flex items-start justify-end p-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100"
           >
-            <XIcon aria-hidden className="size-3" />
+            <span className="bg-background/80 text-foreground group-hover/remove:bg-background flex size-5 items-center justify-center rounded-xs pointer-coarse:size-6">
+              <XIcon aria-hidden className="size-3" />
+            </span>
           </button>
         </li>
       );
