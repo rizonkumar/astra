@@ -411,7 +411,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
       aria-label="Panel"
       className="bg-background @container/panel flex size-full flex-col border-t"
     >
-      <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5">
+      <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5 pointer-coarse:h-11">
         <div
           role="tablist"
           aria-label="Panel views"
@@ -436,7 +436,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => openPanel(id)}
                   className={cn(
-                    "focus-visible:outline-ring flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    "focus-visible:outline-ring flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10 pointer-coarse:px-2.5",
                     selected
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/60",

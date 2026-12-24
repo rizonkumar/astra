@@ -104,7 +104,7 @@ const VersionDetail = ({
       aria-label="Selected version"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-y px-3 pointer-coarse:h-12 pointer-coarse:pr-1">
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {new Date(version.createdAt).toLocaleString()}
         </span>
@@ -149,7 +149,13 @@ const VersionDetail = ({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <VersionDiff before={version.content} after={current} />
+        {isCurrent ? (
+          <p className="text-muted-foreground p-3 text-[13px]">
+            This is the file as it is now.
+          </p>
+        ) : (
+          <VersionDiff before={version.content} after={current} />
+        )}
       </div>
     </section>
   );

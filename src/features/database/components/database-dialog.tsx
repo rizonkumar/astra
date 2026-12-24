@@ -24,7 +24,11 @@ import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { connectDatabase, disconnectDatabase } from "../lib/client";
-import { guessProvider, PROVIDER_LABELS } from "../lib/connection";
+import {
+  browserKeyError,
+  guessProvider,
+  PROVIDER_LABELS,
+} from "../lib/connection";
 import { useDatabaseDialog } from "../store/use-database-dialog";
 
 const linkClass =
@@ -47,6 +51,10 @@ const ConnectForm = ({
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isSupabase = guessProvider(connectionString) === "supabase";
+  const keyIsWrong =
+    isSupabase &&
+    browserKey.trim() !== "" &&
+    browserKeyError(browserKey.trim()) !== null;
 
   const connect = async () => {
     setConnecting(true);
@@ -76,6 +84,17 @@ const ConnectForm = ({
     }
   };
 
+  // Under the field it is about.
+  const errorText = error && (
+    <p
+      id="database-url-error"
+      role="alert"
+      className="text-destructive text-xs leading-5"
+    >
+      {error}
+    </p>
+  );
+
   return (
     <form
       onSubmit={(event) => {
@@ -98,7 +117,7 @@ const ConnectForm = ({
             spellCheck={false}
             data-1p-ignore
             data-lpignore="true"
-            aria-invalid={error !== null}
+            aria-invalid={error !== null && !keyIsWrong}
             aria-describedby={
               error
                 ? "database-url-error database-url-help"
@@ -124,6 +143,7 @@ const ConnectForm = ({
             {shown ? <EyeOffIcon /> : <EyeIcon />}
           </Button>
         </div>
+        {!keyIsWrong && errorText}
         <p
           id="database-url-help"
           className="text-muted-foreground text-xs leading-5"
@@ -162,6 +182,7 @@ const ConnectForm = ({
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
+            aria-invalid={error !== null && keyIsWrong}
             aria-describedby="database-key-help"
             onChange={(event) => {
               setBrowserKey(event.target.value);
@@ -169,6 +190,7 @@ const ConnectForm = ({
             }}
             className="font-mono text-xs md:text-xs pointer-coarse:h-10"
           />
+          {keyIsWrong && errorText}
           <p
             id="database-key-help"
             className="text-muted-foreground text-xs leading-5"
@@ -177,15 +199,6 @@ const ConnectForm = ({
             API keys.
           </p>
         </div>
-      )}
-      {error && (
-        <p
-          id="database-url-error"
-          role="alert"
-          className="text-destructive text-xs leading-5"
-        >
-          {error}
-        </p>
       )}
       <DialogFooter>
         <Button

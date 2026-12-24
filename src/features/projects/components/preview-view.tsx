@@ -183,7 +183,7 @@ export const PreviewView = ({
           description={
             branch
               ? "This branch has no package.json at the project root."
-              : "Add a package.json with a dev script at the project root."
+              : "Ask the agent for an app, or add a package.json with a dev script."
           }
         />
       );

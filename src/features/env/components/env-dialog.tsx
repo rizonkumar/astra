@@ -79,13 +79,14 @@ const EnvRow = ({
   const id = useId();
   const [shown, setShown] = useState(false);
   const label = row.name.trim() || "new variable";
+  const valueRow = error ? "max-sm:row-start-3" : "max-sm:row-start-2";
   const paste = (event: ClipboardEvent) => {
     if (onPasteEnv(event.clipboardData.getData("text"))) {
       event.preventDefault();
     }
   };
   return (
-    <li className="flex flex-col gap-1">
+    <li>
       {/* Phones: name over value, with their icons in one column beside them.
           The last column hangs out a little, to line up with the dialog's ✕. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto_auto]">
@@ -107,7 +108,8 @@ const EnvRow = ({
         <div
           className={cn(
             fieldBase,
-            "has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-background has-[textarea:focus-visible]:outline-ring flex items-start px-2.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 max-sm:col-start-1 max-sm:row-start-2",
+            "has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-background has-[textarea:focus-visible]:outline-ring flex items-start px-2.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 max-sm:col-start-1",
+            valueRow,
           )}
         >
           <textarea
@@ -128,6 +130,15 @@ const EnvRow = ({
             )}
           />
         </div>
+        {error && (
+          // Phones: between the name and the value, as it is about the name.
+          <p
+            id={`${id}-error`}
+            className="text-destructive text-xs max-sm:col-span-2 max-sm:row-start-2 sm:order-last sm:col-span-full"
+          >
+            {error}
+          </p>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -135,7 +146,10 @@ const EnvRow = ({
           aria-label={shown ? `Hide ${label}` : `Show ${label}`}
           aria-pressed={shown}
           title={shown ? "Hide value" : "Show value"}
-          className="text-muted-foreground size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:-mr-2 pointer-coarse:size-10 max-sm:pointer-coarse:-mr-1.5"
+          className={cn(
+            "text-muted-foreground size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:-mr-2 pointer-coarse:size-10 max-sm:pointer-coarse:-mr-1.5",
+            valueRow,
+          )}
           onClick={() => setShown(!shown)}
         >
           {shown ? <EyeOffIcon /> : <EyeIcon />}
@@ -152,11 +166,6 @@ const EnvRow = ({
           <Trash2Icon />
         </Button>
       </div>
-      {error && (
-        <p id={`${id}-error`} className="text-destructive text-xs">
-          {error}
-        </p>
-      )}
     </li>
   );
 };

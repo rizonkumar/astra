@@ -9,6 +9,7 @@ import {
   useEditorBranch,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
+import { useFolderContents } from "@/features/projects/hooks/use-files";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 
@@ -88,6 +89,8 @@ export const NoFileOpen = ({
 }) => {
   const aiFeatures = useAiFeatures();
   const branchId = useEditorBranch(projectId);
+  // The explorer reads the same list.
+  const empty = useFolderContents({ projectId })?.length === 0 && !branchId;
   const { recent, changed, onBranch, ready } = useStartFiles(projectId);
   const showChanged = changed.length > 0 && (onBranch || aiFeatures);
 
@@ -108,12 +111,16 @@ export const NoFileOpen = ({
       <div className="flex size-full flex-col items-center gap-6 overflow-y-auto px-4 pt-[clamp(1rem,14cqh,8rem)] pb-6 text-center">
         <div className="flex flex-col gap-1.5">
           <h2 className="font-display text-xl font-semibold tracking-tight">
-            No file open
+            {empty ? "Nothing here yet" : "No file open"}
           </h2>
           <p className="text-muted-foreground text-[13px]">
-            {aiFeatures
-              ? "Pick a file from the tree, or ask the agent to write one."
-              : "Pick a file from the tree."}
+            {empty
+              ? aiFeatures
+                ? "Tell the agent what to build, or add your first file."
+                : "Add your first file, or drop some on the tree."
+              : aiFeatures
+                ? "Pick a file from the tree, or ask the agent to write one."
+                : "Pick a file from the tree."}
           </p>
         </div>
         {recent.length > 0 && (
