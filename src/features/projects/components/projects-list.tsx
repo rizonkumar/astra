@@ -123,12 +123,13 @@ const ProjectCard = ({
 
   return (
     <li className="group/card bg-card edge-paper hover:bg-muted/40 focus-within:bg-muted/40 active:bg-muted/60 relative flex min-w-0 overflow-hidden rounded-lg transition-colors duration-(--duration-fast) sm:flex-col">
-      <ProjectPicture url={picture?.url} loading={picture === undefined} />
-      <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5 sm:min-h-28">
+      <ProjectPicture
+        url={picture?.url}
+        loading={picture === undefined}
+        icon={getProjectIcon(project, "text-faint-foreground size-6")}
+      />
+      <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="bg-muted/70 hidden size-8 shrink-0 items-center justify-center rounded-sm sm:flex">
-            {getProjectIcon(project, "text-foreground size-4")}
-          </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-px">
             <Link
               href={projectHref(project._id)}
@@ -271,9 +272,8 @@ const GridSkeleton = () => (
         className="bg-card edge-paper flex min-w-0 overflow-hidden rounded-lg sm:flex-col"
       >
         <div className={PICTURE_BOX} />
-        <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5 sm:min-h-28">
+        <div className="flex min-h-24 min-w-0 flex-1 flex-col gap-4 p-3.5">
           <div className="flex items-center gap-3">
-            <Skeleton className="hidden size-8 sm:block" />
             <div className="flex flex-1 flex-col gap-1.5">
               <Skeleton className="h-3.5 w-1/2" />
               <Skeleton className="h-2.5 w-1/4" />

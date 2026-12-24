@@ -1,31 +1,35 @@
 "use client";
 
-import { AppWindowIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 /** The same with and without a picture, so the grid never moves. */
 export const PICTURE_BOX =
-  "bg-muted/50 relative w-24 shrink-0 overflow-hidden border-r sm:aspect-[16/10] sm:w-full sm:border-r-0 sm:border-b";
+  "bg-muted/50 relative w-24 shrink-0 overflow-hidden border-r sm:aspect-[2/1] sm:w-full sm:border-r-0 sm:border-b";
 
 /** The project's page as its last preview showed it, or a quiet stand-in. */
 export const ProjectPicture = ({
   url,
   loading,
+  icon,
 }: {
   url: string | null | undefined;
   loading: boolean;
+  /** The project's framework, shown while there is no picture. */
+  icon: ReactNode;
 }) => {
   const [failed, setFailed] = useState<string | null>(null);
   const shown = url && url !== failed ? url : null;
   return (
     <div className={PICTURE_BOX}>
       {!shown && !loading && (
-        <AppWindowIcon
+        <span
           aria-hidden
-          className="text-faint-foreground/50 absolute inset-0 m-auto size-5 stroke-[1.25] sm:size-6"
-        />
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          {icon}
+        </span>
       )}
       {shown && (
         // A signed storage URL: next/image can't optimize it. The card's link
