@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { create } from "zustand";
 
 import {
@@ -81,6 +81,9 @@ export const useUnsavedChanges = (
 export const UnsavedChangesDialog = () => {
   const asking = useUnsavedStore((state) => state.asking);
   const leave = useRef<(() => void) | null>(null);
+  /** Stays while the dialog fades out. */
+  const [note, setNote] = useState("");
+  if (asking && asking.note !== note) setNote(asking.note);
   return (
     <AlertDialog
       open={asking !== null}
@@ -98,7 +101,7 @@ export const UnsavedChangesDialog = () => {
       >
         <AlertDialogHeader>
           <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-          <AlertDialogDescription>{asking?.note}</AlertDialogDescription>
+          <AlertDialogDescription>{note}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
