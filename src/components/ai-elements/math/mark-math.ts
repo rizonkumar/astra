@@ -148,6 +148,8 @@ export const markMath = (
   const text = markdown.replace(/[\uE000-\uE003]/g, "").replace(/\r\n/g, "\n");
   const end = text.length;
   let out = "";
+  /** Whether `out` ends in a backtick; asking `out` itself is slow. */
+  let afterTick = false;
   let at = 0;
   let looked = 0;
   let inList = false;
@@ -178,6 +180,7 @@ export const markMath = (
   };
   const lineEnd = (from: number) => nextOf("\n", from);
   const copyTo = (next: number) => {
+    if (next > at) afterTick = text[next - 1] === "`";
     out += text.slice(at, next);
     at = next;
   };
@@ -280,10 +283,12 @@ export const markMath = (
     options: { display: boolean; pending?: boolean },
   ) => {
     // Its own backticks would run together with these.
-    if (out.endsWith("`") || text[next] === "`") return false;
+    if (afterTick || text[next] === "`") return false;
     out += encode(delimiter, inner(from, to), options);
+    afterTick = true;
     if (keepLines) {
       const lines = text.slice(at, next).split("\n").length - 1;
+      if (lines > 0) afterTick = false;
       out += `\n${prefix.includes(">") ? prefix : ""}`.repeat(lines);
     }
     at = next;

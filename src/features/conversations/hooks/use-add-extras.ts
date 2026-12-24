@@ -41,6 +41,25 @@ export const useAddExtras = (projectId: Id<"projects">) => {
   const startAdding = useAddFiles(projectId);
   const deleteFiles = useMutation(api.files.deleteFiles);
 
+  const remove = (ids: Id<"files">[]) =>
+    runInParts(ids, (part) => deleteFiles({ projectId, ids: part }));
+
+  /** Folders made for these files, unless something else is in them by now. */
+  const removeEmpty = async (madeFolders: Id<"files">[]) => {
+    for (const parentId of [...madeFolders].reverse()) {
+      try {
+        const inside = await convex.query(api.files.getFolderContents, {
+          projectId,
+          parentId,
+        });
+        if (inside.length > 0) return;
+        if (await remove([parentId])) return;
+      } catch {
+        return; // An empty folder that stays does no harm.
+      }
+    }
+  };
+
   const undo = async (
     draft: string,
     added: { id: Id<"files">; path: string; extra: ExtraFile }[],
@@ -48,8 +67,6 @@ export const useAddExtras = (projectId: Id<"projects">) => {
     madeFolders: Id<"files">[],
     typedFolder: string,
   ) => {
-    const remove = (ids: Id<"files">[]) =>
-      runInParts(ids, (part) => deleteFiles({ projectId, ids: part }));
     const failed = await remove(added.map(({ id }) => id));
     if (failed) {
       toast.error(errorText(failed.error, "Couldn't take the files out"), {
@@ -57,19 +74,7 @@ export const useAddExtras = (projectId: Id<"projects">) => {
       });
       return;
     }
-    // Folders made for these files, unless something else is in them by now.
-    for (const parentId of [...madeFolders].reverse()) {
-      try {
-        const inside = await convex.query(api.files.getFolderContents, {
-          projectId,
-          parentId,
-        });
-        if (inside.length > 0) break;
-        if (await remove([parentId])) break;
-      } catch {
-        break; // An empty folder that stays does no harm.
-      }
-    }
+    await removeEmpty(madeFolders);
     // Sent meanwhile: there is no message left to put them back to.
     const paths = added.map(({ path }) => path);
     const { drafts, update } = useDraftStore.getState();
@@ -140,7 +145,7 @@ export const useAddExtras = (projectId: Id<"projects">) => {
 
     const draft = draftOfOffer(id);
     patchOffer(id, (now) => ({ ...now, adding: null }));
-    if (added.length === 0) return;
+    if (added.length === 0) return void removeEmpty(madeFolders);
 
     let line = "";
     if (draft !== null) {
