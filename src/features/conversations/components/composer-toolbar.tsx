@@ -30,6 +30,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { McpIndicator } from "@/features/mcp/components/mcp-indicator";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import type { AvailableModelsResponse } from "@/lib/ai/model-ref";
@@ -119,15 +120,13 @@ export const ComposerToolbar = ({
     <div className="flex items-center gap-1 px-2 pb-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
+          <IconButton
             type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Add context or attach files"
+            label="Add context or attach files"
             className="text-muted-foreground hover:text-foreground rounded-full"
           >
             <PlusIcon />
-          </Button>
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
@@ -137,13 +136,13 @@ export const ComposerToolbar = ({
         >
           <DropdownMenuItem onSelect={onOpenPicker}>
             <AtSignIcon />
-            Files and folders
+            Files and folders…
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
           </DropdownMenuItem>
           {/* Past the limit, files are offered to the project instead. */}
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <PaperclipIcon />
-            Attach files
+            Attach files…
             <DropdownMenuShortcut className="tabular-nums">
               {fileCount > 0 ? `${fileCount}/${MAX_ATTACHMENTS}` : "⌘V"}
             </DropdownMenuShortcut>
@@ -181,7 +180,7 @@ export const ComposerToolbar = ({
                   className={cn(
                     "flex items-center gap-1 @[20rem]:gap-1.5",
                     modeFlash > 0 &&
-                      "animate-in fade-in-0 zoom-in-90 duration-200 motion-reduce:animate-none",
+                      "animate-in fade-in-0 zoom-in-90 duration-(--duration-normal) motion-reduce:animate-none",
                   )}
                 >
                   {MODE_ICONS[mode]}

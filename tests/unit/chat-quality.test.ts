@@ -15,7 +15,6 @@ import {
 } from "@/features/conversations/inngest/tool-repair";
 import {
   describeBinaryFile,
-  formatBytes,
   imageTypeOf,
 } from "@/features/conversations/lib/binary-files";
 import {
@@ -354,12 +353,6 @@ describe("binary files", () => {
     expect(describeBinaryFile("data.bin")).toBe(
       "data.bin is a binary file; its contents can't be read as text.",
     );
-  });
-
-  it("formats sizes", () => {
-    expect(formatBytes(830)).toBe("830 bytes");
-    expect(formatBytes(1536)).toBe("2 KB");
-    expect(formatBytes(1.4 * 1024 * 1024)).toBe("1.4 MB");
   });
 
   it("finds the image type from the stored type or the extension", () => {

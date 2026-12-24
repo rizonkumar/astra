@@ -1,3 +1,4 @@
+import { formatBytes } from "@/lib/format";
 /**
  * Binary files (images, fonts, archives) in the agent's context: a short
  * note the model can use instead of contents it can't read as text.
@@ -60,13 +61,6 @@ export const imageTypeOf = (path: string, info?: BinaryInfo) => {
   const type = info?.contentType?.split(";")[0]?.trim().toLowerCase();
   if (type && VISION_IMAGE_TYPES.has(type)) return type;
   return MIME_BY_EXTENSION[extensionOf(path)];
-};
-
-/** "120 KB", "1.4 MB", "830 bytes". */
-export const formatBytes = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
 };
 
 /** "PNG image", "WOFF2 font", "binary file". */

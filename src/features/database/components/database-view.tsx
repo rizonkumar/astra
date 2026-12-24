@@ -10,12 +10,12 @@ import {
   RefreshCwIcon,
   Settings2Icon,
   Table2Icon,
-  TriangleAlertIcon,
   ViewIcon,
 } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
@@ -50,17 +50,9 @@ const Failure = ({
   message: string;
   onRetry: () => void;
 }) => (
-  <EmptyState
-    icon={TriangleAlertIcon}
-    className="size-full py-4"
-    action={
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        Try again
-      </Button>
-    }
-  >
+  <ErrorState onRetry={onRetry} className="size-full py-4">
     {message}
-  </EmptyState>
+  </ErrorState>
 );
 
 const Loading = ({ children }: { children: string }) => (

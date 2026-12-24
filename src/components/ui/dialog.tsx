@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
 import { useDialogOpener } from "@/hooks/use-dialog-opener";
+import { keepOpenForToasts } from "@/lib/keep-open-for-toasts";
 import { cn } from "@/lib/utils";
 
 function Dialog({
@@ -95,13 +96,7 @@ function DialogContent({
           opener.giveBack(event);
         }}
         onInteractOutside={(event) => {
-          // A message's Undo button is above the dialog, not outside it.
-          if (
-            event.target instanceof Element &&
-            event.target.closest("[data-sonner-toaster]")
-          ) {
-            event.preventDefault();
-          }
+          keepOpenForToasts(event);
           onInteractOutside?.(event);
         }}
         {...props}

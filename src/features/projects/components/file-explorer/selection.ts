@@ -1,3 +1,5 @@
+import { plural } from "@/lib/format";
+
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FileEntry } from "../../../../../convex/lib/files";
 import { canDropOn, type DraggedEntry } from "./drag";
@@ -67,14 +69,11 @@ export const rowAfterDelete = <T extends { _id: FileId; path: string }>(
   );
 };
 
-const count = (amount: number, noun: string) =>
-  `${amount} ${noun}${amount === 1 ? "" : "s"}`;
-
 /** "2 files and 1 folder". */
 export const describeEntries = (entries: readonly { type: string }[]) => {
   const folders = entries.filter((entry) => entry.type === "folder").length;
   const files = entries.length - folders;
-  return [files && count(files, "file"), folders && count(folders, "folder")]
+  return [files && plural(files, "file"), folders && plural(folders, "folder")]
     .filter(Boolean)
     .join(" and ");
 };

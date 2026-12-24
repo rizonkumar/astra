@@ -2,6 +2,8 @@
  * What a run remembers of its thread: recent messages word for word, older
  * ones as a summary. Pure, so the agent loop, /compact and the tests share it.
  */
+import { plural } from "@/lib/format";
+
 import { attachmentKind } from "../../../../convex/lib/attachments";
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { CONTEXT_MESSAGES } from "../constants";
@@ -147,7 +149,7 @@ export const toTranscript = (
       return [
         message.role === "user" ? "USER:" : "FLINT:",
         clipMiddle(message.content.trim(), perMessage),
-        images > 0 && `[attached ${images} image${images === 1 ? "" : "s"}]`,
+        images > 0 && `[attached ${plural(images, "image")}]`,
         others.length > 0 && `[attached ${others.join(", ")}]`,
         outcome && `[${outcome}]`,
       ]

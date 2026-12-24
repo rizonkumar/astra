@@ -11,6 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { flushAllSaves } from "@/features/editor/lib/autosave";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -78,7 +79,7 @@ export const EditorBranchItem = ({
         >
           <GitForkIcon className="size-3.5 shrink-0" />
           <span className="truncate">
-            {current?.name ?? `${count} ${count === 1 ? "branch" : "branches"}`}
+            {current?.name ?? plural(count, "branch", "branches")}
           </span>
           {current && current.changes > 0 && (
             <span className="text-faint-foreground tabular-nums">
@@ -122,7 +123,7 @@ export const EditorBranchItem = ({
                 {branch.name}
               </span>
               <span className="text-faint-foreground shrink-0 text-[11.5px] tabular-nums">
-                {branch.changes} {branch.changes === 1 ? "file" : "files"}
+                {plural(branch.changes, "file")}
               </span>
               {branch._id === current?._id && (
                 <CheckIcon className="size-3.5 shrink-0" />

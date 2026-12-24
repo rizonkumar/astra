@@ -8,6 +8,7 @@ import {
   useCloseOverlay,
   WorkbenchDialog,
 } from "@/features/workbench/components/workbench-dialog";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { isValidName, renameEverywhere } from "../lib/refactor";
@@ -66,7 +67,7 @@ const RenameForm = ({
         <p className={cn(invalid && "text-destructive")}>
           {invalid
             ? "A name has letters, digits, $ and _, and doesn't start with a digit"
-            : `${places} ${places === 1 ? "place" : "places"} in ${files.length} ${files.length === 1 ? "file" : "files"}`}
+            : `${plural(places, "place")} in ${plural(files.length, "file")}`}
         </p>
         {!invalid && files.length > 1 && (
           <ul className="mt-1.5 space-y-0.5 font-mono">

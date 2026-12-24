@@ -68,8 +68,8 @@ export const useAddToAgent = (projectId: Id<"projects">) => {
       } catch {
         toast.error(
           entries.length === 1
-            ? "Couldn't add the file to the agent"
-            : "Couldn't add the files to the agent",
+            ? "Couldn't add the file to the agent. Try again."
+            : "Couldn't add the files to the agent. Try again.",
         );
       }
     },

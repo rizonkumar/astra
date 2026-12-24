@@ -13,16 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -37,11 +28,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PullRequestLink } from "@/features/branches/components/pull-request-link";
-import { useBranchActions } from "@/features/branches/hooks/use-branch-actions";
+import {
+  branchErrorText,
+  useBranchActions,
+} from "@/features/branches/hooks/use-branch-actions";
 import { NOT_ON_GITHUB } from "@/features/branches/lib/constants";
 import { Spinner } from "@/components/ui/spinner";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+
 import type { Doc } from "../../../../../convex/_generated/dataModel";
 import { shortRelativeTime } from "../../lib/relative-time";
 import { agentHref } from "../../lib/routes";
@@ -51,11 +47,7 @@ import {
   useLiveThread,
   type BoardThread,
 } from "../../lib/thread-state";
-import {
-  DeleteThreadDialog,
-  ThreadMenuItems,
-  useThreadMenuActions,
-} from "../thread-actions";
+import { ThreadMenuItems, useThreadMenuActions } from "../thread-actions";
 import { RowTitle, titleWithDetail } from "../sidebar/primitives";
 import { StateLine, StatusGlyph } from "../thread-status";
 
@@ -78,7 +70,6 @@ export const Card = ({
 }) => {
   const unread = useIsUnread(thread, null);
   const actions = useThreadMenuActions();
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const live = useLiveThread(thread._id, thread.state);
   const steps = thread.state === "working" ? live?.steps : null;
   const branch = thread.branch;
@@ -96,7 +87,7 @@ export const Card = ({
       onToggleSettled={() => actions.toggleSettled(ref)}
       onCopyLink={() => void actions.copyLink(ref)}
       onToggleArchive={() => actions.toggleArchive(ref)}
-      onDelete={() => setConfirmDelete(true)}
+      onDelete={() => actions.remove(ref)}
     />
   );
   const menuProps = {
@@ -146,8 +137,7 @@ export const Card = ({
                 {branchOpen ? (
                   branch.changes > 0 && (
                     <span className="shrink-0 tabular-nums">
-                      · {branch.changes}{" "}
-                      {branch.changes === 1 ? "file" : "files"}
+                      · {plural(branch.changes, "file")}
                     </span>
                   )
                 ) : (
@@ -187,11 +177,6 @@ export const Card = ({
           {threadItems("context")}
         </ContextMenuContent>
       </ContextMenu>
-      <DeleteThreadDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        onConfirm={() => actions.remove(ref)}
-      />
       {branch ? (
         <BranchCardMenu
           {...menuProps}
@@ -254,9 +239,10 @@ const CardMenu = ({
               type="button"
               variant="ghost"
               size="icon-xs"
+              title="More actions"
               aria-label={`Actions for ${thread.title}`}
               className={cn(
-                "text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground absolute inset-0 size-full transition-[opacity,background-color,color] duration-(--duration-fast)",
+                "text-faint-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground absolute inset-0 size-full transition-[opacity,background-color,color] duration-(--duration-fast) pointer-coarse:size-full",
                 // Hidden at rest with a mouse; always there on touch.
                 !busy &&
                   "pointer-fine:opacity-0 pointer-fine:group-focus-within/card:opacity-100 pointer-fine:group-hover/card:opacity-100 pointer-fine:data-[state=open]:opacity-100",
@@ -385,27 +371,18 @@ const BranchCardMenu = ({
           </>
         )}
       </CardMenu>
-      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard {branch.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The branch&apos;s changes to {branch.changes}{" "}
-              {branch.changes === 1 ? "file" : "files"} are thrown away. Main
-              stays as it is, and the thread keeps its messages.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => void actions.discard()}
-            >
-              Discard
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title={`Discard ${branch.name}?`}
+        action="Discard branch"
+        onConfirm={actions.discard}
+        describeError={branchErrorText}
+      >
+        The branch&apos;s changes to {plural(branch.changes, "file")} are thrown
+        away, and this can&apos;t be undone. Main stays as it is, and the thread
+        keeps its messages.
+      </ConfirmDialog>
     </>
   );
 };

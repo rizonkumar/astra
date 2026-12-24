@@ -1,7 +1,8 @@
 import type { FunctionReturnType } from "convex/server";
 import type { ReactNode } from "react";
 
-import { formatCost, formatTokens, formatTokensFull } from "../lib/usage";
+import { formatCost, formatCount, formatTokens, plural } from "@/lib/format";
+
 import type { api } from "../../../../convex/_generated/api";
 
 type Summary = NonNullable<FunctionReturnType<typeof api.usage.summary>>;
@@ -35,7 +36,7 @@ export const Tiles = ({ totals }: { totals: Summary["totals"] }) => {
         value={formatCost(totals.costUsd)}
         note={
           totals.unpricedRuns > 0
-            ? `${totals.unpricedRuns} ${totals.unpricedRuns === 1 ? "run" : "runs"}, price unknown`
+            ? `${plural(totals.unpricedRuns, "run")}, price unknown`
             : "Estimated at list price"
         }
       />
@@ -44,7 +45,7 @@ export const Tiles = ({ totals }: { totals: Summary["totals"] }) => {
         value={formatTokens(totals.inputTokens + totals.outputTokens)}
         note={
           <span
-            title={`${formatTokensFull(totals.inputTokens)} in · ${formatTokensFull(totals.outputTokens)} out`}
+            title={`${formatCount(totals.inputTokens)} in · ${formatCount(totals.outputTokens)} out`}
           >
             {formatTokens(totals.inputTokens)} in ·{" "}
             {formatTokens(totals.outputTokens)} out
@@ -53,13 +54,13 @@ export const Tiles = ({ totals }: { totals: Summary["totals"] }) => {
       />
       <Tile
         label="Runs"
-        value={totals.runs.toLocaleString("en")}
+        value={formatCount(totals.runs)}
         note="Finished agent replies"
       />
       <Tile
         label="Local, free"
         value={`${Math.round(localShare * 100)}%`}
-        note={`${totals.localRuns.toLocaleString("en")} of ${totals.runs.toLocaleString("en")} runs`}
+        note={`${formatCount(totals.localRuns)} of ${formatCount(totals.runs)} runs`}
       />
     </div>
   );

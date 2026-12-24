@@ -2,6 +2,7 @@ import { toast } from "sonner";
 
 import { getActiveEditor } from "@/features/editor/lib/editor-bridge";
 import { openProjectFile } from "@/features/workbench/lib/workspace";
+import { toastUndo } from "@/lib/undo-toast";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
@@ -83,21 +84,19 @@ export const clearBookmarks = (projectId: Id<"projects">) => {
   const branchId = viewedBranch(projectId);
   const { setFiles } = useBookmarksStore.getState();
   setFiles(projectId, branchId, {});
-  toast(count === 1 ? "Bookmark removed" : `${count} bookmarks removed`, {
-    id: "bookmarks",
-    action: {
-      label: "Undo",
-      // Lines marked since then stay marked.
-      onClick: () => {
-        flushBookmarks();
-        // Of the copy they were in, whichever the editor shows by now.
-        const since = getBookmarks(
-          useBookmarksStore.getState(),
-          projectId,
-          branchId,
-        );
-        setFiles(projectId, branchId, { ...files, ...since });
-      },
+  toastUndo(
+    count === 1 ? "Bookmark removed" : `${count} bookmarks removed`,
+    () => {
+      flushBookmarks();
+      // Of the copy they were in, whichever the editor shows by now. Lines
+      // marked since then stay marked.
+      const since = getBookmarks(
+        useBookmarksStore.getState(),
+        projectId,
+        branchId,
+      );
+      setFiles(projectId, branchId, { ...files, ...since });
     },
-  });
+    { id: "bookmarks" },
+  );
 };

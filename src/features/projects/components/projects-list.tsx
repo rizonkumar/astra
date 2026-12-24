@@ -27,16 +27,17 @@ import {
 import { useProjectHref } from "@/features/agent/hooks/use-preferred-layout";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { agentHref, editorHref } from "@/features/agent/lib/routes";
+import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { toastError } from "@/features/settings/lib/toast-error";
 import { stackLabel } from "@/features/templates/components/stack-mark";
+import { formatDateTime, plural } from "@/lib/format";
 import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { PeopleDialog } from "@/features/members/components/lazy-people-dialog";
 
 import { api } from "../../../../convex/_generated/api";
-import { toastError } from "@/features/settings/lib/toast-error";
-import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
 import type { ProjectView } from "../../../../convex/projects";
 import { useProjectPins, useSetProjectPinned } from "../hooks/use-project-pins";
@@ -264,7 +265,7 @@ const ProjectCard = ({
           )}
           <time
             dateTime={new Date(updatedAt).toISOString()}
-            title={new Date(updatedAt).toLocaleString()}
+            title={formatDateTime(updatedAt)}
             className="text-faint-foreground ml-auto shrink-0 tabular-nums"
           >
             {formatUpdated(updatedAt, now)}
@@ -428,6 +429,7 @@ export const ProjectsList = ({
             {query ? (
               <button
                 type="button"
+                title="Clear filter"
                 aria-label="Clear filter"
                 onClick={clearFilter}
                 className="text-faint-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-xs pointer-coarse:right-0 pointer-coarse:size-10"
@@ -466,7 +468,7 @@ export const ProjectsList = ({
 
       <p role="status" className="sr-only">
         {query.trim() && visible.length > 0
-          ? `${visible.length} ${visible.length === 1 ? "project matches" : "projects match"}`
+          ? plural(visible.length, "project matches", "projects match")
           : ""}
         {query.trim() && projects && visible.length === 0
           ? "No projects match"

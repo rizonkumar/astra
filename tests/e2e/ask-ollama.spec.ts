@@ -20,7 +20,7 @@ test.describe("live model run", () => {
     try {
       await page.goto(`/agent/${projectId}`);
       await expect(
-        page.getByRole("combobox", { name: /^Chat model: llama3\.2/ }),
+        page.getByRole("combobox", { name: /^Agent model: llama3\.2/ }),
       ).toBeVisible();
 
       await page.getByRole("button", { name: /^Mode:/ }).click();

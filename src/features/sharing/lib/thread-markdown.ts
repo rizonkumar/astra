@@ -1,3 +1,4 @@
+import { formatDateTime, plural } from "@/lib/format";
 /** Writes a thread out as Markdown. Pure; the texts come redacted. */
 
 export interface CopiedTurn {
@@ -15,12 +16,6 @@ export interface CopiedThread {
   title: string;
   turns: CopiedTurn[];
 }
-
-const formatTime = (at: number) =>
-  new Date(at).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
 
 /** A name or title on one line, read as text and not as Markdown. */
 const plain = (text: string) =>
@@ -50,7 +45,7 @@ export const closeFence = (text: string) => {
 
 const noteOf = ({ outcome, error, attachments }: CopiedTurn) => {
   if (attachments > 0) {
-    return `_${attachments} attachment${attachments === 1 ? "" : "s"}, not included_`;
+    return `_${plural(attachments, "attachment")}, not included_`;
   }
   if (outcome === "running") return "_Still working when this was copied_";
   if (outcome === "stopped") return "_Stopped_";
@@ -62,7 +57,7 @@ const noteOf = ({ outcome, error, attachments }: CopiedTurn) => {
 export const threadToMarkdown = (
   { title, turns }: CopiedThread,
   reader: string,
-  timeOf: (at: number) => string = formatTime,
+  timeOf: (at: number) => string = formatDateTime,
 ) => {
   const parts = turns.map((turn) => {
     const name = turn.role === "assistant" ? "Agent" : (turn.author ?? reader);

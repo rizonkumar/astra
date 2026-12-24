@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from "react";
 import { FaFigma } from "react-icons/fa";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -103,15 +104,15 @@ const TokenForm = ({
         "/api/figma/token",
         { token },
       );
-      toast.success(
-        verified
-          ? "Figma token saved"
-          : "Figma token saved (couldn't verify it right now)",
-      );
+      if (!verified) {
+        toast.warning(
+          "Figma token saved, but it couldn't be checked right now",
+        );
+      }
       setToken("");
       onSaved();
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the token"));
+      setError(errorText(cause, "Couldn't save the token. Try again."));
     } finally {
       setPending(false);
     }
@@ -175,20 +176,8 @@ export const FigmaDetail = () => {
   const token = useFigmaToken();
   const removeToken = useMutation(api.figma.removeToken);
   const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const showForm = editing || token === null;
-
-  const remove = async () => {
-    setRemoving(true);
-    try {
-      await removeToken();
-      toast.success("Figma token removed");
-    } catch {
-      toast.error("Couldn't remove the token");
-    } finally {
-      setRemoving(false);
-    }
-  };
 
   let description: React.ReactNode = (
     <>
@@ -251,12 +240,10 @@ export const FigmaDetail = () => {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void remove()}
-                  disabled={removing}
+                  onClick={() => setConfirming(true)}
                   className="text-muted-foreground"
                 >
-                  {removing && <Spinner className="size-3.5" />}
-                  Remove
+                  Remove…
                 </Button>
                 <Button
                   variant="outline"
@@ -269,6 +256,16 @@ export const FigmaDetail = () => {
               </>
             )}
           </SettingsRow>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title="Remove your Figma token?"
+            action="Remove token"
+            onConfirm={() => removeToken()}
+            failed="Couldn't remove the token. Try again."
+          >
+            Links to frames stop working until you add a token again.
+          </ConfirmDialog>
         </div>
         <p className="text-faint-foreground px-1 text-xs leading-relaxed">
           Encrypted on the server and never sent back to the browser. Only you

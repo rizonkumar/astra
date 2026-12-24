@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/components/unsaved-changes";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import {
@@ -259,7 +260,7 @@ export const MergeEditor = ({
   const progress =
     conflicts.length === 0
       ? "No lines clash, so both sides' changes are kept."
-      : `${settled} of ${conflicts.length} ${conflicts.length === 1 ? "conflict" : "conflicts"} settled`;
+      : `${settled} of ${plural(conflicts.length, "conflict")} settled`;
 
   return (
     <>

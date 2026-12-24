@@ -8,16 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
 import { api } from "../../../../convex/_generated/api";
@@ -135,16 +127,14 @@ const InviteRow = ({
         {copied ? <CheckIcon /> : <CopyIcon />}
         {copied ? "Copied" : "Copy"}
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
+      <IconButton
         aria-label={`Turn off the link to ${kind}`}
-        title="Turn off"
+        label="Turn off"
         className="text-muted-foreground"
         onClick={() => void removeInvite({ id: invite._id }).catch(failed)}
       >
         <Trash2Icon />
-      </Button>
+      </IconButton>
     </li>
   );
 };
@@ -242,16 +232,15 @@ const PeopleBody = ({ projectId }: { projectId: Id<"projects"> }) => {
     return there.fileName ? `In ${there.fileName}` : "Here now";
   };
 
-  const confirm = async ({ userId, name, self }: Leaving) => {
+  const confirm = async ({ userId, self }: Leaving) => {
+    if (!self) {
+      await remove({ projectId, userId });
+      return;
+    }
+    // First away from the project, so it doesn't close under the reader.
+    close();
+    router.push(DASHBOARD_HREF);
     try {
-      if (!self) {
-        await remove({ projectId, userId });
-        toast(`Removed ${name}`);
-        return;
-      }
-      close();
-      // First away from the project, so it doesn't close under the reader.
-      router.push(DASHBOARD_HREF);
       await leave({ projectId });
       toast("You left the project");
     } catch (error) {
@@ -340,34 +329,20 @@ const PeopleBody = ({ projectId }: { projectId: Id<"projects"> }) => {
           })}
         </ul>
       )}
-      <AlertDialog
+      <ConfirmDialog
         open={leaving !== null}
         onOpenChange={(open) => !open && setLeaving(null)}
+        title={
+          leaving?.self ? "Leave this project?" : `Remove ${leaving?.name}?`
+        }
+        action={leaving?.self ? "Leave project" : "Remove person"}
+        onConfirm={() => leaving && confirm(leaving)}
+        failed="That didn't work. Try again."
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {leaving?.self
-                ? "Leave this project?"
-                : `Remove ${leaving?.name}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {leaving?.self
-                ? "You need a new invite link to come back. Your changes and threads stay in the project."
-                : "They can't open the project anymore, and any reply the agent is writing for them stops. Their changes and threads stay."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => leaving && void confirm(leaving)}
-            >
-              {leaving?.self ? "Leave" : "Remove"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {leaving?.self
+          ? "You need a new invite link to come back. Your changes and threads stay in the project."
+          : "They can't open the project anymore, and any reply the agent is writing for them stops. Their changes and threads stay."}
+      </ConfirmDialog>
     </>
   );
 };

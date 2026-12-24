@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowLeftIcon,
   ChevronRightIcon,
@@ -19,6 +18,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,6 +46,7 @@ import {
   FigmaDetail,
   FigmaRow,
 } from "@/features/figma/components/figma-settings";
+import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/error-text";
 
@@ -95,7 +96,7 @@ const describe = (
     const count = data.models.filter((m) => m.provider === "ollama").length;
     if (data.ollama.status === "running") {
       return {
-        text: `Running · ${count} model${count === 1 ? "" : "s"}`,
+        text: `Running · ${plural(count, "model")}`,
         tone: "ok",
       };
     }
@@ -138,9 +139,7 @@ const useRelativeTime = (time: number | null) => {
     };
   }, [time]);
   if (!time) return null;
-  return now - time < 10_000
-    ? "just now"
-    : formatDistanceToNowStrict(time, { addSuffix: true });
+  return now - time < 10_000 ? "just now" : formatAgo(time);
 };
 
 const CheckedButton = () => {
@@ -389,7 +388,8 @@ const KeyEditor = ({
   const [editing, setEditing] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<"save" | "remove" | null>(null);
+  const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const inputId = useId();
   const hasUserKey = availability?.keySource === "user";
 
@@ -401,32 +401,20 @@ const KeyEditor = ({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setPending("save");
+    setPending(true);
     setError(null);
     try {
       const { verified } = await saveKey(provider.id, apiKey);
-      toast.success(
-        verified
-          ? `${provider.label} key saved`
-          : `${provider.label} key saved (couldn't verify it right now)`,
-      );
+      if (!verified) {
+        toast.warning(
+          `${provider.label} key saved, but it couldn't be checked right now`,
+        );
+      }
       close();
     } catch (cause) {
-      setError(errorText(cause, "Couldn't save the key"));
+      setError(errorText(cause, "Couldn't save the key. Try again."));
     } finally {
-      setPending(null);
-    }
-  };
-
-  const remove = async () => {
-    setPending("remove");
-    try {
-      await removeKey(provider.id);
-      toast.success(`${provider.label} key removed`);
-    } catch {
-      toast.error("Couldn't remove the key");
-    } finally {
-      setPending(null);
+      setPending(false);
     }
   };
 
@@ -472,9 +460,9 @@ const KeyEditor = ({
             <Button
               type="submit"
               size="sm"
-              disabled={!apiKey.trim() || pending !== null}
+              disabled={!apiKey.trim() || pending}
             >
-              {pending === "save" && <Spinner className="size-3.5" />}
+              {pending && <Spinner className="size-3.5" />}
               Save
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={close}>
@@ -497,12 +485,10 @@ const KeyEditor = ({
             <Button
               variant="ghost"
               size="sm"
-              onClick={remove}
-              disabled={pending !== null}
+              onClick={() => setConfirming(true)}
               className="text-muted-foreground"
             >
-              {pending === "remove" && <Spinner className="size-3.5" />}
-              Remove
+              Remove…
             </Button>
           )}
           <Button
@@ -510,12 +496,23 @@ const KeyEditor = ({
             size="sm"
             data-edit-secret
             onClick={() => setEditing(true)}
-            disabled={!canStoreKeys || pending !== null}
+            disabled={!canStoreKeys}
           >
             {hasUserKey ? "Replace" : "Add key"}
           </Button>
         </>
       )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Remove your ${provider.label} key?`}
+        action="Remove key"
+        onConfirm={() => removeKey(provider.id)}
+        failed="Couldn't remove the key. Try again."
+      >
+        You can&apos;t use it from Flint until you add a key again. The key
+        itself stays valid at {provider.label}.
+      </ConfirmDialog>
     </SettingsRow>
   );
 };
@@ -806,8 +803,8 @@ export const ProvidersSection = () => {
 
       {data && !data.canStoreKeys && (
         <p className="bg-warning/10 rounded-md px-3 py-2 text-[12px]">
-          This server has no FLINT_ENCRYPTION_KEY, so personal keys can’t be
-          saved.
+          This server has no FLINT_ENCRYPTION_KEY, so personal keys can&apos;t
+          be saved.
         </p>
       )}
       {error && (

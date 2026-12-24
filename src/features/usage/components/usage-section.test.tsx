@@ -71,7 +71,7 @@ describe("UsageErrorBoundary", () => {
     };
     const html = renderToStaticMarkup(boundary.render());
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Couldn’t load usage");
-    expect(html).toContain("Try again");
+    expect(html).toContain("load usage");
+    expect(html).toContain("Retry");
   });
 });

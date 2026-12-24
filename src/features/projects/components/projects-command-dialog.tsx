@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   FilePlus2Icon,
   FolderOpenIcon,
@@ -29,6 +28,7 @@ import {
 } from "@/features/editor/store/use-editor-preferences";
 import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { useModifierKey } from "@/hooks/use-modifier-key";
+import { formatAgo } from "@/lib/format";
 
 import { useProjectPins } from "../hooks/use-project-pins";
 import { useProjects } from "../hooks/use-projects";
@@ -83,14 +83,14 @@ export const ProjectsCommandDialog = ({
         action: onNewProject,
       },
       {
-        label: "Generate from prompt",
+        label: "Generate from prompt…",
         icon: SparklesIcon,
         keys: `${modifier} ⇧ J`,
         action: onGenerate,
         ai: true,
       },
       {
-        label: "Start from Figma",
+        label: "Start from Figma…",
         icon: FaFigma,
         keys: "",
         action: onFigma,
@@ -98,19 +98,19 @@ export const ProjectsCommandDialog = ({
         keywords: ["design", "frame", "link"],
       },
       {
-        label: "Import from GitHub",
+        label: "Import from GitHub…",
         icon: FaGithub,
         keys: `${modifier} I`,
         action: onImport,
       },
       {
-        label: "Open local folder",
+        label: "Open local folder…",
         icon: FolderOpenIcon,
         keys: `${modifier} ⇧ I`,
         action: onOpenLocal,
       },
       {
-        label: "Preferences: Color Theme",
+        label: "Preferences: Colour theme…",
         icon: PaletteIcon,
         keys: "",
         action: openThemePicker,
@@ -150,9 +150,7 @@ export const ProjectsCommandDialog = ({
                 <span className="truncate">{project.name}</span>
                 {pins.has(project._id) && <PinnedMark />}
                 <CommandShortcut className="tabular-nums">
-                  {formatDistanceToNowStrict(project.updatedAt, {
-                    addSuffix: true,
-                  })}
+                  {formatAgo(project.updatedAt)}
                 </CommandShortcut>
               </CommandItem>
             ))}

@@ -7,18 +7,8 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,7 +26,6 @@ import { ActivityButton } from "@/features/activity/components/activity-button";
 import { ThreadMarkdownItems } from "@/features/sharing/components/thread-markdown-items";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
 import { THREAD_MENU } from "../lib/thread-tools";
 import { useThreadToolItems } from "./thread-tool-items";
 
@@ -90,7 +79,6 @@ export const ConversationHeader = ({
   threadId,
   tools,
 }: ConversationHeaderProps) => {
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const threadTools = useThreadToolItems(tools);
 
   return (
@@ -103,11 +91,11 @@ export const ConversationHeader = ({
       </h2>
       {/* On a phone the bar at the top has no room for it. */}
       <ActivityButton className="text-foreground sm:hidden" />
-      <IconAction label="Past conversations" onClick={onShowHistory}>
+      <IconAction label="Past threads" onClick={onShowHistory}>
         <HistoryIcon />
       </IconAction>
       {onNew && (
-        <IconAction label="New conversation" onClick={onNew}>
+        <IconAction label="New thread" onClick={onNew}>
           <PlusIcon />
         </IconAction>
       )}
@@ -120,7 +108,7 @@ export const ConversationHeader = ({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Conversation options"
+                  aria-label="More actions"
                   {...{ [THREAD_MENU]: "" }}
                 >
                   <EllipsisIcon />
@@ -151,35 +139,14 @@ export const ConversationHeader = ({
             )}
             {(onShare || threadId) && canDelete && <DropdownMenuSeparator />}
             {canDelete && (
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => setConfirmOpen(true)}
-              >
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                 <Trash2Icon />
-                Delete conversation
+                Delete thread
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Files the agent changed stay as they are. You can restore it from
-              Recently deleted for {TRASH_DAYS} days.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onDelete}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </header>
   );
 };

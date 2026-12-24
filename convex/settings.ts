@@ -127,7 +127,8 @@ export const update = mutation({
     const patch: Partial<Doc<"userSettings">> = { updatedAt: Date.now() };
 
     if (args.chatModel !== undefined) {
-      if (args.chatModel !== null) assertModelRef(args.chatModel, "Chat model");
+      if (args.chatModel !== null)
+        assertModelRef(args.chatModel, "Agent model");
       patch.chatModel = args.chatModel ?? undefined;
     }
     if (args.completionModel !== undefined) {

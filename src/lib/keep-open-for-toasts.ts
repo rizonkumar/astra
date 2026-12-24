@@ -1,4 +1,4 @@
-/** A message's Undo button is above a drawer or sheet, not outside it. */
+/** A message's Undo button is above a dialog, drawer or sheet, not outside it. */
 export const keepOpenForToasts = (event: Event) => {
   if (
     event.target instanceof Element &&

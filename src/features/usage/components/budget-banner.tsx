@@ -5,11 +5,13 @@ import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
+import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { budgetLevel, formatCost, monthStartDay } from "../lib/usage";
+import { budgetLevel, monthStartDay } from "../lib/usage";
 
 const DISMISS_KEY = "flint-budget-dismissed";
 
@@ -54,7 +56,7 @@ export const BudgetBanner = () => {
     ? stopped
       ? "Runs are stopped, except on local models."
       : "Runs stop at 100%."
-    : "Runs aren’t blocked.";
+    : "Runs aren't blocked.";
   const text =
     level === "over"
       ? `Over your ${formatCost(status.budgetUsd)} monthly budget: ${formatCost(status.spentUsd)} spent.`
@@ -87,11 +89,10 @@ export const BudgetBanner = () => {
         View usage
       </Button>
       {!stopped && (
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
           size="icon-xs"
-          aria-label="Dismiss budget warning"
+          label="Dismiss budget warning"
           onClick={() => {
             try {
               localStorage.setItem(DISMISS_KEY, token);
@@ -103,7 +104,7 @@ export const BudgetBanner = () => {
           className="shrink-0 pointer-coarse:size-10"
         >
           <XIcon />
-        </Button>
+        </IconButton>
       )}
     </div>
   );

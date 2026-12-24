@@ -149,11 +149,11 @@ describe("shortRelativeTime / timeBucket", () => {
 describe("formatUsage", () => {
   it("shows tokens and an estimated cost", () => {
     expect(formatUsage({ inputTokens: 12_000, outputTokens: 400 })).toBe(
-      "12.4k tokens",
+      "12.4K tokens",
     );
     expect(
       formatUsage({ inputTokens: 900, outputTokens: 100, costUsd: 0.0042 }),
-    ).toBe("1k tokens · $0.004");
+    ).toBe("1K tokens · $0.004");
     expect(
       formatUsage({ inputTokens: 1, outputTokens: 1, costUsd: 0.0001 }),
     ).toBe("2 tokens · <$0.001");

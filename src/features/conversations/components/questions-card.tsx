@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
@@ -110,27 +111,25 @@ export const QuestionsCard = ({
         </span>
         {items.length > 1 && (
           <span className="text-faint-foreground ml-auto flex items-center gap-0.5 text-xs tabular-nums">
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
-              aria-label="Previous question"
+              label="Previous question"
               disabled={index === 0}
               onClick={() => show(index - 1)}
             >
               <ChevronLeftIcon />
-            </Button>
+            </IconButton>
             {index + 1} of {items.length}
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
-              aria-label="Next question"
+              label="Next question"
               disabled={last}
               onClick={() => show(index + 1)}
             >
               <ChevronRightIcon />
-            </Button>
+            </IconButton>
           </span>
         )}
       </header>

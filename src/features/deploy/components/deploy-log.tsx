@@ -91,7 +91,7 @@ const LogStatus = ({ deployment }: { deployment: Doc<"deployments"> }) => {
         className="pointer-coarse:h-10"
       >
         <RefreshCwIcon />
-        {state ? "Try again" : "Get build log"}
+        {state ? "Retry" : "Get build log"}
       </Button>
     </div>
   );

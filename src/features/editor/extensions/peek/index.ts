@@ -15,6 +15,8 @@ import {
   type DecorationSet,
 } from "@codemirror/view";
 
+import { plural } from "@/lib/format";
+
 import { linePreview } from "../../lib/line-preview";
 import { blockUnder } from "../block-widget";
 import { h, kbd, svgIcon } from "../dom";
@@ -31,8 +33,6 @@ const MAX_LISTED = 200;
 const CLOSE_PATH = "M18 6 6 18M6 6l12 12";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const plural = (count: number, noun: string) =>
-  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 let panelCount = 0;
 

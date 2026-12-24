@@ -51,7 +51,7 @@ const RUNS_STOPPED_PER_STEP = 5;
 const normalizeTitle = (title: string) => {
   const trimmed = title.trim();
   if (!trimmed) {
-    throw new ConvexError("Title cannot be empty");
+    throw new ConvexError("Title can't be empty");
   }
   return trimmed.length > MAX_TITLE_LENGTH
     ? `${trimmed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
@@ -78,7 +78,7 @@ const getEditableThread = async (
   conversationId: Id<"conversations">,
 ) => {
   const conversation = await getLiveThread(ctx, conversationId);
-  if (!conversation) throw new ConvexError("Conversation not found");
+  if (!conversation) throw new ConvexError("Thread not found");
   const access = await verifyProjectAccess(ctx, conversation.projectId, "edit");
   return { conversation, ...access };
 };
@@ -812,12 +812,15 @@ const moveToTrash = async (
   return running.length;
 };
 
-/** Moves a thread to Recently deleted, where it waits 30 days. */
+/**
+ * Moves a thread to Recently deleted, where it waits 30 days. Resolves to how
+ * many runs it stopped.
+ */
 export const remove = mutation({
   args: { id: v.id("conversations") },
-  handler: async (ctx, args) => {
-    await moveToTrash(ctx, await getManagedThread(ctx, args.id));
-  },
+  handler: async (ctx, args): Promise<{ stopped: number }> => ({
+    stopped: await moveToTrash(ctx, await getManagedThread(ctx, args.id)),
+  }),
 });
 
 /** Bytes of messages, snapshots and output one step of `rewindTo` undoes. */

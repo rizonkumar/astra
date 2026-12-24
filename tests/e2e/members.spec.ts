@@ -75,7 +75,7 @@ test("joins a project by link, first to look and then to edit", async ({
     await editor.click();
     await page.keyboard.type("nope");
     await expect(editor).not.toContainText("nope");
-    await page.getByRole("tab", { name: "Source Control" }).click();
+    await page.getByRole("tab", { name: "Source control" }).click();
     await expect(page.getByText("GitHub is up to the owner")).toBeVisible();
     await shoot("viewer");
     await page.getByRole("tab", { name: "Explorer" }).click();
@@ -231,7 +231,7 @@ test("invites someone, changes what they can do and removes them", async ({
   );
   await dialog.getByRole("combobox", { name: "What Ann Lee can do" }).click();
   await page.getByRole("option", { name: "Remove…" }).click();
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Remove person" }).click();
   await expect(dialog).not.toContainText("Ann Lee");
   expect(await guest.query(api.projects.getById, { id: projectId })).toBeNull();
 });

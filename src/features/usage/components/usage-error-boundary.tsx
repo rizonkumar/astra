@@ -2,7 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/error-state";
 
 export class UsageErrorBoundary extends Component<
   { children: ReactNode },
@@ -17,28 +17,15 @@ export class UsageErrorBoundary extends Component<
       return <div key={this.state.attempt}>{this.props.children}</div>;
     }
     return (
-      <div
-        role="alert"
-        className="bg-card edge-paper flex flex-col items-start gap-3 rounded-lg p-5"
+      <ErrorState
+        title="Couldn't load usage"
+        onRetry={() =>
+          this.setState((s) => ({ failed: false, attempt: s.attempt + 1 }))
+        }
+        className="bg-card edge-paper rounded-lg"
       >
-        <div className="flex flex-col gap-1">
-          <p className="font-display text-[15px] font-semibold">
-            Couldn’t load usage
-          </p>
-          <p className="text-muted-foreground text-[13px]">
-            Check your connection and try again.
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            this.setState((s) => ({ failed: false, attempt: s.attempt + 1 }))
-          }
-        >
-          Try again
-        </Button>
-      </div>
+        Check your connection and try again.
+      </ErrorState>
     );
   }
 }

@@ -28,7 +28,7 @@ test("theme switches to light and dark from Settings", async ({ page }) => {
     .getByRole("navigation", { name: "Settings sections" })
     .getByRole("button", { name: "Appearance", exact: true })
     .click();
-  const themes = dialog.getByRole("radiogroup", { name: "Color theme" });
+  const themes = dialog.getByRole("radiogroup", { name: "Colour theme" });
   const light = themes.getByRole("radio", { name: /^(Flint )?Light$/ });
   const dark = themes.getByRole("radio", { name: /^(Flint )?Dark$/ });
 

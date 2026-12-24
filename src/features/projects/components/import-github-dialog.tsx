@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import ky from "ky";
 import { FolderOpenIcon } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -80,7 +79,6 @@ export const ImportGithubDialog = ({
           timeout: IMPORT_TIMEOUT_MS,
         })
         .json<{ projectId: Id<"projects"> }>();
-      toast.success("Importing repository…");
       setUrl("");
       onOpenChange(false);
       router.push(projectHref(projectId));

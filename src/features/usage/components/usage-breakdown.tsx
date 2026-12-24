@@ -5,13 +5,12 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { SegmentedControl } from "@/features/conversations/components/segmented-control";
+import { formatCount, formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
 import {
   costText,
-  formatTokens,
-  formatTokensFull,
   isLocalModel,
   modelLabel,
   providerKey,
@@ -224,11 +223,11 @@ export const Breakdown = ({ summary }: { summary: Summary }) => {
                   )}
                 </th>
                 <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {row.runs.toLocaleString("en")}
+                  {formatCount(row.runs)}
                 </td>
                 <td
                   className="px-3 py-2 text-right whitespace-nowrap"
-                  title={`${formatTokensFull(row.inputTokens)} in · ${formatTokensFull(row.outputTokens)} out`}
+                  title={`${formatCount(row.inputTokens)} in · ${formatCount(row.outputTokens)} out`}
                 >
                   {formatTokens(row.inputTokens + row.outputTokens)}
                 </td>

@@ -37,6 +37,7 @@ import {
   GettingStartedSlot,
   useGettingStarted,
 } from "@/features/onboarding/components/getting-started";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { SettingsButton } from "@/features/settings/components/settings-button";
 import {
   TEMPLATE_CATALOG,
@@ -52,6 +53,8 @@ import {
   useShortcutText,
 } from "@/features/workbench/components/keybinding-kbd";
 
+import { HOME_HREF } from "@/lib/routes";
+
 import { useLocalImport } from "../hooks/use-local-import";
 import { useProjects } from "../hooks/use-projects";
 import { scanEntry } from "../lib/local-folder/scan";
@@ -60,7 +63,6 @@ import { ImportGithubDialog } from "./import-github-dialog";
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectsCommandDialog } from "./projects-command-dialog";
 import { ProjectsList } from "./projects-list";
-import { HOME_HREF } from "@/lib/routes";
 
 const StartFromFigmaDialog = lazyDialog(
   () =>
@@ -210,15 +212,13 @@ export const ProjectsView = () => {
               Search projects
               <CommandKbd id="dashboard.commandPalette" className="ml-auto" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Search projects"
+            <IconButton
+              label="Search projects"
               onClick={() => setOpenDialog("command")}
               className="sm:hidden"
             >
               <SearchIcon />
-            </Button>
+            </IconButton>
             {aiFeatures && <ActivityButton />}
             <ThemeToggle />
             <SettingsButton />
@@ -310,18 +310,19 @@ export const ProjectsView = () => {
                 </WithShortcut>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
+                    <IconButton
+                      variant="default"
                       size="icon"
-                      aria-label="More ways to start"
+                      label="More ways to start"
                       className="border-primary-foreground/15 rounded-l-none border-l"
                     >
                       <ChevronDownIcon />
-                    </Button>
+                    </IconButton>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64">
                     <DropdownMenuItem onSelect={() => setOpenDialog("new")}>
                       <PlusIcon />
-                      Blank project
+                      Blank project…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.newProject"]}
                       </DropdownMenuShortcut>
@@ -331,7 +332,7 @@ export const ProjectsView = () => {
                         onSelect={() => setOpenDialog("generate")}
                       >
                         <SparklesIcon />
-                        Generate from prompt
+                        Generate from prompt…
                         <DropdownMenuShortcut>
                           {shortcuts["dashboard.generate"]}
                         </DropdownMenuShortcut>
@@ -340,20 +341,20 @@ export const ProjectsView = () => {
                     {openFigma && (
                       <DropdownMenuItem onSelect={() => openFigma()}>
                         <FaFigma />
-                        Start from Figma
+                        Start from Figma…
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => setOpenDialog("local")}>
                       <FolderOpenIcon />
-                      Open local folder
+                      Open local folder…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.openFolder"]}
                       </DropdownMenuShortcut>
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setOpenDialog("import")}>
                       <FaGithub />
-                      Import from GitHub
+                      Import from GitHub…
                       <DropdownMenuShortcut>
                         {shortcuts["dashboard.import"]}
                       </DropdownMenuShortcut>

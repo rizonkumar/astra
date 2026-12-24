@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 import { Markdown } from "@/components/ai-elements/markdown";
 import { Spinner } from "@/components/ui/spinner";
 import { useNow } from "@/features/agent/hooks/use-now";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -119,9 +120,7 @@ const HelperRow = ({
             <Dot />
             <span>{HELPER_KIND_LABEL[helper.kind]}</span>
             <Dot />
-            <span>
-              {helper.steps} {helper.steps === 1 ? "step" : "steps"}
-            </span>
+            <span>{plural(helper.steps, "step")}</span>
             {(running || took !== null) && (
               <>
                 <Dot />

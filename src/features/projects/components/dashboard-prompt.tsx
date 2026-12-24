@@ -38,6 +38,7 @@ import {
   type WorkspaceLayout,
 } from "@/features/agent/lib/routes";
 import { findFigmaLinks } from "@/features/figma/lib/figma-url";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { ModelPicker } from "@/features/settings/components/model-picker";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import {
@@ -114,7 +115,6 @@ export const DashboardPrompt = ({
         trimmed,
         chatModel,
       );
-      toast.success("Project created. The agent is building it now.");
       router.push(
         openIn === "agent"
           ? agentHref(projectId, { thread: conversationId })
@@ -162,29 +162,26 @@ export const DashboardPrompt = ({
         <div className="flex items-center gap-1 px-2.5 pb-2.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
+              <IconButton
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Start from a folder, repository, design or starter"
-                title="Start from a folder, repository, design or starter"
+                label="Start from a folder, repository, design or starter"
                 className="text-muted-foreground hover:text-foreground rounded-full"
               >
                 <PlusIcon />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-60">
               <DropdownMenuItem onSelect={onOpenLocal}>
                 <FolderOpenIcon />
-                Open local folder
+                Open local folder…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={onImport}>
                 <FaGithub />
-                Import from GitHub
+                Import from GitHub…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onFigma()}>
                 <FaFigma />
-                Start from Figma
+                Start from Figma…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="label-micro py-1">

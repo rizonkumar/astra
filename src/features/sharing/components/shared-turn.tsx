@@ -31,6 +31,7 @@ import {
   rowButton,
   TURN_TEXT,
 } from "@/features/conversations/components/turn-rows";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type {
@@ -119,7 +120,7 @@ const WorkLog = ({ work }: { work: SharedWork[] }) => {
           onClick={() => setOpen(!open)}
           className={cn(rowButton, "w-full")}
         >
-          Worked through {work.length} {work.length === 1 ? "step" : "steps"}
+          Worked through {plural(work.length, "step")}
         </button>
       </GutterRow>
       {open && (
@@ -192,7 +193,7 @@ const Files = ({ files, ...page }: { files: SharedFile[] } & PageRef) => {
     >
       <p className="flex h-9 items-center gap-2 border-b px-3 text-[13px]">
         <span className="min-w-0 flex-1 truncate font-medium">
-          Changed {files.length} {files.length === 1 ? "file" : "files"}
+          Changed {plural(files.length, "file")}
         </span>
         <DiffStat added={sum("added")} removed={sum("removed")} />
       </p>

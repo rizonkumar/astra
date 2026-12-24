@@ -81,7 +81,7 @@ export const hasContent = (body: {
   Boolean(body.reuse?.storageIds.length);
 
 export const emptyMessage = {
-  message: "Message cannot be empty",
+  message: "Write a message first",
   path: ["message"],
 };
 

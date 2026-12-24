@@ -129,6 +129,7 @@ export const BranchPathFile = ({
         )}
         <button
           type="button"
+          title="Close"
           aria-label={`Close ${name}`}
           onClick={close}
           className="hover:bg-muted text-muted-foreground hover:text-foreground focus-visible:outline-ring flex size-6 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:outline-2 pointer-coarse:size-9"

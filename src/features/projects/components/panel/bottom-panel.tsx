@@ -66,11 +66,11 @@ import {
   showMainView,
 } from "@/features/workbench/lib/workspace";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { handleTablistKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { IconButton } from "../workspace/icon-button";
-import { handleTablistKeyDown } from "@/lib/tablist";
 import {
   useWorkspaceStore,
   type PanelTab,
@@ -526,6 +526,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                       </button>
                       <button
                         type="button"
+                        title="Close"
                         aria-label={`Close terminal ${index + 1}`}
                         // Terminals close with Delete, or with Kill beside them.
                         tabIndex={-1}

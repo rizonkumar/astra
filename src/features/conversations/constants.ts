@@ -1,4 +1,10 @@
-export const DEFAULT_CONVERSATION_TITLE = "New conversation";
+/** What a thread is called until its first message gives it a title. */
+export const DEFAULT_CONVERSATION_TITLE = "New thread";
+
+/** Whether nobody and nothing has named the thread yet. */
+export const isUntitled = (title: string) =>
+  // The name before the app settled on "thread"; older threads still have it.
+  title === DEFAULT_CONVERSATION_TITLE || title === "New conversation";
 
 /** Messages a run sends word for word before it summarises the older ones. */
 export const CONTEXT_MESSAGES = 12;

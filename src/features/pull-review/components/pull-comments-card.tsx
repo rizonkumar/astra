@@ -19,8 +19,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { LineText } from "@/features/agent/components/line-text";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
 import { lineChanges } from "@/lib/diff-words";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -185,23 +187,21 @@ const CommentRow = ({
         )}
         {open && !editing && (
           <span className="flex shrink-0 items-center">
-            <Button
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="pointer-coarse:size-10"
-              aria-label={`Edit the comment on ${place}`}
+              label={`Edit the comment on ${place}`}
               disabled={posting}
               onClick={() => setEditing(true)}
             >
               <PencilLineIcon />
-            </Button>
-            <Button
+            </IconButton>
+            <IconButton
               type="button"
-              variant="ghost"
               size="icon-xs"
               className="pointer-coarse:size-10"
-              aria-label={`Remove the comment on ${place}`}
+              label={`Remove the comment on ${place}`}
               disabled={posting}
               onClick={() =>
                 void remove({ id: comment._id }).catch((error: unknown) =>
@@ -215,7 +215,7 @@ const CommentRow = ({
               }
             >
               <XIcon />
-            </Button>
+            </IconButton>
           </span>
         )}
       </div>
@@ -253,7 +253,6 @@ export const PullCommentsCard = ({
   const [posting, setPosting] = useState(false);
   const drafts = comments.filter((comment) => comment.postedAt === undefined);
   const picked = drafts.filter((comment) => !dropped.has(comment._id));
-  const count = (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`;
 
   const toggle = (id: string) =>
     setDropped((current) => {
@@ -269,7 +268,7 @@ export const PullCommentsCard = ({
         conversationId,
         ids: picked.map((comment) => comment._id),
       });
-      toast.success(`Posted ${count(posted)} to #${review.number}`);
+      toast.success(`Posted ${plural(posted, "comment")} to #${review.number}`);
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -286,7 +285,7 @@ export const PullCommentsCard = ({
       <header className="bg-background sticky top-0 z-10 flex min-h-12 items-center gap-2 border-b py-2 pr-2 pl-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[13px] font-medium">
-            {count(comments.length)}
+            {plural(comments.length, "comment")}
           </span>
           <a
             href={review.url}
@@ -316,7 +315,9 @@ export const PullCommentsCard = ({
             ) : (
               <SendIcon className="size-3.5" />
             )}
-            {picked.length > 0 ? `Post ${count(picked.length)}` : "Post"}
+            {picked.length > 0
+              ? `Post ${plural(picked.length, "comment")}`
+              : "Post"}
           </Button>
         )}
       </header>

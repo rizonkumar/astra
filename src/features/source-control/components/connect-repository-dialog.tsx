@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { FaGithub } from "react-icons/fa";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -204,7 +203,7 @@ export const ConnectRepositoryDialog = ({
           { ...sync, projectId, files: null, headSha: null, linking: true },
           syncId,
         );
-      } else toast.success("Repository connected");
+      }
       resetForm();
       onOpenChange(false);
     } catch (caught) {
@@ -288,7 +287,7 @@ export const ConnectRepositoryDialog = ({
         <DialogHeader>
           <DialogTitle>Connect a GitHub repository</DialogTitle>
           <DialogDescription>
-            Commit, push, pull and switch branches from the Source Control
+            Commit, push, pull and switch branches from the Source control
             panel.
           </DialogDescription>
         </DialogHeader>

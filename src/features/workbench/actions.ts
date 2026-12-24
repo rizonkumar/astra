@@ -47,6 +47,7 @@ import {
   hasFileView,
   useFileViewStore,
 } from "@/features/file-view/store/use-file-view";
+import type { Keybinding } from "@/features/keybindings/core";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { useProjectCheckStore } from "@/features/intellisense/store/use-project-check";
@@ -71,7 +72,6 @@ import { useTestStore } from "@/features/test-runner/store/use-test-store";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ProjectRole } from "../../../convex/lib/guards";
-import type { Keybinding } from "@/features/keybindings/core";
 import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
 import {
   useWorkbenchStore,
@@ -245,7 +245,7 @@ const GENERAL_ACTIONS = [
   {
     id: "workbench.database",
     needs: "own",
-    label: "Connect a database…",
+    label: "Database…",
     category: "General",
     keywords: ["supabase", "neon", "postgres", "sql", "tables", "data"],
     run: ({ projectId }) => openDatabaseDialog(projectId),
@@ -350,7 +350,9 @@ const FILE_ACTIONS = [
         view.status === "off" && !view.folderName
           ? engine.chooseFolder()
           : engine.turnOn();
-      void action.catch(() => toast.error("Couldn't open the folder"));
+      void action.catch(() =>
+        toast.error("Couldn't open the folder. Try again."),
+      );
     },
   },
   {
@@ -364,12 +366,12 @@ const FILE_ACTIONS = [
     run: ({ projectId }) =>
       void findFolderSyncEngine(projectId)
         ?.pullNow()
-        .catch(() => toast.error("Couldn't read the folder")),
+        .catch(() => toast.error("Couldn't read the folder. Try again.")),
   },
   {
     id: "file.newFile",
     needs: "edit",
-    label: "New file",
+    label: "New file…",
     category: "File",
     keywords: ["create"],
     run: (context) => {
@@ -380,7 +382,7 @@ const FILE_ACTIONS = [
   {
     id: "file.newFolder",
     needs: "edit",
-    label: "New folder",
+    label: "New folder…",
     category: "File",
     keywords: ["create", "directory"],
     run: (context) => {
@@ -448,7 +450,7 @@ const VIEW_ACTIONS = [
   },
   {
     id: "view.sourceControl",
-    label: "Source Control: Focus",
+    label: "Source control: Focus",
     category: "View",
     keybinding: { key: "G", ctrl: true, shift: true },
     keywords: ["git", "github", "commit", "branch", "changes"],
@@ -969,7 +971,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.toggleMinimap",
-    label: "Toggle Minimap",
+    label: "Toggle minimap",
     category: "View",
     keywords: ["overview", "scrollbar"],
     run: () => preferences().togglePreference("minimap"),
@@ -1110,24 +1112,24 @@ const AGENT_ACTIONS = [
 const THEME_ACTIONS = [
   {
     id: "theme.pick",
-    label: "Preferences: Color Theme",
+    label: "Preferences: Colour theme…",
     category: "Theme",
     keybinding: { key: "K", mod: true, then: { key: "T" } },
-    keywords: ["theme", "colour", "color scheme", "dark", "light"],
+    keywords: ["theme", "color scheme", "dark", "light"],
     run: () => openThemePicker(),
   },
   {
     id: "theme.toggle",
-    label: "Color theme: Toggle light and dark",
+    label: "Colour theme: Toggle light and dark",
     category: "Theme",
-    keywords: ["dark", "light"],
+    keywords: ["color", "dark", "light"],
     run: () => toggleColorScheme(),
   },
   {
     id: "theme.syncWithOs",
-    label: "Color theme: Sync with OS",
+    label: "Colour theme: Sync with OS",
     category: "Theme",
-    keywords: ["system", "auto", "match"],
+    keywords: ["color", "system", "auto", "match"],
     run: () => useAppearance.getState().setPreference("syncWithOs", true),
   },
 ] as const satisfies readonly WorkbenchAction[];

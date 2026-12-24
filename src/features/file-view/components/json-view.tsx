@@ -53,6 +53,7 @@ import { IconButton } from "@/features/projects/components/workspace/icon-button
 import { useDebouncedValue } from "@/features/workbench/hooks/use-debounced-value";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useStableCallback } from "@/hooks/use-stable-callback";
+import { formatCount, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -538,12 +539,13 @@ const JsonTree = ({
               aria-hidden
               className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums"
             >
-              {total.toLocaleString("en")}
+              {formatCount(total)}
             </span>
           )}
           {typed && (
             <button
               type="button"
+              title="Clear filter"
               aria-label="Clear filter"
               onClick={() => {
                 setTyped("");
@@ -556,7 +558,7 @@ const JsonTree = ({
           )}
         </div>
         <p role="status" className="sr-only">
-          {total !== null && `${total} match${total === 1 ? "" : "es"}`}
+          {total !== null && plural(total, "match", "matches")}
         </p>
         <IconButton
           label="Fold all"
@@ -576,16 +578,14 @@ const JsonTree = ({
         </IconButton>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
+            <IconButton
               size="icon"
-              aria-label="Unfold to a level"
-              title="Unfold to a level"
+              label="Unfold to a level"
               disabled={!hasFolds}
               className="text-muted-foreground hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground size-6 rounded-sm pointer-coarse:size-10 [&_svg:not([class*='size-'])]:size-4"
             >
               <ListTreeIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
             {Array.from({ length: levels }, (_, index) => index + 1).map(
@@ -719,7 +719,7 @@ const JsonTree = ({
               <span role="status">This is how it last looked.</span>
             </>
           ) : (
-            `Shows the first ${MAX_NODES.toLocaleString("en")} values of this file.`
+            `Shows the first ${formatCount(MAX_NODES)} values of this file.`
           )}
         </div>
       )}

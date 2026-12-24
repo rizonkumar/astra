@@ -26,6 +26,7 @@ import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { openFileAt } from "@/features/workbench/lib/workspace";
+import { formatCount, plural } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -46,9 +47,6 @@ import { RunProblemNotice } from "./run-problem-notice";
 
 /** Rows shown at first, and added by each "Show more". */
 const PAGE = 200;
-
-const plural = (count: number, one: string) =>
-  `${count.toLocaleString()} ${one}${count === 1 ? "" : "s"}`;
 
 const SetupNotice = ({
   setup,
@@ -235,7 +233,7 @@ const Report = ({
             {formatPercent(lines)}
           </span>
           <span className="text-muted-foreground text-xs tabular-nums">
-            {lines.covered.toLocaleString()} of {plural(lines.total, "line")}
+            {formatCount(lines.covered)} of {plural(lines.total, "line")}
           </span>
         </p>
         <Progress
@@ -326,7 +324,7 @@ const Report = ({
           className="text-muted-foreground mx-2 mt-1 shrink-0 self-start pointer-coarse:h-10"
           onClick={() => setShown(shown + PAGE)}
         >
-          Show more ({(rows.length - shown).toLocaleString()} left)
+          Show more ({formatCount(rows.length - shown)} left)
         </Button>
       )}
     </>
@@ -366,7 +364,7 @@ export const CoverageView = ({
               className="pointer-coarse:h-10"
               onClick={onRun}
             >
-              Try again
+              Retry
             </Button>
           )}
         </RunProblemNotice>

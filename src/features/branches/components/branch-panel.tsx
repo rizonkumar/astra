@@ -14,17 +14,8 @@ import dynamic from "next/dynamic";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useRevertToast } from "@/features/agent/hooks/use-revert-toast";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -50,6 +41,8 @@ import {
   useViewedFiles,
   type ReviewedFile,
 } from "@/features/agent/store/use-viewed-files";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 
@@ -154,14 +147,7 @@ export const BranchPanel = ({
   const take = (path: string, side: "branch" | "main") => {
     setResolving(true);
     resolve({ branchId, path, take: side })
-      .then(() => {
-        setComparing(null);
-        toast.success(
-          side === "branch"
-            ? `Kept the branch's ${path}`
-            : `Took main's ${path}`,
-        );
-      })
+      .then(() => setComparing(null))
       .catch((error: unknown) => toast.error(branchErrorText(error)))
       .finally(() => setResolving(false));
   };
@@ -169,10 +155,7 @@ export const BranchPanel = ({
   const saveMerged = (file: MergedFile) => {
     setResolving(true);
     resolveMerged({ branchId, ...file })
-      .then(() => {
-        setComparing(null);
-        toast.success(`Merged ${file.path}`);
-      })
+      .then(() => setComparing(null))
       .catch((error: unknown) => toast.error(branchErrorText(error)))
       .finally(() => setResolving(false));
   };
@@ -226,8 +209,7 @@ export const BranchPanel = ({
           <section aria-label="Conflicts" className="border-b px-3 py-2">
             <h3 className="text-warning flex items-center gap-1.5 text-[12.5px] font-medium">
               <TriangleAlertIcon aria-hidden className="size-3.5" />
-              {conflicts.length}{" "}
-              {conflicts.length === 1 ? "file was" : "files were"} also changed
+              {plural(conflicts.length, "file was", "files were")} also changed
               on main
             </h3>
             <ul className="mt-1.5 flex flex-col gap-0.5">
@@ -451,7 +433,7 @@ export const BranchPanel = ({
           </span>
           {open ? (
             <span className="text-faint-foreground shrink-0 text-[11.5px] tabular-nums">
-              {branch.changes} {branch.changes === 1 ? "file" : "files"}
+              {plural(branch.changes, "file")}
             </span>
           ) : (
             <span className="text-muted-foreground bg-muted shrink-0 rounded-sm px-1.5 text-[11px]">
@@ -495,14 +477,13 @@ export const BranchPanel = ({
             </Tooltip>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
+                <IconButton
                   type="button"
-                  variant="ghost"
-                  size="icon-sm"
+                  label="More actions"
                   aria-label="Branch actions"
                 >
                   <EllipsisIcon />
-                </Button>
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 {!isOwner ? null : onGithub ? (
@@ -588,27 +569,18 @@ export const BranchPanel = ({
         readOnly={!canEdit}
       />
 
-      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Discard {branch.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The branch&apos;s changes to {branch.changes}{" "}
-              {branch.changes === 1 ? "file are" : "files are"} thrown away.
-              Main stays as it is, and the thread keeps its messages.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => void actions.discard()}
-            >
-              Discard
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title={`Discard ${branch.name}?`}
+        action="Discard branch"
+        onConfirm={actions.discard}
+        describeError={branchErrorText}
+      >
+        The branch&apos;s changes to {plural(branch.changes, "file")} are thrown
+        away, and this can&apos;t be undone. Main stays as it is, and the thread
+        keeps its messages.
+      </ConfirmDialog>
     </section>
   );
 };

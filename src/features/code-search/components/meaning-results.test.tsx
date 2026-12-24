@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { IndexStatus } from "../lib/status";
 
@@ -37,13 +39,15 @@ const ready: IndexStatus = {
 
 const render = () =>
   renderToStaticMarkup(
-    <MeaningResults
-      projectId={"p" as Id<"projects">}
-      branch={null}
-      question={null}
-      onOpen={vi.fn()}
-      onKeyDown={vi.fn()}
-    />,
+    <TooltipProvider>
+      <MeaningResults
+        projectId={"p" as Id<"projects">}
+        branch={null}
+        question={null}
+        onOpen={vi.fn()}
+        onKeyDown={vi.fn()}
+      />
+    </TooltipProvider>,
   );
 
 beforeEach(() => {

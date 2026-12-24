@@ -18,8 +18,8 @@ import {
 
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import { formatBytes } from "@/features/conversations/lib/binary-files";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import {

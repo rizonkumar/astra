@@ -51,6 +51,7 @@ import { useSourceControlSummary } from "@/features/source-control/hooks/use-sou
 import { showSidebar } from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { plural } from "@/lib/format";
 import { detectLineEnding } from "@/lib/line-endings";
 import { cn } from "@/lib/utils";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -245,7 +246,7 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
     <StatusButton
       title={
         connected
-          ? `Source control: ${changedCount} changed file${changedCount === 1 ? "" : "s"}${syncing ? ", syncing" : ""}`
+          ? `Source control: ${plural(changedCount, "changed file")}${syncing ? ", syncing" : ""}`
           : "Source control: connect GitHub"
       }
       onClick={() => {
@@ -273,7 +274,7 @@ const ProblemsItem = () => {
   const { errors, warnings } = useProblemCounts();
   return (
     <StatusButton
-      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"} in the open files and output: show Problems (⌘J)`}
+      title={`${plural(errors, "error")}, ${plural(warnings, "warning")} in the open files and output: show Problems (⌘J)`}
       className="tabular-nums"
       onClick={() => useWorkspaceStore.getState().openPanel("problems")}
     >

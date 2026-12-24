@@ -71,7 +71,6 @@ import {
   SearchResults,
 } from "./sidebar/thread-sections";
 import {
-  DeleteThreadsDialog,
   ThreadSelectionBar,
   ThreadSelectionProvider,
   useThreadSelectionState,
@@ -195,12 +194,11 @@ export const AgentSidebar = memo(function AgentSidebar({
       }
     },
   );
-  const { selection, handleKeyDown, showsBar, bar, dialog } =
-    useThreadSelectionState({
-      regionRef,
-      activeThreadId,
-      onAction: handleGroupAction,
-    });
+  const { selection, handleKeyDown, showsBar, bar } = useThreadSelectionState({
+    regionRef,
+    activeThreadId,
+    onAction: handleGroupAction,
+  });
 
   const projectsById = useMemo(
     () => new Map((projects ?? []).map((p) => [p._id, p])),
@@ -401,6 +399,7 @@ export const AgentSidebar = memo(function AgentSidebar({
             />
             <button
               type="button"
+              title="Close search"
               aria-label="Close search"
               onClick={closeSearch}
               className="text-muted-foreground hover:text-foreground focus-visible:outline-ring rounded-sm focus-visible:outline-2"
@@ -465,7 +464,6 @@ export const AgentSidebar = memo(function AgentSidebar({
           {threadList}
         </ThreadSelectionProvider>
       </div>
-      <DeleteThreadsDialog {...dialog} />
 
       <SidebarUserRow />
     </div>

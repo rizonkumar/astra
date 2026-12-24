@@ -2,7 +2,6 @@
 
 import { ExternalLinkIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,7 +78,6 @@ export const ChatWebhookForm = ({
         setSaving(false);
         return;
       }
-      toast.success(webhook ? "Webhook saved" : "Webhook added");
       onSaved(body.id);
       onDone();
     } catch {

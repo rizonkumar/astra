@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatAgo,
   formatClock,
   formatDuration,
   formatStamp,
@@ -77,32 +76,6 @@ describe("formatStamp", () => {
   it("shows the date from six days back", () => {
     const ts = now - 6 * DAY;
     expect(formatStamp(ts, now)).toBe(`${monthDay(ts)}, ${time(ts)}`);
-  });
-});
-
-describe("formatAgo", () => {
-  const now = at(20, 12);
-
-  it.each([
-    [0, "just now"],
-    [59 * SECOND, "just now"],
-    [MINUTE, "1m ago"],
-    [59 * MINUTE, "59m ago"],
-    [HOUR, "1h ago"],
-    [23 * HOUR, "23h ago"],
-    [DAY, "1d ago"],
-    [29 * DAY, "29d ago"],
-  ])("%d ms ago → %s", (elapsed, expected) => {
-    expect(formatAgo(now - elapsed, now)).toBe(expected);
-  });
-
-  it("treats future times as just now", () => {
-    expect(formatAgo(now + HOUR, now)).toBe("just now");
-  });
-
-  it("shows a date after 30 days", () => {
-    const ts = now - 30 * DAY;
-    expect(formatAgo(ts, now)).toBe(monthDay(ts));
   });
 });
 

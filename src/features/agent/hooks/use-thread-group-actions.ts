@@ -2,7 +2,9 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 
 import { errorText } from "@/lib/error-text";
+import { plural } from "@/lib/format";
 import { runInParts } from "@/lib/run-in-parts";
+import { toastUndo, UNDO_MS, undoOrSay } from "@/lib/undo-toast";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -11,8 +13,6 @@ type ThreadId = Id<"conversations">;
 
 export type GroupAction = "pin" | "unpin" | "archive" | "restore" | "delete";
 
-const UNDO_MS = 10_000;
-
 const DONE: Record<GroupAction, string> = {
   pin: "Pinned",
   unpin: "Unpinned",
@@ -20,8 +20,6 @@ const DONE: Record<GroupAction, string> = {
   restore: "Restored",
   delete: "Deleted",
 };
-
-const threads = (count: number) => `${count} thread${count === 1 ? "" : "s"}`;
 
 /** Pins, archives or deletes several threads, each with one Undo for all. */
 export const useThreadGroupActions = () => {
@@ -65,24 +63,21 @@ export const useThreadGroupActions = () => {
         (await runInParts(unpinned, (part) =>
           setPinned({ ids: part, pinned: true }),
         ));
-      if (problem) toast.error(`Couldn't undo: ${errorText(problem.error)}`);
-    };
-    const options = {
-      duration: UNDO_MS,
-      action: { label: "Undo", onClick: () => void undo() },
+      if (problem) throw problem.error;
     };
     if (failed) {
       toast.error(
         errorText(failed.error),
         changed.length > 0
           ? {
-              ...options,
+              duration: UNDO_MS,
+              action: { label: "Undo", onClick: () => void undoOrSay(undo) },
               description: `${DONE[action]} ${changed.length} of ${ids.length}. The others are as they were.`,
             }
           : undefined,
       );
     } else if (changed.length > 0) {
-      toast(`${DONE[action]} ${threads(changed.length)}`, options);
+      toastUndo(`${DONE[action]} ${plural(changed.length, "thread")}`, undo);
     }
     return changed;
   };

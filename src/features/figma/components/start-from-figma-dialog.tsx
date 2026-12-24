@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { FaFigma } from "react-icons/fa";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -127,7 +126,6 @@ const FigmaForm = ({
         notes: notes.trim(),
         modelRef: await ensureModel(chatModel),
       });
-      toast.success("Project created. The agent is building the frame now.");
       close();
       router.push(projectHref(projectId, { thread: conversationId }));
     } catch (cause) {
@@ -234,7 +232,7 @@ const FigmaForm = ({
             onClick={() => openSettings("providers", "figma")}
           >
             <FaFigma />
-            {token === null ? "Add your token" : "Open Settings"}
+            {token === null ? "Add your token" : "Open settings"}
           </Button>
         </div>
       ) : null}

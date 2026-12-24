@@ -15,6 +15,7 @@ import {
   useProjectPaths,
   type ProjectFilePath,
 } from "@/features/workbench/hooks/use-project-paths";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -168,7 +169,7 @@ const OptionBody = ({ option }: { option: PickerOption }) => {
         />
         <span className="shrink-0">{TABS_LABEL}</span>
         <span className="text-faint-foreground min-w-0 truncate text-[11px] tabular-nums">
-          {option.paths.length} {option.paths.length === 1 ? "file" : "files"}
+          {plural(option.paths.length, "file")}
         </span>
       </>
     );

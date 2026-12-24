@@ -10,7 +10,6 @@ import {
 import { useRef } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -99,18 +98,16 @@ export const TerminalActions = ({
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
+              <IconButton
                 size="icon"
-                aria-label="Find, copy or clear"
-                title="Find, copy or clear"
+                label="Find, copy or clear"
                 className={cn(
                   "text-muted-foreground hover:text-foreground rounded-sm @lg/panel:hidden",
                   className,
                 )}
               >
                 <EllipsisIcon className="size-3.5 stroke-[1.5]" />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"

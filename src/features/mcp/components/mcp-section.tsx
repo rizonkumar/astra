@@ -1,6 +1,5 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
 import { useMutation, useQuery } from "convex/react";
 import {
   CheckIcon,
@@ -14,16 +13,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,7 +24,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { AiOffNotice } from "@/features/settings/components/ai-off-notice";
+import { formatAgo, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -94,7 +86,7 @@ const Status = ({ server }: { server: PublicMcpServer }) => {
       <span className="flex min-w-0 items-center gap-1">
         <CircleAlertIcon aria-hidden className="text-warning size-3 shrink-0" />
         <span className="truncate">
-          {server.paused ? "Paused, not reachable" : "Can’t connect"}
+          {server.paused ? "Paused, not reachable" : "Can't connect"}
         </span>
       </span>
     );
@@ -110,10 +102,7 @@ const Status = ({ server }: { server: PublicMcpServer }) => {
       {server.lastCheckedAt && (
         <span className="text-faint-foreground">
           {" "}
-          · checked{" "}
-          {formatDistanceToNowStrict(server.lastCheckedAt, {
-            addSuffix: true,
-          })}
+          · checked {formatAgo(server.lastCheckedAt)}
         </span>
       )}
     </span>
@@ -184,8 +173,7 @@ const ServerCard = ({
               </span>
               {server.scope === "projects" && (
                 <span className="label-micro text-faint-foreground shrink-0">
-                  {server.projectIds.length}{" "}
-                  {server.projectIds.length === 1 ? "project" : "projects"}
+                  {plural(server.projectIds.length, "project")}
                 </span>
               )}
             </span>
@@ -228,25 +216,24 @@ const ServerCard = ({
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
+              label="More actions"
               aria-label={`More for ${server.name}`}
             >
               <MoreHorizontalIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onEdit}>
               <PencilIcon />
-              Edit
+              Edit…
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => setConfirmRemove(true)}
             >
               <Trash2Icon />
-              Remove
+              Remove server…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -292,8 +279,7 @@ const ServerCard = ({
                     className="text-success mt-px size-3.5 shrink-0"
                   />
                   <span>
-                    Connected · {result.tools.length}{" "}
-                    {result.tools.length === 1 ? "tool" : "tools"}
+                    Connected · {plural(result.tools.length, "tool")}
                     <span className="text-faint-foreground tabular-nums">
                       {" "}
                       · {result.ms}ms
@@ -314,7 +300,8 @@ const ServerCard = ({
                     {server.paused && (
                       <span className="text-muted-foreground block">
                         Paused after {MCP_PAUSE_AFTER_FAILED_RUNS} runs in a row
-                        couldn’t reach it. Runs skip it until a test connects.
+                        couldn&apos;t reach it. Runs skip it until a test
+                        connects.
                       </span>
                     )}
                   </span>
@@ -463,30 +450,17 @@ const ServerCard = ({
         </div>
       )}
 
-      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove {server.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The agent stops using its tools, and its saved token and headers
-              are deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() =>
-                remove({ serverId: server._id })
-                  .then(() => toast.success(`${server.name} removed`))
-                  .catch(fail("Couldn't remove the server."))
-              }
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title={`Remove ${server.name}?`}
+        action="Remove server"
+        onConfirm={() => remove({ serverId: server._id })}
+        failed="Couldn't remove the server. Try again."
+      >
+        The agent stops using its tools, and its saved token and headers are
+        deleted.
+      </ConfirmDialog>
     </li>
   );
 };
@@ -634,9 +608,9 @@ export const McpSection = () => {
           <span>
             <span className="tabular-nums">{busiest.count}</span> MCP tools are
             on{busiestName ? ` in ${busiestName}` : ""}, but a run gets at most{" "}
-            {MAX_MCP_TOOLS} ({MAX_AGENT_TOOLS} tools with Flint’s own), so the
-            last ones are left out. Turn off tools you don’t need or limit
-            servers to some projects.
+            {MAX_MCP_TOOLS} ({MAX_AGENT_TOOLS} tools with Flint&apos;s own), so
+            the last ones are left out. Turn off tools you don&apos;t need or
+            limit servers to some projects.
           </span>
         </p>
       )}

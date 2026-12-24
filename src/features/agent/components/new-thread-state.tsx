@@ -360,9 +360,9 @@ export const NewThreadState = ({
                   </DropdownMenuItem>
                 ) : (
                   <p className="text-muted-foreground px-2 pb-1.5 text-xs">
-                    The project&apos;s main files. Not on GitHub: link a repo in
-                    Source control to start threads from issues and open pull
-                    requests from branches.
+                    The project&apos;s main files. Not on GitHub: connect a
+                    repository in Source control to start threads from issues
+                    and open pull requests from branches.
                   </p>
                 )}
                 {project && (

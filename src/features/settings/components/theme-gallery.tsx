@@ -51,7 +51,7 @@ export const ThemeGallery = () => {
   return (
     <div
       role="radiogroup"
-      aria-label="Color theme"
+      aria-label="Colour theme"
       className="@container flex flex-col gap-4 p-4"
       onKeyDown={onKeyDown}
       onMouseLeave={() => setPreviewTheme(null)}

@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 import { errorText } from "@/lib/error-text";
+import { formatDateTime } from "@/lib/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -78,15 +79,6 @@ const WhatIsShared = () => (
     />
   </div>
 );
-
-const formatDate = (timestamp: number) =>
-  new Date(timestamp).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 
 type Pending = "publish" | "disable" | null;
 
@@ -209,7 +201,7 @@ const ShareThread = ({
         <p>
           Shows the thread as it was on{" "}
           <span className="text-foreground">
-            {formatDate(link.publishedAt)}
+            {formatDateTime(link.publishedAt)}
           </span>
           .
           {link.outdated &&

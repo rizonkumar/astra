@@ -252,6 +252,7 @@ const Tab = memo(function Tab({
             <button
               type="button"
               tabIndex={-1}
+              title="Unpin"
               aria-label={`Unpin ${name ?? "tab"}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -271,6 +272,7 @@ const Tab = memo(function Tab({
             <button
               type="button"
               tabIndex={-1}
+              title="Close"
               aria-label={`Close ${name ?? "tab"}`}
               onClick={(event) => {
                 event.stopPropagation();

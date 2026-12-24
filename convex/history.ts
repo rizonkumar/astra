@@ -83,23 +83,31 @@ export const getVersion = query({
 /**
  * Writes a version back into its file. The current text is first saved as a
  * "restore" version (unless it already is the newest), so a restore can be undone.
+ * Returns the version that holds that text, or null when none does.
  */
 export const restoreVersion = mutation({
   args: { versionId: v.id("fileVersions") },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Id<"fileVersions"> | null> => {
     const version = await requireVersion(ctx, args.versionId, "edit");
     const file = await ctx.db.get(version.fileId);
     if (!file) throw new ConvexError("This file was deleted");
     if (file.storageId) throw new ConvexError("Binary files have no history");
 
     const current = file.content ?? "";
-    if (current === version.content) return;
+    if (current === version.content) return null;
 
     await recordVersion(ctx, file, current, "restore");
+    const kept = await ctx.db
+      .query("fileVersions")
+      .withIndex("by_file_created", (q) => q.eq("fileId", file._id))
+      .order("desc")
+      .first();
 
     const now = Date.now();
     await ctx.db.patch(file._id, { content: version.content, updatedAt: now });
     await touchProject(ctx, file.projectId, now);
+    // A text too long for the history was not kept.
+    return kept?.content === current ? kept._id : null;
   },
 });
 

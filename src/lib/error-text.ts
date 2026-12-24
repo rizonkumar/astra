@@ -10,7 +10,7 @@ const OFFLINE = /failed to fetch|networkerror|load failed|network request/i;
  */
 export const errorText = (
   error: unknown,
-  fallback = "Something went wrong. Please try again.",
+  fallback = "Something went wrong. Try again.",
 ) => {
   if (error instanceof ConvexError) {
     return typeof error.data === "string" ? error.data : fallback;

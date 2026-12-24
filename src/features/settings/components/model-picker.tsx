@@ -68,7 +68,7 @@ const shortModelLabel = (label: string) =>
     .replace(/\s*\(preview\)$/i, "");
 
 const PURPOSE_LABEL: Record<ModelPurpose, string> = {
-  chat: "Chat model",
+  chat: "Agent model",
   completion: "Autocomplete model",
 };
 
@@ -124,7 +124,7 @@ export const ModelPicker = ({
   const changeEffort = useCallback(
     (ref: string, next: ReasoningEffort) =>
       void setReasoningEffort(ref, next).catch(() =>
-        toast.error("Couldn't save the reasoning effort"),
+        toast.error("Couldn't save the reasoning effort. Try again."),
       ),
     [setReasoningEffort],
   );

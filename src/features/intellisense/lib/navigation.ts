@@ -76,7 +76,8 @@ const showReferences = (symbol: string, locations: CodeLocation[]) => {
   useWorkbenchStore.getState().openOverlay("references");
 };
 
-export const lookupFailed = () => toast.error("Couldn't look that up");
+export const lookupFailed = () =>
+  toast.error("Couldn't look that up. Try again.");
 
 /** Opens where the symbol at `position` (or the cursor) is defined. */
 export const goToDefinition = async (position?: number) => {

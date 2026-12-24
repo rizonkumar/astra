@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { errorText } from "@/lib/error-text";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { useRenameProject } from "../hooks/use-projects";
@@ -32,20 +33,30 @@ const RenameForm = ({
   const renameProject = useRenameProject();
   const fieldId = useId();
   const [name, setName] = useState(project.name);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const trimmed = name.trim();
+
+  const rename = async () => {
+    if (!trimmed || pending) return;
+    if (trimmed === project.name) return onDone();
+    setPending(true);
+    setError(null);
+    try {
+      await renameProject({ id: project._id, name: trimmed });
+      onDone();
+    } catch (cause) {
+      setError(errorText(cause, "Couldn't rename the project. Try again."));
+      setPending(false);
+    }
+  };
 
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!trimmed) return;
-        if (trimmed !== project.name) {
-          renameProject({ id: project._id, name: trimmed }).catch(() =>
-            toast.error("Couldn't rename the project"),
-          );
-        }
-        onDone();
+        void rename();
       }}
     >
       <div className="flex flex-col gap-2">
@@ -56,15 +67,30 @@ const RenameForm = ({
           value={name}
           maxLength={100}
           onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            setError(null);
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${fieldId}-error` : undefined}
         />
+        {error && (
+          <p
+            id={`${fieldId}-error`}
+            role="alert"
+            className="text-destructive text-xs"
+          >
+            {error}
+          </p>
+        )}
       </div>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!trimmed}>
-          Save
+        <Button type="submit" disabled={!trimmed || pending}>
+          {pending && <Spinner className="size-3.5" />}
+          Rename project
         </Button>
       </DialogFooter>
     </form>

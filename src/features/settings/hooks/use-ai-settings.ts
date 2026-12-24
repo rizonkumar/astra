@@ -35,7 +35,7 @@ const readError = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as {
     error?: string;
   } | null;
-  return body?.error ?? "Something went wrong. Please try again.";
+  return body?.error ?? "Something went wrong. Try again.";
 };
 
 /**

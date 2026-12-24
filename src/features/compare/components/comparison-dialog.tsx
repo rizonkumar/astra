@@ -22,8 +22,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BranchDiffView } from "@/features/agent/components/diff-view";
 import { StatusGlyph } from "@/features/agent/components/thread-status";
 import { STATE_LABEL } from "@/features/agent/lib/thread-state";
-import { formatCost, formatTokens } from "@/features/usage/lib/usage";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { formatCost, formatTokens, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -92,7 +92,7 @@ const Column = ({
         {files && files.length > 0 && (
           <>
             {" · "}
-            {files.length} {files.length === 1 ? "file" : "files"}{" "}
+            {plural(files.length, "file")}{" "}
             <span className="font-mono text-[11px]">
               <span className="text-diff-add">+{added}</span>{" "}
               <span className="text-diff-del">−{removed}</span>

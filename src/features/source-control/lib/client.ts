@@ -22,7 +22,7 @@ const toRequestError = (error: unknown) => {
       }
     }
   }
-  return new GitRequestError("Something went wrong. Please try again.");
+  return new GitRequestError("Something went wrong. Try again.");
 };
 
 /** Whether an error asks the user to connect their GitHub account. */

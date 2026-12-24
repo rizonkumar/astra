@@ -4,16 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,13 +28,13 @@ import {
   type SettingsPage,
   type SettingsSection,
 } from "@/features/settings/store/use-settings-dialog";
-import { formatCost, formatTokens } from "@/features/usage/lib/usage";
 import { PROVIDER_CATALOG } from "@/lib/ai/model-ref";
 import {
   embeddingModelLabel,
   estimateIndexing,
   findEmbeddingModel,
 } from "@/lib/code-index/models";
+import { formatCost, formatCount, formatTokens, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -55,7 +46,6 @@ import {
   type IndexEstimate,
 } from "../lib/client";
 import {
-  count,
   isWorking,
   placeToFix,
   progressOf,
@@ -221,7 +211,7 @@ const SetupForm = ({
             Cancel
           </Button>
           <Button className="pointer-coarse:h-10" onClick={estimate.reload}>
-            Try again
+            Retry
           </Button>
         </DialogFooter>
       </>
@@ -273,7 +263,7 @@ const SetupForm = ({
       <p className="text-muted-foreground text-[13px] leading-5 tabular-nums">
         {size.files === 0
           ? "This project has no code to index yet. Files are added as you write them."
-          : `${count(size.files, "file")} to index, about ${formatTokens(
+          : `${plural(size.files, "file")} to index, about ${formatTokens(
               estimateIndexing(model ?? models[0].ref, size).tokens,
             )} tokens. Files that can hold secrets, lockfiles, generated and very large files are left out.`}
         {over &&
@@ -360,7 +350,7 @@ const Overview = ({
   const now = useNow(15_000);
   const turnOff = useMutation(api.codeIndex.turnOff);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState<"off" | "update" | null>(null);
+  const [busy, setBusy] = useState<"update" | null>(null);
   const working = isWorking(status);
   const percent = progressOf(status);
   const place = status.error && placeToFix(status.error);
@@ -381,16 +371,8 @@ const Overview = ({
   };
 
   const remove = async () => {
-    setBusy("off");
-    try {
-      await turnOff({ projectId });
-      toast.success("Search by meaning is off and its index is deleted");
-      onClose();
-    } catch {
-      toast.error("Couldn't turn it off. Try again.");
-      setBusy(null);
-      setConfirming(false);
-    }
+    await turnOff({ projectId });
+    onClose();
   };
 
   return (
@@ -427,7 +409,7 @@ const Overview = ({
                     : onLeave(place, settingsPlace(status.error ?? "")?.page)
                 }
               >
-                {place === "index" ? "Pick another model" : "Open Settings"}
+                {place === "index" ? "Pick another model" : "Open settings"}
               </button>
             </>
           )}
@@ -437,14 +419,14 @@ const Overview = ({
         <Fact name="Model">{embeddingModelLabel(status.modelRef)}</Fact>
         <Fact name="Files">
           {status.total && !status.searchable
-            ? `${status.files.toLocaleString("en")} of ${status.total.toLocaleString("en")}`
-            : status.files.toLocaleString("en")}
+            ? `${formatCount(status.files)} of ${formatCount(status.total)}`
+            : formatCount(status.files)}
         </Fact>
         <Fact name="Pieces of code">
-          {`${status.pieces.toLocaleString("en")} of at most ${status.maxPieces.toLocaleString("en")}`}
+          {`${formatCount(status.pieces)} of at most ${formatCount(status.maxPieces)}`}
         </Fact>
         {status.leftOut > 0 && (
-          <Fact name="No room for">{count(status.leftOut, "file")}</Fact>
+          <Fact name="No room for">{plural(status.leftOut, "file")}</Fact>
         )}
         <Fact name="Last updated">
           {!age ? "Not yet" : age === "now" ? "Just now" : `${age} ago`}
@@ -461,7 +443,7 @@ const Overview = ({
           disabled={busy !== null}
           onClick={() => setConfirming(true)}
         >
-          Turn off and delete
+          Turn off and delete…
         </Button>
         <Button
           variant="outline"
@@ -482,41 +464,23 @@ const Overview = ({
         >
           {busy === "update" && <Spinner className="size-3.5" />}
           {status.state === "failed"
-            ? "Try again"
+            ? "Retry"
             : status.behind || working
               ? "Update now"
               : "Up to date"}
         </Button>
       </DialogFooter>
-      <AlertDialog
+      <ConfirmDialog
         open={confirming}
-        onOpenChange={(open) => busy !== "off" && setConfirming(open)}
+        onOpenChange={setConfirming}
+        title="Turn off search by meaning?"
+        action="Turn off and delete"
+        onConfirm={remove}
+        failed="Couldn't turn it off. Try again."
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Turn off search by meaning?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The index is deleted for everyone in the project. Your files stay
-              as they are. Turning it on again builds a new one.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy === "off"}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy === "off"}
-              onClick={(event) => {
-                event.preventDefault();
-                void remove();
-              }}
-            >
-              {busy === "off" && <Spinner />}
-              Turn off and delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        The index is deleted for everyone in the project. Your files stay as
+        they are. Turning it on again builds a new one.
+      </ConfirmDialog>
     </>
   );
 };

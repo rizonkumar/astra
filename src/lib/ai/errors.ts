@@ -258,7 +258,7 @@ export const retryAfterMsOf = (error: unknown): number | undefined => {
 /** User-facing message for any AI failure (used where an error must be stored, e.g. agent messages). */
 export const toFriendlyAiMessage = (error: unknown, provider?: ProviderId) =>
   describeAiError(error, provider)?.message ??
-  "The model request failed. Please try again.";
+  "The model request failed. Try again.";
 
 /** Converts recognized provider failures into an `HttpError`; leaves others untouched. */
 export const toAiHttpError = (

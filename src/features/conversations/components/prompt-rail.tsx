@@ -210,6 +210,7 @@ export const PromptRail = ({
       <button
         ref={railRef}
         type="button"
+        title="Jump to a prompt"
         aria-label="Jump to a prompt"
         aria-haspopup="dialog"
         aria-expanded={open !== false}

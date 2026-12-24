@@ -42,7 +42,9 @@ export const SharePopover = ({ projectId }: { projectId: Id<"projects"> }) => {
       else await disable({ projectId });
     } catch {
       toast.error(
-        shared ? "Couldn't create a link" : "Couldn't turn off the link",
+        shared
+          ? "Couldn't create a link. Try again."
+          : "Couldn't turn off the link. Try again.",
       );
     } finally {
       setIsSaving(false);

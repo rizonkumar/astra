@@ -32,6 +32,7 @@ import { IsolationNotice } from "@/features/preview/components/isolation-notice"
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { openFileAt } from "@/features/workbench/lib/workspace";
+import { plural } from "@/lib/format";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
@@ -530,7 +531,7 @@ export const TestsPanel = ({
     ].filter(Boolean);
     return parts.length > 0
       ? parts.join(" · ")
-      : `${rows.length} ${rows.length === 1 ? "file" : "files"} · ${RUNNER_LABEL[runner.id]}`;
+      : `${plural(rows.length, "file")} · ${RUNNER_LABEL[runner.id]}`;
   };
 
   const results = (

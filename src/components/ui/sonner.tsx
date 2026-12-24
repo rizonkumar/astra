@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -17,7 +18,7 @@ import {
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { useColorScheme } from "@/lib/appearance/runtime";
-import { createToastFocus } from "@/lib/toast-focus";
+import { createToastFocus, letMessagesTakeFocus } from "@/lib/toast-focus";
 
 const elementOf = (target: EventTarget | null) =>
   target instanceof HTMLElement && target !== document.body ? target : null;
@@ -30,6 +31,9 @@ const elementOf = (target: EventTarget | null) =>
 const ReturnFocus = ({ children }: { children: ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [focus] = useState(createToastFocus<HTMLElement>);
+
+  // A layout effect, so that it comes before a dialog that opens at once.
+  useLayoutEffect(() => letMessagesTakeFocus(document, window), []);
 
   useEffect(() => {
     if (!ref.current) return;

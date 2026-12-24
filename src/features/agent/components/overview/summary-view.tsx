@@ -18,6 +18,7 @@ import type { ThreadMessages } from "@/features/conversations/hooks/use-conversa
 import { snippetRange } from "@/features/conversations/lib/context-files";
 import { formatUsage, usageParts } from "@/features/conversations/lib/usage";
 import { getModelLabel } from "@/lib/ai/model-ref";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -370,7 +371,7 @@ export const SummaryView = ({
           ) : project.git ? (
             <BranchLine from={project.git.branch} to="working copy" />
           ) : (
-            <Quiet>No repo</Quiet>
+            <Quiet>No repository</Quiet>
           )}
           {threadId && <DiffStat conversationId={threadId} />}
         </Fact>
@@ -392,7 +393,7 @@ export const SummaryView = ({
               className="hover:text-foreground text-muted-foreground focus-visible:outline-ring flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:outline-2"
             >
               <span className="truncate">
-                {latestRun.files} {latestRun.files === 1 ? "file" : "files"}
+                {plural(latestRun.files, "file")}
                 {latestRun.pending > 0
                   ? ` · ${latestRun.pending} to review`
                   : " · reviewed"}

@@ -24,6 +24,8 @@ import { DEV_USER } from "@/features/auth/lib/dev-auth-shared";
 import { isDevAuthEnabled } from "@/features/auth/lib/public-env";
 
 import { RecentlyDeletedDialog } from "@/features/trash/components/recently-deleted";
+import { plural } from "@/lib/format";
+import { DASHBOARD_HREF } from "@/lib/routes";
 
 import { api } from "../../../../convex/_generated/api";
 import { TRASH_DAYS } from "../../../../convex/lib/trashLimits";
@@ -32,7 +34,6 @@ import { useSettingsDialog } from "../store/use-settings-dialog";
 import { DeleteAccountRow } from "./delete-account-row";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 import { StorageGroup } from "./storage-group";
-import { DASHBOARD_HREF } from "@/lib/routes";
 
 interface Person {
   name: string;
@@ -116,13 +117,13 @@ const ExportRow = () => {
       link.download = `flint-projects-${new Date().toISOString().slice(0, 10)}.zip`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      const exported = `Exported ${projects} project${projects === 1 ? "" : "s"}`;
+      const exported = `Exported ${plural(projects, "project")}`;
       const notes = [
         skipped > 0
-          ? `${skipped} file${skipped === 1 ? " was" : "s were"} skipped`
+          ? `${plural(skipped, "file was", "files were")} skipped`
           : null,
         renamed > 0
-          ? `${renamed} ${renamed === 1 ? "name was" : "names were"} changed to avoid clashes`
+          ? `${plural(renamed, "name was", "names were")} changed to avoid clashes`
           : null,
       ].filter((note) => note !== null);
       if (notes.length > 0) {
@@ -185,9 +186,12 @@ const DeleteDataRow = () => {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirmed = typed.trim().toLowerCase() === CONFIRM_WORD;
 
   const run = async () => {
     setPending(true);
+    setError(null);
     let deleted = 0;
     let failed = 0;
     try {
@@ -205,20 +209,19 @@ const DeleteDataRow = () => {
       }
       await convex.mutation(api.trash.empty, {});
       if (failed > 0) {
-        toast.error(
-          `Deleted ${deleted} of ${projects.length} projects. ${failed} couldn't be deleted, try again`,
+        setError(
+          `Deleted ${deleted} of ${plural(projects.length, "project")}. Try again for the rest.`,
         );
         return;
       }
-      toast.success(`Deleted ${deleted} project${deleted === 1 ? "" : "s"}`);
       setOpen(false);
       closeSettings(false);
       router.push(DASHBOARD_HREF);
     } catch {
-      toast.error(
+      setError(
         deleted > 0
-          ? `Deleted ${deleted} projects before an error, try again`
-          : "Couldn't delete everything. Try again.",
+          ? `Deleted ${plural(deleted, "project")}, then something went wrong. Try again for the rest.`
+          : "Couldn't delete your projects. Check your connection and try again.",
       );
     } finally {
       setPending(false);
@@ -230,15 +233,18 @@ const DeleteDataRow = () => {
       label="Delete all projects"
       description={
         isDevAuthEnabled
-          ? "Wipes every project, file and agent thread in this local database."
-          : "Permanently removes every project, file and agent thread you own."
+          ? "Wipes every project, file and thread in this local database."
+          : "Permanently removes every project, file and thread you own."
       }
     >
       <AlertDialog
         open={open}
         onOpenChange={(next) => {
+          if (pending) return;
           setOpen(next);
-          if (!next) setTyped("");
+          if (next) return;
+          setTyped("");
+          setError(null);
         }}
       >
         <Button
@@ -251,33 +257,52 @@ const DeleteDataRow = () => {
           Delete projects…
         </Button>
         <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete all your projects?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Every project, file and agent conversation goes. This can&apos;t
-              be undone. Export first if you want a copy. Type{" "}
-              <code className="font-mono">{CONFIRM_WORD}</code> to confirm.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <Input
-            autoFocus
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            aria-label={`Type ${CONFIRM_WORD} to confirm`}
-            placeholder={CONFIRM_WORD}
-            className="font-mono"
-          />
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <Button
-              variant="destructive"
-              disabled={typed.trim().toLowerCase() !== CONFIRM_WORD || pending}
-              onClick={run}
-            >
-              {pending && <Spinner className="size-3.5" />}
-              Delete everything
-            </Button>
-          </AlertDialogFooter>
+          <form
+            className="contents"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (confirmed && !pending) void run();
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete all your projects?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Every project, file and thread goes. This can&apos;t be undone.
+                Export first if you want a copy. Type{" "}
+                <code className="font-mono">{CONFIRM_WORD}</code> to confirm.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <Input
+              autoFocus
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={typed}
+              disabled={pending}
+              onChange={(event) => setTyped(event.target.value)}
+              aria-label={`Type ${CONFIRM_WORD} to confirm`}
+              placeholder={CONFIRM_WORD}
+              className="font-mono"
+            />
+            {error && (
+              <p role="alert" className="text-destructive text-[13px]">
+                {error}
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button" disabled={pending}>
+                Cancel
+              </AlertDialogCancel>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={!confirmed || pending}
+              >
+                {pending && <Spinner className="size-3.5" />}
+                Delete all projects
+              </Button>
+            </AlertDialogFooter>
+          </form>
         </AlertDialogContent>
       </AlertDialog>
     </SettingsRow>

@@ -22,7 +22,7 @@ export const postJson = async <T>(
   const data = (await response.json().catch(() => null)) as
     (T & { error?: string; code?: string }) | null;
   if (!response.ok) {
-    const message = data?.error ?? "Something went wrong. Please try again.";
+    const message = data?.error ?? "Something went wrong. Try again.";
     throw Object.assign(new Error(message), { code: data?.code });
   }
   return data as T;

@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useCopy } from "@/hooks/use-copy";
 
 /** A one-line shell command with a copy button. */
@@ -17,20 +17,19 @@ export const CopyCommand = ({ command }: { command: string }) => {
       <code className="min-w-0 flex-1 truncate font-mono text-[12px]">
         {command}
       </code>
-      <Button
+      <IconButton
         type="button"
-        variant="ghost"
         size="icon-xs"
         onClick={() => void copy(command)}
         className="pointer-coarse:size-10"
-        aria-label={copied ? "Copied" : `Copy "${command}"`}
+        label={copied ? "Copied" : `Copy "${command}"`}
       >
         {copied ? (
           <CheckIcon className="text-success size-3.5 stroke-[1.5]" />
         ) : (
           <CopyIcon className="size-3.5 stroke-[1.5]" />
         )}
-      </Button>
+      </IconButton>
     </div>
   );
 };

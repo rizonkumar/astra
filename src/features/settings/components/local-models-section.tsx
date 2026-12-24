@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import type { OllamaConnection } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
@@ -99,7 +100,7 @@ export const OllamaUrlForm = ({
       setError(
         cause instanceof ConvexError && typeof cause.data === "string"
           ? cause.data
-          : "Couldn't save the URL",
+          : "Couldn't save the URL. Try again.",
       );
     } finally {
       setSaving(false);
@@ -210,20 +211,18 @@ export const LocalModelsSection = () => {
               {STATUS[status].label}
             </span>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <IconButton
             className="-mr-1 ml-auto pointer-coarse:size-10"
             onClick={() => void refresh()}
             disabled={isLoading}
-            aria-label="Refresh local models"
+            label="Refresh local models"
           >
             {isLoading ? (
               <Spinner className="size-3.5" />
             ) : (
               <RefreshCwIcon className="size-3.5 stroke-[1.5]" />
             )}
-          </Button>
+          </IconButton>
         </div>
         {localModels.length > 0 ? (
           <ul className="bg-card edge-paper divide-border/70 flex flex-col divide-y rounded-lg">

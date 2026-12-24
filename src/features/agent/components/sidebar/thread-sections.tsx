@@ -340,7 +340,10 @@ export const ArchivedThreads = ({
       <GroupLabel count={archived.length}>Archived</GroupLabel>
       {archived.length === 0 ? (
         status === "Exhausted" && (
-          <EmptyState size="inline">Nothing archived.</EmptyState>
+          <EmptyState size="inline">
+            Nothing archived. A thread&apos;s menu has Archive, to put it away
+            here.
+          </EmptyState>
         )
       ) : (
         <ul className="flex flex-col gap-px">

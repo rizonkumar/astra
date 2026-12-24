@@ -90,7 +90,7 @@ Preferences live in the `flint-appearance` localStorage entry (zustand, like the
 
 - **Landing (`/`, signed out)**: the marketing homepage below. App routes visited while signed out show `SignInRequiredView` (wordmark, one line, Sign in).
 - **Dashboard (`/`)**: left-aligned, max-w-5xl. Header row (wordmark, settings, user). Command row: `New project` (primary), `Generate from prompt`, `Import from GitHub` — each with its kbd hint. Then a dense project table/list (name, relative updated time in tabular-nums, status chips for importing/exporting). Responsive: grid → single column; kbd hints hidden on touch.
-- **IDE (`/projects/[id]`)**: navbar (40px) → [44px activity bar | sidebar (Explorer · Search · Source Control · History) | editor/preview (one or two editor groups, ⌘\\) | agent panel] with resizable splits → 24px status bar (branch, save state, cursor, spaces, language, latest-run token/cost meter, autocomplete toggle, model chip). The activity bar's open view and the focused group's active tab are shown with a filled surface step, never a line. Zen mode (⌘K Z) hides everything but the editor. Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent; the activity bar becomes a 40px view row at the top of Files.
+- **IDE (`/projects/[id]`)**: navbar (40px) → [44px activity bar | sidebar (Explorer · Search · Source control · History) | editor/preview (one or two editor groups, ⌘\\) | agent panel] with resizable splits → 24px status bar (branch, save state, cursor, spaces, language, latest-run token/cost meter, autocomplete toggle, model chip). The activity bar's open view and the focused group's active tab are shown with a filled surface step, never a line. Zen mode (⌘K Z) hides everything but the editor. Under `md`: single pane with a bottom segmented switcher: Files · Code · Preview · Agent; the activity bar becomes a 40px view row at the top of Files.
 - **Editor review states:** ⌘K proposals render inline before anything changes: removed lines struck through on a `--destructive` tint, added lines in tide with a 2px tide edge; each hunk has Accept / Reject, ⌘↵ / Esc resolve the rest. Tab-to-jump hints (rename the next occurrence) show the new name in tide plus a Tab key cap.
 
 ### Marketing homepage (`src/features/marketing`)
@@ -120,6 +120,17 @@ Every interactive component specifies default / hover / active / focus-visible /
 - Toasts (sonner): surface-2, 1px border, overlay shadow; icon colored by state.
 - Kbd: JetBrains Mono 11px, `--muted` bg, 1px border.
 
+### 7.1 One product: the shared rules
+
+- **After an action.** Show at once that it started, in the control itself, and don't let it start twice. Say nothing when the screen already shows the result; use a toast only when the result is out of sight (copied, downloaded, saved elsewhere). An error stays by the control that caused it, says what happened and what to do, and keeps what was typed: "Couldn't save the file. Try again."
+- **Undo or confirm.** If there is a way back, do it at once and offer Undo for 10 seconds (`toastUndo`). Only when there is none, ask with `ConfirmDialog`: Cancel (ghost), then the action, named verb + noun ("Delete project"), `destructive` when something is lost. A project is the one exception: it can be restored, but deleting it also stops runs and shuts out the people in it, so it asks and offers Undo.
+- **Words.** Sentence case, British spelling, no "please". Thread, project, branch, Agent model, Source control, Settings. The button after a failure is "Retry". "…" ends a command that opens something to fill in or answer first, and marks work in progress ("Saving…"); a tooltip on an icon button never has it.
+- **Numbers.** Counts, sizes, dates, tokens and costs come from `src/lib/format.ts`. The short "5m" form is for dense lists only.
+- **States.** `EmptyState` says what belongs here and the next step; `ErrorState` has Retry; `ListSkeleton` or a skeleton in the final layout while loading.
+- **Icon buttons.** `IconButton` gives the tooltip, the shortcut and the accessible name from one label. A ⋯ menu is "More actions". Rows of long lists use a plain `title`, so a list doesn't mount a tooltip per row.
+- **Sizes.** Use the `Button` sizes; each one grows to 40px on touch by itself. Conversation surfaces (message, composer, question card) keep their own 16px radius.
+- **Motion.** A bare `transition-*` class already uses `--duration-fast` and `--ease-out`. Menus and popovers use fast, dialogs normal, side sheets slow.
+
 ## 8. Motion
 
 Tokens: `--duration-fast: 120ms`, `--duration-normal: 180ms`, `--duration-slow: 260ms`, `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`. Transform + opacity only. Popovers scale from trigger (0.97 → 1). Agent "thinking" uses a subtle tide shimmer on the text, not a pulsing dot. High-frequency actions (typing, tree expand) are instant. Respect `prefers-reduced-motion` (disable shimmer and scale).
@@ -141,4 +152,4 @@ WCAG 2.2 AA in every colour theme, AAA text in high contrast (`npm run check:the
 
 Bans in Flint's own themes and defaults (a user may still choose Inter or a colourful theme): Inter/Poppins as visible faces, purple/indigo, gradient text, glassmorphism, glow shadows, pulsing dots on non-live content, feature-card grids with icon tiles, hero-3-cards-testimonials boilerplate, radius > 12px on cards.
 
-_Changelog_ — v1.4 (2026-12-24): high contrast and forced colours (§4.1, §11). v1.3 (2026-12-20): colour themes, icon themes, font and size settings (§2, §3, §4.1, §9); Flint Dark's destructive button text is now dark for AA. v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.
+_Changelog_ — v1.5 (2026-12-24): shared rules for actions, wording, states and controls (§7.1). v1.4 (2026-12-24): high contrast and forced colours (§4.1, §11). v1.3 (2026-12-20): colour themes, icon themes, font and size settings (§2, §3, §4.1, §9); Flint Dark's destructive button text is now dark for AA. v1.2 (2026-12-20): removed the keel line; active states are filled surfaces. v1.0 (2026-12-20): initial system for Flint rebrand.

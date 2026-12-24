@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/features/agent/hooks/use-now";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -189,19 +190,13 @@ const CommandSummary = ({ messageId }: { messageId: Id<"messages"> }) => {
   if (tests) {
     return tests.failed > 0 ? (
       <span className="text-diff-del">
-        {tests.failed} {tests.failed === 1 ? "test" : "tests"} failed
+        {plural(tests.failed, "test")} failed
       </span>
     ) : (
-      <span>
-        {tests.passed} {tests.passed === 1 ? "test" : "tests"} passed
-      </span>
+      <span>{plural(tests.passed, "test")} passed</span>
     );
   }
-  return (
-    <span>
-      Ran {summary.commands} {summary.commands === 1 ? "command" : "commands"}
-    </span>
-  );
+  return <span>Ran {plural(summary.commands, "command")}</span>;
 };
 
 const Dot = () => (

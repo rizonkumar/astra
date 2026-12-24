@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { EyeIcon, EyeOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
+import { ErrorState } from "@/components/error-state";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import { fieldBase, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/features/projects/utils/api-error";
 
@@ -139,13 +141,11 @@ const EnvRow = ({
             {error}
           </p>
         )}
-        <Button
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
           aria-label={shown ? `Hide ${label}` : `Show ${label}`}
           aria-pressed={shown}
-          title={shown ? "Hide value" : "Show value"}
+          label={shown ? "Hide value" : "Show value"}
           className={cn(
             "text-muted-foreground size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:-mr-2 pointer-coarse:size-10 max-sm:pointer-coarse:-mr-1.5",
             valueRow,
@@ -153,18 +153,16 @@ const EnvRow = ({
           onClick={() => setShown(!shown)}
         >
           {shown ? <EyeOffIcon /> : <EyeIcon />}
-        </Button>
-        <Button
+        </IconButton>
+        <IconButton
           type="button"
-          variant="ghost"
-          size="icon-sm"
           aria-label={`Remove ${label}`}
-          title="Remove"
+          label="Remove"
           className="text-muted-foreground -mr-2 size-8 focus-visible:-outline-offset-2 max-sm:col-start-2 max-sm:row-start-1 pointer-coarse:-mr-1.5 pointer-coarse:size-10"
           onClick={onRemove}
         >
           <Trash2Icon />
-        </Button>
+        </IconButton>
       </div>
     </li>
   );
@@ -358,21 +356,16 @@ const EnvDialogBody = ({
         </DialogDescription>
       </DialogHeader>
       {failed && (
-        <div className="flex flex-wrap items-center gap-3 py-4">
-          <p role="alert" className="text-destructive min-w-0 flex-1 text-sm">
-            Couldn&apos;t load the variables.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setFailed(false);
-              setAttempt(attempt + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
+        <ErrorState
+          size="inline"
+          title="Couldn't load the variables"
+          onRetry={() => {
+            setFailed(false);
+            setAttempt(attempt + 1);
+          }}
+        >
+          Check your connection and try again.
+        </ErrorState>
       )}
       {!failed && !initial && (
         <div className="flex flex-col gap-2" aria-busy="true">

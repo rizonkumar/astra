@@ -54,8 +54,8 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         </li>
         <li>
           <strong>Your work:</strong> projects, files and their earlier
-          versions, conversations with the agent, images you attach, the
-          commands the agent ran with their output, and a small picture of each
+          versions, threads with the agent, images you attach, the commands the
+          agent ran with their output, and a small picture of each
           project&apos;s first page for its card, taken when its preview runs.
           You can remove the picture or turn pictures off in the card&apos;s
           menu.
@@ -113,7 +113,7 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         </p>
         <p>
           We don&apos;t sell your data, show ads, or train AI models on your
-          code or conversations.
+          code or threads.
         </p>
       </>
     ),
@@ -162,8 +162,8 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
           </li>
           <li>
             <strong>Slack and Discord</strong> get a message about your runs if
-            you add them: the conversation&apos;s title, the project&apos;s
-            name, what happened and a link.
+            you add them: the thread&apos;s title, the project&apos;s name, what
+            happened and a link.
           </li>
           <li>
             <strong>Firecrawl</strong> gets the search words and page addresses
@@ -193,19 +193,19 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
           </li>
         </ul>
         <p>
-          People you invite to a project see its files, conversations and the
-          picture on its card, your name and picture, and which file you have
-          open. Anyone with a public share link can see that project&apos;s
-          files, except those that usually hold secrets.
+          People you invite to a project see its files, threads and the picture
+          on its card, your name and picture, and which file you have open.
+          Anyone with a public share link can see that project&apos;s files,
+          except those that usually hold secrets.
         </p>
         <p>
-          If a project&apos;s owner shares a conversation, anyone with its link
-          can see the prompts, replies, plans and file changes in it, as they
-          were when the link was made or last updated. That includes prompts
-          written by other people in the project, without their names. We take
-          out the secrets we recognise, and leave out attachments, command
-          output and database rows. The page goes away as soon as the owner
-          turns off the link or deletes the conversation.
+          If a project&apos;s owner shares a thread, anyone with its link can
+          see the prompts, replies, plans and file changes in it, as they were
+          when the link was made or last updated. That includes prompts written
+          by other people in the project, without their names. We take out the
+          secrets we recognise, and leave out attachments, command output and
+          database rows. The page goes away as soon as the owner turns off the
+          link or deletes the thread.
         </p>
         <p>
           Some of these services are in other countries, such as the United
@@ -220,14 +220,14 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
     body: (
       <ul>
         <li>
-          Your work stays until you delete it. Deleted projects and
-          conversations can be restored for {TRASH_DAYS} days, then they are
-          removed for good. You can empty that list sooner.
+          Your work stays until you delete it. Deleted projects and threads can
+          be restored for {TRASH_DAYS} days, then they are removed for good. You
+          can empty that list sooner.
         </li>
         <li>
-          When you delete your account we remove your projects, conversations,
-          keys, settings, usage and the account itself. This starts at once and
-          can take a few minutes.
+          When you delete your account we remove your projects, threads, keys,
+          settings, usage and the account itself. This starts at once and can
+          take a few minutes.
         </li>
         <li>
           What you did in other people&apos;s projects stays in them, without
@@ -248,7 +248,7 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
         <p>In Settings → Account you can, at any time:</p>
         <ul>
           <li>download all your projects as one file,</li>
-          <li>delete projects and conversations,</li>
+          <li>delete projects and threads,</li>
           <li>delete your account with everything in it.</li>
         </ul>
         <p>

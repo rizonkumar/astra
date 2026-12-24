@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { formatDistanceToNowStrict } from "date-fns";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -14,16 +13,7 @@ import { useId, useRef, useState } from "react";
 import { FaDiscord, FaSlack } from "react-icons/fa6";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -39,6 +29,8 @@ import {
   Segmented,
 } from "@/features/mcp/components/mcp-server-form";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
+import { IconButton } from "@/features/projects/components/workspace/icon-button";
+import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -88,9 +80,6 @@ const sendTest = async (id: string): Promise<TestResult> => {
   }
 };
 
-const ago = (time: number) =>
-  formatDistanceToNowStrict(time, { addSuffix: true });
-
 const describeState = (webhook: PublicChatWebhook) => {
   if (webhook.gone) return "Turned off: the webhook no longer works";
   if (!webhook.enabled) return "Off";
@@ -99,7 +88,8 @@ const describeState = (webhook: PublicChatWebhook) => {
   if (webhook.scope === "projects" && webhook.projectIds.length === 0) {
     return "No projects chosen";
   }
-  if (webhook.lastSentAt) return `Last message ${ago(webhook.lastSentAt)}`;
+  if (webhook.lastSentAt)
+    return `Last message ${formatAgo(webhook.lastSentAt)}`;
   return "No messages yet";
 };
 
@@ -225,26 +215,25 @@ export const ChatWebhookRow = ({
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
+            <IconButton
               ref={menuButton}
-              variant="ghost"
-              size="icon-sm"
+              label="More actions"
               aria-label={`More for ${title}`}
             >
               <MoreHorizontalIcon />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onEdit}>
               <PencilIcon />
-              Edit
+              Edit…
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => setConfirmRemove(true)}
             >
               <Trash2Icon />
-              Remove
+              Remove webhook…
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -294,7 +283,7 @@ export const ChatWebhookRow = ({
                   {!testError && webhook.lastErrorAt !== null && (
                     <span className="text-muted-foreground whitespace-nowrap">
                       {" "}
-                      {ago(webhook.lastErrorAt)}
+                      {formatAgo(webhook.lastErrorAt)}
                     </span>
                   )}
                   {webhook.gone && (
@@ -370,40 +359,24 @@ export const ChatWebhookRow = ({
         </div>
       )}
 
-      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            menuButton.current?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">
-              Remove {title}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Flint stops sending messages there and deletes the saved address.
-              The webhook itself stays in {service} until you delete it there.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() =>
-                remove({ id: webhook._id })
-                  .then(() => {
-                    toast.success(`${title} removed`);
-                    onRemoved();
-                  })
-                  .catch(failed)
-              }
-            >
-              Remove
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          menuButton.current?.focus();
+        }}
+        title={`Remove ${title}?`}
+        action="Remove webhook"
+        onConfirm={async () => {
+          await remove({ id: webhook._id });
+          onRemoved();
+        }}
+        failed="Couldn't remove the webhook. Try again."
+      >
+        Flint stops sending messages there and deletes the saved address. The
+        webhook itself stays in {service} until you delete it there.
+      </ConfirmDialog>
     </div>
   );
 };

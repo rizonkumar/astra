@@ -18,7 +18,7 @@ describe("describeBackup", () => {
   it.each([
     [null, null],
     ["google:gemini-3.8-flash", null],
-    [CHAT, /is your chat model/],
+    [CHAT, /is your agent model/],
     ["openai:gpt-5.4-mini", /Both models run on OpenAI/],
     ["ollama:phi3", /can't use tools/],
     ["xai:grok-4.7", /Add a Grok key/],
