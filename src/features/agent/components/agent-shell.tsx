@@ -17,14 +17,14 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { focusAgent } from "@/features/editor/lib/agent-bridge";
 import { useShortcuts } from "@/features/keybindings/use-shortcuts";
 import { SettingsDialogHost } from "@/features/settings/components/settings-button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 
 import { useAgentRoute } from "../hooks/use-agent-route";
 import { useIsDesktop } from "../hooks/use-media-query";
-import { agentHref } from "../lib/routes";
+import { useNavSummary } from "../hooks/use-nav-summary";
+import { focusNewThread } from "../lib/focus-new-thread";
 import {
   syncSeenThreads,
   useMarkSeen,
@@ -152,6 +152,7 @@ const useMarkActiveThreadSeen = (threadId: string | null) => {
 export const AgentShell = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const { projectId, threadId } = useAgentRoute();
+  const { newThreadHref } = useNavSummary(projectId);
   const isDesktop = useIsDesktop();
   const sidebarOpen = useAgentUiStore((s) => s.sidebarOpen);
   const mobileSidebarOpen = useAgentUiStore((s) => s.mobileSidebarOpen);
@@ -193,9 +194,8 @@ export const AgentShell = ({ children }: { children: ReactNode }) => {
     {
       id: "agentLayout.newThread",
       run: () => {
-        router.push(agentHref(projectId ?? undefined));
-        // Already there: nothing opens, so nothing else would take the focus.
-        focusAgent();
+        router.push(newThreadHref);
+        focusNewThread(newThreadHref);
       },
     },
   ]);

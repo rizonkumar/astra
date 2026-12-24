@@ -54,6 +54,7 @@ import {
 } from "@/features/workbench/store/use-recent-commands";
 import { useProjectPins } from "@/features/projects/hooks/use-project-pins";
 import { pinnedFirst } from "@/features/projects/lib/pinned-first";
+import { keepMovedFocus } from "@/lib/keep-moved-focus";
 import { DASHBOARD_HREF } from "@/lib/routes";
 
 import { api } from "../../../../convex/_generated/api";
@@ -63,6 +64,7 @@ import { useThreadDetails } from "../hooks/use-thread-details";
 import { useThreadSearch } from "../hooks/use-thread-search";
 import { noMatchText, PARTIAL_MATCHES_TEXT } from "../lib/search-text";
 import { matchesQuery, startsWithQuery } from "../lib/palette";
+import { focusNewThread } from "../lib/focus-new-thread";
 import { agentHref, editorHref } from "../lib/routes";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
 import { SearchSnippetText } from "./search-snippet";
@@ -106,7 +108,8 @@ const PaletteBody = ({
   const typed = query.trim();
   const [recent] = useState(() => getRecentCommands("agent"));
   const { pins } = useProjectPins();
-  const { projects, board, newThreadProject } = useNavSummary(projectId);
+  const { projects, board, newThreadProject, newThreadHref } =
+    useNavSummary(projectId);
   const { isOwner } = useProjectAccess(projectId);
   const project = projects?.find(({ _id }) => _id === projectId);
   const threads = usePaginatedQuery(
@@ -124,7 +127,10 @@ const PaletteBody = ({
         label: "New thread",
         icon: SquarePenIcon,
         command: "agentLayout.newThread",
-        run: go(agentHref(newThreadProject)),
+        run: () => {
+          router.push(newThreadHref);
+          focusNewThread(newThreadHref);
+        },
       });
     }
     list.push(
@@ -235,7 +241,16 @@ const PaletteBody = ({
       },
     );
     return list;
-  }, [router, convex, newThreadProject, threadId, isDesktop, project, isOwner]);
+  }, [
+    router,
+    convex,
+    newThreadProject,
+    newThreadHref,
+    threadId,
+    isDesktop,
+    project,
+    isOwner,
+  ]);
 
   const names = new Map((projects ?? []).map((p) => [p._id, p.name]));
   const limit = typed ? FOUND : RECENT;
@@ -460,6 +475,7 @@ export const AgentPalette = ({
     shouldFilter={false}
     title="Command palette"
     description="Search threads and projects, or run a command"
+    onCloseAutoFocus={keepMovedFocus}
   >
     <PaletteBody
       {...props}

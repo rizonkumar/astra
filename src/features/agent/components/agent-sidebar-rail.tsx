@@ -23,7 +23,7 @@ import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
 import { DASHBOARD_HREF } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { agentHref } from "../lib/routes";
+import { focusNewThread } from "../lib/focus-new-thread";
 import { useNavSummary } from "../hooks/use-nav-summary";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
 
@@ -90,7 +90,8 @@ export const AgentSidebarRail = ({
   const router = useRouter();
   const requestSidebarSearch = useAgentUiStore((s) => s.requestSidebarSearch);
   const pathname = usePathname();
-  const { newThreadProject, reviewCount } = useNavSummary(activeProjectId);
+  const { newThreadProject, newThreadHref, reviewCount } =
+    useNavSummary(activeProjectId);
 
   return (
     <div className="bg-sidebar text-sidebar-foreground flex h-full w-12 flex-col items-center gap-1 py-2">
@@ -113,8 +114,9 @@ export const AgentSidebarRail = ({
       <RailButton
         label={newThreadProject ? "New thread" : "New project"}
         command={newThreadProject ? "agentLayout.newThread" : undefined}
-        href={newThreadProject ? agentHref(newThreadProject) : DASHBOARD_HREF}
+        href={newThreadHref}
         active={Boolean(activeProjectId && !activeThreadId)}
+        onClick={() => focusNewThread(newThreadHref)}
       >
         <SquarePenIcon />
       </RailButton>
