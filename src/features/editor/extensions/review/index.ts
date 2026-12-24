@@ -64,6 +64,8 @@ export interface ReviewHandlers {
   keep: (hunkId: number) => void;
   /** Hunks were undone in the document; persist after the save. */
   undone: () => void;
+  /** ⌘Z changed the document: it may have brought undone hunks back. */
+  restored: () => void;
   /** An action could not run; tell the user why. */
   blocked: (message: string) => void;
   /** Hunk counts or the current hunk changed. */
@@ -534,7 +536,17 @@ const summaryPlugin = ViewPlugin.define((view) => {
     queueMicrotask(() => handlersOf(view.state)?.summary(summary));
   };
   report();
-  return { update: report };
+  return {
+    update: (update) => {
+      report();
+      if (
+        update.docChanged &&
+        update.transactions.some((tr) => tr.isUserEvent("undo"))
+      ) {
+        queueMicrotask(() => handlersOf(view.state)?.restored());
+      }
+    },
+  };
 });
 
 /** Refreshes stale hunks once typing pauses. */

@@ -206,6 +206,36 @@ describe("reopenReview", () => {
     expect(await reopen()).toBe(false);
   });
 
+  it("reopens them one by one when each ⌘Z brought one back", async () => {
+    const env = setup();
+    const middle = "a\nB\nc\nd\n";
+    const first = await finishedRun(env, BEFORE, middle);
+    const second = await seedCheckpoint(env, first.reply, "a.txt", {
+      before: middle,
+      finalContent: FINAL,
+    });
+    await writeFile(env, first.projectId, "a.txt", FINAL);
+    for (const checkpointId of [second, first.checkpointId]) {
+      await env.asOwner.mutation(api.checkpoints.revertFile, { checkpointId });
+    }
+    const statuses = async () => [
+      (await getDoc(env, first.checkpointId))?.status,
+      (await getDoc(env, second))?.status,
+    ];
+    const reopen = () =>
+      env.asOwner.mutation(api.checkpoints.reopenReview, {
+        checkpointId: first.checkpointId,
+      });
+
+    await writeFile(env, first.projectId, "a.txt", middle);
+    expect(await reopen()).toBe(true);
+    expect(await statuses()).toEqual(["pending", "reverted"]);
+
+    await writeFile(env, first.projectId, "a.txt", FINAL);
+    expect(await reopen()).toBe(true);
+    expect(await statuses()).toEqual(["pending", "pending"]);
+  });
+
   it("stays closed while a later run's changes were kept", async () => {
     const env = setup();
     const first = await finishedRun(env, BEFORE, "a\nB\nc\nd\n", {

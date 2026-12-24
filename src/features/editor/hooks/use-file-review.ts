@@ -92,6 +92,9 @@ export const useFileReview = (
     getEditorView(group)?.dispatch({ effects: setReview.of(source) });
   }, [group, source]);
 
+  /** The file a hunk was undone in here, so ⌘Z may bring a review back. */
+  const undoneIn = useRef<Id<"files"> | null>(null);
+
   const handlers = useMemo<ReviewHandlers>(
     () => ({
       keep: (hunkId: number) => {
@@ -111,15 +114,33 @@ export const useFileReview = (
       },
       undone: () => {
         if (!checkpointId) return;
+        undoneIn.current = fileId;
         // Once the edit is saved, so the server reads the new text.
         flush(fileId)
           .then(() => syncReview({ checkpointId }))
           .catch((error: unknown) => toast.error(errorText(error)));
       },
+      restored: () => {
+        // An older run's review is open; a newer one may be back. A closed
+        // review opens again below.
+        if (!checkpointId || closed || undoneIn.current !== fileId) return;
+        flush(fileId)
+          .then(() => reopenReview({ checkpointId }))
+          .catch((error: unknown) => toast.error(errorText(error)));
+      },
       blocked: (message: string) => toast.error(message),
       summary: setSummary,
     }),
-    [checkpointId, keepHunk, syncReview, flush, fileId, resync],
+    [
+      checkpointId,
+      closed,
+      keepHunk,
+      syncReview,
+      reopenReview,
+      flush,
+      fileId,
+      resync,
+    ],
   );
 
   // A closed review whose change is back word for word (⌘Z after the last

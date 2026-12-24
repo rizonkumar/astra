@@ -895,15 +895,15 @@ const canReopen = async (ctx: QueryCtx, checkpoint: Doc<"checkpoints">) => {
 /**
  * Opens a closed review again when one of its changes is back in the file
  * word for word, e.g. after ⌘Z brought back the last hunk the user undid.
- * That can bring back several runs' changes at once: the reviews of later
- * runs on the file open first, and one that stays closed is the one that
- * counts. Returns whether any reopened.
+ * The reviews of later runs on the file open too when their changes are back,
+ * also while this one is open. A later one that was kept is the one that
+ * counts, so nothing before it opens; one that is still undone changed
+ * nothing. Returns whether any reopened.
  */
 export const reopenReview = mutation({
   args: { checkpointId: v.id("checkpoints") },
   handler: async (ctx, args) => {
     const original = await getCheckpoint(ctx, args.checkpointId, "edit");
-    if (original.status === "pending") return false;
     const later = await ctx.db
       .query("checkpoints")
       .withIndex("by_project_path", (q) =>
@@ -917,7 +917,10 @@ export const reopenReview = mutation({
     let reopened = false;
     for (const checkpoint of [...later, original]) {
       if (checkpoint.status === "pending") continue;
-      if (!(await canReopen(ctx, checkpoint))) break;
+      if (!(await canReopen(ctx, checkpoint))) {
+        if (checkpoint.status === "reverted") continue;
+        break;
+      }
       await ctx.db.patch(checkpoint._id, {
         status: "pending",
         keptHunks: undefined,
