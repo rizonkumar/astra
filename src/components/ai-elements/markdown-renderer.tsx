@@ -84,6 +84,14 @@ const FencedCode = ({
 const LINK_SAFETY = { enabled: false } as const;
 /** Formulas are found before (`markMath`): a `$$` that is left is text. */
 const COMPLETE = { katex: false } as const;
+/** No more is coming: a `*` or `_` that is still open is just text. */
+const COMPLETE_SETTLED = {
+  ...COMPLETE,
+  bold: false,
+  boldItalic: false,
+  italic: false,
+  strikethrough: false,
+} as const;
 
 export const markdownComponents: Components = {
   code: FencedCode,
@@ -160,7 +168,7 @@ export const MarkdownRenderer = memo(
         components={images ? markdownComponents : componentsWithoutImages}
         controls={false}
         linkSafety={LINK_SAFETY}
-        remend={COMPLETE}
+        remend={streaming ? COMPLETE : COMPLETE_SETTLED}
         isAnimating={streaming}
         className={cn(
           markdownStyles,
