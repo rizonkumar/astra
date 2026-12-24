@@ -10,7 +10,7 @@ import {
   SquareFunctionIcon,
   VariableIcon,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ListSkeleton } from "@/components/skeletons";
@@ -109,6 +109,7 @@ const GoToSymbolContent = ({ projectId }: { projectId: Id<"projects"> }) => {
   const close = useCloseOverlay();
   const initialQuery = useWorkbenchStore((store) => store.overlayQuery);
   const [search, setSearch] = useState(initialQuery);
+  const fieldRef = useRef<HTMLInputElement>(null);
   const project = useProjectSymbols(projectId);
   const symbols = project.status === "ready" ? project.symbols : null;
   const activePath = project.status === "ready" ? project.activePath : null;
@@ -128,6 +129,9 @@ const GoToSymbolContent = ({ projectId }: { projectId: Id<"projects"> }) => {
   const open = (symbol: CodeSymbol) =>
     close(() => openLocation(symbol), { movesFocus: true });
 
+  // The button goes away once it is pressed; what comes next is typing a name.
+  const focusField = () => fieldRef.current?.focus();
+
   let message: ReactNode = null;
   if (project.status === "off") {
     message = (
@@ -139,11 +143,12 @@ const GoToSymbolContent = ({ projectId }: { projectId: Id<"projects"> }) => {
             size="sm"
             variant="outline"
             className="pointer-coarse:h-10"
-            onClick={() =>
+            onClick={() => {
               useEditorPreferences
                 .getState()
-                .togglePreference("codeIntelligence")
-            }
+                .togglePreference("codeIntelligence");
+              focusField();
+            }}
           >
             Turn it on
           </Button>
@@ -160,7 +165,10 @@ const GoToSymbolContent = ({ projectId }: { projectId: Id<"projects"> }) => {
             size="sm"
             variant="outline"
             className="pointer-coarse:h-10"
-            onClick={project.retry}
+            onClick={() => {
+              project.retry();
+              focusField();
+            }}
           >
             Try again
           </Button>
@@ -203,6 +211,7 @@ const GoToSymbolContent = ({ projectId }: { projectId: Id<"projects"> }) => {
       className="max-sm:[&_[cmdk-item]]:h-12!"
     >
       <CommandInput
+        ref={fieldRef}
         autoFocus
         value={search}
         onValueChange={setSearch}
