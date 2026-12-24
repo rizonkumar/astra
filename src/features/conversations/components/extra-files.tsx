@@ -250,12 +250,13 @@ const Offer = ({
             variant="ghost"
             size="xs"
             disabled={adding.stopped}
-            onClick={() =>
+            onClick={() => {
               patchOffer(offer.id, (now) => ({
                 ...now,
                 adding: now.adding && { ...now.adding, stopped: true },
-              }))
-            }
+              }));
+              onDone();
+            }}
             className="pointer-coarse:h-10"
           >
             {adding.stopped ? "Stopping…" : "Stop"}
