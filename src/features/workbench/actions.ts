@@ -829,7 +829,7 @@ const EDITOR_ACTIONS = [
   },
   {
     id: "editor.markdownPreview",
-    label: "Show or hide preview, picture or table",
+    label: "Show or hide preview, picture, table or tree",
     category: "Editor",
     keywords: [
       "markdown",
@@ -841,6 +841,7 @@ const EDITOR_ACTIONS = [
       "image",
       "csv",
       "tsv",
+      "json",
       "source",
     ],
     isEnabled: (context) => hasFileView(shownFileId(context)),

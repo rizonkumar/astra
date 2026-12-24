@@ -1,6 +1,11 @@
 "use client";
 
-import { BookOpenTextIcon, ImageIcon, Table2Icon } from "lucide-react";
+import {
+  BookOpenTextIcon,
+  ImageIcon,
+  ListTreeIcon,
+  Table2Icon,
+} from "lucide-react";
 
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 
@@ -15,9 +20,10 @@ const VIEWS: Record<
   markdown: { label: "Markdown preview", icon: BookOpenTextIcon },
   svg: { label: "Picture", icon: ImageIcon },
   table: { label: "Table", icon: Table2Icon },
+  json: { label: "Tree", icon: ListTreeIcon },
 };
 
-/** Switches a file between its preview, picture or table and its source. */
+/** Switches a file between its preview, picture, table or tree and its source. */
 export const FileViewToggle = ({
   fileId,
   name,
