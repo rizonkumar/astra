@@ -21,6 +21,14 @@ const readEntries = (reader: FileSystemDirectoryReader) =>
 const entryFile = (entry: FileSystemFileEntry) =>
   new Promise<File>((resolve, reject) => entry.file(resolve, reject));
 
+/** Files first, then folders, each by name as people count: 2 before 10. */
+export const byName = (
+  a: Pick<FileSystemEntry, "name" | "isFile">,
+  b: Pick<FileSystemEntry, "name" | "isFile">,
+) =>
+  Number(b.isFile) - Number(a.isFile) ||
+  a.name.localeCompare(b.name, undefined, { numeric: true });
+
 /** Counts what a drop walks so a huge tree stops early. */
 interface Budget {
   visited: number;
@@ -50,6 +58,8 @@ const collectEntry = async (
   ) {
     children.push(...batch);
   }
+  // Read in the order the disk keeps them, which looks like no order at all.
+  children.sort(byName);
   const nested = await Promise.all(
     children.map((child) =>
       collectEntry(child, [...parents, entry.name], budget),
