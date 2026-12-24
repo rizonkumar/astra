@@ -106,7 +106,7 @@ const describe = (
   }
   const availability = data.providers.find((p) => p.id === provider.id);
   if (availability?.keySource === "user") {
-    return { text: `Connected · key ends ••${availability.hint}`, tone: "ok" };
+    return { text: `Connected · ends ••${availability.hint}`, tone: "ok" };
   }
   if (availability?.keySource === "server") {
     return {

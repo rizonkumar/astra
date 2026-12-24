@@ -39,7 +39,7 @@ export const DeployTargetRows = ({
           tokens === undefined
             ? "Checking…"
             : token
-              ? `Connected · token ends ••${token.hint}`
+              ? `Connected · ends ••${token.hint}`
               : "Not connected";
         return (
           <li
