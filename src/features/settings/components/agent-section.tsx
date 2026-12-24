@@ -76,7 +76,7 @@ export const AgentSection = () => {
   return (
     <div className="flex flex-col gap-6">
       <AiOffNotice />
-      <SettingsGroup title="Behavior">
+      <SettingsGroup title="Behaviour">
         <SettingsRow
           label="Default mode"
           description={
