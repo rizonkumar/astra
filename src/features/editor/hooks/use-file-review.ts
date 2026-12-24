@@ -123,12 +123,20 @@ export const useFileReview = (
   );
 
   // A closed review whose change is back word for word (⌘Z after the last
-  // Undo): open it again. Typing over an undone hunk doesn't count.
+  // Undo): open it again. Typing over an undone hunk doesn't count. When the
+  // server has nothing to reopen, the changes were kept (Keep all, here or in
+  // the Changes panel): stop showing them.
   const reopenCount = closed ? (summary?.untouched ?? 0) : 0;
   useEffect(() => {
     if (!checkpointId || reopenCount === 0) return;
     flush(fileId)
       .then(() => reopenReview({ checkpointId }))
+      .then((reopened) => {
+        if (reopened) return;
+        setLast((prev) =>
+          prev?.review.checkpointId === checkpointId ? null : prev,
+        );
+      })
       .catch((error: unknown) => toast.error(errorText(error)));
   }, [checkpointId, reopenCount, flush, fileId, reopenReview]);
 
