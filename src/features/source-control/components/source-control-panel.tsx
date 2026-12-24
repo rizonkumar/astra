@@ -615,6 +615,7 @@ const ConnectedPanel = ({
         onMessageChange={(value) => write(projectId, value)}
         branch={branch}
         stagedCount={loaded ? staged.length : 0}
+        conflict={staged.find((change) => change.conflict)?.path}
         generating={generating}
         committing={committing}
         busy={busy}

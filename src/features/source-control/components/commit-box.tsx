@@ -25,6 +25,8 @@ interface CommitBoxProps {
   onMessageChange: (message: string) => void;
   branch: string;
   stagedCount: number;
+  /** A staged file both sides changed, still to settle. */
+  conflict: string | undefined;
   generating: boolean;
   committing: boolean;
   /** A sync is running, so nothing can be committed right now. */
@@ -40,6 +42,7 @@ export const CommitBox = ({
   onMessageChange,
   branch,
   stagedCount,
+  conflict,
   generating,
   committing,
   busy,
@@ -49,11 +52,17 @@ export const CommitBox = ({
   const fieldId = useId();
   const aiFeatures = useAiFeatures();
   const canCommit =
-    stagedCount > 0 && message.trim().length > 0 && !busy && !committing;
+    stagedCount > 0 &&
+    !conflict &&
+    message.trim().length > 0 &&
+    !busy &&
+    !committing;
   let blockedBy: string | null = null;
   if (committing) blockedBy = null;
   else if (busy) blockedBy = "Wait for the current push or pull to finish";
   else if (stagedCount === 0) blockedBy = "Stage at least one change";
+  else if (conflict)
+    blockedBy = `Settle the conflict in ${conflict.split("/").pop()} first`;
   else if (message.trim().length === 0) blockedBy = "Write a commit message";
   const modifier = useModifierKey();
   const touch = useMediaQuery("(pointer: coarse)");
