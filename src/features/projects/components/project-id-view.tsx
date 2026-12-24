@@ -478,6 +478,7 @@ const MobileWorkspace = ({ projectId }: ProjectIdViewProps) => {
       <nav
         role="tablist"
         aria-label="Workspace panes"
+        data-toasts-above
         onKeyDown={handleTablistKeyDown}
         className={cn(
           "bg-sidebar grid h-12 shrink-0 gap-1 border-t p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]",

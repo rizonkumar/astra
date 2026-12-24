@@ -23,6 +23,28 @@ import { createToastFocus, letMessagesTakeFocus } from "@/lib/toast-focus";
 const elementOf = (target: EventTarget | null) =>
   target instanceof HTMLElement && target !== document.body ? target : null;
 
+/** Bars at the bottom of the screen whose buttons messages must not cover. */
+const BARS = "[data-toasts-above]";
+/** From the edge of the screen, or from the bar below. */
+const EDGE_PX = 24;
+const BAR_GAP_PX = 8;
+
+/** How far up messages start: above a composer or tab bar at the bottom. */
+const bottomOffset = () => {
+  const tops = [...document.querySelectorAll(BARS)]
+    .filter((bar) => bar.checkVisibility({ visibilityProperty: true }))
+    .map((bar) => bar.getBoundingClientRect())
+    // A composer further up the page isn't in the way.
+    .filter(({ height, bottom }) => height > 0 && innerHeight - bottom < 80)
+    .map(({ top }) => top);
+  if (tops.length === 0) return EDGE_PX;
+  // A very tall composer would push them off a small screen.
+  return Math.min(
+    innerHeight - Math.min(...tops) + BAR_GAP_PX,
+    innerHeight * 0.6,
+  );
+};
+
 /**
  * Puts the keyboard focus back where it was when a message goes away with it:
  * before its button acts, so that a dialog the button opens takes focus and
@@ -37,10 +59,18 @@ const ReturnFocus = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     if (!ref.current) return;
+    const root = ref.current;
+    let count = 0;
     const observer = new MutationObserver(() => {
+      const shown = root.querySelectorAll("[data-sonner-toast]").length;
+      // Placed for the first one; they don't jump while they are read.
+      if (count === 0 && shown > 0) {
+        root.style.setProperty("--toast-bottom", `${bottomOffset()}px`);
+      }
+      count = shown;
       if (document.activeElement === document.body) focus.giveBack();
     });
-    observer.observe(ref.current, { childList: true, subtree: true });
+    observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [focus]);
 
@@ -93,6 +123,8 @@ const Toaster = (props: ToasterProps) => {
             <Loader2Icon className="text-muted-foreground size-4 animate-spin" />
           ),
         }}
+        offset={{ bottom: `var(--toast-bottom, ${EDGE_PX}px)` }}
+        mobileOffset={{ bottom: `var(--toast-bottom, 16px)` }}
         toastOptions={{
           classNames: {
             toast: "font-sans! text-[13px]! shadow-overlay!",

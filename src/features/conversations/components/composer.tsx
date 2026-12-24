@@ -980,6 +980,7 @@ export const Composer = ({
       />
       <form
         ref={formRef}
+        data-toasts-above
         className={cn(
           "bg-card edge-paper @container relative flex flex-col rounded-2xl shadow-[0_10px_30px_-14px_oklch(0_0_0/0.45)] transition-shadow duration-(--duration-fast) focus-within:shadow-[0_0_0_1px_var(--ring),0_10px_30px_-14px_oklch(0_0_0/0.45)]",
           dragging && "shadow-[0_0_0_1px_var(--ring)]",
