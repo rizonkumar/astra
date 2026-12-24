@@ -55,7 +55,9 @@ export const SegmentedControl = <T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       className={cn(
-        "bg-muted/70 inline-flex h-7 shrink-0 items-stretch rounded-md p-0.5 pointer-coarse:h-10 pointer-coarse:py-0",
+        "before:bg-muted/70 relative isolate inline-flex h-7 shrink-0 items-stretch rounded-md p-0.5 before:absolute before:inset-0 before:-z-10 before:rounded-md",
+        // 40px to touch, but drawn lower: it stands in bars that are no higher.
+        "pointer-coarse:h-10 pointer-coarse:py-0 pointer-coarse:before:inset-y-1",
         className,
       )}
     >
@@ -71,9 +73,9 @@ export const SegmentedControl = <T extends string>({
             title={option.hint}
             onClick={() => onChange(option.value)}
             className={cn(
-              "focus-visible:outline-ring flex items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:min-w-10 pointer-coarse:px-3 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
+              "focus-visible:outline-ring relative flex items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-offset-1 pointer-coarse:min-w-10 pointer-coarse:px-3 [&_svg]:size-3.5 [&_svg]:stroke-[1.5]",
               selected
-                ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
+                ? "text-foreground before:bg-background dark:before:bg-foreground/10 before:absolute before:inset-0 before:-z-10 before:rounded-sm before:shadow-[0_1px_2px_oklch(0_0_0/0.25)] pointer-coarse:before:inset-y-1.5"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

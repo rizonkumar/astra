@@ -76,7 +76,11 @@ export const TerminalView = ({
   });
   if (!runtime || !source) {
     return (
-      <EmptyState icon={TerminalIcon} title="No commands yet">
+      <EmptyState
+        icon={TerminalIcon}
+        title="No commands yet"
+        className="h-full"
+      >
         Commands the agent runs in your browser stream here live.
       </EmptyState>
     );

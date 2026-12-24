@@ -259,7 +259,7 @@ export const OverviewPanel = ({
                   document.getElementById(`${tabsId}-tab-${next.id}`)?.focus();
                 }}
                 className={cn(
-                  "focus-visible:outline-ring flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-9 [&_svg]:size-3.5",
+                  "focus-visible:outline-ring flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10 [&_svg]:size-3.5",
                   selected
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50",

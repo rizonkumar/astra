@@ -41,7 +41,7 @@ export const MainViewSwitch = () => {
             className={cn(
               "focus-visible:outline-ring flex items-center gap-1.5 rounded-sm px-1.5 text-[12px] transition-colors duration-(--duration-fast) outline-none focus-visible:outline-2 focus-visible:outline-offset-1 @[34rem]/main:px-2",
               isActive
-                ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
+                ? "bg-background text-foreground dark:bg-foreground/10 shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

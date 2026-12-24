@@ -279,7 +279,7 @@ const Tab = memo(function Tab({
                 closeTab(fileId);
               }}
               className={cn(
-                "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs",
+                "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs after:absolute after:-inset-2 not-pointer-coarse:after:hidden",
                 !isActive &&
                   !isDirty &&
                   !hasError &&

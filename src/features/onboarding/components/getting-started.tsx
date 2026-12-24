@@ -98,11 +98,22 @@ const Step = ({
         {title}
         {done && <span className="sr-only"> (done)</span>}
       </p>
-      <div className="text-muted-foreground text-[13px] leading-5">
+      {/* On a phone a done step is one line: the page below needs the room. */}
+      <div
+        className={cn(
+          "text-muted-foreground text-[13px] leading-5",
+          done && "max-sm:hidden",
+        )}
+      >
         {detail}
       </div>
     </div>
-    <div className="col-start-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:justify-end">
+    <div
+      className={cn(
+        "col-start-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:justify-end",
+        done && "max-sm:hidden",
+      )}
+    >
       {children}
     </div>
   </li>

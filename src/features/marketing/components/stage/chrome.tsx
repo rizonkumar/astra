@@ -37,7 +37,7 @@ export const LayoutSwitch = ({ active }: { active: Layout }) => (
         className={cn(
           "flex items-center rounded-sm px-2.5 capitalize",
           layout === active
-            ? "bg-background text-foreground dark:bg-popover shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
+            ? "bg-background text-foreground dark:bg-foreground/10 shadow-[0_1px_2px_oklch(0_0_0/0.25)]"
             : "text-muted-foreground",
         )}
       >
