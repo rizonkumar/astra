@@ -3,19 +3,15 @@
 import {
   ChevronDownIcon,
   ChevronUpIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
   PlusIcon,
   SquareTerminalIcon,
   TrashIcon,
-  TriangleAlertIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -25,7 +21,6 @@ import { useShallow } from "zustand/react/shallow";
 
 import { EmptyState } from "@/components/empty-state";
 import { SectionErrorBoundary } from "@/components/section-error-boundary";
-import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
@@ -64,13 +59,10 @@ import {
 import type { TerminalSource } from "@/features/preview/lib/output-log";
 import { getSharedRuntime } from "@/features/preview/lib/shared-runtime";
 import { usePreviewBranch } from "@/features/preview/store/use-preview-branch";
-import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
-import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
 import {
   isDesktopViewport,
-  openFileAt,
   showMainView,
 } from "@/features/workbench/lib/workspace";
 import { useReturnFocus } from "@/hooks/use-return-focus";
@@ -79,13 +71,13 @@ import { cn } from "@/lib/utils";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { IconButton } from "../workspace/icon-button";
 import { handleTablistKeyDown } from "@/lib/tablist";
-import { DESKTOP_QUERY } from "../workspace/use-is-desktop";
 import {
   useWorkspaceStore,
   type PanelTab,
 } from "../workspace/use-workspace-store";
 import { closeTerminal, type Session, type Terminals } from "./terminals";
-import { useProblemCounts, useProblems, type Problem } from "./problems";
+import { useProblemCounts } from "./problems";
+import { ProblemsActions, ProblemsView } from "./problems-view";
 
 const tabId = (tab: PanelTab) => `panel-tab-${tab}`;
 const panelId = (tab: PanelTab) => `panel-view-${tab}`;
@@ -236,99 +228,6 @@ const OutputView = ({
   );
 };
 
-const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const problems = useProblems();
-  const typesPending = useIntelStore(
-    (store) => store.session !== null && !store.packagesLoaded,
-  );
-  const { files } = useProjectPaths(projectId, problems.length > 0);
-  const byPath = useMemo(
-    () => new Map(files.map((file) => [file.path, file.id])),
-    [files],
-  );
-
-  const groups = useMemo(() => {
-    const map = new Map<string, Problem[]>();
-    for (const problem of problems) {
-      map.set(problem.path, [...(map.get(problem.path) ?? []), problem]);
-    }
-    return [...map.entries()];
-  }, [problems]);
-
-  if (problems.length === 0) {
-    return (
-      <EmptyState icon={CircleCheckIcon} className="size-full py-4">
-        {typesPending
-          ? "No problems in the open files. Start the preview or a terminal to check them against your packages' types too."
-          : "No problems in the open files or the dev server's output."}
-      </EmptyState>
-    );
-  }
-
-  const open = (problem: Problem) => {
-    const fileId = byPath.get(problem.path);
-    if (!fileId) return;
-    openFileAt(projectId, fileId, {
-      isDesktop: window.matchMedia(DESKTOP_QUERY).matches,
-      // Problems count columns from 1, the editor from 0.
-      target: { line: problem.line, column: problem.column - 1 },
-    });
-  };
-
-  return (
-    <ul className="size-full overflow-y-auto py-1 text-[13px]">
-      {groups.map(([path, items]) => (
-        <li key={path}>
-          <div className="flex h-7 items-center gap-1.5 px-3">
-            <FileTypeIcon
-              fileName={path.split("/").pop() ?? path}
-              className="size-4 shrink-0"
-            />
-            <span className="truncate">{path.split("/").pop()}</span>
-            <span className="text-faint-foreground truncate font-mono text-[11px]">
-              {path}
-            </span>
-            <span className="bg-muted text-muted-foreground ml-1 rounded-full px-1.5 text-[11px] tabular-nums">
-              {items.length}
-            </span>
-          </div>
-          <ul>
-            {items.map((problem) => (
-              <li
-                key={`${problem.line}:${problem.column}:${problem.source ?? ""}:${problem.message}`}
-              >
-                <button
-                  type="button"
-                  disabled={!byPath.has(path)}
-                  onClick={() => open(problem)}
-                  className="hover:bg-muted/60 focus-visible:outline-ring flex min-h-7 w-full items-start gap-2 py-1 pr-3 pl-8 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-default"
-                >
-                  {problem.severity === "error" ? (
-                    <CircleAlertIcon className="text-destructive mt-0.5 size-3.5 shrink-0 stroke-[1.5]" />
-                  ) : (
-                    <TriangleAlertIcon className="text-warning mt-0.5 size-3.5 shrink-0 stroke-[1.5]" />
-                  )}
-                  <span className="min-w-0 flex-1 break-words">
-                    {problem.message}
-                    {problem.source && (
-                      <span className="text-faint-foreground ml-1.5 font-mono text-[11px]">
-                        {problem.source}
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-faint-foreground shrink-0 font-mono text-[11px] tabular-nums">
-                    [Ln {problem.line}, Col {problem.column}]
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
 const AgentCommandIndicator = ({
   projectId,
 }: {
@@ -433,6 +332,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { isOwner } = useProjectAccess(projectId);
   const panelTab =
     chosenTab === "database" && !isOwner ? "terminal" : chosenTab;
+  // Not what a check of all files found: see useProblemCounts.
   const { errors, warnings } = useProblemCounts();
   const consoleErrors = useConsoleErrorCount();
   const pageIssues = usePageCheckStore((store) => store.issues.length);
@@ -664,18 +564,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
               </IconButton>
             </>
           )}
-          {panelTab === "problems" && (
-            <span className="text-muted-foreground flex items-center gap-2 px-1 text-[11px] tabular-nums">
-              <span className="flex items-center gap-1">
-                <CircleAlertIcon className="size-3 stroke-[1.5]" />
-                {errors}
-              </span>
-              <span className="flex items-center gap-1">
-                <TriangleAlertIcon className="size-3 stroke-[1.5]" />
-                {warnings}
-              </span>
-            </span>
-          )}
+          {panelTab === "problems" && <ProblemsActions />}
           <span aria-hidden className="bg-border mx-1 h-4 w-px" />
           <IconButton
             label={panelMaximized ? "Restore panel size" : "Maximize panel"}

@@ -65,7 +65,7 @@ const declaredPackages = (files: Files) => {
 };
 
 /** An import of a stylesheet, image or component file, which a bundler handles. */
-const isAssetImport = ({ code, message }: TsDiagnostic) => {
+export const isAssetImport = ({ code, message }: TsDiagnostic) => {
   if (!IMPORT_CODES.has(code)) return false;
   const specifier = /'([^']+)'/.exec(message)?.[1] ?? "";
   return (

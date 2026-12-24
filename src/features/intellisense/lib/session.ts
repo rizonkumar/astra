@@ -85,6 +85,8 @@ export class IntelSession {
 
   pathOf = (fileId: FileId) => this.paths.get(fileId) ?? null;
   fileAt = (path: string) => this.project.get(path)?.id ?? null;
+  /** Every file the worker has, by path. */
+  allPaths = () => [...this.project.keys()];
 
   /** The file's text as it is now, with an open editor's unsaved edits. */
   textOf = (path: string) => this.sent.get(path) ?? null;

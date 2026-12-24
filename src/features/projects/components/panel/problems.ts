@@ -158,6 +158,18 @@ export const parseProblems = (output: string): Problem[] => {
   return [...problems.values()];
 };
 
+/** What a check of every file found, by path; clean files are there too. */
+interface ProjectProblems {
+  files: ReadonlyMap<string, Problem[]>;
+  /** Nothing changed since and package types were there. */
+  isCurrent: boolean;
+}
+
+export const NO_PROJECT_PROBLEMS: ProjectProblems = {
+  files: new Map(),
+  isCurrent: false,
+};
+
 interface ProblemsStore {
   /** From the dev server's and commands' output. */
   problems: Problem[];
@@ -167,10 +179,13 @@ interface ProblemsStore {
   lintProblems: ReadonlyMap<string, Problem[]>;
   /** CSS mistakes and clashing Tailwind classes, for each open file. */
   styleProblems: ReadonlyMap<string, Problem[]>;
+  /** From "Check all files", also for files nobody opened. */
+  projectProblems: ProjectProblems;
   setProblems: (problems: Problem[]) => void;
   setLintProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
   setEditorProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
   setStyleProblems: (problems: ReadonlyMap<string, Problem[]>) => void;
+  setProjectProblems: (problems: ProjectProblems) => void;
 }
 
 const problemKey = ({ path, line, message }: Problem) =>
@@ -178,26 +193,36 @@ const problemKey = ({ path, line, message }: Problem) =>
 
 /**
  * One list from all sources. The editor knows the current text, so for a
- * file it checks, older errors of the same tool in the output are left out.
+ * file it checks, older errors of the same tool in the output and those of a
+ * check of the whole project are left out.
  */
 export const mergeProblems = (
   output: Problem[],
   editor: ReadonlyMap<string, Problem[]>,
   lint: ReadonlyMap<string, Problem[]> = new Map(),
   styles: ReadonlyMap<string, Problem[]> = new Map(),
+  project: ProjectProblems = NO_PROJECT_PROBLEMS,
 ): Problem[] => {
-  if (editor.size === 0 && lint.size === 0 && styles.size === 0) return output;
+  const sources = [editor, lint, styles, project.files];
+  if (sources.every(({ size }) => size === 0)) return output;
   const live = [
     ...editor.values(),
     ...lint.values(),
     ...styles.values(),
+    ...[...project.files]
+      .filter(([path]) => !editor.has(path))
+      .map(([, problems]) => problems),
   ].flat();
   const known = new Set(live.map(problemKey));
   return [
     ...live,
     ...output.filter(
       (problem) =>
-        !(problem.source === "ts" && editor.has(problem.path)) &&
+        !(
+          problem.source === "ts" &&
+          (editor.has(problem.path) ||
+            (project.isCurrent && project.files.has(problem.path)))
+        ) &&
         !(problem.source?.startsWith("eslint") && lint.has(problem.path)) &&
         !known.has(problemKey(problem)),
     ),
@@ -210,31 +235,68 @@ export const useProblemsStore = create<ProblemsStore>((set) => ({
   editorProblems: new Map(),
   lintProblems: new Map(),
   styleProblems: new Map(),
+  projectProblems: NO_PROJECT_PROBLEMS,
   setProblems: (problems) => set({ problems }),
   setLintProblems: (lintProblems) => set({ lintProblems }),
   setEditorProblems: (editorProblems) => set({ editorProblems }),
   setStyleProblems: (styleProblems) => set({ styleProblems }),
+  setProjectProblems: (projectProblems) => set({ projectProblems }),
 }));
 
-export const useProblems = () => {
+const useMergedProblems = (project: ProjectProblems) => {
   const output = useProblemsStore((store) => store.problems);
   const editor = useProblemsStore((store) => store.editorProblems);
   const lint = useProblemsStore((store) => store.lintProblems);
   const styles = useProblemsStore((store) => store.styleProblems);
   return useMemo(
-    () => mergeProblems(output, editor, lint, styles),
-    [output, editor, lint, styles],
+    () => mergeProblems(output, editor, lint, styles, project),
+    [output, editor, lint, styles, project],
   );
 };
+
+/** Everything the Problems panel lists, with what a check of all files found. */
+export const useListedProblems = () =>
+  useMergedProblems(useProblemsStore((store) => store.projectProblems));
 
 const count = (problems: Problem[], severity: ProblemSeverity) =>
   problems.filter((problem) => problem.severity === severity).length;
 
-/** Error and warning counts, for the status bar and the panel tab. */
-export const useProblemCounts = () => {
-  const problems = useProblems();
+const countsOf = (problems: Problem[]) => ({
+  errors: count(problems, "error"),
+  warnings: count(problems, "warning"),
+});
+
+/**
+ * Error and warning counts, for the status bar and the panel tab. Only of the
+ * open files and the output, which are live: a check of all files can find
+ * hundreds that were there before, and the panel counts those itself.
+ */
+export const useProblemCounts = () =>
+  countsOf(useMergedProblems(NO_PROJECT_PROBLEMS));
+
+export const useListedProblemCounts = () => countsOf(useListedProblems());
+
+/** Problems sent to the agent at once; the first ones often cause the rest. */
+const MAX_FIXED = 60;
+
+/** One file's problems, as "Fix with agent" hands them over. */
+export const fixRequest = (
+  path: string,
+  problems: Problem[],
+  onBranch: boolean,
+) => {
+  const lines = problems
+    .slice(0, MAX_FIXED)
+    .map(
+      ({ line, column, severity, message, source }) =>
+        `${path}:${line}:${column} ${severity}: ${message}${source ? ` [${source}]` : ""}`,
+    );
+  const left = problems.length - lines.length;
+  if (left > 0) lines.push(`… and ${left} more in this file`);
+  const what = problems.length === 1 ? "this problem" : "these problems";
   return {
-    errors: count(problems, "error"),
-    warnings: count(problems, "warning"),
+    title: `Problems in ${path}`,
+    output: lines.join("\n"),
+    request: `Fix ${what} in ${path}${onBranch ? ", as it is on the branch open in the editor" : ""}. Find the cause, which may be in another file, and change the code without hiding the errors.`,
   };
 };

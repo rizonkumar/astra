@@ -122,6 +122,8 @@ export interface TsApi {
   /** Packages the project's code and configuration refer to. */
   neededPackages: () => string[];
   diagnostics: (path: string) => TsDiagnostic[];
+  /** The same without the code to fade, for checking many files. */
+  errors: (path: string) => TsDiagnostic[];
   completions: (path: string, position: number) => TsCompletions | null;
   completionDetails: (
     path: string,

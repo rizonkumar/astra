@@ -8,6 +8,7 @@ import {
   DownloadIcon,
   FileDiffIcon,
   FolderIcon,
+  GitPullRequestIcon,
   KeyRoundIcon,
   LayoutGridIcon,
   MessageSquareTextIcon,
@@ -41,6 +42,7 @@ import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
+import { requestPullPicker } from "@/features/pull-review/store/use-pull-picker";
 import { openThemePicker } from "@/features/settings/store/use-appearance";
 import { openSettings } from "@/features/settings/store/use-settings-dialog";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
@@ -110,7 +112,7 @@ const PaletteBody = ({
   const { pins } = useProjectPins();
   const { projects, board, newThreadProject, newThreadHref } =
     useNavSummary(projectId);
-  const { isOwner } = useProjectAccess(projectId);
+  const { isOwner, canReviewPulls } = useProjectAccess(projectId);
   const project = projects?.find(({ _id }) => _id === projectId);
   const threads = usePaginatedQuery(
     api.conversations.listMine,
@@ -185,6 +187,17 @@ const PaletteBody = ({
           run: () => openPeopleDialog(_id),
         },
       );
+      if (canReviewPulls) {
+        list.push({
+          label: "Review a pull request…",
+          icon: GitPullRequestIcon,
+          keywords: "github pr comments code review",
+          run: () => {
+            requestPullPicker(_id);
+            router.push(agentHref(_id));
+          },
+        });
+      }
       if (isOwner) {
         list.push(
           {
@@ -250,6 +263,7 @@ const PaletteBody = ({
     isDesktop,
     project,
     isOwner,
+    canReviewPulls,
   ]);
 
   const names = new Map((projects ?? []).map((p) => [p._id, p.name]));

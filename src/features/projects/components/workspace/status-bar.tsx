@@ -268,12 +268,12 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
   );
 };
 
-/** Errors and warnings parsed from the build output; opens Problems. */
+/** Errors and warnings of the open files and the output; opens Problems. */
 const ProblemsItem = () => {
   const { errors, warnings } = useProblemCounts();
   return (
     <StatusButton
-      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}: show Problems (⌘J)`}
+      title={`${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"} in the open files and output: show Problems (⌘J)`}
       className="tabular-nums"
       onClick={() => useWorkspaceStore.getState().openPanel("problems")}
     >

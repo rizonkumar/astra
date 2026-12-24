@@ -21,7 +21,7 @@ export const useActionContext = (
   const router = useRouter();
   const convex = useConvex();
   const { flushAll } = useFileSaver();
-  const { role } = useProjectAccess(projectId);
+  const { role, canReviewPulls } = useProjectAccess(projectId);
   const createRulesFile = useCreateRulesFile(projectId);
 
   const context = useMemo<ActionContext>(
@@ -29,6 +29,7 @@ export const useActionContext = (
       projectId,
       isDesktop,
       role,
+      canReviewPulls,
       navigate: router.push,
       saveAll: async () => {
         if (useEditorPreferences.getState().formatOnSave) {
@@ -40,7 +41,16 @@ export const useActionContext = (
       writeTests: (fileId) => askForTests(convex, projectId, fileId),
       createRulesFile,
     }),
-    [projectId, isDesktop, role, router, convex, flushAll, createRulesFile],
+    [
+      projectId,
+      isDesktop,
+      role,
+      canReviewPulls,
+      router,
+      convex,
+      flushAll,
+      createRulesFile,
+    ],
   );
 
   useEffect(
