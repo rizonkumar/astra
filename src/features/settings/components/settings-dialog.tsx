@@ -586,6 +586,7 @@ export const SettingsDialog = () => {
   const setOpen = useSettingsDialog((state) => state.setOpen);
   const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
+  const sheet = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) void refreshAvailableModels();
@@ -607,8 +608,18 @@ export const SettingsDialog = () => {
 
   if (isMobile) {
     return (
-      <Drawer open={isOpen} onOpenChange={handleOpenChange}>
+      <Drawer
+        open={isOpen}
+        onOpenChange={(open) => {
+          handleOpenChange(open);
+          // Pulled down while a form has edits: back up, with the question.
+          if (!open && useSettingsDialog.getState().isOpen) {
+            sheet.current?.style.setProperty("transform", "none");
+          }
+        }}
+      >
         <DrawerContent
+          ref={sheet}
           onEscapeKeyDown={keepOpenWhileClearingSearch}
           className="bg-background h-[96dvh] max-h-[96dvh]!"
         >
