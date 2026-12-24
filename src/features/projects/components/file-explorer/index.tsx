@@ -1001,7 +1001,13 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                     )}
                   />
                   <span
-                    className="label-micro text-foreground/85 truncate"
+                    className={cn(
+                      "label-micro text-foreground/85 truncate",
+                      // Until the buttons beside it show, it has their room.
+                      canEdit
+                        ? "pointer-fine:group-[:not(:hover,:focus-within)]/section:-mr-30"
+                        : "pointer-fine:group-[:not(:hover,:focus-within)]/section:-mr-12",
+                    )}
                     title={project?.name}
                   >
                     {project?.name ?? "Files"}
