@@ -34,6 +34,7 @@ import { agentHref } from "../lib/routes";
 import { openOverview, useAgentUiStore } from "../store/use-agent-ui-store";
 import { AgentHeader } from "./agent-header";
 import { NewThreadState } from "./new-thread-state";
+import { OverviewAside } from "./overview-aside";
 import { OverviewPanel } from "./overview-panel";
 
 /**
@@ -218,10 +219,7 @@ export const AgentWorkspace = ({
         </main>
 
         {isDesktop && panelOpen && project && (
-          // On a large screen, wide enough for a diff side by side.
-          <aside className="w-[min(40vw,34rem)] shrink-0 border-l min-[100rem]:w-[min(42vw,46rem)]">
-            {panel("panel")}
-          </aside>
+          <OverviewAside>{panel("panel")}</OverviewAside>
         )}
       </div>
 
