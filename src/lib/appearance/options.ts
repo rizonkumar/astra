@@ -75,6 +75,29 @@ export const UI_SIZES = [
 
 export type UiSizeId = (typeof UI_SIZES)[number]["id"];
 
+/** How strong borders, quiet text and focus rings are. */
+export const CONTRASTS = [
+  {
+    id: "system",
+    label: "System",
+    description: "High when your system asks for more contrast.",
+  },
+  {
+    id: "normal",
+    label: "Normal",
+    description: "The theme as it is, whatever your system asks for.",
+  },
+  {
+    id: "high",
+    label: "High",
+    description: "Stronger borders, quiet text and focus rings in every theme.",
+  },
+] as const;
+
+export type ContrastId = (typeof CONTRASTS)[number]["id"];
+
+export const MORE_CONTRAST_QUERY = "(prefers-contrast: more)";
+
 export const LINE_HEIGHT_RANGE = { min: 1.2, max: 2.2, step: 0.1 } as const;
 
 export interface AppearancePreferences {
@@ -84,6 +107,7 @@ export interface AppearancePreferences {
   syncWithOs: boolean;
   preferredDarkTheme: string;
   preferredLightTheme: string;
+  contrast: ContrastId;
   iconTheme: IconThemeId;
   uiFont: UiFontId;
   uiFontCustom: string;
@@ -99,6 +123,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   syncWithOs: false,
   preferredDarkTheme: "flint-dark",
   preferredLightTheme: "flint-light",
+  contrast: "system",
   iconTheme: "color",
   uiFont: "plex",
   uiFontCustom: "",
@@ -120,6 +145,7 @@ export interface AppearanceConfig {
   codeFonts: Record<string, string>;
   sizes: Record<string, number>;
   iconThemes: string[];
+  moreContrast: string;
   lineHeight: { min: number; max: number };
 }
 
@@ -136,5 +162,6 @@ export const APPEARANCE_CONFIG: AppearanceConfig = {
   codeFonts: toRecord(CODE_FONTS, (font) => font.css),
   sizes: toRecord(UI_SIZES, (size) => size.zoom),
   iconThemes: ICON_THEMES.map((theme) => theme.id),
+  moreContrast: MORE_CONTRAST_QUERY,
   lineHeight: { min: LINE_HEIGHT_RANGE.min, max: LINE_HEIGHT_RANGE.max },
 };

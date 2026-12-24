@@ -78,7 +78,7 @@ export const useTerminalTheme = (
     const observer = new MutationObserver(update);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme", "style", "class"],
+      attributeFilter: ["data-theme", "data-contrast", "style", "class"],
     });
     return () => {
       observer.disconnect();
