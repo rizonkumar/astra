@@ -52,6 +52,24 @@ export const parseColor = (value: string): Rgb | null => {
   return null;
 };
 
+/** sRGB channels in 0–1 as "#rrggbb". */
+export const toHex = (channels: readonly number[]) =>
+  `#${channels
+    .map((channel) =>
+      Math.round(channel * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+
+/** `share` (0–1) of `color` over `base`, as hex. */
+export const mix = (color: string, base: string, share: number) => {
+  const over = parseColor(color);
+  const under = parseColor(base);
+  if (!over || !under) return base;
+  return toHex(under.map((value, at) => value + (over[at] - value) * share));
+};
+
 const toLinear = (channel: number) =>
   channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 

@@ -28,6 +28,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Keep threads in order**: select several in the sidebar (<kbd>⌘</kbd> or <kbd>⇧</kbd> click, or **Select** in a row's menu) to pin, archive or delete them together, with one Undo. A thread with a message you haven't sent is marked **Draft**.
 - **Take a thread along**: copy or download it as Markdown, from its menu. It has the prompts and replies with names and times, no tool output, and the secrets Flint recognises are taken out.
 - **Fork a thread**: continue from any message in a new thread. The original stays as it is.
+- **Edit an earlier prompt**: change one of your prompts in place, with its attachments, and send it. That makes a new thread from that point; the original, its replies and its file changes stay.
+- **Diagrams**: a `mermaid` block in a reply, a Markdown preview or a shared thread shows as a diagram in your theme's greys, with its source, copy and a larger view to zoom. It is drawn in your browser and shown as an image, so it can't run anything. One that would load pictures or styles from elsewhere shows its source.
+- **Activity**: the runs that finished, failed, need you or reached the budget while you were away, scheduled ones too. A click opens the thread at that place. What you have read is kept in your browser.
 - **Review changes**: diffs mark the words that changed inside a line, and can be shown side by side when the panel is wide enough. Tick off files as **Viewed**: they fold, the panel counts them, and a file that changes again is unticked by itself. The ticks are kept in your browser.
 - **Comment on the diff**: leave comments on lines in the Changes panel and send them to the agent together.
 - **Try two models**: give one task to two models at once, each on its own branch. Compare the results, the time and the cost, then keep one.
@@ -54,7 +57,7 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **ESLint**: your project's own rules and plugins, in the editor and the Problems panel, with their fixes. It runs once the project's packages are installed in the browser.
 - **Markdown preview**: a README or doc rendered next to its source, following what you type and scroll.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
-- **Vim mode**, and themes for the whole app.
+- **Vim mode**, and themes for the whole app, each with a high contrast version (Settings → Appearance, or from your system).
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
 - **Composer**: what you type and attach is kept per thread across reloads. Attach images, text and code files and PDFs (read by Gemini, Claude and OpenAI models). Follow-ups queued during a run are held on the server and sent when it ends, even with the tab closed.
 - **Workbench**:

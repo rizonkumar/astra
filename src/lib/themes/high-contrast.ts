@@ -5,7 +5,7 @@
  *
  * No `@/` imports: the contrast check script loads it directly.
  */
-import { contrastRatio, parseColor } from "./contrast";
+import { contrastRatio, parseColor, toHex } from "./contrast";
 import type { ThemeDefinition, ThemeSyntax, ThemeUi } from "./types";
 
 type Token = keyof ThemeUi;
@@ -37,15 +37,6 @@ export const HIGH = {
 } as const;
 
 const STEPS = 100;
-
-const toHex = (channels: readonly number[]) =>
-  `#${channels
-    .map((channel) =>
-      Math.round(channel * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
 
 /**
  * `color` moved towards `end` until it has `minimum` contrast with every one
