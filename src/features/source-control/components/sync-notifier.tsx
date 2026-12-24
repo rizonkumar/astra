@@ -7,7 +7,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
-import { useOpenSourceControl } from "../hooks/use-open-source-control";
+import {
+  isSourceControlShown,
+  useOpenSourceControl,
+} from "../hooks/use-open-source-control";
 import {
   runningTitle,
   SYNC_TIMEOUT_MS,
@@ -32,10 +35,12 @@ const tell = (
   outcome: Exclude<SyncOutcome, { state: "running" }>,
   openSourceControl: (projectId: StartedSync["projectId"]) => void,
 ) => {
-  const action = {
-    label: "Source control",
-    onClick: () => openSourceControl(projectId),
-  };
+  const action = isSourceControlShown(projectId)
+    ? undefined
+    : {
+        label: "Source control",
+        onClick: () => openSourceControl(projectId),
+      };
   if (outcome.state === "gone") {
     toast.dismiss(id);
   } else if (outcome.state === "failed") {
@@ -120,7 +125,16 @@ export const SyncNotifier = () => {
       const outcome = syncOutcome(sync, status, now);
       if (outcome.state !== "running") {
         shown.current.delete(sync.id);
-        if (endSync(sync.id)) {
+        // The open panel says why it failed itself, right above the message.
+        const isSaid =
+          outcome.state === "failed" &&
+          !(status instanceof Error) &&
+          status?.connected &&
+          status.sync?.state === "failed" &&
+          isSourceControlShown(sync.projectId);
+        if (!endSync(sync.id)) continue;
+        if (isSaid) toast.dismiss(sync.id);
+        else {
           tell(sync, outcome, (projectId) => openRef.current(projectId));
         }
       } else if (

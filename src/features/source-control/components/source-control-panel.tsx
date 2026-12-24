@@ -589,7 +589,10 @@ const ConnectedPanel = ({
         </DropdownMenu>
       </PanelHeader>
 
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11">
+      <div
+        data-source-control={projectId}
+        className="flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11"
+      >
         <a
           href={repoUrl}
           target="_blank"

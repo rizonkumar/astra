@@ -64,6 +64,23 @@ describe("started syncs", () => {
     expect(useStartedSyncs.getState().mine).toEqual({ [id]: true });
   });
 
+  it("doesn't lose one to itself when the notifier mounts twice", async () => {
+    let free = true;
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (_: string, __: object, run: () => Promise<void>) => {
+          if (!free) throw new Error("held");
+          free = false;
+          await run();
+        },
+      },
+    });
+    const saved = { id: "saved" } as never;
+    useStartedSyncs.setState({ started: { saved }, mine: {} });
+    await Promise.all([resumeSyncs(), resumeSyncs()]);
+    expect(useStartedSyncs.getState().mine).toEqual({ saved: true });
+  });
+
   it("leaves it to the first tab when this one is its duplicate", async () => {
     vi.stubGlobal("navigator", {
       locks: { request: () => Promise.reject(new Error("held")) },

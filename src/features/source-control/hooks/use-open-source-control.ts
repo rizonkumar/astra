@@ -8,6 +8,12 @@ import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-stor
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 
+/** Whether a project's Source control panel is on screen. */
+export const isSourceControlShown = (projectId: Id<"projects">) =>
+  document
+    .querySelector(`[data-source-control="${projectId}"]`)
+    ?.checkVisibility() ?? false;
+
 /** Shows a project's Source control panel, from any page. */
 export const useOpenSourceControl = () => {
   const router = useRouter();

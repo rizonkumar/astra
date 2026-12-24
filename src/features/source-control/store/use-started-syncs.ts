@@ -47,12 +47,9 @@ const { getState, setState } = useStartedSyncs;
 /** How long a reloaded tab waits for its former page to let go. */
 const LOCK_WAIT_MS = 1000;
 const releases = new Map<string, () => void>();
+const locks = new Map<string, Promise<boolean>>();
 
-/**
- * Whether a sync is this tab's: a duplicated tab copies the session storage
- * of the first, which still holds the lock.
- */
-const lock = async (id: string) => {
+const requestLock = async (id: string) => {
   if (typeof navigator === "undefined" || !navigator.locks) return true;
   return await new Promise<boolean>((resolve) => {
     navigator.locks
@@ -66,6 +63,17 @@ const lock = async (id: string) => {
       )
       .catch(() => resolve(false));
   });
+};
+
+/**
+ * Whether a sync is this tab's: a duplicated tab copies the session storage
+ * of the first, which still holds the lock. Asked for once, however often
+ * the notifier mounts: a second request would wait for the first, and lose.
+ */
+const lock = (id: string) => {
+  const asked = locks.get(id) ?? requestLock(id);
+  locks.set(id, asked);
+  return asked;
 };
 
 const without = <T>(record: Record<string, T>, id: string) => {
@@ -104,6 +112,7 @@ export const endSync = (id: string) => {
   }));
   releases.get(id)?.();
   releases.delete(id);
+  locks.delete(id);
   return true;
 };
 
