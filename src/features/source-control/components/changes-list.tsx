@@ -51,6 +51,7 @@ const RowAction = ({
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="pointer-coarse:size-10"
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
@@ -95,7 +96,7 @@ export const ChangesSection = ({
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <div className="group/section flex h-7 items-center gap-1 pr-2 pl-1 pointer-coarse:h-10">
-        <CollapsibleTrigger className="hover:text-foreground focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left focus-visible:outline-2">
+        <CollapsibleTrigger className="hover:text-foreground focus-visible:outline-ring flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left focus-visible:outline-2 pointer-coarse:h-10">
           <ChevronRightIcon
             aria-hidden
             className={cn(
@@ -142,7 +143,7 @@ export const ChangesSection = ({
                   onClick={() => onOpen(change)}
                   title={change.path}
                   aria-label={`${change.path}, ${kind.label}${change.conflict ? ", conflict" : ""}${partly ? ", partly staged" : ""}. Show diff`}
-                  className="focus-visible:outline-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded-sm text-left text-[13px] focus-visible:outline-2"
+                  className="focus-visible:outline-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded-sm text-left text-[13px] focus-visible:outline-2 pointer-coarse:py-2.5"
                 >
                   <span
                     className={cn(

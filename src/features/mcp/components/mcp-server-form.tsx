@@ -62,7 +62,7 @@ export const Segmented = <T extends string>({
           tabIndex={selected ? 0 : -1}
           onClick={() => onChange(option.value)}
           className={cn(
-            "focus-visible:outline-ring h-6 rounded-[5px] px-2.5 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-9",
+            "focus-visible:outline-ring h-6 rounded-[5px] px-2.5 text-xs transition-colors duration-(--duration-fast) focus-visible:outline-2 pointer-coarse:h-10",
             selected
               ? "bg-card text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.2)]"
               : "text-muted-foreground hover:text-foreground",

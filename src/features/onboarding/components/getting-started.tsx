@@ -190,7 +190,7 @@ const LayoutChoice = () => {
     <div
       role="radiogroup"
       aria-label="Default layout"
-      className="bg-background flex h-8 items-center rounded-md border p-0.5 pointer-coarse:h-11"
+      className="bg-background flex h-8 items-center rounded-md border p-0.5 pointer-coarse:h-11.5"
     >
       {LAYOUTS.map((option, index) => {
         const selected = preferredLayout === option.value;

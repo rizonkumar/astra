@@ -82,7 +82,7 @@ export const BranchPicker = ({
           variant="ghost"
           size="xs"
           disabled={busy}
-          className="text-foreground max-w-40 min-w-0 font-mono"
+          className="text-foreground max-w-40 min-w-0 font-mono pointer-coarse:h-10"
           aria-label={`Branch ${branch}. Switch or create a branch`}
         >
           <GitBranchIcon className="size-3.5" />

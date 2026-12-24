@@ -168,6 +168,7 @@ const Settle = ({
             key={pick}
             type="button"
             size="xs"
+            className="pointer-coarse:h-10"
             variant={choice?.pick === pick ? "default" : "outline"}
             aria-pressed={choice?.pick === pick}
             onClick={() => onChoose({ pick, lines: pickLines(region, pick) })}

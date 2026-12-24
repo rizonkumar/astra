@@ -164,7 +164,7 @@ const SyncBanner = ({
           type="button"
           variant="outline"
           size="xs"
-          className="-my-0.5"
+          className="-my-0.5 pointer-coarse:-my-2.5 pointer-coarse:h-10"
           onClick={onRetryPull}
         >
           Retry
@@ -174,6 +174,7 @@ const SyncBanner = ({
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="pointer-coarse:-my-2.5 pointer-coarse:size-10"
         aria-label="Dismiss"
         onClick={() =>
           void dismiss({ projectId }).catch((error: unknown) =>
@@ -213,6 +214,7 @@ const PullNote = ({
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="pointer-coarse:-my-2.5 pointer-coarse:size-10"
         aria-label="Dismiss"
         onClick={() =>
           void dismiss({ projectId }).catch((error: unknown) =>
@@ -257,6 +259,7 @@ const OutdatedNote = ({
       type="button"
       variant="ghost"
       size="icon-xs"
+      className="pointer-coarse:-my-2.5 pointer-coarse:size-10"
       aria-label="Dismiss"
       onClick={onDismiss}
     >
@@ -572,13 +575,13 @@ const ConnectedPanel = ({
         </DropdownMenu>
       </PanelHeader>
 
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11">
         <a
           href={repoUrl}
           target="_blank"
           rel="noopener noreferrer"
           title={`${owner}/${repo}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-w-0 items-center gap-1.5 rounded-sm px-1 font-mono text-xs focus-visible:outline-2"
+          className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex min-w-0 items-center gap-1.5 rounded-sm px-1 font-mono text-xs focus-visible:outline-2 pointer-coarse:h-10"
         >
           <FaGithub aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">

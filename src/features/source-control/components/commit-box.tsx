@@ -100,7 +100,7 @@ export const CommitBox = ({
           }}
           className={cn(
             "max-h-48 min-h-18 resize-none font-mono text-xs",
-            aiFeatures && "pr-9",
+            aiFeatures && "pr-9 pointer-coarse:pr-10",
             aiWritten && "text-ai",
           )}
         />
@@ -111,7 +111,7 @@ export const CommitBox = ({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className="text-ai hover:text-ai absolute top-1.5 right-1.5"
+                className="text-ai hover:text-ai absolute top-1.5 right-1.5 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:size-10"
                 aria-label="Generate commit message with AI"
                 disabled={generating || stagedCount === 0}
                 onClick={onGenerate}

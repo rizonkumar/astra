@@ -420,7 +420,7 @@ export const ProjectsList = ({
           <div
             role="radiogroup"
             aria-label="Sort projects"
-            className="bg-sidebar flex h-8 shrink-0 items-center rounded-sm p-0.5 pointer-coarse:h-10"
+            className="bg-sidebar flex h-8 shrink-0 items-center rounded-sm p-0.5 pointer-coarse:h-11"
           >
             {(["recent", "name"] as const).map((option) => (
               <button
@@ -430,7 +430,7 @@ export const ProjectsList = ({
                 aria-checked={sort === option}
                 onClick={() => setSort(option)}
                 className={cn(
-                  "h-7 rounded-xs px-2.5 text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-9 pointer-coarse:px-3",
+                  "h-7 rounded-xs px-2.5 text-xs transition-colors duration-(--duration-fast) pointer-coarse:h-10 pointer-coarse:px-3",
                   sort === option
                     ? "bg-card text-foreground shadow-[0_1px_2px_oklch(0_0_0/0.12)]"
                     : "text-muted-foreground hover:text-foreground",

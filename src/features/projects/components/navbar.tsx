@@ -100,7 +100,7 @@ const ProjectName = ({ project }: { project: ProjectView }) => {
           <button
             type="button"
             onClick={() => setDraft(project.name)}
-            className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast)"
+            className="hover:bg-muted h-7 max-w-[min(16rem,45vw)] truncate rounded-sm px-1.5 text-[13px] font-medium transition-colors duration-(--duration-fast) pointer-coarse:h-10"
           >
             {project.name}
           </button>
@@ -241,7 +241,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
           <Link
             href={DASHBOARD_HREF}
             aria-label="All projects"
-            className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast)"
+            className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:h-10"
           >
             <LogoMark className="size-4.5" />
           </Link>
