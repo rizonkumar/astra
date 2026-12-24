@@ -150,7 +150,7 @@ test("merges a conflict from a GitHub pull", async ({ page, backend }) => {
   await page.getByRole("tab", { name: "Source control" }).click();
   await page.getByRole("button", { name: /^index\.html, .*conflict/ }).click();
   const dialog = page.getByRole("dialog", { name: "index.html" });
-  await dialog.getByRole("button", { name: "Use GitHub" }).click();
+  await dialog.getByRole("button", { name: "Use GitHub", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText(
     "1 of 1 conflict settled",
   );

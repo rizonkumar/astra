@@ -33,7 +33,7 @@ const RESTORES_PER_CALL = 20;
 
 /**
  * Restores paths to their synced version: changed and deleted files get the
- * repository text back, added files are deleted. Also "Take theirs" for conflicts.
+ * repository text back, added files are deleted. Also "Use GitHub's file" for conflicts.
  */
 export const POST = handleRoute("git/discard", async (request: Request) => {
   const userId = await requireUserId();
