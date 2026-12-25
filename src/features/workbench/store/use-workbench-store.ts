@@ -11,6 +11,7 @@ export type WorkbenchOverlay =
   | "renameSymbol"
   | "quickFix"
   | "bookmarks"
+  | "compareWithClipboard"
   | "shortcuts"
   | "editorPreferences";
 

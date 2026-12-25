@@ -19,7 +19,12 @@ import {
   getActiveEditorView,
   revealInEditor,
   runEditorCommand,
+  transformInEditor,
 } from "@/features/editor/lib/editor-bridge";
+import {
+  isLineTransform,
+  type TextTransform,
+} from "@/features/editor/lib/text-transforms";
 import {
   aiFeaturesOn,
   setAiFeatures,
@@ -29,6 +34,7 @@ import {
   getTabState,
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
+import { canStepPlace } from "@/features/editor/store/use-place-history";
 import {
   canNavigateCode,
   canRefactorCode,
@@ -72,7 +78,12 @@ import { useTestStore } from "@/features/test-runner/store/use-test-store";
 
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ProjectRole } from "../../../convex/lib/guards";
-import { revealInExplorer, showMainView, showSidebar } from "./lib/workspace";
+import {
+  goToPlace,
+  revealInExplorer,
+  showMainView,
+  showSidebar,
+} from "./lib/workspace";
 import {
   useWorkbenchStore,
   type SidebarView,
@@ -162,6 +173,16 @@ const shownFileId = (context: ActionContext) => {
 const showView = (context: ActionContext, view: SidebarView) => {
   showSidebar(context.isDesktop);
   workbench().setSidebarView(view);
+};
+
+const transform = (change: TextTransform) => {
+  if (transformInEditor(change)) return;
+  toast(
+    isLineTransform(change)
+      ? "Select the lines to change first"
+      : "Select some text, or put the cursor in a word",
+    { id: "transform-text" },
+  );
 };
 
 /** A short single-line editor selection, used to seed project search. */
@@ -657,6 +678,25 @@ const EDITOR_ACTIONS = [
     run: () => workbench().openOverlay("goToSymbol"),
   },
   {
+    id: "editor.goBack",
+    label: "Go back",
+    category: "Editor",
+    // Browsers keep ⌘[ and ⌥← for their own pages.
+    keybinding: { key: "[", alt: true },
+    keywords: ["previous", "place", "cursor", "history", "navigate"],
+    isEnabled: ({ projectId }) => canStepPlace(projectId, -1),
+    run: ({ projectId, isDesktop }) => goToPlace(projectId, isDesktop, -1),
+  },
+  {
+    id: "editor.goForward",
+    label: "Go forward",
+    category: "Editor",
+    keybinding: { key: "]", alt: true },
+    keywords: ["next", "place", "cursor", "history", "navigate"],
+    isEnabled: ({ projectId }) => canStepPlace(projectId, 1),
+    run: ({ projectId, isDesktop }) => goToPlace(projectId, isDesktop, 1),
+  },
+  {
     id: "editor.goToDefinition",
     label: "Go to definition",
     category: "Editor",
@@ -851,6 +891,95 @@ const EDITOR_ACTIONS = [
     keyHandledElsewhere: true,
     isEnabled: hasEditor,
     run: () => runEditorCommand("toggleComment"),
+  },
+  {
+    id: "editor.sortLinesAscending",
+    needs: "edit",
+    label: "Sort lines A to Z",
+    category: "Editor",
+    keywords: ["order", "ascending", "alphabetical", "selection"],
+    isEnabled: hasEditor,
+    run: () => transform("sortAscending"),
+  },
+  {
+    id: "editor.sortLinesDescending",
+    needs: "edit",
+    label: "Sort lines Z to A",
+    category: "Editor",
+    keywords: ["order", "descending", "reverse", "selection"],
+    isEnabled: hasEditor,
+    run: () => transform("sortDescending"),
+  },
+  {
+    id: "editor.removeDuplicateLines",
+    needs: "edit",
+    label: "Remove duplicate lines",
+    category: "Editor",
+    keywords: ["unique", "delete", "selection"],
+    isEnabled: hasEditor,
+    run: () => transform("removeDuplicates"),
+  },
+  {
+    id: "editor.joinLines",
+    needs: "edit",
+    label: "Join lines",
+    category: "Editor",
+    keywords: ["merge", "one line", "selection"],
+    isEnabled: hasEditor,
+    run: () => transform("join"),
+  },
+  {
+    id: "editor.upperCase",
+    needs: "edit",
+    label: "Change to UPPERCASE",
+    category: "Editor",
+    keywords: ["case", "transform", "convert", "rename"],
+    isEnabled: hasEditor,
+    run: () => transform("upper"),
+  },
+  {
+    id: "editor.lowerCase",
+    needs: "edit",
+    label: "Change to lowercase",
+    category: "Editor",
+    keywords: ["case", "transform", "convert", "rename"],
+    isEnabled: hasEditor,
+    run: () => transform("lower"),
+  },
+  {
+    id: "editor.camelCase",
+    needs: "edit",
+    label: "Change to camelCase",
+    category: "Editor",
+    keywords: ["case", "transform", "convert", "rename"],
+    isEnabled: hasEditor,
+    run: () => transform("camel"),
+  },
+  {
+    id: "editor.snakeCase",
+    needs: "edit",
+    label: "Change to snake_case",
+    category: "Editor",
+    keywords: ["case", "transform", "convert", "rename"],
+    isEnabled: hasEditor,
+    run: () => transform("snake"),
+  },
+  {
+    id: "editor.kebabCase",
+    needs: "edit",
+    label: "Change to kebab-case",
+    category: "Editor",
+    keywords: ["case", "transform", "convert", "rename"],
+    isEnabled: hasEditor,
+    run: () => transform("kebab"),
+  },
+  {
+    id: "editor.compareWithClipboard",
+    label: "Compare with clipboard…",
+    category: "Editor",
+    keywords: ["diff", "paste", "difference", "selection"],
+    isEnabled: hasEditor,
+    run: () => workbench().openOverlay("compareWithClipboard"),
   },
   {
     id: "editor.quickEdit",

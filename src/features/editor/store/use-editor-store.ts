@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { forgetPlaces } from "./use-place-history";
 
 type ProjectId = Id<"projects">;
 type FileId = Id<"files">;
@@ -591,6 +592,7 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         forgetFile: (projectId, fileId) => {
+          forgetPlaces(projectId, fileId);
           const { groups, activeGroup } = getTabState(get().tabs, projectId);
           const without = (history: FileId[]) =>
             history.filter((id) => id !== fileId);

@@ -68,6 +68,7 @@ import {
   onFileSaved,
 } from "../lib/autosave";
 import {
+  getActiveEditorView,
   getPeerViews,
   registerEditorView,
   takeCarriedText,
@@ -86,6 +87,7 @@ import {
   registerLineEndingConverter,
   useLineEndings,
 } from "../store/use-line-endings";
+import { moveRecordedPlaces, recordPlace } from "../store/use-place-history";
 import { EditorContextMenu } from "./editor-context-menu";
 
 interface CodeEditorProps {
@@ -291,6 +293,19 @@ export const CodeEditor = ({
       });
     };
 
+    /** For "Go back"; only the editor in use, not a peer or a hidden one. */
+    const reportPlace = (view: EditorView) => {
+      if (getActiveEditorView() !== view) return;
+      const { head } = view.state.selection.main;
+      const line = view.state.doc.lineAt(head);
+      recordPlace(projectId, {
+        fileId,
+        branchId,
+        line: line.number,
+        column: head - line.from,
+      });
+    };
+
     const carried = takeCarriedText(fileId);
     const doc =
       getPendingContent(fileId) ??
@@ -336,6 +351,18 @@ export const CodeEditor = ({
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet || update.focusChanged)
               reportCursor(update.view, update.state);
+            if (
+              update.docChanged &&
+              update.state.doc.lines !== update.startState.doc.lines
+            ) {
+              const { doc: before } = update.startState;
+              const { doc: after } = update.state;
+              moveRecordedPlaces(projectId, { fileId, branchId }, (line) => {
+                const { from } = before.line(Math.min(line, before.lines));
+                return after.lineAt(update.changes.mapPos(from, 1)).number;
+              });
+            }
+            if (update.selectionSet) reportPlace(update.view);
             for (const tr of update.transactions) {
               const text = tr.annotation(mirrored);
               if (!text) continue;
@@ -366,6 +393,7 @@ export const CodeEditor = ({
     viewRef.current = view;
     reportCursor(view, view.state);
     const unregister = registerEditorView(group, fileId, view, editorCommands);
+    reportPlace(view);
     const stopListening = onFileSaved((saved, content) => {
       if (saved !== fileId) return;
       baseRef.current = content;

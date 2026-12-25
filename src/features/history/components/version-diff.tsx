@@ -27,13 +27,22 @@ const ROW_LIMIT = 800;
 /** Past this many lines in either text the diff isn't computed at all. */
 const MAX_DIFF_LINES = 20_000;
 
+const SINCE_VERSION = {
+  summary: "Since this version:",
+  table: "Changes from this version to the current file",
+  same: "Same as the current file.",
+};
+
 /** Unified diff from a saved version (`before`) to the file as it is now (`after`). */
 export const VersionDiff = ({
   before,
   after,
+  words = SINCE_VERSION,
 }: {
   before: string;
   after: string;
+  /** What is compared, when it isn't a saved version. */
+  words?: typeof SINCE_VERSION;
 }) => {
   const [showAll, setShowAll] = useState(false);
   const lines = useMemo(() => {
@@ -61,22 +70,22 @@ export const VersionDiff = ({
 
   if (rows.length === 0) {
     return (
-      <p className="text-muted-foreground p-3 text-[13px]">
-        Same as the current file.
-      </p>
+      <p className="text-muted-foreground p-3 text-[13px]">{words.same}</p>
     );
   }
 
   return (
     <div className="flex flex-col">
       <p className="text-muted-foreground px-3 py-1.5 font-mono text-[11px] tabular-nums">
-        Since this version: <span className="text-success">+{stats.added}</span>{" "}
+        {words.summary} <span className="text-success">+{stats.added}</span>{" "}
         <span className="text-destructive">−{stats.removed}</span>
       </p>
       <div
         role="table"
-        aria-label="Changes from this version to the current file"
-        className="overflow-x-auto font-mono text-[12px] leading-5"
+        aria-label={words.table}
+        // Long lines scroll sideways, also with the arrow keys.
+        tabIndex={0}
+        className="focus-visible:outline-ring overflow-x-auto font-mono text-[12px] leading-5 focus-visible:outline-2 focus-visible:-outline-offset-2"
       >
         <div role="rowgroup" className="sr-only">
           <div role="row">
@@ -105,7 +114,7 @@ export const VersionDiff = ({
               >
                 <span
                   role="cell"
-                  className="text-muted-foreground/70 w-9 shrink-0 pr-1 text-right tabular-nums select-none"
+                  className="text-muted-foreground w-9 shrink-0 pr-1 text-right tabular-nums select-none"
                 >
                   {row.line.newNo ?? row.line.oldNo ?? ""}
                 </span>

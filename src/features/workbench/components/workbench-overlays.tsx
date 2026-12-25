@@ -1,6 +1,7 @@
 "use client";
 
 import { BookmarksDialog } from "@/features/bookmarks/components/bookmarks-dialog";
+import { CompareClipboardDialog } from "@/features/editor/components/compare-clipboard-dialog";
 import { GoToSymbol } from "@/features/intellisense/components/go-to-symbol";
 import { QuickFixDialog } from "@/features/intellisense/components/quick-fix-dialog";
 import { ReferencesDialog } from "@/features/intellisense/components/references-dialog";
@@ -25,6 +26,7 @@ export const WorkbenchOverlays = ({ context }: { context: ActionContext }) => (
       projectId={context.projectId}
       isDesktop={context.isDesktop}
     />
+    <CompareClipboardDialog />
     <RenameDialog />
     <QuickFixDialog />
     <ShortcutsSheet context={context} />

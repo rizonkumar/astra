@@ -5,6 +5,7 @@ import type { PeekContent } from "../extensions/peek/content";
 import type { ReviewSource } from "../extensions/review";
 import type { GroupIndex } from "../store/use-editor-store";
 import type { EditorCommands, OutlineItem } from "./editor-commands";
+import type { TextTransform } from "./text-transforms";
 
 type FileId = Id<"files">;
 
@@ -131,6 +132,12 @@ export const runEditorCommand = (
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);
+};
+
+/** Changes the selected lines or text of the focused editor. */
+export const transformInEditor = (transform: TextTransform) => {
+  const editor = active();
+  return editor ? editor.commands.transformText(editor.view, transform) : false;
 };
 
 /** Shows code from elsewhere under a line of `view`, if it is still open. */

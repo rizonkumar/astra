@@ -64,6 +64,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Markdown preview**: a README or doc rendered next to its source, following what you type and scroll.
 - **Pictures and tables**: images open with zoom, their size and a checkerboard behind transparency. An SVG shows next to its source, only ever as an image. CSV and TSV open as a table that sorts, up to 20,000 rows, with a switch to the source.
 - **JSON as a tree**, next to its source: fold it by value or level, filter by key or value, copy a value or its path, and click to go to its line. Comments and trailing commas are fine. It keeps the last readable tree while you type, and shows up to 50,000 values.
+- **Back and forward**: <kbd>⌥[</kbd> returns to where the cursor was before a jump, also in another file, and <kbd>⌥]</kbd> goes on again. The places follow the text as it changes.
+- **Quick text changes**: sort, join or deduplicate the selected lines, and turn a name into camelCase, snake_case, kebab-case, upper or lower case, all from the command palette and undone in one step.
+- **Compare with the clipboard**: see how copied text differs from the file, or from what is selected in it, before you replace it.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app, each with a high contrast version (Settings → Appearance, or from your system).
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
@@ -347,6 +350,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>⌘K</kbd>                             | Quick edit the selection              |
 | Editor    | <kbd>⌃G</kbd>                             | Go to line                            |
 | Editor    | <kbd>⌘⇧O</kbd>                            | Go to symbol in project               |
+| Editor    | <kbd>⌥[</kbd> / <kbd>⌥]</kbd>             | Go back / forward to where you were   |
 | Editor    | <kbd>F12</kbd> / <kbd>⌥F12</kbd>          | Go to / peek definition               |
 | Editor    | <kbd>⇧F12</kbd> / <kbd>⇧⌥F12</kbd>        | Peek / list references                |
 | Editor    | <kbd>⌘K</kbd> <kbd>B</kbd>                | Add or remove a bookmark              |
