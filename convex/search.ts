@@ -229,14 +229,16 @@ export const searchContent = query({
     let shownMatches = 0;
     let truncated = !scan.isDone;
 
-    // On a branch: main's files read through its layer, then the files
-    // only the branch has.
+    // On a branch: main's files read through its layer, then the branch's
+    // files the search didn't come to that way: new ones, ones main deleted
+    // since, and changed ones outside the scan.
     const targets: {
       fileId: Id<"files"> | null;
       name: string;
       path: string | null;
       content: string;
     }[] = [];
+    const seen = new Set<string>();
     for (const file of candidates.values()) {
       if (!layer) {
         targets.push({
@@ -248,6 +250,7 @@ export const searchContent = query({
         continue;
       }
       const path = await pathOf(file);
+      seen.add(path);
       const row = layer.get(path);
       if (row?.kind === "deleted" || row?.kind === "folder") continue;
       targets.push({
@@ -258,7 +261,7 @@ export const searchContent = query({
       });
     }
     for (const row of layer?.values() ?? []) {
-      if (row.kind !== "file" || row.baseExisted) continue;
+      if (row.kind !== "file" || seen.has(row.path)) continue;
       targets.push({
         fileId: null,
         name: row.path.slice(row.path.lastIndexOf("/") + 1),
