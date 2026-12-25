@@ -134,7 +134,7 @@ export const ThemeQuickPick = () => {
     >
       <DialogContent
         showCloseButton={false}
-        className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:max-w-full max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0 sm:max-w-xl"
+        className="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:top-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0 sm:max-w-xl"
       >
         <DialogHeader className="sr-only">
           <DialogTitle>Colour theme</DialogTitle>

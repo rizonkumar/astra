@@ -621,7 +621,10 @@ export const EditorTabs = ({
       {(showSplit || showMore || trailing) && (
         <div className="flex shrink-0 items-center gap-0.5 px-1">
           {shownTabId && shownFile && !shownFile.storageId && (
-            <FileViewToggle fileId={shownTabId} name={shownFile.name} />
+            // In a very narrow split the tab needs the room; the command stays.
+            <span className="contents @max-[15rem]/main:hidden">
+              <FileViewToggle fileId={shownTabId} name={shownFile.name} />
+            </span>
           )}
           {showMore && (
             <EditorMoreMenu
@@ -645,7 +648,10 @@ export const EditorTabs = ({
               </IconButton>
             ))}
           {(showSplit || showMore) && trailing && (
-            <span aria-hidden className="bg-border mx-1 h-4 w-px" />
+            <span
+              aria-hidden
+              className="bg-border mx-1 h-4 w-px @max-[15rem]/main:hidden"
+            />
           )}
           {trailing}
         </div>

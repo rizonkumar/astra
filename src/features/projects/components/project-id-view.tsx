@@ -214,6 +214,7 @@ const WorkspaceControls = () => {
         <IconButton
           label={zen ? "Exit zen mode" : "Zen mode"}
           shortcut={zenShortcut}
+          className={cn(!zen && "@max-[15rem]/main:hidden")}
           onClick={() => {
             if (!zen) setMainView("code");
             setZen(!zen);

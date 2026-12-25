@@ -572,7 +572,7 @@ const DiffContent = ({
   const renderNumber = (number: number | undefined, button?: ReactNode) => (
     <span
       role="cell"
-      className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
+      className="text-muted-foreground w-10 shrink-0 pr-1 text-right tabular-nums select-none"
     >
       {/* Lies over the whole gutter: the row is what positions it. */}
       {button}
