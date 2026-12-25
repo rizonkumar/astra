@@ -11,7 +11,7 @@ import {
 import type { ProviderId } from "@/lib/ai/model-ref";
 import { cn } from "@/lib/utils";
 
-/** Monochrome glyphs; providers without one get a two-letter tile. */
+/** Monochrome glyphs; the others get a tile with two drawn letters. */
 const GLYPHS: Partial<Record<ProviderId, IconType>> = {
   google: SiGooglegemini,
   anthropic: SiAnthropic,
@@ -21,15 +21,13 @@ const GLYPHS: Partial<Record<ProviderId, IconType>> = {
   ollama: SiOllama,
 };
 
-const INITIALS: Record<ProviderId, string> = {
-  google: "GE",
-  openai: "OA",
-  anthropic: "AN",
-  xai: "XA",
-  groq: "GQ",
-  deepseek: "DS",
-  openrouter: "OR",
-  ollama: "OL",
+/** Drawn, as they are a logo and not text anyone should read. */
+const LETTERS: Partial<Record<ProviderId, string>> = {
+  // O, A
+  openai:
+    "M7 8a1.75 2.25 0 1 1-3.5 0a1.75 2.25 0 1 1 3.5 0M8.75 10.25 10.6 5.75 12.5 10.25M9.4 8.9h2.45",
+  // G, Q
+  groq: "M6.9 6.6A1.75 2.25 0 1 0 7 8.4H5.6M12.4 8a1.75 2.25 0 1 1-3.5 0a1.75 2.25 0 1 1 3.5 0M11.2 9.3l1.3 1.4",
 };
 
 /** A provider's mark in the current text colour (never a brand colour). */
@@ -45,14 +43,17 @@ export const ProviderMark = ({
     return <Glyph aria-hidden className={cn("size-4 shrink-0", className)} />;
   }
   return (
-    <span
+    <svg
       aria-hidden
-      className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-current font-mono text-[7.5px] leading-none font-semibold tracking-tight",
-        className,
-      )}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn("size-4 shrink-0", className)}
     >
-      {INITIALS[provider]}
-    </span>
+      <rect x="0.5" y="0.5" width="15" height="15" rx="3" />
+      <path d={LETTERS[provider]} strokeWidth="1.1" />
+    </svg>
   );
 };
