@@ -31,6 +31,7 @@ import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 
 import { h, svgIcon } from "./dom";
 import { findWidget } from "./find-panel";
+import { expandedSelections } from "./selection-commands";
 
 const CHEVRON_PATH = { open: "m6 9 6 6 6-6", closed: "m9 18 6-6-6-6" };
 
@@ -41,6 +42,18 @@ const foldMarker = (open: boolean) =>
     svgIcon(open ? CHEVRON_PATH.open : CHEVRON_PATH.closed, "size-3.5"),
   );
 
+/**
+ * Keys the workbench runs from its own list, where they can be changed in
+ * Settings; here the old key would keep working after such a change.
+ */
+const WORKBENCH_KEYS = new Set([
+  "Mod-Shift-l",
+  "Mod-Alt-ArrowUp",
+  "Mod-Alt-ArrowDown",
+  "Shift-Alt-ArrowDown",
+  "Mod-i",
+]);
+
 /** Base editing behaviour; user-adjustable parts live in `editorPreferences`. */
 export const customSetup: Extension = [
   highlightSpecialChars(),
@@ -48,6 +61,7 @@ export const customSetup: Extension = [
   foldGutter({ markerDOM: foldMarker }),
   drawSelection(),
   dropCursor(),
+  expandedSelections,
   EditorState.allowMultipleSelections.of(true),
   indentOnInput(),
   bracketMatching(),
@@ -66,13 +80,15 @@ export const customSetup: Extension = [
       activeDark: "var(--muted-foreground)",
     },
   }),
-  keymap.of([
-    ...closeBracketsKeymap,
-    ...defaultKeymap,
-    ...searchKeymap,
-    ...historyKeymap,
-    ...foldKeymap,
-    ...completionKeymap,
-    indentWithTab,
-  ]),
+  keymap.of(
+    [
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      ...completionKeymap,
+      indentWithTab,
+    ].filter(({ key }) => !key || !WORKBENCH_KEYS.has(key)),
+  ),
 ];

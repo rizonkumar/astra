@@ -1,4 +1,10 @@
-import { toggleComment } from "@codemirror/commands";
+import {
+  addCursorAbove,
+  addCursorBelow,
+  copyLineDown,
+  toggleComment,
+} from "@codemirror/commands";
+import { unfoldAll } from "@codemirror/language";
 import { nextDiagnostic } from "@codemirror/lint";
 import { openSearchPanel } from "@codemirror/search";
 import { EditorSelection } from "@codemirror/state";
@@ -15,11 +21,26 @@ import {
   undoAllHunks,
   type ReviewSource,
 } from "../extensions/review";
+import {
+  expandSelection,
+  foldAll,
+  selectAllOccurrences,
+  shrinkSelection,
+} from "../extensions/selection-commands";
 import { transformText } from "../extensions/transform-text";
 import type { RevealTarget } from "./editor-bridge";
 import { findMovedLines } from "./moved-lines";
 
 export type { OutlineItem } from "../extensions/outline";
+
+/** Runs `command`, then leaves the keyboard in the editor (not the palette). */
+const thenFocus =
+  <Result>(command: (view: EditorView) => Result) =>
+  (view: EditorView) => {
+    const result = command(view);
+    view.focus();
+    return result;
+  };
 
 /**
  * Commands that need CodeMirror's runtime. They ship with the editor chunk and
@@ -64,6 +85,14 @@ export const editorCommands = {
     view.focus();
   },
   toggleBookmark,
+  foldAll: thenFocus(foldAll),
+  unfoldAll: thenFocus(unfoldAll),
+  addCursorAbove: thenFocus(addCursorAbove),
+  addCursorBelow: thenFocus(addCursorBelow),
+  duplicateLine: thenFocus(copyLineDown),
+  expandSelection: thenFocus(expandSelection),
+  shrinkSelection: thenFocus(shrinkSelection),
+  selectAllOccurrences: thenFocus(selectAllOccurrences),
   transformText,
   peek: openPeek,
   gotoHunk,

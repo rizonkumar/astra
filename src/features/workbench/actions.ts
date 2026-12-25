@@ -19,6 +19,7 @@ import {
   getActiveEditorView,
   revealInEditor,
   runEditorCommand,
+  selectAllInEditor,
   transformInEditor,
 } from "@/features/editor/lib/editor-bridge";
 import {
@@ -182,6 +183,17 @@ const transform = (change: TextTransform) => {
       ? "Select the lines to change first"
       : "Select some text, or put the cursor in a word",
     { id: "transform-text" },
+  );
+};
+
+const selectAllOccurrences = () => {
+  const problem = selectAllInEditor();
+  if (!problem) return;
+  toast(
+    problem === "tooMany"
+      ? "There are too many places to select at once"
+      : "Select some text, or put the cursor in a word",
+    { id: "select-occurrences" },
   );
 };
 
@@ -891,6 +903,86 @@ const EDITOR_ACTIONS = [
     keyHandledElsewhere: true,
     isEnabled: hasEditor,
     run: () => runEditorCommand("toggleComment"),
+  },
+  {
+    id: "editor.duplicateLine",
+    needs: "edit",
+    label: "Duplicate line",
+    category: "Editor",
+    keybinding: { key: "↓", alt: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["copy", "down", "repeat", "selection"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("duplicateLine"),
+  },
+  {
+    id: "editor.selectAllOccurrences",
+    label: "Select all occurrences",
+    category: "Editor",
+    keybinding: { key: "L", mod: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["multiple cursors", "matches", "word", "change all"],
+    isEnabled: hasEditor,
+    run: selectAllOccurrences,
+  },
+  {
+    id: "editor.addCursorAbove",
+    label: "Add cursor above",
+    category: "Editor",
+    keybinding: { key: "↑", mod: true, alt: true },
+    insideEditorOnly: true,
+    keywords: ["multiple cursors", "column", "line"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("addCursorAbove"),
+  },
+  {
+    id: "editor.addCursorBelow",
+    label: "Add cursor below",
+    category: "Editor",
+    keybinding: { key: "↓", mod: true, alt: true },
+    insideEditorOnly: true,
+    keywords: ["multiple cursors", "column", "line"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("addCursorBelow"),
+  },
+  {
+    id: "editor.expandSelection",
+    label: "Expand selection",
+    category: "Editor",
+    keybinding: { key: "I", mod: true },
+    insideEditorOnly: true,
+    keywords: ["grow", "smart select", "parent", "syntax"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("expandSelection"),
+  },
+  {
+    id: "editor.shrinkSelection",
+    label: "Shrink selection",
+    category: "Editor",
+    // Browsers keep ⇧⌘I for their developer tools.
+    keybinding: { key: "I", mod: true, alt: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["smaller", "smart select", "syntax"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("shrinkSelection"),
+  },
+  {
+    id: "editor.foldAll",
+    label: "Fold all",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "0" } },
+    keywords: ["collapse", "code", "blocks", "functions"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("foldAll"),
+  },
+  {
+    id: "editor.unfoldAll",
+    label: "Unfold all",
+    category: "Editor",
+    keybinding: { key: "K", mod: true, then: { key: "J" } },
+    keywords: ["expand", "open", "code", "blocks"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("unfoldAll"),
   },
   {
     id: "editor.sortLinesAscending",

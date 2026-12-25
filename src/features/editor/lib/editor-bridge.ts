@@ -128,10 +128,23 @@ export const runEditorCommand = (
     | "openSearchPanel"
     | "openReplacePanel"
     | "nextProblem"
-    | "toggleBookmark",
+    | "toggleBookmark"
+    | "foldAll"
+    | "unfoldAll"
+    | "addCursorAbove"
+    | "addCursorBelow"
+    | "duplicateLine"
+    | "expandSelection"
+    | "shrinkSelection",
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);
+};
+
+/** Puts a cursor at every occurrence; says why not when it didn't. */
+export const selectAllInEditor = () => {
+  const editor = active();
+  return editor ? editor.commands.selectAllOccurrences(editor.view) : null;
 };
 
 /** Changes the selected lines or text of the focused editor. */
