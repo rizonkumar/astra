@@ -643,6 +643,13 @@ export const TreeNode = memo(function TreeNode({
 
   const chain = useMemo(() => [...prefix, item], [prefix, item]);
 
+  // Open for itself too: once a file beside it splits the chain into rows, the
+  // folder still shows what is in it.
+  const chainedId = compact ? onlyChild._id : null;
+  useEffect(() => {
+    if (chainedId) setExpanded(chainedId, true);
+  }, [chainedId, setExpanded]);
+
   if (compact) {
     return (
       <TreeNode
