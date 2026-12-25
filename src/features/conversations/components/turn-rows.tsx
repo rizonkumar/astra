@@ -187,16 +187,23 @@ const CommandSummary = ({ messageId }: { messageId: Id<"messages"> }) => {
   const summary = useQuery(api.commands.summaryByMessage, { messageId });
   if (!summary || summary.commands === 0) return null;
   const { tests } = summary;
+  let text = `Ran ${plural(summary.commands, "command")}`;
   if (tests) {
-    return tests.failed > 0 ? (
-      <span className="text-diff-del">
-        {plural(tests.failed, "test")} failed
-      </span>
-    ) : (
-      <span>{plural(tests.passed, "test")} passed</span>
-    );
+    text =
+      tests.failed > 0
+        ? `${plural(tests.failed, "test")} failed`
+        : `${plural(tests.passed, "test")} passed`;
   }
-  return <span>Ran {plural(summary.commands, "command")}</span>;
+  return (
+    <span className="hidden min-w-0 items-center gap-x-1.5 @[32rem]/timeline:inline-flex">
+      <Dot />
+      <span
+        className={cn("truncate", tests && tests.failed > 0 && "text-diff-del")}
+      >
+        {text}
+      </span>
+    </span>
+  );
 };
 
 const Dot = () => (
@@ -269,14 +276,7 @@ export const TurnSummary = ({
                 </span>
               </span>
             )}
-            {hasCommands && (
-              <span className="hidden min-w-0 items-center gap-x-1.5 @[32rem]/timeline:inline-flex">
-                <Dot />
-                <span className="truncate">
-                  <CommandSummary messageId={messageId} />
-                </span>
-              </span>
-            )}
+            {hasCommands && <CommandSummary messageId={messageId} />}
             {stats && (stats.added > 0 || stats.removed > 0) && (
               <>
                 <Dot />

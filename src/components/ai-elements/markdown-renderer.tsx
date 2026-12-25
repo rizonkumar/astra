@@ -110,6 +110,16 @@ const Table = ({ children }: { children?: ReactNode }) => {
   );
 };
 
+/**
+ * A short value stays on one line, and a long text gets a width to be read
+ * at: else a wide table squeezes it to one word a line.
+ */
+const cellWidth = (children: ReactNode) => {
+  const { length } = textOf(children);
+  if (length <= 16) return "whitespace-nowrap";
+  return length > 40 ? "min-w-56" : "min-w-28";
+};
+
 export const markdownComponents: Components = {
   code: FencedCode,
   inlineCode: ({ children }) => {
@@ -120,6 +130,11 @@ export const markdownComponents: Components = {
   },
   // Streamdown's own frames a table for its copy buttons, which are off here.
   table: ({ children }) => <Table>{children}</Table>,
+  td: ({ children, style }) => (
+    <td style={style} className={cellWidth(children)}>
+      {children}
+    </td>
+  ),
   // The box of a task list. It can't be ticked here, only read.
   input: ({ checked }) => (
     <input
@@ -158,7 +173,7 @@ export const markdownStyles = cn(
   "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-[14px] [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:font-semibold",
   "[&_blockquote]:border-border [&_blockquote]:text-muted-foreground [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:pl-3",
   "[&_hr]:border-border [&_hr]:my-4",
-  "[&_td]:border-border [&_th]:border-border [&_th]:bg-muted [&_table]:my-3 [&_table]:w-full [&_table]:text-xs [&_td]:border [&_td]:px-2 [&_td]:min-w-20 [&_td]:py-1 [&_td_code]:whitespace-nowrap [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium",
+  "[&_td]:border-border [&_th]:border-border [&_th]:bg-muted [&_table]:my-3 [&_table]:w-full [&_table]:text-xs [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_td_code]:whitespace-nowrap [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-medium",
   "[&_strong]:font-semibold",
 );
 

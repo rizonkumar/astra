@@ -16,3 +16,11 @@ it("leaves a mark that is never closed as text, once the reply is there", () => 
   // While it is written, the rest of the text is taken to be in it.
   expect(render("a *b", true)).toContain("<em");
 });
+
+it("keeps a table's short values on one line and gives long texts room", () => {
+  const html = render(
+    `| A | B |\n| - | -: |\n| Screen 10 | ${"long text ".repeat(6)}|`,
+  );
+  expect(html).toMatch(/<td class="whitespace-nowrap">Screen 10/);
+  expect(html).toMatch(/<td style="text-align:right" class="min-w-56">long/);
+});

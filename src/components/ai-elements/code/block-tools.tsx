@@ -84,7 +84,12 @@ export const BlockTools = ({
         title={lineNumbers ? "Hide line numbers" : "Show line numbers"}
         aria-pressed={lineNumbers}
         onClick={onLineNumbers}
-        className={cn(toolClass, lineNumbers && "bg-muted text-foreground")}
+        className={cn(
+          toolClass,
+          // On a phone, a file's name needs the room more.
+          path && "@max-[24rem]/code:hidden",
+          lineNumbers && "bg-muted text-foreground",
+        )}
       >
         <ListOrderedIcon />
       </Button>

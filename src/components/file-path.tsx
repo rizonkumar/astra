@@ -8,10 +8,12 @@ export const FilePath = ({
   path,
   className,
   folderClassName = "text-faint-foreground",
+  nameClassName,
 }: {
   path: string;
   className?: string;
   folderClassName?: string;
+  nameClassName?: string;
 }) => {
   const slash = path.lastIndexOf("/");
   return (
@@ -20,11 +22,18 @@ export const FilePath = ({
       className={cn("flex min-w-0 font-mono text-xs", className)}
     >
       {slash > 0 && (
-        <span className={cn("min-w-0 shrink-9999 truncate", folderClassName)}>
+        <span
+          className={cn(
+            "shrink-9999 truncate",
+            // At least "…", so a cut folder doesn't read as the root.
+            slash > 2 ? "min-w-[2ch]" : "shrink-0",
+            folderClassName,
+          )}
+        >
           {path.slice(0, slash)}
         </span>
       )}
-      <span className="min-w-0 truncate">
+      <span className={cn("min-w-0 truncate", nameClassName)}>
         {slash > -1 && <span className={folderClassName}>/</span>}
         {path.slice(slash + 1)}
       </span>

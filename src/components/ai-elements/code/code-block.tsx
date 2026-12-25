@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { FilePath } from "@/components/file-path";
 import { cn } from "@/lib/utils";
 
 import { BlockTools } from "./block-tools";
@@ -91,7 +92,11 @@ export const CodeBlock = memo(
     }, [incomplete, collapse.collapsed, lines.length]);
 
     const label = path ? (
-      <PathLabel path={path} />
+      <FilePath
+        path={path}
+        className="text-[11px]"
+        nameClassName="text-muted-foreground"
+      />
     ) : (
       <span className="truncate">
         {language?.label ?? languageName ?? "text"}
@@ -106,7 +111,7 @@ export const CodeBlock = memo(
 
     return (
       <figure
-        className="group/code relative my-3 min-w-0 overflow-hidden rounded-lg"
+        className="group/code @container/code relative my-3 min-w-0 overflow-hidden rounded-lg"
         style={style}
         data-language={language?.id ?? "text"}
       >
@@ -193,19 +198,6 @@ export const CodeBlock = memo(
   },
 );
 CodeBlock.displayName = "CodeBlock";
-
-/** "src/app/" faint, "page.tsx" brighter; the folders give way first. */
-const PathLabel = ({ path }: { path: string }) => {
-  const slash = path.lastIndexOf("/");
-  const folder = slash === -1 ? "" : path.slice(0, slash + 1);
-  const name = path.slice(slash + 1);
-  return (
-    <span className="flex min-w-0 items-center" title={path}>
-      {folder && <span className="min-w-0 truncate">{folder}</span>}
-      <span className="text-muted-foreground shrink-0 truncate">{name}</span>
-    </span>
-  );
-};
 
 const Lines = memo(
   ({
