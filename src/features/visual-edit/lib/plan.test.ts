@@ -177,6 +177,24 @@ describe("Tailwind classes", () => {
     expect(text).toContain('className="p-4 pt-6"');
   });
 
+  it("marks a new class important beside one that is", async () => {
+    const { text } = await change(
+      'const A = () => |<p className="p-4!">a</p>;',
+      { "padding-top": "24px" },
+      ["p-4!"],
+    );
+    expect(text).toContain('className="p-4! pt-6!"');
+  });
+
+  it("changes the inline style that overrules the classes", async () => {
+    const { text } = await change(
+      'const A = () => |<p className="p-4" style={{ color: "red" }}>a</p>;',
+      { color: "#00ff00", "padding-top": "24px" },
+      ["p-4"],
+    );
+    expect(text).toContain('className="p-4 pt-6" style={{ color: "#00ff00" }}');
+  });
+
   it("changes the plain strings in cn(), clsx() and templates", async () => {
     expect(
       (
@@ -323,6 +341,47 @@ describe("plain CSS and inline styles", () => {
       { styles: { color: "@--accent" } },
     );
     expect(text).toContain('style={{ color: "var(--accent)", margin: 4 }}');
+  });
+
+  it("changes the inline style where it overrules the element's rule", async () => {
+    const options = {
+      classes: ["card"],
+      others: { "src/app.css": css },
+      rules: [rule({ sets: ["color", "padding-top"] })],
+    };
+    const jsx = await planAt(
+      'const A = () => |<p className="card" style={{ padding: 4 }}>a</p>;',
+      { styles: { color: "#00ff00", "padding-top": "12px" } },
+      options,
+    );
+    expect(jsx.text).toContain('style={{ padding: "12px 4px 4px" }}');
+    expect(jsx.after("src/app.css")).toBe(css.replace("red", "#00ff00"));
+
+    // Only an important rule is stronger than the element's own style.
+    const important = await planAt(
+      'const A = () => |<p className="card" style={{ color: "red" }}>a</p>;',
+      { styles: { color: "#00ff00" } },
+      {
+        ...options,
+        others: { "src/app.css": ".card { color: red !important; }" },
+        rules: [rule({ sets: ["color"], important: ["color"] })],
+      },
+    );
+    expect(important.text).toBeNull();
+    expect(important.after("src/app.css")).toContain("#00ff00 !important");
+  });
+
+  it("changes the CSS module's class that decides the property", async () => {
+    const sheet =
+      ".button { color: red; padding: 4px; }\n.primary { color: blue; }\n";
+    const { after } = await planAt(
+      'import s from "./App.module.css";\nimport clsx from "clsx";\nconst A = () => |<p className={clsx(s.button, s.primary)}>a</p>;',
+      { styles: { color: "#00ff00", "padding-top": "8px" } },
+      { others: { "src/App.module.css": sheet } },
+    );
+    expect(after("src/App.module.css")).toBe(
+      ".button { color: red; padding: 8px 4px 4px; }\n.primary { color: #00ff00; }\n",
+    );
   });
 
   it("refuses an inline style from a variable", async () => {
