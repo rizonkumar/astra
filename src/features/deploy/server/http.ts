@@ -8,6 +8,8 @@ import "server-only";
 
 import { redactSecrets } from "@/lib/redact-secrets";
 
+import { cutText } from "../../../../convex/lib/text";
+
 export type Fetch = typeof fetch;
 
 /** A host answered with an error, with a message safe to show the user. */
@@ -78,7 +80,7 @@ export const requestJson = async <T>(
     const { message, code } = await readErrorMessage(response);
     throw new DeployApiError(
       response.status,
-      `${label}: ${redactSecrets(message, [token]).slice(0, MAX_ERROR_CHARS)}`,
+      `${label}: ${cutText(redactSecrets(message, [token]), 0, MAX_ERROR_CHARS)}`,
       code,
     );
   }

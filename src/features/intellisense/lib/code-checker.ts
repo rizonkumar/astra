@@ -1,3 +1,4 @@
+import { cutText } from "../../../../convex/lib/text";
 import { isCodeFile, isIgnoredPath, isServiceFile } from "./code-files";
 import { PackageTypes, type TypesFs } from "./package-types";
 import type { SourceText, TsApi, TsDiagnostic, TsMethod } from "./protocol";
@@ -210,7 +211,7 @@ export const describeCodeCheck = ({
         const text = message.replace(/\s*\n\s*/g, " ");
         return `${path}:${line}:${column} TS${code}: ${
           text.length > MAX_MESSAGE_CHARS
-            ? `${text.slice(0, MAX_MESSAGE_CHARS)}…`
+            ? `${cutText(text, 0, MAX_MESSAGE_CHARS)}…`
             : text
         }`;
       }),

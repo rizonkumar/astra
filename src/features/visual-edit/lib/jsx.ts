@@ -9,6 +9,7 @@ import {
 } from "@/features/styles/lib/class-regions";
 import { dominantBreak } from "@/lib/line-endings";
 
+import { cutText } from "../../../../convex/lib/text";
 import { inUnitOf, rewriteBox, wholeBox } from "./box";
 import type { TextEdit } from "./edits";
 import { readLiteral, readMarkup, type SourceChar } from "./text";
@@ -28,7 +29,7 @@ export const parseJsx = (text: string) => jsx.parse(text);
 const MAX_SHOWN = 40;
 const clip = (code: string) => {
   const line = code.replace(/\s+/g, " ").trim();
-  return line.length > MAX_SHOWN ? `${line.slice(0, MAX_SHOWN)}…` : line;
+  return line.length > MAX_SHOWN ? `${cutText(line, 0, MAX_SHOWN)}…` : line;
 };
 
 const childrenOf = (node: SyntaxNode) => {

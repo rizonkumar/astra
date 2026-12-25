@@ -19,7 +19,6 @@ import {
   onAskAgent,
   onStopRun,
   takePendingAgentRequest,
-  type AskAgentDetail,
 } from "@/features/editor/lib/agent-bridge";
 import { FigmaFrames } from "@/features/figma/components/figma-frames";
 import { useFigmaFrames } from "@/features/figma/hooks/use-figma-frames";
@@ -40,13 +39,14 @@ import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AttachmentKind } from "../../../../convex/lib/attachments";
-import {
-  MAX_CONTEXT_PATHS,
-  MAX_CONTEXT_SNIPPETS,
-  MAX_SNIPPET_CHARS,
-} from "../constants";
+import { MAX_CONTEXT_PATHS, MAX_CONTEXT_SNIPPETS } from "../constants";
 import { moveUploads, useAttachments } from "../hooks/use-attachments";
-import { addSnippet, baseName, clashDirs } from "../lib/context-files";
+import {
+  addSnippet,
+  baseName,
+  clashDirs,
+  toSnippet,
+} from "../lib/context-files";
 import {
   expandSkill,
   findSlash,
@@ -138,13 +138,6 @@ interface ComposerProps {
   /** Summarises the thread (the /compact command and the context meter). */
   onCompact?: () => void;
 }
-
-const toSnippet = (detail: AskAgentDetail): ContextSnippet => ({
-  path: detail.fileName,
-  fromLine: detail.fromLine,
-  toLine: detail.toLine,
-  code: detail.code.slice(0, MAX_SNIPPET_CHARS),
-});
 
 const composerPlaceholder = ({
   running,

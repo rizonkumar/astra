@@ -8,6 +8,7 @@ import {
   MAX_FIGMA_NAME_LENGTH,
   TEXT_MIME_TYPE,
 } from "../../../../convex/lib/attachments";
+import { cutText } from "../../../../convex/lib/text";
 import { frameKey, type FigmaLink } from "../lib/figma-url";
 import { imageTypeOf, MIME_TYPES } from "../lib/image-type";
 import { buildOutline, usesPictures, type FigmaNode } from "../lib/outline";
@@ -76,10 +77,11 @@ const readDesign = async (token: string, link: FigmaLink): Promise<Frame> => {
   }
   return {
     name:
-      (document.name ?? "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, MAX_FIGMA_NAME_LENGTH) || "Frame",
+      cutText(
+        (document.name ?? "").replace(/\s+/g, " ").trim(),
+        0,
+        MAX_FIGMA_NAME_LENGTH,
+      ) || "Frame",
     outline: buildOutline(frame, { fileKey: link.fileKey, fileName }),
     picture: await drawFrame(token, link, document),
   };
