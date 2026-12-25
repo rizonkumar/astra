@@ -862,6 +862,13 @@ const EDITOR_ACTIONS = [
     run: () => preferences().togglePreference("formatOnSave"),
   },
   {
+    id: "editor.toggleEmmet",
+    label: "Toggle Emmet abbreviations",
+    category: "Editor",
+    keywords: ["expand", "tab", "html", "css", "snippet"],
+    run: () => preferences().togglePreference("emmet"),
+  },
+  {
     id: "editor.toggleVimMode",
     label: "Toggle Vim mode",
     category: "Editor",

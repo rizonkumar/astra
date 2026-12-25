@@ -28,6 +28,7 @@ type Toggle =
   | "coverage"
   | "codeIntelligence"
   | "formatOnSave"
+  | "emmet"
   | "vimMode";
 
 interface ToggleRow {
@@ -86,6 +87,13 @@ const CODING: ToggleRow[] = [
     keywords: "prettier format document indent",
   },
   {
+    key: "emmet",
+    label: "Emmet abbreviations",
+    description:
+      "Tab turns ul>li*3 or m10 into the HTML, JSX or CSS it is short for.",
+    keywords: "expand tab snippet html css",
+  },
+  {
     key: "vimMode",
     label: "Vim mode",
     description: "Vim keys in the editor. :w saves, like ⌘S.",
@@ -111,6 +119,7 @@ export const EditorSection = () => {
         coverage,
         codeIntelligence,
         formatOnSave,
+        emmet,
         vimMode,
         autocompleteDelay,
       }) => ({
@@ -127,6 +136,7 @@ export const EditorSection = () => {
         coverage,
         codeIntelligence,
         formatOnSave,
+        emmet,
         vimMode,
         autocompleteDelay,
       }),

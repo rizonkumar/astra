@@ -36,6 +36,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { blameCompartment } from "../extensions/blame";
 import { coverageCompartment } from "../extensions/coverage";
 import { customSetup } from "../extensions/custom-setup";
+import { emmetAbbreviations } from "../extensions/emmet";
 import {
   getLanguage,
   getLoadedLanguage,
@@ -169,6 +170,7 @@ const selectPreferences = ({
   stickyScroll,
   codeIntelligence,
   formatOnSave,
+  emmet,
   vimMode,
   autocompleteDelay,
   aiFeatures,
@@ -184,6 +186,7 @@ const selectPreferences = ({
   stickyScroll,
   codeIntelligence,
   formatOnSave,
+  emmet,
   vimMode,
   autocompleteDelay,
   aiFeatures,
@@ -262,6 +265,7 @@ export const CodeEditor = ({
     intel: new Compartment(),
     preferences: new Compartment(),
     vim: new Compartment(),
+    emmet: new Compartment(),
     readOnly: new Compartment(),
   });
 
@@ -279,6 +283,7 @@ export const CodeEditor = ({
       intel,
       preferences: preferencesCompartment,
       vim,
+      emmet: emmetCompartment,
       readOnly: readOnlyCompartment,
     } = compartments.current;
 
@@ -332,6 +337,10 @@ export const CodeEditor = ({
           coverageCompartment.of([]),
           bookmarkCompartment.of([]),
           preferencesCompartment.of(editorPreferences(preferences)),
+          // Before the base keys: Tab indents when there is nothing to expand.
+          emmetCompartment.of(
+            preferences.emmet ? emmetAbbreviations(fileName) : [],
+          ),
           customSetup,
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
           ai.of(
@@ -458,6 +467,14 @@ export const CodeEditor = ({
       ),
     });
   }, [fileName, aiFeatures, autocompleteEnabled, autocompleteDelay]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.emmet.reconfigure(
+        preferences.emmet ? emmetAbbreviations(fileName) : [],
+      ),
+    });
+  }, [fileName, preferences.emmet]);
 
   useEffect(() => {
     // Also for a branch's copy: definitions and references work there.
