@@ -70,6 +70,7 @@ import {
 import {
   getActiveEditorView,
   getPeerViews,
+  getViewOfFile,
   registerEditorView,
   takeCarriedText,
 } from "../lib/editor-bridge";
@@ -353,7 +354,9 @@ export const CodeEditor = ({
               reportCursor(update.view, update.state);
             if (
               update.docChanged &&
-              update.state.doc.lines !== update.startState.doc.lines
+              update.state.doc.lines !== update.startState.doc.lines &&
+              // Both sides of a split get each edit; it moves them once.
+              getViewOfFile(fileId) === update.view
             ) {
               const { doc: before } = update.startState;
               const { doc: after } = update.state;

@@ -71,3 +71,6 @@ export const useEditorBranchPath = (projectId: Id<"projects">) =>
  */
 export const branchFileKey = (branchId: Id<"branches">, path: string) =>
   `branch:${branchId}:${path}` as Id<"files">;
+
+/** Whether an editor's file id is such a key, and not a file's own. */
+export const isBranchFileKey = (id: string) => id.startsWith("branch:");

@@ -64,6 +64,17 @@ const nextIndex = (
   return stepPlace(history, direction, ({ branchId }) => branchId === viewed);
 };
 
+/** The file "Go back" (-1) or "Go forward" (1) would open, or null. */
+export const nextPlaceFile = (
+  projectId: Id<"projects">,
+  history: PlaceHistory | undefined,
+  direction: 1 | -1,
+) => {
+  if (!history) return null;
+  const index = nextIndex(projectId, history, direction);
+  return index === null ? null : history.places[index].fileId;
+};
+
 export const canStepPlace = (projectId: Id<"projects">, direction: 1 | -1) =>
   nextIndex(projectId, historyOf(projectId), direction) !== null;
 
