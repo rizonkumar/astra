@@ -98,7 +98,7 @@ export const CodeBlock = memo(
         nameClassName="text-muted-foreground"
       />
     ) : (
-      <span className="truncate">
+      <span className="truncate select-none">
         {language?.label ?? languageName ?? "text"}
       </span>
     );
