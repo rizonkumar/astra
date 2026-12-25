@@ -3,6 +3,8 @@ import { z } from "zod";
 import { toPlainText } from "@/features/preview/lib/terminal-text";
 import { normalizeProblemPath } from "@/features/projects/components/panel/problems";
 
+import { cutText } from "../../../../convex/lib/text";
+
 /** Reading the JSON report Jest, Vitest and Flint's Node reporter write. */
 
 export type TestStatus = "passed" | "failed" | "skipped";
@@ -67,10 +69,11 @@ export const lineInStack = (stack: string, path: string) => {
 };
 
 const clean = (message: string) =>
-  toPlainText(message)
-    .replaceAll("/home/project/", "")
-    .trim()
-    .slice(0, MAX_MESSAGE_CHARS);
+  cutText(
+    toPlainText(message).replaceAll("/home/project/", "").trim(),
+    0,
+    MAX_MESSAGE_CHARS,
+  );
 
 /** The report's files by path, or null when `text` isn't one. */
 export const parseReport = (text: string): TestFile[] | null => {

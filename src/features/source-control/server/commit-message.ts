@@ -9,6 +9,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import { mapWithLimit } from "../lib/concurrency";
 import type { GitChange } from "../lib/types";
 import { isStoredContent, readBlob, type RepoTarget } from "./repo";
@@ -100,7 +101,7 @@ export const generateCommitMessage = async ({
     changes.length > listed.length
       ? `\n…and ${changes.length - listed.length} more files.`
       : "";
-  const prompt = `${sections.join("\n\n").slice(0, MAX_PROMPT_CHARS)}${more}`;
+  const prompt = `${cutText(sections.join("\n\n"), 0, MAX_PROMPT_CHARS)}${more}`;
 
   const { model, provider } = await resolveModel({ userId, purpose: "chat" });
   try {

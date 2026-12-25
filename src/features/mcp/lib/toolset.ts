@@ -5,6 +5,7 @@ import {
   MAX_MCP_TOOLS,
   mcpToolName,
 } from "../../../../convex/lib/mcp";
+import { cutText } from "../../../../convex/lib/text";
 
 /** A tool as an MCP server lists it (`tools/list`). */
 export interface ListedMcpTool {
@@ -123,19 +124,21 @@ export const summarizeArgs = (input: unknown) => {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return input === undefined
       ? ""
-      : JSON.stringify(input).slice(0, MAX_ARG_SUMMARY);
+      : cutText(JSON.stringify(input), 0, MAX_ARG_SUMMARY);
   }
   const text = Object.entries(input as Record<string, unknown>)
     .map(([key, value]) => {
       const shown =
         typeof value === "string"
-          ? JSON.stringify(value.length > 40 ? `${value.slice(0, 40)}…` : value)
+          ? JSON.stringify(
+              value.length > 40 ? `${cutText(value, 0, 40)}…` : value,
+            )
           : JSON.stringify(value);
       return `${key}: ${shown ?? "null"}`;
     })
     .join(", ");
   return text.length > MAX_ARG_SUMMARY
-    ? `${text.slice(0, MAX_ARG_SUMMARY - 1)}…`
+    ? `${cutText(text, 0, MAX_ARG_SUMMARY - 1)}…`
     : text;
 };
 
@@ -196,5 +199,5 @@ export const formatMcpResult = (result: {
 /** Cuts text to `max` characters with a note saying how much was dropped. */
 export const clip = (text: string, max: number) =>
   text.length > max
-    ? `${text.slice(0, max)}\n… [truncated ${text.length - max} characters]`
+    ? `${cutText(text, 0, max)}\n… [truncated ${text.length - max} characters]`
     : text;

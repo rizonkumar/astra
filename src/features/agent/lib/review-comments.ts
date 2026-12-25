@@ -1,6 +1,8 @@
 /** Comments the user leaves on lines of a diff, sent to the agent together. */
 import type { DiffLine } from "@/lib/diff";
 
+import { cutText } from "../../../../convex/lib/text";
+
 export interface ReviewComment {
   id: string;
   path: string;
@@ -32,7 +34,7 @@ const MAX_CODE_CHARS = 200;
 const MAX_PROMPT_CHARS = 19_000;
 
 const clip = (text: string, max: number) =>
-  text.length > max ? `${text.slice(0, max)}…` : text;
+  text.length > max ? `${cutText(text, 0, max)}…` : text;
 
 /** The message that asks the agent to work through the comments. */
 export const reviewPrompt = (comments: ReviewComment[]) => {

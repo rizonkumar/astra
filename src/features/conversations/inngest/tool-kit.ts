@@ -7,6 +7,7 @@ import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import type { AgentMode } from "../types";
 import {
   coerceToSchema,
@@ -180,7 +181,7 @@ export const summarize = (verb: string, items: string[], noun = "files") =>
 
 export const truncate = (text: string, max: number) =>
   text.length > max
-    ? `${text.slice(0, max)}\n… [truncated ${text.length - max} characters]`
+    ? `${cutText(text, 0, max)}\n… [truncated ${text.length - max} characters]`
     : text;
 
 /** Tool paths are project-relative: no leading slash and no `..` segment. */

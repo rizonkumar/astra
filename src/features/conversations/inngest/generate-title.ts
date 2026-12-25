@@ -7,6 +7,7 @@ import { resolveModel } from "@/lib/ai";
 import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
+import { cutText } from "../../../../convex/lib/text";
 import { isUntitled } from "../constants";
 import { classifyMessage, titleFromMessage } from "../lib/run-profile";
 import { escapeXmlText } from "../lib/xml";
@@ -74,7 +75,7 @@ export const generateTitle = inngest.createFunction(
           model,
           instructions: TITLE_SYSTEM_PROMPT,
           // Framed as a message to title, so a model doesn't answer it.
-          prompt: `Write a title for the conversation that starts with this message. Don't answer it.\n\n<message>\n${escapeXmlText(prompt.slice(0, TITLE_PROMPT_CHARS), "message")}\n</message>\n\nTitle:`,
+          prompt: `Write a title for the conversation that starts with this message. Don't answer it.\n\n<message>\n${escapeXmlText(cutText(prompt, 0, TITLE_PROMPT_CHARS), "message")}\n</message>\n\nTitle:`,
           // Room for a reasoning model to think first; the title stays short.
           maxOutputTokens: 1_000,
           temperature: 0,

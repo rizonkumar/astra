@@ -3,6 +3,7 @@
  * agent with a context of its own, which returns a short report. Limits and
  * how a helper reads, shared by the agent loop, the chat and the tests.
  */
+import { cutText } from "../../../../convex/lib/text";
 import type { Message } from "../types";
 import type { TokenUsage } from "./usage";
 
@@ -86,7 +87,7 @@ export const describeHelperReport = (
 ) =>
   `The helper "${title}" finished. The user hasn't seen its report:\n\n${
     report.length > MAX_HELPER_REPORT_CHARS
-      ? `${report.slice(0, MAX_HELPER_REPORT_CHARS)}\n… [report cut]`
+      ? `${cutText(report, 0, MAX_HELPER_REPORT_CHARS)}\n… [report cut]`
       : report
   }${filesNote(files)}`;
 

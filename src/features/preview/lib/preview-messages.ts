@@ -3,6 +3,7 @@ import { z } from "zod";
 import { pageElement } from "@/features/visual-edit/lib/page-element";
 import { STYLE_PROPERTIES } from "@/features/visual-edit/lib/types";
 
+import { cutText } from "../../../../convex/lib/text";
 import { PREVIEW_SOURCE } from "./preview-script";
 
 /**
@@ -10,7 +11,7 @@ import { PREVIEW_SOURCE } from "./preview-script";
  * could forge any of it, so everything is checked and clipped here.
  */
 const clipped = (max: number) =>
-  z.string().transform((text) => text.slice(0, max));
+  z.string().transform((text) => cutText(text, 0, max));
 
 /** About 4 MB of image. */
 const MAX_CAPTURE_CHARS = 5_500_000;

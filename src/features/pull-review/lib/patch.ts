@@ -1,3 +1,5 @@
+import { cutText } from "../../../../convex/lib/text";
+
 /** A line of a file's diff, as GitHub's `patch` describes it. */
 export interface PatchLine {
   type: "add" | "del" | "context";
@@ -67,7 +69,10 @@ export const snippetAt = (patch: string, line: number) => {
     if (index === -1) continue;
     return lines
       .slice(Math.max(0, index - LINES_BEFORE), index + 1)
-      .map((item) => ({ ...item, text: item.text.slice(0, MAX_LINE_CHARS) }));
+      .map((item) => ({
+        ...item,
+        text: cutText(item.text, 0, MAX_LINE_CHARS),
+      }));
   }
   return null;
 };

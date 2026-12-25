@@ -4,6 +4,7 @@ import { uploadBlob } from "@/features/conversations/lib/attachments";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import type { BranchRef } from "./branch-runner";
 import type { BranchLayerRow } from "./branch-workspace";
 import { capturePage, type CapturedPage } from "./capture-page";
@@ -42,7 +43,7 @@ export const describePage = (
         ? `Errors in the console:\n${errors.map((error) => `- ${error}`).join("\n")}`
         : "No errors in the console.",
       text
-        ? `Visible text:\n${text.slice(0, MAX_TEXT_CHARS)}`
+        ? `Visible text:\n${cutText(text, 0, MAX_TEXT_CHARS)}`
         : "The page shows no text.",
       controls.length > 0 && `Controls on it: ${controls.join(", ")}`,
     ]
@@ -62,7 +63,7 @@ const waitForApp = (runtime: PreviewRuntime, branchId?: string) => {
     // Installing failed on main, but the branch's own install comes next.
     if (branchId && !branch && state.canRunCommands) return null;
     return {
-      problem: [error, issue?.output.slice(-MAX_OUTPUT_CHARS)]
+      problem: [error, cutText(issue?.output ?? "", -MAX_OUTPUT_CHARS)]
         .filter(Boolean)
         .join("\n"),
     };
@@ -80,9 +81,7 @@ const waitForApp = (runtime: PreviewRuntime, branchId?: string) => {
     const timer = setTimeout(
       () =>
         settle({
-          problem: `The app didn't start in time.\n${toPlainText(
-            runtime.output.text,
-          ).slice(-MAX_OUTPUT_CHARS)}`,
+          problem: `The app didn't start in time.\n${cutText(toPlainText(runtime.output.text), -MAX_OUTPUT_CHARS)}`,
         }),
       START_TIMEOUT_MS,
     );
