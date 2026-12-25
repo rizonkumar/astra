@@ -20,6 +20,7 @@ import {
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
 import { FileWithView } from "@/features/file-view/components/file-with-view";
+import { useIsNarrow } from "@/hooks/use-is-narrow";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { onIdle } from "@/lib/on-idle";
 import { useFile } from "@/features/projects/hooks/use-files";
@@ -56,6 +57,8 @@ const GROUPS: GroupIndex[] = [0, 1];
 const TRAILING_ROOM = 320;
 /** As above, with buttons sized for a finger. */
 const TRAILING_ROOM_TOUCH = 400;
+/** One group has more buttons of its own (split, reading view) beside them. */
+const UNSPLIT_ROOM = 80;
 
 const EditorSkeleton = () => (
   <div
@@ -323,6 +326,13 @@ const EditorGroupView = ({
   );
 };
 
+/** The workspace's controls where they don't fit beside the tabs. */
+const TrailingBar = ({ children }: { children: ReactNode }) => (
+  <div className="bg-sidebar @container/main flex h-9 shrink-0 items-center justify-end gap-0.5 border-b px-1">
+    {children}
+  </div>
+);
+
 /**
  * Editor groups (one, or two side by side after ⌘\ on desktop); owns the
  * unsaved-changes guards (⌘S is a workbench action).
@@ -345,6 +355,9 @@ export const EditorPane = ({
   const trailingRoom = useMediaQuery("(pointer: coarse)")
     ? TRAILING_ROOM_TOUCH
     : TRAILING_ROOM;
+  const [unsplitRef, isUnsplitTight] = useIsNarrow<HTMLDivElement>(
+    trailingRoom + UNSPLIT_ROOM,
+  );
 
   // With no file open yet, the first one shouldn't wait for the editor.
   useEffect(
@@ -372,28 +385,27 @@ export const EditorPane = ({
   }, [flushAll]);
 
   if (!isDesktop || groups.length < 2) {
+    const ownBar = isDesktop && isUnsplitTight && Boolean(trailing);
     return (
-      <>
-        <EditorGroupView
-          projectId={projectId}
-          group={isDesktop ? 0 : activeGroup}
-          groupCount={1}
-          canSplit={isDesktop}
-          trailing={trailing}
-        />
+      <div ref={unsplitRef} className="flex size-full flex-col">
+        {ownBar && <TrailingBar>{trailing}</TrailingBar>}
+        <div className="min-h-0 flex-1">
+          <EditorGroupView
+            projectId={projectId}
+            group={isDesktop ? 0 : activeGroup}
+            groupCount={1}
+            canSplit={isDesktop}
+            trailing={ownBar ? undefined : trailing}
+          />
+        </div>
         <TabMoveStatus projectId={projectId} />
-      </>
+      </div>
     );
   }
 
   return (
     <div className="flex size-full flex-col">
-      {/* Too narrow for them beside the tab: a bar of their own, over both. */}
-      {isTight && trailing && (
-        <div className="bg-sidebar @container/main flex h-9 shrink-0 items-center justify-end gap-0.5 border-b px-1">
-          {trailing}
-        </div>
-      )}
+      {isTight && trailing && <TrailingBar>{trailing}</TrailingBar>}
       <div className="min-h-0 flex-1">
         <Allotment
           onChange={([, last]) =>
