@@ -352,12 +352,12 @@ export const StorageView = ({ active }: { active: boolean }) => {
           {sections.map(({ id, label, area, items }) =>
             words && items.length === 0 ? null : (
               <section key={id} aria-label={label}>
-                <h3 className="label-micro flex h-7 items-center gap-2 px-3">
+                <h2 className="label-micro flex h-7 items-center gap-2 px-3">
                   {label}
                   {area && area.total > 0 && (
                     <span className="tabular-nums">{area.total}</span>
                   )}
-                </h3>
+                </h2>
                 {items.length > 0 ? (
                   <ul>
                     {items.map((item) => (
