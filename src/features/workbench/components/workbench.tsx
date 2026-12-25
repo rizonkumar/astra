@@ -2,6 +2,7 @@
 
 import { lazyDialog } from "@/components/lazy-dialog";
 import { BookmarksKeeper } from "@/features/bookmarks/components/bookmarks-keeper";
+import { EditorConfigKeeper } from "@/features/editor/components/editor-config-keeper";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useActionContext } from "../hooks/use-action-context";
@@ -32,6 +33,7 @@ export const Workbench = ({
   return (
     <>
       <BookmarksKeeper projectId={projectId} />
+      <EditorConfigKeeper key={projectId} projectId={projectId} />
       <WorkbenchOverlays context={context} />
     </>
   );

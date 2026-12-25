@@ -15,6 +15,7 @@ import {
 import { isHTTPError } from "ky";
 import { z } from "zod";
 
+import { TIDY } from "../../lib/tidy";
 import { isAbort, postAi, reportAiError } from "../../lib/ai-request";
 
 const CONTEXT_LINES = 5;
@@ -73,6 +74,9 @@ const suggestionField = StateField.define<Suggestion | null>({
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(setSuggestion)) return effect.value;
+    }
+    if (value && tr.isUserEvent(TIDY)) {
+      return { ...value, pos: tr.changes.mapPos(value.pos, -1) };
     }
     return tr.docChanged || tr.selection ? null : value;
   },
@@ -140,10 +144,17 @@ const requestPlugin = (fileName: string, delay: number) =>
     class {
       private timer: number | undefined;
       private controller: AbortController | undefined;
+      /** Where the suggestion on its way goes. */
+      private pos = 0;
 
       constructor(private readonly view: EditorView) {}
 
       update(update: ViewUpdate) {
+        // Tidied by the autosave: nothing the suggestion depends on.
+        if (update.transactions.some((tr) => tr.isUserEvent(TIDY))) {
+          this.pos = update.changes.mapPos(this.pos, -1);
+          return;
+        }
         const typed = update.transactions.some(
           (tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"),
         );
@@ -183,6 +194,7 @@ const requestPlugin = (fileName: string, delay: number) =>
 
         const controller = new AbortController();
         this.controller = controller;
+        this.pos = pos;
 
         try {
           const { suggestion } = await postAi(
@@ -195,9 +207,9 @@ const requestPlugin = (fileName: string, delay: number) =>
           reported = false;
           writeCache(key, suggestion);
           if (!suggestion) return;
-          if (this.view.state.selection.main.head !== pos) return;
+          if (this.view.state.selection.main.head !== this.pos) return;
           this.view.dispatch({
-            effects: setSuggestion.of({ pos, text: suggestion }),
+            effects: setSuggestion.of({ pos: this.pos, text: suggestion }),
           });
         } catch (error) {
           if (isAbort(error)) return;

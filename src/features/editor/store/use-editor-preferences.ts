@@ -34,6 +34,10 @@ export interface EditorPreferences {
   formatOnSave: boolean;
   /** Tab turns "ul>li*3" and "m10" into HTML, JSX and CSS. */
   emmet: boolean;
+  /** Lines lose the spaces at their end when the file is saved. */
+  trimTrailingWhitespace: boolean;
+  /** A saved file ends with a line break. */
+  insertFinalNewline: boolean;
   /** Vim keys in the editor. */
   vimMode: boolean;
   /** Pause after typing before AI autocomplete asks for a suggestion. */
@@ -68,6 +72,8 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   codeIntelligence: true,
   formatOnSave: false,
   emmet: true,
+  trimTrailingWhitespace: false,
+  insertFinalNewline: false,
   vimMode: false,
   autocompleteDelay: 350,
   aiFeatures: true,
@@ -167,6 +173,8 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         codeIntelligence,
         formatOnSave,
         emmet,
+        trimTrailingWhitespace,
+        insertFinalNewline,
         vimMode,
         autocompleteDelay,
         aiFeatures,
@@ -185,6 +193,8 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         codeIntelligence,
         formatOnSave,
         emmet,
+        trimTrailingWhitespace,
+        insertFinalNewline,
         vimMode,
         autocompleteDelay,
         aiFeatures,

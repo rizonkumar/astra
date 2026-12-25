@@ -5,6 +5,7 @@ import { parseGitignore } from "@/features/projects/lib/local-folder/gitignore";
 
 import { api } from "../../../../convex/_generated/api";
 import { useEditorPreferences } from "../store/use-editor-preferences";
+import { getFileStyle, indentOf } from "../store/use-file-style";
 import { getActiveEditor } from "./editor-bridge";
 import { canFormat, changedSpan, formatText } from "./format";
 import { parsePrettierConfig } from "./prettier-config";
@@ -55,8 +56,16 @@ export const formatDocument = async (
       parsePrettierConfig(found.config.name, found.config.content);
     const { doc, selection } = view.state;
     const text = doc.toString();
+    const style = getFileStyle(fileId) ?? {};
+    const { useTabs, size } = indentOf(
+      style,
+      useEditorPreferences.getState().tabSize,
+    );
     const result = await formatText(found.path, text, selection.main.head, {
-      tabWidth: useEditorPreferences.getState().tabSize,
+      // As Prettier does itself: .editorconfig first, its own config over it.
+      useTabs,
+      tabWidth: size,
+      ...(style.maxLineLength && { printWidth: style.maxLineLength }),
       ...config,
     });
     // Typed on, or closed, while Prettier was loading: leave it alone.
