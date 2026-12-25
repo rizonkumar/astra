@@ -39,7 +39,7 @@ export const Hero = (auth: AuthState) => (
         style={delay(120)}
         className={cn(
           "animate-rise-in",
-          "text-muted-foreground mt-7 max-w-[34rem] text-[17px] leading-relaxed text-pretty md:text-lg",
+          "text-muted-foreground mt-7 max-w-[34rem] text-[17px] leading-relaxed text-balance md:text-lg",
         )}
       >
         Describe the change. Flint plans it, edits your files and runs the app,

@@ -304,7 +304,7 @@ export const DashboardPrompt = ({
           </Button>
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] max-sm:px-4 max-sm:pr-10 max-sm:[scrollbar-width:none]">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px] max-lg:-mx-4 max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:[mask-image:linear-gradient(to_right,transparent,#000_1rem,#000_calc(100%-2.5rem),transparent)] max-lg:px-4 max-lg:pr-10 max-lg:[scrollbar-width:none]">
         <span className="text-faint-foreground mr-1 shrink-0">Try</span>
         {PROMPT_EXAMPLES.map((idea) => (
           <button

@@ -274,11 +274,10 @@ export const ProjectsView = () => {
                 <Button
                   variant="ghost"
                   onClick={() => setOpenDialog("local")}
-                  aria-label="Open local folder"
-                  className="text-muted-foreground hover:text-foreground max-sm:bg-card max-sm:w-10 max-sm:border max-sm:px-0"
+                  className="text-muted-foreground hover:text-foreground max-sm:bg-card max-lg:w-10 max-lg:px-0 max-sm:border"
                 >
                   <FolderOpenIcon />
-                  <span className="max-sm:sr-only">Open folder</span>
+                  <span className="max-lg:sr-only">Open local folder</span>
                 </Button>
               </WithShortcut>
               <WithShortcut
