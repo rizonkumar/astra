@@ -1,7 +1,7 @@
 /**
  * A small `.gitignore` matcher: `*`, `**`, `?`, anchored (`/x`, `a/b`) and
- * directory-only (`x/`) patterns, comments and `!` negation. Enough for the
- * root `.gitignore` of a typical web project; not every git edge case.
+ * directory-only (`x/`) patterns, comments and `!` negation, in the root and
+ * in folders. Enough for a typical web project; not every git edge case.
  */
 
 interface Rule {
@@ -48,6 +48,23 @@ const parseRule = (line: string): Rule | null => {
   return { regex: globToRegex(pattern, anchored), negate, dirOnly };
 };
 
+/** Says of a path whether it is ignored; undefined when no rule is about it. */
+const parseRules = (text: string) => {
+  const rules = text
+    .split(/\r?\n/)
+    .map(parseRule)
+    .filter((rule): rule is Rule => rule !== null);
+
+  return (path: string, isDir: boolean) => {
+    let ignored: boolean | undefined;
+    for (const rule of rules) {
+      if (rule.dirOnly && !isDir) continue;
+      if (rule.regex.test(path)) ignored = !rule.negate;
+    }
+    return ignored;
+  };
+};
+
 export type IgnoreMatcher = (path: string, isDir: boolean) => boolean;
 
 /**
@@ -55,18 +72,30 @@ export type IgnoreMatcher = (path: string, isDir: boolean) => boolean;
  * tree check each folder before entering it, so ancestors are covered.
  */
 export const parseGitignore = (text: string): IgnoreMatcher => {
-  const rules = text
-    .split(/\r?\n/)
-    .map(parseRule)
-    .filter((rule): rule is Rule => rule !== null);
-  if (rules.length === 0) return () => false;
+  const matches = parseRules(text);
+  return (path, isDir) => matches(path, isDir) ?? false;
+};
 
-  return (path, isDir) => {
-    let ignored = false;
-    for (const rule of rules) {
-      if (rule.dirOnly && !isDir) continue;
-      if (rule.regex.test(path)) ignored = !rule.negate;
+/**
+ * The `.gitignore` files of a whole folder, added as they are found. Each is
+ * about what is in its own folder ("" for the root), and the closest to a path
+ * that has a rule for it decides.
+ */
+export const gitignores = () => {
+  const byFolder = new Map<string, ReturnType<typeof parseRules>>();
+  const ignored: IgnoreMatcher = (path, isDir) => {
+    let folder = path;
+    while (folder) {
+      folder = folder.slice(0, Math.max(0, folder.lastIndexOf("/")));
+      const inside = folder ? path.slice(folder.length + 1) : path;
+      const verdict = byFolder.get(folder)?.(inside, isDir);
+      if (verdict !== undefined) return verdict;
     }
-    return ignored;
+    return false;
+  };
+  return {
+    add: (folder: string, text: string) =>
+      void byFolder.set(folder, parseRules(text)),
+    ignored,
   };
 };

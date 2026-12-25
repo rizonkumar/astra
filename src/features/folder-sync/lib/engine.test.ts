@@ -290,6 +290,40 @@ describe("syncing with a folder", () => {
     ]);
   });
 
+  it("leaves alone, on both sides, what a folder's own .gitignore lists", async () => {
+    const { engine, internals, folder, mutation } = connected({});
+    const file = (name: string, text: string) => ({
+      kind: "file",
+      getFile: async () => new File([text], name, { lastModified: 1 }),
+    });
+    const web = {
+      kind: "directory",
+      entries: async function* () {
+        yield ["made.ts", file("made.ts", "disk")];
+        yield [".gitignore", file(".gitignore", "made.ts")];
+      },
+    };
+    Object.assign(folder.handle, {
+      entries: async function* () {
+        yield ["web", web];
+      },
+    });
+    // Synced before its rule was there or was followed.
+    Object.assign(internals.record.snapshot, {
+      "web/made.ts": { flint: textKey("flint"), mtime: 1, size: 4 },
+    });
+    engine.setFlintFiles([
+      doc("d", "web", "folder"),
+      doc("m", "made.ts", "file", "d", "flint"),
+      doc("i", ".gitignore", "file", "d", "made.ts"),
+    ]);
+    engine.cancelPendingPush();
+    await engine.pullNow();
+    expect(mutation).not.toHaveBeenCalled();
+    expect(internals.conflicts.size).toBe(0);
+    expect(Object.keys(internals.record.snapshot)).toEqual(["web/.gitignore"]);
+  });
+
   it("says what it pulls onto, and keeps a skipped file as changed", async () => {
     const { engine, internals, folder, mutation } = connected({ "a.ts": "x" });
     engine.setFlintFiles([doc("f", "a.ts", "file", undefined, "x")]);

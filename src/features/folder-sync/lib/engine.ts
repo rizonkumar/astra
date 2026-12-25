@@ -467,8 +467,8 @@ export class FolderSyncEngine {
     if (this.owesFullSync) return;
     this.lastFullSync = Date.now();
     const root = record.handle;
-    this.ignore = await loadIgnore(root);
-    const disk = await listDisk(root, this.ignore);
+    const { files: disk, ignored } = await listDisk(root);
+    this.ignore = ignored;
     const actions = planSync({
       snapshot: record.snapshot,
       flint: this.syncableFlint(),
