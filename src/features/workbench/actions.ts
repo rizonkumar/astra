@@ -1016,7 +1016,8 @@ const EDITOR_ACTIONS = [
     id: "editor.foldAll",
     label: "Fold all",
     category: "Editor",
-    keybinding: { key: "K", mod: true, then: { key: "0" } },
+    // ⌘K is quick edit's with a selection, so no chord for these two.
+    keybinding: { key: "[", ctrl: true, alt: true },
     keywords: ["collapse", "code", "blocks", "functions"],
     isEnabled: hasEditor,
     run: () => runEditorCommand("foldAll"),
@@ -1025,7 +1026,7 @@ const EDITOR_ACTIONS = [
     id: "editor.unfoldAll",
     label: "Unfold all",
     category: "Editor",
-    keybinding: { key: "K", mod: true, then: { key: "J" } },
+    keybinding: { key: "]", ctrl: true, alt: true },
     keywords: ["expand", "open", "code", "blocks"],
     isEnabled: hasEditor,
     run: () => runEditorCommand("unfoldAll"),
