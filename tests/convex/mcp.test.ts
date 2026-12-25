@@ -277,6 +277,31 @@ describe("unreachable servers and local models", () => {
     expect(await forRun(env, projectId, thread)).toHaveLength(1);
   });
 
+  it("new headers give a paused server another try", async () => {
+    const env = setup();
+    const serverId = await addServer(env);
+    for (let run = 0; run < 3; run++) await failRun(env, serverId);
+    const save = (headers: object) =>
+      env.t.mutation(api.mcp.updateForServer, {
+        internalKey: KEY,
+        ownerId: OWNER,
+        serverId,
+        name: "Docs",
+        url: server.url,
+        transport: server.transport,
+        scope: "all",
+        projectIds: [],
+        ...headers,
+      });
+    const read = async () => (await env.asOwner.query(api.mcp.list, {}))[0];
+    const server = await read();
+
+    await save({});
+    expect(await read()).toMatchObject({ paused: true });
+    await save({ encryptedHeaders: "v1:new", headerHints: [] });
+    expect(await read()).toMatchObject({ paused: false, lastError: null });
+  });
+
   it("a success resets the count, and switching it back on un-pauses it", async () => {
     const env = setup();
     const serverId = await addServer(env);

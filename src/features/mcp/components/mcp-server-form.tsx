@@ -20,6 +20,7 @@ import {
   MAX_MCP_URL,
 } from "../../../../convex/lib/mcp";
 import type { PublicMcpServer } from "../../../../convex/mcp";
+import { collectHeaders, headersToSend } from "../lib/headers";
 import { MCP_PRESETS, findPreset, type McpPresetId } from "../lib/presets";
 import { McpServerIcon } from "./mcp-server-icon";
 
@@ -160,7 +161,8 @@ export const McpServerForm = ({
   initialPreset?: McpPresetId | null;
   projects: Doc<"projects">[] | undefined;
   onDone: () => void;
-  onSaved: (serverId: Id<"mcpServers">) => void;
+  /** `reconnect`: the way to connect is new, so what was known is outdated. */
+  onSaved: (serverId: Id<"mcpServers">, reconnect: boolean) => void;
 }) => {
   const id = useId();
   const editing = Boolean(server);
@@ -222,19 +224,6 @@ export const McpServerForm = ({
     }
   };
 
-  const collectHeaders = () => {
-    const list = headers
-      .filter((header) => header.name.trim() || header.value.trim())
-      .map(({ name: headerName, value }) => ({
-        name: headerName.trim(),
-        value: value.trim(),
-      }));
-    if (token.trim()) {
-      list.unshift({ name: "Authorization", value: `Bearer ${token.trim()}` });
-    }
-    return list;
-  };
-
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -242,7 +231,8 @@ export const McpServerForm = ({
       setError("Add a name and a URL.");
       return;
     }
-    const sent = !clearHeaders && replaceHeaders ? collectHeaders() : [];
+    const sent =
+      !clearHeaders && replaceHeaders ? collectHeaders(token, headers) : [];
     if (sent.length > MAX_MCP_HEADERS) {
       setError(`Use at most ${MAX_MCP_HEADERS} headers.`);
       return;
@@ -260,9 +250,11 @@ export const McpServerForm = ({
     }
     setSaving(true);
     try {
-      let sendHeaders: ReturnType<typeof collectHeaders> | null | undefined;
-      if (clearHeaders) sendHeaders = null;
-      else if (replaceHeaders) sendHeaders = collectHeaders();
+      const sendHeaders = headersToSend({
+        clear: clearHeaders,
+        replace: replaceHeaders,
+        headers: sent,
+      });
       const response = await fetch("/api/settings/mcp", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -284,7 +276,13 @@ export const McpServerForm = ({
       if (!response.ok || !body.serverId) {
         throw new Error(body.error ?? "Couldn't save the server.");
       }
-      onSaved(body.serverId);
+      onSaved(
+        body.serverId,
+        !server ||
+          sendHeaders !== undefined ||
+          transport !== server.transport ||
+          url.trim() !== server.url,
+      );
       onDone();
     } catch (caught) {
       setError(
@@ -610,7 +608,7 @@ export const McpServerForm = ({
       )}
 
       <div className="flex items-center justify-end gap-1.5">
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={cancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={saving}>
