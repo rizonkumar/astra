@@ -26,6 +26,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { ThreadMarkdownItems } from "@/features/sharing/components/thread-markdown-items";
 import { openShareThread } from "@/features/sharing/store/use-share-thread-dialog";
@@ -300,6 +301,7 @@ export const InlineTitleInput = ({
       onClick={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         event.stopPropagation();
+        if (isComposingKey(event.nativeEvent)) return;
         if (event.key === "Enter") {
           event.preventDefault();
           void commit();

@@ -29,6 +29,7 @@ import {
 } from "@/features/figma/store/use-frame-reads";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
 import {
+  isComposingKey,
   matchesCommand,
   useShortcuts,
 } from "@/features/keybindings/use-shortcuts";
@@ -806,7 +807,7 @@ export const Composer = ({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isComposingKey(event.nativeEvent)) return;
     const mod = event.metaKey || event.ctrlKey;
 
     if (mention && handlePickerKey(event)) return;
@@ -1052,7 +1053,7 @@ export const Composer = ({
                       setHighlight(0);
                     }}
                     onKeyDown={(event) => {
-                      if (event.nativeEvent.isComposing) return;
+                      if (isComposingKey(event.nativeEvent)) return;
                       handlePickerKey(event);
                     }}
                     onBlur={(event) => {
