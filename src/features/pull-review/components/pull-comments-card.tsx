@@ -104,14 +104,15 @@ const CommentForm = ({
         className="min-h-16 text-[13px]"
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={(event) => {
+          // Escape would also drop the comment.
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
             onDone();
           } else if (
             event.key === "Enter" &&
-            (event.metaKey || event.ctrlKey) &&
-            !isComposingKey(event.nativeEvent)
+            (event.metaKey || event.ctrlKey)
           ) {
             event.preventDefault();
             void save();

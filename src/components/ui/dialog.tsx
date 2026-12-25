@@ -4,6 +4,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
+import { unlessComposing } from "@/features/keybindings/use-shortcuts";
 import { useDialogOpener } from "@/hooks/use-dialog-opener";
 import { keepOpenForToasts } from "@/lib/keep-open-for-toasts";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,7 @@ function DialogContent({
   onInteractOutside,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -99,6 +101,7 @@ function DialogContent({
           keepOpenForToasts(event);
           onInteractOutside?.(event);
         }}
+        onEscapeKeyDown={unlessComposing(onEscapeKeyDown)}
         {...props}
       >
         {children}

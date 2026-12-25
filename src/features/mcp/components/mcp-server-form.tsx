@@ -3,6 +3,7 @@
 import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -322,6 +323,7 @@ export const McpServerForm = ({
       data-own-escape
       onSubmit={submit}
       onKeyDown={(event) => {
+        if (isComposingKey(event.nativeEvent)) return;
         if (event.key === "Escape" && !saving) {
           event.stopPropagation();
           cancel();

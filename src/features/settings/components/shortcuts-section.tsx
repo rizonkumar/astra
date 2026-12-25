@@ -18,6 +18,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -520,6 +521,7 @@ const SearchBar = ({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event: ReactKeyboardEvent) => {
+              if (isComposingKey(event.nativeEvent)) return;
               if (event.key === "Escape" && query) {
                 event.stopPropagation();
                 setQuery("");

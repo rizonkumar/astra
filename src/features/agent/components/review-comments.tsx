@@ -9,6 +9,7 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -51,6 +52,7 @@ export const CommentEditor = ({
     if (text.trim()) onSave(text);
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposingKey(event.nativeEvent)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

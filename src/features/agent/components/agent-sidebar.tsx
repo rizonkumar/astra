@@ -20,6 +20,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -393,7 +394,10 @@ export const AgentSidebar = memo(function AgentSidebar({
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => event.key === "Escape" && closeSearch()}
+              onKeyDown={(event) => {
+                if (isComposingKey(event.nativeEvent)) return;
+                if (event.key === "Escape") closeSearch();
+              }}
               placeholder="Search threads"
               className="placeholder:text-faint-foreground min-w-0 flex-1 bg-transparent text-[13.5px] outline-none [&::-webkit-search-cancel-button]:hidden"
             />
