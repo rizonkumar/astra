@@ -25,28 +25,31 @@ import {
 } from "../extensions/colors";
 import { parseColor, toHexText, type Rgba } from "../lib/color-text";
 import { useColorPicker, type ColorPick } from "../store/use-color-picker";
-import { getStyleSession } from "../store/use-styles-store";
+import { requestStylesheets, useStylesStore } from "../store/use-styles-store";
 
 const MAX_SWATCHES = 40;
 
 /** The project's own colours, once its stylesheets are read. */
 const useProjectColors = () => {
   const [swatches, setSwatches] = useState<Swatch[]>([]);
+  const session = useStylesStore((store) => store.session);
+  useEffect(requestStylesheets, []);
   useEffect(() => {
+    if (!session) return;
     let current = true;
-    const session = getStyleSession();
-    void session
-      ?.call("themeValues")
-      .catch(() => null)
-      .then((theme) => {
-        if (!current) return;
-        const { own } = projectSwatches(session.sheets(), theme?.colors ?? []);
-        setSwatches(own.slice(0, MAX_SWATCHES));
-      });
+    const read = async () => {
+      const theme = await session.call("themeValues").catch(() => null);
+      if (!current) return;
+      const { own } = projectSwatches(session.sheets(), theme?.colors ?? []);
+      setSwatches(own.slice(0, MAX_SWATCHES));
+    };
+    void read();
+    const stop = session.subscribe(() => void read());
     return () => {
       current = false;
+      stop();
     };
-  }, []);
+  }, [session]);
   return swatches;
 };
 

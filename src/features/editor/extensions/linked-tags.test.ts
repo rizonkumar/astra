@@ -106,6 +106,15 @@ describe("renaming a tag", () => {
     expect(await edit("a.tsx", "a = <|>x</>;", "ul")).toBe("a = <ul|>x</ul>;");
   });
 
+  it("still knows the pair when the cursor went away from an empty name", async () => {
+    // As Vim's "cw" does between deleting and typing.
+    let state = erase(await open("a.tsx", "a = <h2| id='x'>y</h2>;"), 2);
+    const { head } = state.selection.main;
+    state = state.update({ selection: { anchor: 0 } }).state;
+    state = state.update({ selection: { anchor: head } }).state;
+    expect(shown(type(state, "h4"))).toBe("a = <h4| id='x'>y</h4>;");
+  });
+
   it("is one step to undo", async () => {
     let state = type(await open("a.html", "<p|>x</p>"), "r");
     expect(shown(state)).toBe("<pr|>x</pr>");

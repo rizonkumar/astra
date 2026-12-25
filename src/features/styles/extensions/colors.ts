@@ -8,6 +8,7 @@ import {
   type Range,
 } from "@codemirror/state";
 import {
+  closeHoverTooltips,
   Decoration,
   EditorView,
   ViewPlugin,
@@ -21,7 +22,11 @@ import { h } from "@/features/editor/extensions/dom";
 import { hasColors, scanColors, type WrittenColor } from "../lib/color-scan";
 import { parseColor, writeColor, type Rgba } from "../lib/color-text";
 import { useColorPicker } from "../store/use-color-picker";
-import { getStyleSession, useStylesStore } from "../store/use-styles-store";
+import {
+  getStyleSession,
+  requestStylesheets,
+  useStylesStore,
+} from "../store/use-styles-store";
 
 const RESOLVE_DELAY_MS = 150;
 
@@ -125,7 +130,9 @@ const pick = (view: EditorView, { from, to, css, inClass }: WrittenColor) => {
   if (!color) return false;
   const { pick: open } = useColorPicker.getState();
   if (open) endPicking(null);
-  view.dispatch({ effects: setPicked.of({ from, to, draft: null }) });
+  view.dispatch({
+    effects: [setPicked.of({ from, to, draft: null }), closeHoverTooltips],
+  });
   useColorPicker.setState({
     pick: {
       view,
@@ -208,6 +215,8 @@ class Swatch extends WidgetType {
     button.title = "Change colour";
     button.setAttribute("aria-label", `Change ${this.text}`);
     button.setAttribute("aria-haspopup", "dialog");
+    // What the line means isn't asked here, and would cover the picker.
+    button.addEventListener("mousemove", (event) => event.stopPropagation());
     // The cursor stays where it is.
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", () => {
@@ -314,6 +323,8 @@ const swatches = (fileName: string) =>
 
       private async resolve() {
         const session = getStyleSession();
+        // Tried again once that has started.
+        if (!session) requestStylesheets();
         const wanted = [...this.missing];
         if (!session || wanted.length === 0) return;
         const found = await session

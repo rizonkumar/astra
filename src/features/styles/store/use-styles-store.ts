@@ -23,4 +23,11 @@ export const requestStyles = (fileName: string) => {
   useStylesStore.setState({ wanted });
 };
 
+/** Something needs the project's CSS variables, whatever file it is in. */
+export const requestStylesheets = () => {
+  if (useStylesStore.getState().wanted !== "css") {
+    useStylesStore.setState({ wanted: "css" });
+  }
+};
+
 export const getStyleSession = () => useStylesStore.getState().session;

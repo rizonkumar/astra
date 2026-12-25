@@ -152,7 +152,10 @@ const requestPlugin = (fileName: string, delay: number) =>
       update(update: ViewUpdate) {
         // Tidied by the autosave: nothing the suggestion depends on.
         if (update.transactions.some((tr) => tr.isUserEvent(TIDY))) {
-          this.pos = update.changes.mapPos(this.pos, -1);
+          // Any other edit cancels the request, and leaves an old place here.
+          if (this.controller) {
+            this.pos = update.changes.mapPos(this.pos, -1);
+          }
           return;
         }
         const typed = update.transactions.some(

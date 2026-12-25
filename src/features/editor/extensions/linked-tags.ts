@@ -80,6 +80,12 @@ const pairAt = (state: EditorState, span: Span): Pair | null => {
   return null;
 };
 
+/** Two tags whose names were deleted, to type another one: `<` and `</`. */
+const isEmptied = (doc: Text, { open, close }: Pair) =>
+  open.from === open.to &&
+  doc.sliceString(open.from - 1, open.from) === "<" &&
+  doc.sliceString(close.from - 2, close.from) === "</";
+
 const mapPair = ({ open, close }: Pair, changes: ChangeDesc): Pair => {
   const map = ({ from, to }: Span) => ({
     from: changes.mapPos(from, -1),
@@ -102,9 +108,10 @@ const renaming = StateField.define<Pair[]>({
       .filter(
         (pair) =>
           sameName(tr.state.doc, pair) &&
-          tr.state.selection.ranges.some(
-            (range) => inside(range, pair.open) || inside(range, pair.close),
-          ),
+          (isEmptied(tr.state.doc, pair) ||
+            tr.state.selection.ranges.some(
+              (range) => inside(range, pair.open) || inside(range, pair.close),
+            )),
       );
   },
 });

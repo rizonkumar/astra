@@ -358,7 +358,11 @@ export const emmetAbbreviations = (fileName: string): Extension => {
     keymap.of([
       {
         key: "Tab",
-        run: (view) => emmet !== null && expandAbbreviation(emmet, kind, view),
+        run: (view) =>
+          emmet !== null &&
+          // Text is typed in Vim's insert mode only.
+          !view.scrollDOM.classList.contains("cm-vimMode") &&
+          expandAbbreviation(emmet, kind, view),
       },
     ]),
   ];
