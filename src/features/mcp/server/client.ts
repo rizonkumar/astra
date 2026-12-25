@@ -98,6 +98,15 @@ export const decryptHeaders = (encrypted?: string): Record<string, string> => {
   }
 };
 
+/** The header values a server's requests carry, to keep out of error text. */
+export const headerSecrets = (server: { encryptedHeaders?: string }) => {
+  try {
+    return Object.values(decryptHeaders(server.encryptedHeaders));
+  } catch {
+    return [];
+  }
+};
+
 export interface McpConnectionConfig {
   url: string;
   transport: "http" | "sse";
