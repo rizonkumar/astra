@@ -45,6 +45,20 @@ describe("rankCommands", () => {
   });
 });
 
+describe("rankCommands with a whole name typed", () => {
+  it("puts that command first, even above one used a moment ago", () => {
+    const previews = [{ id: "preview console" }, { id: "preview" }];
+    const found = rankCommands(
+      previews,
+      () => 1,
+      idOf,
+      ["preview console"],
+      ({ id }) => id === "preview",
+    );
+    expect(ids(found)).toEqual(["preview", "preview console"]);
+  });
+});
+
 describe("remembered commands", () => {
   afterEach(() => vi.unstubAllGlobals());
 

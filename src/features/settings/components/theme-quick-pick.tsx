@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { themesOfKind, type ThemeDefinition } from "@/lib/themes";
 
 import { usePrefersDark } from "../hooks/use-prefers-dark";
@@ -58,6 +59,7 @@ const PickerContent = ({ onDone }: { onDone: () => void }) => {
   const saved = useAppearance((state) => resolveColorTheme(state, prefersDark));
   const setColorTheme = useAppearance((state) => state.setColorTheme);
   const setPreviewTheme = useAppearance((state) => state.setPreviewTheme);
+  const touch = useMediaQuery("(pointer: coarse)");
   const [highlighted, setHighlighted] = useState(saved);
 
   return (
@@ -73,7 +75,11 @@ const PickerContent = ({ onDone }: { onDone: () => void }) => {
     >
       <CommandInput
         autoFocus
-        placeholder="Select a colour theme (↑↓ to preview)"
+        placeholder={
+          touch
+            ? "Select a colour theme"
+            : "Select a colour theme (↑↓ to preview)"
+        }
         aria-label="Colour theme"
       />
       <CommandList>

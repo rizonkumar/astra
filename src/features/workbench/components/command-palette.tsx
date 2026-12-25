@@ -73,6 +73,7 @@ const PaletteContent = ({ context }: { context: ActionContext }) => {
         defaultFilter(`${category}: ${label}`, query, keywords),
       idOf,
       recent,
+      ({ label }) => label.toLowerCase() === query.toLowerCase(),
     );
     return byCategory(found, new Set(found.map(({ category }) => category)));
   }, [actions, query, recent]);

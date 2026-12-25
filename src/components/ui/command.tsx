@@ -36,12 +36,15 @@ function CommandDialog({
   className,
   showCloseButton = true,
   shouldFilter,
+  filter,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   onCloseAutoFocus?: (event: Event) => void;
   /** False when the caller filters the items itself. */
   shouldFilter?: boolean;
+  /** How well an item matches, 0 to 1. */
+  filter?: React.ComponentProps<typeof CommandPrimitive>["filter"];
   title?: string;
   description?: string;
   className?: string;
@@ -49,10 +52,6 @@ function CommandDialog({
 }) {
   return (
     <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
       <DialogContent
         className={cn(
           // Anchored at the top, so the list growing or shrinking never moves the field.
@@ -66,8 +65,13 @@ function CommandDialog({
         showCloseButton={showCloseButton}
         onCloseAutoFocus={onCloseAutoFocus}
       >
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
         <Command
           shouldFilter={shouldFilter}
+          filter={filter}
           className="**:data-[slot=command-input-wrapper]:h-11 [&_[cmdk-group]]:px-1.5 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input]]:h-11 [&_[cmdk-item]]:h-9 [&_[cmdk-item]]:px-2 pointer-coarse:[&_[cmdk-item]]:h-11"
         >
           {children}
@@ -150,6 +154,8 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
+      // A listbox may hold only options and groups, and the groups have names.
+      role="presentation"
       className={cn("bg-border -mx-1 h-px", className)}
       {...props}
     />
@@ -180,7 +186,7 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        "text-muted-foreground ml-auto font-mono text-[11px]",
+        "text-muted-foreground ml-auto shrink-0 font-mono text-[11px] whitespace-nowrap",
         className,
       )}
       {...props}
