@@ -66,10 +66,10 @@ const ResultRow = ({
         data-search-row
         onClick={onOpen}
         title={`${path}:${startLine}`}
-        aria-label={`${path}, line ${startLine}`}
         className="hover:bg-muted flex w-full min-w-0 items-start gap-2 py-1.5 pr-3 pl-3 text-left font-mono leading-[1.5] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:min-h-10"
       >
         <span className="text-faint-foreground w-7 shrink-0 text-right text-[11px] leading-[17.25px] tabular-nums">
+          <span className="sr-only">{path}, line </span>
           {startLine}
         </span>
         <span className="text-foreground/85 block min-w-0 flex-1 overflow-hidden text-[11.5px]">

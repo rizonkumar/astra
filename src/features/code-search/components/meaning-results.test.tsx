@@ -99,7 +99,7 @@ describe("what was found", () => {
       />,
     );
     expect(html.match(/title="src\/pay\.ts"/g)).toHaveLength(1);
-    expect(html).toContain('aria-label="src/pay.ts, line 40"');
+    expect(html).toContain("src/pay.ts, line </span>40");
     expect(html).toContain("3 results, closest first");
     expect(html).toContain("Show 2 weaker matches");
     expect(html).not.toContain("src/menu.ts");
