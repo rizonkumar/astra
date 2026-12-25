@@ -379,7 +379,7 @@ export const EditorPane = ({
     <>
       <Allotment>
         {GROUPS.map((group) => (
-          <Allotment.Pane key={group} minSize={240}>
+          <Allotment.Pane key={group} minSize={160}>
             <EditorGroupView
               projectId={projectId}
               group={group}

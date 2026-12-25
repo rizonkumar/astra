@@ -650,10 +650,22 @@ export const EditorTabs = ({
           {(showSplit || showMore) && trailing && (
             <span
               aria-hidden
-              className="bg-border mx-1 h-4 w-px @max-[15rem]/main:hidden"
+              className={cn(
+                "bg-border mx-1 h-4 w-px @max-[15rem]/main:hidden",
+                groupCount > 1 && "@max-[20rem]/main:hidden",
+              )}
             />
           )}
-          {trailing}
+          {/* In a narrow split the tab goes first; closing the split, a wider
+              pane or the commands bring these back. */}
+          <span
+            className={cn(
+              "contents",
+              groupCount > 1 && "@max-[20rem]/main:hidden",
+            )}
+          >
+            {trailing}
+          </span>
         </div>
       )}
     </div>
