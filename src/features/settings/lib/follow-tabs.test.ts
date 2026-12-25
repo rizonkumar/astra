@@ -14,7 +14,14 @@ const { data, page } = vi.hoisted(() => {
   return { data, page };
 });
 
+import { useAgentUiStore } from "@/features/agent/store/use-agent-ui-store";
+import { useDiffPreferences } from "@/features/agent/store/use-diff-preferences";
 import { useReviewComments } from "@/features/agent/store/use-review-comments";
+import {
+  followOtherBranches,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
+import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import {
   followOtherProjects,
   getTabState,
@@ -64,6 +71,72 @@ describe("two tabs of the browser", () => {
       "openai/theirs",
       "openai/third",
     ]);
+  });
+
+  it("keep each other's editor and diff settings", async () => {
+    await useEditorPreferences.persist.rehydrate();
+    useEditorPreferences.getState().togglePreference("wordWrap");
+    writeElsewhere("flint-editor-preferences", (state) => {
+      state.aiFeatures = false as never;
+    });
+    useEditorPreferences.getState().togglePreference("minimap");
+    expect(readSaved("flint-editor-preferences")).toMatchObject({
+      aiFeatures: false,
+      wordWrap: true,
+      minimap: false,
+    });
+
+    useDiffPreferences.getState().setWrap(true);
+    writeElsewhere("flint-diff", (state) => {
+      state.wrap = false as never;
+    });
+    useDiffPreferences.getState().setSplit(true);
+    expect(readSaved("flint-diff")).toEqual({ wrap: false, split: true });
+  });
+
+  it("keep where new threads run, not each other's layout", async () => {
+    await useAgentUiStore.persist.rehydrate();
+    const store = useAgentUiStore.getState;
+    store().setSidebarOpen(true);
+    writeElsewhere("flint-agent-layout", (state) => {
+      Object.assign(state, { newThreadOnBranch: false, sidebarOpen: false });
+    });
+    expect(store().sidebarOpen).toBe(true);
+    store().setOverviewOpen(true);
+    expect(readSaved("flint-agent-layout").newThreadOnBranch).toBe(false);
+  });
+
+  it("keep the branch each shows of its own project", () => {
+    const [p1, p2] = ["p1", "p2"] as Id<"projects">[];
+    const [b1, b2] = ["b1", "b2"] as Id<"branches">[];
+    const store = useEditorBranchStore.getState;
+    store().setBranch(p2, b1);
+    store().openPath(p2, "only-on-b1.ts");
+    const stop = followOtherBranches(p1);
+    store().setBranch(p1, b1);
+    writeElsewhere("flint-editor-branch", (state) => {
+      state.byProject = { p2: b2 };
+    });
+    expect(store().byProject).toEqual({ p1: b1, p2: b2 });
+    expect(store().pathByProject).toEqual({});
+    // Saved with the next change of its own: tabs never answer each other.
+    expect(readSaved("flint-editor-branch").byProject).toEqual({ p2: b2 });
+    store().setBranch(p1, b1);
+    expect(readSaved("flint-editor-branch").byProject).toEqual({
+      p1: b1,
+      p2: b2,
+    });
+
+    const changed = vi.fn();
+    const unsubscribe = useEditorBranchStore.subscribe(changed);
+    // Its own project, and the same ones in another order.
+    writeElsewhere("flint-editor-branch", (state) => {
+      state.byProject = { p2: b2, p1: b2 };
+    });
+    unsubscribe();
+    stop();
+    expect(changed).not.toHaveBeenCalled();
+    expect(store().byProject[p1]).toBe(b1);
   });
 
   it("keep the open files of each other's projects, not of their own", () => {

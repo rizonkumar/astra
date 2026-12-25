@@ -3,7 +3,10 @@
 import { useEffect, type ReactNode } from "react";
 
 import { useBookmarksStore } from "@/features/bookmarks/store/use-bookmarks";
-import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
+import {
+  followOtherBranches,
+  useEditorBranchStore,
+} from "@/features/branches/store/use-editor-branch";
 import { FolderSyncHost } from "@/features/folder-sync/components/folder-sync-host";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import {
@@ -38,6 +41,7 @@ export const ProjectIdLayout = ({
   }, []);
 
   useEffect(() => followOtherProjects(projectId), [projectId]);
+  useEffect(() => followOtherBranches(projectId), [projectId]);
 
   return (
     <ProjectGate projectId={projectId} inEditor>
