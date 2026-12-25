@@ -3,7 +3,6 @@
 import {
   memo,
   useLayoutEffect,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -11,6 +10,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { FilePath } from "@/components/file-path";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
 
 import { BlockTools } from "./block-tools";
@@ -80,7 +80,7 @@ export const CodeBlock = memo(
     const [wrap, setWrap] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const collapse = collapseState(lines.length, expanded);
-    const preRef = useRef<HTMLPreElement>(null);
+    const { ref: preRef, fade } = useScrollEdges<HTMLPreElement>();
     const isDiff = language?.id === "diff";
 
     // A collapsed block that is still streaming follows its newest lines;
@@ -89,7 +89,7 @@ export const CodeBlock = memo(
       const pre = preRef.current;
       if (!pre || !collapse.collapsed) return;
       pre.scrollTop = incomplete ? pre.scrollHeight : 0;
-    }, [incomplete, collapse.collapsed, lines.length]);
+    }, [preRef, incomplete, collapse.collapsed, lines.length]);
 
     const label = path ? (
       <FilePath
@@ -131,6 +131,7 @@ export const CodeBlock = memo(
         <div className="relative">
           <pre
             ref={preRef}
+            {...fade}
             tabIndex={0}
             className={cn(
               "focus-visible:ring-ring overflow-x-auto overscroll-x-contain pb-2.5 font-mono outline-none focus-visible:ring-1 focus-visible:ring-inset",

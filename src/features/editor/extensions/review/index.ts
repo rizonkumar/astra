@@ -622,7 +622,7 @@ const reviewTheme = EditorView.baseTheme({
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
-    height: "20px",
+    height: "24px",
     padding: "0 6px",
     borderRadius: "calc(var(--radius-sm) - 2px)",
     color: "var(--foreground)",

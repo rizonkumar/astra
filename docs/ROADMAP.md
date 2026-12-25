@@ -7,6 +7,19 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #58)
+
+- [x] **Back and forward between places in the code**, also across files, branches and both sides of a split.
+- [x] **Change lines and case, and compare with the clipboard**, from the command palette.
+- [x] **The editor fits a tablet.** A split makes room for itself, tabs stay readable beside the agent, and Code and Preview are always in reach.
+- [x] **Long replies are easier to read.** Wide tables, code and formulas fade on the side that has more, and a long path keeps the file's name.
+- [x] **Works better without a mouse.** Tab skips hidden panels, focus is easy to see, and a screen reader hears the words that are on the screen.
+- [x] **Several browser tabs get along.** One no longer undoes another's settings, open files or review comments.
+- [x] **Nothing stays busy for good.** A push, pull, import or deploy whose job died ends as failed, and can be started again.
+- [x] **Your text and files stay as they are.** Escape in a Chinese, Japanese or Korean input method keeps what you typed, and files with other encodings or a byte order mark survive a pull and folder sync.
+- [x] **Plain type mistakes show at once**, before the packages' types are there.
+- [x] **Branches merge where they got stuck**: a file in place of a folder, or an image in place of a file.
+
 ## Done (PR #57)
 
 - [x] **The keyboard keeps its place.** When a row, dialog or message goes away, focus moves to what is next to it, and messages in the corner can be reached from an open dialog.

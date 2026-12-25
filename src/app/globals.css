@@ -153,7 +153,7 @@
   --ai: oklch(0.52 0.1 192);
   --ai-foreground: oklch(0.99 0.01 192);
   --success: oklch(0.52 0.14 150);
-  --warning: oklch(0.56 0.15 50);
+  --warning: oklch(0.53 0.15 50);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.99 0.01 25);
   /* The user's chat bubble: one tone off the panel it sits on. */
@@ -773,6 +773,25 @@ body {
 .tab-fade-end {
   right: 0;
   background: linear-gradient(to left, var(--sidebar), transparent);
+}
+/* The same for wide tables, code, formulas and diagrams, on any ground. */
+[data-fade-start],
+[data-fade-end] {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+[data-fade-start] {
+  --fade-start: 32px;
+}
+[data-fade-end] {
+  --fade-end: 32px;
 }
 @media (prefers-reduced-motion: reduce) {
   .section-actions,
