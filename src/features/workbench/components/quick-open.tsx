@@ -21,7 +21,7 @@ import {
   useProjectPaths,
   type ProjectFilePath,
 } from "../hooks/use-project-paths";
-import { fuzzyMatch } from "../lib/fuzzy";
+import { fuzzyMatch, highlightRuns } from "../lib/fuzzy";
 import { openFileAt } from "../lib/workspace";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 import {
@@ -85,13 +85,13 @@ const Highlighted = ({
   offset: number;
 }) => (
   <>
-    {[...text].map((char, index) =>
-      indices.has(index + offset) ? (
+    {highlightRuns(text, indices, offset).map((run, index) =>
+      run.isMatch ? (
         <mark key={index} className="text-primary bg-transparent font-semibold">
-          {char}
+          {run.text}
         </mark>
       ) : (
-        char
+        run.text
       ),
     )}
   </>

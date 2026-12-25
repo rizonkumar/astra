@@ -28,6 +28,7 @@ import {
   WorkbenchCommand,
   WorkbenchDialog,
 } from "@/features/workbench/components/workbench-dialog";
+import { highlightRuns } from "@/features/workbench/lib/fuzzy";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 import { formatCount } from "@/lib/format";
 
@@ -50,29 +51,21 @@ const KIND_ICONS: Record<SymbolKind, LucideIcon> = {
   variable: VariableIcon,
 };
 
-/** The name with the letters that matched emphasised, in as few pieces as can be. */
-const MatchedName = ({ symbol, indices }: RankedSymbol) => {
-  const matched = new Set(indices);
-  const parts: { text: string; isMatch: boolean }[] = [];
-  symbol.name.split("").forEach((char, index) => {
-    const isMatch = matched.has(index);
-    const last = parts.at(-1);
-    if (last?.isMatch === isMatch) last.text += char;
-    else parts.push({ text: char, isMatch });
-  });
-  return parts.map(({ text, isMatch }, index) =>
-    isMatch ? (
-      <mark
-        key={index}
-        className="text-foreground bg-transparent font-semibold"
-      >
-        {text}
-      </mark>
-    ) : (
-      text
-    ),
+/** The name with the letters that matched emphasised. */
+const MatchedName = ({ symbol, indices }: RankedSymbol) =>
+  highlightRuns(symbol.name, new Set(indices)).map(
+    ({ text, isMatch }, index) =>
+      isMatch ? (
+        <mark
+          key={index}
+          className="text-foreground bg-transparent font-semibold"
+        >
+          {text}
+        </mark>
+      ) : (
+        text
+      ),
   );
-};
 
 const SymbolRow = (found: RankedSymbol) => {
   const { name, kind, container, path, line } = found.symbol;
