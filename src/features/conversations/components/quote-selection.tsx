@@ -19,24 +19,49 @@ const GAP = 6;
 const elementOf = (node: Node) =>
   node instanceof Element ? node : node.parentElement;
 
-/** What is selected in the messages, if it is text that was written there. */
+/** The text of a part of the page with its line breaks, without its icons. */
+const textOf = (range: Range) => {
+  const copy = document.createElement("div");
+  copy.className = "fixed -left-[9999px] whitespace-pre-wrap";
+  copy.append(range.cloneContents());
+  copy
+    .querySelectorAll("svg, .sr-only, .select-none, [aria-hidden=true]")
+    .forEach((element) => element.remove());
+  document.body.append(copy);
+  // `innerText` knows about blocks only while they are on the page.
+  const text = copy.innerText;
+  copy.remove();
+  return text;
+};
+
+/**
+ * What is selected of a prompt or a reply. A triple click, or a drag that
+ * goes a little too far, ends outside it: that counts up to its edge.
+ */
 const readSelection = (content: HTMLElement) => {
   const selection = document.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
     return null;
   }
-  const range = selection.getRangeAt(0);
-  const isWritten = (node: Node) => {
-    const region = elementOf(node)?.closest(`[${FIND_REGION}]`);
-    return Boolean(region && content.contains(region));
+  const whole = selection.getRangeAt(0);
+  const regionOf = (node: Node) => {
+    const region = elementOf(node)?.closest(`[${FIND_REGION}]`) ?? null;
+    return region && content.contains(region) ? region : null;
   };
-  if (!isWritten(range.startContainer) || !isWritten(range.endContainer)) {
-    return null;
-  }
+  const first = regionOf(whole.startContainer);
+  const last = regionOf(whole.endContainer);
+  const region = first ?? last;
+  if (!region) return null;
+  const range = whole.cloneRange();
+  if (!first) range.setStart(region, 0);
+  if (last !== region) range.setEnd(region, region.childNodes.length);
   const code = Boolean(
     elementOf(range.commonAncestorContainer)?.closest("pre"),
   );
-  const quote = toQuote(selection.toString(), { code });
+  const isWhole = first !== null && first === last;
+  const quote = toQuote(isWhole ? selection.toString() : textOf(range), {
+    code,
+  });
   return quote ? { range, quote } : null;
 };
 
