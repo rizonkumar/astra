@@ -130,8 +130,13 @@ export const markdownComponents: Components = {
   },
   // Streamdown's own frames a table for its copy buttons, which are off here.
   table: ({ children }) => <Table>{children}</Table>,
-  td: ({ children, style }) => (
-    <td style={style} className={cellWidth(children)}>
+  td: ({ children, style, colSpan, rowSpan }) => (
+    <td
+      style={style}
+      colSpan={colSpan}
+      rowSpan={rowSpan}
+      className={cellWidth(children)}
+    >
       {children}
     </td>
   ),
