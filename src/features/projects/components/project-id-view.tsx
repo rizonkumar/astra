@@ -39,7 +39,11 @@ import { MainViewSwitch } from "./workspace/main-view-switch";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { useIsDesktop } from "./workspace/use-is-desktop";
 import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
-import { CRAMPED, useOneSidePanel } from "./workspace/use-one-side-panel";
+import {
+  CRAMPED,
+  useOneSidePanel,
+  useRoomForSplit,
+} from "./workspace/use-one-side-panel";
 import {
   useWorkspaceStore,
   type MobilePane,
@@ -281,6 +285,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
   // so there the panels' own maximum leaves the editor its room.
   const cramped = useMediaQuery(CRAMPED);
   const filesMakeWay = useOneSidePanel(aiFeatures);
+  useRoomForSplit(projectId);
   const panes = useRef<AllotmentHandle>(null);
   const dragged = useRef<number[]>([]);
   const wasCramped = useRef(cramped);

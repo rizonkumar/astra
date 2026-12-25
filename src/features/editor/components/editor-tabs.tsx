@@ -83,6 +83,9 @@ const copyPath = (path: string) =>
     () => toast.error("Couldn't copy the path"),
   );
 
+const tabId = (group: GroupIndex, fileId: Id<"files">) =>
+  `editor-tab-${group}-${fileId}`;
+
 const focusSelectedTab = (list: HTMLElement | null) =>
   list
     ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
@@ -156,7 +159,7 @@ const Tab = memo(function Tab({
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       // The focused tab goes away: stay in the strip, on the tab now shown.
-      const list = event.currentTarget.parentElement;
+      const list = event.currentTarget.closest<HTMLElement>("[data-tab-strip]");
       closeTab(fileId);
       requestAnimationFrame(() => focusSelectedTab(list));
     }
@@ -180,16 +183,11 @@ const Tab = memo(function Tab({
   return (
     <ContextMenu onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>
+        {/* The tab and its button side by side: a tab can't hold one. */}
         <div
           ref={tabRef}
-          role="tab"
-          tabIndex={isTabStop ? 0 : -1}
-          aria-selected={isActive}
-          aria-keyshortcuts="Delete"
           title={name}
           data-pinned={isPinned || undefined}
-          data-file-id={fileId}
-          data-group={group}
           draggable
           onPointerDown={(event) => {
             byTouch.current = event.pointerType === "touch";
@@ -214,10 +212,9 @@ const Tab = memo(function Tab({
               closeTab(fileId);
             }
           }}
-          onKeyDown={handleKeyDown}
           className={cn(
-            "group text-muted-foreground hover:text-foreground relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r pr-1 text-[13px] outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
-            isPinned ? "max-w-40 pl-2.5" : "max-w-56 pl-3",
+            "group text-muted-foreground hover:text-foreground relative flex h-full shrink-0 cursor-pointer items-center border-r pr-1 text-[13px] select-none has-[[role=tab]:focus-visible]:outline-2 has-[[role=tab]:focus-visible]:-outline-offset-2",
+            isPinned ? "max-w-40" : "max-w-56",
             isActive && "bg-background",
             isActive &&
               (isFocusedActive ? "text-foreground" : "text-foreground/70"),
@@ -233,21 +230,36 @@ const Tab = memo(function Tab({
               )}
             />
           )}
-          {name === undefined ? (
-            <Skeleton className="h-3 w-20" />
-          ) : (
-            <>
-              <FileTypeIcon fileName={name} className="size-4 shrink-0" />
-              <span className={cn("truncate", isPreview && "italic")}>
-                {name}
-              </span>
-              {(isDirty || hasError) && (
-                <span className="sr-only">
-                  {hasError ? ", couldn't save" : ", unsaved changes"}
+          <div
+            id={tabId(group, fileId)}
+            role="tab"
+            tabIndex={isTabStop ? 0 : -1}
+            aria-selected={isActive}
+            aria-keyshortcuts="Delete"
+            data-file-id={fileId}
+            data-group={group}
+            onKeyDown={handleKeyDown}
+            className={cn(
+              "flex h-full min-w-0 items-center gap-1.5 outline-none",
+              isPinned ? "pl-2.5" : "pl-3",
+            )}
+          >
+            {name === undefined ? (
+              <Skeleton className="h-3 w-20" />
+            ) : (
+              <>
+                <FileTypeIcon fileName={name} className="size-4 shrink-0" />
+                <span className={cn("truncate", isPreview && "italic")}>
+                  {name}
                 </span>
-              )}
-            </>
-          )}
+                {(isDirty || hasError) && (
+                  <span className="sr-only">
+                    {hasError ? ", couldn't save" : ", unsaved changes"}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
           {isPinned ? (
             <button
               type="button"
@@ -258,7 +270,7 @@ const Tab = memo(function Tab({
                 event.stopPropagation();
                 actions.togglePinnedTab(fileId);
               }}
-              className="hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs"
+              className="hover:bg-muted relative ml-2 flex size-5 shrink-0 items-center justify-center rounded-xs"
             >
               {marker}
               <PinIcon
@@ -279,11 +291,11 @@ const Tab = memo(function Tab({
                 closeTab(fileId);
               }}
               className={cn(
-                "hover:bg-muted relative ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs after:absolute after:-inset-2 not-pointer-coarse:after:hidden",
+                "hover:bg-muted relative ml-2 flex size-5 shrink-0 items-center justify-center rounded-xs after:absolute after:-inset-2 not-pointer-coarse:after:hidden",
                 !isActive &&
                   !isDirty &&
                   !hasError &&
-                  "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100",
+                  "opacity-0 group-hover:opacity-100 group-has-[[role=tab]:focus-visible]:opacity-100 pointer-coarse:opacity-100",
               )}
             >
               {marker}
@@ -566,10 +578,7 @@ export const EditorTabs = ({
       <div className="relative min-w-0 flex-1">
         <div
           ref={ref}
-          role="tablist"
-          aria-label={
-            groupCount > 1 ? `Open files, group ${group + 1}` : "Open files"
-          }
+          data-tab-strip
           onKeyDown={handleArrowKeys}
           onWheel={handleWheel}
           onScroll={(event) => measure(event.currentTarget)}
@@ -581,6 +590,15 @@ export const EditorTabs = ({
           onDrop={handleDrop}
           className="flex h-full overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] hover:[scrollbar-width:thin]"
         >
+          {/* Only the tabs are the list's, not the buttons between them. */}
+          <div
+            role="tablist"
+            aria-label={
+              groupCount > 1 ? `Open files, group ${group + 1}` : "Open files"
+            }
+            aria-owns={openTabs.map((id) => tabId(group, id)).join(" ")}
+            className="sr-only"
+          />
           {openTabs.map((fileId, index) => (
             <Tab
               key={fileId}
@@ -650,22 +668,10 @@ export const EditorTabs = ({
           {(showSplit || showMore) && trailing && (
             <span
               aria-hidden
-              className={cn(
-                "bg-border mx-1 h-4 w-px @max-[15rem]/main:hidden",
-                groupCount > 1 && "@max-[20rem]/main:hidden",
-              )}
+              className="bg-border mx-1 h-4 w-px @max-[15rem]/main:hidden"
             />
           )}
-          {/* In a narrow split the tab goes first; closing the split, a wider
-              pane or the commands bring these back. */}
-          <span
-            className={cn(
-              "contents",
-              groupCount > 1 && "@max-[20rem]/main:hidden",
-            )}
-          >
-            {trailing}
-          </span>
+          {trailing}
         </div>
       )}
     </div>

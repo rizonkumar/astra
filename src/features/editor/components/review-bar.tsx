@@ -145,123 +145,128 @@ export const ReviewBar = ({
   ].filter(Boolean);
 
   return (
-    <div
-      role="toolbar"
-      aria-label="Review agent changes"
-      className="bg-sidebar @container/review flex h-9 shrink-0 items-center gap-1 border-b px-2 pointer-coarse:h-11"
-    >
-      <FileDiffIcon
-        aria-hidden
-        className="text-faint-foreground ml-1 size-3.5 shrink-0"
-      />
-      <p
-        aria-live="polite"
-        className="flex min-w-0 flex-1 items-baseline gap-2 truncate text-[12.5px]"
+    <div className="@container/review shrink-0">
+      <div
+        role="toolbar"
+        aria-label="Review agent changes"
+        className="bg-sidebar flex min-h-9 items-center gap-1 border-b px-2 @max-[18rem]/review:flex-wrap @max-[18rem]/review:py-0.5 pointer-coarse:min-h-11"
       >
-        {review.running ? (
-          <span className="text-muted-foreground">
-            The agent is still editing this file
-          </span>
-        ) : hasChanges ? (
-          <span className="shrink-0 tabular-nums">
-            <span className="@max-lg/review:hidden">Review </span>
-            {active + 1} of {count}
-            <span className="@max-lg/review:hidden">
-              {count === 1 ? " change" : " changes"}
-            </span>
-          </span>
-        ) : summary ? (
-          <span className="text-muted-foreground">No changes left</span>
-        ) : (
-          <span className="text-muted-foreground">Comparing…</span>
-        )}
-        {resolved.length > 0 && (
-          <span className="text-faint-foreground truncate text-[11.5px] tabular-nums @max-lg/review:hidden">
-            {resolved.join(" · ")}
-          </span>
-        )}
-      </p>
-
-      <div className="flex shrink-0 items-center gap-0.5">
-        <Hint label="Previous change" keys={["⌥", "↑"]}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Previous change"
-            disabled={!hasChanges}
-            onClick={() => step(-1)}
-          >
-            <ChevronUpIcon />
-          </Button>
-        </Hint>
-        <Hint label="Next change" keys={["⌥", "↓"]}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Next change"
-            disabled={!hasChanges}
-            onClick={() => step(1)}
-          >
-            <ChevronDownIcon />
-          </Button>
-        </Hint>
-
-        <span aria-hidden className="bg-border mx-1 h-4 w-px" />
-
-        <Hint
-          label={
-            review.createdFile
-              ? "Remove this new file"
-              : "Undo every change left in this file"
-          }
+        <FileDiffIcon
+          aria-hidden
+          className="text-faint-foreground ml-1 size-3.5 shrink-0"
+        />
+        <p
+          aria-live="polite"
+          className="flex min-w-12 flex-1 items-baseline gap-2 truncate text-[12.5px]"
         >
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={disabled || !hasChanges}
-            onClick={undoAll}
-          >
-            {busy === "undo" ? <Spinner /> : <Undo2Icon />}
-            <span className="@max-lg/review:sr-only">Undo all</span>
-          </Button>
-        </Hint>
-        <Hint label="Keep every change left in this file">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            onClick={keepAll}
-          >
-            {busy === "keep" ? <Spinner /> : <CheckIcon />}
-            <span className="@max-lg/review:sr-only">Keep all</span>
-          </Button>
-        </Hint>
+          {review.running ? (
+            <span className="text-muted-foreground">
+              The agent is still editing this file
+            </span>
+          ) : hasChanges ? (
+            <span className="shrink-0 tabular-nums">
+              <span className="@max-lg/review:hidden">Review </span>
+              {active + 1} of {count}
+              <span className="@max-lg/review:hidden">
+                {count === 1 ? " change" : " changes"}
+              </span>
+            </span>
+          ) : summary ? (
+            <span className="text-muted-foreground">No changes left</span>
+          ) : (
+            <span className="text-muted-foreground">Comparing…</span>
+          )}
+          {resolved.length > 0 && (
+            <span className="text-faint-foreground truncate text-[11.5px] tabular-nums @max-lg/review:hidden">
+              {resolved.join(" · ")}
+            </span>
+          )}
+        </p>
 
-        {fileCount > 1 && nextFile && (
+        <div className="flex shrink-0 items-center gap-0.5">
+          <Hint label="Previous change" keys={["⌥", "↑"]}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Previous change"
+              disabled={!hasChanges}
+              onClick={() => step(-1)}
+            >
+              <ChevronUpIcon />
+            </Button>
+          </Hint>
+          <Hint label="Next change" keys={["⌥", "↓"]}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Next change"
+              disabled={!hasChanges}
+              onClick={() => step(1)}
+            >
+              <ChevronDownIcon />
+            </Button>
+          </Hint>
+        </div>
+        <span
+          aria-hidden
+          className="bg-border mx-1 h-4 w-px @max-[18rem]/review:hidden"
+        />
+        <div className="flex shrink-0 items-center gap-0.5 @max-[18rem]/review:w-full @max-[18rem]/review:justify-end">
           <Hint
-            label={`Next file to review: ${nextFile.path} (${fileCount} files)`}
+            label={
+              review.createdFile
+                ? "Remove this new file"
+                : "Undo every change left in this file"
+            }
           >
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={goNextFile}
-              aria-label={`Next file to review: ${nextFile.path}`}
+              disabled={disabled || !hasChanges}
+              onClick={undoAll}
             >
-              <span className="@max-lg/review:sr-only">Next file</span>
-              <SkipForwardIcon />
+              {busy === "undo" ? <Spinner /> : <Undo2Icon />}
+              <span className="@max-lg/review:sr-only">Undo all</span>
             </Button>
           </Hint>
-        )}
+          <Hint label="Keep every change left in this file">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={disabled}
+              onClick={keepAll}
+            >
+              {busy === "keep" ? <Spinner /> : <CheckIcon />}
+              <span className="@max-lg/review:sr-only">Keep all</span>
+            </Button>
+          </Hint>
+
+          {fileCount > 1 && nextFile && (
+            <Hint
+              label={`Next file to review: ${nextFile.path} (${fileCount} files)`}
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={goNextFile}
+                aria-label={`Next file to review: ${nextFile.path}`}
+              >
+                <span className="@max-lg/review:sr-only">Next file</span>
+                <SkipForwardIcon />
+              </Button>
+            </Hint>
+          )}
+        </div>
+        <span className="sr-only">
+          Keep the current change with {mod}+Shift+Enter, undo it with {mod}
+          +Shift+Backspace.
+        </span>
       </div>
-      <span className="sr-only">
-        Keep the current change with {mod}+Shift+Enter, undo it with {mod}
-        +Shift+Backspace.
-      </span>
     </div>
   );
 };
