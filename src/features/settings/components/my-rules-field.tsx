@@ -31,6 +31,7 @@ export const MyRulesField = () => {
   const saved = settings?.myRules ?? "";
   const draft = useSettingsDialog((state) => state.rulesDraft);
   const setDraft = useSettingsDialog((state) => state.setRulesDraft);
+  const rulesSaved = useSettingsDialog((state) => state.rulesSaved);
   const [saving, setSaving] = useState(false);
   const id = useId();
   const countId = useId();
@@ -44,7 +45,7 @@ export const MyRulesField = () => {
     setSaving(true);
     try {
       await update({ myRules: value.trim() });
-      setDraft(null);
+      rulesSaved(value);
       toast.success(value.trim() ? "My rules saved" : "My rules cleared");
     } catch {
       toast.error("Couldn't save your rules. Try again.");
