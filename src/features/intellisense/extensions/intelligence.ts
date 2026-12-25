@@ -42,6 +42,7 @@ import { applyToView } from "../lib/apply-edits";
 import { goToDefinition } from "../lib/navigation";
 import type { CodeFix, TsCompletion } from "../lib/protocol";
 import type { IntelSession } from "../lib/session";
+import { typedName } from "../lib/typed-name";
 import { getIntelSession, useIntelStore } from "../store/use-intel-store";
 import { parameterHints } from "./parameter-hints";
 import { renderSignature } from "./signature";
@@ -349,8 +350,8 @@ const toOption = (
 const typedCompletions =
   (connection: Connect): CompletionSource =>
   async (context: CompletionContext): Promise<CompletionResult | null> => {
-    const before = context.matchBefore(/[\w$]+$|[."'`<]$/);
-    if (!before && !context.explicit) return null;
+    const { asks, validFor } = typedName(context.state, context.pos);
+    if (!asks && !context.explicit) return null;
     const at = connection(context.state.doc);
     // The service isn't running yet: offer the names in this file.
     if (!at) return localCompletionSource(context);
@@ -361,7 +362,7 @@ const typedCompletions =
     return {
       from: result.from,
       options: result.entries.map((entry) => toOption(entry, context.pos, at)),
-      validFor: result.truncated ? undefined : /^[\w$]*$/,
+      validFor: result.truncated ? undefined : validFor,
     };
   };
 

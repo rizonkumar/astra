@@ -252,22 +252,27 @@ export class TsService implements TsApi {
     const name = absolute(path);
     const text = this.files.get(name)?.text;
     if (text === undefined) return null;
-    const word = /[\w$]*$/.exec(text.slice(0, position))?.[0] ?? "";
-    const from = position - word.length;
-    const afterDot = /\??\.\s*$/.test(text.slice(0, from));
+    const nameFrom = nameStart(text, position);
+    const afterDot = /\??\.\s*$/.test(text.slice(0, nameFrom));
     const info = this.languageService().getCompletionsAtPosition(
       name,
       position,
       {
         // Every export of every package is only worth it for a typed word.
-        includeCompletionsForModuleExports: word.length > 1 && !afterDot,
+        includeCompletionsForModuleExports:
+          position - nameFrom > 1 && !afterDot,
         includeCompletionsWithInsertText: true,
         includePackageJsonAutoImports: "off",
       },
     );
     if (!info) return null;
 
-    const typed = word.toLowerCase();
+    // What is typed can have a hyphen in a string or an attribute's name.
+    const from = Math.min(
+      nameFrom,
+      info.optionalReplacementSpan?.start ?? nameFrom,
+    );
+    const typed = text.slice(from, position).toLowerCase();
     const matches = info.entries.filter(({ name: label }) => {
       if (!typed) return true;
       const lower = label.toLowerCase();
@@ -284,7 +289,7 @@ export class TsService implements TsApi {
       from,
       // The second letter also brings in auto-imports.
       truncated:
-        matches.length > MAX_COMPLETIONS || (!afterDot && word.length < 2),
+        matches.length > MAX_COMPLETIONS || (!afterDot && typed.length < 2),
       entries: matches.slice(0, MAX_COMPLETIONS).map((entry) => ({
         label: entry.name,
         kind: entry.kind,
@@ -843,6 +848,13 @@ export class TsService implements TsApi {
     });
   }
 }
+
+/** Where the name that ends at `position` starts, `#` included. */
+const nameStart = (text: string, position: number) => {
+  const line = text.lastIndexOf("\n", position - 1) + 1;
+  const name = /#?[\p{ID_Continue}$]*$/u.exec(text.slice(line, position));
+  return position - (name?.[0].length ?? 0);
+};
 
 const isSubsequence = (needle: string, haystack: string) => {
   if (needle[0] !== haystack[0]) return false;

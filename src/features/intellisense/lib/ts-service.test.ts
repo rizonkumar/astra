@@ -190,6 +190,55 @@ describe("editing help", () => {
   });
 });
 
+describe("completing a name that isn't plain letters", () => {
+  const complete = (name: string, text: string) => {
+    const at = text.indexOf("|");
+    const service = create({
+      "tsconfig.json": `{ "compilerOptions": { "jsx": "preserve" } }`,
+      [name]: text.replace("|", ""),
+    });
+    const found = service.completions(name, at);
+    return {
+      typed: text.slice(found?.from, at),
+      labels: found?.entries.map(({ label }) => label) ?? [],
+    };
+  };
+
+  it("goes on after a hyphen in a string", () => {
+    const { typed, labels } = complete(
+      "a.ts",
+      `interface A { align: "flex-start" }\nconst a: A = { align: "flex-s|" };\n`,
+    );
+    expect(typed).toBe("flex-s");
+    expect(labels).toEqual(["flex-start"]);
+  });
+
+  it("goes on after a hyphen in an attribute", () => {
+    const { typed, labels } = complete(
+      "a.tsx",
+      `export {};
+declare global { namespace JSX { interface IntrinsicElements {
+  div: { "aria-label"?: string; "aria-hidden"?: boolean };
+} } }
+const a = <div aria-l| />;
+`,
+    );
+    expect(typed).toBe("aria-l");
+    expect(labels).toEqual(["aria-label"]);
+  });
+
+  it("knows a private member and letters of any language", () => {
+    const own = complete(
+      "a.ts",
+      "class A { #price = 1; get() { return this.#pr|; } }\n",
+    );
+    expect(own).toMatchObject({ typed: "#pr", labels: ["#price"] });
+    const german = complete("a.ts", "const größe = 1;\ngrö|;\n");
+    expect(german.typed).toBe("grö");
+    expect(german.labels[0]).toBe("größe");
+  });
+});
+
 describe("packages", () => {
   it("names the package behind an import", () => {
     expect(packageOf("@scope/a/b")).toBe("@scope/a");
