@@ -16,10 +16,6 @@ import { fieldBase } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
-import {
-  isDesktopViewport,
-  showMainView,
-} from "@/features/workbench/lib/workspace";
 import { errorText } from "@/lib/error-text";
 import { formatBytes, plural } from "@/lib/format";
 import { toastUndo } from "@/lib/undo-toast";
@@ -28,6 +24,7 @@ import { cn } from "@/lib/utils";
 import type { StorageArea, StoredAreas } from "../lib/page-data";
 import { useStorageStore } from "../store/use-storage-store";
 import { FilterField } from "./filter-field";
+import { OpenPreviewButton, usePreviewShown } from "./open-preview-button";
 
 const AREAS: { id: StorageArea; label: string }[] = [
   { id: "local", label: "Local storage" },
@@ -260,6 +257,7 @@ const ItemRow = ({
 /** What the previewed app keeps in the browser, to look at and change. */
 export const StorageView = ({ active }: { active: boolean }) => {
   const { areas, send } = useStorageStore();
+  const previewShown = usePreviewShown();
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
 
@@ -273,15 +271,7 @@ export const StorageView = ({ active }: { active: boolean }) => {
       <EmptyState
         icon={CookieIcon}
         className="size-full py-4"
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => showMainView(isDesktopViewport(), "preview")}
-          >
-            Open the Preview
-          </Button>
-        }
+        action={previewShown ? undefined : <OpenPreviewButton />}
       >
         Shows what the app in the preview keeps in the browser, once it runs.
       </EmptyState>

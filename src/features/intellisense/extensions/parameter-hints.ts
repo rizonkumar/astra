@@ -1,4 +1,5 @@
-import { completionStatus } from "@codemirror/autocomplete";
+import { closeCompletion, currentCompletions } from "@codemirror/autocomplete";
+import { syntaxTree } from "@codemirror/language";
 import {
   Prec,
   StateEffect,
@@ -230,11 +231,15 @@ const show = (view: EditorView, hint: Hint) => {
   });
 };
 
+/** Not `completionStatus`: that one is "active" for an empty list too. */
+const listsSuggestions = (state: EditorState) =>
+  currentCompletions(state).length > 0;
+
 const step = (view: EditorView, direction: 1 | -1) => {
   const hint = view.state.field(parameterHint);
   const count = hint?.help.signatures.length ?? 0;
   // The arrow keys belong to the list of suggestions while it is open.
-  if (!hint || count < 2 || completionStatus(view.state) === "active") {
+  if (!hint || count < 2 || listsSuggestions(view.state)) {
     return false;
   }
   const index = (hint.index + direction + count) % count;
@@ -260,12 +265,22 @@ const typedTrigger = ({ transactions, state }: ViewUpdate) => {
   return char === "(" || char === "," ? char : null;
 };
 
+/** Text, where a "(" or "," calls nothing. */
+const TEXT =
+  /^(?:String|TemplateString|RegExp|\w+Comment|JSXText|JSXAttributeValue)$/;
+
+const isInText = (state: EditorState) =>
+  TEXT.test(syntaxTree(state).resolveInner(state.selection.main.head, -1).name);
+
 const asker = (ask: AskForHelp) =>
   ViewPlugin.define((view) => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let round = 0;
+    // A call was typed and TypeScript hasn't answered: typing on asks again.
+    let waiting = false;
     const cancel = () => {
       round += 1;
+      waiting = false;
       if (timer) clearTimeout(timer);
       timer = null;
     };
@@ -280,6 +295,7 @@ const asker = (ask: AskForHelp) =>
           typed ?? undefined,
         ).catch(() => null);
         if (current !== round) return;
+        waiting = false;
         if (help && help.signatures.length > 0) {
           show(view, keepPicked(help, view.state.field(parameterHint)));
         } else if (asked) {
@@ -307,8 +323,13 @@ const asker = (ask: AskForHelp) =>
         const typed = typedTrigger(update);
         // An open hint stays up inside text, where typing "(" says nothing.
         if (open) request(null, false);
-        else if (typed) request(typed, false);
-        else cancel();
+        else if (typed) {
+          request(typed, false);
+          waiting = !isInText(state);
+        } else if (waiting && docChanged) {
+          request(null, false);
+          waiting = true;
+        } else cancel();
       },
       destroy: cancel,
     };
@@ -321,9 +342,20 @@ const asker = (ask: AskForHelp) =>
 export const parameterHints = (ask: AskForHelp): Extension => [
   parameterHint,
   asker(ask),
+  // Not a key binding: the suggestions' own come first, and take Escape while
+  // they load or when they found nothing to list.
+  Prec.high(
+    EditorView.domEventHandlers({
+      keydown: ({ key }, view) => {
+        if (key !== "Escape" || listsSuggestions(view.state)) return false;
+        if (!closeParameterHint(view)) return false;
+        closeCompletion(view);
+        return true;
+      },
+    }),
+  ),
   Prec.high(
     keymap.of([
-      { key: "Escape", run: closeParameterHint },
       { key: "ArrowDown", run: (view) => step(view, 1) },
       { key: "ArrowUp", run: (view) => step(view, -1) },
     ]),

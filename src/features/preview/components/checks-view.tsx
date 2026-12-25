@@ -33,6 +33,7 @@ import {
   type PageIssue,
 } from "../lib/preview-messages";
 import { usePageCheckStore } from "../store/use-page-check-store";
+import { OpenPreviewButton, usePreviewShown } from "./open-preview-button";
 
 const isDesktop = () => window.matchMedia(DESKTOP_QUERY).matches;
 
@@ -206,6 +207,7 @@ const IssueRow = ({
 /** Accessibility and speed problems of the page in the preview. */
 export const ChecksView = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { status, path, issues, skipped, send } = usePageCheckStore();
+  const previewShown = usePreviewShown();
   const { canEdit } = useProjectAccess(projectId);
   const canFix = useAiFeatures() && canEdit;
   const { files } = useProjectPaths(projectId, issues.length > 0);
@@ -225,14 +227,8 @@ export const ChecksView = ({ projectId }: { projectId: Id<"projects"> }) => {
     <Button variant="outline" size="sm" onClick={check}>
       {status === "idle" ? "Check the page" : "Check again"}
     </Button>
-  ) : (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => showMainView(isDesktop(), "preview")}
-    >
-      Open the Preview
-    </Button>
+  ) : previewShown ? undefined : (
+    <OpenPreviewButton />
   );
   if (status === "failed" || skipped.length === 2) {
     return (

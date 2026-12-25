@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 
 import { fetchTags, versionExists } from "../lib/client";
 import type { ListedPackage } from "../lib/manifest";
@@ -194,7 +195,13 @@ export const PackageRow = ({
           >
             {name}
           </span>
-          <span className="text-muted-foreground flex max-w-full min-w-0 items-baseline gap-2 text-xs max-sm:w-full sm:w-64">
+          <span
+            className={cn(
+              "text-muted-foreground flex max-w-full min-w-0 items-baseline gap-2 text-xs max-sm:w-full",
+              // With the update beside it, as wide as the other rows' column.
+              update && canEdit ? "sm:w-27" : "sm:w-64",
+            )}
+          >
             <span
               title={range}
               className="min-w-0 truncate font-mono sm:flex-1"
@@ -216,22 +223,24 @@ export const PackageRow = ({
         {canEdit && (
           <>
             {update && (
-              <Button
-                variant="outline"
-                size="xs"
-                title={`Update to ${update}`}
-                aria-label={`Update ${name} to ${update}`}
-                disabled={busy !== null}
-                className="max-w-36 font-mono"
-                onClick={() => void run("update", () => onVersion(update))}
-              >
-                {busy === "update" ? (
-                  <Spinner className="size-3" />
-                ) : (
-                  <ArrowRightIcon />
-                )}
-                <span className="truncate">{update}</span>
-              </Button>
+              <div className="flex shrink-0 justify-end sm:w-36">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  title={`Update to ${update}`}
+                  aria-label={`Update ${name} to ${update}`}
+                  disabled={busy !== null}
+                  className="max-w-36 font-mono"
+                  onClick={() => void run("update", () => onVersion(update))}
+                >
+                  {busy === "update" ? (
+                    <Spinner className="size-3" />
+                  ) : (
+                    <ArrowRightIcon />
+                  )}
+                  <span className="truncate">{update}</span>
+                </Button>
+              </div>
             )}
             <Button
               variant="ghost"

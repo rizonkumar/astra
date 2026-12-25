@@ -48,7 +48,11 @@ import {
   useLiveThread,
   type BoardThread,
 } from "../../lib/thread-state";
-import { ThreadMenuItems, useThreadMenuActions } from "../thread-actions";
+import {
+  ThreadMenuItems,
+  useThreadMenuActions,
+  type ThreadRef,
+} from "../thread-actions";
 import { RowTitle, titleWithDetail } from "../sidebar/primitives";
 import { StateLine, StatusGlyph } from "../thread-status";
 
