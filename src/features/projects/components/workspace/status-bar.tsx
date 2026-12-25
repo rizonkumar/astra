@@ -220,7 +220,7 @@ const FileStatus = ({
       {cursor && (
         <StatusButton
           title="Go to line (⌃G)"
-          className="tabular-nums"
+          className="hidden tabular-nums sm:flex"
           onClick={() => useWorkbenchStore.getState().openOverlay("goToLine")}
         >
           Ln {cursor.line}, Col {cursor.column}
@@ -235,7 +235,7 @@ const FileStatus = ({
       )}
       <StatusButton
         title="Language mode: search all commands"
-        className="hidden sm:flex"
+        className="hidden lg:flex"
         onClick={() =>
           useWorkbenchStore.getState().openOverlay("commandPalette")
         }
@@ -248,15 +248,15 @@ const FileStatus = ({
 
 /** The project's branch, like VS Code's; opens Source Control. */
 const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { branch, connected, syncing, changedCount } =
+  const { branch, connected, unknown, syncing, changedCount } =
     useSourceControlSummary(projectId);
+  let title = "Source control: connect GitHub";
+  if (unknown) title = "Source control";
+  else if (connected)
+    title = `Source control: ${plural(changedCount, "changed file")}${syncing ? ", syncing" : ""}`;
   return (
     <StatusButton
-      title={
-        connected
-          ? `Source control: ${plural(changedCount, "changed file")}${syncing ? ", syncing" : ""}`
-          : "Source control: connect GitHub"
-      }
+      title={title}
       onClick={() => {
         showSidebar(true);
         useWorkbenchStore.getState().setSidebarView("sourceControl");
@@ -264,8 +264,8 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
       className="max-w-48"
     >
       <GitBranchIcon className="size-3.5 shrink-0" />
-      <span className="truncate">
-        {connected && branch ? branch : "Not on GitHub"}
+      <span className={cn("truncate", !branch && "max-lg:sr-only")}>
+        {branch ?? (unknown ? "Source control" : "Not on GitHub")}
       </span>
       {connected && syncing && (
         <RefreshCwIcon aria-label="Syncing" className="size-3 animate-spin" />
@@ -319,7 +319,8 @@ const UsageMeter = ({ projectId }: { projectId: Id<"projects"> }) => {
 
 /**
  * 24px bar under the IDE: branch, save state, cursor, language, and (while AI
- * features are on) usage, autocomplete and model.
+ * features are on) usage, autocomplete and model. A narrow window keeps what
+ * can go wrong (problems and the save) and drops the rest first.
  */
 export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
@@ -329,18 +330,14 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   return (
     <footer
       aria-label="Status bar"
-      className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
+      className="bg-sidebar text-muted-foreground flex h-[25px] shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
       <div className="flex min-w-0 items-stretch overflow-hidden">
         {isOwner && <BranchItem projectId={projectId} />}
         <EditorBranchItem projectId={projectId} />
         {canEdit && <FolderSyncStatusItem projectId={projectId} />}
         <ProblemsItem />
-        {activeTabId && canEdit && (
-          <span className="hidden sm:contents">
-            <SaveIndicator fileId={activeTabId} />
-          </span>
-        )}
+        {activeTabId && canEdit && <SaveIndicator fileId={activeTabId} />}
       </div>
       <div className="flex shrink-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} canEdit={canEdit} />}
@@ -361,6 +358,7 @@ const AiStatusItems = ({ projectId }: { projectId: Id<"projects"> }) => {
       <StatusButton
         aria-pressed={autocompleteEnabled}
         disabled={isLoading}
+        className="hidden sm:flex"
         onClick={() => void setAutocompleteEnabled(!autocompleteEnabled)}
         title={`AI autocomplete is ${autocompleteEnabled ? "on" : "off"}: click to toggle`}
       >
@@ -371,14 +369,14 @@ const AiStatusItems = ({ projectId }: { projectId: Id<"projects"> }) => {
             autocompleteEnabled ? "bg-ai" : "border-muted-foreground border",
           )}
         />
-        <span className="hidden sm:inline">Autocomplete</span>
-        <span className="sm:hidden">AC</span>
+        <span className="max-lg:hidden">Autocomplete</span>
+        <span className="lg:hidden">AC</span>
         {autocompleteEnabled ? " on" : " off"}
       </StatusButton>
       <StatusButton
         onClick={() => openSettings("models")}
         title="Agent model: change in Settings"
-        className="max-w-48"
+        className="hidden max-w-48 sm:flex"
       >
         <SparklesIcon className="text-ai size-3 shrink-0" />
         <span className="truncate">

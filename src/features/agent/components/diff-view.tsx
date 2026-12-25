@@ -23,6 +23,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { FilePath } from "@/components/file-path";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -703,12 +704,11 @@ const DiffContent = ({
           bare && "hidden",
         )}
       >
-        <span
-          className="min-w-32 flex-1 truncate font-mono text-xs"
-          title={diff.path}
-        >
-          {diff.path}
-        </span>
+        <FilePath
+          path={diff.path}
+          folderClassName="text-muted-foreground"
+          className="min-w-32 flex-1"
+        />
         {(counts.kept > 0 || counts.undone > 0) && (
           <span className="text-faint-foreground shrink-0 text-[11px] tabular-nums max-sm:hidden">
             {[

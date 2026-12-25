@@ -56,6 +56,9 @@ const FavoriteKbd = ({ index }: { index: number }) => {
   return text ? <Kbd className="hidden sm:inline-flex">{text}</Kbd> : null;
 };
 
+/** A row's height, for the list and the stars beside it. */
+const ROW = "h-8 shrink-0 pointer-coarse:h-11";
+
 /** The row for no model; cmdk needs a value of its own for it. */
 const NONE = "none";
 
@@ -300,44 +303,45 @@ export const ModelPickerPanel = ({
             placeholder="Search models…"
             aria-label="Search models"
           />
-          <CommandList className="max-h-none min-h-0 flex-1 overflow-y-auto p-1">
-            {loading ? (
-              <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-[13px]">
-                <Spinner className="size-3.5" />
-                Loading models
-              </div>
-            ) : (
-              <CommandEmpty className="text-muted-foreground px-4 py-8 text-center text-[13px]">
-                {emptyText}
-              </CommandEmpty>
-            )}
-            {showNone && (
-              <CommandItem
-                value={NONE}
-                onSelect={() => onSelect("")}
-                className="h-8 gap-2 rounded-md px-2 text-[13px] pointer-coarse:h-11"
-              >
-                {noneLabel}
-                {!value && (
-                  <CheckIcon
-                    aria-label="Current choice"
-                    className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
-                  />
-                )}
-              </CommandItem>
-            )}
-            {listed.map((model) => {
-              const selected = model.ref === value;
-              const favoriteIndex = favoriteModels.findIndex(
-                (favorite) => favorite.ref === model.ref,
-              );
-              const isFavorite = favoriteIndex >= 0;
-              return (
-                <div key={model.ref} className="group/row relative">
+          <div className="relative min-h-0 flex-1 scroll-py-1 overflow-y-auto">
+            <CommandList className="max-h-none overflow-visible p-1">
+              {loading ? (
+                <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-[13px]">
+                  <Spinner className="size-3.5" />
+                  Loading models
+                </div>
+              ) : (
+                <CommandEmpty className="text-muted-foreground px-4 py-8 text-center text-[13px]">
+                  {emptyText}
+                </CommandEmpty>
+              )}
+              {showNone && (
+                <CommandItem
+                  value={NONE}
+                  onSelect={() => onSelect("")}
+                  className="h-8 gap-2 rounded-md px-2 text-[13px] pointer-coarse:h-11"
+                >
+                  {noneLabel}
+                  {!value && (
+                    <CheckIcon
+                      aria-label="Current choice"
+                      className="text-foreground size-3.5 shrink-0 stroke-[1.5]"
+                    />
+                  )}
+                </CommandItem>
+              )}
+              {listed.map((model) => {
+                const selected = model.ref === value;
+                const favoriteIndex = favoriteModels.findIndex(
+                  (favorite) => favorite.ref === model.ref,
+                );
+                const isFavorite = favoriteIndex >= 0;
+                return (
                   <CommandItem
+                    key={model.ref}
                     value={model.ref}
                     onSelect={() => onSelect(model.ref)}
-                    className="peer h-8 gap-2 rounded-md pr-9 pl-2 text-[13px] pointer-coarse:h-11 pointer-coarse:pr-12"
+                    className="h-8 gap-2 rounded-md pr-9 pl-2 text-[13px] pointer-coarse:h-11 pointer-coarse:pr-12"
                   >
                     {showMarks && (
                       <ProviderMark
@@ -370,42 +374,66 @@ export const ModelPickerPanel = ({
                     </span>
                     {isFavorite && <FavoriteKbd index={favoriteIndex} />}
                   </CommandItem>
-                  <button
-                    type="button"
-                    aria-label={
-                      isFavorite
-                        ? `Remove ${model.label} from favourites`
-                        : `Add ${model.label} to favourites`
-                    }
-                    aria-pressed={isFavorite}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (!isFavorite && favorites.length >= MAX_FAVORITES) {
-                        toast(
-                          `You can have ${MAX_FAVORITES} favourites. Remove one first.`,
-                        );
-                        return;
-                      }
-                      toggleFavorite(model.ref);
-                    }}
-                    className={cn(
-                      "hover:bg-muted text-muted-foreground hover:text-foreground absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm pointer-coarse:size-9",
-                      !isFavorite &&
-                        "opacity-0 group-hover/row:opacity-100 peer-data-[selected=true]:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
-                    )}
-                  >
-                    <StarIcon
-                      className={cn(
-                        "size-3.5 stroke-[1.5]",
-                        isFavorite && "fill-foreground text-foreground",
-                      )}
-                    />
-                  </button>
-                </div>
-              );
-            })}
-          </CommandList>
+                );
+              })}
+            </CommandList>
+            {/* Beside the list, row by row: an option can't hold a button. */}
+            {listed.length > 0 && !loading && (
+              <div
+                role="group"
+                aria-label="Favourites"
+                className="pointer-events-none absolute top-1 right-2 flex flex-col"
+              >
+                {showNone && <span className={ROW} />}
+                {listed.map((model) => {
+                  const isFavorite = favoriteModels.includes(model);
+                  return (
+                    <span
+                      key={model.ref}
+                      className={cn(ROW, "flex items-center")}
+                    >
+                      <button
+                        type="button"
+                        aria-label={
+                          isFavorite
+                            ? `Remove ${model.label} from favourites`
+                            : `Add ${model.label} to favourites`
+                        }
+                        aria-pressed={isFavorite}
+                        onPointerMove={() => setHighlighted(model.ref)}
+                        onFocus={() => setHighlighted(model.ref)}
+                        onClick={() => {
+                          if (
+                            !isFavorite &&
+                            favorites.length >= MAX_FAVORITES
+                          ) {
+                            toast(
+                              `You can have ${MAX_FAVORITES} favourites. Remove one first.`,
+                            );
+                            return;
+                          }
+                          toggleFavorite(model.ref);
+                        }}
+                        className={cn(
+                          "hover:bg-muted text-muted-foreground hover:text-foreground focus-visible:outline-ring pointer-events-auto flex size-6 items-center justify-center rounded-sm focus-visible:outline-2 pointer-coarse:size-9",
+                          !isFavorite &&
+                            highlighted !== model.ref &&
+                            "opacity-0 focus-visible:opacity-100 pointer-coarse:opacity-100",
+                        )}
+                      >
+                        <StarIcon
+                          className={cn(
+                            "size-3.5 stroke-[1.5]",
+                            isFavorite && "fill-foreground text-foreground",
+                          )}
+                        />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           {!showRail && (
             <button
               type="button"

@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { FilePath } from "@/components/file-path";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -262,17 +263,16 @@ export const ChangesPanel = ({
                     {kind.letter}
                     <span className="sr-only">{kind.label}</span>
                   </span>
-                  <span
+                  <FilePath
+                    path={file.path}
+                    folderClassName="text-muted-foreground"
                     className={cn(
-                      "min-w-0 flex-1 truncate font-mono text-xs",
+                      "flex-1",
                       isViewed && "text-muted-foreground",
                       file.status === "reverted" &&
                         "text-muted-foreground line-through",
                     )}
-                    title={file.path}
-                  >
-                    {file.path}
-                  </span>
+                  />
                   {isViewed && <ViewedMark />}
                   {file.status !== "pending" ? (
                     <span className="text-muted-foreground shrink-0 text-[11px]">

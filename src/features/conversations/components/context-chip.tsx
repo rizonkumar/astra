@@ -216,7 +216,7 @@ export const ContextChip = ({
               type="button"
               onClick={onRemove}
               aria-label={`Remove ${title}`}
-              className="text-faint-foreground hover:bg-muted hover:text-foreground relative mr-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity duration-(--duration-fast) outline-none group-hover/chip:opacity-100 group-has-focus-visible/chip:opacity-100 after:absolute after:-inset-1 pointer-coarse:opacity-100 pointer-coarse:after:-inset-2.5"
+              className="text-faint-foreground hover:bg-muted hover:text-foreground relative -my-1 -mr-0.5 -ml-1 flex size-6 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity duration-(--duration-fast) outline-none group-hover/chip:opacity-100 group-has-focus-visible/chip:opacity-100 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
             >
               <XIcon aria-hidden className="size-3" />
             </button>

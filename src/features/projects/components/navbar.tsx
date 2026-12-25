@@ -244,7 +244,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <TooltipTrigger asChild>
           <Link
             href={DASHBOARD_HREF}
-            aria-label="All projects"
+            aria-label="Flint, all projects"
             className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:h-10"
           >
             <LogoMark className="size-4.5" />
@@ -274,7 +274,10 @@ export const Navbar = ({ projectId }: NavbarProps) => {
           )}
         </>
       ) : (
-        <Skeleton className="ml-1.5 h-3.5 w-32" />
+        <h1>
+          <span className="sr-only">Loading the project</span>
+          <Skeleton className="ml-1.5 h-3.5 w-32" />
+        </h1>
       )}
 
       <div className="ml-auto flex items-center gap-0.5">

@@ -25,7 +25,7 @@ test("Agent layout: open a thread, composer and mode switch", async ({
     .click();
   await page.waitForURL(new RegExp(`thread=${threadId}`));
 
-  const composer = page.getByRole("combobox", {
+  const composer = page.getByRole("textbox", {
     name: "Message the Flint agent",
   });
   await expect(composer).toBeVisible();

@@ -4,6 +4,7 @@ import { ChevronDownIcon, ChevronRightIcon, Undo2Icon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
+import { FilePath } from "@/components/file-path";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -144,7 +145,6 @@ const STATUS_LABEL = { accepted: "Kept", reverted: "Reverted" } as const;
 const FileRow = ({ file }: { file: ChangedFile }) => {
   const [open, setOpen] = useState(false);
   const reverted = file.status === "reverted";
-  const slash = file.path.lastIndexOf("/");
 
   return (
     <li className="border-border/70 border-t first:border-t-0">
@@ -159,20 +159,13 @@ const FileRow = ({ file }: { file: ChangedFile }) => {
           fileName={baseName(file.path)}
           className="size-3.5 shrink-0 grayscale"
         />
-        <span
+        <FilePath
+          path={file.path}
           className={cn(
-            "min-w-0 flex-1 truncate font-mono text-xs",
+            "flex-1",
             reverted && "text-faint-foreground line-through",
           )}
-          title={file.path}
-        >
-          {slash > -1 && (
-            <span className="text-faint-foreground">
-              {file.path.slice(0, slash + 1)}
-            </span>
-          )}
-          {file.path.slice(slash + 1)}
-        </span>
+        />
         {file.status !== "pending" ? (
           <span className="text-faint-foreground shrink-0 text-[11px]">
             {STATUS_LABEL[file.status]}

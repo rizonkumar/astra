@@ -97,7 +97,7 @@ export const CommitHistory = ({
                       href={commit.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="hover:text-foreground font-mono underline-offset-2 hover:underline"
+                      className="hover:text-foreground -my-1 py-1 font-mono underline-offset-2 hover:underline"
                       aria-label={`Commit ${commit.sha.slice(0, 7)} on GitHub`}
                     >
                       {commit.sha.slice(0, 7)}

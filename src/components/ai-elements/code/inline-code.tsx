@@ -30,7 +30,7 @@ export const InlineCode = ({
       type="button"
       onClick={() => actions.openFile(file)}
       title={`Open ${file}`}
-      className="group/file focus-visible:ring-ring inline rounded-sm p-0 align-baseline outline-none focus-visible:ring-2"
+      className="group/file focus-visible:ring-ring inline rounded-sm p-0 text-left align-baseline outline-none focus-visible:ring-2"
     >
       <code
         className={`${CODE} text-foreground decoration-muted-foreground/50 group-hover/file:decoration-foreground group-hover/file:bg-muted underline decoration-dotted underline-offset-[3px]`}

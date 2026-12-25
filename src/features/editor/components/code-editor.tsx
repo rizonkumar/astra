@@ -70,6 +70,7 @@ import {
 import {
   getActiveEditorView,
   getPeerViews,
+  getViewOfFile,
   registerEditorView,
   takeCarriedText,
 } from "../lib/editor-bridge";
@@ -347,13 +348,17 @@ export const CodeEditor = ({
           peek,
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
+            // Focusable as it is; this says so to tools that look for it.
+            tabindex: "0",
           }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet || update.focusChanged)
               reportCursor(update.view, update.state);
             if (
               update.docChanged &&
-              update.state.doc.lines !== update.startState.doc.lines
+              update.state.doc.lines !== update.startState.doc.lines &&
+              // Both sides of a split get each edit; it moves them once.
+              getViewOfFile(fileId) === update.view
             ) {
               const { doc: before } = update.startState;
               const { doc: after } = update.state;

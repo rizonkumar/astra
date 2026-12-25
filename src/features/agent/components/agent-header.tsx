@@ -271,7 +271,10 @@ export const AgentHeader = ({
         className="flex min-w-0 flex-1 items-center gap-0.5 text-[13px]"
       >
         {project === undefined ? (
-          <Skeleton className="ml-1.5 h-3.5 w-40" />
+          <h1>
+            <span className="sr-only">Loading the project</span>
+            <Skeleton className="ml-1.5 h-3.5 w-40" />
+          </h1>
         ) : project === null ? (
           <h1 className="truncate px-1.5 font-medium">{title}</h1>
         ) : (
@@ -287,6 +290,9 @@ export const AgentHeader = ({
             >
               {project.name}
             </Link>
+            {threadId && !threadTitle && (
+              <h1 className="sr-only">Loading the thread</h1>
+            )}
             {threadTitle && (
               <>
                 <span

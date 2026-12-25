@@ -1,7 +1,12 @@
 import { useEffect } from "react";
 
+import {
+  getTabState,
+  useEditorStore,
+} from "@/features/editor/store/use-editor-store";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
+import type { Id } from "../../../../../convex/_generated/dataModel";
 import { useWorkspaceStore } from "./use-workspace-store";
 
 /** Narrower than this, the sidebar and the agent leave the editor no room. */
@@ -44,4 +49,43 @@ export const useOneSidePanel = (hasAgent: boolean) => {
   }, [cramped, hasAgent]);
 
   return cramped && hasAgent && both;
+};
+
+/**
+ * Splitting the editor in a cramped window takes the side panel's room too:
+ * beside it both halves would be too narrow to read. It can be opened again
+ * by hand; else it comes back with the split's end, or a wider window.
+ */
+export const useRoomForSplit = (projectId: Id<"projects">) => {
+  const cramped = useMediaQuery(CRAMPED);
+
+  useEffect(() => {
+    if (!cramped) return;
+    let closed: { showFiles: boolean; showAgent: boolean } | null = null;
+    const giveBack = () => {
+      const { showFiles, showAgent } = useWorkspaceStore.getState();
+      if (closed && !showFiles && !showAgent) {
+        useWorkspaceStore.setState(closed);
+      }
+      closed = null;
+    };
+    const isSplit = (tabs: Parameters<typeof getTabState>[0]) =>
+      getTabState(tabs, projectId).groups.length > 1;
+
+    const unsubscribe = useEditorStore.subscribe((now, before) => {
+      const split = isSplit(now.tabs);
+      if (split === isSplit(before.tabs)) return;
+      if (!split) {
+        giveBack();
+        return;
+      }
+      const { showFiles, showAgent } = useWorkspaceStore.getState();
+      closed = { showFiles, showAgent };
+      useWorkspaceStore.setState({ showFiles: false, showAgent: false });
+    });
+    return () => {
+      unsubscribe();
+      giveBack();
+    };
+  }, [cramped, projectId]);
 };

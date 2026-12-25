@@ -97,7 +97,7 @@ export const AgentSidebarRail = ({
     <div className="bg-sidebar text-sidebar-foreground flex h-full w-12 flex-col items-center gap-1 py-2">
       <Link
         href={DASHBOARD_HREF}
-        aria-label="All projects"
+        aria-label="Flint, all projects"
         className="focus-visible:outline-ring mb-1 flex size-8 items-center justify-center rounded-md focus-visible:outline-2"
       >
         <LogoMark className="size-4.5" />

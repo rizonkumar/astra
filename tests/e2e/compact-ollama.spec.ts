@@ -22,7 +22,7 @@ test.describe("thread memory", () => {
       await page.getByRole("button", { name: /^Mode:/ }).click();
       await page.getByRole("menuitemradio", { name: /^Ask/ }).click();
 
-      const composer = page.getByRole("combobox", {
+      const composer = page.getByRole("textbox", {
         name: "Message the Flint agent",
       });
       await composer.fill(

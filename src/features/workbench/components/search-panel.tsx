@@ -243,10 +243,10 @@ const FileGroup = ({
                 type="button"
                 data-search-row
                 onClick={() => onOpen(match)}
-                aria-label={`${file.path}, line ${match.line}: ${match.preview}`}
                 className="hover:bg-muted flex h-7 w-full items-center gap-2 pr-2 pl-7 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10"
               >
                 <span className="text-muted-foreground w-8 shrink-0 text-right font-mono text-[11px] tabular-nums">
+                  <span className="sr-only">{file.path}, line </span>
                   {match.line}
                 </span>
                 <Preview match={match} replacement={replacement} />
