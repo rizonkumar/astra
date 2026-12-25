@@ -66,6 +66,7 @@ import {
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openPackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import {
   findFolderSyncEngine,
@@ -270,6 +271,13 @@ const GENERAL_ACTIONS = [
     category: "General",
     keywords: ["supabase", "neon", "postgres", "sql", "tables", "data"],
     run: ({ projectId }) => openDatabaseDialog(projectId),
+  },
+  {
+    id: "workbench.packages",
+    label: "Packages…",
+    category: "General",
+    keywords: ["npm", "dependencies", "package.json", "install", "update"],
+    run: ({ projectId }) => openPackagesDialog(projectId),
   },
   {
     id: "workbench.people",

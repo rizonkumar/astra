@@ -4,6 +4,7 @@ import { lazyDialog } from "@/components/lazy-dialog";
 import { useDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { useDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { useEnvDialog } from "@/features/env/store/use-env-dialog";
+import { usePackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { useSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 
 const DeployDialog = lazyDialog(
@@ -31,6 +32,14 @@ const DatabaseDialog = lazyDialog(
   () => useDatabaseDialog(({ projectId }) => projectId !== null),
 );
 
+const PackagesDialog = lazyDialog(
+  () =>
+    import("@/features/packages/components/packages-dialog").then(
+      (module) => module.PackagesDialog,
+    ),
+  () => usePackagesDialog(({ projectId }) => projectId !== null),
+);
+
 const SchedulesDialog = lazyDialog(
   () =>
     import("@/features/schedules/components/schedules-dialog").then(
@@ -45,6 +54,7 @@ export const ProjectDialogs = () => (
     <DeployDialog />
     <EnvDialog />
     <DatabaseDialog />
+    <PackagesDialog />
     <SchedulesDialog />
   </>
 );

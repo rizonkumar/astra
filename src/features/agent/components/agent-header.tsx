@@ -7,6 +7,7 @@ import {
   EllipsisIcon,
   DatabaseIcon,
   KeyRoundIcon,
+  PackageIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
   RocketIcon,
@@ -38,6 +39,7 @@ import { ProjectDialogs } from "@/features/projects/components/project-dialogs";
 import { ProjectMenu } from "@/features/projects/components/project-menu";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openPackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import { cn } from "@/lib/utils";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
@@ -128,6 +130,10 @@ const ThreadMenu = ({
           <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
             <UsersIcon />
             People…
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openPackagesDialog(projectId)}>
+            <PackageIcon />
+            Packages…
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() =>

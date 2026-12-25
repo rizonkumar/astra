@@ -10,6 +10,7 @@ import {
   FolderIcon,
   GitPullRequestIcon,
   KeyRoundIcon,
+  PackageIcon,
   LayoutGridIcon,
   MessageSquareTextIcon,
   MessagesSquareIcon,
@@ -38,6 +39,7 @@ import {
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openPackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { downloadZipWithToast } from "@/features/folder-sync/lib/download-zip";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
@@ -198,6 +200,12 @@ const PaletteBody = ({
           },
         });
       }
+      list.push({
+        label: "Packages…",
+        icon: PackageIcon,
+        keywords: "npm dependencies package.json install update",
+        run: () => openPackagesDialog(_id),
+      });
       if (isOwner) {
         list.push(
           {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ListFilterIcon, XIcon } from "lucide-react";
+import { ListFilterIcon, XIcon, type LucideIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { isComposingKey } from "@/features/keybindings/use-shortcuts";
@@ -11,11 +11,13 @@ export const FilterField = ({
   label,
   value,
   onChange,
+  icon: Icon = ListFilterIcon,
   className,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  icon?: LucideIcon;
   className?: string;
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,7 +28,7 @@ export const FilterField = ({
         className,
       )}
     >
-      <ListFilterIcon
+      <Icon
         aria-hidden
         className="text-faint-foreground size-3.5 shrink-0 stroke-[1.5]"
       />
