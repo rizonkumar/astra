@@ -98,10 +98,14 @@ test("CSS colours and mistakes, and the project's Tailwind classes", async ({
   const css = page.getByRole("textbox", { name: "Editor: theme.css" });
   await expect(css.locator(".cm-lintRange-warning")).toHaveText("colr");
   await expect(css.locator(".cm-swatch")).toHaveCount(3);
-  await css.getByLabel("Change #ff0000").evaluate((input) => {
-    (input as HTMLInputElement).value = "#00aa55";
-    input.dispatchEvent(new Event("change"));
+  await css.getByRole("button", { name: "Change #ff0000" }).click();
+  const picker = page.getByRole("dialog", {
+    name: "Change the colour #ff0000",
   });
+  const hex = picker.getByRole("textbox", { name: "Hex code of the colour" });
+  await hex.fill("#00aa55");
+  await hex.press("Enter");
+  await expect(picker).toBeHidden();
   await expect(css).toContainText("color: #00aa55;");
   await css.getByText("#00aa55").click();
   await page.keyboard.press("End");

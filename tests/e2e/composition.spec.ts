@@ -177,6 +177,8 @@ test("Escape that cancels a word of an input method keeps the editor's fields", 
 
   await page.getByRole("tab", { name: "Preview" }).click();
   const address = page.getByRole("textbox", { name: "Preview address" });
+  // The packages are installed before there is an address.
+  await address.waitFor({ timeout: 40_000 });
   await survivesEscape(address);
   await address.press("Escape");
   await expect(address).toHaveValue("/");
