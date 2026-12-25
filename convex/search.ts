@@ -337,7 +337,13 @@ const replaceText = (
     return replacement.replace(/\$(\$|&|\d{1,2})/g, (token, ref: string) => {
       if (ref === "$") return "$";
       if (ref === "&") return text;
-      return groups[Number(ref) - 1] ?? token;
+      // As in JavaScript: without a tenth group, $10 is the first and a 0.
+      const digits =
+        Number(ref) > groups.length && ref.length === 2 ? ref[0] : ref;
+      const group = Number(digits);
+      if (group < 1 || group > groups.length) return token;
+      // A group that took no part in the match is empty.
+      return (groups[group - 1] ?? "") + ref.slice(digits.length);
     });
   };
   const next = content
