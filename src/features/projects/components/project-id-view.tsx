@@ -1,6 +1,6 @@
 "use client";
 
-import { Allotment, LayoutPriority } from "allotment";
+import { Allotment, LayoutPriority, type AllotmentHandle } from "allotment";
 import {
   BotIcon,
   CodeIcon,
@@ -39,7 +39,7 @@ import { MainViewSwitch } from "./workspace/main-view-switch";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { useIsDesktop } from "./workspace/use-is-desktop";
 import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
-import { useOneSidePanel } from "./workspace/use-one-side-panel";
+import { CRAMPED, useOneSidePanel } from "./workspace/use-one-side-panel";
 import {
   useWorkspaceStore,
   type MobilePane,
@@ -275,11 +275,23 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
     })),
   );
 
-  // Between md and ~900px the 44px activity bar, sidebar (200), editor and
-  // agent (280) minimums would add up past the window and push the agent
-  // off screen, so the editor's floor drops there.
-  const roomy = useMediaQuery("(min-width: 960px)", true);
+  // Under 1024px one side panel stands at a time. Allotment shows the new one
+  // before it hides the old, and an editor floor would squeeze both for good,
+  // so there the panels' own maximum leaves the editor its room.
+  const cramped = useMediaQuery(CRAMPED);
   const filesMakeWay = useOneSidePanel(aiFeatures);
+  const panes = useRef<AllotmentHandle>(null);
+  const dragged = useRef<number[]>([]);
+  const wasCramped = useRef(cramped);
+  useEffect(() => {
+    const roomAgain = wasCramped.current && !cramped;
+    wasCramped.current = cramped;
+    if (!roomAgain) return;
+    // Back to the user's widths, once Allotment knows the window's new size
+    // and has the sidebar back.
+    const timer = setTimeout(() => panes.current?.reset(), 50);
+    return () => clearTimeout(timer);
+  }, [cramped]);
   const filesShown = showFiles && !zen && !filesMakeWay;
 
   return (
@@ -287,15 +299,23 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
       {!zen && <ActivityBar projectId={projectId} />}
       <div className="min-w-0 flex-1">
         <Allotment
+          ref={panes}
           proportionalLayout={false}
-          onChange={([files, , agent]) =>
+          // Only what the user drags: a small window squeezes the panels too.
+          onDragStart={(sizes) => {
+            dragged.current = sizes;
+          }}
+          onDragEnd={([files, , agent]) => {
+            const [filesBefore, , agentBefore] = dragged.current;
             setPaneSizes({
-              ...(filesShown && files > 0 ? { filesSize: files } : {}),
-              ...(showAgent && aiFeatures && !zen && agent > 0
+              ...(files > 0 && files !== filesBefore
+                ? { filesSize: files }
+                : {}),
+              ...(agent > 0 && agent !== agentBefore
                 ? { agentSize: agent }
                 : {}),
-            })
-          }
+            });
+          }}
           onVisibleChange={(index, visible) => {
             if (zen) return;
             if (index === 0 && !filesMakeWay) setShowFiles(visible);
@@ -307,7 +327,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             visible={filesShown}
             snap
             minSize={200}
-            maxSize={520}
+            maxSize={cramped ? 420 : 520}
             preferredSize={filesSize}
           >
             <aside aria-label="Sidebar" className="size-full">
@@ -316,7 +336,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           </Allotment.Pane>
           {/* Space freed by a closing side panel goes to the editor. */}
           <Allotment.Pane
-            minSize={roomy ? 360 : 240}
+            minSize={cramped ? 0 : 360}
             priority={LayoutPriority.High}
           >
             <div className="flex size-full flex-col">
@@ -378,7 +398,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             visible={showAgent && aiFeatures && !zen}
             snap
             minSize={280}
-            maxSize={640}
+            maxSize={cramped ? 420 : 640}
             preferredSize={agentSize}
           >
             {aiFeatures && (

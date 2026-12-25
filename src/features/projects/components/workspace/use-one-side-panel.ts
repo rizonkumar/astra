@@ -5,14 +5,14 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useWorkspaceStore } from "./use-workspace-store";
 
 /** Narrower than this, the sidebar and the agent leave the editor no room. */
-const CRAMPED = "(max-width: 1023px)";
+export const CRAMPED = "(max-width: 1023px)";
 
 /**
  * In a cramped window only one side panel stands beside the editor: opening
  * one closes the other. What this closed opens again once there is room.
  *
  * True while both are still open there, until the sidebar has made way: draw
- * only the agent, or the squeezed widths would be saved as the user's own.
+ * only the agent, or they would squeeze each other for a moment.
  */
 export const useOneSidePanel = (hasAgent: boolean) => {
   const cramped = useMediaQuery(CRAMPED);
