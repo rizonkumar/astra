@@ -299,6 +299,8 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
     return () => clearTimeout(timer);
   }, [cramped]);
   const filesShown = showFiles && !zen && !filesMakeWay;
+  const agentShown = showAgent && aiFeatures && !zen;
+  const mainShown = !(showPanel && panelMaximized && !zen);
 
   return (
     <div className="flex size-full">
@@ -336,7 +338,12 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             maxSize={cramped ? 420 : 520}
             preferredSize={filesSize}
           >
-            <aside aria-label="Sidebar" className="size-full">
+            {/* A hidden pane is only 0 wide: inert keeps Tab out of it. */}
+            <aside
+              aria-label="Sidebar"
+              inert={!filesShown}
+              className="size-full"
+            >
               <WorkbenchSidebar projectId={projectId} isDesktop />
             </aside>
           </Allotment.Pane>
@@ -358,11 +365,11 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     if (index === 1 && !visible) setShowPanel(false);
                   }}
                 >
-                  <Allotment.Pane
-                    minSize={120}
-                    visible={!(showPanel && panelMaximized && !zen)}
-                  >
-                    <div className="@container/main relative size-full">
+                  <Allotment.Pane minSize={120} visible={mainShown}>
+                    <div
+                      inert={!mainShown}
+                      className="@container/main relative size-full"
+                    >
                       <Layer
                         id="workspace-code"
                         labelledBy="workspace-tab-code"
@@ -393,7 +400,9 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     preferredSize={panelSize}
                   >
                     {showPanel && (
-                      <BottomPanel key={projectId} projectId={projectId} />
+                      <div inert={zen} className="size-full">
+                        <BottomPanel key={projectId} projectId={projectId} />
+                      </div>
                     )}
                   </Allotment.Pane>
                 </Allotment>
@@ -401,7 +410,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             </div>
           </Allotment.Pane>
           <Allotment.Pane
-            visible={showAgent && aiFeatures && !zen}
+            visible={agentShown}
             snap
             minSize={280}
             maxSize={cramped ? 420 : 640}
@@ -410,6 +419,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             {aiFeatures && (
               <aside
                 aria-label="Agent"
+                inert={!agentShown}
                 className="bg-sidebar size-full border-l"
               >
                 <ConversationSidebar projectId={projectId} />

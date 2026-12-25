@@ -348,6 +348,8 @@ export const CodeEditor = ({
           peek,
           EditorView.contentAttributes.of({
             "aria-label": `Editor: ${fileName}`,
+            // Focusable as it is; this says so to tools that look for it.
+            tabindex: "0",
           }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet || update.focusChanged)

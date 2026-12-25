@@ -10,6 +10,7 @@ import {
   useEditorBranch,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
+import { focusAgent } from "@/features/editor/lib/agent-bridge";
 import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useFolderContents } from "@/features/projects/hooks/use-files";
 import { getAction, type ActionId } from "@/features/workbench/actions";
@@ -147,7 +148,10 @@ export const NoFileOpen = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => revealAgent(isDesktopViewport())}
+              onClick={() => {
+                revealAgent(isDesktopViewport());
+                focusAgent();
+              }}
             >
               Ask the agent
             </Button>
