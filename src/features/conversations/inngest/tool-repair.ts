@@ -2,6 +2,7 @@ import "server-only";
 
 import type { JSONSchema7, ToolCallRepairFunction, ToolSet } from "ai";
 
+import { cutText } from "../../../../convex/lib/text";
 import {
   balancedObject,
   isToolCallShape,
@@ -156,7 +157,7 @@ export const coerceToSchema = (
     return cuttable.has(field) &&
       schema.maxLength !== undefined &&
       value.length > schema.maxLength
-      ? value.slice(0, schema.maxLength)
+      ? cutText(value, 0, schema.maxLength)
       : value;
   }
 
@@ -414,7 +415,7 @@ const summarizeSdkError = (raw: string) => {
     });
     if (issues.length > 0) return `${issues.slice(0, 3).join("; ")}.`;
   }
-  return message.split("\n")[0].slice(0, 200);
+  return cutText(message.split("\n")[0], 0, 200);
 };
 
 interface ToolErrorPart {

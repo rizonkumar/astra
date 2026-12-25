@@ -844,6 +844,35 @@ describe("editor on a branch", () => {
 });
 
 describe("search on a branch", () => {
+  it("searches a file the branch changed and main deleted since", async () => {
+    const env = setup();
+    const { projectId, branchId, run, args } = await branchThread(env);
+    await env.t.mutation(api.system.updateFile, {
+      ...args,
+      path: "src/util.ts",
+      content: "export const flag = true;\n",
+    });
+    await finishRun(env, run);
+    const util = await env.t.run((ctx) =>
+      ctx.db
+        .query("files")
+        .filter((q) => q.eq(q.field("name"), "util.ts"))
+        .unique(),
+    );
+    await env.asOwner.mutation(api.files.deleteFile, { id: util!._id });
+
+    const found = await env.asOwner.query(api.search.searchContent, {
+      projectId,
+      query: "flag",
+      options: { matchCase: false, wholeWord: false, regex: false },
+      branchId,
+    });
+    expect(found).toMatchObject({
+      ok: true,
+      files: [{ path: "src/util.ts", fileId: null }],
+    });
+  });
+
   it("finds and replaces the branch's text, leaving main alone", async () => {
     const env = setup();
     const { projectId, branchId, args, run } = await branchThread(env);

@@ -3,6 +3,7 @@ import {
   isIgnoredPath,
 } from "@/features/intellisense/lib/code-files";
 
+import { cutText } from "../../../../convex/lib/text";
 import type { Linter, LintProblem, SourceFile } from "./linter";
 
 const MAX_FILES = 40;
@@ -95,7 +96,7 @@ export const describeLintErrors = (errors: LintError[]) =>
       .slice(0, MAX_LISTED)
       .map(
         ({ path, line, column, message, rule }) =>
-          `${path}:${line}:${column} eslint ${rule}: ${message.replace(/\s*\n\s*/g, " ").slice(0, 500)}`,
+          `${path}:${line}:${column} eslint ${rule}: ${cutText(message.replace(/\s*\n\s*/g, " "), 0, 500)}`,
       ),
     errors.length > MAX_LISTED && `… and ${errors.length - MAX_LISTED} more`,
   ]

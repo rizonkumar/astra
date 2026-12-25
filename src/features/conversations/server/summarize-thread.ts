@@ -7,6 +7,7 @@ import { getContextLimit } from "@/lib/ai/providers";
 
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { MAX_THREAD_SUMMARY_CHARS } from "../../../../convex/lib/runs";
+import { cutText } from "../../../../convex/lib/text";
 import { THREAD_SUMMARY_SYSTEM_PROMPT } from "../inngest/prompts";
 import { summaryPrompt } from "../lib/thread-memory";
 
@@ -37,7 +38,7 @@ export const summarizeThread = async ({
     maxOutputTokens: MAX_SUMMARY_TOKENS,
     abortSignal,
   });
-  const summary = text.trim().slice(0, MAX_THREAD_SUMMARY_CHARS);
+  const summary = cutText(text.trim(), 0, MAX_THREAD_SUMMARY_CHARS);
   if (!summary) throw new Error("The model returned an empty summary.");
   return {
     summary,

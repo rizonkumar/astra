@@ -1,3 +1,5 @@
+import { cutText } from "../../../../convex/lib/text";
+
 /** Search by meaning and by words as one ranked list, for the agent. */
 export interface MeaningMatch {
   path: string;
@@ -27,7 +29,7 @@ export const firstLines = (text: string, max: number) => {
       .slice(0, max)
       .map((line) =>
         line.length > MAX_LINE_CHARS
-          ? `${line.slice(0, MAX_LINE_CHARS)}…`
+          ? `${cutText(line, 0, MAX_LINE_CHARS)}…`
           : line,
       ),
     more: Math.max(0, lines.length - max),

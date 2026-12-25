@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { LineText } from "@/features/agent/components/line-text";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
@@ -110,7 +111,7 @@ const CommentForm = ({
           } else if (
             event.key === "Enter" &&
             (event.metaKey || event.ctrlKey) &&
-            !event.nativeEvent.isComposing
+            !isComposingKey(event.nativeEvent)
           ) {
             event.preventDefault();
             void save();

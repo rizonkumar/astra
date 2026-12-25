@@ -33,6 +33,7 @@ import {
 } from "./lib/rules";
 import { MAX_THREAD_GROUP, promptStart, starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
+import { cutText } from "./lib/text";
 import {
   deleteCommands,
   deleteAttachments,
@@ -54,7 +55,7 @@ const normalizeTitle = (title: string) => {
     throw new ConvexError("Title can't be empty");
   }
   return trimmed.length > MAX_TITLE_LENGTH
-    ? `${trimmed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+    ? `${cutText(trimmed, 0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
     : trimmed;
 };
 
@@ -623,14 +624,34 @@ export const rename = mutation({
   },
 });
 
+/** Undoes a pin past what the list shows: the oldest would be out of reach. */
+const assertPinsFit = async (
+  ctx: MutationCtx,
+  ownerId: Doc<"conversations">["ownerId"],
+) => {
+  if (ownerId === undefined) return;
+  const pins = await ctx.db
+    .query("conversations")
+    .withIndex("by_owner_pinned", (q) =>
+      q.eq("ownerId", ownerId).gt("pinnedAt", 0),
+    )
+    .take(MAX_PINNED + 1);
+  if (pins.length > MAX_PINNED) {
+    throw new ConvexError(
+      `You can pin up to ${MAX_PINNED} threads. Unpin some first.`,
+    );
+  }
+};
+
 /** Pins a thread to the top of the sidebar, or unpins it. */
 export const setPinned = mutation({
   args: { id: v.id("conversations"), pinned: v.boolean() },
   handler: async (ctx, args) => {
-    await getManagedThread(ctx, args.id);
+    const { conversation } = await getManagedThread(ctx, args.id);
     await ctx.db.patch(args.id, {
       pinnedAt: args.pinned ? Date.now() : undefined,
     });
+    if (args.pinned) await assertPinsFit(ctx, conversation.ownerId);
   },
 });
 
@@ -691,24 +712,10 @@ export const setManyPinned = mutation({
         pinnedAt: pinned ? now - index : undefined,
       });
     }
-    // A list shows no more than this: the others would be out of reach.
     const owners = new Set(
       pinned ? changing.map(({ conversation }) => conversation.ownerId) : [],
     );
-    for (const ownerId of owners) {
-      if (ownerId === undefined) continue;
-      const pins = await ctx.db
-        .query("conversations")
-        .withIndex("by_owner_pinned", (q) =>
-          q.eq("ownerId", ownerId).gt("pinnedAt", 0),
-        )
-        .take(MAX_PINNED + 1);
-      if (pins.length > MAX_PINNED) {
-        throw new ConvexError(
-          `You can pin up to ${MAX_PINNED} threads. Unpin some first.`,
-        );
-      }
-    }
+    for (const ownerId of owners) await assertPinsFit(ctx, ownerId);
     return {
       changed: changing.map(({ conversation }) => conversation._id),
       rest,

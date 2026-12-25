@@ -12,6 +12,7 @@ import { readNoticeThread } from "./lib/noticeThread";
 import { pushConfig } from "./lib/push";
 import { arePushKeys, isPushEndpoint } from "./lib/pushEndpoint";
 import { fail } from "./lib/paths";
+import { cutText } from "./lib/text";
 
 /** Browsers per person; the oldest makes room for a new one. */
 export const MAX_SUBSCRIPTIONS = 10;
@@ -98,7 +99,7 @@ export const forSend = internalQuery({
       })),
       // Only the thread's name and what happened: nothing that was written.
       payload: {
-        title: thread.title.slice(0, MAX_TITLE_CHARS),
+        title: cutText(thread.title, 0, MAX_TITLE_CHARS),
         body: RUN_NOTICES[status],
         tag: threadTag(thread.threadId),
         thread: { _id: thread.threadId, projectId: thread.projectId },

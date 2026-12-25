@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { sizeOf, takeBatch } from "./lib/batches";
 import { searchSnippet, searchTerms } from "./lib/searchSnippet";
+import { cutText } from "./lib/text";
 import { listProjects } from "./projects";
 
 /** Projects searched, the most recently changed first. */
@@ -24,7 +25,7 @@ const MAX_QUERY_LENGTH = 200;
 export const messages = query({
   args: { query: v.string() },
   handler: async (ctx, args) => {
-    const text = args.query.trim().slice(0, MAX_QUERY_LENGTH);
+    const text = cutText(args.query.trim(), 0, MAX_QUERY_LENGTH);
     const empty = { results: [], partial: false };
     if (!(await ctx.auth.getUserIdentity())) return empty;
     if (text.length < 2 || searchTerms(text).length === 0) return empty;

@@ -6,6 +6,7 @@ import { plural } from "@/lib/format";
 
 import { attachmentKind } from "../../../../convex/lib/attachments";
 import type { Doc } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import { CONTEXT_MESSAGES } from "../constants";
 import { escapeXmlText } from "./xml";
 import { changedPaths } from "./work-log";
@@ -116,7 +117,7 @@ export const splitHistory = (
 const clipMiddle = (text: string, max: number) => {
   if (text.length <= max) return text;
   const head = Math.ceil((max * 2) / 3);
-  return `${text.slice(0, head)}\n[…]\n${text.slice(text.length - (max - head))}`;
+  return `${cutText(text, 0, head)}\n[…]\n${cutText(text, text.length - (max - head))}`;
 };
 
 /** The messages as text for the summary, long ones shortened to fit. */

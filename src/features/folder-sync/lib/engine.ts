@@ -568,8 +568,10 @@ export class FolderSyncEngine {
     const bytes = new Uint8Array(await disk.file.arrayBuffer());
     const text = decodeText(bytes);
     let same: boolean;
-    if (text !== null) same = flint.key === textKey(text);
-    else if (flint.storageId) same = await this.sameBlob(flint, bytes);
+    // A byte order mark, which only the disk's text comes without, is no edit.
+    if (text !== null) {
+      same = [text, `\uFEFF${text}`].some((t) => flint.key === textKey(t));
+    } else if (flint.storageId) same = await this.sameBlob(flint, bytes);
     else same = false;
     if (same) {
       record.snapshot[path] = {

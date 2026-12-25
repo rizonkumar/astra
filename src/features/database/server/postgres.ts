@@ -2,6 +2,7 @@ import "server-only";
 
 import { Client, DatabaseError } from "pg";
 
+import { cutText } from "../../../../convex/lib/text";
 import type { DatabaseConnection } from "../lib/connection";
 import { privateReference } from "../lib/sql";
 import { SUPABASE_ROOT_CA } from "../lib/supabase-ca";
@@ -242,7 +243,7 @@ export const queryRows = async (
         .slice(0, MAX_QUERY_ROWS)
         .map(({ row }) =>
           row.length > MAX_QUERY_ROW_CHARS
-            ? `${row.slice(0, MAX_QUERY_ROW_CHARS)}…`
+            ? `${cutText(row, 0, MAX_QUERY_ROW_CHARS)}…`
             : row,
         ),
       hasMore: rows.length > MAX_QUERY_ROWS,

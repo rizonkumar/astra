@@ -3,6 +3,8 @@
  * Convex functions, the agent and the runner tab.
  */
 
+import { cutText } from "./text";
+
 /** Output kept per command (the tail; errors are usually at the end). */
 export const MAX_COMMAND_OUTPUT_CHARS = 16_000;
 
@@ -27,7 +29,7 @@ export const RUNNER_STALE_MS = 30_000;
 /** Keeps the last `MAX_COMMAND_OUTPUT_CHARS` of `output`. */
 export const tailOutput = (output: string) =>
   output.length > MAX_COMMAND_OUTPUT_CHARS
-    ? `… [earlier output trimmed]\n${output.slice(-MAX_COMMAND_OUTPUT_CHARS)}`
+    ? `… [earlier output trimmed]\n${cutText(output, -MAX_COMMAND_OUTPUT_CHARS)}`
     : output;
 
 /** The runner stops a command after this long and reports what it printed. */

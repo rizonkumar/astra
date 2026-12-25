@@ -13,7 +13,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { sizeOf, takeBatch } from "./batches";
-import { hasChildren, touchProject } from "./files";
+import { getChildren, hasChildren, touchProject } from "./files";
 import { trashTree } from "./fileTrash";
 import {
   binaryNotChangeable,
@@ -146,6 +146,31 @@ const fromMain = (file: Doc<"files">): LayerNode => ({
   entry: null,
 });
 
+/** Whether the branch has anything in the folder at `path`. */
+const isFilled = async (
+  ctx: Ctx,
+  branchId: Id<"branches">,
+  path: string,
+  /** Main's folder there. */
+  folder: Doc<"files"> | null,
+): Promise<boolean> => {
+  const inside = await entriesUnder(ctx, branchId, path);
+  if (inside.some((row) => row.kind !== "deleted")) return true;
+  if (!folder) return false;
+  const deleted = new Set(inside.map((row) => row.path));
+  for (const child of await getChildren(ctx, folder.projectId, folder._id)) {
+    const childPath = `${path}/${child.name}`;
+    if (!deleted.has(childPath)) return true;
+    if (
+      child.type === "folder" &&
+      (await isFilled(ctx, branchId, childPath, child))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * The file or folder at `path` on the branch (main when `branchId` is
  * undefined), or null when there is none.
@@ -160,7 +185,13 @@ export const readNode = async (
   if (!branchId) return mainFile ? fromMain(mainFile) : null;
 
   const entry = await getEntry(ctx, branchId, path);
-  if (entry?.kind === "deleted") return null;
+  if (entry?.kind === "deleted") {
+    // Filled again since: the folder is there, with only what is in it now.
+    const folder = mainFile?.type === "folder" ? mainFile : null;
+    return (await isFilled(ctx, branchId, path, folder))
+      ? { type: "folder", mainFile: folder, entry }
+      : null;
+  }
   if (entry?.kind === "file") {
     return { type: "file", content: entry.content ?? "", mainFile, entry };
   }
@@ -169,8 +200,7 @@ export const readNode = async (
   }
   if (mainFile) return fromMain(mainFile);
   // A folder that only exists because the branch put files in it.
-  const inside = await entriesUnder(ctx, branchId, path, 50);
-  return inside.some((row) => row.kind !== "deleted")
+  return (await isFilled(ctx, branchId, path, null))
     ? { type: "folder", mainFile: null, entry: null }
     : null;
 };
@@ -327,15 +357,21 @@ const writeRow = async (
   const node = await readNode(ctx, branch.projectId, branch._id, path);
   if (node?.type === "folder") fail(`"${path}" is a folder, not a file`);
   if (!node) await assertParentsAreFolders(ctx, branch, path);
-  const row = await touch(ctx, branch, path, "file", run);
-  // The row holds the text up to three times.
+  const existing = node?.entry ?? (await getEntry(ctx, branch._id, path));
+  // The row holds the text up to three times. Checked before it is written:
+  // `createFiles` goes on with the next file after an error.
   if (
-    !fitsInRow(content, agent ? content : row.agentContent, row.baseContent)
+    !fitsInRow(
+      content,
+      agent ? content : existing?.agentContent,
+      existing ? existing.baseContent : node?.content,
+    )
   ) {
     fail(
       `"${path}" is too large to change on a branch. Change it in a thread on main.`,
     );
   }
+  const row = await touch(ctx, branch, path, "file", run);
   const next: BranchFile = {
     ...row,
     kind: "file",

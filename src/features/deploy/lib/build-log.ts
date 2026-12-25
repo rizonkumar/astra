@@ -9,6 +9,8 @@ import { createRedactor, variablesOf } from "@/features/sharing/lib/redact";
 import { redactSecrets } from "@/lib/redact-secrets";
 import { plural } from "@/lib/format";
 
+import { cutText } from "../../../../convex/lib/text";
+
 /** What is kept, within the deployment's own log cap (`convex/deployments.ts`). */
 const MAX_CHARS = 7_500;
 /** Leaves room for the reason within the lines "Fix with agent" sends. */
@@ -90,7 +92,9 @@ export const focusLog = (log: string) => {
   const lines = log
     .split("\n")
     .map((line) =>
-      line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line,
+      line.length > MAX_LINE_CHARS
+        ? `${cutText(line, 0, MAX_LINE_CHARS)}…`
+        : line,
     );
   const tailStart = lastFitting(lines, MAX_LINES, MAX_CHARS);
   if (tailStart === 0) return lines.join("\n");

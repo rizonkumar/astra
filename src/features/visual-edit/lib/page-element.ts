@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { cutText } from "../../../../convex/lib/text";
 import { STYLE_PROPERTIES } from "./types";
 
 /**
@@ -8,7 +9,7 @@ import { STYLE_PROPERTIES } from "./types";
  * tag, classes and text are checked again before anything is written.
  */
 const clipped = (max: number) =>
-  z.string().transform((text) => text.slice(0, max));
+  z.string().transform((text) => cutText(text, 0, max));
 
 const property = z.enum(STYLE_PROPERTIES);
 const tagName = z.string().regex(/^[a-z][\w:.-]{0,39}$/i);

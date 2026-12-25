@@ -600,9 +600,7 @@ export const disconnect = mutation({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     const { project } = await verifyProjectAccess(ctx, args.projectId);
-    if (project.git?.sync?.state === "running") {
-      throw new ConvexError("Wait for the current sync to finish.");
-    }
+    if (project.git) assertNotSyncing(project.git);
     await ctx.db.patch(args.projectId, { git: undefined });
     if (!(await deleteBaselineBatch(ctx, args.projectId))) {
       await ctx.scheduler.runAfter(0, internal.git.clearBaselineLater, {
@@ -823,7 +821,32 @@ export const startSync = mutation({
         id: args.id,
       },
     });
+    await ctx.scheduler.runAfter(STALE_SYNC_MS, internal.git.expireSync, {
+      projectId: args.projectId,
+      startedAt: now,
+    });
     return true;
+  },
+});
+
+/** Ends a sync whose job died without a word: the panel waits for it. */
+export const expireSync = internalMutation({
+  args: { projectId: v.id("projects"), startedAt: v.number() },
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    const sync = project?.git?.sync;
+    if (sync?.state !== "running" || sync.startedAt !== args.startedAt) return;
+    const error = `The ${sync.operation} was interrupted. Try again.`;
+    await patchGit(ctx, project!, {
+      sync: { ...sync, state: "failed", error },
+      ...(sync.id && { lastResult: { id: sync.id, error } }),
+    });
+    if (project!.importStatus === "importing") {
+      await ctx.db.patch(args.projectId, {
+        importStatus: "failed",
+        importError: error,
+      });
+    }
   },
 });
 

@@ -6,7 +6,10 @@ import { useBookmarksStore } from "@/features/bookmarks/store/use-bookmarks";
 import { useEditorBranchStore } from "@/features/branches/store/use-editor-branch";
 import { FolderSyncHost } from "@/features/folder-sync/components/folder-sync-host";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
-import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import {
+  followOtherProjects,
+  useEditorStore,
+} from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
 import { ProjectGate } from "@/features/members/components/project-gate";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
@@ -33,6 +36,8 @@ export const ProjectIdLayout = ({
     void useEditorBranchStore.persist.rehydrate();
     void useBookmarksStore.persist.rehydrate();
   }, []);
+
+  useEffect(() => followOtherProjects(projectId), [projectId]);
 
   return (
     <ProjectGate projectId={projectId} inEditor>

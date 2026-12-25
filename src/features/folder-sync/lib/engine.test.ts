@@ -211,6 +211,16 @@ describe("syncing with a folder", () => {
     expect(mutation).not.toHaveBeenCalled();
   });
 
+  it("doesn't take a byte order mark for a change", async () => {
+    const { engine, internals } = connected({ "a.cs": "\uFEFFx" });
+    // As a pull from GitHub leaves it.
+    engine.setFlintFiles([doc("f", "a.cs", "file", undefined, "\uFEFFx")]);
+    engine.cancelPendingPush();
+    await engine.pullNow();
+    expect(internals.conflicts.size).toBe(0);
+    expect(internals.record.snapshot).toHaveProperty("a\\.cs");
+  });
+
   it("still sees edits on disk after one that changed nothing", async () => {
     const { engine, folder, mutation } = connected({ "a.ts": "x" });
     engine.setFlintFiles([doc("f", "a.ts", "file", undefined, "x")]);

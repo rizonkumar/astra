@@ -19,6 +19,7 @@ import {
 import { takeBatch } from "./lib/batches";
 import { copyBranchUndo, forkBranch } from "./lib/branches";
 import { getLiveThread, verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { cutText } from "./lib/text";
 import { promptStart } from "./lib/threads";
 import { getUpload } from "./lib/uploads";
 
@@ -29,7 +30,7 @@ const SUFFIX = " (fork)";
 
 const forkTitle = (title: string) => {
   const base = title.endsWith(SUFFIX) ? title.slice(0, -SUFFIX.length) : title;
-  return base.slice(0, MAX_TITLE - SUFFIX.length).trimEnd() + SUFFIX;
+  return cutText(base, 0, MAX_TITLE - SUFFIX.length).trimEnd() + SUFFIX;
 };
 
 /** Which messages the fork gets: those before `before`. */

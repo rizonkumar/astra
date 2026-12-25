@@ -11,6 +11,7 @@ import {
   PROJECT_COMMAND_DIRS,
   skillProblem,
 } from "./lib/skills";
+import { cutText } from "./lib/text";
 
 /** The signed-in user's skills, by name. */
 export const list = query({
@@ -124,7 +125,7 @@ export const projectCommands = query({
         commands.push({
           dir,
           fileName: child.name,
-          content: child.content.slice(0, MAX_COMMAND_FILE_CHARS),
+          content: cutText(child.content, 0, MAX_COMMAND_FILE_CHARS),
         });
       }
     }

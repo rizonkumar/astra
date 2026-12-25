@@ -14,6 +14,7 @@ import {
   MAX_COMMAND_OUTPUT_CHARS,
   tailOutput,
 } from "../../../../convex/lib/commands";
+import { cutText } from "../../../../convex/lib/text";
 import {
   BranchRunner,
   type BranchRef,
@@ -523,7 +524,8 @@ export class PreviewRuntime {
       previewUrl: null,
       issue: {
         title: this.lastCommand ? `$ ${this.lastCommand}` : "Preview error",
-        output: this.redact(toPlainText(this.output.text)).slice(
+        output: cutText(
+          this.redact(toPlainText(this.output.text)),
           -MAX_ISSUE_OUTPUT,
         ),
       },
@@ -570,7 +572,7 @@ export class PreviewRuntime {
       log.write(`\n[flint] ${server.error}\n`);
       issue = {
         title: `Preview of ${name}`,
-        output: this.redact(toPlainText(log.text)).slice(-MAX_ISSUE_OUTPUT),
+        output: cutText(this.redact(toPlainText(log.text)), -MAX_ISSUE_OUTPUT),
       };
     } else if (server.status === "installing") issue = null;
     this.setBranchServer(id, { ...server, issue });

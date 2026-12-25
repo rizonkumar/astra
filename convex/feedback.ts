@@ -8,12 +8,13 @@ import { internalQuery, mutation } from "./_generated/server";
 import { MAX_FEEDBACK_CHARS } from "./lib/feedbackLimits";
 import { verifyAuth } from "./lib/guards";
 import { takeRate } from "./lib/rateLimits";
+import { cutText } from "./lib/text";
 import { feedbackKind } from "./schema";
 
 const MAX_DETAIL_CHARS = 300;
 
 const detail = (value: string | undefined) =>
-  value?.trim().slice(0, MAX_DETAIL_CHARS) || undefined;
+  cutText(value?.trim() ?? "", 0, MAX_DETAIL_CHARS) || undefined;
 
 export const send = mutation({
   args: {

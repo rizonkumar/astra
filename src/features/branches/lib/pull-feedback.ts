@@ -1,5 +1,7 @@
 /** What GitHub says about a thread branch's pull request, and how to ask the agent to fix it. */
 
+import { cutText } from "../../../../convex/lib/text";
+
 export type CheckState = "failed" | "pending" | "passed" | "skipped";
 
 export interface PullCheck {
@@ -89,12 +91,11 @@ export const failureTail = (log: string, max = MAX_LOG_CHARS) => {
   const error = text.lastIndexOf("##[error]");
   const lineEnd = error === -1 ? -1 : text.indexOf("\n", error);
   const end = lineEnd === -1 ? text.length : lineEnd;
-  return text.slice(Math.max(0, end - max), end).trim();
+  return cutText(text, Math.max(0, end - max), end).trim();
 };
 
 const quote = (text: string) =>
-  text
-    .slice(0, MAX_BODY_CHARS)
+  cutText(text, 0, MAX_BODY_CHARS)
     .trim()
     .split("\n")
     .map((line) => `> ${line}`)
@@ -150,6 +151,6 @@ export const feedbackPrompt = (
   }
   const text = parts.join("\n\n");
   return text.length > MAX_PROMPT_CHARS
-    ? `${text.slice(0, MAX_PROMPT_CHARS)}\n\n(The rest was cut; ask for it if you need it.)`
+    ? `${cutText(text, 0, MAX_PROMPT_CHARS)}\n\n(The rest was cut; ask for it if you need it.)`
     : text;
 };

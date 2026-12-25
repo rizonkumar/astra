@@ -10,6 +10,7 @@ import { redactSecrets } from "@/lib/redact-secrets";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import {
   DEPLOY_TARGETS,
   isFinished,
@@ -64,7 +65,7 @@ const describe = (error: unknown, label: string) => {
     return error.message;
   }
   if (error instanceof Error && error.message) {
-    return redactSecrets(error.message).slice(0, MAX_ERROR_CHARS);
+    return cutText(redactSecrets(error.message), 0, MAX_ERROR_CHARS);
   }
   return "The deploy failed. Try again.";
 };
@@ -138,7 +139,7 @@ export const deployProject = inngest.createFunction(
       await step.run("mark-failed", () =>
         update(original.data.deploymentId, {
           status: "error",
-          error: redactSecrets(error.message).slice(0, MAX_ERROR_CHARS),
+          error: cutText(redactSecrets(error.message), 0, MAX_ERROR_CHARS),
         }),
       );
     },

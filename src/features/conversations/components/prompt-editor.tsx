@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { FigmaFrames } from "@/features/figma/components/figma-frames";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useAiSettings } from "@/features/settings/hooks/use-ai-settings";
 import { useAvailableModels } from "@/features/settings/hooks/use-available-models";
@@ -238,7 +239,7 @@ export const PromptEditor = ({ message }: { message: Message }) => {
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isComposingKey(event.nativeEvent)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

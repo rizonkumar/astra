@@ -32,6 +32,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/utils";
@@ -273,7 +274,10 @@ const Fields = ({
               onBlur={endStep}
               onKeyDown={(event) => {
                 // The page shows the text as one paragraph.
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                if (
+                  event.key === "Enter" &&
+                  !isComposingKey(event.nativeEvent)
+                ) {
                   event.preventDefault();
                   endStep();
                 }
@@ -550,7 +554,7 @@ export const VisualEditPanel = ({
   }, [ref, state]);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return;
     const key = event.key.toLowerCase();
     const mod = event.metaKey || event.ctrlKey;
     const action =

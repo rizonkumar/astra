@@ -4,6 +4,8 @@ import Firecrawl from "@mendable/firecrawl-js";
 
 import { isPrivateAddress, isPrivateName } from "@/lib/net/private-address";
 
+import { cutText } from "../../convex/lib/text";
+
 const SCRAPE_TIMEOUT_MS = 15_000;
 const SEARCH_TIMEOUT_MS = 15_000;
 /** Snippets are for picking a page to read, not for reading it. */
@@ -108,7 +110,7 @@ export interface WebSearchResult {
 }
 
 const oneLine = (text: string | undefined, max: number) =>
-  (text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  cutText((text ?? "").replace(/\s+/g, " ").trim(), 0, max);
 
 /**
  * Searches the web and returns public pages with a title, URL and snippet.

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isUtf8 } from "node:buffer";
+
 import { isBinaryFile } from "isbinaryfile";
 import type { Octokit } from "octokit";
 
@@ -163,9 +165,14 @@ export const readBlob = async (
   return Buffer.from(data.content, "base64");
 };
 
-/** Whether bytes belong in file storage rather than inline text. */
+/**
+ * Whether bytes belong in file storage rather than inline text. Text in
+ * another encoding does too: read as UTF-8 and pushed again, it loses letters.
+ */
 export const isStoredContent = async (buffer: Buffer) =>
-  buffer.length > MAX_TEXT_BYTES || (await isBinaryFile(buffer));
+  buffer.length > MAX_TEXT_BYTES ||
+  !isUtf8(buffer) ||
+  (await isBinaryFile(buffer));
 
 const STORAGE_TIMEOUT_MS = 30_000;
 

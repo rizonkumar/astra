@@ -27,6 +27,7 @@ import {
 import { claimFileUpload, deleteStoredBlob } from "./lib/uploads";
 import { recordVersion } from "./lib/versions";
 import { reachMilestone } from "./lib/milestones";
+import { cutText } from "./lib/text";
 
 /** Matches the client's batch cap; keeps one call well under Convex limits. */
 const MAX_ENTRIES_PER_BATCH = 50;
@@ -70,7 +71,7 @@ export const createProject = mutation({
   args: { name: v.string(), template: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const identity = await verifyAuth(ctx);
-    const name = args.name.trim().slice(0, 100);
+    const name = cutText(args.name.trim(), 0, 100);
     if (!name) throw new ConvexError("Project name can't be empty");
     await assertProjectRoom(ctx, identity.subject);
     await reachMilestone(ctx, identity.subject, "projectAt");

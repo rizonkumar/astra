@@ -4,6 +4,7 @@ import { convex } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import {
   describeBinaryFile,
   imageTypeOf,
@@ -51,7 +52,7 @@ export const buildContextBlock = async (
     const limit = Math.min(MAX_CONTEXT_FILE_CHARS, Math.max(budget, 0));
     const clipped =
       text.length > limit
-        ? `${text.slice(0, limit)}\n… [truncated ${text.length - limit} characters]`
+        ? `${cutText(text, 0, limit)}\n… [truncated ${text.length - limit} characters]`
         : text;
     budget -= clipped.length;
     return clipped;
