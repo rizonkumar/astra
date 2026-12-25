@@ -100,6 +100,7 @@ export const usePreviewFrame = (previewUrl: string | null) => {
             useConsoleStore.getState().clear();
             useNetworkStore.getState().openPage(origin);
             useStorageStore.getState().pageLoaded();
+            usePageCheckStore.getState().pageLoaded();
             setReady(true);
             setPicking(false);
           }
