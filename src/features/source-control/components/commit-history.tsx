@@ -79,16 +79,13 @@ export const CommitHistory = ({
               const incoming =
                 headIndex !== undefined && headIndex > 0 && index < headIndex;
               return (
-                <li
-                  key={commit.sha}
-                  className="flex flex-col gap-0.5 px-3 py-1.5"
-                >
+                <li key={commit.sha} className="flex flex-col px-3 py-1.5">
                   <button
                     type="button"
                     onClick={() => setViewing(commit)}
                     title={commit.message}
                     aria-haspopup="dialog"
-                    className="hover:bg-muted/60 focus-visible:outline-ring -mx-1 truncate rounded-sm px-1 text-left text-[13px] focus-visible:outline-2 pointer-coarse:py-2"
+                    className="hover:bg-muted/60 focus-visible:outline-ring -mx-1 min-h-6 truncate rounded-sm px-1 text-left text-[13px] focus-visible:outline-2 pointer-coarse:py-2"
                   >
                     {subject}
                   </button>
