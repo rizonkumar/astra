@@ -366,7 +366,8 @@ export const fileOnBranch = query({
     if (!branch || !file || file.projectId !== branch.projectId) return null;
     const path = await pathOf(ctx, file);
     const node = await readNode(ctx, branch.projectId, branch._id, path);
-    if (!node) return null;
+    // Gone there, or a folder has taken its name.
+    if (node?.type !== file.type) return null;
     return {
       ...file,
       content: node.entry ? node.content : file.content,
