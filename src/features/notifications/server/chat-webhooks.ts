@@ -47,8 +47,13 @@ export const getChatWebhookSecrets = async (userId: string) => {
     ownerId: userId,
   });
   return webhooks.flatMap(({ encryptedUrl }) => {
-    const url = decryptSecret(encryptedUrl);
-    return [url, url.slice(url.lastIndexOf("/") + 1)];
+    try {
+      const url = decryptSecret(encryptedUrl);
+      return [url, url.slice(url.lastIndexOf("/") + 1)];
+    } catch {
+      // Saved with an older key: the others still have to be kept out.
+      return [];
+    }
   });
 };
 

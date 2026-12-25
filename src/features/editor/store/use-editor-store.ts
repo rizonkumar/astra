@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followedStorage, takeOver } from "@/features/settings/lib/follow-tabs";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { forgetPlaces } from "./use-place-history";
 
@@ -695,7 +697,7 @@ export const useEditorStore = create<EditorStore>()(
     {
       name: TABS_KEY,
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(followedStorage),
       partialize: ({ tabs, recentFiles, closedTabs }) => ({
         tabs,
         recentFiles,
@@ -732,8 +734,7 @@ export const followOtherProjects = (projectId: ProjectId) => {
         ...(projectId in mine ? [[projectId, mine[projectId]]] : []),
       ]) as Record<ProjectId, T>;
     const { tabs, recentFiles, closedTabs } = store;
-    // Taking over saves too: tabs would otherwise answer each other. Each puts
-    // its own project last, so the order says nothing.
+    // Each tab puts its own project last, so the order says nothing.
     const sorted = <T>(record: Record<string, T>) =>
       others(record).toSorted(([a], [b]) => (a < b ? -1 : 1));
     const text = (kept: typeof saved) =>
@@ -743,11 +744,13 @@ export const followOtherProjects = (projectId: ProjectId) => {
         sorted(kept.closedTabs),
       ]);
     if (text(store) === text(saved)) return;
-    useEditorStore.setState({
-      tabs: take(tabs, saved.tabs),
-      recentFiles: take(recentFiles, saved.recentFiles),
-      closedTabs: take(closedTabs, saved.closedTabs),
-    });
+    takeOver(() =>
+      useEditorStore.setState({
+        tabs: take(tabs, saved.tabs),
+        recentFiles: take(recentFiles, saved.recentFiles),
+        closedTabs: take(closedTabs, saved.closedTabs),
+      }),
+    );
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);

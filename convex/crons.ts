@@ -28,4 +28,12 @@ crons.interval(
   {},
 );
 
+/** Syncs, imports and deploys that died: `expireSync` and the like missed them. */
+crons.interval(
+  "end interrupted jobs",
+  { hours: 24 },
+  internal.git.endInterrupted,
+  {},
+);
+
 export default crons;

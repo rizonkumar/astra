@@ -131,6 +131,10 @@ const joinRemovals = (edits: TextEdit[]) =>
       return joined;
     }, []);
 
+/** `pt-6!` or `!pt-6`, the way the class it goes with has it. */
+const importantLike = ({ name }: ClassToken, found: string) =>
+  name.endsWith("!") ? `${found}!` : found.replace(/([^:]*)$/, "!$1");
+
 export interface ClassPlan {
   edits: TextEdit[];
   /** Classes for an element that had no class attribute. */
@@ -202,17 +206,21 @@ export const planClasses = async (
     const [first, ...rest] = replaced;
     if (first) {
       const { token, info } = first;
-      const mark = !info.important
-        ? found
-        : token.name.endsWith("!")
-          ? `${found}!`
-          : found.replace(/([^:]*)$/, "!$1");
+      const mark = info.important ? importantLike(token, found) : found;
       plan.edits.push({ from: token.from, to: token.to, text: mark });
       plan.added.push(mark);
       rest.forEach((item) => plan.edits.push(removal(text, item.token, list)));
     } else {
-      appended.push(found);
-      plan.added.push(found);
+      // `p-4!` would overrule a plain `pt-6` beside it.
+      const stronger = tokens.find(
+        ({ info }) =>
+          info.important &&
+          info.variants.length === 0 &&
+          about(info)?.some((part) => group.parts.includes(part)),
+      );
+      const mark = stronger ? importantLike(stronger.token, found) : found;
+      appended.push(mark);
+      plan.added.push(mark);
     }
   }
   plan.edits = joinRemovals(plan.edits);

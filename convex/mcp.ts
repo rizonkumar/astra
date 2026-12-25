@@ -359,7 +359,7 @@ export const createForServer = mutation({
 /**
  * Edits name, URL, transport and scope; headers too when `encryptedHeaders`
  * is passed (null clears them, undefined keeps them). A new URL forgets the
- * old tool list.
+ * old tool list; it and new headers also give a paused server another try.
  */
 export const updateForServer = mutation({
   args: {
@@ -393,8 +393,9 @@ export const updateForServer = mutation({
         args.projectIds,
         server.projectIds,
       ),
-      ...(moved && {
-        tools: undefined,
+      ...(moved && { tools: undefined }),
+      // It failed with the old way to connect: runs try the new one.
+      ...((moved || args.encryptedHeaders !== undefined) && {
         lastCheckedAt: undefined,
         lastError: undefined,
         failedRuns: undefined,

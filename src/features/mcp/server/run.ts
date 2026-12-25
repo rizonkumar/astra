@@ -19,8 +19,8 @@ import {
 } from "../lib/toolset";
 import {
   MCP_CALL_TIMEOUT_MS,
-  decryptHeaders,
   describeMcpError,
+  headerSecrets,
   listAllTools,
   withMcpClient,
 } from "./client";
@@ -36,15 +36,6 @@ export interface McpRunContext {
   /** Set when a helper makes the calls. */
   helperId?: string;
 }
-
-/** The header values a server's requests carry, to keep out of error text. */
-const headerSecrets = (server: { encryptedHeaders?: string }) => {
-  try {
-    return Object.values(decryptHeaders(server.encryptedHeaders));
-  } catch {
-    return [];
-  }
-};
 
 /** What the model reads back from one call. */
 const MAX_OUTPUT_CHARS = 20_000;

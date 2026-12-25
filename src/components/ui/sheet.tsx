@@ -4,6 +4,7 @@ import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
+import { unlessComposing } from "@/features/keybindings/use-shortcuts";
 import { keepOpenForToasts } from "@/lib/keep-open-for-toasts";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ function SheetContent({
   children,
   side = "right",
   onInteractOutside,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
@@ -75,6 +77,7 @@ function SheetContent({
           keepOpenForToasts(event);
           onInteractOutside?.(event);
         }}
+        onEscapeKeyDown={unlessComposing(onEscapeKeyDown)}
         {...props}
       >
         {children}

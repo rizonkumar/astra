@@ -42,6 +42,8 @@ const MAX_BRANCH_OUTPUTS = 8;
 const BRANCH_SERVER_GRACE_MS = 60_000;
 /** Raw output kept per agent command, before escape codes are stripped. */
 const MAX_COMMAND_RAW_LENGTH = MAX_COMMAND_OUTPUT_CHARS * 4;
+/** How long the output of a command that ended may still take to arrive. */
+const LAST_OUTPUT_MS = 500;
 /** Terminal output attached to a failure for "Fix with agent". */
 const MAX_ISSUE_OUTPUT = 8_000;
 /** Exit codes the shell convention uses for "timed out" and "not runnable". */
@@ -871,7 +873,7 @@ export class PreviewRuntime {
       signal?.addEventListener("abort", stop);
       if (signal?.aborted) stop();
 
-      process.output
+      const read = process.output
         .pipeTo(
           new WritableStream({
             write: (chunk) => {
@@ -885,6 +887,12 @@ export class PreviewRuntime {
         .catch(() => undefined);
 
       const exitCode = await process.exit;
+      clearTimeout(timer);
+      // The last lines, often the error, can still be on their way.
+      await Promise.race([
+        read,
+        new Promise((resolve) => setTimeout(resolve, LAST_OUTPUT_MS)),
+      ]);
 
       if (timedOut) {
         const notice = `Stopped after ${COMMAND_TIMEOUT_MS / 60_000} minutes.`;

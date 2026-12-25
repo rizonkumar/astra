@@ -3,6 +3,7 @@
 import { ExternalLinkIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,6 +92,7 @@ export const ChatWebhookForm = ({
       data-own-escape
       onSubmit={submit}
       onKeyDown={(event) => {
+        if (isComposingKey(event.nativeEvent)) return;
         if (event.key === "Escape" && !saving) {
           event.stopPropagation();
           onDone();

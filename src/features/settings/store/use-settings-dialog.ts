@@ -29,6 +29,8 @@ interface SettingsDialogState {
   /** "My rules" as typed and not saved yet; kept while Settings is closed. */
   rulesDraft: string | null;
   setRulesDraft: (draft: string | null) => void;
+  /** Drops the draft once saved, unless more was typed meanwhile. */
+  rulesSaved: (draft: string) => void;
   /** Opens settings, optionally on a section (e.g. "providers" from an "Add key" prompt). */
   open: (section?: SettingsSection, page?: SettingsPage) => void;
   setOpen: (isOpen: boolean) => void;
@@ -44,6 +46,8 @@ export const useSettingsDialog = create<SettingsDialogState>((set) => ({
   mobileView: "list",
   rulesDraft: null,
   setRulesDraft: (rulesDraft) => set({ rulesDraft }),
+  rulesSaved: (draft) =>
+    set((state) => (state.rulesDraft === draft ? { rulesDraft: null } : state)),
   open: (section, page) =>
     set((state) => ({
       isOpen: true,

@@ -165,7 +165,18 @@ export const statDisk = async (
   }
 };
 
-/** Writes a file (creating folders on the way) and returns its new stat. */
+const BYTE_ORDER_MARK = "\uFEFF";
+
+const startsWithMark = async (file: File) => {
+  const start = await file.slice(0, 3).arrayBuffer();
+  const [a, b, c] = new Uint8Array(start);
+  return a === 0xef && b === 0xbb && c === 0xbf;
+};
+
+/**
+ * Writes a file (creating folders on the way) and returns its new stat. Text
+ * keeps the byte order mark the file has, which `decodeText` leaves out.
+ */
 export const writeDisk = async (
   root: FileSystemDirectoryHandle,
   path: string,
@@ -173,9 +184,13 @@ export const writeDisk = async (
 ) => {
   const { dir, name } = await parentDir(root, path, true);
   const handle = await dir.getFileHandle(name, { create: true });
+  const marked =
+    typeof data === "string" &&
+    !data.startsWith(BYTE_ORDER_MARK) &&
+    (await startsWithMark(await handle.getFile()));
   const writable = await handle.createWritable();
   try {
-    await writable.write(data);
+    await writable.write(marked ? BYTE_ORDER_MARK + data : data);
     await writable.close();
   } catch (error) {
     await writable.abort().catch(() => undefined);

@@ -78,6 +78,15 @@ export const refreshAvailableModels = () => {
   return inflight;
 };
 
+/**
+ * Re-fetches after a key or address changed. A request that was already going
+ * may have read the old one, so this waits for it and asks again.
+ */
+export const refreshAfterChange = async () => {
+  await inflight;
+  return refreshAvailableModels();
+};
+
 /** What the last request found, or null before the first one settled. */
 export const getAvailableModels = () => state.data;
 

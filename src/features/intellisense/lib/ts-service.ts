@@ -37,8 +37,11 @@ const SAFE_CODES = new Set([
   2300, // Duplicate identifier
   2451, // Cannot redeclare block-scoped variable
   2454, // Variable is used before being assigned
+  2554, // Wrong number of arguments: what a missing package gives takes any
   2588, // Cannot assign to a constant
 ]);
+/** One type isn't assignable to another, as a value or as an argument. */
+const MISMATCH_CODES = new Set([2322, 2345]);
 /** "Cannot find name", which can also be a global some @types package adds. */
 const UNKNOWN_NAME_CODES = new Set([2304, 2552]);
 const PACKAGE_GLOBALS = new Set(
@@ -46,6 +49,48 @@ const PACKAGE_GLOBALS = new Set(
     " ",
   ),
 );
+
+const PLAIN_TYPE =
+  /^(?:(string|number|boolean|bigint|symbol)|(true|false)|("(?:[^"\\]|\\.)*")|(-?\d[\d.e+-]*)(n?))$/;
+
+/**
+ * The kinds of a plain type ("string") and its literals ("a", "b"), or null
+ * for any type that isn't made of just those.
+ */
+const plainTypes = (type: string) => {
+  const parts = type.split(/ \| (?=(?:[^"]*"[^"]*")*[^"]*$)/).map((part) => {
+    const match = PLAIN_TYPE.exec(part);
+    if (!match) return null;
+    const [, whole, bool, text, number, big] = match;
+    if (whole) return { kind: whole, literal: null };
+    if (bool) return { kind: "boolean", literal: null };
+    if (text) return { kind: "string", literal: part };
+    return number && { kind: big ? "bigint" : "number", literal: part };
+  });
+  return parts.every((part) => !!part) ? parts : null;
+};
+
+/**
+ * Whether a mismatch holds without package types: both sides are plain and
+ * nothing fits. A type that is missing counts as `any`, which fits anywhere;
+ * where some of it fits, a package's type guard may have ruled out the rest.
+ */
+const isPlainMismatch = (message: string) => {
+  const [, from, to] =
+    /^(?:Type|Argument of type) '(.+)' is not assignable to (?:type|parameter of type) '(.+)'\.$/.exec(
+      message,
+    ) ?? [];
+  const given = from && plainTypes(from);
+  const wanted = to && plainTypes(to);
+  if (!given || !wanted) return false;
+  return !given.some((a) =>
+    wanted.some(
+      (b) =>
+        a.kind === b.kind &&
+        (!a.literal || !b.literal || a.literal === b.literal),
+    ),
+  );
+};
 
 type Ts = typeof TS;
 
@@ -686,6 +731,7 @@ export class TsService implements TsApi {
     if (this.packagesComplete || SAFE_CODES.has(code)) return true;
     const text = this.ts.flattenDiagnosticMessageText(messageText, "\n");
     const quoted = /'([^']+)'/.exec(text)?.[1] ?? "";
+    if (MISMATCH_CODES.has(code)) return isPlainMismatch(text);
     if (UNKNOWN_NAME_CODES.has(code)) return !PACKAGE_GLOBALS.has(quoted);
     // A missing file of the project's own, not an asset a bundler handles.
     return code === 2307 && /^\.{1,2}\/(?:.*\/)?[^/.]+$/.test(quoted);

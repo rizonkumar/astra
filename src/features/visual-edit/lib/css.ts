@@ -100,6 +100,12 @@ const SHORTHANDS: Partial<Record<StyleProperty, string[]>> = {
   "font-weight": ["font"],
 };
 
+/** Names that can decide a property in a list of declarations. */
+export const namesFor = (property: StyleProperty) => {
+  const box = boxOf(property);
+  return [property, ...(box ? [box.box] : (SHORTHANDS[property] ?? []))];
+};
+
 /** The one a browser would use: the last, unless an earlier one is important. */
 const winning = (declarations: Declaration[], names: string[]) => {
   const all = declarations.filter(({ name }) => names.includes(name));

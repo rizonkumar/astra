@@ -63,7 +63,7 @@ export type LocalImportState =
   | { phase: "error"; message: string };
 
 /** A message that says what went wrong and what to try next. */
-const describeError = (error: unknown) => {
+export const describeError = (error: unknown) => {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {
     return "The browser didn't allow access to that folder. Choose it again and allow access when asked.";
@@ -72,7 +72,10 @@ const describeError = (error: unknown) => {
     return "Some files couldn't be read (moved, or no permission). Check the folder and try again.";
   }
   if (error instanceof ConvexError && typeof error.data === "string") {
-    return `${error.data}. Try again, or pick a smaller folder.`;
+    // A whole sentence already says what to do.
+    return error.data.endsWith(".")
+      ? error.data
+      : `${error.data}. Try again, or pick a smaller folder.`;
   }
   return "Couldn't import that folder. Check your connection and try again.";
 };

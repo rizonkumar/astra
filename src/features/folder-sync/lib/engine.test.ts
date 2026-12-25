@@ -221,6 +221,18 @@ describe("syncing with a folder", () => {
     expect(internals.record.snapshot).toHaveProperty("a\\.cs");
   });
 
+  it("keeps the byte order mark a file on disk starts with", async () => {
+    const { engine, internals, folder } = connected({ "a.cs": "\uFEFFx" });
+    engine.setFlintFiles([doc("f", "a.cs", "file", undefined, "x")]);
+    await engine.pullNow();
+    engine.setFlintFiles([doc("f", "a.cs", "file", undefined, "y", 2)]);
+    engine.cancelPendingPush();
+    await internals.pushChanges();
+    expect(folder.files()).toEqual({ "a.cs": "\uFEFFy" });
+    await engine.pullNow();
+    expect(internals.conflicts.size).toBe(0);
+  });
+
   it("still sees edits on disk after one that changed nothing", async () => {
     const { engine, folder, mutation } = connected({ "a.ts": "x" });
     engine.setFlintFiles([doc("f", "a.ts", "file", undefined, "x")]);

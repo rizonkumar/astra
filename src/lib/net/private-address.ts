@@ -58,8 +58,8 @@ const embeddedV4 = (hextets: number[]) => {
 /**
  * Loopback, private, link-local, unique-local, CGNAT, multicast and other
  * special-use IPs, including IPv6 forms that tunnel to IPv4 (mapped,
- * compatible, NAT64, 6to4, Teredo), which could reach a private address
- * through a gateway.
+ * compatible, translated, NAT64, 6to4, Teredo), which could reach a
+ * private address through a gateway.
  */
 export const isPrivateAddress = (raw: string): boolean => {
   const address = stripIpv6Brackets(raw).toLowerCase();
@@ -79,6 +79,7 @@ export const isPrivateAddress = (raw: string): boolean => {
     (first & 0xffc0) === 0xfec0 || // site-local fec0::/10
     (first & 0xff00) === 0xff00 || // multicast
     (first === 0x64 && hextets[1] === 0xff9b) || // NAT64
+    hextets.slice(0, 6).join() === "0,0,0,0,65535,0" || // translated, ::ffff:0:0:0/96
     first === 0x2002 || // 6to4
     (first === 0x2001 && hextets[1] === 0) // Teredo and 2001::/32
   );

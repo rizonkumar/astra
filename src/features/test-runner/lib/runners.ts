@@ -40,7 +40,8 @@ const TEST_FILE =
 export const isTestFile = (path: string) =>
   TEST_FILE.test(path) && !path.split("/").includes("node_modules");
 
-const ENV_PREFIX = /^(?:cross-env\s+)?((?:[A-Za-z_]\w*=[^\s'"$`]*\s+)*)/;
+const ENV_PREFIX =
+  /^(?:cross-env\s+)?((?:[A-Za-z_]\w*=(?:[^\s'"$`]|'[^']*'|"[^"$`\\]*")*\s+)*)/;
 const CONFIG = /(?:^|\s)(?:--config|-c)(?:=|\s+)([^\s'"$`;&|]+)/;
 
 const record = (value: unknown): Record<string, unknown> =>

@@ -510,8 +510,8 @@ export const McpSection = () => {
       initialPreset={editing.kind === "new" ? editing.preset : undefined}
       projects={projects}
       onDone={() => setEditing(null)}
-      onSaved={(serverId) => {
-        if (editing.kind === "new") void runTest(serverId);
+      onSaved={(serverId, reconnect) => {
+        if (reconnect) void runTest(serverId);
       }}
     />
   );

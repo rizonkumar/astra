@@ -479,6 +479,48 @@ describe("what is saved for visitors", () => {
     ]);
   });
 
+  it("reads many secret files with long histories within Convex's limits", async () => {
+    env = setup({ limits: true });
+    const projectId = await seedProject(env);
+    const conversationId = await seedConversation(env, projectId);
+    const names = Array.from({ length: 80 }, (_, i) => `.env.${i}`);
+    for (const name of names) {
+      await env.t.run(async (ctx) => {
+        const row = { projectId, content: name.padEnd(25_000, "x") };
+        const fileId = await ctx.db.insert("files", {
+          ...row,
+          name,
+          type: "file",
+          updatedAt: 0,
+        });
+        for (let at = 0; at < 12; at++) {
+          await ctx.db.insert("fileVersions", {
+            ...row,
+            fileId,
+            source: "user",
+            createdAt: at,
+          });
+        }
+      });
+    }
+
+    const found: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { secrets: { name: string }[]; next: string | null } =
+        await env.t.query(api.threadSharing.sourceSecrets, {
+          internalKey: KEY,
+          userId: OWNER,
+          conversationId,
+          of: "files",
+          cursor,
+        });
+      found.push(...page.secrets.map(({ name }) => name));
+      cursor = page.next;
+    } while (cursor !== null);
+    expect(found).toEqual(names);
+  });
+
   it("leaves out a secret file that was renamed, also when it changes later", async () => {
     const { projectId, threadId, replyId } = await seedThread(env);
     const old = "MODE=verbose-mode\nPORT=81";

@@ -22,6 +22,8 @@ describe("isPrivateAddress", () => {
     "FD00::1",
     "ff02::1",
     "64:ff9b::7f00:1",
+    "::ffff:0:7f00:1",
+    "::ffff:0:10.0.0.1",
     "2002:7f00:1::",
     "2001:0:4136:e378::1",
   ])("flags %s", (address) => expect(isPrivateAddress(address)).toBe(true));

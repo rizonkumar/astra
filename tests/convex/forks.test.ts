@@ -351,4 +351,19 @@ describe("sending an edited prompt", () => {
     expect(await discard(used._id)).toBe(false);
     expect((await getDoc(env, used._id))?.deletedAt).toBeUndefined();
   });
+
+  it("takes back a new thread whose first message wasn't sent", async () => {
+    const env = setup();
+    const { projectId } = await twoTurns(env);
+    const threadId = await env.asOwner.mutation(api.conversations.create, {
+      projectId,
+      title: "New thread",
+      comparison: { id: "comparison-1", modelRef: "openai:gpt-5" },
+    });
+    const discard = (by: typeof env.asOwner) =>
+      by.mutation(api.forks.discard, { threadId });
+    expect(await discard(env.asStranger)).toBe(false);
+    expect(await discard(env.asOwner)).toBe(true);
+    expect((await getDoc(env, threadId))?.deletedAt).toBeDefined();
+  });
 });

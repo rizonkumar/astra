@@ -18,6 +18,7 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
+import { expireStale } from "./deployments";
 import { takeStorage } from "./lib/accountLimits";
 import { deleteTree, hasChildren, touchProject } from "./lib/files";
 import {
@@ -845,6 +846,50 @@ export const expireSync = internalMutation({
       await ctx.db.patch(args.projectId, {
         importStatus: "failed",
         importError: error,
+      });
+    }
+  },
+});
+
+/** An import that saved nothing for this long is dead: its tab was closed. */
+const STALE_IMPORT_MS = 60 * 60 * 1000;
+const PROJECTS_PER_SWEEP = 50;
+
+/**
+ * Cron: ends what would show as running for ever. Syncs and deploys end by
+ * themselves (`expireSync`), except those from before that was there; nothing
+ * else ends an import from a folder whose tab was closed.
+ */
+export const endInterrupted = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<void> => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("projects")
+      .paginate({ cursor: args.cursor ?? null, numItems: PROJECTS_PER_SWEEP });
+    const now = Date.now();
+    for (const project of page) {
+      const sync = project.git?.sync;
+      if (sync?.state === "running") {
+        if (now - sync.startedAt >= STALE_SYNC_MS) {
+          await ctx.scheduler.runAfter(0, internal.git.expireSync, {
+            projectId: project._id,
+            startedAt: sync.startedAt,
+          });
+        }
+      } else if (
+        project.importStatus === "importing" &&
+        now - project.updatedAt >= STALE_IMPORT_MS
+      ) {
+        await ctx.db.patch(project._id, {
+          importStatus: "completed",
+          importError: "The import was interrupted, so some files are missing.",
+        });
+      }
+      await expireStale(ctx, project._id);
+    }
+    if (!isDone) {
+      await ctx.scheduler.runAfter(0, internal.git.endInterrupted, {
+        cursor: continueCursor,
       });
     }
   },

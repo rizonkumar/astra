@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 
+import { unlessComposing } from "@/features/keybindings/use-shortcuts";
 import { cn } from "@/lib/utils";
 
 function Popover({
@@ -22,6 +23,7 @@ function PopoverContent({
   align = "center",
   sideOffset = 4,
   collisionPadding = 8,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -35,6 +37,7 @@ function PopoverContent({
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-97 data-[state=open]:zoom-in-97 shadow-overlay z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-lg border p-4 outline-hidden duration-(--duration-fast) ease-(--ease-out)",
           className,
         )}
+        onEscapeKeyDown={unlessComposing(onEscapeKeyDown)}
         {...props}
       />
     </PopoverPrimitive.Portal>

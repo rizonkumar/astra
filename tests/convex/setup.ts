@@ -17,8 +17,9 @@ export const modules = import.meta.glob([
 export const OWNER = "user_owner";
 export const STRANGER = "user_stranger";
 
-export const setup = () => {
-  const t = convexTest(schema, modules);
+/** With `limits`, a function that reads more than Convex allows fails. */
+export const setup = ({ limits = false } = {}) => {
+  const t = convexTest({ schema, modules, transactionLimits: limits });
   rateLimiter.register(t);
   return {
     t,

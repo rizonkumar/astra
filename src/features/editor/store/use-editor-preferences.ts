@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 import type {
   MinimapRender,
   MinimapSize,
@@ -186,6 +188,8 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
     },
   ),
 );
+
+followOtherTabs(useEditorPreferences);
 
 /** Whether AI features are on now, for code outside React. */
 export const aiFeaturesOn = () => useEditorPreferences.getState().aiFeatures;

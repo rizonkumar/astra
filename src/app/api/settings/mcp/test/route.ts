@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   describeMcpError,
+  headerSecrets,
   listAllTools,
   withMcpClient,
 } from "@/features/mcp/server/client";
@@ -64,7 +65,7 @@ export const POST = handleRoute(
       });
       result = { ok: true, ms: Date.now() - started, tools };
     } catch (error) {
-      const message = describeMcpError(error);
+      const message = describeMcpError(error, headerSecrets(server));
       await convex.mutation(api.mcp.recordCheckForServer, {
         internalKey,
         serverId: server._id,
