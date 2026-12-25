@@ -14,28 +14,18 @@ import {
   WorkbenchDialog,
 } from "@/features/workbench/components/workbench-dialog";
 
-import { getActiveEditor } from "../lib/editor-bridge";
+import {
+  lineFeeds,
+  readCompared,
+  replaceCompared,
+} from "../lib/compare-clipboard";
+import { getActiveEditorView } from "../lib/editor-bridge";
 
-/** What the editor had when the dialog opened: the selection, or the file. */
+/** What the editor in use has, and the view it is in. */
 const readEditor = () => {
-  const editor = getActiveEditor();
-  if (!editor) return null;
-  const { view, fileId } = editor;
-  const { main } = view.state.selection;
-  const whole = main.empty;
-  const from = whole ? 0 : main.from;
-  const to = whole ? view.state.doc.length : main.to;
-  return {
-    fileId,
-    whole,
-    from,
-    to,
-    text: view.state.sliceDoc(from, to),
-    readOnly: view.state.readOnly,
-  };
+  const view = getActiveEditorView();
+  return view && { view, ...readCompared(view.state) };
 };
-
-const lineFeeds = (text: string) => text.replace(/\r\n?/g, "\n");
 
 const CompareContent = () => {
   const close = useCloseOverlay();
@@ -110,20 +100,18 @@ const CompareContent = () => {
 
   const what = source.whole ? "file" : "selection";
   const replace = () => {
-    const editor = getActiveEditor();
-    const { from, to, text, fileId } = source;
-    if (
-      editor?.fileId !== fileId ||
-      editor.view.state.sliceDoc(from, to) !== text
-    ) {
-      toast.error("The file changed meanwhile. Compare again.");
+    const { view } = source;
+    // Another file, or the same one on another branch, is another view.
+    const edit =
+      getActiveEditorView() === view
+        ? replaceCompared(view.state, source, clipboard)
+        : null;
+    if (!edit) {
+      toast.error("The text changed meanwhile. Compare again.");
       return;
     }
-    editor.view.dispatch({
-      changes: { from, to, insert: clipboard },
-      userEvent: "input.paste",
-    });
-    editor.view.focus();
+    view.dispatch(edit);
+    view.focus();
   };
 
   return (
