@@ -153,7 +153,7 @@
   --ai: oklch(0.52 0.1 192);
   --ai-foreground: oklch(0.99 0.01 192);
   --success: oklch(0.52 0.14 150);
-  --warning: oklch(0.56 0.15 50);
+  --warning: oklch(0.54 0.15 50);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.99 0.01 25);
   /* The user's chat bubble: one tone off the panel it sits on. */
