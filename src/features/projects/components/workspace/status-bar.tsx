@@ -100,7 +100,12 @@ const EditorPreferencesButton = () => {
           Spaces: {tabSize}
         </StatusButton>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-72 font-sans">
+      <PopoverContent
+        aria-label="Editor preferences"
+        side="top"
+        align="end"
+        className="w-72 font-sans"
+      >
         <h2 className="label-micro mb-3">Editor</h2>
         <EditorPreferencesForm />
       </PopoverContent>

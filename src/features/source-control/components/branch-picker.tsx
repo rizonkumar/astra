@@ -117,7 +117,11 @@ export const BranchPicker = ({
           <span className="truncate">{branch}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-0" align="start">
+      <PopoverContent
+        aria-label="Git branches"
+        className="w-72 p-0"
+        align="start"
+      >
         <Command>
           <CommandInput
             value={search}

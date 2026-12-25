@@ -155,7 +155,7 @@ function CommandSeparator({
     <CommandPrimitive.Separator
       data-slot="command-separator"
       // A listbox may hold only options and groups, and the groups have names.
-      role="presentation"
+      aria-hidden
       className={cn("bg-border -mx-1 h-px", className)}
       {...props}
     />
