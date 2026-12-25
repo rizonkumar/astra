@@ -43,7 +43,7 @@ const subscribeMotion = (listener: () => void) => {
   return () => query.removeEventListener("change", listener);
 };
 
-const TRIGGER = "h-8 w-full text-[13px] sm:w-56 pointer-coarse:h-10";
+const TRIGGER = "h-8 w-full text-[13px] @md:w-56 pointer-coarse:h-10";
 
 type ThemeKey = "preferredDarkTheme" | "preferredLightTheme";
 
@@ -61,6 +61,7 @@ const PreferredThemeRow = ({
   const label = kind === "dark" ? "Dark theme" : "Light theme";
   return (
     <SettingsRow
+      wide
       label={label}
       description={`Used while your system is in ${kind} mode.`}
     >
@@ -165,6 +166,7 @@ const FontRows = ({
       </SettingsRow>
       {font === "custom" && (
         <SettingsRow
+          wide
           label="Font family"
           htmlFor={id}
           description={
@@ -189,7 +191,7 @@ const FontRows = ({
             }
             spellCheck={false}
             autoComplete="off"
-            className="h-8 w-full text-[13px] sm:w-56 pointer-coarse:h-10"
+            className="h-8 w-full text-[13px] @md:w-56 pointer-coarse:h-10"
           />
         </SettingsRow>
       )}
@@ -359,10 +361,11 @@ export const AppearanceSection = () => {
           />
         </SettingsRow>
         <SettingsRow
+          wide
           label="Editor line height"
           description="Space between code lines."
         >
-          <div className="flex w-full items-center gap-3 sm:w-56">
+          <div className="flex w-full items-center gap-3 @md:w-56">
             <Slider
               aria-label="Editor line height"
               min={LINE_HEIGHT_RANGE.min}

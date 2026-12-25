@@ -48,11 +48,14 @@ export const SettingsRow = ({
   htmlFor,
   children,
   inline = false,
+  wide = false,
   keywords,
   className,
 }: {
   /** Keep the control beside the label on narrow screens (switches). */
   inline?: boolean;
+  /** The control is a wide field: it goes under the label until the section has room for both. */
+  wide?: boolean;
   label: ReactNode;
   description?: ReactNode;
   htmlFor?: string;
@@ -70,7 +73,10 @@ export const SettingsRow = ({
     <div
       data-search-match={isMatch || undefined}
       className={cn(
-        "flex min-h-14 flex-col gap-2.5 px-4 py-3 transition-colors duration-(--duration-fast) first:rounded-t-lg last:rounded-b-lg sm:flex-row sm:items-center sm:justify-between sm:gap-6",
+        "flex min-h-14 flex-col gap-2.5 px-4 py-3 transition-colors duration-(--duration-fast) first:rounded-t-lg last:rounded-b-lg",
+        wide
+          ? "@md:flex-row @md:items-center @md:justify-between @md:gap-6"
+          : "sm:flex-row sm:items-center sm:justify-between sm:gap-6",
         inline && "flex-row items-center justify-between gap-4",
         isMatch && "bg-muted",
         className,

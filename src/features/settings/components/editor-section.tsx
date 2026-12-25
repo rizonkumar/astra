@@ -297,10 +297,11 @@ export const EditorSection = () => {
 
       <SettingsGroup title="Autocomplete">
         <SettingsRow
+          wide
           label="Delay"
           description="How long to wait after typing before suggesting."
         >
-          <div className="flex w-full items-center gap-3 sm:w-56">
+          <div className="flex w-full items-center gap-3 @md:w-56">
             <Slider
               aria-label="Autocomplete delay"
               min={AUTOCOMPLETE_DELAY_RANGE.min}
