@@ -21,6 +21,7 @@ import {
   verifyAuth,
   verifyProjectAccess,
 } from "./lib/guards";
+import { cutText } from "./lib/text";
 import {
   deployFailure,
   deployLogState,
@@ -233,7 +234,7 @@ export const createForServer = mutation({
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const name = args.name.trim().slice(0, MAX_NAME);
+    const name = cutText(args.name.trim(), 0, MAX_NAME);
     if (!name) throw new ConvexError("Give the deploy a project name");
     const now = Date.now();
     const id = await ctx.db.insert("deployments", {
@@ -371,9 +372,9 @@ export const updateForServer = mutation({
       ...Object.fromEntries(
         Object.entries(fields).filter(([, value]) => value !== undefined),
       ),
-      ...(nextLog !== undefined && { log: nextLog.slice(-MAX_LOG_CHARS) }),
+      ...(nextLog !== undefined && { log: cutText(nextLog, -MAX_LOG_CHARS) }),
       ...(fields.error !== undefined && {
-        error: fields.error.slice(0, 500),
+        error: cutText(fields.error, 0, 500),
       }),
       updatedAt: Date.now(),
     });

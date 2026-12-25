@@ -14,6 +14,7 @@ import {
   verifyProjectAccess,
 } from "./lib/guards";
 import { resolvePath } from "./lib/paths";
+import { cutText } from "./lib/text";
 import { promptStart } from "./lib/threads";
 
 /** Threads the status view looks at (most recently active first). */
@@ -61,7 +62,7 @@ const firstLine = (text: string) => {
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .trim();
     if (line.length > MAX_SUBTITLE) {
-      return `${line.slice(0, MAX_SUBTITLE - 1).trimEnd()}…`;
+      return `${cutText(line, 0, MAX_SUBTITLE - 1).trimEnd()}…`;
     }
     if (line) return line;
   }

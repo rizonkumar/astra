@@ -20,6 +20,7 @@ import { verifyProjectAccess } from "./lib/guards";
 import { createPathResolver } from "./lib/paths";
 import { hasNestedRepetition } from "./lib/regex";
 import { MAX_REPLACE_BATCH } from "./lib/searchLimits";
+import { cutText } from "./lib/text";
 import { recordVersion } from "./lib/versions";
 
 /** Files returned per search, and line matches kept per file / in total. */
@@ -121,7 +122,7 @@ const toLineMatch = (
     line,
     column: firstStart,
     length: firstEnd - firstStart,
-    preview: `${prefix}${text.slice(start, end)}${end < text.length ? "…" : ""}`,
+    preview: `${prefix}${cutText(text, start, end)}${end < text.length ? "…" : ""}`,
     ranges: ranges
       .filter(([from]) => from < end)
       .map(([from, to]) => [from + shift, Math.min(to, end) + shift]),

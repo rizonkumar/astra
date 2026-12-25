@@ -33,6 +33,7 @@ import {
 } from "./lib/rules";
 import { MAX_THREAD_GROUP, promptStart, starterOf } from "./lib/threads";
 import { cancelProcessing, getProcessingInConversation } from "./lib/stopRuns";
+import { cutText } from "./lib/text";
 import {
   deleteCommands,
   deleteAttachments,
@@ -54,7 +55,7 @@ const normalizeTitle = (title: string) => {
     throw new ConvexError("Title can't be empty");
   }
   return trimmed.length > MAX_TITLE_LENGTH
-    ? `${trimmed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+    ? `${cutText(trimmed, 0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
     : trimmed;
 };
 

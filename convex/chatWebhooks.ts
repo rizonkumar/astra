@@ -28,6 +28,7 @@ import {
 import { validateInternalKey, verifyAuth } from "./lib/guards";
 import { noticeStatus, RUN_NOTICES } from "./lib/notices";
 import { readNoticeThread } from "./lib/noticeThread";
+import { cutText } from "./lib/text";
 import { checkProjects } from "./mcp";
 
 const MAX_ENCRYPTED_URL = 4096;
@@ -154,7 +155,7 @@ export const saveForServer = mutation({
   },
   handler: async (ctx, { ownerId, id, address, ...args }) => {
     validateInternalKey(args.internalKey);
-    const name = args.name.trim().slice(0, MAX_WEBHOOK_NAME) || undefined;
+    const name = cutText(args.name.trim(), 0, MAX_WEBHOOK_NAME) || undefined;
     if (address && address.encryptedUrl.length > MAX_ENCRYPTED_URL) {
       throw new ConvexError("That address is too long");
     }
@@ -240,7 +241,7 @@ const recordOutcome = async (
     return;
   }
   await ctx.db.patch(webhook._id, {
-    lastError: result.error.slice(0, MAX_ERROR),
+    lastError: cutText(result.error, 0, MAX_ERROR),
     lastErrorAt: now,
     ...(result.kind === "retry" &&
       result.waitMs !== undefined && { notBefore: now + result.waitMs }),

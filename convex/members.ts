@@ -28,6 +28,7 @@ import {
   PRESENCE_STALE_MS,
 } from "./lib/memberLimits";
 import { cancelProcessing, getProcessingInProject } from "./lib/stopRuns";
+import { cutText } from "./lib/text";
 import { discardQueuedOf, syncThreadLists } from "./lib/threads";
 import { generateToken, isToken } from "./lib/tokens";
 import { findPin } from "./projectPins";
@@ -47,7 +48,7 @@ const profileOf = (identity: UserIdentity) => {
     "Someone";
   const imageUrl = identity.pictureUrl;
   return {
-    name: name.slice(0, MAX_NAME),
+    name: cutText(name, 0, MAX_NAME),
     // Undefined clears an old picture when patched.
     imageUrl: imageUrl?.startsWith("https://") ? imageUrl : undefined,
   };

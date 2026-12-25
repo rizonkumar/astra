@@ -1,3 +1,5 @@
+import { cutText } from "./text";
+
 /**
  * Project rules: instructions the agent reads at the start of every run.
  * The root file comes first (`AGENTS.md`, or `CLAUDE.md` when there is no
@@ -46,7 +48,7 @@ export const capRules = <T extends { path: string; content: string }>(
     const content = rule.content.trim();
     const truncated = content.length > budget;
     const kept = truncated
-      ? `${content.slice(0, budget).trimEnd()}\n\n[Truncated: project rules are capped at ${MAX_RULES_CHARS.toLocaleString("en-US")} characters. Read ${rule.path} for the rest.]`
+      ? `${cutText(content, 0, budget).trimEnd()}\n\n[Truncated: project rules are capped at ${MAX_RULES_CHARS.toLocaleString("en-US")} characters. Read ${rule.path} for the rest.]`
       : content;
     budget -= content.length;
     return [{ ...rule, content: kept, truncated }];

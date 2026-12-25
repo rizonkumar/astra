@@ -6,12 +6,13 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { cutText } from "./text";
 
 /** Reasoning is kept for the "Thought" preview, not as a transcript. */
 const MAX_REASONING_CHARS = 24_000;
 
 export const capReasoning = (text: string) =>
-  text.slice(0, MAX_REASONING_CHARS);
+  cutText(text, 0, MAX_REASONING_CHARS);
 
 export const getLive = (ctx: QueryCtx, messageId: Id<"messages">) =>
   ctx.db
