@@ -270,13 +270,50 @@ const OVERLAP_MS = 60_000;
 const scanArgs = {
   /**
    * "all" files, those "changed" since the last round, or those "added": a
-   * file back from the trash is a new row with an old `updatedAt`.
+   * file back from the trash is a new row with an old `updatedAt`. Last, those
+   * "leftOut" before, when there is room again.
    */
-  scan: v.union(v.literal("all"), v.literal("changed"), v.literal("added")),
+  scan: v.union(
+    v.literal("all"),
+    v.literal("changed"),
+    v.literal("added"),
+    v.literal("leftOut"),
+  ),
   since: v.number(),
   cursor: v.union(v.string(), v.null()),
 };
 export type Scan = Infer<typeof scanArgs.scan>;
+
+/** Text of left out files read at once, well under what a query may read. */
+const MAX_LEFT_OUT_BYTES = 2 * MB;
+
+/** The next files there was no room for; the cursor is the last one seen. */
+const leftOutFiles = async (
+  ctx: QueryCtx,
+  indexId: Id<"codeIndexes">,
+  cursor: string | null,
+) => {
+  const rows = await ctx.db
+    .query("codeFiles")
+    .withIndex("by_index_file", (q) =>
+      q.eq("indexId", indexId).gt("fileId", (cursor ?? "") as Id<"files">),
+    )
+    .take(200);
+  const page: Doc<"files">[] = [];
+  let bytes = 0;
+  let last = cursor;
+  for (const row of rows) {
+    if (bytes > MAX_LEFT_OUT_BYTES) break;
+    last = row.fileId;
+    const file = row.leftOut ? await ctx.db.get(row.fileId) : null;
+    if (!file) continue;
+    page.push(file);
+    // At most three bytes for each UTF-16 unit.
+    bytes += 3 * (file.content?.length ?? 0);
+  }
+  const isDone = rows.length < 200 && last === (rows.at(-1)?.fileId ?? last);
+  return { page, isDone, continueCursor: last ?? "" };
+};
 
 /**
  * Some of the project's files: the text of those that differ from what the
@@ -291,7 +328,7 @@ export const page = query({
     const project = index && (await getLiveProject(ctx, index.projectId));
     if (!project) return null;
     const after = args.since - OVERLAP_MS;
-    const rows =
+    const inProject = () =>
       args.scan === "changed"
         ? ctx.db
             .query("files")
@@ -305,11 +342,14 @@ export const page = query({
                 ? q.eq("projectId", project._id)
                 : q.eq("projectId", project._id).gt("_creationTime", after),
             );
-    const found = await rows.paginate({
-      cursor: args.cursor,
-      numItems: 200,
-      maximumBytesRead: MB,
-    });
+    const found =
+      args.scan === "leftOut"
+        ? await leftOutFiles(ctx, args.indexId, args.cursor)
+        : await inProject().paginate({
+            cursor: args.cursor,
+            numItems: 200,
+            maximumBytesRead: MB,
+          });
 
     const pathOf = createPathResolver(ctx);
     const files: {
@@ -337,7 +377,13 @@ export const page = query({
           q.eq("indexId", args.indexId).eq("fileId", file._id),
         )
         .unique();
-      if (row?.fileUpdatedAt === file.updatedAt && row.path === path) continue;
+      if (
+        args.scan !== "leftOut" &&
+        row?.fileUpdatedAt === file.updatedAt &&
+        row.path === path
+      ) {
+        continue;
+      }
       files.push({
         fileId: file._id,
         path,
@@ -350,6 +396,8 @@ export const page = query({
       files,
       folderMoved,
       room: maxIndexPieces() - index.pieces,
+      /** Room that makes it worth looking at the left out files again. */
+      worthwhile: index.leftOut > 0 ? maxIndexPieces() / 20 : null,
       cursor: found.isDone ? null : found.continueCursor,
     };
   },
