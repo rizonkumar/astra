@@ -76,9 +76,10 @@ const PLAIN_TEXT: LanguageInfo = {
 };
 
 const BY_EXTENSION: Record<string, LanguageInfo> = {
-  js: { label: "JavaScript", load: javascript() },
-  mjs: { label: "JavaScript", load: javascript() },
-  cjs: { label: "JavaScript", load: javascript() },
+  // Many React projects have JSX in .js files; nothing else reads differently.
+  js: { label: "JavaScript", load: javascript({ jsx: true }) },
+  mjs: { label: "JavaScript", load: javascript({ jsx: true }) },
+  cjs: { label: "JavaScript", load: javascript({ jsx: true }) },
   jsx: { label: "JavaScript JSX", load: javascript({ jsx: true }) },
   ts: { label: "TypeScript", load: javascript({ typescript: true }) },
   mts: { label: "TypeScript", load: javascript({ typescript: true }) },
