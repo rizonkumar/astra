@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCopy } from "@/hooks/use-copy";
 import { useColorKey } from "@/lib/appearance/runtime";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
 
 import { CodeBlock, SURFACE } from "../code/code-block";
@@ -130,7 +131,7 @@ const Picture = ({
   description: string | null;
   onOpen: () => void;
 }) => {
-  const viewRef = useRef<HTMLDivElement>(null);
+  const { ref: viewRef, fade } = useScrollEdges<HTMLDivElement>();
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     const view = viewRef.current;
@@ -140,12 +141,16 @@ const Picture = ({
     const observer = new ResizeObserver(measure);
     observer.observe(view);
     return () => observer.disconnect();
-  }, []);
+  }, [viewRef]);
   const scale = inlineScale(drawing, room);
 
   return (
     // The arrow keys scroll it while the button inside has the focus.
-    <div ref={viewRef} className="overflow-x-auto overscroll-x-contain">
+    <div
+      ref={viewRef}
+      {...fade}
+      className="overflow-x-auto overscroll-x-contain"
+    >
       <button
         type="button"
         onClick={onOpen}
