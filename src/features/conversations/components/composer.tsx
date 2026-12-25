@@ -1141,9 +1141,7 @@ export const Composer = ({
           data-composer-input
           ref={textareaRef}
           value={value}
-          role="combobox"
           aria-autocomplete="list"
-          aria-expanded={mention !== null || slash !== null}
           aria-controls={mention || slash ? listId : undefined}
           aria-activedescendant={activeDescendant}
           aria-describedby={`${inputId}-keys`}

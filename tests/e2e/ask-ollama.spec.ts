@@ -29,7 +29,7 @@ test.describe("live model run", () => {
         page.getByRole("button", { name: "Mode: Ask" }),
       ).toBeVisible();
 
-      const composer = page.getByRole("combobox", {
+      const composer = page.getByRole("textbox", {
         name: "Message the Flint agent",
       });
       await composer.fill(

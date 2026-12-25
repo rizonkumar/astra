@@ -65,7 +65,11 @@ export const EditorBranchItem = ({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Editor branch: ${current?.name ?? "main"}. Switch branch`}
+          aria-label={
+            current
+              ? `Editor branch: ${current.name}${current.changes > 0 ? ` ${current.changes} changed` : ""}. Switch branch`
+              : `Editor branch: main. ${plural(count, "branch", "branches")} to switch to`
+          }
           title={
             current
               ? `Viewing ${current.name}: edits save to this branch`

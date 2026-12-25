@@ -244,7 +244,7 @@ export const Navbar = ({ projectId }: NavbarProps) => {
         <TooltipTrigger asChild>
           <Link
             href={DASHBOARD_HREF}
-            aria-label="All projects"
+            aria-label="Flint, all projects"
             className="hover:bg-muted flex size-7 items-center justify-center rounded-sm transition-colors duration-(--duration-fast) pointer-coarse:h-10"
           >
             <LogoMark className="size-4.5" />

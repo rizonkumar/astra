@@ -41,7 +41,7 @@ test("Enter that picks a word of an input method doesn't send or save", async ({
   });
 
   await page.goto(`/agent/${projectId}?thread=${threadId}`);
-  const composer = page.getByRole("combobox", {
+  const composer = page.getByRole("textbox", {
     name: "Message the Flint agent",
   });
   await composer.fill("日本");

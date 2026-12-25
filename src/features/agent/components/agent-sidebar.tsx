@@ -330,7 +330,7 @@ export const AgentSidebar = memo(function AgentSidebar({
       <div className="flex h-11 shrink-0 items-center gap-1 px-3">
         <Link
           href={DASHBOARD_HREF}
-          aria-label="All projects"
+          aria-label="Flint, all projects"
           className="focus-visible:outline-ring -ml-1 flex items-center gap-2 rounded-md px-1 py-1 focus-visible:outline-2"
         >
           <LogoMark className="size-4.5" />

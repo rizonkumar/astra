@@ -113,7 +113,7 @@ export const ActivityBar = ({ projectId }: { projectId: Id<"projects"> }) => {
     tests: useFailedTestCount(projectId),
   };
   const withCount = (label: string, count = 0, what = "changed") =>
-    count > 0 ? `${label} (${count} ${what})` : label;
+    count > 0 ? `${label}, ${count} ${what}` : label;
 
   return (
     <nav
