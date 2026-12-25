@@ -424,6 +424,51 @@ describe("finding the element", () => {
     ).toMatchObject({ component: "Card", usages: 3 });
   });
 
+  it.each([
+    ["React.lazy", 'const Lazy = React.lazy(() => import("./card"));', 2],
+    [
+      "a named export",
+      'const Lazy = lazy(() =>\n  import(/* webpackChunkName: "c" */ "./card").then((m) => ({ default: m.Card })),\n);',
+      2,
+    ],
+    [
+      "next/dynamic",
+      'export const Lazy = dynamic(() => import("./card").then((mod) => mod.Card), { ssr: false });',
+      2,
+    ],
+    [
+      "another export",
+      'const Lazy = lazy(() => import("./card").then(({ Other }) => ({ default: Other })));',
+      1,
+    ],
+    ["another file", 'const Lazy = lazy(() => import("./other/thing"));', 1],
+  ])("counts a component loaded lazily: %s", (_, load, usages) => {
+    const { at, text } = readMark(
+      "export const Card = () => |<p>a</p>;\nexport default Card;",
+    );
+    const all = files(text, "src/card.tsx").set(
+      "src/App.tsx",
+      `${load}\nexport default () => <><Lazy /><Lazy /></>;`,
+    );
+    expect(
+      findTarget(all, pageElementAt("src/card.tsx", text, at)).usages,
+    ).toBe(usages);
+  });
+
+  it("counts a lazy component used from another file", () => {
+    const { at, text } = readMark("export default () => |<p>a</p>;");
+    const all = files(text, "src/card.tsx")
+      .set("src/lazy.ts", 'export const Card = lazy(() => import("./card"));')
+      .set("src/a.tsx", 'export default lazy(() => import("./card"));')
+      .set(
+        "src/App.tsx",
+        'import { Card } from "./lazy";\nimport A from "./a";\nexport default () => <><Card /><A /></>;',
+      );
+    expect(
+      findTarget(all, pageElementAt("src/card.tsx", text, at)).usages,
+    ).toBe(2);
+  });
+
   it("refuses an item of a list", () => {
     expect(() =>
       find("const A = () => <ul>{items.map((i) => |<li>{i}</li>)}</ul>;"),

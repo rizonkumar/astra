@@ -312,6 +312,31 @@ describe("building an index", () => {
     ).toMatchObject({ pieces: 2, leftOut: 1 });
   });
 
+  it("takes in what was left out once there is room again", async () => {
+    vi.stubEnv("FLINT_MAX_INDEX_PIECES", "2");
+    const { env, projectId } = await open({
+      "a.ts": MAIL,
+      "b.ts": `${MAIL}// more`,
+      "src/pay.ts": PAY,
+    });
+    const indexId = await turnOn(env, projectId);
+    await sync(indexId);
+    const status = () => env.asOwner.query(api.codeIndex.status, { projectId });
+    expect(await status()).toMatchObject({ files: 2, leftOut: 1 });
+    // Full: nothing is asked about again.
+    await touch(env, projectId);
+    expect(await sync(indexId)).toBe("ready");
+    expect(fake.sent).toHaveLength(2);
+
+    const id = await fileId(env, projectId, "a.ts");
+    await env.asOwner.mutation(api.files.deleteFile, { id });
+    await settle(env);
+    await touch(env, projectId);
+    expect(await sync(indexId)).toBe("ready");
+    expect(await status()).toMatchObject({ files: 2, pieces: 2, leftOut: 0 });
+    expect((await ask(projectId))[0].path).toBe("src/pay.ts");
+  });
+
   it("stops for a used up budget before it sends anything", async () => {
     const { env, projectId } = await open({ "a.ts": PAY });
     await env.t.run(async (ctx) => {

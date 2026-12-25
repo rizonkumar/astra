@@ -2,13 +2,14 @@
  * File System Access helpers for folder sync: list the folder with the same
  * ignore rules as "Open local folder", read, write and delete by path. Never
  * touches anything under `node_modules`, `.git` or the other always-ignored
- * names, nor what the folder's root `.gitignore` lists.
+ * names, nor what the folder's `.gitignore` files list.
  */
 import {
   MAX_IMPORTED_BINARY_BYTES,
   MAX_TEXT_BYTES,
 } from "@/features/projects/lib/file-limits";
 import {
+  gitignores,
   parseGitignore,
   type IgnoreMatcher,
 } from "@/features/projects/lib/local-folder/gitignore";
@@ -66,6 +67,7 @@ export const isSafePath = (path: string) =>
         !part.includes("\0"),
     );
 
+/** The root's rules, until `listDisk` has found those of the folders in it. */
 export const loadIgnore = async (
   root: FileSystemDirectoryHandle,
 ): Promise<IgnoreMatcher> => {
@@ -93,20 +95,30 @@ export class TooManyFilesError extends Error {
   }
 }
 
-/** Every syncable file in the folder, by path. */
-export const listDisk = async (
-  root: FileSystemDirectoryHandle,
-  ignore: IgnoreMatcher,
-) => {
+/**
+ * Every syncable file in the folder, by path, and what decided that. Flint's
+ * files have to go by the same rules: one that only the disk leaves out would
+ * look deleted there.
+ */
+export const listDisk = async (root: FileSystemDirectoryHandle) => {
+  const { add, ignored } = gitignores();
   const files = new Map<string, DiskFile>();
   let visited = 0;
   const visit = async (dir: FileSystemDirectoryHandle, prefix: string) => {
+    const entries: [string, FileSystemHandle][] = [];
     for await (const [name, child] of asPermissionHandle(dir).entries()) {
       // A partial listing would read as "deleted on disk", so stop outright.
       if (++visited > MAX_VISITED) throw new TooManyFilesError();
+      entries.push([name, child]);
+      if (name === ".gitignore" && child.kind === "file") {
+        const file = await (child as FileSystemFileHandle).getFile();
+        add(prefix, await file.text());
+      }
+    }
+    for (const [name, child] of entries) {
       const path = prefix ? `${prefix}/${name}` : name;
       const isDir = child.kind === "directory";
-      if (ALWAYS_IGNORED.has(name) || ignore(path, isDir)) continue;
+      if (ALWAYS_IGNORED.has(name) || ignored(path, isDir)) continue;
       if (isDir) {
         await visit(child as FileSystemDirectoryHandle, path);
         continue;
@@ -116,7 +128,7 @@ export const listDisk = async (
     }
   };
   await visit(root, "");
-  return files;
+  return { files, ignored };
 };
 
 const toDiskFile = (path: string, file: File): DiskFile => ({

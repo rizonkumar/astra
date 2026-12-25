@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { leaveUnsaved } from "@/components/unsaved-changes";
 import {
   SettingsGroup,
   SettingsRow,
@@ -77,11 +78,13 @@ export const ChatWebhooksGroup = () => {
       size="sm"
       data-webhook={service}
       disabled={!webhooks || full || info?.canStore === false}
-      onClick={() => {
-        setEditing(null);
-        focusNext.current = service;
-        setAdding(service);
-      }}
+      onClick={() =>
+        leaveUnsaved("settings", () => {
+          setEditing(null);
+          focusNext.current = service;
+          setAdding(service);
+        })
+      }
     >
       <ChatServiceIcon service={service} />
       {label}
@@ -120,11 +123,13 @@ export const ChatWebhooksGroup = () => {
               projects={projects}
               open={open === webhook._id}
               onOpenChange={(isOpen) => setOpen(isOpen ? webhook._id : null)}
-              onEdit={() => {
-                setAdding(null);
-                focusNext.current = webhook._id;
-                setEditing(webhook._id);
-              }}
+              onEdit={() =>
+                leaveUnsaved("settings", () => {
+                  setAdding(null);
+                  focusNext.current = webhook._id;
+                  setEditing(webhook._id);
+                })
+              }
               onRemoved={() => takeFocus(webhook.service)}
             />
           ),

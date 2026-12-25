@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 
 import type { TerminalLinks } from "../hooks/use-terminal-links";
+import { readUntilExit } from "../lib/process-output";
 import { getWebContainer } from "../lib/webcontainer";
 import {
   fitToElement,
@@ -119,21 +120,17 @@ export const ShellTerminal = ({
         // The panel may have reached its size after the spawn began.
         shell.resize({ cols: terminal.cols, rows: terminal.rows });
         terminal.write("\r\u001b[2K");
-        void shell.output
-          .pipeTo(
-            new WritableStream({
-              write: (data) => {
-                if (!disposed) terminal.write(data);
-              },
-            }),
-          )
-          .catch(() => undefined);
         writer = shell.input.getWriter();
-        void shell.exit.then((code) => {
+        void shell.exit.then(() => {
           if (disposed) return;
           process = null;
           releaseWriter();
           writer = null;
+        });
+        void readUntilExit(shell, (data) => {
+          if (!disposed) terminal.write(data);
+        }).then((code) => {
+          if (disposed) return;
           terminal.write(
             `\r\n${dim(`[process exited with code ${code}]`)}\r\n`,
           );
