@@ -21,6 +21,8 @@ import {
   useEditorStore,
 } from "@/features/editor/store/use-editor-store";
 
+import { useModelPreferences } from "../store/use-model-preferences";
+
 /** What another tab of the browser does: write, then this one hears of it. */
 const writeElsewhere = (
   key: string,
@@ -48,6 +50,20 @@ describe("two tabs of the browser", () => {
     const { threads } = readSaved("flint-review-comments");
     expect(threads.t1).toHaveLength(2);
     expect(threads.t2).toHaveLength(1);
+  });
+
+  it("keep each other's favourite models", async () => {
+    await useModelPreferences.persist.rehydrate();
+    useModelPreferences.getState().toggleFavorite("openai/mine");
+    writeElsewhere("flint-model-preferences", (state) => {
+      state.favorites = ["openai/mine", "openai/theirs"] as never;
+    });
+    useModelPreferences.getState().toggleFavorite("openai/third");
+    expect(readSaved("flint-model-preferences").favorites).toEqual([
+      "openai/mine",
+      "openai/theirs",
+      "openai/third",
+    ]);
   });
 
   it("keep the open files of each other's projects, not of their own", () => {

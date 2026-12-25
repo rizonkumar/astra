@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { ProviderId } from "@/lib/ai/model-ref";
 
+import { followOtherTabs } from "../lib/follow-tabs";
 import { safeLocalStorage } from "../lib/safe-storage";
 
 interface ModelPreferences {
@@ -62,6 +63,8 @@ export const useModelPreferences = create<ModelPreferences>()(
     },
   ),
 );
+
+followOtherTabs(useModelPreferences);
 
 export const rehydrateModelPreferences = () =>
   void useModelPreferences.persist.rehydrate();
