@@ -10,7 +10,9 @@ import type {
   FileEdits,
   HoverInfo,
   RenameTarget,
+  SignatureHelp,
   SourceText,
+  SymbolHighlight,
   TextEdit,
   TsApi,
   TsCompletion,
@@ -23,6 +25,8 @@ const ROOT = "/project";
 const LIB_ROOT = "/typescript-lib";
 const MAX_COMPLETIONS = 300;
 const MAX_REFERENCES = 1_000;
+/** TypeScript has hundreds of ways to call some of its own functions. */
+const MAX_SIGNATURES = 50;
 /** Names in imports and `{ shorthand }` keep meaning what they meant. */
 const RENAME_PREFERENCES: TS.UserPreferences = {
   providePrefixAndSuffixTextForRename: true,
@@ -340,6 +344,67 @@ export class TsService implements TsApi {
       signature: this.ts.displayPartsToString(info.displayParts),
       documentation: this.documentation(info.documentation, info.tags),
     };
+  };
+
+  signatures = (
+    path: string,
+    position: number,
+    typed?: "(" | ",",
+  ): SignatureHelp | null => {
+    const help = this.languageService().getSignatureHelpItems(
+      absolute(path),
+      position,
+      {
+        triggerReason: typed
+          ? { kind: "characterTyped", triggerCharacter: typed }
+          : { kind: "invoked" },
+      },
+    );
+    if (!help) return null;
+    const { items, selectedItemIndex, argumentIndex, applicableSpan } = help;
+    const text = (parts: TS.SymbolDisplayPart[]) =>
+      this.ts.displayPartsToString(parts);
+    // Keep the one that fits when there are too many to send.
+    const first = Math.max(0, selectedItemIndex - MAX_SIGNATURES + 1);
+    return {
+      signatures: items.slice(first, first + MAX_SIGNATURES).map((item) => ({
+        prefix: text(item.prefixDisplayParts),
+        separator: text(item.separatorDisplayParts),
+        suffix: text(item.suffixDisplayParts),
+        documentation: this.documentation(item.documentation, item.tags),
+        variadic: item.isVariadic,
+        parameters: item.parameters.map((parameter) => ({
+          label: text(parameter.displayParts),
+          documentation: text(parameter.documentation),
+        })),
+      })),
+      selected: selectedItemIndex - first,
+      argument: argumentIndex,
+      from: applicableSpan.start,
+    };
+  };
+
+  highlights = (path: string, position: number): SymbolHighlight[] => {
+    const name = absolute(path);
+    const text = this.files.get(name)?.text;
+    if (text === undefined) return [];
+    const { none, writtenReference } = this.ts.HighlightSpanKind;
+    return (
+      this.languageService().getDocumentHighlights(name, position, [name]) ?? []
+    )
+      .flatMap(({ highlightSpans }) => highlightSpans)
+      .filter(
+        ({ kind, textSpan }) =>
+          // Without a kind it is a keyword and its partners ("if", "else"),
+          // or the two tags of an element.
+          kind !== none || /[</]/.test(text[textSpan.start - 1] ?? ""),
+      )
+      .slice(0, MAX_REFERENCES)
+      .map(({ kind, textSpan }) => ({
+        from: textSpan.start,
+        to: textSpan.start + textSpan.length,
+        write: kind === writtenReference,
+      }));
   };
 
   definition = (path: string, position: number) =>

@@ -85,7 +85,7 @@ const mapPair = ({ open, close }: Pair, changes: ChangeDesc): Pair => {
  */
 const renaming = StateField.define<Pair[]>({
   create: () => [],
-  update: (pairs, tr) => {
+  update: (pairs, tr): Pair[] => {
     if (!tr.docChanged && !tr.selection) return pairs;
     const known = tr.docChanged ? pairsFor(tr) : pairs;
     return known
@@ -109,7 +109,7 @@ const changesOf = (tr: Transaction) => {
 };
 
 /** The pairs a transaction changes a name of, each once. */
-const pairsFor = (tr: Transaction) => {
+const pairsFor = (tr: Transaction): Pair[] => {
   const pairs = [...tr.startState.field(renaming)];
   for (const { from, to } of changesOf(tr)) {
     const span = { from, to };

@@ -11,7 +11,6 @@ import {
 import {
   localCompletionSource,
   snippets,
-  typescriptLanguage,
   typescriptSnippets,
 } from "@codemirror/lang-javascript";
 import {
@@ -33,10 +32,9 @@ import {
   ViewPlugin,
   type DecorationSet,
 } from "@codemirror/view";
-import { highlightCode } from "@lezer/highlight";
 
 import { h } from "@/features/editor/extensions/dom";
-import { highlightStyle } from "@/features/editor/extensions/highlight-style";
+import { symbolLookup } from "@/features/editor/extensions/symbol-uses";
 import { getLinter } from "@/features/lint/lib/project-linter";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -45,6 +43,8 @@ import { goToDefinition } from "../lib/navigation";
 import type { CodeFix, TsCompletion } from "../lib/protocol";
 import type { IntelSession } from "../lib/session";
 import { getIntelSession, useIntelStore } from "../store/use-intel-store";
+import { parameterHints } from "./parameter-hints";
+import { renderSignature } from "./signature";
 
 type FileId = Id<"files">;
 
@@ -382,24 +382,6 @@ const NO_SNIPPETS_IN = [
 
 /* ──────────────────────────────── Types ──────────────────────────────── */
 
-/** A type signature in the editor's own colours. */
-function renderSignature(signature: string) {
-  const code = h("pre", { className: "cm-type-signature" });
-  // "(alias) const x: string" and the like aren't code, so start after them.
-  const label = /^\([\w ]+\) /.exec(signature)?.[0] ?? "";
-  if (label) code.append(h("span", { className: "cm-type-label" }, label));
-  const text = signature.slice(label.length);
-  highlightCode(
-    text,
-    typescriptLanguage.parser.parse(text),
-    highlightStyle,
-    (chunk, classes) =>
-      code.append(classes ? h("span", { className: classes }, chunk) : chunk),
-    () => code.append("\n"),
-  );
-  return code;
-}
-
 const types = (connection: Connect) =>
   hoverTooltip(
     async (view, position) => {
@@ -493,6 +475,15 @@ const definitionLinks = [
   }),
 ];
 
+/** Uses of the symbol at the cursor, as TypeScript scopes them. */
+const uses = (connection: Connect) =>
+  symbolLookup.of(async ({ doc }, position) => {
+    const at = connection(doc);
+    return at
+      ? at.session.call("highlights", at.path, position).catch(() => null)
+      : null;
+  });
+
 /** Errors, completions, hover types and go to definition for one file. */
 export const intelligence = (
   fileId: FileId,
@@ -521,6 +512,13 @@ export const intelligence = (
       ],
     }),
     types(connection),
+    uses(connection),
+    parameterHints(async (doc, position, typed) => {
+      const at = connection(doc);
+      return at
+        ? at.session.call("signatures", at.path, position, typed)
+        : null;
+    }),
     definitionLinks,
   ];
 };

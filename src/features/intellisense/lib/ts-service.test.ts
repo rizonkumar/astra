@@ -365,3 +365,80 @@ describe("librarySource", () => {
     expect(service.librarySource("src/a.ts")).toBeNull();
   });
 });
+
+/** `|` marks the cursor. */
+const at = (marked: string) => {
+  const position = marked.indexOf("|");
+  return {
+    position,
+    service: create({ "a.tsx": marked.replace("|", "") }),
+  };
+};
+
+describe("uses of a symbol in its file", () => {
+  const usesOf = (marked: string) => {
+    const { service, position } = at(marked);
+    return service
+      .highlights("a.tsx", position)
+      .map(({ from, write }) => `${from}${write ? " write" : ""}`);
+  };
+
+  it("keeps to the scope the name belongs to", () => {
+    expect(usesOf("let a = 1; { let a| = 2; a; } a = 3;")).toEqual([
+      "17 write",
+      "24",
+    ]);
+  });
+
+  it("pairs an element's tags, and leaves keywords alone", () => {
+    expect(usesOf("const x = <di|v><b /></div>;")).toEqual(["11", "22"]);
+    expect(usesOf("i|f (1) { } else { }")).toEqual([]);
+  });
+});
+
+describe("parameter hints", () => {
+  const CODE = `/**
+ * Adds numbers.
+ * @param a The first.
+ */
+function add(a: number, b?: number): number;
+function add(all: string[], ...rest: string[]): number;
+function add() { return 0; }
+`;
+
+  it("knows the call, its parameter and its other forms", () => {
+    const { service, position } = at(`${CODE}add(1, |);`);
+    const help = service.signatures("a.tsx", position);
+    expect(help).toMatchObject({ selected: 0, argument: 1 });
+    expect(help?.from).toBe(position - 3);
+    expect(
+      help?.signatures.map(
+        ({ prefix, parameters, separator, suffix }) =>
+          prefix +
+          parameters.map(({ label }) => label).join(separator) +
+          suffix,
+      ),
+    ).toEqual([
+      "add(a: number, b?: number): number",
+      "add(all: string[], ...rest: string[]): number",
+    ]);
+    expect(help?.signatures[0].documentation).toBe("Adds numbers.");
+    expect(help?.signatures[0].parameters[0].documentation).toBe("The first.");
+  });
+
+  it("picks the form that fits the arguments", () => {
+    const { service, position } = at(`${CODE}add([], "a", "b", |);`);
+    expect(service.signatures("a.tsx", position)).toMatchObject({
+      selected: 1,
+      argument: 1,
+    });
+  });
+
+  it("says nothing outside a call, or for a bracket typed in text", () => {
+    const outside = at(`${CODE}add(1);|`);
+    expect(outside.service.signatures("a.tsx", outside.position)).toBeNull();
+    const text = at(`${CODE}add(1, "(|");`);
+    expect(text.service.signatures("a.tsx", text.position, "(")).toBeNull();
+    expect(text.service.signatures("a.tsx", text.position)).not.toBeNull();
+  });
+});

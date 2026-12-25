@@ -129,6 +129,7 @@ export const runEditorCommand = (
     | "openReplacePanel"
     | "nextProblem"
     | "toggleBookmark"
+    | "showParameterHint"
     | "foldAll"
     | "unfoldAll"
     | "addCursorAbove"

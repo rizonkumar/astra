@@ -60,6 +60,40 @@ export interface HoverInfo {
   documentation: string;
 }
 
+/** A use of a symbol in the file it was asked about. */
+export interface SymbolHighlight {
+  from: number;
+  to: number;
+  /** It gets its value here. */
+  write: boolean;
+}
+
+export interface SignatureParameter {
+  label: string;
+  documentation: string;
+}
+
+/** One way to call a function: `prefix`, its parameters, then `suffix`. */
+export interface Signature {
+  prefix: string;
+  parameters: SignatureParameter[];
+  separator: string;
+  suffix: string;
+  documentation: string;
+  /** Ends in a "...rest" parameter that takes every further argument. */
+  variadic: boolean;
+}
+
+export interface SignatureHelp {
+  signatures: Signature[];
+  /** The one that fits what is typed so far. */
+  selected: number;
+  /** Which argument the cursor is at, counted from 0. */
+  argument: number;
+  /** Where the call's arguments start. */
+  from: number;
+}
+
 export interface CodeLocation {
   path: string;
   /** 1-based. */
@@ -131,6 +165,17 @@ export interface TsApi {
     entry: TsCompletion,
   ) => CompletionDetails | null;
   hover: (path: string, position: number) => HoverInfo | null;
+  /**
+   * The call the cursor is in. `typed` is the character that asks for it:
+   * within text or a comment it asks for nothing.
+   */
+  signatures: (
+    path: string,
+    position: number,
+    typed?: "(" | ",",
+  ) => SignatureHelp | null;
+  /** Every use in the file of the symbol at a position. */
+  highlights: (path: string, position: number) => SymbolHighlight[];
   definition: (path: string, position: number) => CodeLocation[];
   references: (path: string, position: number) => CodeLocation[];
   /** What every file of the project declares, file by file. */

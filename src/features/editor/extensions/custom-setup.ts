@@ -33,6 +33,7 @@ import { h, svgIcon } from "./dom";
 import { findWidget } from "./find-panel";
 import { linkedTags } from "./linked-tags";
 import { expandedSelections } from "./selection-commands";
+import { highlightUses } from "./symbol-uses";
 
 const CHEVRON_PATH = { open: "m6 9 6 6 6-6", closed: "m9 18 6-6-6-6" };
 
@@ -73,6 +74,7 @@ export const customSetup: Extension = [
   crosshairCursor(),
   highlightActiveLine(),
   highlightSelectionMatches(),
+  highlightUses,
   findWidget,
   indentationMarkers({
     colors: {

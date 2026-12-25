@@ -786,6 +786,16 @@ const EDITOR_ACTIONS = [
     run: ({ projectId }) => clearBookmarks(projectId),
   },
   {
+    id: "editor.parameterHints",
+    label: "Show parameter hints",
+    category: "Editor",
+    keybinding: { key: "Space", mod: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["signature", "arguments", "function", "overload", "typescript"],
+    isEnabled: canRefactorCode,
+    run: () => runEditorCommand("showParameterHint"),
+  },
+  {
     id: "editor.renameSymbol",
     needs: "edit",
     label: "Rename symbol…",

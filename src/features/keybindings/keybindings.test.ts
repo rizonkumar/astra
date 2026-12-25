@@ -83,6 +83,13 @@ describe("recording", () => {
     expect(
       strokeFromEvent({ ...key("Period", { meta: true }), key: "." }, true),
     ).toEqual({ key: ".", mod: true });
+    const space = { ...key("Space", { shift: true }), key: " " };
+    expect(strokeFromEvent(space, true)).toBeNull();
+    expect(strokeFromEvent({ ...space, metaKey: true }, true)).toEqual({
+      key: "Space",
+      mod: true,
+      shift: true,
+    });
   });
 });
 

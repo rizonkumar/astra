@@ -46,6 +46,13 @@ const editorTheme = EditorView.theme({
   ".cm-selectionMatch": {
     backgroundColor: "color-mix(in oklab, var(--primary) 12%, transparent)",
   },
+  ".cm-symbol-use": {
+    borderRadius: "2px",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 9%, transparent)",
+  },
+  ".cm-symbol-use-write": {
+    backgroundColor: "color-mix(in oklab, var(--foreground) 16%, transparent)",
+  },
   "&.cm-focused .cm-matchingBracket": {
     backgroundColor: "color-mix(in oklab, var(--primary) 20%, transparent)",
     outline: "1px solid color-mix(in oklab, var(--primary) 45%, transparent)",
@@ -234,7 +241,55 @@ const editorTheme = EditorView.theme({
     whiteSpace: "pre-wrap",
     color: "var(--muted-foreground)",
   },
-  ".cm-type-signature + .cm-type-docs": { marginTop: "6px" },
+  ".cm-type-signature + .cm-type-docs, .cm-type-docs + .cm-type-docs": {
+    marginTop: "6px",
+  },
+  ".cm-type-docs strong": { fontWeight: "500", color: "var(--foreground)" },
+  ".cm-tooltip.cm-parameter-hint": {
+    display: "flex",
+    maxWidth: "min(560px, calc(100vw - 16px))",
+  },
+  ".cm-parameter-hint .cm-type-info": { flex: "1", maxHeight: "180px" },
+  ".cm-current-parameter": {
+    padding: "1px 3px",
+    margin: "0 -3px",
+    borderRadius: "4px",
+    fontWeight: "600",
+    backgroundColor: "color-mix(in oklab, var(--foreground) 12%, transparent)",
+  },
+  ".cm-hint-steps": {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    flexShrink: "0",
+    padding: "4px",
+    fontSize: "11px",
+    lineHeight: "16px",
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+    color: "var(--muted-foreground)",
+    borderRight: "1px solid var(--border)",
+  },
+  ".cm-hint-step": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "24px",
+    height: "24px",
+    padding: "0",
+    color: "inherit",
+    background: "none",
+    border: "none",
+    borderRadius: "6px",
+    cursor: "pointer",
+  },
+  ".cm-hint-step:hover": {
+    backgroundColor: "var(--muted)",
+    color: "var(--foreground)",
+  },
+  "@media (pointer: coarse)": {
+    ".cm-hint-step": { width: "40px", height: "40px" },
+  },
   ".cm-tooltip.cm-completionInfo": {
     maxWidth: "min(420px, 90vw)",
     padding: "0",

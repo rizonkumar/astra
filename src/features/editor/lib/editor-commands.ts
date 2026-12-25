@@ -12,6 +12,8 @@ import { EditorView } from "@codemirror/view";
 
 import { toggleBookmark } from "@/features/bookmarks/extensions/bookmarks";
 
+import { showParameterHint } from "@/features/intellisense/extensions/parameter-hints";
+
 import { openReplacePanel } from "../extensions/find-panel";
 import { getOutline } from "../extensions/outline";
 import { openPeek } from "../extensions/peek";
@@ -85,6 +87,7 @@ export const editorCommands = {
     view.focus();
   },
   toggleBookmark,
+  showParameterHint: thenFocus(showParameterHint),
   foldAll: thenFocus(foldAll),
   unfoldAll: thenFocus(unfoldAll),
   addCursorAbove: thenFocus(addCursorAbove),
