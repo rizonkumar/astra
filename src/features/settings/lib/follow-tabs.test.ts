@@ -99,4 +99,20 @@ describe("two tabs of the browser", () => {
     stop();
     expect(changed).not.toHaveBeenCalled();
   });
+
+  it("don't answer a save that only has the projects in another order", () => {
+    const [p1, p2, p3] = ["p1", "p2", "p3"] as Id<"projects">[];
+    const { openFile } = useEditorStore.getState();
+    for (const id of [p1, p2, p3]) openFile(id, "a" as Id<"files">);
+    const stop = followOtherProjects(p1);
+    const changed = vi.fn();
+    const unsubscribe = useEditorStore.subscribe(changed);
+    writeElsewhere("flint-editor-tabs", (state) => {
+      for (const key of ["tabs", "recentFiles", "closedTabs"])
+        state[key] = Object.fromEntries(Object.entries(state[key]).reverse());
+    });
+    unsubscribe();
+    stop();
+    expect(changed).not.toHaveBeenCalled();
+  });
 });

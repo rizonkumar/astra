@@ -732,12 +732,15 @@ export const followOtherProjects = (projectId: ProjectId) => {
         ...(projectId in mine ? [[projectId, mine[projectId]]] : []),
       ]) as Record<ProjectId, T>;
     const { tabs, recentFiles, closedTabs } = store;
-    // Taking over saves too: two tabs would otherwise answer each other.
+    // Taking over saves too: tabs would otherwise answer each other. Each puts
+    // its own project last, so the order says nothing.
+    const sorted = <T>(record: Record<string, T>) =>
+      others(record).toSorted(([a], [b]) => (a < b ? -1 : 1));
     const text = (kept: typeof saved) =>
       JSON.stringify([
-        others(kept.tabs),
-        others(kept.recentFiles),
-        others(kept.closedTabs),
+        sorted(kept.tabs),
+        sorted(kept.recentFiles),
+        sorted(kept.closedTabs),
       ]);
     if (text(store) === text(saved)) return;
     useEditorStore.setState({
