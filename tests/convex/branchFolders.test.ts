@@ -116,3 +116,25 @@ describe("a file replaced by a folder of the same name on a branch", () => {
     ).toBeNull();
   });
 });
+
+describe("a file too large for a branch", () => {
+  it("leaves nothing behind when creating several files", async () => {
+    const env = setup();
+    const { args, projectId, branchId } = await deletedFolder(env);
+    const results = await env.t.mutation(api.system.createFiles, {
+      ...args,
+      files: [
+        { path: "ok.ts", content: "ok" },
+        { path: "big.json", content: "x".repeat(600_000) },
+      ],
+    });
+    expect(results[1].error).toContain("too large");
+    const [read] = await env.t.query(api.system.readFiles, {
+      internalKey: KEY,
+      projectId,
+      branchId,
+      paths: ["big.json"],
+    });
+    expect(read.error).toContain("does not exist");
+  });
+});

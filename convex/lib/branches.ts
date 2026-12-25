@@ -357,15 +357,21 @@ const writeRow = async (
   const node = await readNode(ctx, branch.projectId, branch._id, path);
   if (node?.type === "folder") fail(`"${path}" is a folder, not a file`);
   if (!node) await assertParentsAreFolders(ctx, branch, path);
-  const row = await touch(ctx, branch, path, "file", run);
-  // The row holds the text up to three times.
+  const existing = node?.entry ?? (await getEntry(ctx, branch._id, path));
+  // The row holds the text up to three times. Checked before it is written:
+  // `createFiles` goes on with the next file after an error.
   if (
-    !fitsInRow(content, agent ? content : row.agentContent, row.baseContent)
+    !fitsInRow(
+      content,
+      agent ? content : existing?.agentContent,
+      existing ? existing.baseContent : node?.content,
+    )
   ) {
     fail(
       `"${path}" is too large to change on a branch. Change it in a thread on main.`,
     );
   }
+  const row = await touch(ctx, branch, path, "file", run);
   const next: BranchFile = {
     ...row,
     kind: "file",
