@@ -55,10 +55,15 @@ test("CSS colours and mistakes, and the project's Tailwind classes", async ({
   await expect(code.locator(".cm-swatch")).toHaveCount(2, { timeout: 30_000 });
   const clash = code.locator(".cm-lintRange-warning");
   await expect(clash).toHaveText("p-6");
-  await clash.hover();
-  await expect(page.locator(".cm-tooltip-lint")).toContainText(
-    '"p-4" and "p-6" both set padding',
-  );
+  // Hovering can scroll the line, and a tooltip waits for the mouse to move.
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await clash.hover();
+    await expect(page.locator(".cm-tooltip-lint")).toContainText(
+      '"p-4" and "p-6" both set padding',
+      { timeout: 2_000 },
+    );
+  }).toPass({ timeout: 15_000 });
   await shoot("styles-clash");
 
   // What a class does.
