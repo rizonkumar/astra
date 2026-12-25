@@ -248,15 +248,15 @@ const FileStatus = ({
 
 /** The project's branch, like VS Code's; opens Source Control. */
 const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
-  const { branch, connected, syncing, changedCount } =
+  const { branch, connected, unknown, syncing, changedCount } =
     useSourceControlSummary(projectId);
+  let title = "Source control: connect GitHub";
+  if (unknown) title = "Source control";
+  else if (connected)
+    title = `Source control: ${plural(changedCount, "changed file")}${syncing ? ", syncing" : ""}`;
   return (
     <StatusButton
-      title={
-        connected
-          ? `Source control: ${plural(changedCount, "changed file")}${syncing ? ", syncing" : ""}`
-          : "Source control: connect GitHub"
-      }
+      title={title}
       onClick={() => {
         showSidebar(true);
         useWorkbenchStore.getState().setSidebarView("sourceControl");
@@ -265,7 +265,7 @@ const BranchItem = ({ projectId }: { projectId: Id<"projects"> }) => {
     >
       <GitBranchIcon className="size-3.5 shrink-0" />
       <span className="truncate">
-        {connected && branch ? branch : "Not on GitHub"}
+        {branch ?? (unknown ? "Source control" : "Not on GitHub")}
       </span>
       {connected && syncing && (
         <RefreshCwIcon aria-label="Syncing" className="size-3 animate-spin" />
@@ -329,7 +329,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   return (
     <footer
       aria-label="Status bar"
-      className="bg-sidebar text-muted-foreground flex h-6 shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
+      className="bg-sidebar text-muted-foreground flex h-[25px] shrink-0 items-stretch justify-between overflow-hidden border-t font-mono text-[11px]"
     >
       <div className="flex min-w-0 items-stretch overflow-hidden">
         {isOwner && <BranchItem projectId={projectId} />}
