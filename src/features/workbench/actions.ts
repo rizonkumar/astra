@@ -68,6 +68,7 @@ import {
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openPackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import {
   findFolderSyncEngine,
@@ -288,6 +289,13 @@ const GENERAL_ACTIONS = [
     category: "General",
     keywords: ["supabase", "neon", "postgres", "sql", "tables", "data"],
     run: ({ projectId }) => openDatabaseDialog(projectId),
+  },
+  {
+    id: "workbench.packages",
+    label: "Packages…",
+    category: "General",
+    keywords: ["npm", "dependencies", "package.json", "install", "update"],
+    run: ({ projectId }) => openPackagesDialog(projectId),
   },
   {
     id: "workbench.people",
@@ -617,6 +625,26 @@ const VIEW_ACTIONS = [
     run: ({ isDesktop }) => {
       if (!isDesktop) workspace().setMobilePane("preview");
       workspace().openPanel("console");
+    },
+  },
+  {
+    id: "view.network",
+    label: "Show network requests",
+    category: "View",
+    keywords: ["fetch", "xhr", "api", "http", "failed requests", "curl"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("network");
+    },
+  },
+  {
+    id: "view.storage",
+    label: "Show app storage",
+    category: "View",
+    keywords: ["localstorage", "sessionstorage", "cookies", "browser data"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("storage");
     },
   },
   {

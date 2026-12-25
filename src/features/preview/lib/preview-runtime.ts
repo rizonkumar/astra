@@ -29,6 +29,7 @@ import {
   type MountedEntry,
 } from "./file-tree";
 import { OutputLog } from "./output-log";
+import { INSTALL_DELAY_MS, packageNeeds } from "./package-needs";
 import { previewScript } from "./preview-script";
 import { lastOutput } from "./process-output";
 import { toPlainText } from "./terminal-text";
@@ -191,6 +192,14 @@ export class PreviewRuntime {
   private quiet = 0;
   /** Whether a boot goes on to the dev server (the Preview pane is open). */
   private wantsDevServer = false;
+  /** Main's dev server, or null while there is none. */
+  private server: WebContainerProcess | null = null;
+  /** Incremented when it stops; one that was still starting is then dropped. */
+  private serverRun = 0;
+  /** What main's last install was for, also when it failed. */
+  private installedNeeds: string | null = null;
+  /** The next install, once package.json has settled. */
+  private installTimer: ReturnType<typeof setTimeout> | undefined;
   /** Who shows each branch's preview now, by branch id. */
   private readonly branchHolders = new Map<string, number>();
   /** Dev servers nobody looks at, about to stop. */
@@ -454,6 +463,10 @@ export class PreviewRuntime {
       }
     }
     this.processes = [];
+    this.server = null;
+    this.serverRun++;
+    this.installedNeeds = null;
+    clearTimeout(this.installTimer);
     this.lastCommand = null;
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
     this.unsubscribers = [];
@@ -473,7 +486,10 @@ export class PreviewRuntime {
     if (!container) return;
     this.syncQueue = this.syncQueue
       .then(() => this.applyDiff(container, files))
-      .then(() => this.branches?.refreshAll())
+      .then(() => {
+        this.installChanged();
+        return this.branches?.refreshAll();
+      })
       .then(() => undefined)
       .catch((error) =>
         this.writeOutput(
@@ -670,13 +686,13 @@ export class PreviewRuntime {
       this.sync(this.files);
 
       this.setState({ status: "installing" });
-      const install = this.settings.installCommand || DEFAULT_INSTALL_COMMAND;
       // The agent may run commands even if install failed, e.g. to fix it.
-      await this.runToCompletion(run, container, parseCommand(install)).finally(
-        () => {
-          if (isCurrent()) this.setState({ canRunCommands: true });
-        },
-      );
+      await this.install(run, container).finally(() => {
+        if (!isCurrent()) return;
+        this.setState({ canRunCommands: true });
+        // package.json may have changed while it ran.
+        this.installChanged();
+      });
       if (!isCurrent()) return;
 
       if (this.wantsDevServer) await this.startDevServer(run, container);
@@ -684,6 +700,73 @@ export class PreviewRuntime {
     } catch (error) {
       if (isCurrent()) this.fail(errorMessage(error));
     }
+  }
+
+  private needs() {
+    for (const { path, content } of this.mounted.values()) {
+      if (path === "package.json") return packageNeeds(content);
+    }
+    return null;
+  }
+
+  private install(run: number, container: WebContainer) {
+    this.installedNeeds = this.needs();
+    return this.runToCompletion(
+      run,
+      container,
+      parseCommand(this.settings.installCommand || DEFAULT_INSTALL_COMMAND),
+    );
+  }
+
+  /** Whether package.json asks for other packages than the last install did. */
+  private needsInstall() {
+    const needs = this.needs();
+    return needs !== null && needs !== this.installedNeeds;
+  }
+
+  /**
+   * Installs what changed in package.json, once it has settled: it is saved
+   * while it is being typed. The first install is the boot's.
+   */
+  private installChanged() {
+    clearTimeout(this.installTimer);
+    if (!this.state.canRunCommands || !this.needsInstall()) return;
+    this.installTimer = setTimeout(() => {
+      const { run } = this;
+      // In the commands' queue, so none runs with half its packages.
+      this.commandQueue = this.commandQueue
+        .catch(() => undefined)
+        .then(() => this.reinstall(run));
+    }, INSTALL_DELAY_MS);
+  }
+
+  /** Dev servers read packages when they start, so main's starts again after. */
+  private async reinstall(run: number) {
+    await this.syncQueue;
+    const { container } = this;
+    if (run !== this.run || !container || !this.needsInstall()) return;
+    this.stopDevServer();
+    this.setState({
+      status: "installing",
+      previewUrl: null,
+      error: null,
+      issue: null,
+    });
+    try {
+      await this.install(run, container);
+      if (run !== this.run) return;
+      if (this.wantsDevServer) void this.startDevServer(run, container);
+      else this.setState({ status: "ready" });
+    } catch (error) {
+      if (run === this.run) this.fail(errorMessage(error));
+    }
+  }
+
+  private stopDevServer() {
+    const { server } = this;
+    this.serverRun++;
+    this.server = null;
+    if (server) this.killQuietly(server);
   }
 
   /**
@@ -704,7 +787,8 @@ export class PreviewRuntime {
   }
 
   private async startDevServer(run: number, container: WebContainer) {
-    const isCurrent = () => run === this.run;
+    const serverRun = ++this.serverRun;
+    const isCurrent = () => run === this.run && serverRun === this.serverRun;
     try {
       this.setState({ status: "starting" });
       const dev = parseCommand(this.settings.devCommand || DEFAULT_DEV_COMMAND);
@@ -714,6 +798,11 @@ export class PreviewRuntime {
       if (!isCurrent()) return;
 
       const process = await this.spawn(run, container, server);
+      if (!isCurrent()) {
+        this.killQuietly(process);
+        return;
+      }
+      this.server = process;
       void process.exit.then(
         (code) => {
           if (isCurrent()) this.fail(`Dev server exited with code ${code}`);

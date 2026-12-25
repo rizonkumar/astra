@@ -88,4 +88,53 @@ test.describe("preview", () => {
       await page.screenshot({ path: `${process.env.SHOTS}/picked.png` });
     }
   });
+
+  test("the app's requests and storage", async ({ page, backend }) => {
+    const projectId = await backend.seedProject("vite-react", "preview-panel");
+    await page.goto(`/projects/${projectId}`);
+    await page.getByRole("tab", { name: "Preview" }).click();
+    const root = page
+      .frameLocator('iframe[title="App preview"]')
+      .locator("#root");
+    await expect(root).not.toBeEmpty({ timeout: 180_000 });
+    await page.getByRole("button", { name: "Show output" }).click();
+
+    // Requests, with the secret ones' values left out.
+    await page.getByRole("tab", { name: /^Network/ }).click();
+    await root.evaluate(async () => {
+      const response = await fetch("/package.json?token=abc123", {
+        headers: { Authorization: "Bearer very-secret" },
+      });
+      await response.json();
+      await fetch("http://localhost:1/nope").catch(() => undefined);
+    });
+    const requests = page.getByRole("list", { name: "Requests" });
+    await expect(requests.getByRole("button")).toHaveCount(2);
+    await requests.getByRole("button").first().click();
+    await expect(page.getByText(/"dependencies"/)).toBeVisible();
+    await page.getByRole("tab", { name: "Headers" }).click();
+    await expect(page.getByText("Bearer [hidden]")).toBeVisible();
+    await expect(page.getByText(/abc123|very-secret/)).toHaveCount(0);
+    // A narrow panel shows the request in place of the list.
+    const back = page.getByRole("button", { name: "Back to the list" });
+    if (await back.isVisible()) await back.click();
+    await page.getByRole("button", { name: "Failed only" }).click();
+    await expect(requests.getByRole("button")).toHaveCount(1);
+
+    // Storage: change a value, take it back, clear all of it, take that back.
+    await page.getByRole("tab", { name: "Storage" }).click();
+    await root.evaluate(() => localStorage.setItem("theme", "dark"));
+    const theme = () => root.evaluate(() => localStorage.getItem("theme"));
+    await page.getByRole("button", { name: /^theme/ }).click();
+    const value = page.getByRole("textbox", { name: "Value of theme" });
+    await value.fill("light");
+    await value.press("ControlOrMeta+Enter");
+    await expect.poll(theme).toBe("light");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(theme).toBe("dark");
+    await page.getByRole("button", { name: "Clear all storage" }).click();
+    await expect.poll(theme).toBeNull();
+    await page.getByRole("button", { name: "Undo" }).first().click();
+    await expect.poll(theme).toBe("dark");
+  });
 });

@@ -16,6 +16,7 @@ import {
   type WorkspaceFiles,
 } from "./branch-workspace";
 import type { MountedEntry } from "./file-tree";
+import { INSTALL_DELAY_MS, packageNeeds } from "./package-needs";
 import type { CommandResult, PreviewStatus } from "./preview-runtime";
 
 /**
@@ -82,12 +83,19 @@ interface DevServer {
   ports: string;
   process: WebContainerProcess | null;
   state: BranchServerState;
+  /** The packages it was started with; other ones need a new start. */
+  needs: string | null;
+  /** The new start, once package.json has settled. */
+  restart?: ReturnType<typeof setTimeout>;
 }
 
 interface Workspace {
   dir: string;
   onDisk: WorkspaceFiles;
+  /** Its last install worked. */
   installed: boolean;
+  /** What that install was for. */
+  installedNeeds: string | null;
   /** Commands of one branch run in order; settles when the last one ends. */
   queue: Promise<unknown>;
   running: number;
@@ -96,6 +104,9 @@ interface Workspace {
   syncing: Promise<unknown>;
   server: DevServer | null;
 }
+
+const needsOf = ({ onDisk }: Workspace) =>
+  packageNeeds(onDisk.files.get("package.json"));
 
 /**
  * Runs commands and dev servers for thread branches in the page's one
@@ -178,6 +189,7 @@ export class BranchRunner {
       ports: `${PORTS_DIR}/server-${id}`,
       process: null,
       state: { status: "installing", previewUrl: null, error: null },
+      needs: null,
     };
     workspace.server = server;
     this.report(server, {});
@@ -187,6 +199,7 @@ export class BranchRunner {
         await this.installHook();
         await this.host.container.fs.mkdir(server.ports, { recursive: true });
         if (workspace.server !== server) return;
+        server.needs = needsOf(workspace);
         const failed = await this.installPackages(workspace, branch);
         if (failed) {
           throw new Error(
@@ -242,7 +255,25 @@ export class BranchRunner {
     const workspace = this.workspaces.get(id);
     if (!workspace?.server) return;
     await this.syncTo(workspace, id, workspace.server.layer);
+    this.restartForPackages(workspace, id);
   };
+
+  /** Dev servers read packages when they start, so changed ones need a new start. */
+  private restartForPackages(workspace: Workspace, id: string) {
+    const { server } = workspace;
+    if (!server) return;
+    const changed = () => {
+      const needs = needsOf(workspace);
+      return needs !== null && server.needs !== null && needs !== server.needs;
+    };
+    clearTimeout(server.restart);
+    if (!changed()) return;
+    server.restart = setTimeout(() => {
+      if (workspace.server !== server || !changed()) return;
+      this.stopServer(id);
+      void this.serve(server.branch, server.layer).catch(() => undefined);
+    }, INSTALL_DELAY_MS);
+  }
 
   /** Main's files changed: every running branch server sees the new ones. */
   refreshAll = () =>
@@ -261,6 +292,7 @@ export class BranchRunner {
     const server = workspace?.server;
     if (!server) return;
     workspace.server = null;
+    clearTimeout(server.restart);
     server.process?.kill();
     this.host.onServer(server.branch, null);
   };
@@ -330,6 +362,7 @@ export class BranchRunner {
       dir: `${this.root}/${id}-${++this.opened}`,
       onDisk: emptyWorkspace(),
       installed: false,
+      installedNeeds: null,
       queue: Promise.resolve(),
       running: 1,
       lastUsed: Date.now(),
@@ -381,11 +414,14 @@ export class BranchRunner {
     }
 
     const result = await exec(command, failedInstall);
-    if (installs && result.exitCode === 0) workspace.installed = true;
+    if (installs && result.exitCode === 0) {
+      workspace.installed = true;
+      workspace.installedNeeds = needsOf(workspace);
+    }
     return { ...result, output: failedInstall + result.output };
   }
 
-  /** Installs the branch's packages once; what failed, or null. */
+  /** Installs the branch's packages when they changed; what failed, or null. */
   private async installPackages(
     workspace: Workspace,
     branch: BranchRef,
@@ -394,9 +430,11 @@ export class BranchRunner {
       onOutput,
     }: Partial<Pick<ExecOptions, "timeoutMs" | "onOutput">> = {},
   ) {
-    if (workspace.installed || !workspace.onDisk.files.has("package.json")) {
-      return null;
-    }
+    const needs = needsOf(workspace);
+    const isCurrent =
+      workspace.installed &&
+      (needs === null || needs === workspace.installedNeeds);
+    if (isCurrent || !workspace.onDisk.files.has("package.json")) return null;
     const command = this.host.installCommand();
     const result = await this.host.exec(
       `cd ${workspace.dir} || exit 1\n${command}`,
@@ -409,6 +447,7 @@ export class BranchRunner {
       },
     );
     workspace.installed = result.exitCode === 0;
+    workspace.installedNeeds = needs;
     return workspace.installed ? null : { command, ...result };
   }
 

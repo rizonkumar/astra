@@ -1,5 +1,5 @@
 import type { WebContainer, WebContainerProcess } from "@webcontainer/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   BranchRunner,
@@ -122,6 +122,10 @@ const branch = (id: string) => ({ id, name: `flint/${id}` });
 const edit: BranchLayerRow[] = [
   { path: "a.ts", kind: "file", content: "branch" },
 ];
+const withPackages = (...names: string[]) =>
+  JSON.stringify({
+    dependencies: Object.fromEntries(names.map((name) => [name, "^1.0.0"])),
+  });
 const ran = (commands: { command: string }[]) =>
   commands.map(({ command }) => command);
 
@@ -149,6 +153,27 @@ describe("BranchRunner", () => {
       folders: [],
       files: { "b.ts": "added on main" },
     });
+  });
+
+  it("installs again when package.json asks for other packages", async () => {
+    const { runner, main, commands } = setup({
+      main: { "package.json": withPackages("zod") },
+    });
+    await runner.run(branch("one"), [], "npm test");
+    main["package.json"] = JSON.stringify({
+      scripts: { test: "vitest" },
+      ...JSON.parse(withPackages("zod")),
+    });
+    await runner.run(branch("one"), [], "npm test");
+    main["package.json"] = withPackages("zod", "date-fns");
+    await runner.run(branch("one"), [], "npm test");
+    expect(ran(commands)).toEqual([
+      "npm install",
+      "npm test",
+      "npm test",
+      "npm install",
+      "npm test",
+    ]);
   });
 
   it("doesn't install before an install", async () => {
@@ -306,6 +331,25 @@ describe("BranchRunner dev servers", () => {
       { "a.ts": "newer" },
       { "b.ts": "added on main" },
     ]);
+  });
+
+  it("installs changed packages and starts the server again, once they settle", async () => {
+    vi.useFakeTimers();
+    const { runner, main, commands, servers, reported } = setup({
+      main: { "package.json": withPackages("zod") },
+    });
+    await runner.serve(branch("one"), []);
+    main["package.json"] = withPackages("zod", "date");
+    await runner.refreshAll();
+    await vi.advanceTimersByTimeAsync(500);
+    main["package.json"] = withPackages("zod", "date-fns");
+    await runner.refreshAll();
+    expect(servers).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ran(commands)).toEqual(["npm install", "npm install"]);
+    expect(servers.map(({ killed }) => killed)).toEqual([true, false]);
+    expect(reported.one).toMatchObject({ status: "starting" });
+    vi.useRealTimers();
   });
 
   it("runs two branches' servers on different ports", async () => {

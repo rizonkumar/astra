@@ -20,6 +20,27 @@ describe("parseProblems", () => {
     });
   });
 
+  it("knows files of Next.js routes, and folders called project", () => {
+    const paths = parseProblems(
+      [
+        "src/app/[id]/(shop)/page.tsx(12,5): error TS2322: Wrong",
+        "app/$slug.tsx:3:1 - error TS2322: Wrong",
+        "/home/project/app/[[...all]]/page.tsx:4:2: error: Wrong",
+        "src/project/a.ts(1,1): error TS1: Wrong",
+        "/home/project/project/b.ts(1,1): error TS1: Wrong",
+        "/home/flint-branches/abc-2/src/c.ts(1,1): error TS1: Wrong",
+      ].join("\n"),
+    ).map(({ path }) => path);
+    expect(paths).toEqual([
+      "src/app/[id]/(shop)/page.tsx",
+      "app/$slug.tsx",
+      "app/[[...all]]/page.tsx",
+      "src/project/a.ts",
+      "project/b.ts",
+      "src/c.ts",
+    ]);
+  });
+
   it("only keeps problems after the last reset line", () => {
     const problems = parseProblems(
       [
