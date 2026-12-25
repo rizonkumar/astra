@@ -236,7 +236,7 @@ export const recount = async (
   // One change can add many rows (a renamed folder). Refused here, all of it
   // is rolled back.
   if (grew) assertWholeLayer(rows);
-  const changes = rows.filter((row) => row.kind !== "folder").length;
+  const changes = rows.filter((row) => changeKindOf(row) !== null).length;
   await ctx.db.patch(branch._id, { changes, updatedAt: Date.now() });
 };
 
@@ -545,8 +545,13 @@ export const layerForListing = async (ctx: Ctx, branchId: Id<"branches">) => {
 export type ChangeKind = "added" | "modified" | "deleted";
 
 /** What one layer row does to main. */
-export const changeKindOf = (row: BranchFile): ChangeKind | null => {
-  if (row.kind === "folder") return null;
+export const changeKindOf = (
+  row: Pick<BranchFile, "kind" | "baseExisted" | "baseContent">,
+): ChangeKind | null => {
+  // A folder in the place of a file: that file goes.
+  if (row.kind === "folder") {
+    return row.baseContent === undefined ? null : "deleted";
+  }
   if (row.kind === "deleted") return "deleted";
   return row.baseExisted ? "modified" : "added";
 };
@@ -556,25 +561,36 @@ const branchSide = (row: BranchFile) =>
   row.kind === "file" ? (row.content ?? "") : null;
 
 /**
+ * What the branch changed here had no text: a folder, or a binary it was told
+ * to replace (`resolveConflict`).
+ */
+const hadNoText = (row: BranchFile) =>
+  row.baseExisted && row.baseContent === undefined;
+
+/**
  * Whether main changed `row.path` since the branch first touched it, in a
  * way that differs from what the branch wants there.
  */
 export const conflictOf = async (ctx: Ctx, row: BranchFile) => {
-  if (row.kind === "folder") return null;
+  // A folder only takes something away where it replaced a file.
+  if (changeKindOf(row) === null) return null;
   const main = await resolvePath(ctx, row.projectId, row.path);
   if (main?.type === "folder") {
+    if (row.kind === "folder") return null;
     // The branch deletes a folder that was there when it started: merging
-    // removes it only if main has nothing else in it.
+    // removes it only if main has nothing else in it. A file in its place
+    // can't go beside what main has.
     if (
-      row.kind === "deleted" &&
-      row.baseExisted &&
-      row.baseContent === undefined
+      hadNoText(row) &&
+      (row.kind === "deleted" ||
+        !(await isFilled(ctx, row.branchId, row.path, main)))
     ) {
       return null;
     }
     return { main: null as string | null, folder: true };
   }
   const now = mainText(main);
+  if (hadNoText(row) && (now === null || now === BINARY)) return null;
   const base = row.baseExisted ? (row.baseContent ?? "") : null;
   if (now === base || now === branchSide(row)) return null;
   return { main: now === BINARY ? null : now, folder: false };
@@ -603,6 +619,13 @@ export const resolveConflict = async (
   const row = await getEntry(ctx, branch._id, path);
   if (!row) return;
   if (take === "main") {
+    const main = await resolvePath(ctx, branch.projectId, path);
+    if (
+      main?.type === "file" &&
+      (await isFilled(ctx, branch._id, path, null))
+    ) {
+      fail(`"${path}" is a folder on this branch. Undo the files in it first.`);
+    }
     await ctx.db.delete(row._id);
   } else {
     const main = await resolvePath(ctx, branch.projectId, path);
@@ -618,6 +641,10 @@ export const resolveConflict = async (
   }
   await recount(ctx, branch);
 };
+
+/** Whether main has something of another kind where the branch puts this. */
+const isReplaced = (row: BranchFile, main: Doc<"files">) =>
+  main.type !== row.kind || main.storageId !== undefined;
 
 /** Writes the branch's text to main the way an agent write does. */
 const applyFile = async (
@@ -790,7 +817,8 @@ export const forkBranch = async (
     ),
     status: "open",
     baseAt: branch.baseAt,
-    changes: [...states.values()].filter((row) => row.kind !== "folder").length,
+    changes: [...states.values()].filter((row) => changeKindOf(row) !== null)
+      .length,
     updatedAt: now,
   });
   for (const [path, state] of states) {
@@ -876,8 +904,9 @@ export const mergeBranch = async (ctx: MutationCtx, branch: BranchDoc) => {
     });
   }
 
+  // Also what makes room for a file or folder of the same name.
   const deletions = rows
-    .filter((row) => row.kind === "deleted")
+    .filter((row) => row.kind === "deleted" || row.baseExisted)
     .sort((a, b) => pathDepth(b.path) - pathDepth(a.path));
   const writes = rows
     .filter((row) => row.kind !== "deleted")
@@ -889,10 +918,12 @@ export const mergeBranch = async (ctx: MutationCtx, branch: BranchDoc) => {
     if (!main) continue;
     // Main may have added files to a folder the branch deleted; keep those.
     if (main.type === "folder" && (await hasChildren(ctx, main))) continue;
+    if (row.kind !== "deleted" && !isReplaced(row, main)) continue;
     // An empty folder has nothing to bring back.
     if (main.type === "folder") await ctx.db.delete(main._id);
     else await trashTree(ctx, main);
-    changed += 1;
+    // The file that takes its place is counted when it is written.
+    if (row.kind !== "file") changed += 1;
   }
   for (const row of writes) {
     if (row.kind === "folder") {

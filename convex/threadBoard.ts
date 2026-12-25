@@ -8,6 +8,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
+import { changeKindOf } from "./lib/branches";
 import {
   findProjectAccess,
   getLiveThread,
@@ -525,7 +526,7 @@ export const runStat = query({
       let added = 0;
       let removed = 0;
       for (const row of rows) {
-        if (row.kind === "folder") continue;
+        if (!changeKindOf(row)) continue;
         const delta = lineDelta(
           row.baseExisted ? row.baseContent : undefined,
           row.kind === "file" ? (row.content ?? "") : undefined,

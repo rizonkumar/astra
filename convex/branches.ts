@@ -715,10 +715,10 @@ export const getForPush = query({
       ownerId: project.ownerId,
       git: project.git ?? null,
       files: rows
-        .filter((row) => row.kind !== "folder")
+        .filter((row) => changeKindOf(row) !== null)
         .map((row) => ({
           path: row.path,
-          deleted: row.kind === "deleted",
+          deleted: row.kind !== "file",
           content: row.kind === "file" ? (row.content ?? "") : undefined,
         })),
     };
