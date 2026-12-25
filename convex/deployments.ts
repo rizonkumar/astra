@@ -6,8 +6,14 @@
  */
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import {
   findProjectAccess,
   getLiveThread,
@@ -24,6 +30,8 @@ import {
 } from "./schema";
 
 const HISTORY_SIZE = 20;
+/** The job writes every few seconds: one silent for this long is dead. */
+const STALE_DEPLOY_MS = 15 * 60_000;
 const MAX_TOKEN_PAYLOAD = 4096;
 const MAX_HINT = 8;
 /** The log is a tail for the deploy dialog, not an archive. */
@@ -228,7 +236,7 @@ export const createForServer = mutation({
     const name = args.name.trim().slice(0, MAX_NAME);
     if (!name) throw new ConvexError("Give the deploy a project name");
     const now = Date.now();
-    return await ctx.db.insert("deployments", {
+    const id = await ctx.db.insert("deployments", {
       projectId: args.projectId,
       ownerId: args.ownerId,
       target: args.target,
@@ -238,6 +246,50 @@ export const createForServer = mutation({
       includeEnv: args.includeEnv,
       status: "queued",
       createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.scheduler.runAfter(STALE_DEPLOY_MS, internal.deployments.expire, {
+      id,
+    });
+    return id;
+  },
+});
+
+const isUnfinished = ({ status }: Doc<"deployments">) =>
+  status === "queued" || status === "uploading" || status === "building";
+
+/** Ends a deploy whose job died without a word: the dialog waits for it. */
+export const expire = internalMutation({
+  args: { id: v.id("deployments") },
+  handler: async (ctx, { id }) => {
+    const row = await ctx.db.get("deployments", id);
+    if (!row || !isUnfinished(row)) return;
+    const now = Date.now();
+    // A project's deploys run one at a time, so a queued one may be waiting.
+    const before =
+      row.status === "queued"
+        ? await ctx.db
+            .query("deployments")
+            .withIndex("by_project_created", (q) =>
+              q.eq("projectId", row.projectId).lt("createdAt", row.createdAt),
+            )
+            .order("desc")
+            .take(HISTORY_SIZE)
+        : [];
+    const heard = Math.max(
+      row.updatedAt,
+      ...before.filter(isUnfinished).map(({ updatedAt }) => updatedAt),
+    );
+    const left = heard + STALE_DEPLOY_MS - now;
+    if (left > 0) {
+      await ctx.scheduler.runAfter(left, internal.deployments.expire, { id });
+      return;
+    }
+    await ctx.db.patch("deployments", id, {
+      status: "error",
+      error: "The deploy was interrupted.",
+      // Once the host has it, it may go live without us.
+      failure: row.providerDeployId ? "timeout" : "unreachable",
       updatedAt: now,
     });
   },
