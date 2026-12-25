@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 
+import { toProjectPath } from "@/features/preview/lib/terminal-links";
+
 export type ProblemSeverity = "error" | "warning";
 
 export interface Problem {
@@ -21,7 +23,8 @@ export interface Problem {
 const RESET_LINE =
   /hmr update|page reload|compiled successfully|built in \d|found 0 errors|no errors/i;
 
-const PATH = String.raw`[\w@./~-]+\.[a-zA-Z]{1,5}`;
+/** With the brackets and signs of route files: `app/[id]/(shop)/$slug.tsx`. */
+const PATH = String.raw`[\w@./~$+()[\]-]+\.[a-zA-Z]{1,5}`;
 /** tsc: `src/App.tsx(12,5): error TS2322: …` */
 const TSC = new RegExp(
   String.raw`^\s*(${PATH})\((\d+),(\d+)\): (error|warning) (TS\d+): (.+)$`,
@@ -46,10 +49,7 @@ const ESLINT_ROW = /^\s+(\d+):(\d+)\s+(error|warning)\s+(.+?)(?:\s{2,}(\S+))?$/;
 
 /** Makes a container path project-relative: `/home/project/src/a.ts` → `src/a.ts`. */
 export const normalizeProblemPath = (path: string) =>
-  path
-    .replace(/^.*?\/project\//, "")
-    .replace(/^\.\//, "")
-    .replace(/^\//, "");
+  toProjectPath(path)?.path ?? path.replace(/^\//, "");
 
 /** Parses build/dev-server output (plain text) into problems, newest output only. */
 export const parseProblems = (output: string): Problem[] => {
