@@ -373,6 +373,9 @@ export const migratePersisted = (persisted: unknown) => {
   };
 };
 
+/** Where the open tabs are saved in localStorage. */
+const TABS_KEY = "flint-editor-tabs";
+
 export const useEditorStore = create<EditorStore>()(
   persist(
     (set, get) => {
@@ -688,7 +691,7 @@ export const useEditorStore = create<EditorStore>()(
       };
     },
     {
-      name: "flint-editor-tabs",
+      name: TABS_KEY,
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: ({ tabs, recentFiles, closedTabs }) => ({
@@ -701,3 +704,46 @@ export const useEditorStore = create<EditorStore>()(
     },
   ),
 );
+
+/**
+ * Takes over what other tabs of the browser save about other projects. Without
+ * it, this tab's next save would put those back to how it found them. The
+ * project open here keeps its own tabs, also when it is open twice.
+ */
+export const followOtherProjects = (projectId: ProjectId) => {
+  const onStorage = ({ key, newValue }: StorageEvent) => {
+    if (key !== TABS_KEY || !newValue) return;
+    let saved: ReturnType<typeof migratePersisted>;
+    try {
+      saved = migratePersisted(
+        (JSON.parse(newValue) as { state?: unknown }).state,
+      );
+    } catch {
+      return;
+    }
+    const store = useEditorStore.getState();
+    const others = <T>(record: Record<string, T>) =>
+      Object.entries(record).filter(([id]) => id !== projectId);
+    const take = <T>(mine: Record<ProjectId, T>, theirs: Record<string, T>) =>
+      Object.fromEntries([
+        ...others(theirs),
+        ...(projectId in mine ? [[projectId, mine[projectId]]] : []),
+      ]) as Record<ProjectId, T>;
+    const { tabs, recentFiles, closedTabs } = store;
+    // Taking over saves too: two tabs would otherwise answer each other.
+    const text = (kept: typeof saved) =>
+      JSON.stringify([
+        others(kept.tabs),
+        others(kept.recentFiles),
+        others(kept.closedTabs),
+      ]);
+    if (text(store) === text(saved)) return;
+    useEditorStore.setState({
+      tabs: take(tabs, saved.tabs),
+      recentFiles: take(recentFiles, saved.recentFiles),
+      closedTabs: take(closedTabs, saved.closedTabs),
+    });
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+};

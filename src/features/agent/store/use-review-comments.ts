@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   MAX_COMMENT_CHARS,
@@ -67,6 +69,8 @@ export const useReviewComments = create<ReviewCommentsStore>()(
     },
   ),
 );
+
+followOtherTabs(useReviewComments);
 
 /** A thread's unsent comments. */
 export const useThreadComments = (
