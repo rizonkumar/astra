@@ -20,19 +20,9 @@ export interface StyleProblem extends StyleRange {
   column: number;
 }
 
-/** 0 to 1 each. */
-export interface Rgba {
-  red: number;
-  green: number;
-  blue: number;
-  alpha: number;
-}
-
 export interface StyleColor extends StyleRange {
   /** What to paint the swatch with. */
   css: string;
-  /** Set when the text is the colour itself, so a new one can replace it. */
-  value?: Rgba;
 }
 
 export interface StyleCompletion {
@@ -93,7 +83,7 @@ export type StyleApi = Pick<
   | "colors"
   | "completions"
   | "hover"
-  | "recolor"
+  | "resolveValues"
   | "describe"
   | "themeValues"
   | "classFor"

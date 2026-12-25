@@ -14,6 +14,8 @@ import { toggleBookmark } from "@/features/bookmarks/extensions/bookmarks";
 
 import { showParameterHint } from "@/features/intellisense/extensions/parameter-hints";
 
+import { editColor } from "@/features/styles/extensions/colors";
+
 import { openReplacePanel } from "../extensions/find-panel";
 import { getOutline } from "../extensions/outline";
 import { openPeek } from "../extensions/peek";
@@ -96,6 +98,7 @@ export const editorCommands = {
   expandSelection: thenFocus(expandSelection),
   shrinkSelection: thenFocus(shrinkSelection),
   selectAllOccurrences: thenFocus(selectAllOccurrences),
+  editColor,
   transformText,
   peek: openPeek,
   gotoHunk,

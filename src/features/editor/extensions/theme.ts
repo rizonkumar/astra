@@ -164,19 +164,12 @@ const editorTheme = EditorView.theme({
     boxShadow:
       "inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent)",
   },
-  ".cm-swatch input": {
+  "button.cm-swatch": { padding: "0", border: "none", cursor: "pointer" },
+  // Easier to hit than it looks, and more so with a finger.
+  "button.cm-swatch::after": {
+    content: '""',
     position: "absolute",
     inset: "-3px",
-    width: "calc(100% + 6px)",
-    height: "calc(100% + 6px)",
-    padding: "0",
-    border: "none",
-    opacity: "0",
-    cursor: "pointer",
-  },
-  ".cm-swatch:has(input:focus-visible)": {
-    outline: "2px solid var(--ring)",
-    outlineOffset: "1px",
   },
   ".cm-definition-link": { textDecoration: "underline", cursor: "pointer" },
   ".cm-tooltip.cm-tooltip-hover": { maxWidth: "min(560px, 90vw)" },
@@ -289,6 +282,8 @@ const editorTheme = EditorView.theme({
   },
   "@media (pointer: coarse)": {
     ".cm-hint-step": { width: "40px", height: "40px" },
+    "button.cm-swatch": { marginInlineEnd: "0.5em" },
+    "button.cm-swatch::after": { inset: "-8px -6px" },
   },
   ".cm-tooltip.cm-completionInfo": {
     maxWidth: "min(420px, 90vw)",

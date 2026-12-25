@@ -148,6 +148,12 @@ export const selectAllInEditor = () => {
   return editor ? editor.commands.selectAllOccurrences(editor.view) : null;
 };
 
+/** Opens the picker for the colour at the cursor; false when it has none. */
+export const editColorInEditor = () => {
+  const editor = active();
+  return editor ? editor.commands.editColor(editor.view) : false;
+};
+
 /** Changes the selected lines or text of the focused editor. */
 export const transformInEditor = (transform: TextTransform) => {
   const editor = active();

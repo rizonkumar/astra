@@ -18,6 +18,7 @@ import { useEditorBookmarks } from "@/features/bookmarks/hooks/use-editor-bookma
 import { intelligence } from "@/features/intellisense/extensions/intelligence";
 import { isCodeFile } from "@/features/intellisense/lib/code-files";
 import { requestIntel } from "@/features/intellisense/store/use-intel-store";
+import { colorSwatches } from "@/features/styles/extensions/colors";
 import { styleCompletions, styles } from "@/features/styles/extensions/styles";
 import { hasClasses } from "@/features/styles/lib/style-files";
 import { requestStyles } from "@/features/styles/store/use-styles-store";
@@ -322,6 +323,7 @@ export const CodeEditor = ({
     preferences: new Compartment(),
     vim: new Compartment(),
     emmet: new Compartment(),
+    colors: new Compartment(),
     readOnly: new Compartment(),
   });
 
@@ -341,6 +343,7 @@ export const CodeEditor = ({
       preferences: preferencesCompartment,
       vim,
       emmet: emmetCompartment,
+      colors: colorsCompartment,
       readOnly: readOnlyCompartment,
     } = compartments.current;
 
@@ -404,6 +407,7 @@ export const CodeEditor = ({
             preferences.emmet ? emmetAbbreviations(fileName) : [],
           ),
           customSetup,
+          colorsCompartment.of(colorSwatches(fileName)),
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
           ai.of(
             aiExtensions(
@@ -550,6 +554,12 @@ export const CodeEditor = ({
       ),
     });
   }, [fileName, preferences.emmet]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.colors.reconfigure(colorSwatches(fileName)),
+    });
+  }, [fileName]);
 
   useEffect(() => {
     // Also for a branch's copy: definitions and references work there.

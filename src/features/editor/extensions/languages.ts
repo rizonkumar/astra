@@ -65,6 +65,12 @@ const c = legacy(
 const cpp = legacy(
   async () => (await import("@codemirror/legacy-modes/mode/clike")).cpp,
 );
+const scss = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/css")).sCSS,
+);
+const less = legacy(
+  async () => (await import("@codemirror/legacy-modes/mode/css")).less,
+);
 const dockerFile = legacy(
   async () =>
     (await import("@codemirror/legacy-modes/mode/dockerfile")).dockerFile,
@@ -91,6 +97,8 @@ const BY_EXTENSION: Record<string, LanguageInfo> = {
   htm: { label: "HTML", load: html },
   svg: { label: "SVG", load: html },
   css: { label: "CSS", load: css },
+  scss: { label: "SCSS", load: scss },
+  less: { label: "Less", load: less },
   json: { label: "JSON", load: json },
   jsonc: { label: "JSON", load: json },
   md: { label: "Markdown", load: markdown },

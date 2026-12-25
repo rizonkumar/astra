@@ -1,4 +1,4 @@
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
   EditorState,
   StateField,
@@ -49,9 +49,18 @@ const sameName = (doc: Text, { open, close }: Pair) => {
   return NAME_TEXT.test(name) && name === doc.sliceString(close.from, close.to);
 };
 
+const PARSE_MS = 20;
+
+/** The syntax up to the end when that takes no time: the other tag is below. */
+const parsedTree = (state: EditorState) => {
+  const tree = syntaxTree(state);
+  if (tree.length >= state.doc.length) return tree;
+  return ensureSyntaxTree(state, state.doc.length, PARSE_MS) ?? tree;
+};
+
 /** The pair whose opening or closing name `span` is in, from the syntax. */
 const pairAt = (state: EditorState, span: Span): Pair | null => {
-  const tree = syntaxTree(state);
+  const tree = parsedTree(state);
   for (const side of [-1, 1] as const) {
     let tag: SyntaxNode | null = tree.resolveInner(span.from, side);
     // A name like `Menu.Item` is a few nodes deep.

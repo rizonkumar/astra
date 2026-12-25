@@ -17,6 +17,7 @@ import {
 import { moveActiveTab } from "@/features/editor/lib/move-tab";
 import {
   getActiveEditorView,
+  editColorInEditor,
   revealInEditor,
   runEditorCommand,
   selectAllInEditor,
@@ -195,6 +196,11 @@ const selectAllOccurrences = () => {
       : "Select some text, or put the cursor in a word",
     { id: "select-occurrences" },
   );
+};
+
+const editColor = () => {
+  if (editColorInEditor()) return;
+  toast("Put the cursor on a line with a colour first", { id: "edit-color" });
 };
 
 /** A short single-line editor selection, used to seed project search. */
@@ -784,6 +790,15 @@ const EDITOR_ACTIONS = [
     keywords: ["clear", "marks", "delete"],
     isEnabled: ({ projectId }) => hasBookmarks(projectId),
     run: ({ projectId }) => clearBookmarks(projectId),
+  },
+  {
+    id: "editor.editColor",
+    needs: "edit",
+    label: "Edit the colour at the cursor…",
+    category: "Editor",
+    keywords: ["color", "picker", "swatch", "hex", "css"],
+    isEnabled: hasEditor,
+    run: editColor,
   },
   {
     id: "editor.parameterHints",
