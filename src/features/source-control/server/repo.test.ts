@@ -9,7 +9,10 @@ describe("isStoredContent", () => {
   });
 
   it("stores text in other encodings as it is: reading it as UTF-8 would lose letters", async () => {
-    const latin = Buffer.from(`// ${"plain words ".repeat(20)}café\n`, "latin1");
+    const latin = Buffer.from(
+      `// ${"plain words ".repeat(20)}café\n`,
+      "latin1",
+    );
     expect(await isStoredContent(latin)).toBe(true);
     const utf16 = Buffer.from("\uFEFFName,Städte\n", "utf16le");
     expect(await isStoredContent(utf16)).toBe(true);

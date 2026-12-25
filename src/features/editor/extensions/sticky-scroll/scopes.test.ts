@@ -14,7 +14,8 @@ import { enclosingScopes, stickyScopes } from "./scopes";
 const stateOf = (doc: string, language: Extension) => {
   const state = EditorState.create({ doc, extensions: language });
   ensureSyntaxTree(state, state.doc.length, 5_000);
-  return state;
+  // On a busy machine the first parse stops early; an update takes the rest.
+  return state.update({}).state;
 };
 
 /** The text of the lines that open the blocks around `line`. */
