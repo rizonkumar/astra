@@ -22,6 +22,12 @@ describe("typedName", () => {
     expect(at("const a = total-|;").asks).toBe(false);
   });
 
+  it("asks at each step of an import's path", () => {
+    expect(at('import a from "@/|";').asks).toBe(true);
+    expect(at('import a from "./lib/|";').asks).toBe(true);
+    expect(at("const half = total /|;").asks).toBe(false);
+  });
+
   it("asks for names in any language's letters and private members", () => {
     expect(at("const größe = 1; grö|").asks).toBe(true);
     expect(at("class A { #b = 1; c() { this.#| } }").asks).toBe(true);

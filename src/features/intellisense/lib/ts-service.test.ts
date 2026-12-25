@@ -4,6 +4,8 @@ import path from "node:path";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import type { Indent } from "@/features/editor/store/use-file-style";
+
 import { PackageTypes, type TypesFs } from "./package-types";
 import { packageOf, packagesIn, typesPackageOf } from "./packages";
 import { TsService } from "./ts-service";
@@ -239,6 +241,53 @@ const a = <div aria-l| />;
   });
 });
 
+describe("completing an import's path", () => {
+  const paths = (specifier: string) => {
+    const text = `import { a } from "${specifier}|";\n`;
+    const at = text.indexOf("|");
+    const service = create({
+      "tsconfig.json": `{ "compilerOptions": { "paths": { "@/*": ["./src/*"], "@lib/*": ["./src/lib/*"] } } }`,
+      "package.json": `{
+        "dependencies": { "react": "1", "react-dom": "1", "@ui/tabs": "1" },
+        "devDependencies": { "@types/react": "1", "@ui/slot": "1" }
+      }`,
+      "src/app/page.tsx": text.replace("|", ""),
+      "src/app/foo-bar.tsx": "",
+      "src/app/parts/list.ts": "",
+      "src/lib/use-it.ts": "",
+    });
+    const found = service.completions("src/app/page.tsx", at);
+    return {
+      typed: text.slice(found?.from, at),
+      labels: found?.entries.map(({ label }) => label) ?? [],
+    };
+  };
+
+  it("lists what a folder has", () => {
+    expect(paths("./").labels).toEqual(["foo-bar", "parts"]);
+    expect(paths("./foo-b")).toEqual({ typed: "foo-b", labels: ["foo-bar"] });
+    expect(paths("../lib/").labels).toEqual(["use-it"]);
+  });
+
+  it("follows the project's aliases", () => {
+    expect(paths("@/").labels).toEqual(["app", "lib"]);
+    expect(paths("@lib/us").labels).toEqual(["use-it"]);
+    expect(paths("@/lib/use-")).toEqual({ typed: "use-", labels: ["use-it"] });
+  });
+
+  it("lists the packages in package.json, by their scope too", () => {
+    expect(paths("react-")).toEqual({
+      typed: "react-",
+      labels: ["react-dom"],
+    });
+    expect(paths("@u").labels).toEqual(["@ui/slot", "@ui/tabs"]);
+    expect(paths("@ui/ta")).toEqual({
+      typed: "@ui/ta",
+      labels: ["@ui/tabs"],
+    });
+  });
+});
+
 describe("packages", () => {
   it("names the package behind an import", () => {
     expect(packageOf("@scope/a/b")).toBe("@scope/a");
@@ -401,6 +450,22 @@ describe("fixes", () => {
       `import { a } from "./a";\nimport { b } from "./b";\nb(a);\n`,
     );
   });
+});
+
+it("indents what a fix writes as the file is", () => {
+  const text = "class A {\n\tsize = 1;\n}\nnew A().grow();\nexport {};\n";
+  const service = create({ "a.ts": text });
+  const from = text.indexOf("grow");
+  const added = (indent: Indent) =>
+    service
+      .fixes("a.ts", from, from + 4, 2339, indent)
+      .find(({ title }) => title.includes("method"))
+      ?.edits.map((edit) => edit.text)
+      .join("");
+  const tabs = { useTabs: true, size: 4, tabWidth: 4 };
+  expect(added(tabs)).toMatch(/\n\tgrow\(\) \{\n\t\tthrow/);
+  const spaces = { useTabs: false, size: 4, tabWidth: 4 };
+  expect(added(spaces)).toMatch(/\n {4}grow\(\) \{\n {8}throw/);
 });
 
 describe("librarySource", () => {

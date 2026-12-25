@@ -1,4 +1,5 @@
 /** Messages between the page and the TypeScript worker. Paths are project-relative. */
+import type { Indent } from "@/features/editor/store/use-file-style";
 
 export interface SourceText {
   path: string;
@@ -186,11 +187,17 @@ export interface TsApi {
   /** Every edit that gives the symbol its new name; empty if it can't be. */
   rename: (path: string, position: number, name: string) => FileEdits[];
   /** Fixes for one reported problem. */
-  fixes: (path: string, from: number, to: number, code: number) => CodeFix[];
+  fixes: (
+    path: string,
+    from: number,
+    to: number,
+    code: number,
+    indent?: Indent,
+  ) => CodeFix[];
   /** Imports for every name in the file that another module exports. */
-  addMissingImports: (path: string) => TextEdit[];
+  addMissingImports: (path: string, indent?: Indent) => TextEdit[];
   /** Sorts imports and drops the ones nothing uses. */
-  organizeImports: (path: string) => TextEdit[];
+  organizeImports: (path: string, indent?: Indent) => TextEdit[];
 }
 
 export type TsMethod = keyof TsApi;

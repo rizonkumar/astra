@@ -19,7 +19,8 @@ export const typedName = (state: EditorState, position: number) => {
   const { name } = syntaxTree(state).resolveInner(position, -1);
   return HYPHENATED.has(name)
     ? {
-        asks: /[\p{ID_Continue}$."'`<-]$/u.test(before),
+        // `/`, `@` and `~` are for the paths imports have.
+        asks: /[\p{ID_Continue}$."'`<@~/-]$/u.test(before),
         validFor: /^[\p{ID_Continue}$-]*$/u,
       }
     : {

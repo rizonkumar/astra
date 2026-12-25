@@ -39,6 +39,7 @@ import { getLinter } from "@/features/lint/lib/project-linter";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { applyToView } from "../lib/apply-edits";
+import { fileIndent } from "../lib/file-indent";
 import { goToDefinition } from "../lib/navigation";
 import type { CodeFix, TsCompletion } from "../lib/protocol";
 import type { IntelSession } from "../lib/session";
@@ -111,7 +112,7 @@ const messageWithFixes = (
 
 const refresh = StateEffect.define<null>();
 
-const errors = (connection: Connect) =>
+const errors = (connection: Connect, fileId: FileId) =>
   linter(
     async (view): Promise<Diagnostic[]> => {
       const { doc } = view.state;
@@ -129,7 +130,14 @@ const errors = (connection: Connect) =>
         ...(severity !== "unused" && {
           renderMessage: (shown) =>
             messageWithFixes(shown, doc, message, () =>
-              at.session.call("fixes", at.path, from, to, code),
+              at.session.call(
+                "fixes",
+                at.path,
+                from,
+                to,
+                code,
+                fileIndent(fileId),
+              ),
             ),
         }),
         ...(severity === "unused" && { markClass: "cm-unused-code" }),
@@ -277,6 +285,8 @@ const COMPLETION_TYPES: Record<string, string> = {
   keyword: "keyword",
   module: "namespace",
   "external module name": "namespace",
+  script: "namespace",
+  directory: "namespace",
 };
 
 /** TypeScript's own order, within what the typed word matches. */
@@ -500,7 +510,7 @@ export const intelligence = (
   const connection = connect(fileId);
   return [
     follow(fileId),
-    errors(connection),
+    errors(connection, fileId),
     lintProblems(connection),
     autocompletion({
       override: [
