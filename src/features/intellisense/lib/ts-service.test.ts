@@ -69,6 +69,38 @@ export { z, logo, gone };
     );
   });
 
+  it("reports plain mismatches also before package types are there", () => {
+    const service = create({
+      "tsconfig.json": `{ "compilerOptions": { "strict": true } }`,
+      "a.ts": `import { ok } from "pkg";
+const total: number = "twelve";
+const size: "s" | "m" = "large";
+const add = (a: number, b: number) => a + b;
+add("1", 2);
+add(1);
+export { total, size };
+// What an untyped guard would have ruled out may be fine.
+export const guarded = (value: string | number, size: string) => {
+  ok(typeof value === "string");
+  const text: string = value;
+  const known: "s" | "m" = size;
+  const some: string = ["a"].find(ok);
+  return [text, known, some];
+};
+`,
+    });
+    const lines = () =>
+      service.errors("a.ts").map(({ line, code }) => [line, code]);
+    expect(lines()).toEqual([
+      [2, 2322],
+      [3, 2322],
+      [5, 2345],
+      [6, 2554],
+    ]);
+    service.setPackages([], true);
+    expect(lines()).toHaveLength(8);
+  });
+
   it("fades unused code instead of reporting it", () => {
     const service = create({ "a.ts": "const unused = 1;\nexport {};\n" });
     expect(service.diagnostics("a.ts")).toMatchObject([{ severity: "unused" }]);

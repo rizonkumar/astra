@@ -217,7 +217,7 @@ export const describeCodeCheck = ({
       }),
     errors.length > MAX_LISTED && `… and ${errors.length - MAX_LISTED} more`,
     !typed &&
-      "Checked without package types: only syntax, unknown names and missing files.",
+      "Checked without package types: only errors that are certain without them.",
     !complete &&
       "Large project: only the changed files and some others were checked.",
   ]

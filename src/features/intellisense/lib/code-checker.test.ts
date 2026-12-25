@@ -130,15 +130,18 @@ describe("CodeChecker", () => {
     expect(result.errors).toMatchObject([{ code: 2307, line: 3 }]);
   });
 
-  it("holds back type errors without a tsconfig or a container", async () => {
+  it("only gives certain errors without a tsconfig or a container", async () => {
     const check = setup();
-    const wrong = { "a.ts": "export const a: string = 1;\nmissing();" };
+    const wrong = {
+      "a.ts":
+        "export const a: string = 1;\nmissing();\nexport const b: Date = {};",
+    };
     for (const result of [
       await check({}, wrong),
       await check({}, { ...wrong, "tsconfig.json": TSCONFIG }, null),
     ]) {
       expect(result.typed).toBe(false);
-      expect(result.errors.map(({ code }) => code)).toEqual([2304]);
+      expect(result.errors.map(({ code }) => code)).toEqual([2322, 2304]);
     }
   });
 
