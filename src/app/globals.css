@@ -774,6 +774,25 @@ body {
   right: 0;
   background: linear-gradient(to left, var(--sidebar), transparent);
 }
+/* The same for wide tables, code and formulas in a reply, on any ground. */
+[data-fade-start],
+[data-fade-end] {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+[data-fade-start] {
+  --fade-start: 32px;
+}
+[data-fade-end] {
+  --fade-end: 32px;
+}
 @media (prefers-reduced-motion: reduce) {
   .section-actions,
   .tab-fade {

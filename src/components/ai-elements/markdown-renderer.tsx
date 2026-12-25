@@ -8,7 +8,7 @@ import {
   type ExtraProps,
 } from "streamdown/core";
 
-import { useOverflows } from "@/hooks/use-overflows";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
 
 import { CodeBlock } from "./code/code-block";
@@ -96,10 +96,11 @@ const COMPLETE_SETTLED = {
 
 /** Scrolls sideways when it is too wide, also with the arrow keys. */
 const Table = ({ children }: { children?: ReactNode }) => {
-  const { ref, overflows } = useOverflows<HTMLDivElement>();
+  const { ref, overflows, fade } = useScrollEdges<HTMLDivElement>();
   return (
     <div
       ref={ref}
+      {...fade}
       role={overflows ? "group" : undefined}
       aria-label={overflows ? "Wide table, scrolls sideways" : undefined}
       tabIndex={overflows ? 0 : undefined}
