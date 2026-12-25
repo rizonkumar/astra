@@ -602,6 +602,26 @@ const VIEW_ACTIONS = [
     },
   },
   {
+    id: "view.network",
+    label: "Show network requests",
+    category: "View",
+    keywords: ["fetch", "xhr", "api", "http", "failed requests", "curl"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("network");
+    },
+  },
+  {
+    id: "view.storage",
+    label: "Show app storage",
+    category: "View",
+    keywords: ["localstorage", "sessionstorage", "cookies", "browser data"],
+    run: ({ isDesktop }) => {
+      if (!isDesktop) workspace().setMobilePane("preview");
+      workspace().openPanel("storage");
+    },
+  },
+  {
     id: "view.problems",
     label: "Show problems",
     category: "View",

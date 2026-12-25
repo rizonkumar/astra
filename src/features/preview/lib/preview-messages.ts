@@ -4,6 +4,7 @@ import { pageElement } from "@/features/visual-edit/lib/page-element";
 import { STYLE_PROPERTIES } from "@/features/visual-edit/lib/types";
 
 import { cutText } from "../../../../convex/lib/text";
+import { networkUpdate, storageChange, storedAreas } from "./page-data";
 import { PREVIEW_SOURCE } from "./preview-script";
 
 /**
@@ -84,6 +85,26 @@ const message = z.discriminatedUnion("type", [
     entries: z
       .array(z.object({ level: consoleLevel, text: clipped(4_100) }))
       .max(250),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("network"),
+    updates: z.array(networkUpdate).max(500),
+    /** Requests of a busy page that were left out. */
+    skipped: z.number().int().nonnegative(),
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("storage"),
+    areas: storedAreas,
+  }),
+  z.object({
+    source: z.literal(PREVIEW_SOURCE),
+    type: z.literal("storage-changed"),
+    id: z.number().int(),
+    /** What was there before, to put it back. */
+    before: z.array(storageChange).max(50_000),
+    failed: clipped(400).nullable(),
   }),
   z.object({
     source: z.literal(PREVIEW_SOURCE),
