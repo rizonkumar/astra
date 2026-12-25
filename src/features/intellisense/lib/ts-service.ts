@@ -1,5 +1,7 @@
 import type * as TS from "typescript";
 
+import type { Indent } from "@/features/editor/store/use-file-style";
+
 import { isCodeFile, isConfigFile } from "./code-files";
 import { packageOf } from "./packages";
 import type {
@@ -10,7 +12,9 @@ import type {
   FileEdits,
   HoverInfo,
   RenameTarget,
+  SignatureHelp,
   SourceText,
+  SymbolHighlight,
   TextEdit,
   TsApi,
   TsCompletion,
@@ -21,8 +25,14 @@ import { symbolsOf } from "./symbols";
 
 const ROOT = "/project";
 const LIB_ROOT = "/typescript-lib";
+const DEFAULT_INDENT: Indent = { useTabs: false, size: 2, tabWidth: 2 };
 const MAX_COMPLETIONS = 300;
 const MAX_REFERENCES = 1_000;
+/** `from "@scope/…`, `import("@scope/…` or `require("@scope/…` before the cursor. */
+const SCOPED_IMPORT =
+  /(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'](@[\w.-]+\/[\w.-]*)$/;
+/** TypeScript has hundreds of ways to call some of its own functions. */
+const MAX_SIGNATURES = 50;
 /** Names in imports and `{ shorthand }` keep meaning what they meant. */
 const RENAME_PREFERENCES: TS.UserPreferences = {
   providePrefixAndSuffixTextForRename: true,
@@ -248,27 +258,40 @@ export class TsService implements TsApi {
     const name = absolute(path);
     const text = this.files.get(name)?.text;
     if (text === undefined) return null;
-    const word = /[\w$]*$/.exec(text.slice(0, position))?.[0] ?? "";
-    const from = position - word.length;
-    const afterDot = /\??\.\s*$/.test(text.slice(0, from));
+    const nameFrom = nameStart(text, position);
+    const afterDot = /\??\.\s*$/.test(text.slice(0, nameFrom));
     const info = this.languageService().getCompletionsAtPosition(
       name,
       position,
       {
         // Every export of every package is only worth it for a typed word.
-        includeCompletionsForModuleExports: word.length > 1 && !afterDot,
+        includeCompletionsForModuleExports:
+          position - nameFrom > 1 && !afterDot,
         includeCompletionsWithInsertText: true,
         includePackageJsonAutoImports: "off",
       },
     );
     if (!info) return null;
 
-    const typed = word.toLowerCase();
-    const matches = info.entries.filter(({ name: label }) => {
-      if (!typed) return true;
-      const lower = label.toLowerCase();
-      return lower.startsWith(typed) || isSubsequence(typed, lower);
-    });
+    const scoped = this.scopedPackages(text, position);
+    // What is typed can have a hyphen in a string, an attribute's name or an
+    // import's path. An entry with its own text may replace the dot as well.
+    const from = Math.min(
+      nameFrom,
+      scoped?.from ?? nameFrom,
+      info.optionalReplacementSpan?.start ?? nameFrom,
+      ...info.entries
+        .filter(({ insertText }) => insertText === undefined)
+        .map(({ replacementSpan }) => replacementSpan?.start ?? nameFrom),
+    );
+    const typed = text.slice(from, position).toLowerCase();
+    const matches = [...info.entries, ...(scoped?.entries ?? [])].filter(
+      ({ name: label }) => {
+        if (!typed) return true;
+        const lower = label.toLowerCase();
+        return lower.startsWith(typed) || isSubsequence(typed, lower);
+      },
+    );
     matches.sort(
       (a, b) =>
         Number(b.name.toLowerCase().startsWith(typed)) -
@@ -280,7 +303,7 @@ export class TsService implements TsApi {
       from,
       // The second letter also brings in auto-imports.
       truncated:
-        matches.length > MAX_COMPLETIONS || (!afterDot && word.length < 2),
+        matches.length > MAX_COMPLETIONS || (!afterDot && typed.length < 2),
       entries: matches.slice(0, MAX_COMPLETIONS).map((entry) => ({
         label: entry.name,
         kind: entry.kind,
@@ -340,6 +363,67 @@ export class TsService implements TsApi {
       signature: this.ts.displayPartsToString(info.displayParts),
       documentation: this.documentation(info.documentation, info.tags),
     };
+  };
+
+  signatures = (
+    path: string,
+    position: number,
+    typed?: "(" | ",",
+  ): SignatureHelp | null => {
+    const help = this.languageService().getSignatureHelpItems(
+      absolute(path),
+      position,
+      {
+        triggerReason: typed
+          ? { kind: "characterTyped", triggerCharacter: typed }
+          : { kind: "invoked" },
+      },
+    );
+    if (!help) return null;
+    const { items, selectedItemIndex, argumentIndex, applicableSpan } = help;
+    const text = (parts: TS.SymbolDisplayPart[]) =>
+      this.ts.displayPartsToString(parts);
+    // Keep the one that fits when there are too many to send.
+    const first = Math.max(0, selectedItemIndex - MAX_SIGNATURES + 1);
+    return {
+      signatures: items.slice(first, first + MAX_SIGNATURES).map((item) => ({
+        prefix: text(item.prefixDisplayParts),
+        separator: text(item.separatorDisplayParts),
+        suffix: text(item.suffixDisplayParts),
+        documentation: this.documentation(item.documentation, item.tags),
+        variadic: item.isVariadic,
+        parameters: item.parameters.map((parameter) => ({
+          label: text(parameter.displayParts),
+          documentation: text(parameter.documentation),
+        })),
+      })),
+      selected: selectedItemIndex - first,
+      argument: argumentIndex,
+      from: applicableSpan.start,
+    };
+  };
+
+  highlights = (path: string, position: number): SymbolHighlight[] => {
+    const name = absolute(path);
+    const text = this.files.get(name)?.text;
+    if (text === undefined) return [];
+    const { none, writtenReference } = this.ts.HighlightSpanKind;
+    return (
+      this.languageService().getDocumentHighlights(name, position, [name]) ?? []
+    )
+      .flatMap(({ highlightSpans }) => highlightSpans)
+      .filter(
+        ({ kind, textSpan }) =>
+          // Without a kind it is a keyword and its partners ("if", "else"),
+          // or the two tags of an element.
+          kind !== none || /[</]/.test(text[textSpan.start - 1] ?? ""),
+      )
+      .slice(0, MAX_REFERENCES)
+      .map(({ kind, textSpan }) => ({
+        from: textSpan.start,
+        to: textSpan.start + textSpan.length,
+        write: kind === writtenReference,
+      }));
   };
 
   definition = (path: string, position: number) =>
@@ -425,10 +509,23 @@ export class TsService implements TsApi {
     return [...byFile.values()];
   };
 
-  fixes = (path: string, from: number, to: number, code: number): CodeFix[] => {
+  fixes = (
+    path: string,
+    from: number,
+    to: number,
+    code: number,
+    indent?: Indent,
+  ): CodeFix[] => {
     const name = absolute(path);
     return this.languageService()
-      .getCodeFixesAtPosition(name, from, to, [code], this.formatting(), {})
+      .getCodeFixesAtPosition(
+        name,
+        from,
+        to,
+        [code],
+        this.formatting(indent),
+        {},
+      )
       .filter(({ changes }) =>
         changes.every(({ fileName }) => fileName === name),
       )
@@ -438,26 +535,26 @@ export class TsService implements TsApi {
       }));
   };
 
-  addMissingImports = (path: string) => {
+  addMissingImports = (path: string, indent?: Indent) => {
     const name = absolute(path);
     return this.editsIn(
       name,
       this.languageService().getCombinedCodeFix(
         { type: "file", fileName: name },
         "fixMissingImport",
-        this.formatting(),
+        this.formatting(indent),
         {},
       ).changes,
     );
   };
 
-  organizeImports = (path: string) => {
+  organizeImports = (path: string, indent?: Indent) => {
     const name = absolute(path);
     return this.editsIn(
       name,
       this.languageService().organizeImports(
         { type: "file", fileName: name },
-        this.formatting(),
+        this.formatting(indent),
         {},
       ),
     );
@@ -507,11 +604,16 @@ export class TsService implements TsApi {
     return own && spans.length > 0 ? spans : null;
   }
 
-  private formatting(): TS.FormatCodeSettings {
+  private formatting({
+    useTabs,
+    size,
+    tabWidth,
+  }: Indent = DEFAULT_INDENT): TS.FormatCodeSettings {
     return {
       ...this.ts.getDefaultFormatCodeSettings("\n"),
-      indentSize: 2,
-      tabSize: 2,
+      indentSize: size,
+      tabSize: tabWidth,
+      convertTabsToSpaces: !useTabs,
     };
   }
 
@@ -591,16 +693,42 @@ export class TsService implements TsApi {
   }
 
   private typesInPackageJson() {
+    return this.dependencies().filter((name) => name.startsWith("@types/"));
+  }
+
+  private dependencies() {
     try {
       const { dependencies, devDependencies } = JSON.parse(
         this.files.get(absolute("package.json"))?.text ?? "{}",
       ) as Record<string, Record<string, string> | undefined>;
-      return Object.keys({ ...dependencies, ...devDependencies }).filter(
-        (name) => name.startsWith("@types/"),
-      );
+      return Object.keys({ ...dependencies, ...devDependencies });
     } catch {
       return [];
     }
+  }
+
+  /**
+   * The packages of the scope an import names. TypeScript lists every package
+   * up to `@scope`, but after its slash only what is installed.
+   */
+  private scopedPackages(text: string, position: number) {
+    const line = text.slice(text.lastIndexOf("\n", position - 1) + 1, position);
+    const typed = SCOPED_IMPORT.exec(line)?.[1];
+    if (!typed) return null;
+    const scope = typed.slice(0, typed.indexOf("/") + 1);
+    const names = this.dependencies().filter(
+      (name) => name.startsWith(scope) && scope !== "@types/",
+    );
+    // An alias can look like a scope.
+    if (names.length === 0) return null;
+    return {
+      from: position - typed.length,
+      entries: names.map((name): TS.CompletionEntry => ({
+        name,
+        kind: this.ts.ScriptElementKind.externalModuleName,
+        sortText: "11",
+      })),
+    };
   }
 
   private readonly fileExists = (name: string) => this.files.has(name);
@@ -613,6 +741,24 @@ export class TsService implements TsApi {
       folder.startsWith(prefix) && !folder.includes("/", prefix.length)
         ? [folder.slice(prefix.length)]
         : [],
+    );
+  };
+
+  /** Only asked for what can complete an import's path. */
+  private readonly readDirectory = (
+    root: string,
+    extensions?: readonly string[],
+    _exclude?: readonly string[],
+    include?: readonly string[],
+  ) => {
+    const prefix = `${root.replace(/\/$/, "")}/`;
+    // "./*" is the folder itself, "**/*" what is under it too.
+    const isDeep = include?.some((glob) => glob.startsWith("**")) ?? true;
+    return [...this.files.keys()].filter(
+      (name) =>
+        name.startsWith(prefix) &&
+        (isDeep || !name.includes("/", prefix.length)) &&
+        (!extensions || extensions.some((ending) => name.endsWith(ending))),
     );
   };
 
@@ -721,7 +867,7 @@ export class TsService implements TsApi {
       readFile: this.readFile,
       directoryExists: this.directoryExists,
       getDirectories: this.getDirectories,
-      readDirectory: () => [],
+      readDirectory: this.readDirectory,
     };
     this.service = ts.createLanguageService(host, this.registry);
     return this.service;
@@ -778,6 +924,13 @@ export class TsService implements TsApi {
     });
   }
 }
+
+/** Where the name that ends at `position` starts, `#` included. */
+const nameStart = (text: string, position: number) => {
+  const line = text.lastIndexOf("\n", position - 1) + 1;
+  const name = /#?[\p{ID_Continue}$]*$/u.exec(text.slice(line, position));
+  return position - (name?.[0].length ?? 0);
+};
 
 const isSubsequence = (needle: string, haystack: string) => {
   if (needle[0] !== haystack[0]) return false;

@@ -8,7 +8,7 @@ import {
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { TailwindLookup } from "./classes";
 import { toLf } from "./edits";
-import { cssSwatches, themeSwatches, type Swatches } from "./swatches";
+import { projectSwatches, type Swatches } from "./swatches";
 import type { ProjectFiles } from "./usages";
 
 const MAX_CHARS = 500_000;
@@ -33,10 +33,9 @@ export class EditStyles {
       )
       .map(([path, text]) => ({ path, text: toLf(text) }));
     const setup = findTailwind(styles);
-    const own = { own: cssSwatches(files), palette: [] };
     if (!setup) {
       this.dispose();
-      return own;
+      return projectSwatches(files, []);
     }
     const session = (this.session ??= this.start());
     this.loading = session.setProject(
@@ -45,19 +44,7 @@ export class EditStyles {
     );
     await this.loading;
     const theme = await session.call("themeValues");
-    if (!theme || theme.colors.length === 0) return own;
-    const swatches = themeSwatches(theme.colors);
-    return {
-      ...swatches,
-      own: [
-        ...swatches.own,
-        // Variables the theme has no class for.
-        ...own.own.filter(
-          ({ value }) =>
-            !swatches.own.some((swatch) => swatch.value.css === value.css),
-        ),
-      ],
-    };
+    return projectSwatches(files, theme?.colors ?? []);
   };
 
   tailwind = async (): Promise<TailwindLookup | null> => {

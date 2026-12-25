@@ -24,6 +24,7 @@ const NAMED: Record<string, string> = {
   "↓": "ArrowDown",
   "←": "ArrowLeft",
   "→": "ArrowRight",
+  Space: "Space",
   ...Object.fromEntries(
     Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, `F${i + 1}`]),
   ),
@@ -137,7 +138,8 @@ export const isModifierKey = (key: string) => MODIFIER_KEYS.has(key);
 
 /**
  * The stroke a key press records, or null for a lone modifier or a key
- * bindings can't use (Enter, Escape, Tab, Space…).
+ * bindings can't use (Enter, Escape, Tab…). Space needs ⌘ or Ctrl: alone it
+ * presses buttons and types.
  */
 export const strokeFromEvent = (
   event: KeyEventLike & { key: string },
@@ -146,6 +148,7 @@ export const strokeFromEvent = (
   if (MODIFIER_KEYS.has(event.key)) return null;
   const key = KEYS_BY_CODE[event.code];
   if (!key) return null;
+  if (key === "Space" && !event.metaKey && !event.ctrlKey) return null;
   const stroke: KeyStroke = { key };
   if (apple ? event.metaKey : event.ctrlKey) stroke.mod = true;
   if (apple && event.ctrlKey) stroke.ctrl = true;

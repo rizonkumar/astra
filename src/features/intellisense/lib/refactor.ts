@@ -14,6 +14,7 @@ import { plural } from "@/lib/format";
 import { api } from "../../../../convex/_generated/api";
 import { useIntelStore, type QuickFix } from "../store/use-intel-store";
 import { applyToView } from "./apply-edits";
+import { fileIndent } from "./file-indent";
 import { lookupFailed, target } from "./navigation";
 
 /** Letters, digits, $ and _, not starting with a digit; not a reserved word. */
@@ -124,7 +125,8 @@ const lintFile = async (projectId: string, path: string, text: string) => {
 export const showQuickFixes = async () => {
   const at = target();
   if (!at) return;
-  const { session, path, view } = at;
+  const { session, path, view, fileId } = at;
+  const indent = fileIndent(fileId);
   const { doc } = view.state;
   const line = doc.lineAt(at.position);
   try {
@@ -133,7 +135,7 @@ export const showQuickFixes = async () => {
     );
     const found = await Promise.all(
       problems.map(async ({ from, to, code, message }) =>
-        (await session.call("fixes", path, from, to, code)).map(
+        (await session.call("fixes", path, from, to, code, indent)).map(
           (fix): QuickFix => ({ ...fix, problem: message }),
         ),
       ),
@@ -148,8 +150,8 @@ export const showQuickFixes = async () => {
         fixes.map((fix): QuickFix => ({ ...fix, problem: message })),
       );
     const [missing, tidy] = await Promise.all([
-      session.call("addMissingImports", path),
-      session.call("organizeImports", path),
+      session.call("addMissingImports", path, indent),
+      session.call("organizeImports", path, indent),
     ]);
     const wholeFile: QuickFix[] = [
       { title: "Add missing imports", edits: missing },
@@ -188,7 +190,7 @@ const changeImports = async (
   if (!at) return;
   const { doc } = at.view.state;
   try {
-    const edits = await at.session.call(method, at.path);
+    const edits = await at.session.call(method, at.path, fileIndent(at.fileId));
     if (edits.length === 0) toast(nothing);
     else applyToView(at.view, doc, edits);
   } catch {

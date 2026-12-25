@@ -11,7 +11,6 @@ import {
 import {
   localCompletionSource,
   snippets,
-  typescriptLanguage,
   typescriptSnippets,
 } from "@codemirror/lang-javascript";
 import {
@@ -33,18 +32,21 @@ import {
   ViewPlugin,
   type DecorationSet,
 } from "@codemirror/view";
-import { highlightCode } from "@lezer/highlight";
 
 import { h } from "@/features/editor/extensions/dom";
-import { highlightStyle } from "@/features/editor/extensions/highlight-style";
+import { symbolLookup } from "@/features/editor/extensions/symbol-uses";
 import { getLinter } from "@/features/lint/lib/project-linter";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { applyToView } from "../lib/apply-edits";
+import { fileIndent } from "../lib/file-indent";
 import { goToDefinition } from "../lib/navigation";
 import type { CodeFix, TsCompletion } from "../lib/protocol";
 import type { IntelSession } from "../lib/session";
+import { typedName } from "../lib/typed-name";
 import { getIntelSession, useIntelStore } from "../store/use-intel-store";
+import { parameterHints } from "./parameter-hints";
+import { renderSignature } from "./signature";
 
 type FileId = Id<"files">;
 
@@ -110,7 +112,7 @@ const messageWithFixes = (
 
 const refresh = StateEffect.define<null>();
 
-const errors = (connection: Connect) =>
+const errors = (connection: Connect, fileId: FileId) =>
   linter(
     async (view): Promise<Diagnostic[]> => {
       const { doc } = view.state;
@@ -128,7 +130,14 @@ const errors = (connection: Connect) =>
         ...(severity !== "unused" && {
           renderMessage: (shown) =>
             messageWithFixes(shown, doc, message, () =>
-              at.session.call("fixes", at.path, from, to, code),
+              at.session.call(
+                "fixes",
+                at.path,
+                from,
+                to,
+                code,
+                fileIndent(fileId),
+              ),
             ),
         }),
         ...(severity === "unused" && { markClass: "cm-unused-code" }),
@@ -276,6 +285,8 @@ const COMPLETION_TYPES: Record<string, string> = {
   keyword: "keyword",
   module: "namespace",
   "external module name": "namespace",
+  script: "namespace",
+  directory: "namespace",
 };
 
 /** TypeScript's own order, within what the typed word matches. */
@@ -349,8 +360,8 @@ const toOption = (
 const typedCompletions =
   (connection: Connect): CompletionSource =>
   async (context: CompletionContext): Promise<CompletionResult | null> => {
-    const before = context.matchBefore(/[\w$]+$|[."'`<]$/);
-    if (!before && !context.explicit) return null;
+    const { asks, validFor } = typedName(context.state, context.pos);
+    if (!asks && !context.explicit) return null;
     const at = connection(context.state.doc);
     // The service isn't running yet: offer the names in this file.
     if (!at) return localCompletionSource(context);
@@ -361,7 +372,7 @@ const typedCompletions =
     return {
       from: result.from,
       options: result.entries.map((entry) => toOption(entry, context.pos, at)),
-      validFor: result.truncated ? undefined : /^[\w$]*$/,
+      validFor: result.truncated ? undefined : validFor,
     };
   };
 
@@ -381,24 +392,6 @@ const NO_SNIPPETS_IN = [
 ];
 
 /* ──────────────────────────────── Types ──────────────────────────────── */
-
-/** A type signature in the editor's own colours. */
-function renderSignature(signature: string) {
-  const code = h("pre", { className: "cm-type-signature" });
-  // "(alias) const x: string" and the like aren't code, so start after them.
-  const label = /^\([\w ]+\) /.exec(signature)?.[0] ?? "";
-  if (label) code.append(h("span", { className: "cm-type-label" }, label));
-  const text = signature.slice(label.length);
-  highlightCode(
-    text,
-    typescriptLanguage.parser.parse(text),
-    highlightStyle,
-    (chunk, classes) =>
-      code.append(classes ? h("span", { className: classes }, chunk) : chunk),
-    () => code.append("\n"),
-  );
-  return code;
-}
 
 const types = (connection: Connect) =>
   hoverTooltip(
@@ -493,6 +486,15 @@ const definitionLinks = [
   }),
 ];
 
+/** Uses of the symbol at the cursor, as TypeScript scopes them. */
+const uses = (connection: Connect) =>
+  symbolLookup.of(async ({ doc }, position) => {
+    const at = connection(doc);
+    return at
+      ? at.session.call("highlights", at.path, position).catch(() => null)
+      : null;
+  });
+
 /** Errors, completions, hover types and go to definition for one file. */
 export const intelligence = (
   fileId: FileId,
@@ -508,7 +510,7 @@ export const intelligence = (
   const connection = connect(fileId);
   return [
     follow(fileId),
-    errors(connection),
+    errors(connection, fileId),
     lintProblems(connection),
     autocompletion({
       override: [
@@ -521,6 +523,13 @@ export const intelligence = (
       ],
     }),
     types(connection),
+    uses(connection),
+    parameterHints(async (doc, position, typed) => {
+      const at = connection(doc);
+      return at
+        ? at.session.call("signatures", at.path, position, typed)
+        : null;
+    }),
     definitionLinks,
   ];
 };

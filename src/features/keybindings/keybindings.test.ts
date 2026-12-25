@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { allConflicts, findConflicts, type ShortcutCommand } from "./conflicts";
 import {
   formatKeybinding,
+  isChordPrefix,
   isValidKeybinding,
   keybindingSearchText,
   keybindingsEqual,
@@ -83,6 +84,13 @@ describe("recording", () => {
     expect(
       strokeFromEvent({ ...key("Period", { meta: true }), key: "." }, true),
     ).toEqual({ key: ".", mod: true });
+    const space = { ...key("Space", { shift: true }), key: " " };
+    expect(strokeFromEvent(space, true)).toBeNull();
+    expect(strokeFromEvent({ ...space, metaKey: true }, true)).toEqual({
+      key: "Space",
+      mod: true,
+      shift: true,
+    });
   });
 });
 
@@ -110,6 +118,14 @@ describe("display", () => {
     expect(text).toContain(normalizeKeyQuery("cmd+b"));
     expect(text).toContain(normalizeKeyQuery("Command B"));
   });
+});
+
+it("folds with keys that a selection doesn't give to quick edit", () => {
+  const quickEdit = defaultKeybinding("editor.quickEdit")!;
+  for (const id of ["editor.foldAll", "editor.unfoldAll"]) {
+    const binding = defaultKeybinding(id)!;
+    expect(isChordPrefix(quickEdit, binding, true)).toBe(false);
+  }
 });
 
 describe("conflicts", () => {

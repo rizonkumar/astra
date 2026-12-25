@@ -17,8 +17,10 @@ import {
 import { moveActiveTab } from "@/features/editor/lib/move-tab";
 import {
   getActiveEditorView,
+  editColorInEditor,
   revealInEditor,
   runEditorCommand,
+  selectAllInEditor,
   transformInEditor,
 } from "@/features/editor/lib/editor-bridge";
 import {
@@ -183,6 +185,22 @@ const transform = (change: TextTransform) => {
       : "Select some text, or put the cursor in a word",
     { id: "transform-text" },
   );
+};
+
+const selectAllOccurrences = () => {
+  const problem = selectAllInEditor();
+  if (!problem) return;
+  toast(
+    problem === "tooMany"
+      ? "There are too many places to select at once"
+      : "Select some text, or put the cursor in a word",
+    { id: "select-occurrences" },
+  );
+};
+
+const editColor = () => {
+  if (editColorInEditor()) return;
+  toast("Put the cursor on a line with a colour first", { id: "edit-color" });
 };
 
 /** A short single-line editor selection, used to seed project search. */
@@ -774,6 +792,25 @@ const EDITOR_ACTIONS = [
     run: ({ projectId }) => clearBookmarks(projectId),
   },
   {
+    id: "editor.editColor",
+    needs: "edit",
+    label: "Edit the colour at the cursor…",
+    category: "Editor",
+    keywords: ["color", "picker", "swatch", "hex", "css"],
+    isEnabled: hasEditor,
+    run: editColor,
+  },
+  {
+    id: "editor.parameterHints",
+    label: "Show parameter hints",
+    category: "Editor",
+    keybinding: { key: "Space", mod: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["signature", "arguments", "function", "overload", "typescript"],
+    isEnabled: canRefactorCode,
+    run: () => runEditorCommand("showParameterHint"),
+  },
+  {
     id: "editor.renameSymbol",
     needs: "edit",
     label: "Rename symbol…",
@@ -840,6 +877,27 @@ const EDITOR_ACTIONS = [
     run: () => preferences().togglePreference("formatOnSave"),
   },
   {
+    id: "editor.toggleTrimTrailingWhitespace",
+    label: "Toggle trimming trailing whitespace on save",
+    category: "Editor",
+    keywords: ["spaces", "strip", "editorconfig"],
+    run: () => preferences().togglePreference("trimTrailingWhitespace"),
+  },
+  {
+    id: "editor.toggleFinalNewline",
+    label: "Toggle ending files with a new line",
+    category: "Editor",
+    keywords: ["final newline", "eof", "editorconfig"],
+    run: () => preferences().togglePreference("insertFinalNewline"),
+  },
+  {
+    id: "editor.toggleEmmet",
+    label: "Toggle Emmet abbreviations",
+    category: "Editor",
+    keywords: ["expand", "tab", "html", "css", "snippet"],
+    run: () => preferences().togglePreference("emmet"),
+  },
+  {
     id: "editor.toggleVimMode",
     label: "Toggle Vim mode",
     category: "Editor",
@@ -891,6 +949,87 @@ const EDITOR_ACTIONS = [
     keyHandledElsewhere: true,
     isEnabled: hasEditor,
     run: () => runEditorCommand("toggleComment"),
+  },
+  {
+    id: "editor.duplicateLine",
+    needs: "edit",
+    label: "Duplicate line",
+    category: "Editor",
+    keybinding: { key: "↓", alt: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["copy", "down", "repeat", "selection"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("duplicateLine"),
+  },
+  {
+    id: "editor.selectAllOccurrences",
+    label: "Select all occurrences",
+    category: "Editor",
+    keybinding: { key: "L", mod: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["multiple cursors", "matches", "word", "change all"],
+    isEnabled: hasEditor,
+    run: selectAllOccurrences,
+  },
+  {
+    id: "editor.addCursorAbove",
+    label: "Add cursor above",
+    category: "Editor",
+    keybinding: { key: "↑", mod: true, alt: true },
+    insideEditorOnly: true,
+    keywords: ["multiple cursors", "column", "line"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("addCursorAbove"),
+  },
+  {
+    id: "editor.addCursorBelow",
+    label: "Add cursor below",
+    category: "Editor",
+    keybinding: { key: "↓", mod: true, alt: true },
+    insideEditorOnly: true,
+    keywords: ["multiple cursors", "column", "line"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("addCursorBelow"),
+  },
+  {
+    id: "editor.expandSelection",
+    label: "Expand selection",
+    category: "Editor",
+    keybinding: { key: "I", mod: true },
+    insideEditorOnly: true,
+    keywords: ["grow", "smart select", "parent", "syntax"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("expandSelection"),
+  },
+  {
+    id: "editor.shrinkSelection",
+    label: "Shrink selection",
+    category: "Editor",
+    // Browsers keep ⇧⌘I for their developer tools.
+    keybinding: { key: "I", mod: true, alt: true, shift: true },
+    insideEditorOnly: true,
+    keywords: ["smaller", "smart select", "syntax"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("shrinkSelection"),
+  },
+  {
+    id: "editor.foldAll",
+    label: "Fold all",
+    category: "Editor",
+    // ⌘K is quick edit's with a selection, so no chord for these two.
+    keybinding: { key: "[", ctrl: true, alt: true },
+    keywords: ["collapse", "code", "blocks", "functions"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("foldAll"),
+  },
+  {
+    id: "editor.unfoldAll",
+    label: "Unfold all",
+    category: "Editor",
+    keybinding: { key: "]", ctrl: true, alt: true },
+    keywords: ["expand", "open", "code", "blocks"],
+    isEnabled: hasEditor,
+    run: () => runEditorCommand("unfoldAll"),
   },
   {
     id: "editor.sortLinesAscending",

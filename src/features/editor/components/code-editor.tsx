@@ -18,6 +18,7 @@ import { useEditorBookmarks } from "@/features/bookmarks/hooks/use-editor-bookma
 import { intelligence } from "@/features/intellisense/extensions/intelligence";
 import { isCodeFile } from "@/features/intellisense/lib/code-files";
 import { requestIntel } from "@/features/intellisense/store/use-intel-store";
+import { colorSwatches } from "@/features/styles/extensions/colors";
 import { styleCompletions, styles } from "@/features/styles/extensions/styles";
 import { hasClasses } from "@/features/styles/lib/style-files";
 import { requestStyles } from "@/features/styles/store/use-styles-store";
@@ -36,13 +37,14 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { blameCompartment } from "../extensions/blame";
 import { coverageCompartment } from "../extensions/coverage";
 import { customSetup } from "../extensions/custom-setup";
+import { emmetAbbreviations } from "../extensions/emmet";
 import {
   getLanguage,
   getLoadedLanguage,
   loadLanguage,
 } from "../extensions/languages";
 import { editorPreferences } from "../extensions/preferences";
-import { remoteCursors } from "../extensions/remote-cursors";
+import { remoteCursors, remotePlaces } from "../extensions/remote-cursors";
 import { nextEdit } from "../extensions/next-edit";
 import { peek } from "../extensions/peek";
 import { quickEdit } from "../extensions/quick-edit";
@@ -75,6 +77,8 @@ import {
   takeCarriedText,
 } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
+import { TIDY, tidyChanges } from "../lib/tidy";
+import { registerTidy, tidyBeforeSave } from "../lib/tidy-on-save";
 import {
   useEditorPreferences,
   type EditorPreferences,
@@ -85,6 +89,13 @@ import {
   type SaveState,
 } from "../store/use-editor-store";
 import {
+  getFileStyle,
+  indentOf,
+  tidyRulesOf,
+  useFileStyle,
+} from "../store/use-file-style";
+import {
+  convertLineEndingsOf,
   registerLineEndingConverter,
   useLineEndings,
 } from "../store/use-line-endings";
@@ -169,6 +180,9 @@ const selectPreferences = ({
   stickyScroll,
   codeIntelligence,
   formatOnSave,
+  emmet,
+  trimTrailingWhitespace,
+  insertFinalNewline,
   vimMode,
   autocompleteDelay,
   aiFeatures,
@@ -184,6 +198,9 @@ const selectPreferences = ({
   stickyScroll,
   codeIntelligence,
   formatOnSave,
+  emmet,
+  trimTrailingWhitespace,
+  insertFinalNewline,
   vimMode,
   autocompleteDelay,
   aiFeatures,
@@ -218,6 +235,47 @@ const syncPeers = (
   }
 };
 
+/**
+ * Applies the file's whitespace rules and line endings to an editor. By the
+ * autosave, lines somebody's cursor is on stay as they are, and there is no
+ * step to undo; `byHand`, it is an edit like any other.
+ */
+const tidyEditor = (
+  view: EditorView,
+  fileId: Id<"files">,
+  fileName: string,
+  byHand: boolean,
+) => {
+  if (view.state.readOnly || view.composing) return;
+  // Not by the preferences while the project's own rules are on their way.
+  const style = getFileStyle(fileId);
+  if (!style) return;
+  const cursors = byHand
+    ? []
+    : [view, ...getPeerViews(fileId, view)].flatMap(({ state }) => [
+        ...state.selection.ranges.flatMap(({ from, to }) => [from, to]),
+        ...remotePlaces(state),
+      ]);
+  const { length } = view.state.doc;
+  const changes = tidyChanges(
+    view.state,
+    tidyRulesOf(style, useEditorPreferences.getState(), fileName),
+    cursors.filter((at) => at <= length),
+  );
+  if (changes) {
+    view.dispatch({
+      changes,
+      userEvent: TIDY,
+      annotations: byHand ? [] : Transaction.addToHistory.of(false),
+    });
+  }
+  const { endOfLine } = style;
+  const ending = useLineEndings.getState().endings[fileId];
+  if (endOfLine && ending && ending !== endOfLine) {
+    convertLineEndingsOf(fileId, endOfLine);
+  }
+};
+
 /** The view whose cursor the status bar shows (the last one focused). */
 let cursorOwner: EditorView | null = null;
 
@@ -244,6 +302,8 @@ export const CodeEditor = ({
   const onChangeRef = useRef(onChange);
   const preferences = useEditorPreferences(useShallow(selectPreferences));
   const { autocompleteDelay, vimMode } = preferences;
+  const style = useFileStyle(fileId);
+  const fileNameRef = useRef(fileName);
   const showBlame = useEditorPreferences((store) => store.blame);
   const aiFeatures = preferences.aiFeatures && !readOnly;
   const { codeIntelligence } = preferences;
@@ -262,12 +322,15 @@ export const CodeEditor = ({
     intel: new Compartment(),
     preferences: new Compartment(),
     vim: new Compartment(),
+    emmet: new Compartment(),
+    colors: new Compartment(),
     readOnly: new Compartment(),
   });
 
   useEffect(() => {
     onChangeRef.current = onChange;
-  }, [onChange]);
+    fileNameRef.current = fileName;
+  }, [onChange, fileName]);
 
   useEffect(() => {
     const parent = containerRef.current;
@@ -279,6 +342,8 @@ export const CodeEditor = ({
       intel,
       preferences: preferencesCompartment,
       vim,
+      emmet: emmetCompartment,
+      colors: colorsCompartment,
       readOnly: readOnlyCompartment,
     } = compartments.current;
 
@@ -331,8 +396,18 @@ export const CodeEditor = ({
           blameCompartment.of([]),
           coverageCompartment.of([]),
           bookmarkCompartment.of([]),
-          preferencesCompartment.of(editorPreferences(preferences)),
+          preferencesCompartment.of(
+            editorPreferences(
+              preferences,
+              indentOf(style, preferences.tabSize),
+            ),
+          ),
+          // Before the base keys: Tab indents when there is nothing to expand.
+          emmetCompartment.of(
+            preferences.emmet ? emmetAbbreviations(fileName) : [],
+          ),
           customSetup,
+          colorsCompartment.of(colorSwatches(fileName)),
           language.of(getLoadedLanguage(getLanguage(fileName)) ?? []),
           ai.of(
             aiExtensions(
@@ -414,7 +489,20 @@ export const CodeEditor = ({
       },
     );
 
+    const unregisterTidy = registerTidy(view, {
+      fileId,
+      tidy: (content) => {
+        // What waits to be saved can be another branch's text of the file.
+        if (content !== null && content !== rawRef.current) return;
+        tidyEditor(view, fileId, fileNameRef.current, content === null);
+      },
+    });
+
     return () => {
+      // Closed before its autosave, which finds no editor to tidy in then.
+      const unsaved = getQueuedSave(fileId)?.content;
+      if (unsaved !== undefined) tidyBeforeSave(fileId, unsaved);
+      unregisterTidy();
       unregister();
       unregisterConverter();
       stopListening();
@@ -460,6 +548,20 @@ export const CodeEditor = ({
   }, [fileName, aiFeatures, autocompleteEnabled, autocompleteDelay]);
 
   useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.emmet.reconfigure(
+        preferences.emmet ? emmetAbbreviations(fileName) : [],
+      ),
+    });
+  }, [fileName, preferences.emmet]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.colors.reconfigure(colorSwatches(fileName)),
+    });
+  }, [fileName]);
+
+  useEffect(() => {
     // Also for a branch's copy: definitions and references work there.
     if (codeIntelligence && isCodeFile(fileName)) requestIntel();
     if (intelEnabled && hasClasses(fileName)) requestStyles(fileName);
@@ -473,10 +575,10 @@ export const CodeEditor = ({
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: compartments.current.preferences.reconfigure(
-        editorPreferences(preferences),
+        editorPreferences(preferences, indentOf(style, preferences.tabSize)),
       ),
     });
-  }, [preferences]);
+  }, [preferences, style]);
 
   useEffect(() => {
     viewRef.current?.dispatch({

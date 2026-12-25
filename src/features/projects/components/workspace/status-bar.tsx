@@ -28,9 +28,15 @@ import {
 } from "@/components/ui/popover";
 import { EditorBranchItem } from "@/features/branches/components/editor-branch-item";
 import {
+  branchFileKey,
+  useEditorBranch,
+  useEditorBranchPath,
+} from "@/features/branches/store/use-editor-branch";
+import {
   useAiFeatures,
   useEditorPreferences,
 } from "@/features/editor/store/use-editor-preferences";
+import { indentOf, useFileStyle } from "@/features/editor/store/use-file-style";
 import { FolderSyncStatusItem } from "@/features/folder-sync/components/folder-sync-status";
 
 import { getLanguage } from "@/features/editor/extensions/languages";
@@ -87,17 +93,31 @@ const EditorPreferencesForm = dynamic(
   { ssr: false },
 );
 
-/** "Spaces: 2" opens the editor preferences, like VS Code's indentation item. */
-const EditorPreferencesButton = () => {
+/**
+ * "Spaces: 2" or "Tab size: 4", as the open file is indented; opens the editor
+ * preferences, like VS Code's indentation item.
+ */
+const EditorPreferencesButton = ({
+  fileId,
+}: {
+  fileId: Id<"files"> | null;
+}) => {
   const tabSize = useEditorPreferences((store) => store.tabSize);
+  const style = useFileStyle(fileId);
+  const { useTabs, size, tabWidth } = indentOf(style, tabSize);
+  const isSet = style.useTabs !== undefined || style.indentSize !== undefined;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <StatusButton
-          title="Editor preferences"
+          title={
+            isSet
+              ? "Editor preferences. This file's indentation comes from .editorconfig"
+              : "Editor preferences"
+          }
           className="hidden tabular-nums lg:flex"
         >
-          Spaces: {tabSize}
+          {useTabs ? `Tab size: ${tabWidth}` : `Spaces: ${size}`}
         </StatusButton>
       </PopoverTrigger>
       <PopoverContent
@@ -108,6 +128,12 @@ const EditorPreferencesButton = () => {
       >
         <h2 className="label-micro mb-3">Editor</h2>
         <EditorPreferencesForm />
+        {isSet && (
+          <p className="text-muted-foreground mt-3 text-xs">
+            This file is indented the way the project&apos;s .editorconfig says,
+            whatever the tab size here.
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -324,6 +350,10 @@ const UsageMeter = ({ projectId }: { projectId: Id<"projects"> }) => {
  */
 export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
+  const branchId = useEditorBranch(projectId);
+  const branchPath = useEditorBranchPath(projectId);
+  const shownId =
+    branchId && branchPath ? branchFileKey(branchId, branchPath) : activeTabId;
   const aiFeatures = useAiFeatures();
   const { isOwner, canEdit } = useProjectAccess(projectId);
 
@@ -341,7 +371,7 @@ export const StatusBar = ({ projectId }: { projectId: Id<"projects"> }) => {
       </div>
       <div className="flex shrink-0 items-stretch">
         {activeTabId && <FileStatus fileId={activeTabId} canEdit={canEdit} />}
-        <EditorPreferencesButton />
+        <EditorPreferencesButton fileId={shownId} />
         {aiFeatures && <AiStatusItems projectId={projectId} />}
       </div>
     </footer>

@@ -55,6 +55,7 @@ import type {
   SearchResult,
 } from "../../../../convex/search";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
+import { replacementPreview } from "../lib/replace-preview";
 import { openFileAt, showMainView } from "../lib/workspace";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 
@@ -130,13 +131,16 @@ const FieldShell = ({
 const fieldClass =
   "placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent px-2 text-[13px] outline-hidden";
 
+/** What a match in a line will be, by its place there. */
+type ReplacementOf = ReturnType<typeof replacementPreview>;
+
 /** The preview line, cut around its first match, with matches marked; in replace mode, shows the replacement too. */
 const Preview = ({
   match,
   replacement,
 }: {
   match: LineMatch;
-  replacement: string | null;
+  replacement: ReplacementOf | null;
 }) => {
   const parts: ReactNode[] = [];
   const [from, to] = match.ranges[0] ?? [0, 0];
@@ -149,7 +153,7 @@ const Preview = ({
   match.ranges.forEach(([start, end], index) => {
     parts.push(match.preview.slice(cursor, start));
     const text = match.preview.slice(start, end);
-    if (replacement === null) {
+    if (!replacement) {
       parts.push(
         <mark
           key={index}
@@ -170,14 +174,15 @@ const Preview = ({
           key={`i${index}`}
           className="bg-success/20 text-foreground rounded-[2px] no-underline"
         >
-          {replacement}
+          {replacement(match.preview, [start, end])}
         </ins>,
       );
     }
     cursor = end;
   });
   parts.push(match.preview.slice(cursor));
-  const matchLength = to - from + (replacement?.length ?? 0);
+  const matchLength =
+    to - from + (replacement?.(match.preview, [from, to]).length ?? 0);
   return (
     <span className="flex min-w-0 font-mono text-[12px] whitespace-pre">
       {/* Right to left cuts its start, so what is next to the match stays. */}
@@ -206,7 +211,7 @@ const FileGroup = ({
   collapsed: boolean;
   onToggle: () => void;
   onOpen: (match: LineMatch) => void;
-  replacement: string | null;
+  replacement: ReplacementOf | null;
 }) => {
   const directory = file.path.slice(0, -file.name.length - 1);
   return (
@@ -370,7 +375,9 @@ export const SearchPanel = ({
   const error =
     !byMeaning && visible && !visible.result.ok ? visible.result.error : null;
   const previewReplacement =
-    canEdit && showReplace && replacement ? replacement : null;
+    canEdit && showReplace && replacement && found && visible
+      ? replacementPreview(visible.query, visible.options, replacement)
+      : null;
 
   const toggleOption = (key: keyof SearchOptions) =>
     setOptions((current) => ({ ...current, [key]: !current[key] }));

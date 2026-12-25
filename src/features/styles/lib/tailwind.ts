@@ -30,6 +30,28 @@ const COLOR_VALUE =
 /** `--name: value;`, starting at the name's first dash. */
 export const CSS_VARIABLE = /(?<![\w-])(--[\w-]+)\s*:\s*([^;{}]+)[;}]/g;
 
+/** `value` with each `var()` replaced by what it stands for, if it's known. */
+export const resolveVariables = (
+  value: string,
+  find: (name: string) => string | null | undefined,
+  depth = 0,
+): string => {
+  const at = value.indexOf("var(");
+  if (at === -1 || depth > 12) return value;
+  const end = closingAt(value, at + 3);
+  const inner = value.slice(at + 4, end);
+  const comma = inner.indexOf(",");
+  const name = (comma === -1 ? inner : inner.slice(0, comma)).trim();
+  const fallback = comma === -1 ? null : inner.slice(comma + 1).trim();
+  const found = find(name) ?? fallback;
+  if (found === null) return value;
+  return resolveVariables(
+    value.slice(0, at) + found + value.slice(end + 1),
+    find,
+    depth + 1,
+  );
+};
+
 const PACKAGE_CSS: Record<string, (theme: string) => string> = {
   tailwindcss: (theme) => `${theme}\n@tailwind utilities;`,
   "tailwindcss/index": (theme) => `${theme}\n@tailwind utilities;`,
@@ -202,25 +224,13 @@ export class Tailwind {
   }
 
   /** A value with its `var(…)`s filled in, as far as they are known. */
-  private resolve(value: string, depth = 0): string {
-    const at = value.indexOf("var(");
-    if (at === -1 || depth > 12) return value;
-    const end = closingAt(value, at + 3);
-    const inner = value.slice(at + 4, end);
-    const comma = inner.indexOf(",");
-    const name = (comma === -1 ? inner : inner.slice(0, comma)).trim();
-    const fallback = comma === -1 ? null : inner.slice(comma + 1).trim();
-    const found =
-      this.variables.get(name) ??
-      this.system.theme.get([name as `--${string}`]) ??
-      (/^--tw-[\w-]*alpha$/.test(name) ? "100%" : null) ??
-      fallback;
-    if (found === null) return value;
-    return this.resolve(
-      value.slice(0, at) + found + value.slice(end + 1),
-      depth + 1,
-    );
-  }
+  /** A variable of the project's, or of Tailwind's own theme. */
+  variable = (name: string) =>
+    this.variables.get(name) ??
+    this.system.theme.get([name as `--${string}`]) ??
+    (/^--tw-[\w-]*alpha$/.test(name) ? "100%" : null);
+
+  private resolve = (value: string) => resolveVariables(value, this.variable);
 
   private infoOf(name: string): ClassInfo | null {
     const cached = this.infos.get(name);

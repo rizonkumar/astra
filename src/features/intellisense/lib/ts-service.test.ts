@@ -4,6 +4,8 @@ import path from "node:path";
 import * as ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import type { Indent } from "@/features/editor/store/use-file-style";
+
 import { PackageTypes, type TypesFs } from "./package-types";
 import { packageOf, packagesIn, typesPackageOf } from "./packages";
 import { TsService } from "./ts-service";
@@ -190,6 +192,102 @@ describe("editing help", () => {
   });
 });
 
+describe("completing a name that isn't plain letters", () => {
+  const complete = (name: string, text: string) => {
+    const at = text.indexOf("|");
+    const service = create({
+      "tsconfig.json": `{ "compilerOptions": { "jsx": "preserve" } }`,
+      [name]: text.replace("|", ""),
+    });
+    const found = service.completions(name, at);
+    return {
+      typed: text.slice(found?.from, at),
+      labels: found?.entries.map(({ label }) => label) ?? [],
+    };
+  };
+
+  it("goes on after a hyphen in a string", () => {
+    const { typed, labels } = complete(
+      "a.ts",
+      `interface A { align: "flex-start" }\nconst a: A = { align: "flex-s|" };\n`,
+    );
+    expect(typed).toBe("flex-s");
+    expect(labels).toEqual(["flex-start"]);
+  });
+
+  it("goes on after a hyphen in an attribute", () => {
+    const { typed, labels } = complete(
+      "a.tsx",
+      `export {};
+declare global { namespace JSX { interface IntrinsicElements {
+  div: { "aria-label"?: string; "aria-hidden"?: boolean };
+} } }
+const a = <div aria-l| />;
+`,
+    );
+    expect(typed).toBe("aria-l");
+    expect(labels).toEqual(["aria-label"]);
+  });
+
+  it("knows a private member and letters of any language", () => {
+    const own = complete(
+      "a.ts",
+      "class A { #price = 1; get() { return this.#pr|; } }\n",
+    );
+    expect(own).toMatchObject({ typed: "#pr", labels: ["#price"] });
+    const german = complete("a.ts", "const größe = 1;\ngrö|;\n");
+    expect(german.typed).toBe("grö");
+    expect(german.labels[0]).toBe("größe");
+  });
+});
+
+describe("completing an import's path", () => {
+  const paths = (specifier: string) => {
+    const text = `import { a } from "${specifier}|";\n`;
+    const at = text.indexOf("|");
+    const service = create({
+      "tsconfig.json": `{ "compilerOptions": { "paths": { "@/*": ["./src/*"], "@lib/*": ["./src/lib/*"] } } }`,
+      "package.json": `{
+        "dependencies": { "react": "1", "react-dom": "1", "@ui/tabs": "1" },
+        "devDependencies": { "@types/react": "1", "@ui/slot": "1" }
+      }`,
+      "src/app/page.tsx": text.replace("|", ""),
+      "src/app/foo-bar.tsx": "",
+      "src/app/parts/list.ts": "",
+      "src/lib/use-it.ts": "",
+    });
+    const found = service.completions("src/app/page.tsx", at);
+    return {
+      typed: text.slice(found?.from, at),
+      labels: found?.entries.map(({ label }) => label) ?? [],
+    };
+  };
+
+  it("lists what a folder has", () => {
+    expect(paths("./").labels).toEqual(["foo-bar", "parts"]);
+    expect(paths("./foo-b")).toEqual({ typed: "foo-b", labels: ["foo-bar"] });
+    expect(paths("../lib/").labels).toEqual(["use-it"]);
+  });
+
+  it("follows the project's aliases", () => {
+    expect(paths("@/").labels).toEqual(["app", "lib"]);
+    expect(paths("@lib/us").labels).toEqual(["use-it"]);
+    expect(paths("@/lib/use-")).toEqual({ typed: "use-", labels: ["use-it"] });
+  });
+
+  it("lists the packages in package.json, by their scope too", () => {
+    expect(paths("react-")).toEqual({
+      typed: "react-",
+      labels: ["react-dom"],
+    });
+    expect(paths("@u").labels).toEqual(["@ui/slot", "@ui/tabs"]);
+    expect(paths("@ui/ta")).toEqual({
+      typed: "@ui/ta",
+      labels: ["@ui/tabs"],
+    });
+  });
+});
+
 describe("packages", () => {
   it("names the package behind an import", () => {
     expect(packageOf("@scope/a/b")).toBe("@scope/a");
@@ -354,6 +452,22 @@ describe("fixes", () => {
   });
 });
 
+it("indents what a fix writes as the file is", () => {
+  const text = "class A {\n\tsize = 1;\n}\nnew A().grow();\nexport {};\n";
+  const service = create({ "a.ts": text });
+  const from = text.indexOf("grow");
+  const added = (indent: Indent) =>
+    service
+      .fixes("a.ts", from, from + 4, 2339, indent)
+      .find(({ title }) => title.includes("method"))
+      ?.edits.map((edit) => edit.text)
+      .join("");
+  const tabs = { useTabs: true, size: 4, tabWidth: 4 };
+  expect(added(tabs)).toMatch(/\n\tgrow\(\) \{\n\t\tthrow/);
+  const spaces = { useTabs: false, size: 4, tabWidth: 4 };
+  expect(added(spaces)).toMatch(/\n {4}grow\(\) \{\n {8}throw/);
+});
+
 describe("librarySource", () => {
   it("gives the text of the library a definition leads to", () => {
     const service = create({ "src/a.ts": "[1].map(String);\n" });
@@ -363,5 +477,82 @@ describe("librarySource", () => {
     expect(text?.split("\n")[found.line - 1]).toContain("map");
     // The project's own files aren't libraries.
     expect(service.librarySource("src/a.ts")).toBeNull();
+  });
+});
+
+/** `|` marks the cursor. */
+const at = (marked: string) => {
+  const position = marked.indexOf("|");
+  return {
+    position,
+    service: create({ "a.tsx": marked.replace("|", "") }),
+  };
+};
+
+describe("uses of a symbol in its file", () => {
+  const usesOf = (marked: string) => {
+    const { service, position } = at(marked);
+    return service
+      .highlights("a.tsx", position)
+      .map(({ from, write }) => `${from}${write ? " write" : ""}`);
+  };
+
+  it("keeps to the scope the name belongs to", () => {
+    expect(usesOf("let a = 1; { let a| = 2; a; } a = 3;")).toEqual([
+      "17 write",
+      "24",
+    ]);
+  });
+
+  it("pairs an element's tags, and leaves keywords alone", () => {
+    expect(usesOf("const x = <di|v><b /></div>;")).toEqual(["11", "22"]);
+    expect(usesOf("i|f (1) { } else { }")).toEqual([]);
+  });
+});
+
+describe("parameter hints", () => {
+  const CODE = `/**
+ * Adds numbers.
+ * @param a The first.
+ */
+function add(a: number, b?: number): number;
+function add(all: string[], ...rest: string[]): number;
+function add() { return 0; }
+`;
+
+  it("knows the call, its parameter and its other forms", () => {
+    const { service, position } = at(`${CODE}add(1, |);`);
+    const help = service.signatures("a.tsx", position);
+    expect(help).toMatchObject({ selected: 0, argument: 1 });
+    expect(help?.from).toBe(position - 3);
+    expect(
+      help?.signatures.map(
+        ({ prefix, parameters, separator, suffix }) =>
+          prefix +
+          parameters.map(({ label }) => label).join(separator) +
+          suffix,
+      ),
+    ).toEqual([
+      "add(a: number, b?: number): number",
+      "add(all: string[], ...rest: string[]): number",
+    ]);
+    expect(help?.signatures[0].documentation).toBe("Adds numbers.");
+    expect(help?.signatures[0].parameters[0].documentation).toBe("The first.");
+  });
+
+  it("picks the form that fits the arguments", () => {
+    const { service, position } = at(`${CODE}add([], "a", "b", |);`);
+    expect(service.signatures("a.tsx", position)).toMatchObject({
+      selected: 1,
+      argument: 1,
+    });
+  });
+
+  it("says nothing outside a call, or for a bracket typed in text", () => {
+    const outside = at(`${CODE}add(1);|`);
+    expect(outside.service.signatures("a.tsx", outside.position)).toBeNull();
+    const text = at(`${CODE}add(1, "(|");`);
+    expect(text.service.signatures("a.tsx", text.position, "(")).toBeNull();
+    expect(text.service.signatures("a.tsx", text.position)).not.toBeNull();
   });
 });

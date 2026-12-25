@@ -140,6 +140,13 @@ const field = StateField.define<PlacedCursor[]>({
     ),
 });
 
+/** Where other people's cursors are in this editor's text. */
+export const remotePlaces = (state: EditorState) =>
+  (state.field(field, false) ?? []).flatMap(({ anchor, head }) => [
+    anchor,
+    head,
+  ]);
+
 const theme = EditorView.baseTheme({
   ".cm-remote-caret": {
     position: "relative",

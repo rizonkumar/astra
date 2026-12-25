@@ -68,3 +68,17 @@ export const themeSwatches = (colors: ThemeValue[]): Swatches => {
     palette: plain.filter(({ own }) => !own).map(swatch),
   };
 };
+
+/** What a project offers: its theme, its CSS variables, Tailwind's palette. */
+export const projectSwatches = (
+  files: ProjectFiles,
+  theme: ThemeValue[],
+): Swatches => {
+  const swatches = themeSwatches(theme);
+  // Variables the theme has no class for.
+  const variables = cssSwatches(files).filter(
+    ({ value }) =>
+      !swatches.own.some((swatch) => swatch.value.css === value.css),
+  );
+  return { ...swatches, own: [...swatches.own, ...variables] };
+};

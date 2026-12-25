@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { fuzzyMatch } from "./fuzzy";
+import { fuzzyMatch, highlightRuns } from "./fuzzy";
 import { goToLineHint, parseTarget } from "./go-to-line";
 import { buildProjectPaths } from "./project-paths";
 
@@ -57,6 +57,18 @@ describe("buildProjectPaths", () => {
     ]);
     expect(file.path.startsWith("d0/d1/")).toBe(true);
     expect(file.path.endsWith("/d4999/x.ts")).toBe(true);
+  });
+});
+
+describe("highlightRuns", () => {
+  it("marks the letters that matched, also after an emoji", () => {
+    const path = "docs/🚀 plan.md";
+    const { indices } = fuzzyMatch("plan", path, 5)!;
+    expect(highlightRuns("🚀 plan.md", new Set(indices), 5)).toEqual([
+      { text: "🚀 ", isMatch: false },
+      { text: "plan", isMatch: true },
+      { text: ".md", isMatch: false },
+    ]);
   });
 });
 

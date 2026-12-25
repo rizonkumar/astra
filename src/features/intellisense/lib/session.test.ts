@@ -87,6 +87,19 @@ describe("IntelSession", () => {
     expect(session.fileAt("a.ts")).toBeNull();
   });
 
+  it("keeps an open editor's unsaved text when its file is renamed", () => {
+    const { session, sent } = create();
+    session.setProject(new Map([["a.ts", { id: id("1"), text: "saved" }]]));
+    session.hold(id("1"));
+    session.sync(id("1"), "typed");
+    sent();
+    session.setProject(new Map([["b.ts", { id: id("1"), text: "saved" }]]));
+    expect(sent()).toEqual([
+      { path: "a.ts", text: null },
+      { path: "b.ts", text: "typed" },
+    ]);
+  });
+
   it("matches answers to requests and rejects them when it closes", async () => {
     const { session, port, requests } = create();
     const first = session.call("neededPackages");

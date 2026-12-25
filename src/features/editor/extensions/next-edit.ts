@@ -15,6 +15,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 
+import { TIDY } from "../lib/tidy";
 import { h, kbd } from "./dom";
 
 /**
@@ -121,6 +122,13 @@ const hintField = StateField.define<Hint | null>({
     for (const effect of tr.effects) {
       if (effect.is(setHint)) return effect.value;
     }
+    if (hint && tr.isUserEvent(TIDY)) {
+      return {
+        ...hint,
+        from: tr.changes.mapPos(hint.from),
+        to: tr.changes.mapPos(hint.to),
+      };
+    }
     return tr.docChanged || tr.selection ? null : hint;
   },
   provide: (field) =>
@@ -166,6 +174,13 @@ const tracker = ViewPlugin.fromClass(
 
     update(update: ViewUpdate) {
       if (!update.docChanged) return;
+      // Spaces at the ends of lines, taken by the autosave.
+      if (update.transactions.every((tr) => tr.isUserEvent(TIDY))) {
+        if (this.session) {
+          this.session.pos = update.changes.mapPos(this.session.pos);
+        }
+        return;
+      }
       const ours = update.transactions.some((tr) => tr.annotation(applied));
       const typed = update.transactions.every(
         (tr) =>

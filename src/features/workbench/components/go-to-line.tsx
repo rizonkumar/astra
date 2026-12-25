@@ -5,25 +5,18 @@ import { useState, type FormEvent } from "react";
 
 import {
   getActiveEditorView,
-  revealInEditor,
+  revealInActiveEditor,
 } from "@/features/editor/lib/editor-bridge";
-import {
-  getTabState,
-  useEditorStore,
-} from "@/features/editor/store/use-editor-store";
+import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { cn } from "@/lib/utils";
 
-import type { Id } from "../../../../convex/_generated/dataModel";
 import { goToLineHint, parseTarget } from "../lib/go-to-line";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 import { useCloseOverlay, WorkbenchDialog } from "./workbench-dialog";
 
-const GoToLineContent = ({ projectId }: { projectId: Id<"projects"> }) => {
+const GoToLineContent = () => {
   const close = useCloseOverlay();
   const initialQuery = useWorkbenchStore((store) => store.overlayQuery);
-  const fileId = useEditorStore(
-    (store) => getTabState(store.tabs, projectId).activeTabId,
-  );
   const cursorLine = useEditorStore((store) => store.cursor?.line ?? 1);
   const [lineCount] = useState(
     () => getActiveEditorView()?.state.doc.lines ?? 0,
@@ -36,8 +29,8 @@ const GoToLineContent = ({ projectId }: { projectId: Id<"projects"> }) => {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!target || !fileId) return;
-    close(() => revealInEditor(fileId, target), { movesFocus: true });
+    if (!target) return;
+    close(() => revealInActiveEditor(target), { movesFocus: true });
   };
 
   return (
@@ -84,13 +77,13 @@ const GoToLineContent = ({ projectId }: { projectId: Id<"projects"> }) => {
 };
 
 /** ⌃G: jump to a line (and column) in the active file. */
-export const GoToLine = ({ projectId }: { projectId: Id<"projects"> }) => (
+export const GoToLine = () => (
   <WorkbenchDialog
     overlay="goToLine"
     title="Go to line"
     description="Type a line number to jump to"
     className="sm:max-w-sm"
   >
-    <GoToLineContent projectId={projectId} />
+    <GoToLineContent />
   </WorkbenchDialog>
 );

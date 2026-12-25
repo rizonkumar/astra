@@ -21,6 +21,8 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
+
 import { h, isApplePlatform, keyLabel, svgIcon } from "./dom";
 import { CONTENT_PADDING, FIND_SPACE, findTheme } from "./find-panel-theme";
 
@@ -83,6 +85,35 @@ export const countLabel = (total: number, current: number, capped: boolean) => {
   return `${all} ${total === 1 ? "result" : "results"}`;
 };
 
+/** Stands for a line break of the selection in the one-line field. */
+const LINE_BREAK = "↵";
+
+export const shownSearch = (search: string) =>
+  search.replace(/\n/g, LINE_BREAK);
+
+/**
+ * The query for what the widget's fields have. Only a pattern has escapes:
+ * `\n` in plain text is what `split("\n")` has, not a line break.
+ */
+export const queryOf = (
+  typed: {
+    search: string;
+    replace: string;
+    caseSensitive: boolean;
+    wholeWord: boolean;
+    regexp: boolean;
+  },
+  before: SearchQuery,
+) =>
+  new SearchQuery({
+    ...typed,
+    // The sign is only read back where it was put for a line break.
+    search: before.search.includes("\n")
+      ? typed.search.replaceAll(LINE_BREAK, "\n")
+      : typed.search,
+    literal: !typed.regexp,
+  });
+
 /**
  * VS Code's find widget in Flint's chrome: a compact card at the top right
  * of the editor with the query, case / word / regexp toggles, a match count,
@@ -109,7 +140,7 @@ class FindPanel implements Panel {
     this.query = getSearchQuery(view.state);
     const readOnly = view.state.readOnly;
 
-    this.searchField = this.field("Find", this.query.search, true);
+    this.searchField = this.field("Find", shownSearch(this.query.search), true);
     this.replaceField = this.field("Replace", this.query.replace, false);
     this.caseToggle = this.toggle("Aa", "Match case", ["⌥", "C"]);
     this.wordToggle = this.toggle("ab", "Match whole word", ["⌥", "W"]);
@@ -313,13 +344,16 @@ class FindPanel implements Panel {
   }
 
   private commit() {
-    const query = new SearchQuery({
-      search: this.searchField.value,
-      caseSensitive: this.pressed(this.caseToggle),
-      wholeWord: this.pressed(this.wordToggle),
-      regexp: this.pressed(this.regexpToggle),
-      replace: this.replaceField.value,
-    });
+    const query = queryOf(
+      {
+        search: this.searchField.value,
+        caseSensitive: this.pressed(this.caseToggle),
+        wholeWord: this.pressed(this.wordToggle),
+        regexp: this.pressed(this.regexpToggle),
+        replace: this.replaceField.value,
+      },
+      this.query,
+    );
     if (query.eq(this.query)) return;
     this.query = query;
     this.view.dispatch({ effects: setSearchQuery.of(query) });
@@ -328,9 +362,8 @@ class FindPanel implements Panel {
 
   private setQuery(query: SearchQuery) {
     this.query = query;
-    if (this.searchField.value !== query.search) {
-      this.searchField.value = query.search;
-    }
+    const shown = shownSearch(query.search);
+    if (this.searchField.value !== shown) this.searchField.value = shown;
     if (this.replaceField.value !== query.replace) {
       this.replaceField.value = query.replace;
     }
@@ -391,6 +424,8 @@ class FindPanel implements Panel {
 
   private keydown(event: KeyboardEvent) {
     const { view } = this;
+    // Enter that accepts what an input method suggests isn't "next match".
+    if (isComposingKey(event)) return;
     if (runScopeHandlers(view, event, "search-panel")) {
       event.preventDefault();
       return;
@@ -435,7 +470,11 @@ export const openReplacePanel: Command = (view) => {
 
 /** The search extension with Flint's find widget, ⌥⌘F for replace. */
 export const findWidget: Extension = [
-  search({ top: true, createPanel: (view) => new FindPanel(view) }),
+  search({
+    top: true,
+    literal: true,
+    createPanel: (view) => new FindPanel(view),
+  }),
   keymap.of([
     { key: "Mod-Alt-f", run: openReplacePanel, scope: "editor search-panel" },
   ]),

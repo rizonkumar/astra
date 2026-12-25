@@ -28,6 +28,9 @@ type Toggle =
   | "coverage"
   | "codeIntelligence"
   | "formatOnSave"
+  | "trimTrailingWhitespace"
+  | "insertFinalNewline"
+  | "emmet"
   | "vimMode";
 
 interface ToggleRow {
@@ -86,6 +89,27 @@ const CODING: ToggleRow[] = [
     keywords: "prettier format document indent",
   },
   {
+    key: "trimTrailingWhitespace",
+    label: "Trim trailing whitespace on save",
+    description:
+      "Remove spaces at the ends of lines. Autosave leaves the line you are on alone, and Markdown keeps the two spaces that break a line.",
+    keywords: "spaces strip editorconfig",
+  },
+  {
+    key: "insertFinalNewline",
+    label: "End files with a new line",
+    description:
+      "Add a line break at the end when saving. An .editorconfig in the project comes first for this and for trimming.",
+    keywords: "final newline eof line break editorconfig",
+  },
+  {
+    key: "emmet",
+    label: "Emmet abbreviations",
+    description:
+      "Tab turns ul>li*3 or m10 into the HTML, JSX or CSS it is short for.",
+    keywords: "expand tab snippet html css",
+  },
+  {
     key: "vimMode",
     label: "Vim mode",
     description: "Vim keys in the editor. :w saves, like ⌘S.",
@@ -111,6 +135,9 @@ export const EditorSection = () => {
         coverage,
         codeIntelligence,
         formatOnSave,
+        trimTrailingWhitespace,
+        insertFinalNewline,
+        emmet,
         vimMode,
         autocompleteDelay,
       }) => ({
@@ -127,6 +154,9 @@ export const EditorSection = () => {
         coverage,
         codeIntelligence,
         formatOnSave,
+        trimTrailingWhitespace,
+        insertFinalNewline,
+        emmet,
         vimMode,
         autocompleteDelay,
       }),
