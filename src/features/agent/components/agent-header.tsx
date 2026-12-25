@@ -290,6 +290,9 @@ export const AgentHeader = ({
             >
               {project.name}
             </Link>
+            {threadId && !threadTitle && (
+              <h1 className="sr-only">Loading the thread</h1>
+            )}
             {threadTitle && (
               <>
                 <span
