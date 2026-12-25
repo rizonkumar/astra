@@ -1,3 +1,5 @@
+import { localPort } from "./terminal-links";
+
 /**
  * The preview's own back/forward list. The browser's list is shared between
  * Flint and the frame, so `history.back()` could leave Flint itself.
@@ -87,15 +89,26 @@ export const toPath = (href: string) => {
   }
 };
 
-/** Resolves a typed address inside the app; null when it points elsewhere. */
+const WITH_LOCAL_HOST =
+  /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\])(?::\d+)?(?:[/?#]|$)/i;
+
+/**
+ * Resolves a typed address inside the app; null when it points elsewhere. The
+ * address its dev server prints ("http://localhost:5173/") is the app too.
+ */
 export const resolveAddress = (input: string, previewUrl: string) => {
-  const text = input.trim();
+  const typed = input.trim();
+  const text = WITH_LOCAL_HOST.test(typed) ? `http://${typed}` : typed;
   const base = new URL(previewUrl);
   try {
     const url = /^https?:\/\//i.test(text)
       ? new URL(text)
       : new URL(text.replace(/^\/*/, "/"), base.origin);
-    return url.origin === base.origin ? url.href : null;
+    if (url.origin === base.origin) return url.href;
+    const port = localPort(url);
+    return port !== null && base.host.includes(`--${port}--`)
+      ? base.origin + url.pathname + url.search + url.hash
+      : null;
   } catch {
     return null;
   }

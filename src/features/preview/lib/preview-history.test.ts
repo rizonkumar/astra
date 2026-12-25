@@ -87,4 +87,16 @@ describe("addresses", () => {
       at("/javascript:alert(1)"),
     );
   });
+
+  it("opens the address the dev server prints, but no other local one", () => {
+    const base =
+      "https://abc--5173--x.local-credentialless.webcontainer-api.io";
+    expect(resolveAddress("http://localhost:5173/a?b#c", base)).toBe(
+      `${base}/a?b#c`,
+    );
+    expect(resolveAddress("localhost:5173", base)).toBe(`${base}/`);
+    expect(resolveAddress("127.0.0.1:5173/a", base)).toBe(`${base}/a`);
+    expect(resolveAddress("localhost:3000/a", base)).toBeNull();
+    expect(resolveAddress("/localhost", base)).toBe(`${base}/localhost`);
+  });
 });
