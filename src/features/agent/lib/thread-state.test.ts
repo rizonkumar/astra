@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("convex/react", () => ({ useQuery: vi.fn() }));
 
-const { fallbackThreadState, settleOption, withSeen } =
+const { fallbackThreadState, settleOption, useSeenThreads, withSeen } =
   await import("./thread-state");
 
 describe("settleOption", () => {
@@ -29,5 +29,15 @@ describe("withSeen", () => {
 
   it("merges newer marks and keeps the existing ones", () => {
     expect(withSeen({ a: 5 }, { a: 9, b: 2 })).toEqual({ a: 9, b: 2 });
+  });
+});
+
+describe("markUnread", () => {
+  it("makes the thread's last change new again, until it is seen", () => {
+    useSeenThreads.setState({ since: 0, seen: { a: 5, b: 7 } });
+    useSeenThreads.getState().markUnread("a", 5);
+    expect(useSeenThreads.getState().seen).toEqual({ a: 4, b: 7 });
+    useSeenThreads.getState().markSeen("a", 5);
+    expect(useSeenThreads.getState().seen).toEqual({ a: 5, b: 7 });
   });
 });

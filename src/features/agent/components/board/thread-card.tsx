@@ -42,6 +42,7 @@ import type { Doc } from "../../../../../convex/_generated/dataModel";
 import { shortRelativeTime } from "../../lib/relative-time";
 import { agentHref } from "../../lib/routes";
 import {
+  showsUnread,
   settleOption,
   useIsUnread,
   useLiveThread,
@@ -51,10 +52,7 @@ import { ThreadMenuItems, useThreadMenuActions } from "../thread-actions";
 import { RowTitle, titleWithDetail } from "../sidebar/primitives";
 import { StateLine, StatusGlyph } from "../thread-status";
 
-type CardRef = BoardThread & {
-  archived: boolean;
-  settle?: "settle" | "unsettle";
-};
+type CardRef = BoardThread & ThreadRef;
 
 export const Card = ({
   thread,
@@ -78,6 +76,9 @@ export const Card = ({
     ...thread,
     archived: false,
     settle: settleOption(thread),
+    read: showsUnread(thread.state)
+      ? { unread, at: thread.updatedAt }
+      : undefined,
   };
   const threadItems = (kind: "dropdown" | "context") => (
     <ThreadMenuItems
@@ -85,6 +86,7 @@ export const Card = ({
       thread={ref}
       onTogglePin={() => void actions.togglePin(ref)}
       onToggleSettled={() => actions.toggleSettled(ref)}
+      onToggleRead={() => actions.toggleRead(ref)}
       onCopyLink={() => void actions.copyLink(ref)}
       onToggleArchive={() => actions.toggleArchive(ref)}
       onDelete={() => actions.remove(ref)}

@@ -48,6 +48,7 @@ import { MemoryDivider } from "./memory-divider";
 import { AssistantMessage, UserMessage } from "./message-item";
 import { startPromptEdit } from "./prompt-editor";
 import { PromptRail } from "./prompt-rail";
+import { QuoteSelection } from "./quote-selection";
 import { RunLine } from "./run-line";
 import { ThreadFind } from "./thread-find";
 import {
@@ -475,6 +476,12 @@ export const ThreadTimeline = ({
             asked={tools.asked.prompts}
             authorOf={authorOf}
             returnFocus={tools.returnFocus}
+          />
+        )}
+        {canEdit && conversationId && (
+          <QuoteSelection
+            key={`quote ${conversationId}`}
+            threadId={conversationId}
           />
         )}
         {tools.finding && (

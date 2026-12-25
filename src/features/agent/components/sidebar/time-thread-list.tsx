@@ -10,9 +10,13 @@ import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
 import { useBoardDetails } from "../../hooks/use-thread-details";
 import { timeBucket } from "../../lib/relative-time";
 import { agentHref } from "../../lib/routes";
-import { useIsUnread, type BoardThread } from "../../lib/thread-state";
+import {
+  showsUnread,
+  settleOption,
+  useIsUnread,
+  type BoardThread,
+} from "../../lib/thread-state";
 import { StateLine, StatusGlyph } from "../thread-status";
-import { settleOption } from "../../lib/thread-state";
 import {
   THREAD_LINK,
   GroupLabel,
@@ -47,7 +51,14 @@ const TimeThreadRow = memo(function TimeThreadRow({
   const { isMarked, isFilled } = useRowFill(thread._id, active);
   return (
     <ThreadRowFrame
-      thread={{ ...thread, archived: false, settle: settleOption(thread) }}
+      thread={{
+        ...thread,
+        archived: false,
+        settle: settleOption(thread),
+        read: showsUnread(thread.state)
+          ? { unread, at: thread.updatedAt }
+          : undefined,
+      }}
       activeThreadId={activeThreadId}
       height="h-11 pointer-coarse:h-12"
     >

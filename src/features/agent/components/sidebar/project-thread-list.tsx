@@ -49,6 +49,7 @@ import { useThreadDetails } from "../../hooks/use-thread-details";
 import { focusNewThread } from "../../lib/focus-new-thread";
 import { agentHref, editorHref } from "../../lib/routes";
 import {
+  showsUnread,
   fallbackThreadState,
   settleOption,
   useIsUnread,
@@ -116,6 +117,7 @@ export const ProjectThreadRow = memo(function ProjectThreadRow({
         pinned: thread.pinnedAt !== null,
         archived,
         settle: settleOption(boardThread),
+        read: showsUnread(state) ? { unread, at: thread.updatedAt } : undefined,
       }}
       activeThreadId={activeThreadId}
       height="h-8 pointer-coarse:h-10"

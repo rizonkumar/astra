@@ -141,6 +141,8 @@ interface SeenStore {
   markSeen: (threadId: string, at: number) => void;
   /** Marks many threads at once: one sort and one write, not one per thread. */
   markManySeen: (entries: { threadId: string; at: number }[]) => void;
+  /** Makes what happened in a thread at `at` new again. */
+  markUnread: (threadId: string, at: number) => void;
 }
 
 /** When the user last looked at each thread (this browser only). */
@@ -162,6 +164,8 @@ export const useSeenThreads = create<SeenStore>()(
           );
           return seen ? { seen } : store;
         }),
+      markUnread: (threadId, at) =>
+        set(({ seen }) => ({ seen: { ...seen, [threadId]: at - 1 } })),
     }),
     {
       name: SEEN_KEY,
@@ -211,6 +215,12 @@ export const useMarkSeen = (
     return () => document.removeEventListener("visibilitychange", mark);
   }, [markSeen, threadId, updatedAt]);
 };
+
+/**
+ * Whether a thread's row tells read from unread. In the other states it still
+ * asks for something after it was read, and shows that instead.
+ */
+export const showsUnread = (state: ThreadState) => state === "done";
 
 /** Finished since the user last opened it (and not open right now). */
 export const useIsUnread = (

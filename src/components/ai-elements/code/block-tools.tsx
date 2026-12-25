@@ -5,6 +5,7 @@ import {
   CopyIcon,
   FileInputIcon,
   ListOrderedIcon,
+  TextCursorInputIcon,
   WrapTextIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -125,6 +126,20 @@ export const BlockTools = ({
         )}
         {copied && <span>Copied</span>}
       </Button>
+      {actions?.insertCode && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={busy}
+          aria-label="Insert at the cursor"
+          title={busy ? "Wait for the reply to finish" : "Insert at the cursor"}
+          onClick={() => actions.insertCode?.(code)}
+          className={toolClass}
+        >
+          <TextCursorInputIcon />
+        </Button>
+      )}
       {filePath && actions && (
         <Button
           type="button"

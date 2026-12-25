@@ -47,6 +47,7 @@ import { MessageAttachments } from "./message-attachments";
 import { PlanChecklist } from "./plan-checklist";
 import { PlanProposalCard } from "./plan-proposal-card";
 import { RuleOfferCard } from "./rule-offer-card";
+import { PromptText } from "./prompt-text";
 import { PromptEditor } from "./prompt-editor";
 import { ReadAloudActions } from "./read-aloud-actions";
 import { ReplyCodeProvider } from "./reply-code-provider";
@@ -214,7 +215,7 @@ const UserMessageView = ({ message }: { message: Message }) => {
           {...{ [FIND_REGION]: "" }}
           className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words whitespace-pre-wrap"
         >
-          {message.content}
+          <PromptText text={message.content} />
         </div>
       )}
       {message.attachments && message.attachments.length > 0 && (
