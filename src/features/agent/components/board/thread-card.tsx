@@ -216,7 +216,7 @@ const CardMenu = ({
     <span aria-hidden className="bg-foreground size-1.5 rounded-full" />
   );
   return (
-    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5">
+    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 pointer-coarse:-top-0.5 pointer-coarse:right-0">
       {before}
       {unread && (
         <span className="flex size-7 items-center justify-center pointer-fine:hidden">

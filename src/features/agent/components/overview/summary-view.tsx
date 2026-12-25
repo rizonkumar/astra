@@ -24,25 +24,12 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { isImageMimeType } from "../../../../../convex/lib/attachments";
 import type { Doc, Id } from "../../../../../convex/_generated/dataModel";
+import { firstParagraph } from "../../lib/first-paragraph";
 import type { ReviewRun } from "../../lib/review-run";
 import type { OverviewView } from "../../store/use-agent-ui-store";
 import { DiffStat } from "../thread-status";
 
 const RUN_COMMAND_TOOL = "runCommand";
-
-/** First paragraph of a reply as plain text. */
-const firstParagraph = (text: string) => {
-  const paragraph =
-    text
-      .split(/\n\s*\n/)
-      .map((block) => block.trim())
-      .find((block) => block && !block.startsWith("```")) ?? "";
-  return paragraph
-    .replace(/^#+\s*/gm, "")
-    .replace(/[*_`~]/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .trim();
-};
 
 const Section = ({
   title,

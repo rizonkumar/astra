@@ -200,7 +200,7 @@ const UserMessageView = ({ message }: { message: Message }) => {
 
   return (
     <div className="group/msg relative flex min-w-0 flex-col items-end gap-1.5">
-      <h3 className="sr-only">{author ? `${author} wrote` : "You wrote"}</h3>
+      <h2 className="sr-only">{author ? `${author} wrote` : "You wrote"}</h2>
       {author && (
         <span
           aria-hidden

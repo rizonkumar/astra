@@ -13,7 +13,14 @@ import {
   SquareArrowOutUpRightIcon,
   Undo2Icon,
 } from "lucide-react";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -562,11 +569,13 @@ const DiffContent = ({
       </button>
     );
 
-  const renderNumber = (number: number | undefined) => (
+  const renderNumber = (number: number | undefined, button?: ReactNode) => (
     <span
       role="cell"
       className="text-muted-foreground/70 w-10 shrink-0 pr-1 text-right tabular-nums select-none"
     >
+      {/* Lies over the whole gutter: the row is what positions it. */}
+      {button}
       {number ?? ""}
     </span>
   );
@@ -662,8 +671,10 @@ const DiffContent = ({
     const { line } = cell;
     return (
       <div className={cn(className, lineStyle(line))}>
-        {renderCommentButton(line, "w-10")}
-        {renderNumber(side === "left" ? line.oldNo : line.newNo)}
+        {renderNumber(
+          side === "left" ? line.oldNo : line.newNo,
+          renderCommentButton(line, "w-10"),
+        )}
         {renderText(line, { old: side === "left" })}
       </div>
     );
@@ -885,8 +896,10 @@ const DiffContent = ({
                           lineStyle(line),
                         )}
                       >
-                        {renderCommentButton(line, "w-20")}
-                        {renderNumber(line.oldNo)}
+                        {renderNumber(
+                          line.oldNo,
+                          renderCommentButton(line, "w-20"),
+                        )}
                         {renderNumber(line.newNo)}
                         {renderText(line, { old: line.type === "del" })}
                       </div>
