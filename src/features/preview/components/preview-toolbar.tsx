@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { cn } from "@/lib/utils";
 
@@ -90,7 +91,8 @@ export const PreviewAddress = ({ state }: { state: PreviewFrameState }) => {
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => setDraft(null)}
         onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
+          if (event.key !== "Escape" || isComposingKey(event.nativeEvent))
+            return;
           event.stopPropagation();
           setDraft(null);
           event.currentTarget.blur();
