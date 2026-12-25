@@ -71,6 +71,22 @@ describe("several threads at once", () => {
     expect(await pinned()).toEqual([]);
   });
 
+  it("pins no single thread past that either", async () => {
+    const { env, ids, pinned } = await seed(21);
+    await env.asOwner.mutation(api.conversations.setManyPinned, {
+      ids: ids.slice(0, 20),
+      pinned: true,
+    });
+    await expect(
+      env.asOwner.mutation(api.conversations.setPinned, {
+        id: ids[20],
+        pinned: true,
+      }),
+    ).rejects.toThrow("You can pin up to 20 threads");
+    expect(await pinned()).toHaveLength(20);
+    expect(await pinned()).toContain("T0");
+  });
+
   it("archives them and says which pins to put back", async () => {
     const { env, ids, pinned } = await seed();
     const { asOwner } = env;
