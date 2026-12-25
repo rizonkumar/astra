@@ -32,6 +32,22 @@ function DropdownMenuTrigger({
   );
 }
 
+/** Marks a menu while it has more below than fits (globals.css fades it). */
+const markMoreBelow = (menu: HTMLDivElement | null) => {
+  if (!menu) return;
+  const measure = () => {
+    const below = menu.scrollHeight - menu.scrollTop - menu.clientHeight;
+    menu.toggleAttribute("data-more-below", below > 1);
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(menu);
+  menu.addEventListener("scroll", measure, { passive: true });
+  return () => {
+    observer.disconnect();
+    menu.removeEventListener("scroll", measure);
+  };
+};
+
 function DropdownMenuContent({
   className,
   sideOffset = 4,
@@ -42,6 +58,7 @@ function DropdownMenuContent({
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
+        ref={markMoreBelow}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}

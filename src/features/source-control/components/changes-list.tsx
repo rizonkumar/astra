@@ -156,7 +156,7 @@ export const ChangesSection = ({
                     )}
                   >
                     {name}
-                  </span>
+                  </span>{" "}
                   {folder && (
                     <span className="text-muted-foreground min-w-0 truncate text-xs">
                       {folder}

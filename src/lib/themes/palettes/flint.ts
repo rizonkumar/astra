@@ -107,7 +107,7 @@ export const flintLight: ThemeDefinition = {
     type: "oklch(0.52 0.12 350)",
     property: "oklch(0.42 0.04 255)",
     variable: "oklch(0.2 0 0)",
-    comment: "oklch(0.53 0.012 255)",
+    comment: "oklch(0.51 0.012 255)",
     tag: "oklch(0.52 0.16 25)",
     attribute: "oklch(0.55 0.14 45)",
     regexp: "oklch(0.5 0.12 160)",

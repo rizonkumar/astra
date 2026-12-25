@@ -793,6 +793,17 @@ body {
 [data-fade-end] {
   --fade-end: 32px;
 }
+/* A menu that is taller than the screen: its last rows are further down. */
+[data-more-below]::after {
+  content: "";
+  position: sticky;
+  bottom: -4px;
+  display: block;
+  height: 32px;
+  margin-top: -32px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--popover), transparent);
+}
 @media (prefers-reduced-motion: reduce) {
   .section-actions,
   .tab-fade {
