@@ -19,7 +19,7 @@ export const WorkbenchOverlays = ({ context }: { context: ActionContext }) => (
   <>
     <CommandPalette context={context} />
     <QuickOpen projectId={context.projectId} isDesktop={context.isDesktop} />
-    <GoToLine projectId={context.projectId} />
+    <GoToLine />
     <GoToSymbol projectId={context.projectId} />
     <ReferencesDialog />
     <BookmarksDialog
