@@ -209,7 +209,7 @@ const RecentThreads = ({ projectId }: { projectId: Id<"projects"> }) => {
     <section aria-labelledby="recent-threads" className="flex flex-col pt-6">
       <div className="flex h-7 items-center justify-between px-2">
         <h2 id="recent-threads" className="label-micro text-faint-foreground">
-          Recent
+          Recent in this project
         </h2>
         {status !== "Exhausted" && (
           <Link

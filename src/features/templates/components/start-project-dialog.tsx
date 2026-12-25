@@ -38,6 +38,7 @@ interface OptionCardProps {
   stack: string;
   description: string;
   onSelect: (value: Choice) => void;
+  className?: string;
 }
 
 const OptionCard = ({
@@ -48,11 +49,13 @@ const OptionCard = ({
   stack,
   description,
   onSelect,
+  className,
 }: OptionCardProps) => (
   <label
     className={cn(
       "has-focus-visible:outline-ring flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors duration-(--duration-fast) has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
       checked ? "bg-muted border-muted-foreground/40" : "hover:bg-muted/50",
+      className,
     )}
   >
     <input
@@ -209,6 +212,7 @@ const StartProjectForm = ({
               stack="No files"
               description="A blank tree. Add files yourself or ask the agent."
               onSelect={setChoice}
+              className="sm:col-span-2"
             />
             {TEMPLATE_CATALOG.map((template) => (
               <OptionCard

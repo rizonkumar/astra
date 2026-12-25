@@ -561,7 +561,8 @@ export const EditorTabs = ({
   return (
     // The bar's bottom hairline is an inset shadow, so the active tab's
     // editor-coloured fill covers it and the tab runs into the editor.
-    <div className="bg-sidebar flex h-9 shrink-0 shadow-[inset_0_-1px_0_var(--border)]">
+    // Its own container: in a split each group's switch fits its own bar.
+    <div className="bg-sidebar @container/main flex h-9 shrink-0 shadow-[inset_0_-1px_0_var(--border)]">
       <div className="relative min-w-0 flex-1">
         <div
           ref={ref}
@@ -620,7 +621,10 @@ export const EditorTabs = ({
       {(showSplit || showMore || trailing) && (
         <div className="flex shrink-0 items-center gap-0.5 px-1">
           {shownTabId && shownFile && !shownFile.storageId && (
-            <FileViewToggle fileId={shownTabId} name={shownFile.name} />
+            // In a very narrow split the tab needs the room; the command stays.
+            <span className="contents @max-[15rem]/main:hidden">
+              <FileViewToggle fileId={shownTabId} name={shownFile.name} />
+            </span>
           )}
           {showMore && (
             <EditorMoreMenu
@@ -644,9 +648,24 @@ export const EditorTabs = ({
               </IconButton>
             ))}
           {(showSplit || showMore) && trailing && (
-            <span aria-hidden className="bg-border mx-1 h-4 w-px" />
+            <span
+              aria-hidden
+              className={cn(
+                "bg-border mx-1 h-4 w-px @max-[15rem]/main:hidden",
+                groupCount > 1 && "@max-[20rem]/main:hidden",
+              )}
+            />
           )}
-          {trailing}
+          {/* In a narrow split the tab goes first; closing the split, a wider
+              pane or the commands bring these back. */}
+          <span
+            className={cn(
+              "contents",
+              groupCount > 1 && "@max-[20rem]/main:hidden",
+            )}
+          >
+            {trailing}
+          </span>
         </div>
       )}
     </div>

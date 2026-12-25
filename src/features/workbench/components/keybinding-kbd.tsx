@@ -24,10 +24,8 @@ export const KeybindingKbd = ({
   const apple = useModifierKey() === "⌘";
   const steps = keybindingSteps(binding, apple);
   return (
-    <KbdGroup
-      aria-label={describeKeybinding(binding, apple)}
-      className={cn("hidden pointer-fine:inline-flex", className)}
-    >
+    <KbdGroup className={cn("hidden pointer-fine:inline-flex", className)}>
+      <span className="sr-only">{describeKeybinding(binding, apple)}</span>
       {steps.map((parts, step) => (
         <Fragment key={step}>
           {step > 0 && <span aria-hidden className="w-1" />}

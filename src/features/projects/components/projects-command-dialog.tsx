@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultFilter } from "cmdk";
 import { useRouter } from "next/navigation";
 import {
   FilePlus2Icon,
@@ -43,6 +44,10 @@ export interface DashboardActions {
   onImport: () => void;
   onOpenLocal: () => void;
 }
+
+/** Projects are told apart by id, which nobody searches for. */
+const filterByName = (value: string, search: string, keywords?: string[]) =>
+  defaultFilter(value.replace(/^project:\S+ /, ""), search, keywords);
 
 interface ProjectsCommandDialogProps extends DashboardActions {
   open: boolean;
@@ -132,6 +137,7 @@ export const ProjectsCommandDialog = ({
       onOpenChange={onOpenChange}
       title="Command palette"
       description="Jump to a project or run an action"
+      filter={filterByName}
     >
       <CommandInput placeholder="Search projects and actions…" />
       <CommandList>
@@ -141,7 +147,7 @@ export const ProjectsCommandDialog = ({
             {projects.map((project) => (
               <CommandItem
                 key={project._id}
-                value={`${project.name} ${project._id}`}
+                value={`project:${project._id} ${project.name}`}
                 onSelect={() =>
                   run(() => router.push(projectHref(project._id)))
                 }

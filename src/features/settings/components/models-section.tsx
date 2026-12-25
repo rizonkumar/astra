@@ -41,10 +41,11 @@ export const ModelsSection = () => {
       <AiOffNotice />
       <SettingsGroup title="Agent">
         <SettingsRow
+          wide
           label="Agent model"
           description="Used by the agent and quick edit (⌘K in the editor)."
         >
-          <div className="w-full sm:w-64">
+          <div className="w-full @md:w-64">
             <ModelPicker
               align="end"
               purpose="chat"
@@ -54,6 +55,7 @@ export const ModelsSection = () => {
           </div>
         </SettingsRow>
         <SettingsRow
+          wide
           label="Backup model"
           description={
             <>
@@ -69,7 +71,7 @@ export const ModelsSection = () => {
           }
           keywords="fallback failover switch down rate limited out of credit"
         >
-          <div className="w-full sm:w-64">
+          <div className="w-full @md:w-64">
             <ModelPicker
               align="end"
               purpose="chat"
@@ -107,6 +109,7 @@ export const ModelsSection = () => {
           />
         </SettingsRow>
         <SettingsRow
+          wide
           label="Helper model"
           description={
             <>
@@ -122,7 +125,7 @@ export const ModelsSection = () => {
           }
           keywords="subagent sub-agent cheaper model"
         >
-          <div className="w-full sm:w-64">
+          <div className="w-full @md:w-64">
             <ModelPicker
               align="end"
               purpose="chat"
@@ -158,10 +161,11 @@ export const ModelsSection = () => {
           />
         </SettingsRow>
         <SettingsRow
+          wide
           label="Autocomplete model"
           description="Ghost-text suggestions. Pick something fast."
         >
-          <div className="w-full sm:w-64">
+          <div className="w-full @md:w-64">
             <ModelPicker
               align="end"
               purpose="completion"

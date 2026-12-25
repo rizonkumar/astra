@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, EyeIcon, PlusIcon, StarIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import {
@@ -232,12 +232,17 @@ export const ModelPickerPanel = ({
 
   const loading = isLoading && !data;
 
-  let emptyText = "No models from this provider.";
+  let emptyText: ReactNode = "No models from this provider.";
   if (allModels.length === 0) {
     emptyText = "No models yet. Connect a provider, or start Ollama.";
   } else if (search) emptyText = "No models match.";
   else if (rail === "favorites") {
-    emptyText = "Star a model to keep it here. ⌘1–⌘9 pick favourites.";
+    emptyText = (
+      <>
+        Star a model to keep it here.
+        <span className="pointer-coarse:hidden"> ⌘1–⌘9 pick favourites.</span>
+      </>
+    );
   }
 
   return (

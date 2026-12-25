@@ -154,7 +154,7 @@ const CheckedButton = () => {
       size="sm"
       onClick={() => void refresh()}
       disabled={isLoading}
-      aria-label="Check providers again"
+      title="Check providers again"
       className="text-muted-foreground -mr-2 h-7 gap-1.5 px-2 text-xs font-normal tabular-nums pointer-coarse:h-10"
     >
       <RefreshCwIcon
@@ -618,7 +618,7 @@ const ProviderDetail = ({
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border">
           <ProviderMark provider={provider.id} className="size-[18px]" />
         </span>
@@ -645,7 +645,7 @@ const ProviderDetail = ({
           <ExternalLinkIcon aria-hidden className="size-3.5 stroke-[1.5]" />
           <span className="sr-only">(opens in a new tab)</span>
         </a>
-      </header>
+      </div>
 
       <DetailBlock title="Connection">
         <SettingsRow

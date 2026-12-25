@@ -88,7 +88,12 @@ export const EditorBranchItem = ({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-72 p-1 font-sans">
+      <PopoverContent
+        aria-label="View branch"
+        side="top"
+        align="start"
+        className="w-72 p-1 font-sans"
+      >
         <p className="label-micro text-faint-foreground px-2 pt-1.5 pb-1">
           View branch
         </p>

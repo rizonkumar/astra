@@ -107,6 +107,16 @@ export const markdownComponents: Components = {
       <table>{children}</table>
     </div>
   ),
+  // The box of a task list. It can't be ticked here, only read.
+  input: ({ checked }) => (
+    <input
+      type="checkbox"
+      checked={checked === true}
+      disabled
+      readOnly
+      aria-label={checked === true ? "Done" : "To do"}
+    />
+  ),
   a: ({ href, children }) => (
     <a
       href={href}

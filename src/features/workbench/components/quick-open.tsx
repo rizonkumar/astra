@@ -153,7 +153,11 @@ const QuickOpenContent = ({
         autoFocus
         value={search}
         onValueChange={handleSearch}
-        placeholder="Search files by name (> commands, # symbols, : line)"
+        placeholder={
+          isDesktop
+            ? "Search files by name (> commands, # symbols, : line)"
+            : "Search files by name"
+        }
         aria-label="File name"
       />
       <CommandList>
@@ -177,7 +181,11 @@ const QuickOpenContent = ({
             <CommandEmpty>No files match.</CommandEmpty>
             {results.length > 0 && (
               <CommandGroup
-                heading={search.trim() ? "Files" : "Recently opened · Files"}
+                heading={
+                  !search.trim() && results[0].isRecent
+                    ? "Recently opened · Files"
+                    : "Files"
+                }
               >
                 {results.map((result) => (
                   <CommandItem

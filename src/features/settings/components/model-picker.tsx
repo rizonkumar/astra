@@ -229,6 +229,7 @@ export const ModelPicker = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
+        aria-label="Models"
         align={align}
         collisionPadding={8}
         // Focus the search, not the first rail button (and its tooltip).

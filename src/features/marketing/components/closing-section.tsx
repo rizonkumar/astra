@@ -29,7 +29,7 @@ export const ClosingSection = (auth: AuthState) => (
         <br />
         <span className="text-muted-foreground">Ship the rest.</span>
       </h2>
-      <p className="text-muted-foreground mt-8 max-w-md text-[17px] leading-relaxed text-pretty">
+      <p className="text-muted-foreground mt-8 max-w-md text-[17px] leading-relaxed text-balance">
         Open a project, say what you want, and review what comes back.
       </p>
       <StartCta

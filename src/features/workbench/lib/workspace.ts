@@ -8,6 +8,7 @@ import {
   type RevealTarget,
 } from "@/features/editor/lib/editor-bridge";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import { takePlace } from "@/features/editor/store/use-place-history";
 import {
   useWorkspaceStore,
   type MainView,
@@ -70,6 +71,25 @@ export const openProjectFile = (
   }
   openPath(projectId, null);
   openFileAt(projectId, fileId, options);
+};
+
+/** Back (-1) or forward (1) through the places the cursor has been. */
+export const goToPlace = (
+  projectId: Id<"projects">,
+  isDesktop: boolean,
+  direction: 1 | -1,
+) => {
+  const place = takePlace(projectId, direction);
+  if (!place) return;
+  const { fileId, branchId, line, column } = place;
+  // A file only the branch has goes by its path, which its key ends with.
+  const prefix = branchId && branchFileKey(branchId as Id<"branches">, "");
+  const path =
+    prefix && fileId.startsWith(prefix) ? fileId.slice(prefix.length) : "";
+  openProjectFile(projectId, fileId as Id<"files">, path, {
+    isDesktop,
+    target: { line, column },
+  });
 };
 
 export const isDesktopViewport = () =>

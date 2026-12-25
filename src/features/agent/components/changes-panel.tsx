@@ -84,6 +84,7 @@ const FileActions = memo(function FileActions({
             type="button"
             variant="ghost"
             size="icon-xs"
+            className="size-6"
             aria-label={`Revert ${file.path}`}
             disabled={running}
             onClick={() => onRevert(file)}
@@ -99,6 +100,7 @@ const FileActions = memo(function FileActions({
             type="button"
             variant="ghost"
             size="icon-xs"
+            className="size-6"
             aria-label={`Keep ${file.path}`}
             onClick={() => onKeep(file)}
           >

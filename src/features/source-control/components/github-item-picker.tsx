@@ -135,6 +135,7 @@ export const GithubItemPicker = <T extends { number: number; title: string }>({
         {label}
       </PopoverTrigger>
       <PopoverContent
+        aria-label={label}
         align="start"
         collisionPadding={12}
         className="w-[min(26rem,calc(100vw-1.5rem))] p-0"

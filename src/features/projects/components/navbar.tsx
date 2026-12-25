@@ -166,7 +166,11 @@ const PartialImportNote = ({
         </TooltipTrigger>
         <TooltipContent>Partial import · details</TooltipContent>
       </Tooltip>
-      <PopoverContent align="start" className="w-72 text-[13px]">
+      <PopoverContent
+        aria-label="Partial import"
+        align="start"
+        className="w-72 text-[13px]"
+      >
         <p className="font-medium">Partial import</p>
         <p className="text-muted-foreground mt-1">{note}</p>
         <p className="text-muted-foreground mt-2">

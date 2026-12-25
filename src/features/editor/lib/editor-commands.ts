@@ -15,6 +15,7 @@ import {
   undoAllHunks,
   type ReviewSource,
 } from "../extensions/review";
+import { transformText } from "../extensions/transform-text";
 import type { RevealTarget } from "./editor-bridge";
 import { findMovedLines } from "./moved-lines";
 
@@ -63,6 +64,7 @@ export const editorCommands = {
     view.focus();
   },
   toggleBookmark,
+  transformText,
   peek: openPeek,
   gotoHunk,
   undoAllHunks,

@@ -28,6 +28,10 @@ import {
   canWriteTestsFor,
 } from "@/features/test-runner/lib/write-tests";
 import { useShortcutText } from "@/features/workbench/components/keybinding-kbd";
+import {
+  goToPlace,
+  isDesktopViewport,
+} from "@/features/workbench/lib/workspace";
 import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -35,6 +39,37 @@ import {
   useAiFeatures,
   useEditorPreferences,
 } from "../store/use-editor-preferences";
+import { canStepPlace } from "../store/use-place-history";
+
+/** Back and forward through the places the cursor has been. */
+const PlaceItems = ({
+  projectId,
+  onGo,
+}: {
+  projectId: Id<"projects">;
+  onGo: () => void;
+}) => {
+  const backShortcut = useShortcutText("editor.goBack");
+  const forwardShortcut = useShortcutText("editor.goForward");
+  return (
+    [
+      { direction: -1, label: "Go back", shortcut: backShortcut },
+      { direction: 1, label: "Go forward", shortcut: forwardShortcut },
+    ] as const
+  ).map(({ direction, label, shortcut }) => (
+    <DropdownMenuItem
+      key={direction}
+      disabled={!canStepPlace(projectId, direction)}
+      onSelect={() => {
+        onGo();
+        goToPlace(projectId, isDesktopViewport(), direction);
+      }}
+    >
+      {label}
+      {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
+    </DropdownMenuItem>
+  ));
+};
 
 interface EditorMoreMenuProps {
   projectId: Id<"projects">;
@@ -56,8 +91,8 @@ export const EditorMoreMenu = ({
   const file = useFile(onMain ? fileId : null);
   const canWriteTests =
     aiFeatures && canEdit && !!file && canWriteTestsFor(file.name);
-  /** The agent's composer takes the focus then, not this button. */
-  const toAgent = useRef(false);
+  /** The composer or the editor takes the focus then, not this button. */
+  const movesFocus = useRef(false);
   const prefs = useEditorPreferences(
     useShallow(
       ({ minimap, wordWrap, lineNumbers, stickyScroll, blame, coverage }) => ({
@@ -96,15 +131,22 @@ export const EditorMoreMenu = ({
         align="end"
         className="w-52"
         onCloseAutoFocus={(event) => {
-          if (toAgent.current) event.preventDefault();
-          toAgent.current = false;
+          if (movesFocus.current) event.preventDefault();
+          movesFocus.current = false;
         }}
       >
+        <PlaceItems
+          projectId={projectId}
+          onGo={() => {
+            movesFocus.current = true;
+          }}
+        />
+        <DropdownMenuSeparator />
         {canWriteTests && (
           <>
             <DropdownMenuItem
               onSelect={() => {
-                toAgent.current = true;
+                movesFocus.current = true;
                 void askForTests(convex, projectId, file._id);
               }}
             >

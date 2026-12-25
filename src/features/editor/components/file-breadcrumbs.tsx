@@ -222,7 +222,7 @@ export const FileBreadcrumbs = ({
 
   return (
     <nav
-      aria-label="File path"
+      aria-label={group > 0 ? `File path, group ${group + 1}` : "File path"}
       className="bg-background text-muted-foreground flex h-6 shrink-0 items-center gap-0.5 overflow-hidden px-2 font-mono text-[11.5px]"
     >
       {path?.map((segment, index) => {
