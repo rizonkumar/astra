@@ -12,6 +12,7 @@ import {
   internalMutation,
   mutation,
   query,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
 import {
@@ -255,6 +256,28 @@ export const createForServer = mutation({
     return id;
   },
 });
+
+/** The newest ones looked at: a stuck one keeps others from starting. */
+const NEWEST = 3;
+
+/** Ends the project's deploys that died, also from before `expire` was there. */
+export const expireStale = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+) => {
+  const newest = await ctx.db
+    .query("deployments")
+    .withIndex("by_project_created", (q) => q.eq("projectId", projectId))
+    .order("desc")
+    .take(NEWEST);
+  for (const row of newest) {
+    const isStale = Date.now() - row.updatedAt >= STALE_DEPLOY_MS;
+    if (!isUnfinished(row) || !isStale) continue;
+    await ctx.scheduler.runAfter(0, internal.deployments.expire, {
+      id: row._id,
+    });
+  }
+};
 
 const isUnfinished = ({ status }: Doc<"deployments">) =>
   status === "queued" || status === "uploading" || status === "building";
