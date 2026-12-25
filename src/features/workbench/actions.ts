@@ -877,6 +877,20 @@ const EDITOR_ACTIONS = [
     run: () => preferences().togglePreference("formatOnSave"),
   },
   {
+    id: "editor.toggleTrimTrailingWhitespace",
+    label: "Toggle trimming trailing whitespace on save",
+    category: "Editor",
+    keywords: ["spaces", "strip", "editorconfig"],
+    run: () => preferences().togglePreference("trimTrailingWhitespace"),
+  },
+  {
+    id: "editor.toggleFinalNewline",
+    label: "Toggle ending files with a new line",
+    category: "Editor",
+    keywords: ["final newline", "eof", "editorconfig"],
+    run: () => preferences().togglePreference("insertFinalNewline"),
+  },
+  {
     id: "editor.toggleEmmet",
     label: "Toggle Emmet abbreviations",
     category: "Editor",
