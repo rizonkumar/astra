@@ -112,6 +112,21 @@ describe("a visual editing session", () => {
     expect(text()).toBe(saved);
   });
 
+  it("doesn't undo a save twice when the element leaves the page meanwhile", async () => {
+    const { session, click, message, state, text } = setUp();
+    session.start();
+    click("h1");
+    session.setText("First");
+    await session.save();
+    const undone = session.undo();
+    message({ type: "edit-gone" });
+    await undone;
+    expect(text()).toBe(CODE);
+    expect(state()).toMatchObject({ canUndo: false, canRedo: true });
+    await session.redo();
+    expect(text()).toContain("<h1>First</h1>");
+  });
+
   it("undoes a save without a teammate's later change", async () => {
     const { session, click, files, text } = setUp();
     session.start();
