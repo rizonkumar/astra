@@ -586,7 +586,7 @@ export const SearchPanel = ({
                   aria-pressed={options[key]}
                   onClick={() => toggleOption(key)}
                   className={cn(
-                    "text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 pointer-coarse:size-9",
+                    "text-muted-foreground hover:text-foreground flex size-6 shrink-0 items-center justify-center rounded-xs outline-none focus-visible:outline-2 pointer-coarse:h-9 pointer-coarse:w-8",
                     options[key] &&
                       "bg-primary/15 text-foreground ring-primary/60 ring-1 ring-inset",
                   )}

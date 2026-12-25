@@ -3,15 +3,22 @@
 import { useId, type ReactNode } from "react";
 
 import { FileTypeIcon } from "@/components/file-type-icon";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   branchFileKey,
   useEditorBranch,
   useEditorBranchStore,
 } from "@/features/branches/store/use-editor-branch";
+import { revealAgent } from "@/features/projects/components/workspace/use-workspace-shortcuts";
 import { useFolderContents } from "@/features/projects/hooks/use-files";
 import { getAction, type ActionId } from "@/features/workbench/actions";
 import { CommandKbd } from "@/features/workbench/components/keybinding-kbd";
+import {
+  isDesktopViewport,
+  showSidebar,
+} from "@/features/workbench/lib/workspace";
+import { useWorkbenchStore } from "@/features/workbench/store/use-workbench-store";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useStartFiles } from "../hooks/use-start-files";
@@ -122,6 +129,29 @@ export const NoFileOpen = ({
                 ? "Pick a file from the tree, or ask the agent to write one."
                 : "Pick a file from the tree."}
           </p>
+        </div>
+        {/* Without a keyboard, what the shortcuts below would do. */}
+        <div className="hidden flex-wrap justify-center gap-2 pointer-coarse:flex">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              empty
+                ? showSidebar(isDesktopViewport())
+                : useWorkbenchStore.getState().openOverlay("quickOpen")
+            }
+          >
+            {empty ? "Open the file tree" : "Go to file"}
+          </Button>
+          {aiFeatures && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => revealAgent(isDesktopViewport())}
+            >
+              Ask the agent
+            </Button>
+          )}
         </div>
         {recent.length > 0 && (
           <FileList heading="Recent files">

@@ -10,9 +10,13 @@ const CRAMPED = "(max-width: 1023px)";
 /**
  * In a cramped window only one side panel stands beside the editor: opening
  * one closes the other. What this closed opens again once there is room.
+ *
+ * True while both are still open there, until the sidebar has made way: draw
+ * only the agent, or the squeezed widths would be saved as the user's own.
  */
 export const useOneSidePanel = (hasAgent: boolean) => {
   const cramped = useMediaQuery(CRAMPED);
+  const both = useWorkspaceStore((store) => store.showFiles && store.showAgent);
 
   useEffect(() => {
     if (!cramped || !hasAgent) return;
@@ -38,4 +42,6 @@ export const useOneSidePanel = (hasAgent: boolean) => {
       if (closed === "agent") setShowAgent(true);
     };
   }, [cramped, hasAgent]);
+
+  return cramped && hasAgent && both;
 };

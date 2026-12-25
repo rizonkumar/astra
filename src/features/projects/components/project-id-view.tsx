@@ -279,7 +279,8 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
   // agent (280) minimums would add up past the window and push the agent
   // off screen, so the editor's floor drops there.
   const roomy = useMediaQuery("(min-width: 960px)", true);
-  useOneSidePanel(aiFeatures);
+  const filesMakeWay = useOneSidePanel(aiFeatures);
+  const filesShown = showFiles && !zen && !filesMakeWay;
 
   return (
     <div className="flex size-full">
@@ -289,7 +290,7 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           proportionalLayout={false}
           onChange={([files, , agent]) =>
             setPaneSizes({
-              ...(showFiles && !zen && files > 0 ? { filesSize: files } : {}),
+              ...(filesShown && files > 0 ? { filesSize: files } : {}),
               ...(showAgent && aiFeatures && !zen && agent > 0
                 ? { agentSize: agent }
                 : {}),
@@ -297,13 +298,13 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
           }
           onVisibleChange={(index, visible) => {
             if (zen) return;
-            if (index === 0) setShowFiles(visible);
+            if (index === 0 && !filesMakeWay) setShowFiles(visible);
             // With AI off the agent pane is hidden, not closed by the user.
             if (index === 2 && aiFeatures) setShowAgent(visible);
           }}
         >
           <Allotment.Pane
-            visible={showFiles && !zen}
+            visible={filesShown}
             snap
             minSize={200}
             maxSize={520}

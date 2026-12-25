@@ -398,11 +398,19 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     outputControls.current = next;
   }, []);
 
-  // A narrow panel scrolls its tabs; keep the chosen one in sight.
+  // A narrow panel scrolls its tabs; keep the chosen one in sight, also when
+  // its own actions arrive and leave the tabs less room.
+  const tabsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    document
-      .getElementById(tabId(panelTab))
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const tabs = tabsRef.current;
+    if (!tabs) return;
+    const observer = new ResizeObserver(() =>
+      document
+        .getElementById(tabId(panelTab))
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+    );
+    observer.observe(tabs);
+    return () => observer.disconnect();
   }, [panelTab, isOwner]);
 
   return (
@@ -413,6 +421,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     >
       <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5 pointer-coarse:h-11">
         <div
+          ref={tabsRef}
           role="tablist"
           aria-label="Panel views"
           onKeyDown={handleTablistKeyDown}
