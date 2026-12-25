@@ -27,6 +27,18 @@ describe("detectRunner", () => {
     expect(buildCommand(runner, { kind: "all" }).label).toBe(
       "NODE_OPTIONS=--experimental-vm-modules npx jest --config jest.ci.js",
     );
+    for (const env of [
+      'NODE_OPTIONS="--experimental-vm-modules --no-warnings"',
+      "TZ='Europe/Berlin' NODE_OPTIONS='--experimental-vm-modules'",
+    ]) {
+      const quoted = detectRunner(pkg(`${env} jest`))!;
+      expect(buildCommand(quoted, { kind: "all" }).label).toBe(
+        `${env} npx jest`,
+      );
+    }
+    // What the shell would work out first is left out.
+    const computed = detectRunner(pkg('A="$(date)" jest'))!;
+    expect(buildCommand(computed, { kind: "all" }).label).toBe("npx jest");
   });
 });
 
