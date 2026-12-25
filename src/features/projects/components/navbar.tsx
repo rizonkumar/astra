@@ -274,7 +274,10 @@ export const Navbar = ({ projectId }: NavbarProps) => {
           )}
         </>
       ) : (
-        <Skeleton className="ml-1.5 h-3.5 w-32" />
+        <h1>
+          <span className="sr-only">Loading the project</span>
+          <Skeleton className="ml-1.5 h-3.5 w-32" />
+        </h1>
       )}
 
       <div className="ml-auto flex items-center gap-0.5">
