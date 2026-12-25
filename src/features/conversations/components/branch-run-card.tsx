@@ -3,9 +3,11 @@
 import { GitForkIcon } from "lucide-react";
 import { useState } from "react";
 
+import { FilePath } from "@/components/file-path";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { VISIBLE_FILES } from "./changed-files";
@@ -69,7 +71,6 @@ export const BranchRunCard = ({
       </header>
       <ul className="border-t">
         {visible.map((file) => {
-          const slash = file.path.lastIndexOf("/");
           return (
             <li
               key={file.path}
@@ -79,21 +80,14 @@ export const BranchRunCard = ({
                 fileName={baseName(file.path)}
                 className="size-3.5 shrink-0 grayscale"
               />
-              <span
-                className={
-                  file.kind === "deleted"
-                    ? "text-faint-foreground min-w-0 flex-1 truncate font-mono text-xs line-through"
-                    : "min-w-0 flex-1 truncate font-mono text-xs"
-                }
-                title={file.path}
-              >
-                {slash > -1 && (
-                  <span className="text-faint-foreground">
-                    {file.path.slice(0, slash + 1)}
-                  </span>
+              <FilePath
+                path={file.path}
+                className={cn(
+                  "flex-1",
+                  file.kind === "deleted" &&
+                    "text-faint-foreground line-through",
                 )}
-                {file.path.slice(slash + 1)}
-              </span>
+              />
               <span
                 role="img"
                 aria-label={KIND_LABEL[file.kind]}
