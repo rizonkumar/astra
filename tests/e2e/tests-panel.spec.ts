@@ -111,7 +111,7 @@ describe("add", () => {
     ).toBeVisible();
     await expect(panel.getByText(/missing\.js/).first()).toBeVisible();
     await expect(
-      page.getByRole("tab", { name: "Tests (2 failing)" }),
+      page.getByRole("tab", { name: "Tests, 2 failing" }),
     ).toBeVisible();
     await shoot(page, "tests-failed");
 

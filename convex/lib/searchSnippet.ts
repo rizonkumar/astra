@@ -1,5 +1,7 @@
 /** The part of a message a search result shows, with what matched in it. */
 
+import { cutText } from "./text";
+
 const BEFORE = 32;
 const LENGTH = 140;
 /** Convex search reads at most this many words of a query. */
@@ -39,7 +41,7 @@ export const searchSnippet = (content: string, query: string): Snippet => {
     .sort((a, b) => a - b)[0];
   const start = Math.max(0, (first ?? 0) - BEFORE);
   const lead = start > 0 ? "…" : "";
-  const body = flat.slice(start, start + LENGTH);
+  const body = cutText(flat, start, start + LENGTH);
   const text = `${lead}${body}${start + LENGTH < flat.length ? "…" : ""}`;
 
   const found: [number, number][] = [];

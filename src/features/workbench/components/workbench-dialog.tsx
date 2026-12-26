@@ -45,7 +45,7 @@ export const useCloseOverlay = () => useContext(CloseOverlayContext);
  * (the overlay below stays tappable to dismiss).
  */
 const SHEET_CLASSES =
-  "top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-sm:top-0 max-sm:max-w-full max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0";
+  "top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-sm:top-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0";
 
 interface WorkbenchDialogProps {
   overlay: WorkbenchOverlay;
@@ -93,6 +93,15 @@ export const WorkbenchDialog = ({
         showCloseButton={variant === "dialog"}
         className={cn(variant === "sheet" && SHEET_CLASSES, className)}
         ref={contentRef}
+        // On its first button, that button's tooltip would open over the text.
+        onOpenAutoFocus={
+          variant === "dialog"
+            ? (event) => {
+                event.preventDefault();
+                contentRef.current?.focus();
+              }
+            : undefined
+        }
         onCloseAutoFocus={(event) => {
           const request = pending.current;
           pending.current = null;

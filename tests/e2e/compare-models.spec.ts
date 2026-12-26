@@ -71,7 +71,7 @@ test("gives a task to two models, compares them and keeps one", async ({
   ).toBeDisabled();
   await shoot("compare-new");
   await page
-    .getByRole("combobox", { name: "Message the Flint agent" })
+    .getByRole("textbox", { name: "Message the Flint agent" })
     .fill("Add a greeting");
   await page.getByRole("button", { name: "Send message" }).click();
 

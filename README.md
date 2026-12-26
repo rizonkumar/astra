@@ -64,6 +64,9 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Markdown preview**: a README or doc rendered next to its source, following what you type and scroll.
 - **Pictures and tables**: images open with zoom, their size and a checkerboard behind transparency. An SVG shows next to its source, only ever as an image. CSV and TSV open as a table that sorts, up to 20,000 rows, with a switch to the source.
 - **JSON as a tree**, next to its source: fold it by value or level, filter by key or value, copy a value or its path, and click to go to its line. Comments and trailing commas are fine. It keeps the last readable tree while you type, and shows up to 50,000 values.
+- **Back and forward**: <kbd>⌥[</kbd> returns to where the cursor was before a jump, also in another file, and <kbd>⌥]</kbd> goes on again. The places follow the text as it changes.
+- **Quick text changes**: sort, join or deduplicate the selected lines, and turn a name into camelCase, snake_case, kebab-case, upper or lower case, all from the command palette and undone in one step.
+- **Compare with the clipboard**: see how copied text differs from the file, or from what is selected in it, before you replace it.
 - **Formatting**: Prettier with your project's config, on demand (<kbd>⇧⌥F</kbd>) or on save.
 - **Vim mode**, and themes for the whole app, each with a high contrast version (Settings → Appearance, or from your system).
 - **AI in the editor**: inline ghost-text suggestions, plus <kbd>⌘K</kbd> quick edit shown as an inline diff that you accept or reject per change. After a rename, Tab jumps to the next match.
@@ -80,6 +83,8 @@ Switch with <kbd>⌘⇧E</kbd>. Flint remembers which one you prefer.
 - **Live preview and terminal** in a WebContainer, with configurable install and dev commands and a console. Switch the preview between main and any open thread branch. Show the app at a phone's or tablet's size, either way up, or type or drag any other size; your browser remembers it.
 - **In the terminal**: <kbd>⌘F</kbd> finds text, and <kbd>⌘</kbd> click opens a web address in a new tab, a file such as `src/a.ts:12:5` at that line on the terminal's branch, or your running app in the preview. Nothing opens by itself. Copy or clear everything with one button.
 - **Visual editing**: select an element in the preview and change its text, colours, type, spacing, corners and alignment. You see it at once, and saving writes the smallest edit to the source, with no model call: Tailwind classes, the element's CSS rule or an inline style. Works for React (Vite and Next.js) and plain HTML; what it can't change safely it explains and hands to the agent. The panel can be resized and its sections fold.
+- **Requests and storage**: the bottom panel's Network tab lists what the app in the preview asks for with `fetch` and `XMLHttpRequest`, with headers, bodies and times. Copy a request as cURL, or hand a failed one to the agent; tokens and cookies are hidden first. The Storage tab shows, changes and clears its local storage, session storage and cookies, with undo.
+- **Packages**: see what `package.json` asks for and what npm has now, then add, change, update or remove packages from the project menu or the command palette. The preview installs a changed `package.json` by itself, also when you or the agent edit the file. npm, pnpm and Yarn 1 lock files are kept in step; for others Flint says which command to run.
 - **Page check**: finds accessibility and speed problems on the page in the preview, shows you where they are and hands them to the agent.
 - **Project pictures**: each project's card on the dashboard shows its page, as the last preview of the main files had it. Only people in the project see it, and the card's menu removes it or turns pictures off.
 
@@ -347,6 +352,7 @@ E2E specs expect the app in local mode (no sign-in) with Convex on `http://127.0
 | Editor    | <kbd>⌘K</kbd>                             | Quick edit the selection              |
 | Editor    | <kbd>⌃G</kbd>                             | Go to line                            |
 | Editor    | <kbd>⌘⇧O</kbd>                            | Go to symbol in project               |
+| Editor    | <kbd>⌥[</kbd> / <kbd>⌥]</kbd>             | Go back / forward to where you were   |
 | Editor    | <kbd>F12</kbd> / <kbd>⌥F12</kbd>          | Go to / peek definition               |
 | Editor    | <kbd>⇧F12</kbd> / <kbd>⇧⌥F12</kbd>        | Peek / list references                |
 | Editor    | <kbd>⌘K</kbd> <kbd>B</kbd>                | Add or remove a bookmark              |

@@ -23,6 +23,7 @@ import {
   verifyProjectAccess,
 } from "./lib/guards";
 import { MAX_QUEUED_MESSAGES, QUEUE_HOLD_MS, nextInQueue } from "./lib/queue";
+import { cutText } from "./lib/text";
 import { deleteAttachments } from "./lib/uploads";
 import { agentMode, messageAttachment, messageContext } from "./schema";
 import { beginExchange, verifyAttachments } from "./system";
@@ -240,7 +241,7 @@ export const fail = mutation({
     if (await ctx.db.get(args.id)) {
       await ctx.db.patch(args.id, {
         failed: true,
-        error: args.error.slice(0, 500),
+        error: cutText(args.error, 0, 500),
       });
     }
   },

@@ -188,6 +188,11 @@ const sectionsFor = (operator: Operator): LegalSection[] => [
             servers.
           </li>
           <li>
+            <strong>npm</strong> also gets, from our server, the names of a
+            project&apos;s packages and what you search for when you open its
+            packages.
+          </li>
+          <li>
             <strong>Your browser&apos;s maker</strong> may process your voice
             when you dictate a message. We only get the text.
           </li>

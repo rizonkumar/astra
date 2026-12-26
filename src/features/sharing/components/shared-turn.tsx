@@ -26,6 +26,7 @@ import { useId, useState } from "react";
 import { Markdown } from "@/components/ai-elements/markdown";
 import { DiffStat } from "@/features/conversations/components/changed-files";
 import { PlanChecklist } from "@/features/conversations/components/plan-checklist";
+import { PromptText } from "@/features/conversations/components/prompt-text";
 import {
   GutterRow,
   rowButton,
@@ -254,7 +255,7 @@ export const SharedTurn = ({ turn, ...page }: { turn: Turn } & PageRef) => {
       >
         {turn.text && (
           <div className="bg-message text-foreground max-w-[85%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed break-words wrap-anywhere whitespace-pre-wrap">
-            {turn.text}
+            <PromptText text={turn.text} />
           </div>
         )}
         {turn.attachments > 0 && (

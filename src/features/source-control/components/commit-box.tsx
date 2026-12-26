@@ -36,7 +36,7 @@ interface CommitBoxProps {
 }
 
 /**
- * Message box with AI "Generate" (while AI features are on) and Commit & Push
+ * Message box with AI "Generate" (while AI features are on) and "Commit and push"
  * (⌘↵). It reads the message itself, so typing renders this box and not the
  * list of changes under it.
  */
@@ -147,7 +147,7 @@ export const CommitBox = ({
           className="w-full"
         >
           {committing && <Spinner />}
-          Commit &amp; Push
+          Commit and push
           {stagedCount > 0 && (
             <span className="font-mono tabular-nums opacity-70">
               {stagedCount}

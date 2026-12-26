@@ -5,6 +5,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import {
   goToReviewHunk,
   registerEditorView,
+  revealInActiveEditor,
   setFocusedEditorGroup,
   showReviewSource,
   undoAllReviewHunks,
@@ -17,6 +18,7 @@ const mount = (group: 0 | 1) => {
     gotoHunk: vi.fn(),
     undoAllHunks: vi.fn(() => []),
     setReview: vi.fn(),
+    reveal: vi.fn(),
   };
   const unmount = registerEditorView(
     group,
@@ -26,6 +28,15 @@ const mount = (group: 0 | 1) => {
   );
   return { view, commands, unmount };
 };
+
+it("goes to a place in the focused editor, whichever file it shows", () => {
+  const { view, commands, unmount } = mount(0);
+  setFocusedEditorGroup(0);
+  revealInActiveEditor({ line: 3 });
+  expect(commands.reveal).toHaveBeenCalledWith(view, { line: 3 });
+  unmount();
+  expect(() => revealInActiveEditor({ line: 3 })).not.toThrow();
+});
 
 describe("review commands", () => {
   it("reach the focused editor, or the group they name", () => {

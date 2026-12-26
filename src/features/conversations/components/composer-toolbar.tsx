@@ -143,7 +143,7 @@ export const ComposerToolbar = ({
           <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
             <PaperclipIcon />
             Attach files…
-            <DropdownMenuShortcut className="tabular-nums">
+            <DropdownMenuShortcut className="tabular-nums pointer-coarse:inline">
               {fileCount > 0 ? `${fileCount}/${MAX_ATTACHMENTS}` : "⌘V"}
             </DropdownMenuShortcut>
           </DropdownMenuItem>
@@ -235,7 +235,7 @@ export const ComposerToolbar = ({
           ))}
           <div
             aria-hidden
-            className="text-faint-foreground border-border mt-1 flex items-center gap-1.5 border-t px-2 pt-1.5 pb-0.5 text-[11px]"
+            className="text-faint-foreground border-border mt-1 flex items-center gap-1.5 border-t px-2 pt-1.5 pb-0.5 text-[11px] pointer-coarse:hidden"
           >
             <Kbd>⇧Tab</Kbd> to switch · <Kbd>Esc</Kbd> first to move back
           </div>

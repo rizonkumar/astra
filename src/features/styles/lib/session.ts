@@ -91,6 +91,14 @@ export class StyleSession {
 
   fileOf = (fileId: FileId) => this.files.get(fileId) ?? null;
 
+  /** The project's stylesheets by path. */
+  sheets = (): ReadonlyMap<string, string> =>
+    new Map(
+      [...this.files.values()]
+        .filter(({ path }) => isCssFile(path))
+        .map(({ path, text }) => [path, text]),
+    );
+
   setProject = async (files: Map<FileId, StyleText>, setup: TailwindSetup) => {
     this.files = files;
     this.setup = setup;

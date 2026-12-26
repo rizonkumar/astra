@@ -33,12 +33,12 @@ export const StatusScreen = ({
       </Link>
     </header>
     <div className="flex flex-1 items-center">
-      <div className="flex max-w-lg flex-col items-start gap-4 pb-24">
+      <div className="flex max-w-2xl flex-col items-start gap-4 pb-24">
         <p className="label-micro">{code}</p>
         <h1 className="font-display text-[32px] leading-tight font-semibold tracking-[-0.02em] sm:text-5xl">
           {title}
         </h1>
-        <p className="text-muted-foreground text-[15px] leading-relaxed">
+        <p className="text-muted-foreground max-w-lg text-[15px] leading-relaxed">
           {description}
         </p>
         {children ? (

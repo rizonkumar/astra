@@ -71,7 +71,11 @@ export const SharePopover = ({ projectId }: { projectId: Id<"projects"> }) => {
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-80 flex-col gap-4">
+      <PopoverContent
+        aria-label="Share"
+        align="end"
+        className="flex w-80 flex-col gap-4"
+      >
         <PopoverClose asChild>
           <button
             type="button"

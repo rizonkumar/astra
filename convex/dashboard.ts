@@ -21,6 +21,7 @@ import { takeBatch } from "./lib/batches";
 import { verifyProjectAccess } from "./lib/guards";
 import { listProjects } from "./projects";
 import { reachMilestone } from "./lib/milestones";
+import { cutText } from "./lib/text";
 
 /**
  * Per project: the latest agent thread and the last file an agent run
@@ -92,7 +93,7 @@ export const duplicate = mutation({
     const size = await getSize(ctx, args.id);
     await assertStorageRoom(ctx, userId, size?.bytes);
     const copyId = await ctx.db.insert("projects", {
-      name: `${project.name} copy`.slice(0, 100),
+      name: cutText(`${project.name} copy`, 0, 100),
       ownerId: userId,
       template: project.template,
       settings: project.settings,

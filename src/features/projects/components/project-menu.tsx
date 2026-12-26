@@ -8,6 +8,7 @@ import {
   FolderSyncIcon,
   DatabaseIcon,
   KeyRoundIcon,
+  PackageIcon,
   RefreshCwIcon,
   RocketIcon,
   TriangleAlertIcon,
@@ -37,6 +38,7 @@ import { UNSUPPORTED_REASON } from "@/features/folder-sync/lib/support";
 import { openDeployDialog } from "@/features/deploy/store/use-deploy-dialog";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openPackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { useAiFeatures } from "@/features/editor/store/use-editor-preferences";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
@@ -163,6 +165,10 @@ export const ProjectMenu = ({
         <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
           <UsersIcon />
           People…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openPackagesDialog(projectId)}>
+          <PackageIcon />
+          Packages…
         </DropdownMenuItem>
         {isOwner && (
           <>

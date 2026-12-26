@@ -85,7 +85,6 @@ const NotConnected = ({ projectId }: { projectId: Id<"projects"> }) => {
       <EmptyState
         media={<FaGithub />}
         title="Connect a GitHub repository"
-        className="flex-none"
         action={
           <Button
             type="button"

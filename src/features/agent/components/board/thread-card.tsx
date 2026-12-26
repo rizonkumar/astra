@@ -42,19 +42,21 @@ import type { Doc } from "../../../../../convex/_generated/dataModel";
 import { shortRelativeTime } from "../../lib/relative-time";
 import { agentHref } from "../../lib/routes";
 import {
+  showsUnread,
   settleOption,
   useIsUnread,
   useLiveThread,
   type BoardThread,
 } from "../../lib/thread-state";
-import { ThreadMenuItems, useThreadMenuActions } from "../thread-actions";
+import {
+  ThreadMenuItems,
+  useThreadMenuActions,
+  type ThreadRef,
+} from "../thread-actions";
 import { RowTitle, titleWithDetail } from "../sidebar/primitives";
 import { StateLine, StatusGlyph } from "../thread-status";
 
-type CardRef = BoardThread & {
-  archived: boolean;
-  settle?: "settle" | "unsettle";
-};
+type CardRef = BoardThread & ThreadRef;
 
 export const Card = ({
   thread,
@@ -78,6 +80,9 @@ export const Card = ({
     ...thread,
     archived: false,
     settle: settleOption(thread),
+    read: showsUnread(thread.state)
+      ? { unread, at: thread.updatedAt }
+      : undefined,
   };
   const threadItems = (kind: "dropdown" | "context") => (
     <ThreadMenuItems
@@ -85,6 +90,7 @@ export const Card = ({
       thread={ref}
       onTogglePin={() => void actions.togglePin(ref)}
       onToggleSettled={() => actions.toggleSettled(ref)}
+      onToggleRead={() => actions.toggleRead(ref)}
       onCopyLink={() => void actions.copyLink(ref)}
       onToggleArchive={() => actions.toggleArchive(ref)}
       onDelete={() => actions.remove(ref)}
@@ -216,7 +222,7 @@ const CardMenu = ({
     <span aria-hidden className="bg-foreground size-1.5 rounded-full" />
   );
   return (
-    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5">
+    <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 pointer-coarse:-top-0.5 pointer-coarse:right-0">
       {before}
       {unread && (
         <span className="flex size-7 items-center justify-center pointer-fine:hidden">

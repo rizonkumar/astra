@@ -99,6 +99,7 @@ import {
 } from "./schema";
 import { reachMilestone } from "./lib/milestones";
 import { notifyThread } from "./lib/push";
+import { cutText } from "./lib/text";
 
 const internalKey = v.string();
 
@@ -200,7 +201,7 @@ export const renameConversation = mutation({
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const title = args.title.trim().slice(0, 80);
+    const title = cutText(args.title.trim(), 0, 80);
     if (title) {
       await ctx.db.patch(args.conversationId, { title });
     }
@@ -757,7 +758,7 @@ export const setThreadMemory = mutation({
     }
     await ctx.db.patch(conversation._id, {
       memory: {
-        summary: args.summary.slice(0, MAX_THREAD_SUMMARY_CHARS),
+        summary: cutText(args.summary, 0, MAX_THREAD_SUMMARY_CHARS),
         throughMessageId: through._id,
         throughTime: through._creationTime,
       },
@@ -993,7 +994,7 @@ export const startHelper = mutation({
         ...helpers,
         {
           id: args.helperId,
-          title: args.title.slice(0, MAX_HELPER_TITLE),
+          title: cutText(args.title, 0, MAX_HELPER_TITLE),
           kind: args.kind,
           status: "running",
           modelId: args.modelId,
@@ -1069,8 +1070,8 @@ export const updateHelper = mutation({
           }),
           ...(status && {
             status,
-            result: args.result?.slice(0, MAX_HELPER_TEXT),
-            error: args.error?.slice(0, MAX_HELPER_TEXT),
+            result: args.result && cutText(args.result, 0, MAX_HELPER_TEXT),
+            error: args.error && cutText(args.error, 0, MAX_HELPER_TEXT),
             completedAt: helper.completedAt ?? now,
           }),
         };
@@ -1094,7 +1095,7 @@ export const setPlan = mutation({
 
     await ctx.db.patch(args.messageId, {
       plan: args.plan.map((step) => ({
-        title: step.title.trim().slice(0, 120),
+        title: cutText(step.title.trim(), 0, 120),
         status: step.status,
       })),
       lastActivityAt: Date.now(),
@@ -1149,7 +1150,7 @@ export const setRuleOffer = mutation({
     if (!(await getRunningMessage(ctx, args))) return false;
     await ctx.db.patch(args.messageId, {
       ruleOffer: {
-        rule: args.rule.slice(0, MAX_REMEMBERED_RULE_CHARS),
+        rule: cutText(args.rule, 0, MAX_REMEMBERED_RULE_CHARS),
         status: "open",
       },
       lastActivityAt: Date.now(),
@@ -1180,9 +1181,10 @@ export const answerQuestions = mutation({
     ) {
       return false;
     }
-    const answers = questions.items.map(
-      (_, index) => args.answers[index]?.slice(0, 500) ?? null,
-    );
+    const answers = questions.items.map((_, index) => {
+      const answer = args.answers[index] ?? null;
+      return answer && cutText(answer, 0, 500);
+    });
     await ctx.db.patch(message._id, {
       questions: { ...questions, answers },
       lastActivityAt: Date.now(),
@@ -1500,7 +1502,7 @@ export const searchFiles = query({
       for (const [index, text] of content.split("\n").entries()) {
         const lower = text.toLowerCase();
         if (terms.some((term) => lower.includes(term))) {
-          matches.push({ line: index + 1, text: text.trim().slice(0, 200) });
+          matches.push({ line: index + 1, text: cutText(text.trim(), 0, 200) });
           if (matches.length === SEARCH_MAX_LINES_PER_FILE) break;
         }
       }

@@ -87,11 +87,15 @@ describe("scanFileList", () => {
     expect(scan.skipped.ignoredNames).toEqual([]);
   });
 
-  it("only reads the .gitignore at the root", async () => {
+  it("follows a folder's own .gitignore in that folder only", async () => {
     const scan = await scanFileList(
-      fileList([fileAt("app/sub/.gitignore", "*.ts"), fileAt("app/sub/a.ts")]),
+      fileList([
+        fileAt("app/sub/.gitignore", "*.ts"),
+        fileAt("app/sub/a.ts"),
+        fileAt("app/b.ts"),
+      ]),
     );
-    expect(paths(scan)).toEqual(["sub/.gitignore", "sub/a.ts"]);
+    expect(paths(scan)).toEqual(["b.ts", "sub/.gitignore"]);
   });
 
   it("skips files over the binary size limit", async () => {

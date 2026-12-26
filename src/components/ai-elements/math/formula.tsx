@@ -1,16 +1,10 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
-import {
-  memo,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { memo, useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import { useCopy } from "@/hooks/use-copy";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
 
 import type { Formula } from "./mark-math";
@@ -51,22 +45,6 @@ const useRender = () => {
   );
 };
 
-/** Whether the element's content is wider than it. */
-const useOverflows = () => {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [overflows, setOverflows] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () =>
-      setOverflows(element.scrollWidth > element.clientWidth + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return { ref, overflows };
-};
-
 const Source = ({
   children,
   display,
@@ -93,13 +71,14 @@ const Source = ({
 
 /** Formulas scroll sideways when wide, and never draw outside their box. */
 const DisplayFormula = ({ html, source }: { html: string; source: string }) => {
-  const { ref, overflows } = useOverflows();
+  const { ref, overflows, fade } = useScrollEdges<HTMLSpanElement>();
   const { copied, copy } = useCopy();
   const attributes = { "data-math": source, "data-math-display": "" };
   return (
     <span {...attributes} className="group/math my-3 flex items-center gap-1">
       <span
         ref={ref}
+        {...fade}
         role={overflows ? "group" : undefined}
         aria-label={overflows ? "Wide formula, scrolls sideways" : undefined}
         tabIndex={overflows ? 0 : undefined}

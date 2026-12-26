@@ -4,6 +4,8 @@
  * input: names and texts are written by whoever drew the file.
  */
 
+import { cutText } from "../../../../convex/lib/text";
+
 interface Color {
   r: number;
   g: number;
@@ -121,7 +123,7 @@ const num = (value: number) => String(Math.round(value * 100) / 100);
 /** Quoted on one line, so a name can't start a line of its own. */
 const quote = (text: string, max: number) => {
   const flat = text.replace(/\s+/g, " ").trim();
-  return JSON.stringify(flat.length > max ? `${flat.slice(0, max)}…` : flat);
+  return JSON.stringify(flat.length > max ? `${cutText(flat, 0, max)}…` : flat);
 };
 
 const hex = (value: number) =>

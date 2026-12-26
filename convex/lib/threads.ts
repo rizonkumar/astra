@@ -6,6 +6,7 @@ import { measureSoon } from "./accountLimits";
 import { takeBatch } from "./batches";
 import { getLiveProject, getProjectRole } from "./guards";
 import { settleLive } from "./liveReplies";
+import { cutText } from "./text";
 import { removeThreadShare } from "./threadShares";
 import { deleteCommands, deleteAttachments } from "./uploads";
 
@@ -56,13 +57,14 @@ const PROMPT_START_CHARS = 200;
 
 /** What a thread keeps of its latest prompt, on one line, for thread lists. */
 export const promptStart = (content: string) =>
-  content
-    .slice(0, PROMPT_START_CHARS * 5)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, PROMPT_START_CHARS)
-    // Half an emoji can't be stored.
-    .replace(/[\uD800-\uDBFF]$/, "") || undefined;
+  cutText(
+    content
+      .slice(0, PROMPT_START_CHARS * 5)
+      .replace(/\s+/g, " ")
+      .trim(),
+    0,
+    PROMPT_START_CHARS,
+  ) || undefined;
 
 /** Whose thread it is: who started it, or for old threads the project owner. */
 export const starterOf = (

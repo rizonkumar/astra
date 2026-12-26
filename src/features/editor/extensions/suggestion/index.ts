@@ -15,6 +15,7 @@ import {
 import { isHTTPError } from "ky";
 import { z } from "zod";
 
+import { TIDY } from "../../lib/tidy";
 import { isAbort, postAi, reportAiError } from "../../lib/ai-request";
 
 const CONTEXT_LINES = 5;
@@ -73,6 +74,9 @@ const suggestionField = StateField.define<Suggestion | null>({
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(setSuggestion)) return effect.value;
+    }
+    if (value && tr.isUserEvent(TIDY)) {
+      return { ...value, pos: tr.changes.mapPos(value.pos, -1) };
     }
     return tr.docChanged || tr.selection ? null : value;
   },
@@ -135,86 +139,99 @@ const buildPayload = (view: EditorView, fileName: string) => {
 /** The user knows that suggestions fail; reset once one works. */
 let reported = false;
 
-const requestPlugin = (fileName: string, delay: number) =>
-  ViewPlugin.fromClass(
-    class {
-      private timer: number | undefined;
-      private controller: AbortController | undefined;
+/** Asks for a suggestion `delay` ms after typing stops. */
+export class SuggestionRequests {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private controller: AbortController | undefined;
+  /** Where the suggestion on its way goes. */
+  private pos = 0;
 
-      constructor(private readonly view: EditorView) {}
+  constructor(
+    private readonly view: EditorView,
+    private readonly fileName: string,
+    private readonly delay: number,
+  ) {}
 
-      update(update: ViewUpdate) {
-        const typed = update.transactions.some(
-          (tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"),
-        );
-        if (typed) {
-          this.schedule();
-        } else if (update.selectionSet || update.docChanged) {
-          this.cancel();
-        }
+  update(update: ViewUpdate) {
+    // Tidied by the autosave: nothing the suggestion depends on.
+    if (update.transactions.some((tr) => tr.isUserEvent(TIDY))) {
+      // Any other edit cancels the request, and leaves an old place here.
+      if (this.controller) {
+        this.pos = update.changes.mapPos(this.pos, -1);
       }
+      return;
+    }
+    const typed = update.transactions.some(
+      (tr) => tr.isUserEvent("input") || tr.isUserEvent("delete"),
+    );
+    if (typed) {
+      this.schedule();
+    } else if (update.selectionSet || update.docChanged) {
+      this.cancel();
+    }
+  }
 
-      private schedule() {
-        this.cancel();
-        this.timer = window.setTimeout(() => void this.request(), delay);
+  private schedule() {
+    this.cancel();
+    this.timer = setTimeout(() => void this.request(), this.delay);
+  }
+
+  private cancel() {
+    clearTimeout(this.timer);
+    this.controller?.abort();
+    this.controller = undefined;
+  }
+
+  private async request() {
+    const payload = buildPayload(this.view, this.fileName);
+    if (!payload || !this.view.state.selection.main.empty) return;
+
+    const pos = this.view.state.selection.main.head;
+    const key = cacheKey(payload);
+    const cached = readCache(key);
+    if (cached !== undefined) {
+      if (cached) {
+        this.view.dispatch({
+          effects: setSuggestion.of({ pos, text: cached }),
+        });
       }
+      return;
+    }
 
-      private cancel() {
-        window.clearTimeout(this.timer);
-        this.controller?.abort();
-        this.controller = undefined;
+    const controller = new AbortController();
+    this.controller = controller;
+    this.pos = pos;
+
+    try {
+      const { suggestion } = await postAi(
+        "/api/suggestion",
+        payload,
+        responseSchema,
+        { signal: controller.signal, timeout: 10_000 },
+      );
+      if (controller.signal.aborted) return;
+      reported = false;
+      writeCache(key, suggestion);
+      if (!suggestion) return;
+      if (this.view.state.selection.main.head !== this.pos) return;
+      this.view.dispatch({
+        effects: setSuggestion.of({ pos: this.pos, text: suggestion }),
+      });
+    } catch (error) {
+      if (isAbort(error)) return;
+      if (isHTTPError(error) && error.response.status < 500) {
+        // Typing on would show the same message at every pause.
+        if (reported) return;
+        reported = true;
+        reportAiError(error, "Autocomplete is unavailable right now.");
       }
+    }
+  }
 
-      private async request() {
-        const payload = buildPayload(this.view, fileName);
-        if (!payload || !this.view.state.selection.main.empty) return;
-
-        const pos = this.view.state.selection.main.head;
-        const key = cacheKey(payload);
-        const cached = readCache(key);
-        if (cached !== undefined) {
-          if (cached) {
-            this.view.dispatch({
-              effects: setSuggestion.of({ pos, text: cached }),
-            });
-          }
-          return;
-        }
-
-        const controller = new AbortController();
-        this.controller = controller;
-
-        try {
-          const { suggestion } = await postAi(
-            "/api/suggestion",
-            payload,
-            responseSchema,
-            { signal: controller.signal, timeout: 10_000 },
-          );
-          if (controller.signal.aborted) return;
-          reported = false;
-          writeCache(key, suggestion);
-          if (!suggestion) return;
-          if (this.view.state.selection.main.head !== pos) return;
-          this.view.dispatch({
-            effects: setSuggestion.of({ pos, text: suggestion }),
-          });
-        } catch (error) {
-          if (isAbort(error)) return;
-          if (isHTTPError(error) && error.response.status < 500) {
-            // Typing on would show the same message at every pause.
-            if (reported) return;
-            reported = true;
-            reportAiError(error, "Autocomplete is unavailable right now.");
-          }
-        }
-      }
-
-      destroy() {
-        this.cancel();
-      }
-    },
-  );
+  destroy() {
+    this.cancel();
+  }
+}
 
 const acceptSuggestion = (view: EditorView) => {
   const suggestion = view.state.field(suggestionField);
@@ -240,7 +257,7 @@ const dismissSuggestion = (view: EditorView) => {
  */
 export const suggestion = (fileName: string, delay: number): Extension => [
   suggestionField,
-  requestPlugin(fileName, delay),
+  ViewPlugin.define((view) => new SuggestionRequests(view, fileName, delay)),
   Prec.highest(
     keymap.of([
       { key: "Tab", run: acceptSuggestion },

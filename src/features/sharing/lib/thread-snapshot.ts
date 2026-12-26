@@ -10,6 +10,7 @@ import { diffLines, diffStats, splitLines, toRows } from "@/lib/diff";
 import { isSecretPath } from "@/lib/secret-paths";
 
 import type { api } from "../../../../convex/_generated/api";
+import { cutText } from "../../../../convex/lib/text";
 import type {
   SharedDiff,
   SharedFile,
@@ -64,7 +65,7 @@ const MAX_DIFF_LINES = 600;
 const MAX_DIFF_LINE = 500;
 
 const clip = (text: string, max: number) =>
-  text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
+  text.length > max ? `${cutText(text, 0, max).trimEnd()}…` : text;
 
 /**
  * Pictures in a reply would load from elsewhere, which tells that server who

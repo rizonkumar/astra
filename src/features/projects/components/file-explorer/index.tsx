@@ -957,6 +957,30 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
   const isEmpty =
     rootFiles !== undefined && rootFiles.length === 0 && !creating;
 
+  const viewActions = (
+    <>
+      <IconButton
+        label="Filter files"
+        shortcut={filterShortcut}
+        pressed={filter.isOpen}
+        disabled={isEmpty}
+        className="size-6"
+        onClick={filter.isOpen ? endFilter : openFilter}
+      >
+        <ListFilterIcon />
+      </IconButton>
+      <IconButton
+        label="Collapse folders"
+        className="size-6"
+        onClick={() =>
+          isFiltering ? filter.closeFolders() : setExpandedSet(new Set())
+        }
+      >
+        <ListCollapseIcon />
+      </IconButton>
+    </>
+  );
+
   return (
     <ExplorerActionsContext.Provider value={actions}>
       <ExplorerStateContext.Provider value={state}>
@@ -964,8 +988,12 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
           aria-label="Explorer"
           className="bg-sidebar flex size-full flex-col"
         >
-          <header className="flex h-9 shrink-0 items-center px-4">
-            <h2 className="label-micro">Explorer</h2>
+          <header className="flex h-9 shrink-0 items-center px-4 pointer-coarse:h-10 pointer-coarse:pr-1">
+            <h2 className="label-micro flex-1">Explorer</h2>
+            {/* Bigger under a finger, they would leave the project's name no room. */}
+            <span className="hidden items-center pointer-coarse:flex">
+              {viewActions}
+            </span>
           </header>
           <OpenEditors projectId={projectId} />
           <BranchExplorerSection projectId={projectId} />
@@ -1043,27 +1071,9 @@ export const FileExplorer = ({ projectId }: { projectId: Id<"projects"> }) => {
                       </IconButton>
                     </>
                   )}
-                  <IconButton
-                    label="Filter files"
-                    shortcut={filterShortcut}
-                    pressed={filter.isOpen}
-                    disabled={isEmpty}
-                    className="size-6"
-                    onClick={filter.isOpen ? endFilter : openFilter}
-                  >
-                    <ListFilterIcon />
-                  </IconButton>
-                  <IconButton
-                    label="Collapse folders"
-                    className="size-6"
-                    onClick={() =>
-                      isFiltering
-                        ? filter.closeFolders()
-                        : setExpandedSet(new Set())
-                    }
-                  >
-                    <ListCollapseIcon />
-                  </IconButton>
+                  <span className="contents pointer-coarse:hidden">
+                    {viewActions}
+                  </span>
                 </div>
               </>
             )}

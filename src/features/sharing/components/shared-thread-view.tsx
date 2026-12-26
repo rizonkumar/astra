@@ -77,7 +77,7 @@ export const SharedThreadView = ({
 
   return (
     <div className="bg-background text-foreground flex min-h-dvh flex-col">
-      <header className="bg-sidebar sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b px-2 sm:h-10">
+      <header className="bg-sidebar sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b px-2 pointer-fine:sm:h-10">
         <Link
           href="/"
           aria-label="Open Flint"

@@ -1,6 +1,6 @@
 "use client";
 
-import { Allotment, LayoutPriority } from "allotment";
+import { Allotment, LayoutPriority, type AllotmentHandle } from "allotment";
 import {
   BotIcon,
   CodeIcon,
@@ -39,7 +39,11 @@ import { MainViewSwitch } from "./workspace/main-view-switch";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { useIsDesktop } from "./workspace/use-is-desktop";
 import { useAskAgentReveal } from "./workspace/use-workspace-shortcuts";
-import { useOneSidePanel } from "./workspace/use-one-side-panel";
+import {
+  CRAMPED,
+  useOneSidePanel,
+  useRoomForSplit,
+} from "./workspace/use-one-side-panel";
 import {
   useWorkspaceStore,
   type MobilePane,
@@ -214,6 +218,7 @@ const WorkspaceControls = () => {
         <IconButton
           label={zen ? "Exit zen mode" : "Zen mode"}
           shortcut={zenShortcut}
+          className={cn(!zen && "@max-[15rem]/main:hidden")}
           onClick={() => {
             if (!zen) setMainView("code");
             setZen(!zen);
@@ -275,47 +280,76 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
     })),
   );
 
-  // Between md and ~900px the 44px activity bar, sidebar (200), editor and
-  // agent (280) minimums would add up past the window and push the agent
-  // off screen, so the editor's floor drops there.
-  const roomy = useMediaQuery("(min-width: 960px)", true);
-  useOneSidePanel(aiFeatures);
+  // Under 1024px one side panel stands at a time. Allotment shows the new one
+  // before it hides the old, and an editor floor would squeeze both for good,
+  // so there the panels' own maximum leaves the editor its room.
+  const cramped = useMediaQuery(CRAMPED);
+  const filesMakeWay = useOneSidePanel(aiFeatures);
+  useRoomForSplit(projectId);
+  const panes = useRef<AllotmentHandle>(null);
+  const dragged = useRef<number[]>([]);
+  const wasCramped = useRef(cramped);
+  useEffect(() => {
+    const roomAgain = wasCramped.current && !cramped;
+    wasCramped.current = cramped;
+    if (!roomAgain) return;
+    // Back to the user's widths, once Allotment knows the window's new size
+    // and has the sidebar back.
+    const timer = setTimeout(() => panes.current?.reset(), 50);
+    return () => clearTimeout(timer);
+  }, [cramped]);
+  const filesShown = showFiles && !zen && !filesMakeWay;
+  const agentShown = showAgent && aiFeatures && !zen;
+  const mainShown = !(showPanel && panelMaximized && !zen);
 
   return (
     <div className="flex size-full">
       {!zen && <ActivityBar projectId={projectId} />}
       <div className="min-w-0 flex-1">
         <Allotment
+          ref={panes}
           proportionalLayout={false}
-          onChange={([files, , agent]) =>
+          // Only what the user drags: a small window squeezes the panels too.
+          onDragStart={(sizes) => {
+            dragged.current = sizes;
+          }}
+          onDragEnd={([files, , agent]) => {
+            const [filesBefore, , agentBefore] = dragged.current;
             setPaneSizes({
-              ...(showFiles && !zen && files > 0 ? { filesSize: files } : {}),
-              ...(showAgent && aiFeatures && !zen && agent > 0
+              ...(files > 0 && files !== filesBefore
+                ? { filesSize: files }
+                : {}),
+              ...(agent > 0 && agent !== agentBefore
                 ? { agentSize: agent }
                 : {}),
-            })
-          }
+            });
+          }}
           onVisibleChange={(index, visible) => {
             if (zen) return;
-            if (index === 0) setShowFiles(visible);
+            if (index === 0 && !filesMakeWay) setShowFiles(visible);
             // With AI off the agent pane is hidden, not closed by the user.
             if (index === 2 && aiFeatures) setShowAgent(visible);
           }}
         >
           <Allotment.Pane
-            visible={showFiles && !zen}
+            visible={filesShown}
             snap
             minSize={200}
-            maxSize={520}
+            maxSize={cramped ? 420 : 520}
             preferredSize={filesSize}
           >
-            <aside aria-label="Sidebar" className="size-full">
+            {/* A hidden pane is only 0 wide: inert keeps Tab out of it. */}
+            <aside
+              aria-label="Sidebar"
+              inert={!filesShown}
+              className="size-full"
+            >
               <WorkbenchSidebar projectId={projectId} isDesktop />
             </aside>
           </Allotment.Pane>
           {/* Space freed by a closing side panel goes to the editor. */}
           <Allotment.Pane
-            minSize={roomy ? 360 : 240}
+            minSize={cramped ? 0 : 360}
             priority={LayoutPriority.High}
           >
             <div className="flex size-full flex-col">
@@ -331,11 +365,11 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     if (index === 1 && !visible) setShowPanel(false);
                   }}
                 >
-                  <Allotment.Pane
-                    minSize={120}
-                    visible={!(showPanel && panelMaximized && !zen)}
-                  >
-                    <div className="@container/main relative size-full">
+                  <Allotment.Pane minSize={120} visible={mainShown}>
+                    <div
+                      inert={!mainShown}
+                      className="@container/main relative size-full"
+                    >
                       <Layer
                         id="workspace-code"
                         labelledBy="workspace-tab-code"
@@ -366,7 +400,9 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
                     preferredSize={panelSize}
                   >
                     {showPanel && (
-                      <BottomPanel key={projectId} projectId={projectId} />
+                      <div inert={zen} className="size-full">
+                        <BottomPanel key={projectId} projectId={projectId} />
+                      </div>
                     )}
                   </Allotment.Pane>
                 </Allotment>
@@ -374,15 +410,16 @@ const DesktopWorkspace = ({ projectId }: ProjectIdViewProps) => {
             </div>
           </Allotment.Pane>
           <Allotment.Pane
-            visible={showAgent && aiFeatures && !zen}
+            visible={agentShown}
             snap
             minSize={280}
-            maxSize={640}
+            maxSize={cramped ? 420 : 640}
             preferredSize={agentSize}
           >
             {aiFeatures && (
               <aside
                 aria-label="Agent"
+                inert={!agentShown}
                 className="bg-sidebar size-full border-l"
               >
                 <ConversationSidebar projectId={projectId} />

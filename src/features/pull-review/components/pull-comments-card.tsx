@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { LineText } from "@/features/agent/components/line-text";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { getMutationErrorMessage } from "@/features/projects/components/file-explorer/errors";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { errorMessage, postGit } from "@/features/source-control/lib/client";
@@ -103,14 +104,15 @@ const CommentForm = ({
         className="min-h-16 text-[13px]"
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={(event) => {
+          // Escape would also drop the comment.
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
             onDone();
           } else if (
             event.key === "Enter" &&
-            (event.metaKey || event.ctrlKey) &&
-            !event.nativeEvent.isComposing
+            (event.metaKey || event.ctrlKey)
           ) {
             event.preventDefault();
             void save();

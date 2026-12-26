@@ -3,7 +3,7 @@ import { parser } from "@lezer/html";
 
 import { classTokens } from "@/features/styles/lib/class-regions";
 
-import { editInlineCss } from "./css";
+import { editInlineCss, readInline } from "./css";
 import type { TextEdit } from "./edits";
 import type { ClassList, StaticText } from "./jsx";
 import { readMarkup } from "./text";
@@ -150,6 +150,12 @@ export const htmlClasses = (element: HtmlElement, text: string): ClassList => {
   }
   return list;
 };
+
+/** The properties its `style="…"` sets, as CSS names them. */
+export const htmlStyleNames = (element: HtmlElement, text: string) =>
+  readInline(attributeValue(element, text, "style") ?? "", 0).map(
+    ({ name }) => name,
+  );
 
 export const editHtmlStyle = (
   element: HtmlElement,

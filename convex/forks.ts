@@ -19,6 +19,7 @@ import {
 import { takeBatch } from "./lib/batches";
 import { copyBranchUndo, forkBranch } from "./lib/branches";
 import { getLiveThread, verifyAuth, verifyProjectAccess } from "./lib/guards";
+import { cutText } from "./lib/text";
 import { promptStart } from "./lib/threads";
 import { getUpload } from "./lib/uploads";
 
@@ -29,7 +30,7 @@ const SUFFIX = " (fork)";
 
 const forkTitle = (title: string) => {
   const base = title.endsWith(SUFFIX) ? title.slice(0, -SUFFIX.length) : title;
-  return base.slice(0, MAX_TITLE - SUFFIX.length).trimEnd() + SUFFIX;
+  return cutText(base, 0, MAX_TITLE - SUFFIX.length).trimEnd() + SUFFIX;
 };
 
 /** Which messages the fork gets: those before `before`. */
@@ -252,27 +253,28 @@ export const fork = action({
 });
 
 /**
- * Hides a fork whose first message couldn't be sent, so an edit that failed
- * leaves nothing behind. False when something did run in it: that stays.
+ * Hides a fork, or a thread made for a message, when its first message couldn't
+ * be sent, so nothing is left behind. False when something did run in it: that
+ * stays.
  */
 export const discard = mutation({
   args: { threadId: v.id("conversations") },
   handler: async (ctx, { threadId }) => {
     const { subject: userId } = await verifyAuth(ctx);
-    const fork = await getLiveThread(ctx, threadId);
-    if (!fork || fork.startedBy !== userId || fork.ownerId !== userId) {
-      return false;
-    }
-    await verifyProjectAccess(ctx, fork.projectId, "edit");
+    const thread = await getLiveThread(ctx, threadId);
+    if (!thread || thread.ownerId !== userId) return false;
+    await verifyProjectAccess(ctx, thread.projectId, "edit");
     const latest = await ctx.db
       .query("messages")
       .withIndex("by_conversation", (q) => q.eq("conversationId", threadId))
       .order("desc")
       .first();
-    // `finish` sets both at once, and a copied message knows when it was sent.
+    if (latest && thread.startedBy !== userId) return false;
+    // For a fork: `finish` sets both at once, and a copied message knows when
+    // it was sent.
     const untouched =
-      fork.settledAt === fork.updatedAt &&
-      (!latest || latest.sentAt !== undefined);
+      !latest ||
+      (thread.settledAt === thread.updatedAt && latest.sentAt !== undefined);
     if (!untouched) return false;
     // As `begin` left it: in nobody's lists, removed with the old trash.
     await ctx.db.patch(threadId, {

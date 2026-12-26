@@ -25,7 +25,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { shownAttachments } from "./lib/attachments";
-import { takeBatch } from "./lib/batches";
+import { sizeOf, takeBatch } from "./lib/batches";
 import {
   findProjectAccess,
   getLiveProject,
@@ -48,6 +48,8 @@ const MESSAGES_PER_PAGE = 100;
 const ROWS_PER_PAGE = 200;
 /** Saved versions of a file with secrets that are searched for old values. */
 const SECRET_VERSIONS = 20;
+/** Bytes of those versions read per call, on top of the page of files. */
+const VERSIONS_BYTES = 8 * 1024 * 1024;
 /** A snapshot that wasn't finished by then never will be. */
 const ABANDONED_MS = 60 * 60_000;
 const PURGE_BATCH = 200;
@@ -465,7 +467,6 @@ export const sourceSecrets = query({
     validateInternalKey(args.internalKey);
     const { project } = await requireSource(ctx, args);
     const options = {
-      cursor: args.cursor,
       numItems: ROWS_PER_PAGE,
       maximumBytesRead: PAGE_BYTES,
     };
@@ -474,7 +475,7 @@ export const sourceSecrets = query({
       const { page, isDone, continueCursor } = await ctx.db
         .query("trashedFiles")
         .withIndex("by_project", (q) => q.eq("projectId", project._id))
-        .paginate(options);
+        .paginate({ ...options, cursor: args.cursor });
       for (const { path, name, content } of page) {
         if (content && isSecretPath(path)) {
           secrets.push({ name, texts: [content] });
@@ -482,12 +483,18 @@ export const sourceSecrets = query({
       }
       return { secrets, next: isDone ? null : continueCursor };
     }
+    // "<file>:<cursor>": the page after `cursor`, from after `file` if the last
+    // call had read enough there.
+    const [lastFile, ...rest] = (args.cursor ?? ":").split(":");
+    const cursor = rest.join(":") || null;
     const { page, isDone, continueCursor } = await ctx.db
       .query("files")
       .withIndex("by_project", (q) => q.eq("projectId", project._id))
-      .paginate(options);
+      .paginate({ ...options, cursor });
     const known: Folders = new Map();
-    for (const file of page) {
+    const start = page.findIndex(({ _id }) => _id === lastFile) + 1;
+    let versionsBytes = 0;
+    for (const file of page.slice(start)) {
       if (file.type !== "file" || !file.content) continue;
       const secret =
         isSecretFile(file.name) || !(await sharedFolders(ctx, file, known));
@@ -504,8 +511,12 @@ export const sourceSecrets = query({
         name: file.name,
         texts: [file.content, ...versions.map(({ content }) => content)],
       });
+      versionsBytes += sizeOf(versions);
+      if (versionsBytes >= VERSIONS_BYTES) {
+        return { secrets, next: `${file._id}:${cursor ?? ""}` };
+      }
     }
-    return { secrets, next: isDone ? null : continueCursor };
+    return { secrets, next: isDone ? null : `:${continueCursor}` };
   },
 });
 

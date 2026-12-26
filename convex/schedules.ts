@@ -21,6 +21,7 @@ import {
   MAX_SCHEDULES,
   nextRunAfter,
 } from "./lib/schedules";
+import { cutText } from "./lib/text";
 import { scheduleEvery } from "./schema";
 
 const internalKey = v.string();
@@ -132,7 +133,7 @@ export const save = mutation({
   },
   handler: async (ctx, { projectId, id, ...args }) => {
     const { project } = await verifyProjectAccess(ctx, projectId);
-    const name = args.name.trim().slice(0, MAX_SCHEDULE_NAME);
+    const name = cutText(args.name.trim(), 0, MAX_SCHEDULE_NAME);
     const prompt = args.prompt.trim();
     if (!name) throw new ConvexError("Give the schedule a name");
     if (!prompt) throw new ConvexError("Say what the agent should do");
@@ -295,7 +296,7 @@ export const recordError = mutation({
     validateInternalKey(args.internalKey);
     if (await ctx.db.get(args.id)) {
       await ctx.db.patch(args.id, {
-        lastError: args.error.slice(0, 500),
+        lastError: cutText(args.error, 0, 500),
         lastRunAt: Date.now(),
       });
     }

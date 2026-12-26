@@ -7,7 +7,12 @@ import {
   setFocusedEditorGroup,
   type RevealTarget,
 } from "@/features/editor/lib/editor-bridge";
-import { useEditorStore } from "@/features/editor/store/use-editor-store";
+import {
+  getTabState,
+  useEditorStore,
+  type GroupIndex,
+} from "@/features/editor/store/use-editor-store";
+import { takePlace } from "@/features/editor/store/use-place-history";
 import {
   useWorkspaceStore,
   type MainView,
@@ -70,6 +75,35 @@ export const openProjectFile = (
   }
   openPath(projectId, null);
   openFileAt(projectId, fileId, options);
+};
+
+/** Back (-1) or forward (1) through the places the cursor has been. */
+export const goToPlace = (
+  projectId: Id<"projects">,
+  isDesktop: boolean,
+  direction: 1 | -1,
+) => {
+  const place = takePlace(projectId, direction);
+  if (!place) return;
+  const { fileId, branchId, line, column } = place;
+  // In a split, a file only the other side has open is shown there.
+  const { tabs, focusGroup } = useEditorStore.getState();
+  const { groups, activeGroup } = getTabState(tabs, projectId);
+  const other: GroupIndex = activeGroup === 0 ? 1 : 0;
+  const isOpenIn = (group: GroupIndex) =>
+    groups[group]?.openTabs.includes(fileId as Id<"files">) ?? false;
+  if (!isOpenIn(activeGroup) && isOpenIn(other)) {
+    focusGroup(projectId, other);
+    setFocusedEditorGroup(other);
+  }
+  // A file only the branch has goes by its path, which its key ends with.
+  const prefix = branchId && branchFileKey(branchId as Id<"branches">, "");
+  const path =
+    prefix && fileId.startsWith(prefix) ? fileId.slice(prefix.length) : "";
+  openProjectFile(projectId, fileId as Id<"files">, path, {
+    isDesktop,
+    target: { line, column },
+  });
 };
 
 export const isDesktopViewport = () =>

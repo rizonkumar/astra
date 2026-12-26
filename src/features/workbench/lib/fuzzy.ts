@@ -52,6 +52,28 @@ export const fuzzyMatch = (
   return focusFrom > 0 ? matchFrom(needle, haystack, target, 0) : null;
 };
 
+/**
+ * `text` in as few pieces as can be, by whether a letter matched. `indices`
+ * count from `offset` before the text.
+ */
+export const highlightRuns = (
+  text: string,
+  indices: ReadonlySet<number>,
+  offset = 0,
+) => {
+  const runs: { text: string; isMatch: boolean }[] = [];
+  let index = offset;
+  // By whole characters, though an emoji counts for two in `indices`.
+  for (const char of text) {
+    const isMatch = indices.has(index);
+    const last = runs.at(-1);
+    if (last?.isMatch === isMatch) last.text += char;
+    else runs.push({ text: char, isMatch });
+    index += char.length;
+  }
+  return runs;
+};
+
 const matchFrom = (
   needle: string,
   haystack: string,

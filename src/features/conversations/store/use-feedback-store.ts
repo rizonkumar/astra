@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
 
 export type Rating = "up" | "down";
@@ -40,3 +42,5 @@ export const useFeedbackStore = create<FeedbackStore>()(
     },
   ),
 );
+
+followOtherTabs(useFeedbackStore);

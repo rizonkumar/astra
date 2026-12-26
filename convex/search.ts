@@ -20,6 +20,7 @@ import { verifyProjectAccess } from "./lib/guards";
 import { createPathResolver } from "./lib/paths";
 import { hasNestedRepetition } from "./lib/regex";
 import { MAX_REPLACE_BATCH } from "./lib/searchLimits";
+import { cutText } from "./lib/text";
 import { recordVersion } from "./lib/versions";
 
 /** Files returned per search, and line matches kept per file / in total. */
@@ -121,7 +122,7 @@ const toLineMatch = (
     line,
     column: firstStart,
     length: firstEnd - firstStart,
-    preview: `${prefix}${text.slice(start, end)}${end < text.length ? "…" : ""}`,
+    preview: `${prefix}${cutText(text, start, end)}${end < text.length ? "…" : ""}`,
     ranges: ranges
       .filter(([from]) => from < end)
       .map(([from, to]) => [from + shift, Math.min(to, end) + shift]),
@@ -228,14 +229,16 @@ export const searchContent = query({
     let shownMatches = 0;
     let truncated = !scan.isDone;
 
-    // On a branch: main's files read through its layer, then the files
-    // only the branch has.
+    // On a branch: main's files read through its layer, then the branch's
+    // files the search didn't come to that way: new ones, ones main deleted
+    // since, and changed ones outside the scan.
     const targets: {
       fileId: Id<"files"> | null;
       name: string;
       path: string | null;
       content: string;
     }[] = [];
+    const seen = new Set<string>();
     for (const file of candidates.values()) {
       if (!layer) {
         targets.push({
@@ -247,6 +250,7 @@ export const searchContent = query({
         continue;
       }
       const path = await pathOf(file);
+      seen.add(path);
       const row = layer.get(path);
       if (row?.kind === "deleted" || row?.kind === "folder") continue;
       targets.push({
@@ -257,7 +261,7 @@ export const searchContent = query({
       });
     }
     for (const row of layer?.values() ?? []) {
-      if (row.kind !== "file" || row.baseExisted) continue;
+      if (row.kind !== "file" || seen.has(row.path)) continue;
       targets.push({
         fileId: null,
         name: row.path.slice(row.path.lastIndexOf("/") + 1),
@@ -333,7 +337,13 @@ const replaceText = (
     return replacement.replace(/\$(\$|&|\d{1,2})/g, (token, ref: string) => {
       if (ref === "$") return "$";
       if (ref === "&") return text;
-      return groups[Number(ref) - 1] ?? token;
+      // As in JavaScript: without a tenth group, $10 is the first and a 0.
+      const digits =
+        Number(ref) > groups.length && ref.length === 2 ? ref[0] : ref;
+      const group = Number(digits);
+      if (group < 1 || group > groups.length) return token;
+      // A group that took no part in the match is empty.
+      return (groups[group - 1] ?? "") + ref.slice(digits.length);
     });
   };
   const next = content

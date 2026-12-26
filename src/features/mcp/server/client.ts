@@ -7,6 +7,7 @@ import { guardedFetch } from "@/lib/net/guarded-fetch";
 import { resolvesToPrivate } from "@/lib/net/private-address";
 import { redactSecrets } from "@/lib/redact-secrets";
 
+import { cutText } from "../../../../convex/lib/text";
 import type { ListedMcpTool } from "../lib/toolset";
 
 /** Connecting and the protocol handshake. */
@@ -97,6 +98,15 @@ export const decryptHeaders = (encrypted?: string): Record<string, string> => {
   }
 };
 
+/** The header values a server's requests carry, to keep out of error text. */
+export const headerSecrets = (server: { encryptedHeaders?: string }) => {
+  try {
+    return Object.values(decryptHeaders(server.encryptedHeaders));
+  } catch {
+    return [];
+  }
+};
+
 export interface McpConnectionConfig {
   url: string;
   transport: "http" | "sse";
@@ -143,7 +153,7 @@ export const describeMcpError = (
     return "Couldn't reach the server. Check the URL and that it's running.";
   }
   return (
-    redactSecrets(message, secrets).slice(0, MAX_ERROR_CHARS) ||
+    cutText(redactSecrets(message, secrets), 0, MAX_ERROR_CHARS) ||
     "The connection failed."
   );
 };

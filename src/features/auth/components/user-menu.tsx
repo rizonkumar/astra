@@ -61,7 +61,7 @@ const LocalUserMenu = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Account: ${DEV_USER.name}`}
+        aria-label={`Account: ${DEV_USER.name}, ${DEV_USER.initials}`}
         className="focus-visible:ring-ring flex items-center justify-center rounded-full outline-none focus-visible:ring-2 pointer-coarse:size-10"
       >
         <Avatar className="size-7">

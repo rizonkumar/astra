@@ -67,6 +67,19 @@ test("TypeScript errors, completions, definitions and references", async ({
   await expect(
     page.locator(".cm-activeLine", { hasText: "export const double" }),
   ).toBeVisible();
+
+  // What a call takes, also when typing doesn't wait for the answer.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("\ndouble(12");
+  const hint = page.locator(".cm-parameter-hint");
+  await expect(hint).toContainText("value: number");
+  await page.keyboard.press("Escape");
+  await expect(hint).toBeHidden();
+  // Words in brackets inside text are no call.
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(';\nconst note = "double (12');
+  await page.waitForTimeout(1_000);
+  await expect(hint).toBeHidden();
 });
 
 test("renames a symbol in every file, fixes imports and tidies them", async ({

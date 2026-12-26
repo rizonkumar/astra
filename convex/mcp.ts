@@ -27,6 +27,7 @@ import {
   MCP_PAUSE_AFTER_FAILED_RUNS,
   slugifyMcpName,
 } from "./lib/mcp";
+import { cutText } from "./lib/text";
 import { mcpToolInfo, mcpTransport } from "./schema";
 
 const MAX_ENCRYPTED_HEADERS = 16_384;
@@ -358,7 +359,7 @@ export const createForServer = mutation({
 /**
  * Edits name, URL, transport and scope; headers too when `encryptedHeaders`
  * is passed (null clears them, undefined keeps them). A new URL forgets the
- * old tool list.
+ * old tool list; it and new headers also give a paused server another try.
  */
 export const updateForServer = mutation({
   args: {
@@ -392,8 +393,9 @@ export const updateForServer = mutation({
         args.projectIds,
         server.projectIds,
       ),
-      ...(moved && {
-        tools: undefined,
+      ...(moved && { tools: undefined }),
+      // It failed with the old way to connect: runs try the new one.
+      ...((moved || args.encryptedHeaders !== undefined) && {
         lastCheckedAt: undefined,
         lastError: undefined,
         failedRuns: undefined,
@@ -442,7 +444,9 @@ export const recordCheckForServer = mutation({
         lastCheckedAt: now,
         tools: args.tools.slice(0, MAX_TOOLS_KEPT).map((tool) => ({
           ...tool,
-          description: tool.description?.slice(0, MAX_TOOL_DESCRIPTION),
+          description:
+            tool.description &&
+            cutText(tool.description, 0, MAX_TOOL_DESCRIPTION),
         })),
         lastError: undefined,
         failedRuns: undefined,
@@ -456,7 +460,7 @@ export const recordCheckForServer = mutation({
       (failedRuns >= MCP_PAUSE_AFTER_FAILED_RUNS ? now : undefined);
     await ctx.db.patch(server._id, {
       lastCheckedAt: now,
-      lastError: args.error?.slice(0, MAX_ERROR) ?? "Connection failed",
+      lastError: cutText(args.error ?? "Connection failed", 0, MAX_ERROR),
       failedRuns,
       pausedAt,
     });
@@ -536,7 +540,7 @@ export const requestApproval = mutation({
           server: args.server,
           preset: args.preset,
           tool: args.tool,
-          args: args.args.slice(0, MAX_APPROVAL_ARGS),
+          args: cutText(args.args, 0, MAX_APPROVAL_ARGS),
         },
       },
       lastActivityAt: Date.now(),

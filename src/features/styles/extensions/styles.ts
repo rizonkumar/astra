@@ -9,27 +9,22 @@ import {
   type CompletionSource,
 } from "@codemirror/autocomplete";
 import { linter, type Diagnostic } from "@codemirror/lint";
-import {
-  StateEffect,
-  StateField,
-  type Extension,
-  type Range,
-} from "@codemirror/state";
+import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   hoverTooltip,
   ViewPlugin,
-  WidgetType,
   type DecorationSet,
 } from "@codemirror/view";
 
 import { h } from "@/features/editor/extensions/dom";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { Rgba, StyleColor, StyleCompletion } from "../lib/protocol";
+import type { StyleCompletion } from "../lib/protocol";
 import { isCssFile, isHtmlFile } from "../lib/style-files";
 import { getStyleSession, useStylesStore } from "../store/use-styles-store";
+import { swatch } from "./colors";
 
 type FileId = Id<"files">;
 
@@ -94,88 +89,7 @@ const problems = (fileId: FileId) =>
     },
   );
 
-/* ────────────────────────────── Colours ────────────────────────────── */
-
-const toHex = ({ red, green, blue }: Rgba) =>
-  `#${[red, green, blue]
-    .map((part) =>
-      Math.round(Math.min(1, Math.max(0, part)) * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-
-const fromHex = (hex: string, alpha: number): Rgba => {
-  const part = (at: number) => parseInt(hex.slice(at, at + 2), 16) / 255;
-  return { red: part(1), green: part(3), blue: part(5), alpha };
-};
-
-/** The colour before its text; one written out can be changed with a click. */
-class Swatch extends WidgetType {
-  constructor(
-    private readonly fileId: FileId,
-    private readonly color: StyleColor,
-  ) {
-    super();
-  }
-
-  eq(other: Swatch) {
-    return (
-      other.color.css === this.color.css &&
-      Boolean(other.color.value) === Boolean(this.color.value) &&
-      other.color.to - other.color.from === this.color.to - this.color.from
-    );
-  }
-
-  toDOM(view: EditorView) {
-    const { css, value, from, to } = this.color;
-    const swatch = h("span", { className: "cm-swatch" });
-    swatch.style.setProperty("--swatch", css);
-    if (!value || view.state.readOnly) {
-      swatch.setAttribute("aria-hidden", "true");
-      return swatch;
-    }
-    const input = h("input", {
-      type: "color",
-      value: toHex(value),
-      title: "Change colour",
-    });
-    input.setAttribute("aria-label", `Change ${css}`);
-    input.addEventListener("change", () =>
-      this.change(view, swatch, to - from, fromHex(input.value, value.alpha)),
-    );
-    swatch.append(input);
-    return swatch;
-  }
-
-  private change(
-    view: EditorView,
-    swatch: HTMLElement,
-    length: number,
-    color: Rgba,
-  ) {
-    const at = connect(this.fileId);
-    if (!at) return;
-    const { doc } = view.state;
-    // The text may have moved since the swatch was drawn.
-    const from = view.posAtDOM(swatch);
-    const range = { from, to: from + length };
-    void at.session
-      .call("recolor", at.path, doc.toString(), range, color)
-      .then((insert) => {
-        if (!insert || view.state.doc !== doc) return;
-        view.dispatch({
-          changes: { ...range, insert },
-          userEvent: "input.color",
-        });
-      })
-      .catch(() => undefined);
-  }
-
-  ignoreEvent() {
-    return true;
-  }
-}
+/* ────────────────────────── Colours of classes ────────────────────────── */
 
 const setSwatches = StateEffect.define<DecorationSet>();
 
@@ -200,15 +114,15 @@ const colors = (fileId: FileId) => [
       const at = connect(fileId);
       if (!at) return;
       const found = await at.session
-        .call("colors", at.path, doc.toString())
+        .call(
+          "colors",
+          at.path,
+          doc.toString(),
+          view.visibleRanges.map(({ from, to }) => ({ from, to })),
+        )
         .catch(() => null);
       if (gone || !found || view.state.doc !== doc) return;
-      const marks = found.map((color): Range<Decoration> =>
-        Decoration.widget({
-          widget: new Swatch(fileId, color),
-          side: -1,
-        }).range(color.from),
-      );
+      const marks = found.map(({ css, from }) => swatch(css, from));
       view.dispatch({ effects: setSwatches.of(Decoration.set(marks, true)) });
     };
     const schedule = () => {
@@ -217,11 +131,11 @@ const colors = (fileId: FileId) => [
     };
     schedule();
     return {
-      update: ({ docChanged, transactions }) => {
+      update: ({ docChanged, viewportChanged, transactions }) => {
         const asked = transactions.some(({ effects }) =>
           effects.some((effect) => effect.is(refresh)),
         );
-        if (docChanged || asked) schedule();
+        if (docChanged || viewportChanged || asked) schedule();
       },
       destroy: () => {
         gone = true;

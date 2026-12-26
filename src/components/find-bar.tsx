@@ -9,6 +9,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 
 const BarButton = ({
   label,
@@ -84,7 +85,7 @@ export const FindBar = ({
       role="search"
       aria-label={label}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        if (event.key !== "Escape" || isComposingKey(event.nativeEvent)) return;
         event.preventDefault();
         event.stopPropagation();
         onClose();
@@ -98,7 +99,8 @@ export const FindBar = ({
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            if (event.key !== "Enter" || isComposingKey(event.nativeEvent))
+              return;
             event.preventDefault();
             onStep(event.shiftKey ? -1 : 1);
           }}

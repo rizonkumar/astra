@@ -1,7 +1,10 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followedStorage, takeOver } from "@/features/settings/lib/follow-tabs";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { forgetPlaces } from "./use-place-history";
 
 type ProjectId = Id<"projects">;
 type FileId = Id<"files">;
@@ -373,6 +376,9 @@ export const migratePersisted = (persisted: unknown) => {
   };
 };
 
+/** Where the open tabs are saved in localStorage. */
+const TABS_KEY = "flint-editor-tabs";
+
 export const useEditorStore = create<EditorStore>()(
   persist(
     (set, get) => {
@@ -591,6 +597,7 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         forgetFile: (projectId, fileId) => {
+          forgetPlaces(projectId, fileId);
           const { groups, activeGroup } = getTabState(get().tabs, projectId);
           const without = (history: FileId[]) =>
             history.filter((id) => id !== fileId);
@@ -688,9 +695,9 @@ export const useEditorStore = create<EditorStore>()(
       };
     },
     {
-      name: "flint-editor-tabs",
+      name: TABS_KEY,
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(followedStorage),
       partialize: ({ tabs, recentFiles, closedTabs }) => ({
         tabs,
         recentFiles,
@@ -701,3 +708,50 @@ export const useEditorStore = create<EditorStore>()(
     },
   ),
 );
+
+/**
+ * Takes over what other tabs of the browser save about other projects. Without
+ * it, this tab's next save would put those back to how it found them. The
+ * project open here keeps its own tabs, also when it is open twice.
+ */
+export const followOtherProjects = (projectId: ProjectId) => {
+  const onStorage = ({ key, newValue }: StorageEvent) => {
+    if (key !== TABS_KEY || !newValue) return;
+    let saved: ReturnType<typeof migratePersisted>;
+    try {
+      saved = migratePersisted(
+        (JSON.parse(newValue) as { state?: unknown }).state,
+      );
+    } catch {
+      return;
+    }
+    const store = useEditorStore.getState();
+    const others = <T>(record: Record<string, T>) =>
+      Object.entries(record).filter(([id]) => id !== projectId);
+    const take = <T>(mine: Record<ProjectId, T>, theirs: Record<string, T>) =>
+      Object.fromEntries([
+        ...others(theirs),
+        ...(projectId in mine ? [[projectId, mine[projectId]]] : []),
+      ]) as Record<ProjectId, T>;
+    const { tabs, recentFiles, closedTabs } = store;
+    // Each tab puts its own project last, so the order says nothing.
+    const sorted = <T>(record: Record<string, T>) =>
+      others(record).toSorted(([a], [b]) => (a < b ? -1 : 1));
+    const text = (kept: typeof saved) =>
+      JSON.stringify([
+        sorted(kept.tabs),
+        sorted(kept.recentFiles),
+        sorted(kept.closedTabs),
+      ]);
+    if (text(store) === text(saved)) return;
+    takeOver(() =>
+      useEditorStore.setState({
+        tabs: take(tabs, saved.tabs),
+        recentFiles: take(recentFiles, saved.recentFiles),
+        closedTabs: take(closedTabs, saved.closedTabs),
+      }),
+    );
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+};

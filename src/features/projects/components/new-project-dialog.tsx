@@ -134,7 +134,7 @@ export const NewProjectDialog = ({
               ))}
             </div>
           </div>
-          <DialogFooter className="items-center">
+          <DialogFooter className="sm:items-center">
             <span className="text-muted-foreground mr-auto hidden items-center gap-1 text-xs pointer-fine:sm:flex">
               <Kbd>{modifier}</Kbd>
               <Kbd>Enter</Kbd>

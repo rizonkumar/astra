@@ -19,6 +19,8 @@ import { countLines } from "@/components/ai-elements/code/fence";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useOpenInEditor } from "@/features/agent/hooks/use-open-in-editor";
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
+import { getActiveEditor } from "@/features/editor/lib/editor-bridge";
+import { insertCode } from "@/features/editor/lib/insert-code";
 import { useEditorStore } from "@/features/editor/store/use-editor-store";
 import { useWorkspaceStore } from "@/features/projects/components/workspace/use-workspace-store";
 import { errorText } from "@/lib/error-text";
@@ -206,15 +208,39 @@ export const ReplyCodeProvider = ({
     ],
   );
 
+  const insertAtCursor = useCallback((code: string) => {
+    const editor = getActiveEditor();
+    if (!editor) {
+      toast("Open a file first. The code goes where its cursor is.");
+      return;
+    }
+    if (!insertCode(editor.view, code)) {
+      toast.error("This file can't be changed here.");
+      return;
+    }
+    const { setMainView, setMobilePane } = useWorkspaceStore.getState();
+    setMainView("code");
+    setMobilePane("code");
+  }, []);
+
   const streaming = message.status === "processing";
   const actions = useMemo<CodeActions>(
     () => ({
       resolveFile,
       openFile,
       applyCode: canEdit ? applyCode : undefined,
+      insertCode: canEdit && inEditor ? insertAtCursor : undefined,
       streaming,
     }),
-    [resolveFile, openFile, canEdit, applyCode, streaming],
+    [
+      resolveFile,
+      openFile,
+      canEdit,
+      applyCode,
+      inEditor,
+      insertAtCursor,
+      streaming,
+    ],
   );
 
   const close = (ok: boolean) => {

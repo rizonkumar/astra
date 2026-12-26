@@ -1,6 +1,8 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
+import { closeParameterHint } from "@/features/intellisense/extensions/parameter-hints";
+
 import { runWorkbenchSave } from "../lib/save-bridge";
 
 const theme = EditorView.theme({
@@ -40,7 +42,18 @@ export const loadVim = () => {
   loaded ??= import("@replit/codemirror-vim").then(({ Vim, vim }) => {
     // Edits save by themselves; ":w" saves (and formats) at once, like ⌘S.
     Vim.defineEx("write", "w", () => runWorkbenchSave());
-    return [vim({ status: true }), theme];
+    return [
+      vim({ status: true }),
+      theme,
+      // Vim takes Escape for itself before the editor's own keys see it.
+      EditorView.domEventObservers({
+        keydown: ({ key, ctrlKey }, view) => {
+          if (key === "Escape" || (ctrlKey && key === "[")) {
+            closeParameterHint(view);
+          }
+        },
+      }),
+    ];
   });
   loaded.catch(() => {
     loaded = null;

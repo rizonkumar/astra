@@ -64,6 +64,7 @@ import type * as lib_searchLimits from "../lib/searchLimits.js";
 import type * as lib_searchSnippet from "../lib/searchSnippet.js";
 import type * as lib_skills from "../lib/skills.js";
 import type * as lib_stopRuns from "../lib/stopRuns.js";
+import type * as lib_text from "../lib/text.js";
 import type * as lib_threadBranch from "../lib/threadBranch.js";
 import type * as lib_threadShares from "../lib/threadShares.js";
 import type * as lib_threads from "../lib/threads.js";
@@ -164,6 +165,7 @@ declare const fullApi: ApiFromModules<{
   "lib/searchSnippet": typeof lib_searchSnippet;
   "lib/skills": typeof lib_skills;
   "lib/stopRuns": typeof lib_stopRuns;
+  "lib/text": typeof lib_text;
   "lib/threadBranch": typeof lib_threadBranch;
   "lib/threadShares": typeof lib_threadShares;
   "lib/threads": typeof lib_threads;

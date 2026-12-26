@@ -19,7 +19,9 @@ import {
 } from "../lib/preview-messages";
 import { FLINT_SOURCE } from "../lib/preview-script";
 import { useConsoleStore } from "../store/use-console-store";
+import { useNetworkStore } from "../store/use-network-store";
 import { usePageCheckStore } from "../store/use-page-check-store";
+import { useStorageStore } from "../store/use-storage-store";
 
 /**
  * Drives the app's frame: address, back and forward, the element picker, and
@@ -96,6 +98,9 @@ export const usePreviewFrame = (previewUrl: string | null) => {
           if (!isOwnPage(message.href)) return;
           if (message.kind === "load") {
             useConsoleStore.getState().clear();
+            useNetworkStore.getState().openPage(origin);
+            useStorageStore.getState().pageLoaded();
+            usePageCheckStore.getState().pageLoaded();
             setReady(true);
             setPicking(false);
           }
@@ -105,6 +110,15 @@ export const usePreviewFrame = (previewUrl: string | null) => {
           return;
         case "console":
           useConsoleStore.getState().append(message.entries);
+          return;
+        case "network":
+          useNetworkStore.getState().apply(message.updates, message.skipped);
+          return;
+        case "storage":
+          useStorageStore.getState().receive(message.areas);
+          return;
+        case "storage-changed":
+          useStorageStore.getState().changed(message);
           return;
         case "picked":
           setPicking(false);
@@ -121,16 +135,18 @@ export const usePreviewFrame = (previewUrl: string | null) => {
     return () => window.removeEventListener("message", onMessage);
   }, [iframe, previewUrl, listeners]);
 
-  // Lets the Checks panel, which has no frame, reach the page.
+  // Lets the Checks and Storage panels, which have no frame, reach the page.
   useEffect(() => {
     const target = iframe?.contentWindow;
     if (!target || !previewUrl || !ready) return;
     const { origin } = new URL(previewUrl);
-    return usePageCheckStore
-      .getState()
-      .connect((message) =>
-        target.postMessage({ source: FLINT_SOURCE, ...message }, origin),
-      );
+    const send = (message: object) =>
+      target.postMessage({ source: FLINT_SOURCE, ...message }, origin);
+    const disconnect = [
+      usePageCheckStore.getState().connect(send),
+      useStorageStore.getState().connect(send),
+    ];
+    return () => disconnect.forEach((leave) => leave());
   }, [iframe, previewUrl, ready]);
 
   // Escape reaches the app only while it has focus, so listen here as well.

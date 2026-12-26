@@ -85,11 +85,22 @@ export const beginSync = async (
     : { syncTo, scan: "changed", since: syncedAt, cursor: null };
 };
 
-const after = (position: SyncPosition, page: Page): SyncPosition | null => {
+const after = (
+  position: SyncPosition,
+  page: Page,
+  room: number,
+): SyncPosition | null => {
   if (page.folderMoved) return { ...position, scan: "all", cursor: null };
   if (page.cursor !== null) return { ...position, cursor: page.cursor };
-  return position.scan === "changed"
-    ? { ...position, scan: "added", cursor: null }
+  if (position.scan === "changed") {
+    return { ...position, scan: "added", cursor: null };
+  }
+  // Files went or shrank. Not for a little room, or every edit of a project
+  // that is too large would read all of them again.
+  return position.scan !== "leftOut" &&
+    page.worthwhile !== null &&
+    room >= page.worthwhile
+    ? { ...position, scan: "leftOut", cursor: null }
     : null;
 };
 
@@ -201,7 +212,7 @@ export const syncPart = async (
       groupPieces += prepared.fresh.length;
     }
     if (!(await saveGroup())) return { status: "gone" };
-    return { status: "next", position: after(position, page) };
+    return { status: "next", position: after(position, page, room) };
   } catch (error) {
     const described = describeAiError(error, provider, INDEX_SETTINGS);
     // An account without credit answers like a busy one, but waiting won't help.

@@ -3,8 +3,11 @@
  * labels, binary file details and fuzzy ranking with recent files first.
  */
 import { fuzzyMatch } from "@/features/workbench/lib/fuzzy";
+import type { AskAgentDetail } from "@/features/editor/lib/agent-bridge";
 import { formatBytes } from "@/lib/format";
 
+import { cutText } from "../../../../convex/lib/text";
+import { MAX_SNIPPET_CHARS } from "../constants";
 import type { ContextSnippet } from "../types";
 
 /** Metadata the context chips show; see `api.files.contextFileInfo`. */
@@ -33,6 +36,14 @@ export const snippetRange = ({
   if (fromLine < 1 || isPickedElement(path)) return null;
   return fromLine === toLine ? `${fromLine}` : `${fromLine}-${toLine}`;
 };
+
+/** What was handed to the agent as the message sends it. */
+export const toSnippet = (detail: AskAgentDetail): ContextSnippet => ({
+  path: detail.fileName,
+  fromLine: detail.fromLine,
+  toLine: detail.toLine,
+  code: cutText(detail.code, 0, MAX_SNIPPET_CHARS),
+});
 
 /** `snippets` with this one last; the very same one isn't attached twice. */
 export const addSnippet = (

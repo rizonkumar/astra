@@ -90,6 +90,57 @@ export const readImports = (tree: Tree, text: string): Import[] => {
   return found;
 };
 
+interface LazyImport {
+  specifier: string;
+  imported: string;
+  /** The variable it is kept in; null for `export default lazy(…)`. */
+  local: string | null;
+  exported: boolean;
+}
+
+const LAZY = /^(?:React\.)?lazy$|^dynamic$/;
+const DYNAMIC_IMPORT =
+  /\bimport\(\s*(?:\/\*[^]*?\*\/\s*)*(["'`])([^"'`]+)\1\s*,?\s*\)/;
+/** `{ default: module.Card }`, `(module) => module.Card` or `({ Card }) => Card`. */
+const PICKED = [
+  /\bdefault\s*:\s*(?:\w+\.)?(\w+)/,
+  /=>\s*\w+\.(\w+)/,
+  /\}\s*\)\s*=>\s*(\w+)/,
+];
+
+/** Components loaded when they show: `lazy(() => import("./card"))`. */
+const readLazyImports = (tree: Tree, text: string) => {
+  const found: LazyImport[] = [];
+  tree.iterate({
+    enter: ({ name, node }) => {
+      const callee = node.firstChild;
+      if (name !== "CallExpression" || !callee) return;
+      if (!LAZY.test(text.slice(callee.from, callee.to))) return;
+      const code = text.slice(node.from, node.to);
+      const loaded = DYNAMIC_IMPORT.exec(code);
+      if (!loaded) return;
+      const picked = PICKED.map(
+        (pattern) => pattern.exec(code.replace(loaded[0], "import()"))?.[1],
+      ).find(Boolean);
+      const parent = node.parent;
+      const definition =
+        parent?.name === "VariableDeclaration"
+          ? node.prevSibling?.prevSibling
+          : null;
+      const exported =
+        (definition ? parent?.parent : parent)?.name === "ExportDeclaration";
+      if (!definition && !exported) return;
+      found.push({
+        specifier: loaded[2],
+        imported: picked ?? "default",
+        local: definition ? text.slice(definition.from, definition.to) : null,
+        exported,
+      });
+    },
+  });
+  return found;
+};
+
 const countTags = (tree: Tree, text: string, names: Set<string>) => {
   let count = 0;
   tree.iterate({
@@ -104,7 +155,8 @@ const countTags = (tree: Tree, text: string, names: Set<string>) => {
 
 /**
  * How many times the project's code uses a component: in its own file, and in
- * the files that import it, also through an index file that passes it on.
+ * the files that import it, also lazily or through an index file that passes
+ * it on.
  */
 export const countUsages = (
   files: ProjectFiles,
@@ -147,6 +199,12 @@ export const countUsages = (
             else locals.add(local);
           }
         }
+      }
+      for (const item of readLazyImports(parsed(file), text)) {
+        if (!exported.includes(item.imported)) continue;
+        if (!importsFile(file, item.specifier, source)) continue;
+        if (item.local) locals.add(item.local);
+        if (item.exported) passedOn.push(item.local ?? "default");
       }
       if (locals.size > 0) count += countTags(parsed(file), text, locals);
       follow(file, passedOn);

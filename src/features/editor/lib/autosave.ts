@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useEditorStore, type SaveState } from "../store/use-editor-store";
+import { tidyBeforeSave } from "./tidy-on-save";
 
 const AUTOSAVE_DELAY_MS = 800;
 const RETRY_BASE_MS = 2_000;
@@ -94,8 +95,11 @@ export const flushSave = async (
     await writing.catch(() => undefined);
     return flushSave(fileId, save);
   }
-  const entry = pending.get(fileId);
-  if (!entry) return;
+  const queued = pending.get(fileId);
+  if (!queued) return;
+  // Its open editor may still trim the text, which queues it again.
+  tidyBeforeSave(fileId, queued.content);
+  const entry = pending.get(fileId) ?? queued;
   clearTimeout(entry.timer);
   pending.delete(fileId);
   // The edit goes where it was made, not where the caller would save.

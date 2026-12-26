@@ -97,6 +97,13 @@ describe("previewScript", () => {
   });
 });
 
+it("has no two parts of the script using the same name", () => {
+  const names = [
+    ...previewScript("https://flint.test").matchAll(/^ {2}var (\w+)/gm),
+  ].map(([, name]) => name);
+  expect(names.filter((name, at) => names.indexOf(name) !== at)).toEqual([]);
+});
+
 describe("page check", () => {
   const checked = (issue: object) =>
     parsePreviewMessage({

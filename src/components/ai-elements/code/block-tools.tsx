@@ -5,6 +5,7 @@ import {
   CopyIcon,
   FileInputIcon,
   ListOrderedIcon,
+  TextCursorInputIcon,
   WrapTextIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -84,7 +85,12 @@ export const BlockTools = ({
         title={lineNumbers ? "Hide line numbers" : "Show line numbers"}
         aria-pressed={lineNumbers}
         onClick={onLineNumbers}
-        className={cn(toolClass, lineNumbers && "bg-muted text-foreground")}
+        className={cn(
+          toolClass,
+          // On a phone, a file's name needs the room more.
+          path && "@max-[24rem]/code:hidden",
+          lineNumbers && "bg-muted text-foreground",
+        )}
       >
         <ListOrderedIcon />
       </Button>
@@ -120,6 +126,20 @@ export const BlockTools = ({
         )}
         {copied && <span>Copied</span>}
       </Button>
+      {actions?.insertCode && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={busy}
+          aria-label="Insert at the cursor"
+          title={busy ? "Wait for the reply to finish" : "Insert at the cursor"}
+          onClick={() => actions.insertCode?.(code)}
+          className={toolClass}
+        >
+          <TextCursorInputIcon />
+        </Button>
+      )}
       {filePath && actions && (
         <Button
           type="button"

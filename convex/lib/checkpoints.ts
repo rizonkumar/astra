@@ -267,7 +267,10 @@ const restoreExisting = async (
   if (node?.type === "folder") {
     fail(`Can't restore "${path}": a folder now exists at that path.`);
   }
-  if (node) {
+  // An image put there since goes to the trash; the text gets its own file.
+  if (node?.storageId) {
+    log.push({ kind: "removed", trashId: await trashTree(ctx, node) });
+  } else if (node) {
     if (node.content !== content) {
       await ctx.db.patch(node._id, { content, updatedAt: Date.now() });
       log.push({

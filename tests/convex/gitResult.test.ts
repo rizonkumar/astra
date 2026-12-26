@@ -75,3 +75,37 @@ describe("how a push ended", () => {
     });
   });
 });
+
+describe("a sync that died", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("says so in the end, instead of showing as running forever", async () => {
+    const env = setup();
+    const projectId = await connected(env);
+    await start(env, projectId, "a");
+    vi.advanceTimersByTime(16 * 60_000);
+    await env.t.finishInProgressScheduledFunctions();
+    const status = await env.asOwner.query(api.git.status, { projectId });
+    expect(status).toMatchObject({
+      sync: { state: "failed", error: "The push was interrupted. Try again." },
+      lastResult: { id: "a" },
+    });
+  });
+
+  it("leaves a later one alone", async () => {
+    const env = setup();
+    const projectId = await connected(env);
+    await start(env, projectId, "a");
+    await finish(env, projectId, "sha-a");
+    vi.advanceTimersByTime(10 * 60_000);
+    await start(env, projectId, "b");
+    vi.advanceTimersByTime(6 * 60_000);
+    await env.t.finishInProgressScheduledFunctions();
+    const status = await env.asOwner.query(api.git.status, { projectId });
+    expect(status).toMatchObject({ sync: { state: "running" } });
+    await expect(
+      env.asOwner.mutation(api.git.disconnect, { projectId }),
+    ).rejects.toThrow("Wait for the current sync");
+  });
+});

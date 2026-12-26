@@ -6,8 +6,15 @@
  */
 import { ConvexError, v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import {
   findProjectAccess,
   getLiveThread,
@@ -15,6 +22,7 @@ import {
   verifyAuth,
   verifyProjectAccess,
 } from "./lib/guards";
+import { cutText } from "./lib/text";
 import {
   deployFailure,
   deployLogState,
@@ -24,6 +32,8 @@ import {
 } from "./schema";
 
 const HISTORY_SIZE = 20;
+/** The job writes every few seconds: one silent for this long is dead. */
+const STALE_DEPLOY_MS = 15 * 60_000;
 const MAX_TOKEN_PAYLOAD = 4096;
 const MAX_HINT = 8;
 /** The log is a tail for the deploy dialog, not an archive. */
@@ -225,10 +235,10 @@ export const createForServer = mutation({
   },
   handler: async (ctx, args) => {
     validateInternalKey(args.internalKey);
-    const name = args.name.trim().slice(0, MAX_NAME);
+    const name = cutText(args.name.trim(), 0, MAX_NAME);
     if (!name) throw new ConvexError("Give the deploy a project name");
     const now = Date.now();
-    return await ctx.db.insert("deployments", {
+    const id = await ctx.db.insert("deployments", {
       projectId: args.projectId,
       ownerId: args.ownerId,
       target: args.target,
@@ -238,6 +248,72 @@ export const createForServer = mutation({
       includeEnv: args.includeEnv,
       status: "queued",
       createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.scheduler.runAfter(STALE_DEPLOY_MS, internal.deployments.expire, {
+      id,
+    });
+    return id;
+  },
+});
+
+/** The newest ones looked at: a stuck one keeps others from starting. */
+const NEWEST = 3;
+
+/** Ends the project's deploys that died, also from before `expire` was there. */
+export const expireStale = async (
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+) => {
+  const newest = await ctx.db
+    .query("deployments")
+    .withIndex("by_project_created", (q) => q.eq("projectId", projectId))
+    .order("desc")
+    .take(NEWEST);
+  for (const row of newest) {
+    const isStale = Date.now() - row.updatedAt >= STALE_DEPLOY_MS;
+    if (!isUnfinished(row) || !isStale) continue;
+    await ctx.scheduler.runAfter(0, internal.deployments.expire, {
+      id: row._id,
+    });
+  }
+};
+
+const isUnfinished = ({ status }: Doc<"deployments">) =>
+  status === "queued" || status === "uploading" || status === "building";
+
+/** Ends a deploy whose job died without a word: the dialog waits for it. */
+export const expire = internalMutation({
+  args: { id: v.id("deployments") },
+  handler: async (ctx, { id }) => {
+    const row = await ctx.db.get("deployments", id);
+    if (!row || !isUnfinished(row)) return;
+    const now = Date.now();
+    // A project's deploys run one at a time, so a queued one may be waiting.
+    const before =
+      row.status === "queued"
+        ? await ctx.db
+            .query("deployments")
+            .withIndex("by_project_created", (q) =>
+              q.eq("projectId", row.projectId).lt("createdAt", row.createdAt),
+            )
+            .order("desc")
+            .take(HISTORY_SIZE)
+        : [];
+    const heard = Math.max(
+      row.updatedAt,
+      ...before.filter(isUnfinished).map(({ updatedAt }) => updatedAt),
+    );
+    const left = heard + STALE_DEPLOY_MS - now;
+    if (left > 0) {
+      await ctx.scheduler.runAfter(left, internal.deployments.expire, { id });
+      return;
+    }
+    await ctx.db.patch("deployments", id, {
+      status: "error",
+      error: "The deploy was interrupted.",
+      // Once the host has it, it may go live without us.
+      failure: row.providerDeployId ? "timeout" : "unreachable",
       updatedAt: now,
     });
   },
@@ -319,9 +395,9 @@ export const updateForServer = mutation({
       ...Object.fromEntries(
         Object.entries(fields).filter(([, value]) => value !== undefined),
       ),
-      ...(nextLog !== undefined && { log: nextLog.slice(-MAX_LOG_CHARS) }),
+      ...(nextLog !== undefined && { log: cutText(nextLog, -MAX_LOG_CHARS) }),
       ...(fields.error !== undefined && {
-        error: fields.error.slice(0, 500),
+        error: cutText(fields.error, 0, 500),
       }),
       updatedAt: Date.now(),
     });

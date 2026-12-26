@@ -13,6 +13,7 @@ import {
 } from "@/lib/ai/model-ref";
 
 import {
+  refreshAfterChange,
   refreshAvailableModels,
   useAvailableModels,
 } from "./use-available-models";
@@ -53,7 +54,7 @@ export const useAiSettings = () => {
   const update = useCallback(
     async (patch: AiSettingsUpdate) => {
       await updateMutation(patch);
-      if (patch.ollamaBaseUrl !== undefined) void refreshAvailableModels();
+      if (patch.ollamaBaseUrl !== undefined) void refreshAfterChange();
     },
     [updateMutation],
   );
@@ -98,14 +99,14 @@ export const useAiSettings = () => {
       hint: string;
       verified: boolean;
     };
-    await refreshAvailableModels();
+    await refreshAfterChange();
     return result;
   }, []);
 
   const removeKey = useCallback(
     async (provider: ProviderId) => {
       await removeKeyMutation({ provider });
-      await refreshAvailableModels();
+      await refreshAfterChange();
     },
     [removeKeyMutation],
   );

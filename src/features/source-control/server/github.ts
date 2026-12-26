@@ -11,6 +11,7 @@ import { convex, getInternalKey } from "@/lib/convex-server";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import type { GithubRepoRef } from "@/features/projects/lib/github-url";
 
 const CONNECT_GITHUB_WITH_CLERK =
@@ -167,7 +168,7 @@ const messageOf = (error: unknown) => {
 
 /** An unexpected error's message, clipped and with secrets removed. */
 export const safeErrorMessage = (error: unknown) =>
-  redactSecrets(messageOf(error)).slice(0, MAX_ERROR_CHARS);
+  cutText(redactSecrets(messageOf(error)), 0, MAX_ERROR_CHARS);
 
 /** Runs GitHub calls for a route, turning GitHub failures into readable 4xx errors. */
 export const withGithub = async <T>(run: () => Promise<T>): Promise<T> => {

@@ -166,23 +166,35 @@ describe("colours", () => {
     ]);
   });
 
-  it("changes a colour in the way it was written", async () => {
+  it("reads the visible lines, and leaves out what is written out", async () => {
     const service = await create();
-    const change = (value: string) => {
-      const text = `a { color: ${value}; }`;
-      const [found] = service.colors("a.css", text);
-      return service.recolor("a.css", text, found, {
-        ...found.value!,
-        red: 1,
-        green: 0,
-        blue: 0,
-      });
-    };
-    expect(change("#00f")).toBe("#ff0000");
-    expect(change("rgb(0 0 255 / 50%)")).toBe("rgba(255, 0, 0, 0.5)");
-    expect(change("hsl(240, 100%, 50%)")).toBe("hsl(0, 100%, 50%)");
-    expect(change("oklch(0.5 0.1 200)")).toMatch(/^oklch\(/);
-    expect(change("blue")).toBe("#ff0000");
+    const text = `<a class="bg-red-500">\n<a class="bg-white bg-[#fff]">\n<a class="bg-black">`;
+    const [, second, third] = [...text.matchAll(/^/gm)].map(
+      ({ index }) => index,
+    );
+    expect(
+      service
+        .colors("a.html", text, [{ from: second, to: third }])
+        .map(({ from, to }) => text.slice(from, to)),
+    ).toEqual(["bg-white"]);
+  });
+
+  it("fills in variables, the light theme's first", async () => {
+    const values = [
+      "var(--brand)",
+      "rgb(from var(--brand) r g b)",
+      "var(--nope, red)",
+      "var(--nope)",
+    ];
+    const filled = ["#123456", "rgb(from #123456 r g b)", "red", "var(--nope)"];
+    expect((await create()).resolveValues(values)).toEqual(filled);
+    const plain = await create(
+      ":root { --brand: #123456; } .dark { --brand: #abcdef; }",
+    );
+    expect(plain.resolveValues(values)).toEqual(filled);
+    expect((await create()).resolveValues(["var(--color-red-500)"])[0]).toMatch(
+      /^oklch\(/,
+    );
   });
 });
 

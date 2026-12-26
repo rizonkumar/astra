@@ -35,6 +35,14 @@ export const isTextField = (target: EventTarget | null) =>
 export const isComposingKey = (event: KeyboardEvent) =>
   event.isComposing || event.keyCode === 229;
 
+/** An overlay's Escape handler, except for one that ends a composition. */
+export const unlessComposing =
+  (onEscapeKeyDown?: (event: KeyboardEvent) => void) =>
+  (event: KeyboardEvent) => {
+    if (isComposingKey(event)) event.preventDefault();
+    else onEscapeKeyDown?.(event);
+  };
+
 /** True when the key press is the command's (single-stroke) binding now. */
 export const matchesCommand = (
   event: KeyboardEvent,

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -250,6 +251,7 @@ const NavSearch = ({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
+          if (isComposingKey(event.nativeEvent)) return;
           if (event.key === "Escape" && value) {
             event.stopPropagation();
             onChange("");

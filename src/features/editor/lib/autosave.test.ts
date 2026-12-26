@@ -1,3 +1,4 @@
+import type { EditorView } from "@codemirror/view";
 import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -9,6 +10,7 @@ import {
   scheduleSave,
   type SaveFile,
 } from "./autosave";
+import { registerTidy } from "./tidy-on-save";
 
 const ID = "f" as Id<"files">;
 
@@ -64,4 +66,24 @@ it("keeps later text on the old base when the write before it fails", async () =
   writes[1].settle();
   await vi.advanceTimersByTimeAsync(0);
   expect(hasPendingSaves()).toBe(false);
+});
+
+it("saves the text as its open editor tidied it, in one write", async () => {
+  const { writes, save } = slowServer();
+  const unregister = registerTidy({} as EditorView, {
+    fileId: ID,
+    tidy: (content) => {
+      const tidied = content!.trimEnd();
+      if (tidied !== content) scheduleSave(ID, tidied, save, "zero");
+    },
+  });
+  scheduleSave(ID, "one  ", save, "zero");
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ content: "one", base: "zero" });
+  writes[0].settle();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes).toHaveLength(1);
+  expect(hasPendingSaves()).toBe(false);
+  unregister();
 });

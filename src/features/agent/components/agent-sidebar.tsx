@@ -20,6 +20,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -330,7 +331,7 @@ export const AgentSidebar = memo(function AgentSidebar({
       <div className="flex h-11 shrink-0 items-center gap-1 px-3">
         <Link
           href={DASHBOARD_HREF}
-          aria-label="All projects"
+          aria-label="Flint, all projects"
           className="focus-visible:outline-ring -ml-1 flex items-center gap-2 rounded-md px-1 py-1 focus-visible:outline-2"
         >
           <LogoMark className="size-4.5" />
@@ -393,7 +394,10 @@ export const AgentSidebar = memo(function AgentSidebar({
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              onKeyDown={(event) => event.key === "Escape" && closeSearch()}
+              onKeyDown={(event) => {
+                if (isComposingKey(event.nativeEvent)) return;
+                if (event.key === "Escape") closeSearch();
+              }}
               placeholder="Search threads"
               className="placeholder:text-faint-foreground min-w-0 flex-1 bg-transparent text-[13.5px] outline-none [&::-webkit-search-cancel-button]:hidden"
             />

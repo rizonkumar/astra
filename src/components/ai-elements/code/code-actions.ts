@@ -18,6 +18,8 @@ export interface CodeActions {
   openFile: (path: string) => void;
   /** Writes `code` to `path` as a reviewable change; undefined when not allowed. */
   applyCode?: (path: string, code: string) => Promise<void>;
+  /** Puts `code` where the cursor is; undefined where there is no editor. */
+  insertCode?: (code: string) => void;
   /** The reply is still streaming: Apply waits until it is done. */
   streaming: boolean;
 }

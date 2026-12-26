@@ -18,6 +18,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -336,7 +337,6 @@ const ShortcutRow = ({
   onStop: () => void;
   overrides: KeybindingOverrides;
 }) => {
-  const apple = useModifierKey() === "⌘";
   const reset = useKeybindingStore((state) => state.reset);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const wasRecording = useRef(recording);
@@ -402,14 +402,17 @@ const ShortcutRow = ({
           type="button"
           onClick={recording ? onStop : onRecord}
           aria-expanded={recording}
-          aria-label={`${command.label}: ${binding ? describeKeybinding(binding, apple) : "no key"}. ${recording ? "Cancel recording" : "Change key"}`}
           className="focus-visible:outline-ring flex min-h-11 min-w-0 flex-1 items-center gap-4 self-stretch py-1.5 pr-2 pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2"
         >
           {label}
           <span className="flex shrink-0 items-center gap-2">
-            <span className="text-muted-foreground hidden text-xs opacity-0 transition-opacity duration-(--duration-fast) group-hover/row:opacity-100 pointer-fine:inline">
-              {recording ? "" : "Change"}
-            </span>
+            {recording ? (
+              <span className="sr-only">Cancel recording</span>
+            ) : (
+              <span className="text-muted-foreground text-xs opacity-0 transition-opacity duration-(--duration-fast) group-hover/row:opacity-100 pointer-coarse:sr-only">
+                Change
+              </span>
+            )}
             {keys}
           </span>
         </button>
@@ -520,6 +523,7 @@ const SearchBar = ({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event: ReactKeyboardEvent) => {
+              if (isComposingKey(event.nativeEvent)) return;
               if (event.key === "Escape" && query) {
                 event.stopPropagation();
                 setQuery("");

@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { matchesCommand } from "@/features/keybindings/use-shortcuts";
 import { diffLines } from "@/lib/diff";
 
@@ -560,7 +561,7 @@ const promptTooltip =
       if (instruction) void run(view, fileName, instruction);
     };
     input.onkeydown = (event) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !isComposingKey(event)) {
         event.preventDefault();
         close(view);
       }

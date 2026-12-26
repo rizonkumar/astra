@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 import type {
   MinimapRender,
   MinimapSize,
@@ -30,6 +32,12 @@ export interface EditorPreferences {
   codeIntelligence: boolean;
   /** Run Prettier on the open file when saving with ⌘S. */
   formatOnSave: boolean;
+  /** Tab turns "ul>li*3" and "m10" into HTML, JSX and CSS. */
+  emmet: boolean;
+  /** Lines lose the spaces at their end when the file is saved. */
+  trimTrailingWhitespace: boolean;
+  /** A saved file ends with a line break. */
+  insertFinalNewline: boolean;
   /** Vim keys in the editor. */
   vimMode: boolean;
   /** Pause after typing before AI autocomplete asks for a suggestion. */
@@ -63,6 +71,9 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   coverage: true,
   codeIntelligence: true,
   formatOnSave: false,
+  emmet: true,
+  trimTrailingWhitespace: false,
+  insertFinalNewline: false,
   vimMode: false,
   autocompleteDelay: 350,
   aiFeatures: true,
@@ -161,6 +172,9 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         coverage,
         codeIntelligence,
         formatOnSave,
+        emmet,
+        trimTrailingWhitespace,
+        insertFinalNewline,
         vimMode,
         autocompleteDelay,
         aiFeatures,
@@ -178,6 +192,9 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         coverage,
         codeIntelligence,
         formatOnSave,
+        emmet,
+        trimTrailingWhitespace,
+        insertFinalNewline,
         vimMode,
         autocompleteDelay,
         aiFeatures,
@@ -186,6 +203,8 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
     },
   ),
 );
+
+followOtherTabs(useEditorPreferences);
 
 /** Whether AI features are on now, for code outside React. */
 export const aiFeaturesOn = () => useEditorPreferences.getState().aiFeatures;

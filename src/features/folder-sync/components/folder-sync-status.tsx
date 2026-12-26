@@ -109,7 +109,12 @@ export const FolderSyncStatusItem = ({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-80">
+      <PopoverContent
+        aria-label="Folder sync"
+        side="top"
+        align="start"
+        className="w-80"
+      >
         <FolderSyncPanel projectId={projectId} />
       </PopoverContent>
     </Popover>

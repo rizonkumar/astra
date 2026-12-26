@@ -19,6 +19,8 @@ import { requireReadOctokit } from "@/lib/api/github";
 import { createRateLimiter, RATE_LIMITS } from "@/lib/api/rate-limit";
 import { handleRoute, requireUserId } from "@/lib/api/route";
 
+import { cutText } from "../../../../../convex/lib/text";
+
 const limit = createRateLimiter(RATE_LIMITS.read);
 
 const PAGE_SIZE = 50;
@@ -47,7 +49,7 @@ const toSummary = (issue: GithubIssue): IssueSummary => ({
     const name = typeof label === "string" ? label : label.name;
     return name ? [name] : [];
   }),
-  body: (issue.body ?? "").slice(0, MAX_ISSUE_BODY_CHARS),
+  body: cutText(issue.body ?? "", 0, MAX_ISSUE_BODY_CHARS),
 });
 
 /**

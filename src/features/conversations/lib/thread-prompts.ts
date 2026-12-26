@@ -1,4 +1,5 @@
 import type { Message } from "../types";
+import { splitQuotes } from "./quote";
 
 /** Fewer prompts than this are quicker to scroll to than to pick. */
 const MIN_PROMPTS = 3;
@@ -21,9 +22,16 @@ export const hasPromptList = (thread: {
   (thread.messages.length > 0 &&
     (thread.canLoadEarlier || thread.loadingEarlier));
 
+/** What someone wrote, rather than what they quoted, when there are both. */
+const ownWords = (content: string) => {
+  const parts = splitQuotes(content);
+  const own = parts.filter(({ quote }) => !quote);
+  return (own.length > 0 ? own : parts).map(({ text }) => text).join(" ");
+};
+
 /** A prompt on one line; its files' names when it has no text. */
 export const promptLabel = ({ content, attachments }: PromptFields) =>
-  content
+  ownWords(content)
     .slice(0, MAX_LABEL * 2)
     .replace(/\s+/g, " ")
     .trim()

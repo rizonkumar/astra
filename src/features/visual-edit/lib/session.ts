@@ -686,8 +686,11 @@ export class EditSession {
     const { error } = await this.writeAll(files);
     if (life !== this.life) return;
     if (!error) {
-      from.pop();
-      to.push(step);
+      // Not `from` and `to`: a lost element can have replaced the lists.
+      const others = (steps: Step[]) => steps.filter((item) => item !== step);
+      this.past = others(this.past);
+      this.future = others(this.future);
+      (direction === "undo" ? this.future : this.past).push(step);
     }
     this.set({ saving: false, error });
     this.filesChanged();

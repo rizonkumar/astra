@@ -8,12 +8,14 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
+import { changeKindOf } from "./lib/branches";
 import {
   findProjectAccess,
   getLiveThread,
   verifyProjectAccess,
 } from "./lib/guards";
 import { resolvePath } from "./lib/paths";
+import { cutText } from "./lib/text";
 import { promptStart } from "./lib/threads";
 
 /** Threads the status view looks at (most recently active first). */
@@ -61,7 +63,7 @@ const firstLine = (text: string) => {
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .trim();
     if (line.length > MAX_SUBTITLE) {
-      return `${line.slice(0, MAX_SUBTITLE - 1).trimEnd()}…`;
+      return `${cutText(line, 0, MAX_SUBTITLE - 1).trimEnd()}…`;
     }
     if (line) return line;
   }
@@ -524,7 +526,7 @@ export const runStat = query({
       let added = 0;
       let removed = 0;
       for (const row of rows) {
-        if (row.kind === "folder") continue;
+        if (!changeKindOf(row)) continue;
         const delta = lineDelta(
           row.baseExisted ? row.baseContent : undefined,
           row.kind === "file" ? (row.content ?? "") : undefined,

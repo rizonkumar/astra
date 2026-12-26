@@ -9,6 +9,7 @@ import {
 } from "@/features/styles/lib/class-regions";
 import { dominantBreak } from "@/lib/line-endings";
 
+import { cutText } from "../../../../convex/lib/text";
 import { inUnitOf, rewriteBox, wholeBox } from "./box";
 import type { TextEdit } from "./edits";
 import { readLiteral, readMarkup, type SourceChar } from "./text";
@@ -28,7 +29,7 @@ export const parseJsx = (text: string) => jsx.parse(text);
 const MAX_SHOWN = 40;
 const clip = (code: string) => {
   const line = code.replace(/\s+/g, " ").trim();
-  return line.length > MAX_SHOWN ? `${line.slice(0, MAX_SHOWN)}…` : line;
+  return line.length > MAX_SHOWN ? `${cutText(line, 0, MAX_SHOWN)}…` : line;
 };
 
 const childrenOf = (node: SyntaxNode) => {
@@ -304,11 +305,36 @@ const camel = (name: string) =>
 const quoteOf = (text: string) =>
   /\bfrom\s+(['"])/.exec(text)?.[1] ?? /['"]/.exec(text)?.[0] ?? '"';
 
+const kebab = (name: string) =>
+  name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
 interface StyleEntry {
   name: string;
   from: number;
   value: SyntaxNode | null;
 }
+
+const styleEntries = (object: SyntaxNode, text: string) =>
+  object.getChildren("Property").flatMap<StyleEntry>((property) => {
+    const [key, ...rest] = childrenOf(property);
+    if (key.name === "Spread") return [];
+    return [
+      {
+        name: text.slice(key.from, key.to).replace(/^["']|["']$/g, ""),
+        from: property.from,
+        value: rest.find(({ name }) => name !== ":") ?? null,
+      },
+    ];
+  });
+
+/** The properties its `style={{ … }}` sets, as CSS names them. */
+export const jsxStyleNames = (element: JsxElement, text: string) => {
+  const node = attribute(element, text, ["style"]);
+  const object = node && expressionOf(node);
+  return object?.name === "ObjectExpression"
+    ? styleEntries(object, text).map(({ name }) => kebab(name))
+    : [];
+};
 
 /** Sets properties in the element's `style={{ … }}`. */
 export const editInlineStyle = (
@@ -326,7 +352,7 @@ export const editInlineStyle = (
   const added: [string, string][] = [];
   const edits: TextEdit[] = [];
   let object: SyntaxNode | null = null;
-  const entries: StyleEntry[] = [];
+  let entries: StyleEntry[] = [];
   if (node) {
     if (spreadAfter(element, node)) {
       throw new CannotEdit(
@@ -339,16 +365,7 @@ export const editInlineStyle = (
         `This element's style comes from the code: ${clip(text.slice(node.from, node.to))}`,
       );
     }
-    for (const property of object.getChildren("Property")) {
-      const [key, ...rest] = childrenOf(property);
-      if (key.name === "Spread") continue;
-      const value = rest.find(({ name }) => name !== ":") ?? null;
-      entries.push({
-        name: text.slice(key.from, key.to).replace(/^["']|["']$/g, ""),
-        from: property.from,
-        value,
-      });
-    }
+    entries = styleEntries(object, text);
   } else if (spreadAfter(element, null)) {
     throw new CannotEdit(
       "Attributes passed in from outside can bring this element's style.",

@@ -3,10 +3,12 @@
 import { ExternalLinkIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { leaveUnsaved, useUnsavedChanges } from "@/components/unsaved-changes";
 
 import type { PublicChatWebhook } from "../../../../convex/chatWebhooks";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -47,6 +49,13 @@ export const ChatWebhookForm = ({
   const [error, setError] = useState<string | null>(null);
   const label = CHAT_SERVICE_NAMES[service];
   const { href, start } = HELP[service];
+
+  useUnsavedChanges(
+    "settings",
+    url !== "" || name !== (webhook?.name ?? ""),
+    "This webhook hasn't been saved.",
+  );
+  const cancel = () => leaveUnsaved("settings", onDone);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -91,9 +100,10 @@ export const ChatWebhookForm = ({
       data-own-escape
       onSubmit={submit}
       onKeyDown={(event) => {
+        if (isComposingKey(event.nativeEvent)) return;
         if (event.key === "Escape" && !saving) {
           event.stopPropagation();
-          onDone();
+          cancel();
         }
       }}
       aria-label={webhook ? `Edit ${label} webhook` : `Add ${label}`}
@@ -161,7 +171,7 @@ export const ChatWebhookForm = ({
         />
       </div>
       <div className="flex items-center justify-end gap-1.5">
-        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+        <Button type="button" variant="ghost" size="sm" onClick={cancel}>
           Cancel
         </Button>
         <Button

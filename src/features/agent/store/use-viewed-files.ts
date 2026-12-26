@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 /** Reviews whose marks are kept, and marks in one; the oldest go first. */
 const MAX_REVIEWS = 50;
 const MAX_FILES = 500;
@@ -50,6 +52,8 @@ export const useViewedFilesStore = create<ViewedFilesStore>()(
     },
   ),
 );
+
+followOtherTabs(useViewedFilesStore);
 
 /**
  * Which files of a review the reader has viewed. A mark only counts for the

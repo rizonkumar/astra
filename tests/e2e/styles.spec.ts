@@ -55,10 +55,15 @@ test("CSS colours and mistakes, and the project's Tailwind classes", async ({
   await expect(code.locator(".cm-swatch")).toHaveCount(2, { timeout: 30_000 });
   const clash = code.locator(".cm-lintRange-warning");
   await expect(clash).toHaveText("p-6");
-  await clash.hover();
-  await expect(page.locator(".cm-tooltip-lint")).toContainText(
-    '"p-4" and "p-6" both set padding',
-  );
+  // Hovering can scroll the line, and a tooltip waits for the mouse to move.
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await clash.hover();
+    await expect(page.locator(".cm-tooltip-lint")).toContainText(
+      '"p-4" and "p-6" both set padding',
+      { timeout: 2_000 },
+    );
+  }).toPass({ timeout: 15_000 });
   await shoot("styles-clash");
 
   // What a class does.
@@ -93,10 +98,14 @@ test("CSS colours and mistakes, and the project's Tailwind classes", async ({
   const css = page.getByRole("textbox", { name: "Editor: theme.css" });
   await expect(css.locator(".cm-lintRange-warning")).toHaveText("colr");
   await expect(css.locator(".cm-swatch")).toHaveCount(3);
-  await css.getByLabel("Change #ff0000").evaluate((input) => {
-    (input as HTMLInputElement).value = "#00aa55";
-    input.dispatchEvent(new Event("change"));
+  await css.getByRole("button", { name: "Change #ff0000" }).click();
+  const picker = page.getByRole("dialog", {
+    name: "Change the colour #ff0000",
   });
+  const hex = picker.getByRole("textbox", { name: "Hex code of the colour" });
+  await hex.fill("#00aa55");
+  await hex.press("Enter");
+  await expect(picker).toBeHidden();
   await expect(css).toContainText("color: #00aa55;");
   await css.getByText("#00aa55").click();
   await page.keyboard.press("End");

@@ -7,6 +7,7 @@ import {
   EllipsisIcon,
   DatabaseIcon,
   KeyRoundIcon,
+  PackageIcon,
   PanelLeftOpenIcon,
   PanelRightIcon,
   RocketIcon,
@@ -38,6 +39,7 @@ import { ProjectDialogs } from "@/features/projects/components/project-dialogs";
 import { ProjectMenu } from "@/features/projects/components/project-menu";
 import { openDatabaseDialog } from "@/features/database/store/use-database-dialog";
 import { openEnvDialog } from "@/features/env/store/use-env-dialog";
+import { openPackagesDialog } from "@/features/packages/store/use-packages-dialog";
 import { openSchedulesDialog } from "@/features/schedules/store/use-schedules-dialog";
 import { cn } from "@/lib/utils";
 import { openPeopleDialog } from "@/features/members/store/use-people-dialog";
@@ -128,6 +130,10 @@ const ThreadMenu = ({
           <DropdownMenuItem onSelect={() => openPeopleDialog(projectId)}>
             <UsersIcon />
             People…
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openPackagesDialog(projectId)}>
+            <PackageIcon />
+            Packages…
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() =>
@@ -271,7 +277,10 @@ export const AgentHeader = ({
         className="flex min-w-0 flex-1 items-center gap-0.5 text-[13px]"
       >
         {project === undefined ? (
-          <Skeleton className="ml-1.5 h-3.5 w-40" />
+          <h1>
+            <span className="sr-only">Loading the project</span>
+            <Skeleton className="ml-1.5 h-3.5 w-40" />
+          </h1>
         ) : project === null ? (
           <h1 className="truncate px-1.5 font-medium">{title}</h1>
         ) : (
@@ -287,6 +296,9 @@ export const AgentHeader = ({
             >
               {project.name}
             </Link>
+            {threadId && !threadTitle && (
+              <h1 className="sr-only">Loading the thread</h1>
+            )}
             {threadTitle && (
               <>
                 <span

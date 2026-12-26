@@ -24,6 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { IconButton } from "@/features/projects/components/workspace/icon-button";
 import { handleRadiogroupKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,8 @@ const SideField = ({
         onFocus={(event) => event.currentTarget.select()}
         onBlur={commit}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          if (event.key !== "Enter" || isComposingKey(event.nativeEvent))
+            return;
           event.preventDefault();
           commit();
         }}

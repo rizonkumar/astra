@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followedStorage, takeOver } from "@/features/settings/lib/follow-tabs";
+
 /** The right-hand Overview panel's tabs. */
 export type OverviewView =
   "summary" | "changes" | "files" | "terminal" | "preview";
@@ -124,7 +126,7 @@ export const useAgentUiStore = create<AgentUiStore>()(
     {
       name: "flint-agent-layout",
       version: 2,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(followedStorage),
       partialize: ({
         sidebarOpen,
         overviewOpen,
@@ -163,6 +165,29 @@ export const useAgentUiStore = create<AgentUiStore>()(
     },
   ),
 );
+
+/**
+ * Where new threads run is a choice for the browser, so it is taken over from
+ * other tabs, or this one's next save would undo it. The layout stays its own.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", ({ key, newValue }) => {
+    const { persist, getState, setState } = useAgentUiStore;
+    if (key !== persist.getOptions().name || !newValue) return;
+    if (!persist.hasHydrated()) return;
+    try {
+      const { newThreadOnBranch } = JSON.parse(newValue).state;
+      if (
+        typeof newThreadOnBranch === "boolean" &&
+        newThreadOnBranch !== getState().newThreadOnBranch
+      ) {
+        takeOver(() => setState({ newThreadOnBranch }));
+      }
+    } catch {
+      // Not written by Flint.
+    }
+  });
+}
 
 /** Opens the Overview panel on `view` (desktop panel or phone sheet). */
 export const openOverview = (view: OverviewView, isDesktop: boolean) => {

@@ -1,5 +1,7 @@
 /** Size caps and shared copy for reviewing an agent run's changes (checkpoints and branches). */
 
+import { cutText } from "./text";
+
 /** Each side of a diff is capped so a huge file can't blow the query limits. */
 export const MAX_DIFF_CHARS = 200_000;
 /** Line counts are only computed for files small enough to diff cheaply. */
@@ -12,7 +14,7 @@ export const ALREADY_REVIEWED = "This change has already been reviewed.";
 export const capped = (text: string | undefined) => {
   if (text === undefined) return { text: undefined, truncated: false };
   if (text.length > MAX_DIFF_CHARS) {
-    return { text: text.slice(0, MAX_DIFF_CHARS), truncated: true };
+    return { text: cutText(text, 0, MAX_DIFF_CHARS), truncated: true };
   }
   return { text, truncated: false };
 };

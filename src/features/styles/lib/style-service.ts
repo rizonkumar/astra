@@ -11,7 +11,6 @@ import {
 import { classRegions, classTokens, type ClassRegion } from "./class-regions";
 import type {
   ClassDescription,
-  Rgba,
   StyleColor,
   StyleCompletion,
   StyleCompletions,
@@ -22,10 +21,17 @@ import type {
   ThemeValues,
 } from "./protocol";
 import { isCssFile, type TailwindSetup } from "./style-files";
-import { CSS_VARIABLE, splitClass, Tailwind } from "./tailwind";
+import {
+  CSS_VARIABLE,
+  resolveVariables,
+  splitClass,
+  Tailwind,
+} from "./tailwind";
 
 const MAX_COLORS = 1_000;
 const MAX_PROBLEMS = 200;
+const WRITTEN_COLOR =
+  /\[[^\]]*(?:#[\da-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\()/i;
 /** CompletionItemKind values worth telling apart. */
 const KINDS: Record<number, StyleCompletion["type"]> = {
   3: "function",
@@ -127,6 +133,8 @@ export class StyleService {
   private css: LanguageService = createCss(false);
   private tailwind: Tailwind | null = null;
   private variables = new Map<string, string>();
+  /** The first value of each: a dark theme's comes later. */
+  private firstValues = new Map<string, string>();
   private round = 0;
 
   /** `loadTheme` gives Tailwind's default theme. */
@@ -138,13 +146,13 @@ export class StyleService {
    */
   setProject = async (files: StyleText[], setup: TailwindSetup) => {
     const round = ++this.round;
-    this.variables = new Map(
-      files.flatMap(({ text }) =>
-        [...text.matchAll(CSS_VARIABLE)].map(
-          ([, name, value]) => [name, value.trim()] as const,
-        ),
+    const values = files.flatMap(({ text }) =>
+      [...text.matchAll(CSS_VARIABLE)].map(
+        ([, name, value]) => [name, value.trim()] as const,
       ),
     );
+    this.variables = new Map(values);
+    this.firstValues = new Map(values.toReversed());
     if ((setup !== null) !== (this.tailwind !== null)) {
       this.css = createCss(setup !== null);
     }
@@ -267,47 +275,36 @@ export class StyleService {
     }
   }
 
-  colors = (path: string, text: string): StyleColor[] => {
-    const found: StyleColor[] = [];
-    if (isCssFile(path)) {
-      const { document, sheet } = this.parse(path, text);
-      for (const { range, color } of this.css.findDocumentColors(
-        document,
-        sheet,
-      )) {
-        const from = document.offsetAt(range.start);
-        const to = document.offsetAt(range.end);
-        found.push({ from, to, css: text.slice(from, to), value: color });
-      }
-    }
-    for (const { name, from, to } of this.tokens(path, text).flat()) {
-      const css = this.tailwind!.colorOf(name);
-      if (css) found.push({ from, to, css });
-    }
-    return found.sort((a, b) => a.from - b.from).slice(0, MAX_COLORS);
-  };
-
-  /** `color` written the way the text at `range` writes its colour. */
-  recolor = (
+  /**
+   * The colours Tailwind's classes stand for in `ranges`. One written out in
+   * a class, as in `bg-[#fff]`, is the editor's own to show.
+   */
+  colors = (
     path: string,
     text: string,
-    { from, to }: StyleRange,
-    color: Rgba,
-  ): string | null => {
-    const { document, sheet } = this.parse(path, text);
-    const options = this.css
-      .getColorPresentations(document, sheet, color, {
-        start: document.positionAt(from),
-        end: document.positionAt(to),
+    ranges: StyleRange[] = [{ from: 0, to: text.length }],
+  ): StyleColor[] =>
+    this.tokens(path, text)
+      .flat()
+      .filter(
+        ({ name, from, to }) =>
+          ranges.some((range) => from < range.to && to > range.from) &&
+          !WRITTEN_COLOR.test(name),
+      )
+      .flatMap(({ name, from, to }) => {
+        const css = this.tailwind!.colorOf(name);
+        return css ? [{ from, to, css }] : [];
       })
-      .map(({ label }) => label);
-    const format = (value: string) =>
-      /^#|^[a-z]+(?=\()/i.exec(value)?.[0].toLowerCase().replace(/a$/, "");
-    const wanted = format(text.slice(from, to)) ?? "#";
-    return (
-      options.find((option) => format(option) === wanted) ?? options[0] ?? null
+      .slice(0, MAX_COLORS);
+
+  /** Each value with the project's variables filled in. */
+  resolveValues = (values: string[]): string[] =>
+    values.map((value) =>
+      resolveVariables(
+        value,
+        (name) => this.tailwind?.variable(name) ?? this.firstValues.get(name),
+      ),
     );
-  };
 
   completions = (
     path: string,

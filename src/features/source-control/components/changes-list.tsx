@@ -145,7 +145,7 @@ export const ChangesSection = ({
                   type="button"
                   onClick={() => onOpen(change)}
                   title={change.path}
-                  aria-label={`${change.path}, ${kind.label}${change.conflict ? ", conflict" : ""}${partly ? ", partly staged" : ""}. Show diff`}
+                  aria-label={`${[name, folder].filter(Boolean).join(" ")}, ${kind.label}${change.conflict ? ", conflict" : ""}${partly ? ", partly staged" : ""}. Show diff`}
                   className="focus-visible:outline-ring flex min-w-0 flex-1 items-baseline gap-1.5 rounded-sm text-left text-[13px] focus-visible:outline-2 pointer-coarse:py-2.5"
                 >
                   <span
@@ -156,7 +156,7 @@ export const ChangesSection = ({
                     )}
                   >
                     {name}
-                  </span>
+                  </span>{" "}
                   {folder && (
                     <span className="text-muted-foreground min-w-0 truncate text-xs">
                       {folder}

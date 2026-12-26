@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
+import { FilePath } from "@/components/file-path";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineText } from "@/features/agent/components/line-text";
@@ -193,15 +194,7 @@ export const SharedFileRow = ({
           fileName={path.slice(slash + 1)}
           className="size-3.5 shrink-0 grayscale"
         />
-        {/* The folders give way first: the name says more. */}
-        <span className="flex min-w-0 flex-1 font-mono text-xs" title={path}>
-          {slash > -1 && (
-            <span className="text-faint-foreground min-w-0 shrink-[9999] truncate">
-              {path.slice(0, slash + 1)}
-            </span>
-          )}
-          <span className="min-w-0 truncate">{path.slice(slash + 1)}</span>
-        </span>
+        <FilePath path={path} className="flex-1" />
         {KIND[kind] && (
           <span className="text-faint-foreground shrink-0 text-[11px]">
             {KIND[kind]}

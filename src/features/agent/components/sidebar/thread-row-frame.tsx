@@ -92,6 +92,11 @@ export const ThreadRowFrame = ({
         onRename={() => setRenaming(true)}
         onTogglePin={() => void actions.togglePin(thread)}
         onToggleSettled={() => actions.toggleSettled(thread)}
+        onToggleRead={
+          thread._id === activeThreadId
+            ? undefined
+            : () => actions.toggleRead(thread)
+        }
         onCopyLink={() => void actions.copyLink(thread)}
         onToggleArchive={() => actions.toggleArchive(thread, activeThreadId)}
         onDelete={() => actions.remove(thread, activeThreadId)}

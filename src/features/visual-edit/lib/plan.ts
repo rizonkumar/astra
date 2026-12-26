@@ -4,6 +4,7 @@ import { isSecretPath } from "@/lib/secret-paths";
 import { planClasses, type TailwindLookup } from "./classes";
 import {
   editRule,
+  namesFor,
   normalizeSelector,
   readRules,
   specificity,
@@ -25,6 +26,7 @@ import {
   elementByTrail,
   htmlClasses,
   htmlElementAt,
+  htmlStyleNames,
   htmlText,
   parseHtml,
   type HtmlElement,
@@ -37,6 +39,7 @@ import {
   elementOnLine,
   isInList,
   jsxClasses,
+  jsxStyleNames,
   jsxText,
   parseJsx,
   type ClassList,
@@ -473,6 +476,55 @@ const ruleFor = (element: PageElement, property: StyleProperty) => {
   return by > 0 ? best.rule : null;
 };
 
+/** The element's own style decides a property unless a rule is important. */
+const isInline = (
+  { kind, element }: Found,
+  text: string,
+  { rules }: PageElement,
+  property: StyleProperty,
+) => {
+  const names =
+    kind === "jsx"
+      ? jsxStyleNames(element, text)
+      : htmlStyleNames(element, text);
+  return (
+    namesFor(property).some((name) => names.includes(name)) &&
+    !rules.some(({ important }) => important.includes(property))
+  );
+};
+
+/** The rule of the element's CSS module classes to change for `properties`. */
+const moduleRule = (
+  { read, path: from }: Draft,
+  files: ProjectFiles,
+  { modules }: ClassList,
+  properties: StyleProperty[],
+) => {
+  const names = properties.flatMap(namesFor);
+  const rules = modules.flatMap(({ object, name }) => {
+    const path = moduleStylesheet(files, from, object);
+    const rule =
+      path &&
+      readRules(read(path)).findLast(({ selector }) => selector === `.${name}`);
+    return path && rule ? [{ path, rule }] : [];
+  });
+  const [first] = rules;
+  // Of the classes that set it, the last one in the stylesheet counts.
+  return (
+    rules
+      .filter(({ rule }) =>
+        rule.declarations.some(({ name }) => names.includes(name)),
+      )
+      .reduce(
+        (best, item) =>
+          !best || (item.path === best.path && item.rule.from > best.rule.from)
+            ? item
+            : best,
+        undefined as typeof first | undefined,
+      ) ?? first
+  );
+};
+
 const ruleKey = (path: string, rule: CssRule) => `${path}\n${rule.selector}`;
 
 /**
@@ -573,6 +625,17 @@ export const planChanges = async ({
     try {
       const text = draft.read(target.path);
       const found = here();
+      const properties = group.map(([property]) => property);
+      if (properties.some((name) => isInline(found, text, element, name))) {
+        draft.write(
+          target.path,
+          found.kind === "jsx"
+            ? editInlineStyle(found.element, text, wanted, rootPx)
+            : editHtmlStyle(found.element, text, wanted, rootPx),
+        );
+        byPlace("inline", target.path, "style");
+        continue;
+      }
       if (usesTailwind) {
         const list = classesOf(found, text);
         const change = await planClasses(
@@ -604,27 +667,16 @@ export const planChanges = async ({
       }
 
       // A CSS module's class names are changed on the page, not in the file.
-      const list = classesOf(found, text);
-      let handled = false;
-      if (target.kind === "jsx") {
-        for (const { object, name } of list.modules) {
-          const path = moduleStylesheet(files, target.path, object);
-          const own =
-            path &&
-            readRules(draft.read(path)).findLast(
-              (rule) => rule.selector === `.${name}`,
-            );
-          if (!path || !own) continue;
-          draft.write(path, editRule(draft.read(path), own, wanted, rootPx));
-          byPlace("css", path, own.selector);
-          handled = true;
-          break;
-        }
+      const own = moduleRule(draft, files, classesOf(found, text), properties);
+      if (own) {
+        const { path, rule } = own;
+        draft.write(path, editRule(draft.read(path), rule, wanted, rootPx));
+        byPlace("css", path, rule.selector);
+        continue;
       }
-      if (handled) continue;
 
       const pageRules = new Set(
-        group.map(([property]) => ruleFor(element, property)),
+        properties.map((property) => ruleFor(element, property)),
       );
       const [pageRule] = pageRules;
       if (pageRules.size === 1 && pageRule) {

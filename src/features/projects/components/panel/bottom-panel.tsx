@@ -2,6 +2,7 @@
 
 import {
   ChevronDownIcon,
+  ChevronsRightIcon,
   ChevronUpIcon,
   PlusIcon,
   SquareTerminalIcon,
@@ -22,6 +23,13 @@ import { useShallow } from "zustand/react/shallow";
 import { EmptyState } from "@/components/empty-state";
 import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
 import { DatabaseView } from "@/features/database/components/database-view";
@@ -37,11 +45,20 @@ import {
 } from "@/features/preview/components/checks-view";
 import { usePageCheckStore } from "@/features/preview/store/use-page-check-store";
 import { useConsoleErrorCount } from "@/features/preview/store/use-console-store";
+import { useFailedRequestCount } from "@/features/preview/store/use-network-store";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import {
   OutputTabs,
   useOutputChoice,
 } from "@/features/preview/components/output-tabs";
+import {
+  NetworkActions,
+  NetworkView,
+} from "@/features/preview/components/network-view";
+import {
+  StorageActions,
+  StorageView,
+} from "@/features/preview/components/storage-view";
 import { PreviewTerminal } from "@/features/preview/components/preview-terminal";
 import {
   ShellTerminal,
@@ -66,6 +83,7 @@ import {
   showMainView,
 } from "@/features/workbench/lib/workspace";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { handleTablistKeyDown } from "@/lib/tablist";
 import { cn } from "@/lib/utils";
 
@@ -86,8 +104,10 @@ const TABS: { id: PanelTab; label: string }[] = [
   { id: "terminal", label: "Terminal" },
   { id: "output", label: "Output" },
   { id: "console", label: "Console" },
+  { id: "network", label: "Network" },
   { id: "problems", label: "Problems" },
   { id: "checks", label: "Checks" },
+  { id: "storage", label: "Storage" },
   { id: "database", label: "Database" },
 ];
 
@@ -311,7 +331,52 @@ const Lazy = ({
   );
 };
 
-/** VS Code style bottom panel: Terminal · Output · Console · Problems · Checks · Database (⌘J). */
+/**
+ * Every view by name, for a panel too narrow to show all its tabs at once.
+ * They stay in the strip too, which scrolls.
+ */
+const MoreViews = ({
+  tabs,
+  selected,
+  onSelect,
+}: {
+  tabs: { id: PanelTab; label: string; count: number }[];
+  selected: PanelTab;
+  onSelect: (tab: PanelTab) => void;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        title="All panel views"
+        aria-label="All panel views"
+        className="shrink-0 pointer-coarse:w-8"
+      >
+        <ChevronsRightIcon />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="w-44">
+      <DropdownMenuRadioGroup
+        value={selected}
+        onValueChange={(value) => onSelect(value as PanelTab)}
+      >
+        {tabs.map(({ id, label, count }) => (
+          <DropdownMenuRadioItem key={id} value={id}>
+            {label}
+            {count > 0 && (
+              <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                {count}
+              </span>
+            )}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+/** VS Code style bottom panel: the terminal and what the app and the code say (⌘J). */
 export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   const {
     panelTab: chosenTab,
@@ -335,6 +400,7 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
   // Not what a check of all files found: see useProblemCounts.
   const { errors, warnings } = useProblemCounts();
   const consoleErrors = useConsoleErrorCount();
+  const failedRequests = useFailedRequestCount();
   const pageIssues = usePageCheckStore((store) => store.issues.length);
   const toggleShortcut = useShortcutText("view.togglePanel");
 
@@ -398,12 +464,32 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     outputControls.current = next;
   }, []);
 
-  // A narrow panel scrolls its tabs; keep the chosen one in sight.
+  // A narrow panel scrolls its tabs; keep the chosen one in sight, also when
+  // its own actions arrive and leave the tabs less room.
+  const { ref: tabsRef, overflows, fade } = useScrollEdges<HTMLDivElement>();
   useEffect(() => {
-    document
-      .getElementById(tabId(panelTab))
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [panelTab, isOwner]);
+    const tabs = tabsRef.current;
+    if (!tabs) return;
+    const observer = new ResizeObserver(() =>
+      document
+        .getElementById(tabId(panelTab))
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+    );
+    observer.observe(tabs);
+    // A count that appears makes the tabs wider, not their strip.
+    if (tabs.firstElementChild) observer.observe(tabs.firstElementChild);
+    return () => observer.disconnect();
+  }, [tabsRef, panelTab, isOwner]);
+
+  const counts: Partial<Record<PanelTab, number>> = {
+    console: consoleErrors,
+    network: failedRequests,
+    problems: errors + warnings,
+    checks: pageIssues,
+  };
+  const tabs = TABS.filter(({ id }) => id !== "database" || isOwner).map(
+    (tab) => ({ ...tab, count: counts[tab.id] ?? 0 }),
+  );
 
   return (
     <section
@@ -413,18 +499,16 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
     >
       <header className="bg-sidebar flex h-8 shrink-0 items-center gap-2 pr-1 pl-1.5 pointer-coarse:h-11">
         <div
+          ref={tabsRef}
           role="tablist"
           aria-label="Panel views"
           onKeyDown={handleTablistKeyDown}
-          className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none]"
+          {...fade}
+          className="flex min-w-0 overflow-x-auto [scrollbar-width:none]"
         >
-          {TABS.filter(({ id }) => id !== "database" || isOwner).map(
-            ({ id, label }) => {
+          <div role="none" className="flex shrink-0 gap-0.5">
+            {tabs.map(({ id, label, count }) => {
               const selected = panelTab === id;
-              let count = 0;
-              if (id === "problems") count = errors + warnings;
-              if (id === "console") count = consoleErrors;
-              if (id === "checks") count = pageIssues;
               return (
                 <button
                   key={id}
@@ -436,7 +520,8 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => openPanel(id)}
                   className={cn(
-                    "focus-visible:outline-ring flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10 pointer-coarse:px-2.5",
+                    // Clear of where the strip fades out.
+                    "focus-visible:outline-ring flex h-6 shrink-0 scroll-mx-8 items-center gap-1.5 rounded-sm px-2 text-[12px] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:h-10 pointer-coarse:px-2.5",
                     selected
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
@@ -450,9 +535,12 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
                   )}
                 </button>
               );
-            },
-          )}
+            })}
+          </div>
         </div>
+        {overflows && (
+          <MoreViews tabs={tabs} selected={panelTab} onSelect={openPanel} />
+        )}
 
         <div className="ml-auto flex max-w-1/2 shrink-0 items-center justify-end gap-0.5 @max-lg/panel:max-w-3/5">
           {panelTab === "output" && (
@@ -482,7 +570,9 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
             </>
           )}
           {panelTab === "console" && <ConsoleActions />}
+          {panelTab === "network" && <NetworkActions />}
           {panelTab === "checks" && <ChecksActions />}
+          {panelTab === "storage" && <StorageActions />}
           {panelTab === "terminal" && (
             <>
               {sessions.length > 1 && (
@@ -621,6 +711,12 @@ export const BottomPanel = ({ projectId }: { projectId: Id<"projects"> }) => {
         </Lazy>
         <Lazy tab="console" active={panelTab === "console"}>
           <ConsoleView />
+        </Lazy>
+        <Lazy tab="network" active={panelTab === "network"}>
+          <NetworkView />
+        </Lazy>
+        <Lazy tab="storage" active={panelTab === "storage"}>
+          <StorageView active={panelTab === "storage"} />
         </Lazy>
         <Lazy tab="checks" active={panelTab === "checks"}>
           <ChecksView projectId={projectId} />

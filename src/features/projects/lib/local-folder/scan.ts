@@ -9,7 +9,7 @@ import {
   MAX_IMPORTED_BINARY_BYTES,
   MAX_IMPORTED_FILES,
 } from "../file-limits";
-import { parseGitignore, type IgnoreMatcher } from "./gitignore";
+import { gitignores, type IgnoreMatcher } from "./gitignore";
 
 /** Never imported, at any depth. */
 export const ALWAYS_IGNORED = new Set([
@@ -116,19 +116,14 @@ export const firstIgnoredSegment = (
 
 const walk = async (root: DirSource, signal?: AbortSignal) => {
   const collector = new Collector();
-  const rootEntries = await root.list();
-  const gitignore = rootEntries.find(
-    (entry) => !("dir" in entry) && entry.name === ".gitignore",
-  );
-  const ignored: IgnoreMatcher =
-    gitignore && !("dir" in gitignore)
-      ? parseGitignore(await (await gitignore.file()).text())
-      : () => false;
+  const { add, ignored } = gitignores();
 
-  const visit = async (
-    entries: Awaited<ReturnType<DirSource["list"]>>,
-    prefix: string,
-  ) => {
+  const visit = async (dir: DirSource, prefix: string) => {
+    const entries = await dir.list();
+    for (const entry of entries) {
+      if ("dir" in entry || entry.name !== ".gitignore") continue;
+      add(prefix, await (await entry.file()).text());
+    }
     for (const entry of entries) {
       signal?.throwIfAborted();
       collector.visited += 1;
@@ -144,14 +139,14 @@ const walk = async (root: DirSource, signal?: AbortSignal) => {
         continue;
       }
       if (isDir) {
-        await visit(await entry.dir.list(), path);
+        await visit(entry.dir, path);
       } else {
         collector.add(path, await entry.file());
       }
     }
   };
 
-  await visit(rootEntries, "");
+  await visit(root, "");
   return {
     rootName: root.name,
     files: collector.files,
@@ -239,12 +234,13 @@ export const scanFileList = async (
     file,
   }));
   const rootName = all[0]?.segments[0] ?? "folder";
-  const gitignoreFile = all.find(
-    ({ segments }) => segments.length === 2 && segments[1] === ".gitignore",
-  );
-  const ignored = gitignoreFile
-    ? parseGitignore(await gitignoreFile.file.text())
-    : () => false;
+  const { add, ignored } = gitignores();
+  for (const { segments, file } of all) {
+    signal?.throwIfAborted();
+    if (segments.at(-1) !== ".gitignore") continue;
+    if (segments.slice(1).some(isIgnoredName)) continue;
+    add(segments.slice(1, -1).join("/"), await file.text());
+  }
 
   for (const { segments, file } of all) {
     signal?.throwIfAborted();

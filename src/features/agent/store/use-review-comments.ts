@@ -1,7 +1,10 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { cutText } from "../../../../convex/lib/text";
 import {
   MAX_COMMENT_CHARS,
   MAX_REVIEW_COMMENTS,
@@ -35,7 +38,7 @@ export const useReviewComments = create<ReviewCommentsStore>()(
           const saved: ReviewComment = {
             ...comment,
             id: comment.id ?? crypto.randomUUID(),
-            text: comment.text.trim().slice(0, MAX_COMMENT_CHARS),
+            text: cutText(comment.text.trim(), 0, MAX_COMMENT_CHARS),
           };
           const known = current.some((item) => item.id === saved.id);
           if (!known && current.length >= MAX_REVIEW_COMMENTS) return {};
@@ -67,6 +70,8 @@ export const useReviewComments = create<ReviewCommentsStore>()(
     },
   ),
 );
+
+followOtherTabs(useReviewComments);
 
 /** A thread's unsent comments. */
 export const useThreadComments = (

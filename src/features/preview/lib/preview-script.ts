@@ -1,5 +1,8 @@
 import { EDIT_SCRIPT } from "@/features/visual-edit/lib/page-script";
 
+import { NETWORK_SCRIPT } from "./network-script";
+import { STORAGE_SCRIPT } from "./storage-script";
+
 /** Marks messages from Flint's script inside the previewed app. */
 export const PREVIEW_SOURCE = "flint-preview";
 /** Marks messages Flint sends to that script. */
@@ -212,54 +215,7 @@ const SCRIPT = String.raw`(function (flintOrigin, outSource, inSource) {
     log("error", "Uncaught (in promise) " + safeInspect(event.reason, 0));
   });
 
-  /* ---------- Failed requests ---------- */
-
-  var originalFetch = window.fetch;
-  if (typeof originalFetch === "function") {
-    window.fetch = function (input, init) {
-      var request = originalFetch.apply(this, arguments);
-      try {
-        var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
-        var url = String((input && input.url) || input);
-        // Next.js asks for changed server components like this.
-        if (init && init.headers && new Headers(init.headers).has("next-hmr-refresh")) hotUpdate();
-        request.then(
-          function (response) {
-            if (response.status >= 400) {
-              log("error", method + " " + url + " " + response.status + (response.statusText ? " (" + response.statusText + ")" : ""));
-            }
-          },
-          function (error) {
-            if (error && error.name === "AbortError") return;
-            log("error", method + " " + url + " failed: " + ((error && error.message) || error));
-          }
-        );
-      } catch (_) {}
-      return request;
-    };
-  }
-  if (window.XMLHttpRequest) {
-    var proto = window.XMLHttpRequest.prototype;
-    var originalOpen = proto.open;
-    proto.open = function (method, url) {
-      try {
-        if (!this.__flintRequest) {
-          this.addEventListener("load", function () {
-            if (this.status >= 400) log("error", this.__flintRequest + " " + this.status);
-          });
-          this.addEventListener("error", function () {
-            log("error", this.__flintRequest + " failed");
-          });
-        }
-        Object.defineProperty(this, "__flintRequest", {
-          value: String(method).toUpperCase() + " " + url,
-          configurable: true
-        });
-      } catch (_) {}
-      return originalOpen.apply(this, arguments);
-    };
-  }
-
+${NETWORK_SCRIPT}
   /* ---------- Element picker ---------- */
 
   var cssEscape = function (text) {
@@ -1024,6 +980,7 @@ ${EDIT_SCRIPT}
     }, 2500);
   };
 
+${STORAGE_SCRIPT}
   window.addEventListener("message", function (event) {
     if (event.source !== parent || event.origin !== flintOrigin) return;
     var data = event.data;
@@ -1037,6 +994,8 @@ ${EDIT_SCRIPT}
     if (data.type === "act") act(data.index, data.step);
     if (data.type === "check") check(data.id, data.axe);
     if (data.type === "highlight") highlight(data.selector);
+    if (data.type === "storage-watch") watchStorage(data.on);
+    if (data.type === "storage-change") changeStorage(data.id, data.changes);
     if (/^edit/.test(data.type)) onEditMessage(data);
   });
 })`;

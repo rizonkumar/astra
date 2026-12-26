@@ -467,8 +467,8 @@ export class FolderSyncEngine {
     if (this.owesFullSync) return;
     this.lastFullSync = Date.now();
     const root = record.handle;
-    this.ignore = await loadIgnore(root);
-    const disk = await listDisk(root, this.ignore);
+    const { files: disk, ignored } = await listDisk(root);
+    this.ignore = ignored;
     const actions = planSync({
       snapshot: record.snapshot,
       flint: this.syncableFlint(),
@@ -568,8 +568,10 @@ export class FolderSyncEngine {
     const bytes = new Uint8Array(await disk.file.arrayBuffer());
     const text = decodeText(bytes);
     let same: boolean;
-    if (text !== null) same = flint.key === textKey(text);
-    else if (flint.storageId) same = await this.sameBlob(flint, bytes);
+    // A byte order mark, which only the disk's text comes without, is no edit.
+    if (text !== null) {
+      same = [text, `\uFEFF${text}`].some((t) => flint.key === textKey(t));
+    } else if (flint.storageId) same = await this.sameBlob(flint, bytes);
     else same = false;
     if (same) {
       record.snapshot[path] = {

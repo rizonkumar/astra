@@ -21,7 +21,7 @@ import {
   useProjectPaths,
   type ProjectFilePath,
 } from "../hooks/use-project-paths";
-import { fuzzyMatch } from "../lib/fuzzy";
+import { fuzzyMatch, highlightRuns } from "../lib/fuzzy";
 import { openFileAt } from "../lib/workspace";
 import { useWorkbenchStore } from "../store/use-workbench-store";
 import {
@@ -85,13 +85,13 @@ const Highlighted = ({
   offset: number;
 }) => (
   <>
-    {[...text].map((char, index) =>
-      indices.has(index + offset) ? (
+    {highlightRuns(text, indices, offset).map((run, index) =>
+      run.isMatch ? (
         <mark key={index} className="text-primary bg-transparent font-semibold">
-          {char}
+          {run.text}
         </mark>
       ) : (
-        char
+        run.text
       ),
     )}
   </>
@@ -153,7 +153,11 @@ const QuickOpenContent = ({
         autoFocus
         value={search}
         onValueChange={handleSearch}
-        placeholder="Search files by name (> commands, # symbols, : line)"
+        placeholder={
+          isDesktop
+            ? "Search files by name (> commands, # symbols, : line)"
+            : "Search files by name"
+        }
         aria-label="File name"
       />
       <CommandList>
@@ -177,7 +181,11 @@ const QuickOpenContent = ({
             <CommandEmpty>No files match.</CommandEmpty>
             {results.length > 0 && (
               <CommandGroup
-                heading={search.trim() ? "Files" : "Recently opened · Files"}
+                heading={
+                  !search.trim() && results[0].isRecent
+                    ? "Recently opened · Files"
+                    : "Files"
+                }
               >
                 {results.map((result) => (
                   <CommandItem

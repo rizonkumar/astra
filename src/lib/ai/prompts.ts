@@ -1,3 +1,5 @@
+import { cutText } from "../../../convex/lib/text";
+
 import "server-only";
 
 /**
@@ -22,11 +24,11 @@ const joinBlocks = (...blocks: Array<string | false | undefined>) =>
 
 /** Keeps at most `max` characters, trimming from the start (keeps the part nearest the cursor). */
 export const tail = (text: string, max: number) =>
-  text.length > max ? text.slice(text.length - max) : text;
+  text.length > max ? cutText(text, text.length - max) : text;
 
 /** Keeps at most `max` characters, trimming from the end. */
 export const head = (text: string, max: number) =>
-  text.length > max ? text.slice(0, max) : text;
+  text.length > max ? cutText(text, 0, max) : text;
 
 /**
  * Returns a window of `code` around a 1-based line, capped in characters, so

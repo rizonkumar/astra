@@ -78,7 +78,11 @@ export const PreviewSettingsPopover = ({
           <SlidersHorizontalIcon strokeWidth={1.5} />
         </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent
+        aria-label="Preview settings"
+        align="end"
+        className="w-80"
+      >
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium">Preview commands</h3>

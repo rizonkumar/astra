@@ -1,3 +1,4 @@
+import { cutText } from "../../../../convex/lib/text";
 import { isCodeFile, isIgnoredPath, isServiceFile } from "./code-files";
 import { PackageTypes, type TypesFs } from "./package-types";
 import type { SourceText, TsApi, TsDiagnostic, TsMethod } from "./protocol";
@@ -210,13 +211,13 @@ export const describeCodeCheck = ({
         const text = message.replace(/\s*\n\s*/g, " ");
         return `${path}:${line}:${column} TS${code}: ${
           text.length > MAX_MESSAGE_CHARS
-            ? `${text.slice(0, MAX_MESSAGE_CHARS)}…`
+            ? `${cutText(text, 0, MAX_MESSAGE_CHARS)}…`
             : text
         }`;
       }),
     errors.length > MAX_LISTED && `… and ${errors.length - MAX_LISTED} more`,
     !typed &&
-      "Checked without package types: only syntax, unknown names and missing files.",
+      "Checked without package types: only errors that are certain without them.",
     !complete &&
       "Large project: only the changed files and some others were checked.",
   ]

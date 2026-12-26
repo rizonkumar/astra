@@ -73,7 +73,7 @@ const Side = ({
                 changed.has(index + 1) && "bg-diff-add/10",
               )}
             >
-              <span className="text-muted-foreground/70 w-10 shrink-0 pr-2 text-right tabular-nums select-none">
+              <span className="text-muted-foreground w-10 shrink-0 pr-2 text-right tabular-nums select-none">
                 {index + 1}
               </span>
               <span className="pr-4 whitespace-pre">{line || " "}</span>

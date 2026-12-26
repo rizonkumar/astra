@@ -12,6 +12,7 @@ import {
   attachmentKind,
   MAX_ATTACHMENT_BYTES,
 } from "../../../../convex/lib/attachments";
+import { cutText } from "../../../../convex/lib/text";
 import { DEFAULT_CONTEXT_LIMIT } from "../lib/thread-memory";
 import { escapeXmlAttribute, escapeXmlText } from "../lib/xml";
 
@@ -145,7 +146,7 @@ export const loadMessageTexts = async (
     const room = Math.floor(Math.min(MAX_TEXT_FILE_CHARS, budget));
     const clipped =
       text.length > room
-        ? `${text.slice(0, room)}\n… [truncated ${text.length - room} characters]`
+        ? `${cutText(text, 0, room)}\n… [truncated ${text.length - room} characters]`
         : text;
     budget -= Math.min(text.length, room);
     (texts[messageId] ??= []).push({

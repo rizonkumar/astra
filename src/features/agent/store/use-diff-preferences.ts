@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/features/settings/lib/follow-tabs";
+
 interface DiffPreferences {
   /** Long lines wrap instead of scrolling sideways (saved in this browser). */
   wrap: boolean;
@@ -24,3 +26,5 @@ export const useDiffPreferences = create<DiffPreferences>()(
     },
   ),
 );
+
+followOtherTabs(useDiffPreferences);

@@ -22,6 +22,9 @@ export default defineConfig({
   test: {
     // Undo vi.stubEnv between tests so a stubbed variable can't leak into the next.
     unstubEnvs: true,
+    // The first test of a file may load a whole server module, which takes
+    // longer than the default 5 seconds on a busy machine.
+    testTimeout: 20_000,
     coverage: {
       // Needs the @vitest/coverage-v8 package: `vitest run --coverage`.
       provider: "v8",

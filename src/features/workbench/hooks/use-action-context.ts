@@ -6,7 +6,9 @@ import { useCreateRulesFile } from "@/features/conversations/hooks/use-project-r
 import { useFileSaver } from "@/features/editor/hooks/use-file-saver";
 
 import { formatDocument } from "@/features/editor/lib/format-document";
+import { getActiveEditorView } from "@/features/editor/lib/editor-bridge";
 import { registerWorkbenchSave } from "@/features/editor/lib/save-bridge";
+import { tidyByHand } from "@/features/editor/lib/tidy-on-save";
 import { useEditorPreferences } from "@/features/editor/store/use-editor-preferences";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { askForTests } from "@/features/test-runner/lib/write-tests";
@@ -35,6 +37,8 @@ export const useActionContext = (
         if (useEditorPreferences.getState().formatOnSave) {
           await formatDocument(convex, { quiet: true });
         }
+        const view = getActiveEditorView();
+        if (view) tidyByHand(view);
         await flushAll();
       },
       format: () => formatDocument(convex),

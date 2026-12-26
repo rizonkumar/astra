@@ -7,6 +7,24 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #58)
+
+- [x] **Back and forward between places in the code**, also across files, branches and both sides of a split.
+- [x] **Change lines and case, and compare with the clipboard**, from the command palette.
+- [x] **The editor fits a tablet.** A split makes room for itself, tabs stay readable beside the agent, and Code and Preview are always in reach.
+- [x] **Long replies are easier to read.** Wide tables, code and formulas fade on the side that has more, and a long path keeps the file's name.
+- [x] **Works better without a mouse.** Tab skips hidden panels, focus is easy to see, and a screen reader hears the words that are on the screen.
+- [x] **Several browser tabs get along.** One no longer undoes another's settings, open files or review comments.
+- [x] **Nothing stays busy for good.** A push, pull, import or deploy whose job died ends as failed, and can be started again.
+- [x] **Your text and files stay as they are.** Escape in a Chinese, Japanese or Korean input method keeps what you typed, and files with other encodings or a byte order mark survive a pull and folder sync.
+- [x] **Plain type mistakes show at once**, before the packages' types are there.
+- [x] **Branches merge where they got stuck**: a file in place of a folder, or an image in place of a file.
+- [x] **See the app's requests and what it stores.** Network and Storage sit next to Console, with secrets hidden and a failed request one click from the agent.
+- [x] **Packages without the terminal.** Find, add, update and remove npm packages; the lock file follows and the preview installs what changed.
+- [x] **More help while typing.** Parameter hints, colour swatches with a picker, Emmet, tags renamed in pairs, a symbol's other uses, and suggestions for import paths.
+- [x] **Files follow the project's `.editorconfig`**, and saving can trim spaces.
+- [x] **Quote a reply, and insert its code at the cursor.** A finished thread can be marked as unread.
+
 ## Done (PR #57)
 
 - [x] **The keyboard keeps its place.** When a row, dialog or message goes away, focus moves to what is next to it, and messages in the corner can be reached from an open dialog.

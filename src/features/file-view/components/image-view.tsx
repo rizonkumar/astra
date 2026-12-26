@@ -250,7 +250,7 @@ export const ImageView = ({
           <MaximizeIcon />
         </IconButton>
         <IconButton
-          label="Actual size"
+          label="Actual size, 1:1"
           pressed={chosen === 1}
           className={cn("text-[11.5px] font-medium tabular-nums", TOUCH)}
           disabled={!size}

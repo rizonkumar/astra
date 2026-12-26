@@ -5,6 +5,8 @@ import { useGitStatus } from "./use-git-status";
 
 export interface SourceControlSummary {
   connected: boolean;
+  /** Loading, or it couldn't: whether there is a repository isn't known. */
+  unknown: boolean;
   /** Null until connected (or while loading). */
   branch: string | null;
   changedCount: number;
@@ -18,10 +20,17 @@ export const useSourceControlSummary = (
 ): SourceControlSummary => {
   const status = useGitStatus(projectId);
   if (!status?.connected) {
-    return { connected: false, branch: null, changedCount: 0, syncing: false };
+    return {
+      connected: false,
+      unknown: !status || "loadError" in status,
+      branch: null,
+      changedCount: 0,
+      syncing: false,
+    };
   }
   return {
     connected: true,
+    unknown: false,
     branch: status.branch,
     changedCount: status.changes.length,
     syncing: status.sync?.state === "running",

@@ -165,6 +165,43 @@ describe("checkpoints.revertRun", () => {
     expect(new Set(statuses)).toEqual(new Set(["reverted"]));
   });
 
+  it("puts text back where an image was put since, and the image on undo", async () => {
+    const env = setup();
+    const projectId = await seedProject(env, { "logo.svg": "<svg/>" });
+    const conversationId = await seedConversation(env, projectId);
+    const replyId = await seedMessage(env, conversationId, projectId);
+    const reply = (await getDoc(env, replyId))!;
+    await seedCheckpoint(env, reply, "logo.svg", {
+      before: "<svg/>",
+      finalContent: null,
+    });
+    const logo = () =>
+      env.t.run(async (ctx) => {
+        const rows = await ctx.db
+          .query("files")
+          .withIndex("by_project", (q) => q.eq("projectId", projectId))
+          .collect();
+        return rows.map(({ content, storageId }) => ({ content, storageId }));
+      });
+    // The run deleted the text file and someone uploaded an image there.
+    const storageId = await env.t.run(async (ctx) => {
+      const file = await ctx.db.query("files").first();
+      const storageId = await ctx.storage.store(new Blob(["png"]));
+      await ctx.db.patch(file!._id, { content: undefined, storageId });
+      return storageId;
+    });
+
+    const { undoId } = await env.asOwner.mutation(api.checkpoints.revertRun, {
+      messageId: replyId,
+    });
+    expect(await logo()).toEqual([{ content: "<svg/>", storageId: undefined }]);
+
+    await env.asOwner.mutation(api.checkpoints.undoRevert, {
+      revertId: undoId!,
+    });
+    expect(await logo()).toEqual([{ content: undefined, storageId }]);
+  });
+
   it("is refused while the run is still going", async () => {
     const env = setup();
     const run = await finishedRun(env);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -26,6 +26,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { AgentMode, ComposerSubmission } from "../types";
 import { DEFAULT_CONVERSATION_TITLE } from "../constants";
 import { draftKey } from "../lib/drafts";
+import { sendOrDiscard } from "../lib/send-or-discard";
 import { useComposerStore } from "../store/use-composer-store";
 import { moveExtras } from "../store/use-extra-files";
 import { useAgentActions } from "./use-agent-actions";
@@ -57,6 +58,7 @@ export const useThreadActions = ({
 }) => {
   const [retryingId, setRetryingId] = useState<Id<"messages"> | null>(null);
   const createConversation = useCreateConversation();
+  const discard = useMutation(api.forks.discard);
   const copyAttachment = useAction(api.conversations.copyAttachment);
   const {
     sendMessage,
@@ -198,14 +200,19 @@ export const useThreadActions = ({
         comparison: { id, modelRef },
         ...(mcpOff.length > 0 && { mcpOff }),
       });
-      await sendMessage({
+      await sendOrDiscard(
         conversationId,
-        message: text,
-        modelRef,
-        mode,
-        context,
-        attachments: images,
-      });
+        () =>
+          sendMessage({
+            conversationId,
+            message: text,
+            modelRef,
+            mode,
+            context,
+            attachments: images,
+          }),
+        discard,
+      );
       return conversationId;
     };
     try {

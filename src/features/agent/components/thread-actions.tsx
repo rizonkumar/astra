@@ -9,6 +9,8 @@ import {
   GlobeIcon,
   Link2Icon,
   ListChecksIcon,
+  MailIcon,
+  MailOpenIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -26,6 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
 import { ThreadMarkdownItems } from "@/features/sharing/components/thread-markdown-items";
 import { openShareThread } from "@/features/sharing/store/use-share-thread-dialog";
@@ -38,6 +41,7 @@ import { toastUndo } from "@/lib/undo-toast";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { agentHref } from "../lib/routes";
+import { useSeenThreads } from "../lib/thread-state";
 
 export interface ThreadRef {
   _id: Id<"conversations">;
@@ -50,6 +54,8 @@ export interface ThreadRef {
    * stopped), "unsettle" once the user settled it; absent when neither fits.
    */
   settle?: "settle" | "unsettle";
+  /** When it last changed and whether that is new; absent when its row can't show it. */
+  read?: { unread: boolean; at: number };
 }
 
 /** Rename, pin, settle, archive, copy link and delete for one thread, with toasts. */
@@ -62,6 +68,12 @@ export const useThreadMenuActions = () => {
   const deleteThread = useDeleteThread();
 
   return {
+    toggleRead: ({ _id, read }: ThreadRef) => {
+      if (!read) return;
+      const { markSeen, markUnread } = useSeenThreads.getState();
+      if (read.unread) markSeen(_id, read.at);
+      else markUnread(_id, read.at);
+    },
     rename: async (id: Id<"conversations">, title: string) => {
       try {
         await renameMutation({ id, title });
@@ -165,7 +177,7 @@ export const MENU_PARTS: Record<
 
 /**
  * The same items for the row's ⋯ menu and its right-click menu: Rename, Pin,
- * Settle, Copy link, the thread as Markdown, Share publicly, Archive, then
+ * Settle, Mark as unread, Copy link, the thread as Markdown, Share publicly, Archive, then
  * Delete apart at the bottom.
  */
 export const ThreadMenuItems = ({
@@ -175,6 +187,7 @@ export const ThreadMenuItems = ({
   onRename,
   onTogglePin,
   onToggleSettled,
+  onToggleRead,
   onCopyLink,
   onToggleArchive,
   onDelete,
@@ -188,6 +201,8 @@ export const ThreadMenuItems = ({
   onRename?: () => void;
   onTogglePin: () => void;
   onToggleSettled?: () => void;
+  /** Omitted for the open thread: looking at it is reading it. */
+  onToggleRead?: () => void;
   onCopyLink?: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
@@ -225,6 +240,12 @@ export const ThreadMenuItems = ({
             <CircleDashedIcon />
           )}
           {thread.settle === "settle" ? "Mark as settled" : "Unsettle"}
+        </Item>
+      )}
+      {onToggleRead && thread.read && !thread.archived && (
+        <Item onSelect={onToggleRead}>
+          {thread.read.unread ? <MailOpenIcon /> : <MailIcon />}
+          {thread.read.unread ? "Mark as read" : "Mark as unread"}
         </Item>
       )}
       {onCopyLink && (
@@ -300,6 +321,7 @@ export const InlineTitleInput = ({
       onClick={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         event.stopPropagation();
+        if (isComposingKey(event.nativeEvent)) return;
         if (event.key === "Enter") {
           event.preventDefault();
           void commit();

@@ -261,7 +261,11 @@ class Minimap implements PluginValue {
   };
 
   update(update: ViewUpdate) {
-    if (update.docChanged) {
+    if (update.startState.tabSize !== update.state.tabSize) {
+      // Every indented line moves.
+      this.lines = [];
+      this.markDirty(0, Infinity);
+    } else if (update.docChanged) {
       this.applyChanges(update);
     } else {
       const before = syntaxTree(update.startState);

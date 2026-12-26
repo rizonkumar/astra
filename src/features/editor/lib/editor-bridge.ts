@@ -5,6 +5,7 @@ import type { PeekContent } from "../extensions/peek/content";
 import type { ReviewSource } from "../extensions/review";
 import type { GroupIndex } from "../store/use-editor-store";
 import type { EditorCommands, OutlineItem } from "./editor-commands";
+import type { TextTransform } from "./text-transforms";
 
 type FileId = Id<"files">;
 
@@ -99,6 +100,15 @@ export const takeCarriedText = (fileId: FileId) => {
   return text;
 };
 
+/**
+ * Goes to `target` in the focused editor. That can be a file only a branch
+ * has, which is not the active tab's.
+ */
+export const revealInActiveEditor = (target: RevealTarget) => {
+  const editor = active();
+  if (editor) revealInEditor(editor.fileId, target);
+};
+
 /** An editor that shows `fileId`, focused or not. */
 export const getViewOfFile = (fileId: FileId) =>
   [...mounted.values()].find((editor) => editor.fileId === fileId)?.view ??
@@ -127,10 +137,36 @@ export const runEditorCommand = (
     | "openSearchPanel"
     | "openReplacePanel"
     | "nextProblem"
-    | "toggleBookmark",
+    | "toggleBookmark"
+    | "showParameterHint"
+    | "foldAll"
+    | "unfoldAll"
+    | "addCursorAbove"
+    | "addCursorBelow"
+    | "duplicateLine"
+    | "expandSelection"
+    | "shrinkSelection",
 ) => {
   const editor = active();
   if (editor) editor.commands[command](editor.view);
+};
+
+/** Puts a cursor at every occurrence; says why not when it didn't. */
+export const selectAllInEditor = () => {
+  const editor = active();
+  return editor ? editor.commands.selectAllOccurrences(editor.view) : null;
+};
+
+/** Opens the picker for the colour at the cursor; false when it has none. */
+export const editColorInEditor = () => {
+  const editor = active();
+  return editor ? editor.commands.editColor(editor.view) : false;
+};
+
+/** Changes the selected lines or text of the focused editor. */
+export const transformInEditor = (transform: TextTransform) => {
+  const editor = active();
+  return editor ? editor.commands.transformText(editor.view, transform) : false;
 };
 
 /** Shows code from elsewhere under a line of `view`, if it is still open. */

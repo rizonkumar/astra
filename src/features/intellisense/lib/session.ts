@@ -100,6 +100,12 @@ export class IntelSession {
     this.hasProject = true;
     this.branchId = branchId;
     const changes: SourceText[] = [];
+    // An open editor's text goes along when its file is renamed or moved.
+    const typed = new Map<FileId, string>();
+    for (const id of this.open.keys()) {
+      const text = this.sent.get(this.paths.get(id) ?? "");
+      if (text !== undefined) typed.set(id, text);
+    }
     for (const [path] of this.project) {
       if (!files.has(path)) {
         this.sent.delete(path);
@@ -114,8 +120,9 @@ export class IntelSession {
       if (known !== undefined && previous?.text === text) continue;
       if (known !== undefined && this.open.has(id)) continue;
       if (known === text) continue;
-      this.sent.set(path, text);
-      changes.push({ path, text });
+      const current = typed.get(id) ?? text;
+      this.sent.set(path, current);
+      changes.push({ path, text: current });
     }
     this.project = files;
     this.paths = new Map([...files].map(([path, { id }]) => [id, path]));

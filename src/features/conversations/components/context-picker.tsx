@@ -15,6 +15,7 @@ import {
   useProjectPaths,
   type ProjectFilePath,
 } from "@/features/workbench/hooks/use-project-paths";
+import { highlightRuns } from "@/features/workbench/lib/fuzzy";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -128,16 +129,16 @@ const Highlighted = ({
     text
   ) : (
     <>
-      {[...text].map((char, index) =>
-        indices.has(index + offset) ? (
+      {highlightRuns(text, indices, offset).map((run, index) =>
+        run.isMatch ? (
           <mark
             key={index}
             className="text-foreground bg-transparent font-semibold"
           >
-            {char}
+            {run.text}
           </mark>
         ) : (
-          char
+          run.text
         ),
       )}
     </>

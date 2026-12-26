@@ -177,6 +177,24 @@ describe("Tailwind classes", () => {
     expect(text).toContain('className="p-4 pt-6"');
   });
 
+  it("marks a new class important beside one that is", async () => {
+    const { text } = await change(
+      'const A = () => |<p className="p-4!">a</p>;',
+      { "padding-top": "24px" },
+      ["p-4!"],
+    );
+    expect(text).toContain('className="p-4! pt-6!"');
+  });
+
+  it("changes the inline style that overrules the classes", async () => {
+    const { text } = await change(
+      'const A = () => |<p className="p-4" style={{ color: "red" }}>a</p>;',
+      { color: "#00ff00", "padding-top": "24px" },
+      ["p-4"],
+    );
+    expect(text).toContain('className="p-4 pt-6" style={{ color: "#00ff00" }}');
+  });
+
   it("changes the plain strings in cn(), clsx() and templates", async () => {
     expect(
       (
@@ -325,6 +343,47 @@ describe("plain CSS and inline styles", () => {
     expect(text).toContain('style={{ color: "var(--accent)", margin: 4 }}');
   });
 
+  it("changes the inline style where it overrules the element's rule", async () => {
+    const options = {
+      classes: ["card"],
+      others: { "src/app.css": css },
+      rules: [rule({ sets: ["color", "padding-top"] })],
+    };
+    const jsx = await planAt(
+      'const A = () => |<p className="card" style={{ padding: 4 }}>a</p>;',
+      { styles: { color: "#00ff00", "padding-top": "12px" } },
+      options,
+    );
+    expect(jsx.text).toContain('style={{ padding: "12px 4px 4px" }}');
+    expect(jsx.after("src/app.css")).toBe(css.replace("red", "#00ff00"));
+
+    // Only an important rule is stronger than the element's own style.
+    const important = await planAt(
+      'const A = () => |<p className="card" style={{ color: "red" }}>a</p>;',
+      { styles: { color: "#00ff00" } },
+      {
+        ...options,
+        others: { "src/app.css": ".card { color: red !important; }" },
+        rules: [rule({ sets: ["color"], important: ["color"] })],
+      },
+    );
+    expect(important.text).toBeNull();
+    expect(important.after("src/app.css")).toContain("#00ff00 !important");
+  });
+
+  it("changes the CSS module's class that decides the property", async () => {
+    const sheet =
+      ".button { color: red; padding: 4px; }\n.primary { color: blue; }\n";
+    const { after } = await planAt(
+      'import s from "./App.module.css";\nimport clsx from "clsx";\nconst A = () => |<p className={clsx(s.button, s.primary)}>a</p>;',
+      { styles: { color: "#00ff00", "padding-top": "8px" } },
+      { others: { "src/App.module.css": sheet } },
+    );
+    expect(after("src/App.module.css")).toBe(
+      ".button { color: red; padding: 8px 4px 4px; }\n.primary { color: #00ff00; }\n",
+    );
+  });
+
   it("refuses an inline style from a variable", async () => {
     const { plan } = await planAt(
       "const A = ({ style }) => |<p style={style}>a</p>;",
@@ -363,6 +422,51 @@ describe("finding the element", () => {
     expect(
       findTarget(all, pageElementAt("src/card.tsx", text, at)),
     ).toMatchObject({ component: "Card", usages: 3 });
+  });
+
+  it.each([
+    ["React.lazy", 'const Lazy = React.lazy(() => import("./card"));', 2],
+    [
+      "a named export",
+      'const Lazy = lazy(() =>\n  import(/* webpackChunkName: "c" */ "./card").then((m) => ({ default: m.Card })),\n);',
+      2,
+    ],
+    [
+      "next/dynamic",
+      'export const Lazy = dynamic(() => import("./card").then((mod) => mod.Card), { ssr: false });',
+      2,
+    ],
+    [
+      "another export",
+      'const Lazy = lazy(() => import("./card").then(({ Other }) => ({ default: Other })));',
+      1,
+    ],
+    ["another file", 'const Lazy = lazy(() => import("./other/thing"));', 1],
+  ])("counts a component loaded lazily: %s", (_, load, usages) => {
+    const { at, text } = readMark(
+      "export const Card = () => |<p>a</p>;\nexport default Card;",
+    );
+    const all = files(text, "src/card.tsx").set(
+      "src/App.tsx",
+      `${load}\nexport default () => <><Lazy /><Lazy /></>;`,
+    );
+    expect(
+      findTarget(all, pageElementAt("src/card.tsx", text, at)).usages,
+    ).toBe(usages);
+  });
+
+  it("counts a lazy component used from another file", () => {
+    const { at, text } = readMark("export default () => |<p>a</p>;");
+    const all = files(text, "src/card.tsx")
+      .set("src/lazy.ts", 'export const Card = lazy(() => import("./card"));')
+      .set("src/a.tsx", 'export default lazy(() => import("./card"));')
+      .set(
+        "src/App.tsx",
+        'import { Card } from "./lazy";\nimport A from "./a";\nexport default () => <><Card /><A /></>;',
+      );
+    expect(
+      findTarget(all, pageElementAt("src/card.tsx", text, at)).usages,
+    ).toBe(2);
   });
 
   it("refuses an item of a list", () => {

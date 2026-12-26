@@ -366,7 +366,8 @@ export const fileOnBranch = query({
     if (!branch || !file || file.projectId !== branch.projectId) return null;
     const path = await pathOf(ctx, file);
     const node = await readNode(ctx, branch.projectId, branch._id, path);
-    if (!node) return null;
+    // Gone there, or a folder has taken its name.
+    if (node?.type !== file.type) return null;
     return {
       ...file,
       content: node.entry ? node.content : file.content,
@@ -714,10 +715,10 @@ export const getForPush = query({
       ownerId: project.ownerId,
       git: project.git ?? null,
       files: rows
-        .filter((row) => row.kind !== "folder")
+        .filter((row) => changeKindOf(row) !== null)
         .map((row) => ({
           path: row.path,
-          deleted: row.kind === "deleted",
+          deleted: row.kind !== "file",
           content: row.kind === "file" ? (row.content ?? "") : undefined,
         })),
     };

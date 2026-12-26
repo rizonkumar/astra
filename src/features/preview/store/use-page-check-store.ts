@@ -27,6 +27,8 @@ interface PageCheckStore {
   send: ((message: ToPage) => void) | null;
   /** Called by the preview's frame; returns how to disconnect. */
   connect: (send: (message: ToPage) => void) => () => void;
+  /** The app went to another page or reloaded: the one being checked is gone. */
+  pageLoaded: () => void;
   check: () => Promise<void>;
   finish: (message: Checked) => void;
   highlight: (selector: string) => void;
@@ -49,14 +51,16 @@ export const usePageCheckStore = create<PageCheckStore>((set, get) => ({
     set({ send });
     return () => {
       if (get().send !== send) return;
-      // A page that reloads mid-check never answers.
-      if (get().status === "checking") {
-        clearTimeout(timer);
-        current++;
-        set({ status: "failed" });
-      }
+      get().pageLoaded();
       set({ send: null });
     };
+  },
+  pageLoaded: () => {
+    // A page that left mid-check never answers.
+    if (get().status !== "checking") return;
+    clearTimeout(timer);
+    current++;
+    set({ status: "failed" });
   },
   check: async () => {
     if (!get().send || get().status === "checking") return;

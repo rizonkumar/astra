@@ -7,6 +7,7 @@ import { useId, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { isComposingKey } from "@/features/keybindings/use-shortcuts";
 import { useDebouncedValue } from "@/features/workbench/hooks/use-debounced-value";
 import { formatBytes, plural } from "@/lib/format";
 import { toastUndo } from "@/lib/undo-toast";
@@ -287,7 +288,7 @@ const Offer = ({
                 patchOffer(offer.id, (now) => ({ ...now, folder: value }));
               }}
               onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
+                if (isComposingKey(event.nativeEvent)) return;
                 // Enter would send the message, Escape close its editor.
                 if (event.key === "Enter") {
                   event.preventDefault();
