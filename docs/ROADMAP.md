@@ -7,6 +7,13 @@ What we're building next, in order. Tick an item when its PR is merged, and move
 - [ ] **Commands without an open tab.** Scheduled and background runs can only run commands while Flint is open in a browser. A hosted sandbox would lift that, at a cost per run.
 - [ ] **A lawyer's check of the privacy policy and terms.** Both pages are drafts, and need the owner's name, email and country set before a public launch.
 
+## Done (PR #59)
+
+- [x] **A database view to work with.** Sort, filter, copy a value or a row, and save the rows as CSV.
+- [x] **Network and Storage in the Agent layout**, next to Console under the preview.
+- [x] **Problems can be narrowed down** by text, to errors, or to the open file.
+- [x] **An outline of the open file** in the sidebar, which follows the cursor.
+
 ## Done (PR #58)
 
 - [x] **Back and forward between places in the code**, also across files, branches and both sides of a split.
