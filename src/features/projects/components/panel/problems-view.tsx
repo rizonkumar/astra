@@ -3,6 +3,7 @@
 import {
   CircleAlertIcon,
   CircleCheckIcon,
+  FilterXIcon,
   TriangleAlertIcon,
   WrenchIcon,
 } from "lucide-react";
@@ -13,7 +14,11 @@ import { EmptyState } from "@/components/empty-state";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useEditorBranch } from "@/features/branches/store/use-editor-branch";
+import {
+  useEditorBranch,
+  useEditorBranchPath,
+} from "@/features/branches/store/use-editor-branch";
+import { useEditor } from "@/features/editor/hooks/use-editor";
 import { askAgentToFix } from "@/features/editor/lib/agent-bridge";
 import {
   useAiFeatures,
@@ -26,16 +31,20 @@ import {
 import { useIntelStore } from "@/features/intellisense/store/use-intel-store";
 import { useProjectCheckStore } from "@/features/intellisense/store/use-project-check";
 import { useProjectAccess } from "@/features/members/hooks/use-project-access";
+import { FilterField } from "@/features/preview/components/filter-field";
+import { useFilePath } from "@/features/projects/hooks/use-files";
 import { useProjectPaths } from "@/features/workbench/hooks/use-project-paths";
 import {
   isDesktopViewport,
   openProjectFile,
 } from "@/features/workbench/lib/workspace";
 import { formatCount, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { IconButton } from "../workspace/icon-button";
 import {
+  filterProblems,
   fixRequest,
   useListedProblemCounts,
   useListedProblems,
@@ -302,9 +311,58 @@ const ProblemList = ({
   );
 };
 
+/** The path of the file in the focused editor, as the problems name it. */
+const useActivePath = (projectId: Id<"projects">) => {
+  const { activeTabId } = useEditor(projectId);
+  const branchPath = useEditorBranchPath(projectId);
+  const segments = useFilePath(activeTabId);
+  if (branchPath) return branchPath;
+  return segments?.map(({ name }) => name).join("/") ?? null;
+};
+
+const FilterToggle = ({
+  pressed,
+  onPressed,
+  children,
+  ...props
+}: {
+  pressed: boolean;
+  onPressed: (pressed: boolean) => void;
+  disabled?: boolean;
+  children: string;
+}) => (
+  <Button
+    variant="ghost"
+    size="xs"
+    aria-pressed={pressed}
+    className={cn("shrink-0", pressed && "bg-muted text-foreground")}
+    onClick={() => onPressed(!pressed)}
+    {...props}
+  >
+    {children}
+  </Button>
+);
+
 export const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
   const problems = useListedProblems();
   const emptyText = useEmptyText();
+  const activePath = useActivePath(projectId);
+  const [text, setText] = useState("");
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [thisFile, setThisFile] = useState(false);
+  // Without an open file there is no "this file" to keep to.
+  const path = thisFile ? activePath : null;
+  const shown = useMemo(
+    () => filterProblems(problems, { text, errorsOnly, path }),
+    [problems, text, errorsOnly, path],
+  );
+  const isFiltered = shown.length !== problems.length;
+  const showAll = () => {
+    setText("");
+    setErrorsOnly(false);
+    setThisFile(false);
+  };
+
   return (
     <div className="flex size-full flex-col">
       <CheckBar projectId={projectId} />
@@ -313,7 +371,54 @@ export const ProblemsView = ({ projectId }: { projectId: Id<"projects"> }) => {
           {emptyText}
         </EmptyState>
       ) : (
-        <ProblemList projectId={projectId} problems={problems} />
+        <>
+          <div className="flex h-8 shrink-0 items-center gap-1.5 border-b px-1.5 pointer-coarse:h-12">
+            <FilterField
+              label="Filter problems"
+              value={text}
+              onChange={setText}
+              className="max-w-72 flex-1"
+            />
+            <FilterToggle pressed={errorsOnly} onPressed={setErrorsOnly}>
+              Errors only
+            </FilterToggle>
+            <FilterToggle
+              pressed={path !== null}
+              disabled={activePath === null}
+              onPressed={setThisFile}
+            >
+              This file
+            </FilterToggle>
+            <p
+              role="status"
+              className="text-faint-foreground ml-auto truncate pr-1.5 text-[11px] tabular-nums"
+            >
+              <span className="@max-xl/panel:sr-only">
+                {isFiltered &&
+                  `${formatCount(shown.length)} of ${plural(problems.length, "problem")}`}
+              </span>
+            </p>
+          </div>
+          {shown.length === 0 ? (
+            <EmptyState
+              icon={FilterXIcon}
+              className="py-4"
+              action={
+                <Button variant="outline" size="sm" onClick={showAll}>
+                  Show all problems
+                </Button>
+              }
+            >
+              {text.trim()
+                ? "No problems match."
+                : errorsOnly
+                  ? `No errors${path ? " in this file" : ", only warnings"}.`
+                  : "No problems in this file."}
+            </EmptyState>
+          ) : (
+            <ProblemList projectId={projectId} problems={shown} />
+          )}
+        </>
       )}
     </div>
   );

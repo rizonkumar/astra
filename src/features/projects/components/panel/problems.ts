@@ -258,6 +258,29 @@ const useMergedProblems = (project: ProjectProblems) => {
 export const useListedProblems = () =>
   useMergedProblems(useProblemsStore((store) => store.projectProblems));
 
+export interface ProblemFilter {
+  text: string;
+  errorsOnly: boolean;
+  /** Only this file's; null for every file. */
+  path: string | null;
+}
+
+/** The problems with every word of the text in their message, file or source. */
+export const filterProblems = (
+  problems: Problem[],
+  { text, errorsOnly, path }: ProblemFilter,
+) => {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0 && !errorsOnly && path === null) return problems;
+  return problems.filter((problem) => {
+    if (errorsOnly && problem.severity !== "error") return false;
+    if (path !== null && problem.path !== path) return false;
+    const searched =
+      `${problem.path} ${problem.message} ${problem.source ?? ""}`.toLowerCase();
+    return words.every((word) => searched.includes(word));
+  });
+};
+
 const count = (problems: Problem[], severity: ProblemSeverity) =>
   problems.filter((problem) => problem.severity === severity).length;
 
