@@ -302,6 +302,19 @@ describe("threadBoard.board", () => {
       ).rejects.toThrow("Unauthorized");
     });
 
+    it("has nothing to say once the project is deleted", async () => {
+      // The row is still on the screen in another tab.
+      const env = setup();
+      const projectId = await seedProject(env);
+      const { conversationId } = await thread(env, projectId, "t", {
+        status: "processing",
+      });
+      await env.asOwner.mutation(api.projects.remove, { id: projectId });
+      for (const read of [api.threadBoard.live, api.threadBoard.runStat]) {
+        expect(await env.asOwner.query(read, { conversationId })).toBeNull();
+      }
+    });
+
     it("is Thinking with nothing else to show", async () => {
       expect(await running({})).toBe("Thinking");
     });
