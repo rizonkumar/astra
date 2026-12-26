@@ -6,7 +6,8 @@ import { cutText } from "../../../../convex/lib/text";
 import type { DatabaseConnection } from "../lib/connection";
 import { privateReference } from "../lib/sql";
 import { SUPABASE_ROOT_CA } from "../lib/supabase-ca";
-import type { DatabaseTable, TableRows } from "../lib/types";
+import { csvLine, cutCell, MAX_CELL_CHARS } from "../lib/table-text";
+import type { DatabaseTable, TableQuery, TableRows } from "../lib/types";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 15_000;
@@ -14,8 +15,14 @@ const CHANGE_TIMEOUT_MS = 60_000;
 
 const MAX_TABLES = 300;
 export const ROWS_PER_PAGE = 50;
-/** Longer values are cut by the database, so they never reach the server. */
-const MAX_CELL_CHARS = 500;
+/** What copying a long value gets. */
+const MAX_WHOLE_CELL_CHARS = 1_000_000;
+const MAX_EXPORT_ROWS = 10_000;
+/** Under what a serverless host lets one answer have. */
+const MAX_EXPORT_BYTES = 4_000_000;
+/** What a cell in a spreadsheet can hold. */
+const MAX_EXPORT_CELL_CHARS = 32_000;
+const EXPORT_BATCH = 200;
 const MAX_QUERY_ROWS = 100;
 const MAX_QUERY_ROW_CHARS = 2_000;
 
@@ -180,43 +187,147 @@ const selectTables = async (client: Client) =>
 export const listTables = (connection: DatabaseConnection) =>
   read(connection, selectTables);
 
+/** Types without an order of their own; these go by their text. */
+const UNORDERED = /^(json|xml|point|line|lseg|box|path|polygon|circle)(\[\])*$/;
+
+interface TableAddress extends TableQuery {
+  schema: string;
+  name: string;
+}
+
+/** The table and its rows' SELECT, each value cut after `maxChars`. */
+const selectFrom = async (
+  client: Client,
+  { schema, name, sort, filter }: TableAddress,
+  maxChars: number,
+) => {
+  const table = (await selectTables(client)).find(
+    (found) => found.schema === schema && found.name === name,
+  );
+  if (!table) return null;
+  const quote = (value: string) => client.escapeIdentifier(value);
+  // With the table's name, or ORDER BY would take a cell's alias for a column.
+  const field = (column: string) => `t.${quote(column)}`;
+  const cells = table.columns.map(
+    (column, index) =>
+      `left(${field(column.name)}::text, ${maxChars + 1}) as c${index}`,
+  );
+  // A sort column that is gone by now is no reason to show nothing.
+  const sorted = table.columns.find((column) => column.name === sort?.column);
+  const order = table.columns
+    .filter((column) => column.primaryKey && column !== sorted)
+    .map((column) => field(column.name));
+  if (sorted) {
+    const value = `${field(sorted.name)}${UNORDERED.test(sorted.type) ? "::text" : ""}`;
+    order.unshift(`${value} ${sort?.descending ? "desc" : "asc"} nulls last`);
+  }
+  const where =
+    filter && table.columns.length > 0
+      ? ` where ${table.columns
+          .map(
+            (column) =>
+              `strpos(lower(${field(column.name)}::text), lower($1)) > 0`,
+          )
+          .join(" or ")}`
+      : "";
+  return {
+    table,
+    text: `select ${cells.join(", ") || "1"} from ${quote(schema)}.${quote(name)} as t${where}${
+      order.length ? ` order by ${order.join(", ")}` : ""
+    }`,
+    values: where ? [filter] : [],
+  };
+};
+
 /** One page of a table, or null when there is no such table (any more). */
 export const readTable = (
   connection: DatabaseConnection,
-  { schema, name, page }: { schema: string; name: string; page: number },
+  { page, ...address }: TableAddress & { page: number },
 ): Promise<TableRows | null> =>
   read(connection, async (client) => {
-    const table = (await selectTables(client)).find(
-      (found) => found.schema === schema && found.name === name,
-    );
-    if (!table) return null;
-    const quote = (value: string) => client.escapeIdentifier(value);
-    const cells = table.columns.map(
-      (column, index) =>
-        `left(${quote(column.name)}::text, ${MAX_CELL_CHARS + 1}) as c${index}`,
-    );
-    const keys = table.columns
-      .filter(({ primaryKey }) => primaryKey)
-      .map((column) => quote(column.name));
+    const select = await selectFrom(client, address, MAX_CELL_CHARS);
+    if (!select) return null;
     const { rows } = await client.query<(string | null)[]>({
-      text: `select ${cells.join(", ") || "1"} from ${quote(schema)}.${quote(name)}${
-        keys.length ? ` order by ${keys.join(", ")}` : ""
-      } limit ${ROWS_PER_PAGE + 1} offset $1`,
-      values: [page * ROWS_PER_PAGE],
+      text: `${select.text} limit ${ROWS_PER_PAGE + 1} offset ${page * ROWS_PER_PAGE}`,
+      values: select.values,
       rowMode: "array",
     });
     return {
       rows: rows
         .slice(0, ROWS_PER_PAGE)
-        .map((row) =>
-          row.map((cell) =>
-            cell !== null && cell.length > MAX_CELL_CHARS
-              ? `${cell.slice(0, MAX_CELL_CHARS)}…`
-              : cell,
-          ),
-        ),
+        .map((row) => row.map((cell) => cutCell(cell, MAX_CELL_CHARS))),
       hasMore: rows.length > ROWS_PER_PAGE,
     };
+  });
+
+/** One row with its values whole, by its place in the list; null when gone. */
+export const readRow = (
+  connection: DatabaseConnection,
+  { index, ...address }: TableAddress & { index: number },
+): Promise<(string | null)[] | null> =>
+  read(connection, async (client) => {
+    const select = await selectFrom(client, address, MAX_WHOLE_CELL_CHARS);
+    if (!select) return null;
+    const { rows } = await client.query<(string | null)[]>({
+      text: `${select.text} limit 1 offset ${index}`,
+      values: select.values,
+      rowMode: "array",
+    });
+    return (
+      rows.at(0)?.map((cell) => cutCell(cell, MAX_WHOLE_CELL_CHARS)) ?? null
+    );
+  });
+
+export interface TableExport {
+  csv: string;
+  rows: number;
+  /** The table has more rows than fit. */
+  hasMore: boolean;
+  /** Some value was too long and only its start is there. */
+  hasCutValues: boolean;
+}
+
+/** The table as CSV, read bit by bit so a large one can't fill the memory. */
+export const exportTable = (
+  connection: DatabaseConnection,
+  address: TableAddress,
+): Promise<TableExport | null> =>
+  read(connection, async (client) => {
+    const select = await selectFrom(client, address, MAX_EXPORT_CELL_CHARS);
+    if (!select) return null;
+    await client.query(
+      `declare flint_export no scroll cursor for ${select.text}`,
+      select.values,
+    );
+    const lines = [csvLine(select.table.columns.map(({ name }) => name))];
+    let size = Buffer.byteLength(lines[0]);
+    let hasCutValues = false;
+    const done = (hasMore: boolean) => ({
+      csv: lines.join(""),
+      rows: lines.length - 1,
+      hasMore,
+      hasCutValues,
+    });
+    for (;;) {
+      const { rows } = await client.query<(string | null)[]>({
+        text: `fetch ${EXPORT_BATCH} from flint_export`,
+        rowMode: "array",
+      });
+      for (const row of rows) {
+        const line = csvLine(
+          row.map((cell) => cutCell(cell, MAX_EXPORT_CELL_CHARS)),
+        );
+        size += Buffer.byteLength(line);
+        if (lines.length > MAX_EXPORT_ROWS || size > MAX_EXPORT_BYTES) {
+          return done(true);
+        }
+        hasCutValues ||= row.some(
+          (cell) => cell !== null && cell.length > MAX_EXPORT_CELL_CHARS,
+        );
+        lines.push(line);
+      }
+      if (rows.length < EXPORT_BATCH) return done(false);
+    }
   });
 
 /**

@@ -255,9 +255,16 @@ const ItemRow = ({
 };
 
 /** What the previewed app keeps in the browser, to look at and change. */
-export const StorageView = ({ active }: { active: boolean }) => {
+export const StorageView = ({
+  active,
+  besidePreview = false,
+}: {
+  active: boolean;
+  /** It sits under the preview, which then needs no opening. */
+  besidePreview?: boolean;
+}) => {
   const { areas, send } = useStorageStore();
-  const previewShown = usePreviewShown();
+  const previewShown = usePreviewShown() || besidePreview;
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
 

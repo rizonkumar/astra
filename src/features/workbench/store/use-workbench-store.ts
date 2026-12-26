@@ -16,7 +16,7 @@ export type WorkbenchOverlay =
   | "editorPreferences";
 
 export type SidebarView =
-  "explorer" | "search" | "sourceControl" | "tests" | "history";
+  "explorer" | "search" | "sourceControl" | "tests" | "history" | "outline";
 
 /** A one-shot request; `nonce` changes each time so repeats are noticed. */
 interface Request<T> {

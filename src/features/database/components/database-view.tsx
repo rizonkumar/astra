@@ -3,10 +3,7 @@
 import { useQuery } from "convex/react";
 import {
   ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   DatabaseIcon,
-  KeyRoundIcon,
   RefreshCwIcon,
   Settings2Icon,
   Table2Icon,
@@ -24,24 +21,10 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useRemote } from "../hooks/use-remote";
-import { fetchRows, fetchTables } from "../lib/client";
-import type { DatabaseTable } from "../lib/types";
+import { fetchTables } from "../lib/client";
+import { keyOf, titleOf } from "../lib/types";
 import { openDatabaseDialog } from "../store/use-database-dialog";
-
-const PAGE_SIZE = 50;
-
-const keyOf = ({ schema, name }: DatabaseTable) => `${schema}.${name}`;
-const titleOf = (table: DatabaseTable) =>
-  table.schema === "public" ? table.name : keyOf(table);
-
-const NUMERIC = /^(smallint|integer|bigint|numeric|real|double precision)/;
-
-/** Ids give way to what they identify; numbers line up. */
-const cellClass = (type: string) =>
-  cn(
-    type === "uuid" ? "max-w-32" : "max-w-80",
-    NUMERIC.test(type) && "text-right tabular-nums",
-  );
+import { TableView } from "./table-view";
 
 const Failure = ({
   message,
@@ -60,129 +43,6 @@ const Loading = ({ children }: { children: string }) => (
     {children}
   </EmptyState>
 );
-
-/** One table's rows, a page at a time. */
-const TableView = ({
-  projectId,
-  table,
-  version,
-}: {
-  projectId: Id<"projects">;
-  table: DatabaseTable;
-  /** Changes when the rows may have. */
-  version: string;
-}) => {
-  const [page, setPage] = useState(0);
-  const { data, error, loading, reload } = useRemote(
-    `${version}:${page}`,
-    keyOf(table),
-    (signal) => fetchRows(projectId, table, page, signal),
-  );
-  if (error) return <Failure message={error} onRetry={reload} />;
-  if (!data) return <Loading>Loading rows…</Loading>;
-
-  const first = page * PAGE_SIZE + 1;
-  return (
-    <div className="flex size-full min-w-0 flex-col">
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label={`Rows of ${titleOf(table)}`}
-        aria-busy={loading}
-        className="focus-visible:outline-ring min-h-0 flex-1 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2"
-      >
-        <table className="min-w-full border-separate border-spacing-0 text-left font-mono text-xs">
-          <thead>
-            <tr>
-              {table.columns.map((column) => (
-                <th
-                  key={column.name}
-                  scope="col"
-                  title={[
-                    column.type,
-                    !column.nullable && "not null",
-                    column.references && `references ${column.references}`,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                  className="bg-background sticky top-0 border-r border-b px-2.5 py-1.5 font-medium whitespace-nowrap last:border-r-0"
-                >
-                  <span
-                    className={cn(
-                      "flex items-center gap-1.5",
-                      NUMERIC.test(column.type) && "justify-end",
-                    )}
-                  >
-                    {column.primaryKey && (
-                      <KeyRoundIcon
-                        aria-label="Primary key"
-                        className="text-muted-foreground size-3 shrink-0 stroke-[1.5]"
-                      />
-                    )}
-                    {column.name}
-                    <span className="text-faint-foreground font-normal">
-                      {column.type}
-                    </span>
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((row, index) => (
-              <tr key={index} className="hover:bg-muted/40">
-                {row.map((cell, column) => (
-                  <td
-                    key={column}
-                    title={cell ?? undefined}
-                    className={cn(
-                      "truncate border-r border-b px-2.5 py-1 last:border-r-0",
-                      cellClass(table.columns[column]?.type ?? ""),
-                    )}
-                  >
-                    {cell ?? (
-                      <span className="text-faint-foreground">null</span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data.rows.length === 0 && (
-          <p className="text-muted-foreground px-3 py-4 text-[13px]">
-            {page === 0 ? "No rows yet." : "No more rows."}
-          </p>
-        )}
-      </div>
-      {(page > 0 || data.hasMore) && (
-        <footer className="text-muted-foreground flex h-8 shrink-0 items-center justify-end gap-1 border-t px-2 text-[11px] tabular-nums">
-          {data.rows.length > 0 && (
-            <span className="mr-1">
-              Rows {first}–{first + data.rows.length - 1}
-            </span>
-          )}
-          <IconButton
-            label="Previous rows"
-            className="size-6"
-            disabled={page === 0 || loading}
-            onClick={() => setPage(page - 1)}
-          >
-            <ChevronLeftIcon className="size-3.5 stroke-[1.5]" />
-          </IconButton>
-          <IconButton
-            label="Next rows"
-            className="size-6"
-            disabled={!data.hasMore || loading}
-            onClick={() => setPage(page + 1)}
-          >
-            <ChevronRightIcon className="size-3.5 stroke-[1.5]" />
-          </IconButton>
-        </footer>
-      )}
-    </div>
-  );
-};
 
 const Tables = ({
   projectId,

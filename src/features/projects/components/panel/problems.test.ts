@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  filterProblems,
   fixRequest,
   mergeProblems,
   parseProblems,
@@ -142,5 +143,41 @@ describe("fixRequest", () => {
     expect(fixRequest("a.ts", problems.slice(0, 1), false).request).toMatch(
       /^Fix this problem in a.ts\. /,
     );
+  });
+});
+
+describe("filterProblems", () => {
+  const problem = (
+    path: string,
+    severity: Problem["severity"],
+    message: string,
+    source?: string,
+  ): Problem => ({ path, line: 1, column: 1, severity, message, source });
+  const problems = [
+    problem("src/App.tsx", "error", "Cannot find name 'total'.", "ts"),
+    problem("src/App.tsx", "warning", "Unused variable", "eslint no-unused"),
+    problem("src/lib/total.ts", "error", "Expected ;"),
+  ];
+  const all = { text: "", errorsOnly: false, path: null };
+
+  it("keeps the list as it is without a filter", () => {
+    expect(filterProblems(problems, { ...all, text: "  " })).toBe(problems);
+  });
+
+  it("looks for every word in the message, the file and the source", () => {
+    const found = (text: string) =>
+      filterProblems(problems, { ...all, text }).map((item) =>
+        problems.indexOf(item),
+      );
+    expect(found("TOTAL")).toEqual([0, 2]);
+    expect(found("app eslint")).toEqual([1]);
+    expect(found("app nothing")).toEqual([]);
+  });
+
+  it("keeps to errors and to one file, together too", () => {
+    const only = { ...all, errorsOnly: true, path: "src/App.tsx" };
+    expect(filterProblems(problems, only)).toEqual([problems[0]]);
+    // Not a file whose path only starts or ends the same.
+    expect(filterProblems(problems, { ...all, path: "App.tsx" })).toEqual([]);
   });
 });

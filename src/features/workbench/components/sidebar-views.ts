@@ -3,6 +3,7 @@ import {
   FlaskConicalIcon,
   GitBranchIcon,
   HistoryIcon,
+  ListTreeIcon,
   SearchIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -43,5 +44,11 @@ export const SIDEBAR_VIEWS: SidebarViewInfo[] = [
     label: "File history",
     icon: HistoryIcon,
     action: "view.history",
+  },
+  {
+    value: "outline",
+    label: "Outline",
+    icon: ListTreeIcon,
+    action: "view.outline",
   },
 ];

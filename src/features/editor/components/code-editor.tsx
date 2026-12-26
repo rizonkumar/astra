@@ -1,5 +1,6 @@
 "use client";
 
+import { syntaxTree } from "@codemirror/language";
 import {
   Annotation,
   Compartment,
@@ -74,6 +75,7 @@ import {
   getPeerViews,
   getViewOfFile,
   registerEditorView,
+  reportEditorUpdate,
   takeCarriedText,
 } from "../lib/editor-bridge";
 import { editorCommands } from "../lib/editor-commands";
@@ -429,6 +431,15 @@ export const CodeEditor = ({
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet || update.focusChanged)
               reportCursor(update.view, update.state);
+            // The syntax tree also changes as a long file is read on.
+            if (
+              update.docChanged ||
+              syntaxTree(update.state) !== syntaxTree(update.startState)
+            ) {
+              reportEditorUpdate(update.view, "text");
+            } else if (update.selectionSet) {
+              reportEditorUpdate(update.view, "cursor");
+            }
             if (
               update.docChanged &&
               update.state.doc.lines !== update.startState.doc.lines &&

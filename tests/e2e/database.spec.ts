@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { Client } from "pg";
 
 import { api } from "../../convex/_generated/api";
@@ -54,7 +56,7 @@ test("a project's own database: connect, look, approve, disconnect", async ({
     await panel.getByRole("button", { name: table }).click();
     const rows = panel.getByRole("region", { name: `Rows of ${table}` });
     await expect(
-      rows.getByRole("cell", { name: "Todo 1", exact: true }),
+      rows.getByRole("gridcell", { name: "Todo 1", exact: true }),
     ).toBeVisible();
     await expect(panel.getByText("Rows 1–50")).toBeVisible();
     await shoot("database-rows");
@@ -67,7 +69,47 @@ test("a project's own database: connect, look, approve, disconnect", async ({
       internalKey: internalKey(),
       projectId,
     });
-    await expect(rows.getByRole("cell", { name: "Fresh" })).toBeVisible();
+    await expect(rows.getByRole("gridcell", { name: "Fresh" })).toBeVisible();
+
+    // Sorted, filtered, copied and saved.
+    const cells = rows.getByRole("gridcell");
+    await rows.getByRole("button", { name: /^Primary key id/ }).click();
+    await rows.getByRole("button", { name: /^Primary key id/ }).click();
+    await expect(cells.first()).toHaveText("60");
+    await expect(
+      rows.getByRole("columnheader", { name: /^Primary key id/ }),
+    ).toHaveAttribute("aria-sort", "descending");
+    await shoot("database-sorted");
+    await panel.getByRole("textbox", { name: "Filter rows" }).fill("todo 5");
+    await expect(cells.nth(1)).toHaveText("Todo 59");
+    await expect(rows.getByRole("row")).toHaveCount(11);
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await cells.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(cells.nth(1)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+c");
+    await expect.poll(clipboard).toBe("Todo 59");
+    await cells.nth(1).click({ button: "right" });
+    await shoot("database-menu");
+    await page.getByRole("menuitem", { name: "Copy row as JSON" }).click();
+    await expect
+      .poll(async () => JSON.parse(await clipboard()))
+      .toEqual({ id: 59, title: "Todo 59", done: null });
+    const download = page.waitForEvent("download");
+    await panel
+      .getByRole("button", { name: "Export matching rows as CSV" })
+      .click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe(`${table}.csv`);
+    const csv = (await readFile(await saved.path(), "utf8")).split("\r\n");
+    expect(csv.slice(0, 2)).toEqual(["id,title,done", "59,Todo 59,"]);
+    expect(csv).toHaveLength(12);
+    await panel.getByRole("textbox", { name: "Filter rows" }).fill("nobody");
+    await panel.getByRole("button", { name: "Show all rows" }).click();
+    await expect(panel.getByText("Rows 1–50")).toBeVisible();
 
     // Disconnecting leaves the data where it is.
     await panel.getByRole("button", { name: "Database connection" }).click();

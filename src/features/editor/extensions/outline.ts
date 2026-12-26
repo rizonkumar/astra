@@ -11,6 +11,8 @@ export interface OutlineItem {
   kind: OutlineKind;
   /** 1-based line. */
   line: number;
+  /** Its last line; a heading has none, it goes on to the next one. */
+  endLine?: number;
   depth: number;
 }
 
@@ -60,6 +62,12 @@ const depthOf = (node: SyntaxNode) => {
   return depth;
 };
 
+/** `const save = () => …` is a function to whoever looks for it. */
+const kindOfVariable = (node: SyntaxNode): OutlineKind =>
+  node.getChild("ArrowFunction") || node.getChild("FunctionExpression")
+    ? "function"
+    : "variable";
+
 /**
  * A flat outline from the syntax tree: functions, classes, methods, types and
  * top-level variables (JS/TS), rule sets (CSS) and headings (Markdown).
@@ -69,8 +77,19 @@ export const getOutline = (state: EditorState): OutlineItem[] => {
     ensureSyntaxTree(state, state.doc.length, PARSE_BUDGET_MS) ??
     syntaxTree(state);
   const items: OutlineItem[] = [];
-  const add = (label: string, kind: OutlineKind, from: number, depth: number) =>
-    items.push({ label, kind, line: state.doc.lineAt(from).number, depth });
+  const add = (
+    label: string,
+    kind: OutlineKind,
+    { from, to }: { from: number; to: number },
+    depth: number,
+  ) =>
+    items.push({
+      label,
+      kind,
+      line: state.doc.lineAt(from).number,
+      ...(kind !== "heading" && { endLine: state.doc.lineAt(to).number }),
+      depth,
+    });
 
   tree.iterate({
     enter: (ref) => {
@@ -82,28 +101,28 @@ export const getOutline = (state: EditorState): OutlineItem[] => {
         const text = firstLine(state, ref.from, ref.to)
           .replace(/^#+\s*/, "")
           .replace(/\s*#+$/, "");
-        if (text) add(text, "heading", ref.from, level - 1);
+        if (text) add(text, "heading", ref, level - 1);
         return false;
       }
 
       const kind = JS_SYMBOLS[name];
       if (kind) {
         const label = nameOf(state, node);
-        if (label) add(label, kind, ref.from, depthOf(node));
+        if (label) add(label, kind, ref, depthOf(node));
         return;
       }
 
       if (name === "VariableDeclaration") {
         if (!node.parent || !TOP_LEVEL.has(node.parent.name)) return false;
         const label = nameOf(state, node);
-        if (label) add(label, "variable", ref.from, 0);
+        if (label) add(label, kindOfVariable(node), ref, 0);
         return false;
       }
 
       if (name === "RuleSet") {
         const block = node.getChild("Block");
         const selector = firstLine(state, ref.from, block?.from ?? ref.to);
-        if (selector) add(selector, "rule", ref.from, 0);
+        if (selector) add(selector, "rule", ref, 0);
         return false;
       }
 

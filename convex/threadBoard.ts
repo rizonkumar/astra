@@ -11,6 +11,7 @@ import { query, type QueryCtx } from "./_generated/server";
 import { changeKindOf } from "./lib/branches";
 import {
   findProjectAccess,
+  getLiveProject,
   getLiveThread,
   verifyProjectAccess,
 } from "./lib/guards";
@@ -290,6 +291,8 @@ export const live = query({
   handler: async (ctx, args) => {
     const thread = await getLiveThread(ctx, args.conversationId);
     if (thread?.status !== "processing") return null;
+    // As in `runStat`: its project may be deleted while the row shows.
+    if (!(await getLiveProject(ctx, thread.projectId))) return null;
     await verifyProjectAccess(ctx, thread.projectId, "view");
     const reply = await latestReply(ctx, thread._id);
     return {
@@ -511,6 +514,9 @@ export const runStat = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
+    // The sidebar lists threads of every project, and one may be deleted
+    // while it shows: no numbers then, not an error that takes the page down.
+    if (!(await getLiveProject(ctx, conversation.projectId))) return null;
     await verifyProjectAccess(ctx, conversation.projectId, "view");
 
     // A branch thread: its open branch against main, from the layer's rows.

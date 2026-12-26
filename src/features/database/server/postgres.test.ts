@@ -3,10 +3,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { parseConnectionString } from "../lib/connection";
+import type { TableQuery } from "../lib/types";
 import {
   applyMigration,
+  exportTable,
   listTables,
   queryRows,
+  readRow,
   readTable,
   ROWS_PER_PAGE,
 } from "./postgres";
@@ -19,6 +22,7 @@ describe.skipIf(!URL)("a real Postgres", () => {
     URL ?? "postgres://u:p@localhost/db",
     ["localhost", "127.0.0.1"],
   );
+  const all = { sort: null, filter: "" };
   const run = Date.now().toString(36);
   const schema = `t_${run}`;
   let count = 0;
@@ -61,7 +65,7 @@ describe.skipIf(!URL)("a real Postgres", () => {
 
   it("pages through rows in order, with long values cut", async () => {
     const page = (number: number) =>
-      readTable(connection, { schema, name: "todos", page: number });
+      readTable(connection, { ...all, schema, name: "todos", page: number });
     const first = await page(0);
     expect(first?.rows).toHaveLength(ROWS_PER_PAGE);
     expect(first?.hasMore).toBe(true);
@@ -69,15 +73,92 @@ describe.skipIf(!URL)("a real Postgres", () => {
     expect(first?.rows[0][2]).toHaveLength(501);
     expect((await page(1))?.rows).toHaveLength(10);
     expect(
-      await readTable(connection, { schema, name: `x"; drop`, page: 0 }),
+      await readTable(connection, {
+        ...all,
+        schema,
+        name: `x"; drop`,
+        page: 0,
+      }),
     ).toBeNull();
     expect(
       await readTable(connection, {
+        ...all,
         schema: "pg_catalog",
         name: "pg_authid",
         page: 0,
       }),
     ).toBeNull();
+  });
+
+  it("sorts, filters, reads whole values and exports", async () => {
+    await change(`
+      create table ${schema}.mixed (id int primary key, c0 text, data json, "a ""b" text);
+      insert into ${schema}.mixed values
+        (1, 'Zoë', '{"b":1}', null), (2, 'ann 50%', '{"a":1}', ''),
+        (3, null, null, 'x, "y"'), (4, repeat('é', 700), null, E'two\\nlines');
+    `);
+    const mixed = { schema, name: "mixed" };
+    const ids = async (query: Partial<TableQuery>) =>
+      (
+        await readTable(connection, { ...all, ...mixed, page: 0, ...query })
+      )?.rows.map(([id]) => id);
+    const by = (column: string, descending = false) => ({
+      sort: { column, descending },
+    });
+    expect(await ids(by("id", true))).toEqual(["4", "3", "2", "1"]);
+    // Rows without a value come last, either way.
+    expect((await ids(by("c0")))?.at(-1)).toBe("3");
+    expect((await ids(by("c0", true)))?.at(-1)).toBe("3");
+    expect(await ids(by("data"))).toEqual(["2", "1", "3", "4"]);
+    expect(await ids(by("gone"))).toEqual(["1", "2", "3", "4"]);
+    expect(await ids({ filter: "ZOË" })).toEqual(["1"]);
+    expect(await ids({ filter: "%" })).toEqual(["2"]);
+    expect(await ids({ filter: "'; drop table x" })).toEqual([]);
+
+    const row = await readRow(connection, {
+      ...mixed,
+      ...by("id", true),
+      filter: "",
+      index: 0,
+    });
+    expect(row?.[1]).toBe("é".repeat(700));
+    expect(
+      await readRow(connection, { ...all, ...mixed, index: 9 }),
+    ).toBeNull();
+
+    const saved = await exportTable(connection, {
+      ...mixed,
+      sort: null,
+      filter: "a",
+    });
+    expect(saved).toMatchObject({ rows: 1, hasMore: false });
+    expect(
+      (await exportTable(connection, { ...all, ...mixed }))?.csv.split("\r\n"),
+    ).toEqual([
+      'id,c0,data,"a ""b"',
+      '1,Zoë,"{""b"":1}",',
+      '2,ann 50%,"{""a"":1}",""',
+      '3,,,"x, ""y"""',
+      `4,${"é".repeat(700)},,"two\nlines"`,
+      "",
+    ]);
+  });
+
+  it("stops an export that gets too large, and says so", async () => {
+    await change(`
+      create table ${schema}.many as select n as id from generate_series(1, 10001) n;
+      create table ${schema}.wide as select repeat('x', 40000) as note from generate_series(1, 300);
+    `);
+    expect(
+      await exportTable(connection, { ...all, schema, name: "many" }),
+    ).toMatchObject({ rows: 10_000, hasMore: true, hasCutValues: false });
+    const wide = await exportTable(connection, {
+      ...all,
+      schema,
+      name: "wide",
+    });
+    expect(wide).toMatchObject({ hasMore: true, hasCutValues: true });
+    expect(wide!.csv.length).toBeLessThanOrEqual(4_000_000);
   });
 
   it("answers questions, and can't change anything that way", async () => {
@@ -105,7 +186,8 @@ describe.skipIf(!URL)("a real Postgres", () => {
       await expect(queryRows(connection, sql), sql).rejects.toThrow();
     }
     expect(
-      (await readTable(connection, { schema, name: "users", page: 0 }))?.rows,
+      (await readTable(connection, { ...all, schema, name: "users", page: 0 }))
+        ?.rows,
     ).toHaveLength(1);
   });
 
