@@ -10,10 +10,6 @@ import { useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import {
-  ConsoleActions,
-  ConsoleView,
-} from "@/features/preview/components/console-view";
 import { IsolationNotice } from "@/features/preview/components/isolation-notice";
 import { DeviceMenu } from "@/features/preview/components/device-menu";
 import { PreviewFrame } from "@/features/preview/components/preview-frame";
@@ -41,6 +37,7 @@ import { useVisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { cn } from "@/lib/utils";
 
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { PreviewTools } from "./preview-tools";
 
 /**
  * The project's app beside a thread: the thread's branch when it has one, or
@@ -85,7 +82,7 @@ export const PreviewView = ({
     files,
     calm: frame.ready && !frame.picking && !edit.state.on && !issue,
   });
-  const [showConsole, setShowConsole] = useState(false);
+  const [showTools, setShowTools] = useState(false);
   const consoleErrors = useConsoleErrorCount();
   // One that already runs, e.g. from before this tab was opened again.
   if (started && !wanted) setWanted(true);
@@ -173,10 +170,10 @@ export const PreviewView = ({
         <VisualEditButton edit={edit} frame={frame} running />
         <DeviceMenu className="@max-sm:hidden" />
         <IconButton
-          label={showConsole ? "Hide console" : "Show console"}
-          aria-pressed={showConsole}
-          onClick={() => setShowConsole(!showConsole)}
-          className={cn("relative", showConsole && "bg-muted text-foreground")}
+          label={showTools ? "Hide preview tools" : "Show preview tools"}
+          aria-pressed={showTools}
+          onClick={() => setShowTools(!showTools)}
+          className={cn("relative", showTools && "bg-muted text-foreground")}
         >
           <SquareChevronRightIcon strokeWidth={1.5} />
           {consoleErrors > 0 && (
@@ -197,22 +194,7 @@ export const PreviewView = ({
           />
         </VisualEditLayout>
       </div>
-      {showConsole && (
-        <section
-          aria-label="Preview console"
-          className="flex h-2/5 min-h-0 shrink-0 flex-col border-t"
-        >
-          <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b pr-1 pl-3 text-[12px]">
-            Console
-            <div className="flex items-center gap-0.5">
-              <ConsoleActions />
-            </div>
-          </div>
-          <div className="min-h-0 flex-1">
-            <ConsoleView />
-          </div>
-        </section>
-      )}
+      {showTools && <PreviewTools />}
     </div>
   );
 };

@@ -104,6 +104,26 @@ test.describe("preview of a thread branch", () => {
       await page.screenshot({ path: `${process.env.SHOTS}/agent-preview.png` });
     }
 
+    // What the app asks for and stores is there without the Editor layout.
+    await page.getByRole("button", { name: "Show preview tools" }).click();
+    const tools = page.getByRole("region", { name: "Preview tools" });
+    await tools.getByRole("tab", { name: "Network" }).click();
+    await title.evaluate(async () => {
+      localStorage.setItem("theme", "dark");
+      await fetch("/package.json").then((response) => response.text());
+    });
+    await expect(
+      tools.getByRole("list", { name: "Requests" }).getByRole("button"),
+    ).toHaveCount(1);
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: `${process.env.SHOTS}/agent-network.png` });
+    }
+    await tools.getByRole("tab", { name: "Storage" }).click();
+    await expect(tools.getByRole("button", { name: /^theme/ })).toBeVisible();
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: `${process.env.SHOTS}/agent-storage.png` });
+    }
+
     // Once the branch is gone, the preview shows main.
     await finish();
     await client.mutation(api.branches.discard, { branchId });
