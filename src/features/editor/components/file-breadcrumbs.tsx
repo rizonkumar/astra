@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  BoxIcon,
-  BracesIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  HashIcon,
-  type LucideIcon,
-  ShapesIcon,
-  SquareFunctionIcon,
-  VariableIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { FileTypeIcon, FolderTypeIcon } from "@/components/file-type-icon";
@@ -34,21 +24,12 @@ import { useGroupActions } from "../hooks/use-editor";
 import { getOutline, revealLine } from "../lib/editor-bridge";
 import type { OutlineItem } from "../lib/editor-commands";
 import type { GroupIndex } from "../store/use-editor-store";
+import { OUTLINE_ICONS } from "./outline-icons";
 
 const CRUMB =
   "hover:text-foreground data-[state=open]:text-foreground data-[state=open]:bg-muted flex h-5 min-w-0 items-center gap-1 rounded-xs px-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2";
 
 const MENU = "max-h-80 w-64 overflow-y-auto font-mono text-[12px]";
-
-const KIND_ICONS: Record<OutlineItem["kind"], LucideIcon> = {
-  function: SquareFunctionIcon,
-  method: SquareFunctionIcon,
-  class: BoxIcon,
-  variable: VariableIcon,
-  type: ShapesIcon,
-  rule: BracesIcon,
-  heading: HashIcon,
-};
 
 interface CrumbProps {
   projectId: Id<"projects">;
@@ -183,7 +164,7 @@ const FileCrumb = ({
           </DropdownMenuLabel>
         )}
         {outline?.map((item, index) => {
-          const Icon = KIND_ICONS[item.kind];
+          const Icon = OUTLINE_ICONS[item.kind];
           return (
             <DropdownMenuItem
               key={`${item.line}:${index}`}

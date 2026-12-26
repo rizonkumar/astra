@@ -62,6 +62,7 @@ export const registerEditorView = (
 ) => {
   const entry = { fileId, view, commands };
   mounted.set(group, entry);
+  tellActiveListeners("editor");
   if (pendingReveals.has(fileId)) {
     const target = pendingReveals.get(fileId) ?? null;
     commands.reveal(view, target);
@@ -72,7 +73,9 @@ export const registerEditorView = (
     }, 0);
   }
   return () => {
-    if (mounted.get(group) === entry) mounted.delete(group);
+    if (mounted.get(group) !== entry) return;
+    mounted.delete(group);
+    tellActiveListeners("editor");
   };
 };
 
@@ -81,6 +84,57 @@ export const getPeerViews = (fileId: FileId, view: EditorView) =>
   [...mounted.values()].flatMap((editor) =>
     editor.fileId === fileId && editor.view !== view ? [editor.view] : [],
   );
+
+/** What changed about the focused editor: which one it is, its text or its cursor. */
+type ActiveEditorChange = "editor" | "text" | "cursor";
+
+const activeListeners = new Set<(change: ActiveEditorChange) => void>();
+
+export const onActiveEditorChange = (
+  listener: (change: ActiveEditorChange) => void,
+) => {
+  activeListeners.add(listener);
+  return () => {
+    activeListeners.delete(listener);
+  };
+};
+
+const tellActiveListeners = (change: ActiveEditorChange) =>
+  activeListeners.forEach((listener) => listener(change));
+
+/** Called by each mounted editor as its text or cursor changes. */
+export const reportEditorUpdate = (
+  view: EditorView,
+  change: "text" | "cursor",
+) => {
+  if (mounted.get(focusedGroup)?.view === view) tellActiveListeners(change);
+};
+
+export interface ActiveOutline {
+  fileId: FileId;
+  items: OutlineItem[];
+  /** The cursor's line, from 1. */
+  line: number;
+}
+
+const lineOf = ({ state }: EditorView) =>
+  state.doc.lineAt(state.selection.main.head).number;
+
+export const getActiveLine = () => {
+  const editor = mounted.get(focusedGroup);
+  return editor ? lineOf(editor.view) : null;
+};
+
+/**
+ * The focused group's symbols; null while it shows no code, also when the
+ * other side of a split does.
+ */
+export const getActiveOutline = (): ActiveOutline | null => {
+  const editor = mounted.get(focusedGroup);
+  if (!editor) return null;
+  const { fileId, view, commands } = editor;
+  return { fileId, items: commands.outline(view.state), line: lineOf(view) };
+};
 
 /** Texts kept for editors that are about to be made again elsewhere. */
 const carried = new Map<FileId, string>();
@@ -116,7 +170,9 @@ export const getViewOfFile = (fileId: FileId) =>
 
 /** Kept in step with the editor store's focused group by the editor pane. */
 export const setFocusedEditorGroup = (group: GroupIndex) => {
+  if (focusedGroup === group) return;
   focusedGroup = group;
+  tellActiveListeners("editor");
 };
 
 /** The focused editor with the file it shows. */

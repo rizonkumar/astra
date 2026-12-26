@@ -28,6 +28,7 @@ const FAILURE_LABEL: Record<SidebarView, string> = {
   sourceControl: "source control",
   tests: "the tests",
   history: "the file history",
+  outline: "the outline",
 };
 
 const SearchPanel = dynamic(
@@ -59,6 +60,11 @@ const FileHistoryPanel = dynamic(
   { ssr: false, loading: PanelSkeleton },
 );
 
+const OutlinePanel = dynamic(
+  () => import("./outline-panel").then((mod) => mod.OutlinePanel),
+  { ssr: false, loading: PanelSkeleton },
+);
+
 const HistoryView = ({ projectId }: { projectId: Id<"projects"> }) => {
   const { activeTabId } = useEditor(projectId);
   return <FileHistoryPanel projectId={projectId} fileId={activeTabId} />;
@@ -82,7 +88,7 @@ const MobileViewSwitch = ({
         role="tablist"
         aria-label="Sidebar"
         onKeyDown={tablistKeyDown("horizontal")}
-        className="grid min-w-0 flex-1 grid-cols-5 gap-1"
+        className="grid min-w-0 flex-1 grid-cols-6 gap-1"
       >
         {SIDEBAR_VIEWS.map(({ value, label, icon: Icon }) => (
           <button
@@ -123,8 +129,8 @@ const MobileViewSwitch = ({
 };
 
 /**
- * The sidebar's views (explorer, search, source control, tests, file history). Each
- * loads on first show and then stays mounted, so tree expansion and the last
+ * The sidebar's views (explorer, search, source control, tests, file history,
+ * outline). Each loads on first show and then stays mounted, so tree expansion and the last
  * search survive switching. On desktop the activity bar switches views.
  */
 export const WorkbenchSidebar = ({
@@ -147,6 +153,13 @@ export const WorkbenchSidebar = ({
     sourceControl: <SourceControlPanel projectId={projectId} />,
     tests: <TestsPanel projectId={projectId} isDesktop={isDesktop} />,
     history: <HistoryView projectId={projectId} />,
+    outline: (
+      <OutlinePanel
+        projectId={projectId}
+        isDesktop={isDesktop}
+        active={view === "outline"}
+      />
+    ),
   };
 
   return (

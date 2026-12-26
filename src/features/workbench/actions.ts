@@ -540,6 +540,13 @@ const VIEW_ACTIONS = [
     run: (context) => showView(context, "history"),
   },
   {
+    id: "view.outline",
+    label: "Show outline",
+    category: "View",
+    keywords: ["symbols", "functions", "headings", "structure"],
+    run: (context) => showView(context, "outline"),
+  },
+  {
     id: "view.revealActiveFile",
     label: "Reveal active file in explorer",
     category: "View",
